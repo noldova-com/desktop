@@ -25,7 +25,7 @@ export class WebViewMethodTests {
 
   @TestMethod
   public allowsOnlyTheDeclaredParametersAsTheirRulesSay(): void {
-    const method = new WebViewMethod("Page.handleJavaScriptDialog", new Map([
+    const method = new WebViewMethod("Emulation.setTouchEmulationEnabled", new Map([
       ["accept", new WebViewParameter(true, [false])],
       ["promptText", new WebViewParameter(false, null, null, null, 100)]
     ]));
@@ -42,7 +42,7 @@ export class WebViewMethodTests {
 
   @TestMethod
   public refusesMethodsThatLoadADocumentOrUndoTheHostsHold(): void {
-    for (const name of ["Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory", "Page.setInterceptFileChooserDialog", "Page.disable",
+    for (const name of ["Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory", "Page.setInterceptFileChooserDialog", "Page.handleJavaScriptDialog", "Page.disable",
       "Page.setDownloadBehavior", "Page.close", "Page.crash", "Network.setRequestInterception", "Network.continueInterceptedRequest", "DOM.setFileInputFiles", "Input.dispatchDragEvent", "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents",
       "Network.setUserAgentOverride", "Emulation.setUserAgentOverride", "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders", "Target.createTarget", "Target.attachToTarget", "Browser.setDownloadBehavior",
       "Fetch.enable", "Security.setIgnoreCertificateErrors"]) {

@@ -14,6 +14,7 @@ import type { IFrameNavigation } from "./i-frame-navigation.js";
 import type { IIsolatedScript } from "./i-isolated-script.js";
 import type { ILoginDetails } from "./i-login-details.js";
 import type { IPreventableEvent } from "./i-preventable-event.js";
+import type { IWebViewBoxRequest } from "./i-web-view-box-request.js";
 import type { IWebViewConsoleMessage } from "./i-web-view-console-message.js";
 import type { IWebViewDebugger } from "./i-web-view-debugger.js";
 import type { IWebViewInput } from "./i-web-view-input.js";
@@ -49,6 +50,7 @@ export interface IWebViewContents {
   goForward(): void;
   reload(): void;
   stop(): void;
+  takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
   setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
   getZoomFactor(): number;

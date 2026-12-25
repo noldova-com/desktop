@@ -74,6 +74,7 @@ export type { ISystemNotification } from "../interfaces/i-system-notification.js
 export type { IUtilityProcessHost } from "../interfaces/i-utility-process-host.js";
 export type { IUtilityProcess } from "../interfaces/i-utility-process.js";
 export type { IContextMenuParams } from "../interfaces/i-context-menu-params.js";
+export type { IWebViewBoxRequest } from "../interfaces/i-web-view-box-request.js";
 export type { IWebViewConsoleFrame } from "../interfaces/i-web-view-console-frame.js";
 export type { IWebViewConsoleMessage } from "../interfaces/i-web-view-console-message.js";
 export type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -120,6 +121,7 @@ export { QuitOutcome } from "../enums/quit-outcome.js";
 export { StartupStateKind } from "../enums/startup-state-kind.js";
 export { UpdateStateKind } from "../enums/update-state-kind.js";
 export { WebAddressKind } from "../enums/web-address-kind.js";
+export { WebViewBoxKind } from "../enums/web-view-box-kind.js";
 export { WindowErrorAdmission } from "../enums/window-error-admission.js";
 export { AppImageFolderUnwritableException } from "../exceptions/app-image-folder-unwritable.exception.js";
 export { AppImageLeftoverNotRemovedException } from "../exceptions/app-image-leftover-not-removed.exception.js";

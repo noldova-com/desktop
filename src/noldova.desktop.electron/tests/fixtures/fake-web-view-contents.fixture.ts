@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory, type WindowOpenAnswer } from "@noldova/desktop.electron";
+import { type IFindInPageOptions, type IIsolatedScript, type IWebViewBoxRequest, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory, type WindowOpenAnswer } from "@noldova/desktop.electron";
 
 import { FakeFrameNavigation } from "./fake-frame-navigation.fixture.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -25,6 +25,8 @@ export class FakeWebViewContents implements IWebViewContents {
 
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private openHandler: ((details: IWindowOpenDetails) => WindowOpenAnswer) | null = null;
+  private runDialog: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void = () => undefined;
+  private cancelDialogs: () => void = () => undefined;
   private begin: () => void = () => undefined;
   public readonly id: number;
   public readonly debugger: FakeWebViewDebugger = new FakeWebViewDebugger();
@@ -153,6 +155,19 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public stop(): void {
     this.calls.push("stop");
+  }
+
+  public takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void {
+    this.runDialog = run;
+    this.cancelDialogs = cancel;
+  }
+
+  public askBox(request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void): void {
+    this.runDialog(request, answer);
+  }
+
+  public cancelBoxes(): void {
+    this.cancelDialogs();
   }
 
   public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {

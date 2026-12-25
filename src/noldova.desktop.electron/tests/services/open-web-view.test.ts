@@ -21,6 +21,7 @@ import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
+import { WebViewBoxOutcome } from "../../src/enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdict.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { SiteGate } from "../../src/services/site-gate.js";
@@ -51,6 +52,7 @@ import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js
 import { FocusPathFixture } from "../fixtures/focus-path.fixture.js";
 import { HeldPage } from "../fixtures/held-page.fixture.js";
 import { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixture.js";
+import { WebViewBoxRequestFixture } from "../fixtures/web-view-box-request.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 import { WebViewSessionRecordFixture } from "../fixtures/web-view-session-record.fixture.js";
 
@@ -95,12 +97,15 @@ class OpenWebViewHarness {
   public readonly shortcuts: string[] = [];
   public readonly inputs: string[] = [];
   public readonly dismissals: string[] = [];
+  public readonly boxes: string[] = [];
   public readonly logs: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly popUps: IPopUpWindow[] = [];
   public readonly lost: Promise<void>;
   public readonly record: WebViewSessionRecordFixture = new WebViewSessionRecordFixture();
   public readonly open: OpenWebView;
+  public readonly answersToBoxes: string[] = [];
+  public onBoxAnswer: () => unknown = () => undefined;
   public time: number = 0;
   public windowTop: number | undefined = undefined;
   public privacy: WebViewPrivacy | null = null;
@@ -128,7 +133,9 @@ class OpenWebViewHarness {
       new WebViewOriginCheck(), declaration, t => this.report(t), t => this.shortcuts.includes(t.key), (t, answer) => this.press(t.key, answer), platform,
       (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), (t, details) => {
         this.inputs.push(t);
-        if (!Object.isUndefined(details))
+        if (t === "Box" || t === "BoxEnded")
+          this.boxes.push(`${t} ${JSON.stringify(details)}`);
+        else if (!Object.isUndefined(details))
           this.dismissals.push(JSON.stringify(details["dismissal"]));
         this.onInput();
       }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop,
@@ -141,6 +148,13 @@ class OpenWebViewHarness {
 
   public get contents(): FakeWebView["contents"] {
     return this.view.contents;
+  }
+
+  public askBox(): void {
+    this.contents.askBox(new WebViewBoxRequestFixture(), (isAccepted, text) => {
+      this.answersToBoxes.push(`${isAccepted} ${text}`);
+      this.onBoxAnswer();
+    });
   }
 
   public async startAsync(): Promise<OpenWebViewHarness> {
@@ -3772,6 +3786,228 @@ export class OpenWebViewTests {
     gone.open.close();
 
     Assert.areEqual("1,1,1,0", [withTab, withPage, afterTab, alreadyGone].map(t => t.closes).join(","));
+  }
+
+  @TestMethod
+  public async showsAPagesBoxInItsWindowAndGivesThePageThePersonsAnswer(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    const answers = harness.answersToBoxes;
+
+    const isShown = harness.open.answerBox(1, WebViewBoxOutcome.Shown, String.empty, false);
+    harness.open.answerBox(1, WebViewBoxOutcome.Accepted, "Ideas", false);
+    const isLate = harness.open.answerBox(1, WebViewBoxOutcome.Accepted, "Ideas", false);
+    harness.askBox();
+    harness.contents.cancelBoxes();
+
+    Assert.areEqual("true,false", `${isShown},${isLate}`);
+    Assert.areEqual("true Ideas,false ", answers.join(","));
+    Assert.areEqual(["Box {\"box\":{\"id\":1,\"kind\":\"Confirm\",\"host\":\"example.com\",\"text\":\"Go on?\",\"preset\":\"\",\"offersStop\":false}}",
+      "Box {\"box\":{\"id\":2,\"kind\":\"Confirm\",\"host\":\"example.com\",\"text\":\"Go on?\",\"preset\":\"\",\"offersStop\":true}}", "BoxEnded {\"id\":2}"].join("|"), harness.boxes.join("|"));
+    Assert.areEqual(String.empty, harness.describe());
+  }
+
+  @TestMethod
+  @TestData("address")
+  @TestData("back")
+  @TestData("forward")
+  @TestData("reload")
+  public async answersAnOpenBoxBeforeThePersonsLoadAndShowsNoneUntilTheNextPageIsThere(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    harness.contents.history = ["https://example.com/first", "https://example.com/", "https://example.com/third"];
+    harness.contents.index = 1;
+    const calls = harness.contents.calls.length;
+    const callsAtAnswers: number[] = [];
+    harness.onBoxAnswer = () => callsAtAnswers.push(harness.contents.calls.length);
+
+    await OpenWebViewTests.LOADS.get(way)?.(harness.open);
+    harness.askBox();
+    const whileLeaving = harness.boxes.length;
+    harness.contents.show("https://example.com/next");
+    harness.askBox();
+
+    Assert.areEqual(calls, callsAtAnswers[0]);
+    Assert.areEqual(calls + 1, harness.contents.calls.length);
+    Assert.areEqual("false ,false ", harness.answersToBoxes.join(","));
+    Assert.areEqual("2 3", `${whileLeaving} ${harness.boxes.length}`);
+    Assert.areEqual(true, harness.boxes.at(-1)?.includes("\"offersStop\":false"));
+  }
+
+  @TestMethod
+  @TestData("stopped")
+  @TestData("ended")
+  @TestData("in page")
+  public async showsBoxesAgainWhenThePersonsLoadBringsNoNewPage(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    const { contents, open } = harness;
+    await open.navigateAsync("https://example.com/next");
+    if (way === "stopped") {
+      contents.loading = true;
+      await open.actAsync(WebViewAction.Stop);
+    }
+    if (way === "ended") {
+      contents.emit("did-start-navigation", { url: "https://example.com/next", isMainFrame: true, isSameDocument: false });
+      contents.emit("did-stop-loading");
+    }
+    if (way === "in page")
+      contents.emit("did-navigate-in-page", {}, "https://example.com/#next", true, 7, 1);
+    const before = harness.boxes.length;
+    harness.askBox();
+
+    Assert.areEqual(before + 1, harness.boxes.length);
+  }
+
+  @TestMethod
+  public async showsBoxesAgainWhenThePersonsLoadIsRefusedAfterItEndedTheOpenBox(): Promise<void> {
+    const harness = await OpenWebViewTests.holdFocusAsync();
+    const ended = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => ended.promise);
+    harness.contents.url = "https://example.com/";
+    harness.askBox();
+
+    const moving = harness.open.navigateAsync("https://example.com/next");
+    await OpenWebViewTests.drainAsync();
+    harness.askBox();
+    const whileLeaving = `${harness.boxes.length} ${harness.answersToBoxes.length}`;
+    harness.open.setAllowedOrigins([]);
+    ended.resolve({});
+    const answer = await moving;
+    harness.askBox();
+
+    Assert.areEqual("2 2", whileLeaving);
+    Assert.areEqual("Refused", String(answer?.["kind"]));
+    Assert.areEqual(3, harness.boxes.length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async showsAPagesBoxesAgainAfterALinkThePersonPressedButNotAfterThePagesOwnLoad(isLink: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    const { contents, open } = harness;
+    const frame = new FakeWebViewFrame(1, "https://example.com");
+    const next = "https://example.com/next";
+    open.answerBox(1, WebViewBoxOutcome.Shown, String.empty, false);
+    open.answerBox(1, WebViewBoxOutcome.Accepted, String.empty, false);
+    harness.askBox();
+    open.answerBox(2, WebViewBoxOutcome.Shown, String.empty, false);
+    open.answerBox(2, WebViewBoxOutcome.Accepted, String.empty, true);
+    contents.inputInPage("mouseDown");
+    contents.inputInPage("mouseUp");
+    if (isLink)
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteLink", payload: next });
+
+    contents.navigateFrame(next, true, frame, frame);
+    contents.show(next);
+    harness.askBox();
+
+    Assert.areEqual(isLink ? 3 : 2, harness.boxes.length);
+  }
+
+  @TestMethod
+  @TestData("close")
+  @TestData("crash")
+  @TestData("destroy")
+  @TestData("control")
+  @TestData("keep")
+  @TestData("rebind")
+  public async answersAnOpenBoxOnceWhenItsPageGoesOrAnAgentTakesIt(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    if (way === "close")
+      harness.open.close();
+    else if (way === "crash")
+      harness.contents.emit("render-process-gone");
+    else if (way === "destroy")
+      harness.contents.emit("destroyed");
+    else if (way === "control")
+      await harness.open.setControlledAsync(true);
+    else if (way === "keep")
+      await harness.open.keepAsync();
+    else
+      await harness.open.bindAsync(new FakeWebViewContents(8));
+
+    Assert.areEqual("false ", harness.answersToBoxes.join(","));
+    Assert.areEqual("BoxEnded {\"id\":1}", harness.boxes.at(-1));
+  }
+
+  @TestMethod
+  public async refusesABoxOfAnAgentsPageTellsBothPartsAndThePagesConsoleAndKeepsItsTextOut(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    await harness.open.setControlledAsync(true);
+    harness.events.length = 0;
+    const before = harness.boxes.length;
+
+    harness.askBox();
+    await harness.open.setControlledAsync(false);
+    harness.askBox();
+
+    Assert.areEqual(before + 1, harness.boxes.length);
+    Assert.isTrue(harness.describe().startsWith("RequestRefused {\"request\":\"box\",\"origin\":\"https://example.com\"}"));
+    Assert.isTrue(harness.contents.isolated.some(t => t.includes("console.warn(\"alert(), confirm() or prompt() was refused.\")")));
+    Assert.isFalse([...harness.contents.isolated, ...harness.logs, harness.describe()].some(t => t.includes("Go on?")));
+  }
+
+  @TestMethod
+  public async answersNoForAPageItsViewLetGo(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithBoxAsync();
+    await harness.open.bindAsync(new FakeWebViewContents(8));
+    const before = harness.boxes.length;
+
+    harness.askBox();
+    harness.contents.cancelBoxes();
+
+    Assert.areEqual("false ,false ", harness.answersToBoxes.join(","));
+    Assert.areEqual(before, harness.boxes.length);
+  }
+
+  @TestMethod
+  public async leavesThePagesFullScreenBeforeItShowsABox(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.contents.url = "https://example.com/";
+    harness.contents.inputInPage("mouseDown");
+    harness.open.askFullScreen(OpenWebViewTests.PAGE);
+    harness.contents.emit("enter-html-full-screen");
+    const before = harness.open.isFullScreen;
+
+    harness.askBox();
+
+    Assert.areEqual("true,false,1", [before, harness.open.isFullScreen, harness.boxes.length].join(","));
+  }
+
+  @TestMethod
+  @TestData("control", false)
+  @TestData("load", false)
+  @TestData("close", false)
+  @TestData("page", true)
+  @TestData("ended", true)
+  public async endsItsPopUpsBoxWithItsOwnAndShowsThePopUpsBoxesOnlyWhileItStays(way: string, isShownAgain: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.openWithPopUpsAsync();
+    const popUp = new FakePopUpWindow(45);
+    const answers: boolean[] = [];
+    harness.contents.url = "https://example.com/";
+    popUp.contents.url = "https://example.com/sign-in";
+    harness.time += 100;
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    popUp.contents.askBox(new WebViewBoxRequestFixture(), t => answers.push(t));
+
+    if (way === "control")
+      await harness.open.setControlledAsync(true);
+    else if (way === "close")
+      harness.open.close();
+    else
+      await harness.open.navigateAsync("https://example.com/next");
+    if (way === "page")
+      harness.contents.show("https://example.com/next");
+    if (way === "ended") {
+      harness.contents.emit("did-start-navigation", { url: "https://example.com/next", isMainFrame: true, isSameDocument: false });
+      harness.contents.emit("did-stop-loading");
+    }
+    const ended = popUp.questions[0]?.signal?.aborted;
+    popUp.contents.askBox(new WebViewBoxRequestFixture(), t => answers.push(t));
+
+    Assert.areEqual("true", String(ended));
+    Assert.areEqual(isShownAgain ? "false" : "false,false", answers.join(","));
+    Assert.areEqual(isShownAgain ? 2 : 1, popUp.questions.length);
   }
 
   @TestMethod
@@ -7541,6 +7777,14 @@ export class OpenWebViewTests {
     engine.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
     engine.replies.set("DOM.resolveNode", () => Promise.resolve({ object: { objectId: "node" } }));
     engine.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { accept: "", multiple: false, wantsFolder: false, origin: "https://example.com" } } }));
+    return harness;
+  }
+
+  private static async openWithBoxAsync(): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.NAVIGATIONS).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.contents.url = "https://example.com/";
+    harness.askBox();
     return harness;
   }
 

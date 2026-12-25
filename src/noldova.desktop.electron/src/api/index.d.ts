@@ -2700,6 +2700,56 @@ export interface IFrameNavigation extends IPreventableEvent {
 }
 
 /**
+ * What a page asks for with `alert()`, `confirm()` or `prompt()`.
+ */
+export enum WebViewBoxKind {
+  /**
+   * Shows a text, as `alert()` does.
+   */
+  Message = "Message",
+
+  /**
+   * Asks a question with OK and Cancel, as `confirm()` does.
+   */
+  Confirm = "Confirm",
+
+  /**
+   * Asks for a text, as `prompt()` does.
+   */
+  Prompt = "Prompt"
+}
+
+/**
+ * A box a page wants to show with `alert()`, `confirm()` or `prompt()`.
+ */
+export interface IWebViewBoxRequest {
+  /**
+   * Which of the three the page called.
+   */
+  readonly kind: WebViewBoxKind;
+
+  /**
+   * The page's text.
+   */
+  readonly text: string;
+
+  /**
+   * The text the page puts into the field of a `prompt()`; empty for the others.
+   */
+  readonly preset: string;
+
+  /**
+   * The origin of the frame that asks, `"null"` for an opaque one, or `null` when the frame is gone.
+   */
+  readonly origin: string | null;
+
+  /**
+   * Whether the page's own frame asks, rather than one of its frames.
+   */
+  readonly isMainFrame: boolean;
+}
+
+/**
  * A frame of a web view's page, as Electron's `WebFrameMain` gives it.
  */
 export interface IWebViewFrame {
@@ -4294,6 +4344,22 @@ export interface IPopUpWindow {
   showOrigin(): void;
 
   /**
+   * Shows the system's message box on the pop-up.
+   *
+   * @param options The box's text and buttons.
+   * @returns The button the person pressed, and whether they checked its checkbox.
+   * @example
+   * ```ts
+   * import type { IPopUpWindow } from "@noldova/desktop.electron";
+   *
+   * export async function confirmAsync(window: IPopUpWindow): Promise<boolean> {
+   *   return (await window.askAsync({ message: "Go on?", buttons: ["OK", "Cancel"], cancelId: 1 })).response === 0;
+   * }
+   * ```
+   */
+  askAsync(options: MessageBoxOptions): Promise<MessageBoxReturnValue>;
+
+  /**
    * Closes the pop-up.
    */
   close(): void;
@@ -4731,6 +4797,22 @@ export interface IWebViewContents {
    * Stops loading.
    */
   stop(): void;
+
+  /**
+   * Takes over the boxes the page's `alert()`, `confirm()` and `prompt()` show, in place of the engine's own. The page waits until its box is answered.
+   *
+   * @param run Receives each box and its answer, which is called once with whether the person accepted it and the text they gave.
+   * @param cancel Called when the page that waits for a box goes away.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function refuseBoxes(contents: IWebViewContents): void {
+   *   contents.takeDialogs((_request, answer) => answer(false, ""), () => undefined);
+   * }
+   * ```
+   */
+  takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
 
   /**
    * Answers the page's requests for a new window.

@@ -36,6 +36,7 @@ import { TabDragService } from "../../../src/app/services/tab-drag.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { DomFixture } from "../../fixtures/dom.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -1207,6 +1208,118 @@ describe("WebViewService", () => {
 
     expect([once, beside]).toEqual([1, [1, 1, true]]);
     expect([isOnTop, left, again, count(other)]).toEqual([true, 0, 1, 0]);
+  });
+
+  describe("a page's box", () => {
+    let shown: WebViewHandle;
+
+    beforeEach(async () => {
+      shown = await openAsync();
+      shown.mount(host);
+      shown.show();
+      shown.guest.tabIndex = 0;
+      bridge.webViewCalls.length = 0;
+    });
+
+    afterEach(() => {
+      shown.close();
+    });
+
+    function ask(id: number, kind: string = "Confirm", handle: WebViewHandle = shown): void {
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Box, box: { id, kind, host: "example.com", text: "Go on?", preset: "Untitled", offersStop: id > 1 } });
+      TestBed.tick();
+    }
+
+    function end(id: number): void {
+      bridge.publishWebViewInput({ module: "notes", view: shown.id, kind: WebViewInputKind.BoxEnded, id });
+    }
+
+    function boxes(handle: WebViewHandle = shown): HTMLElement[] {
+      return DomFixture.all(handle.frame, ".nol-page-box-cover");
+    }
+
+    function calls(): string[] {
+      return bridge.webViewCalls.splice(0).filter(t => t.startsWith("box")).map(t => t.replace(/^box notes \d+ /u, String.empty));
+    }
+
+    function press(name: string): void {
+      const event = new MouseEvent("click", { bubbles: true });
+      Object.defineProperty(event, "timeStamp", { value: performance.now() + 600 });
+      DomFixture.one(shown.frame, `[data-nol-page-box="${name}"]`).dispatchEvent(event);
+    }
+
+    it("covers that view's page only, says so to the main process and gives it the person's answer", () => {
+      ask(1);
+      const [box] = boxes();
+      const cover = DomFixture.one(shown.frame, ".nol-page-box-cover");
+      const covers = [boxOf(cover), boxOf(shown.guest)];
+      const looks = [box?.querySelector("h2")?.textContent, box?.querySelectorAll("input").length, box?.querySelectorAll("button").length];
+      const told = calls();
+      press("Accept");
+
+      expect(covers[0]).toEqual(covers[1]);
+      expect(looks).toEqual(["example.com asks", 0, 2]);
+      expect(told).toEqual(["{\"id\":1,\"outcome\":\"Shown\",\"text\":\"\",\"stops\":false}"]);
+      expect([calls(), boxes().length]).toEqual([["{\"id\":1,\"outcome\":\"Accepted\",\"text\":\"\",\"stops\":false}"], 0]);
+    });
+
+    it.each([["Message", 0, 1, 0], ["Confirm", 0, 2, 0], ["Prompt", 1, 2, 0], ["Prompt", 1, 2, 1]])("gives a %s its field, buttons and check box (%i, %i, %i)", (kind, fields, buttons, checks) => {
+      ask(checks + 1, kind);
+      const [box] = boxes();
+
+      expect([box?.querySelectorAll("input[nol-text-field]").length, box?.querySelectorAll("button").length, box?.querySelectorAll("nol-checkbox").length]).toEqual([fields, buttons, checks]);
+    });
+
+    it("answers at once that a view out of sight shows none", async () => {
+      const other = await openAsync();
+      calls();
+      ask(1, "Confirm", other);
+      const { length } = boxes(other);
+      other.close();
+
+      expect([length, calls()]).toEqual([0, ["{\"id\":1,\"outcome\":\"Hidden\",\"text\":\"\",\"stops\":false}"]]);
+    });
+
+    it("ends the box when the view goes out of sight or closes, and answers only for the first", () => {
+      ask(1);
+      calls();
+      shown.hide();
+      const hidden = [boxes().length, calls()];
+      shown.show();
+      ask(2);
+      calls();
+      shown.close();
+
+      expect(hidden).toEqual([0, ["{\"id\":1,\"outcome\":\"Hidden\",\"text\":\"\",\"stops\":false}"]]);
+      expect([boxes().length, calls()]).toEqual([0, []]);
+    });
+
+    it("ends the box the main process names, not a later one", () => {
+      end(1);
+      ask(1);
+      ask(2);
+      const both = boxes().length;
+      end(1);
+      const afterFirst = boxes().length;
+      end(2);
+
+      expect([both, afterFirst, boxes().length]).toEqual([1, 1, 0]);
+    });
+
+    it("takes the focus from its page and gives it back, and never from anywhere else", () => {
+      shown.guest.focus();
+      ask(1);
+      const taken = DomFixture.one(shown.frame, "[data-nol-page-box=Accept]") === document.activeElement;
+      end(1);
+      const back = document.activeElement === shown.guest;
+      const outside = slot.appendChild(document.createElement("button"));
+      outside.focus();
+      ask(2);
+      const kept = document.activeElement === outside;
+      end(2);
+
+      expect([taken, back, kept, document.activeElement === outside]).toEqual([true, true, true, true]);
+    });
   });
 
   it("says in a line above the page that the keyring protects nothing, once, gives the page the rest and all of it again once the person closes the line, and leaves the line out of full screen", async () => {

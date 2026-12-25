@@ -126,6 +126,7 @@ describe("PreloadBridgeService", () => {
     onWebViewInput: (): (() => void) => () => undefined,
     releaseWebViewFocus: (): void => undefined,
     pressWebView: (): void => undefined,
+    answerWebViewBox: (): void => undefined,
     watchWebViewDismissal: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined,
@@ -222,6 +223,7 @@ describe("PreloadBridgeService", () => {
     ["no onWebViewInput", { ...complete, onWebViewInput: null }],
     ["no releaseWebViewFocus", { ...complete, releaseWebViewFocus: null }],
     ["no pressWebView", { ...complete, pressWebView: null }],
+    ["no answerWebViewBox", { ...complete, answerWebViewBox: null }],
     ["no watchWebViewDismissal", { ...complete, watchWebViewDismissal: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
@@ -1076,6 +1078,24 @@ describe("PreloadBridgeService", () => {
     bridge.publishWebViewInput({ ...input, kind: "SitesLeft" });
 
     expect(heard).toEqual(["SitesHeld true", "SitesHeld false", "SitesLeft undefined"]);
+  });
+
+  it("passes on a page's box and its end, skipping one that isn't whole, and gives its answer through the bridge", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: string[] = [];
+    const input = { module: "browser", view: "3", kind: "Box" };
+    const box = { id: 2, kind: "Prompt", host: "example.com", text: "Name?", preset: "Untitled", offersStop: false };
+
+    service.onWebViewInput(t => heard.push(`${t.kind} ${t.box?.id ?? String.empty} ${t.box?.title ?? String.empty} ${t.id ?? String.empty}`));
+    for (const sent of [box, undefined, null, {}, { ...box, id: "2" }, { ...box, kind: "Other" }, { ...box, host: 1 }, { ...box, text: null }, { ...box, preset: null }, { ...box, offersStop: 0 }])
+      bridge.publishWebViewInput({ ...input, box: sent });
+    for (const id of [2, "2", undefined])
+      bridge.publishWebViewInput({ ...input, kind: "BoxEnded", id });
+    service.answerWebViewBox("browser", "3", { id: 2, outcome: "Shown" });
+
+    expect(heard).toEqual(["Box 2 example.com asks ", "BoxEnded   2"]);
+    expect(bridge.webViewCalls).toEqual(["box browser 3 {\"id\":2,\"outcome\":\"Shown\"}"]);
   });
 
   it("passes on what ended a wait for the person's click or Escape in a view with the wait's number, skipping one that isn't whole, and starts and ends a wait through the bridge", () => {

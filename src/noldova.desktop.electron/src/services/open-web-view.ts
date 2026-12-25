@@ -25,6 +25,7 @@ import {
   type WebViewPermission
 } from "@noldova/desktop.protocol";
 import { HeldInputKind } from "../enums/held-input-kind.js";
+import type { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import type { IFrameNavigation } from "../interfaces/i-frame-navigation.js";
 import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
@@ -63,6 +64,7 @@ import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import type { SiteGate } from "./site-gate.js";
 import { WebViewAskedLoad } from "./web-view-asked-load.js";
+import { WebViewBoxes } from "./web-view-boxes.js";
 import { WebViewCommit } from "./web-view-commit.js";
 import { WebViewContentsRules } from "./web-view-contents-rules.js";
 import { WebViewDismissal } from "./web-view-dismissal.js";
@@ -86,6 +88,7 @@ import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 import type { WebViewPermissionBook } from "./web-view-permission-book.js";
 import { WebViewPermissionGate } from "./web-view-permission-gate.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
+import { WebViewPopUpBoxes } from "./web-view-pop-up-boxes.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
 import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
@@ -147,6 +150,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly favicon: WebViewFavicon;
   private readonly menu: WebViewMenu;
   private readonly dismissal: WebViewDismissal;
+  private readonly boxes: WebViewBoxes;
   private readonly pressOrder: WebViewPressOrder;
   private readonly mouseReports: WebViewMouseReports = new WebViewMouseReports();
   private windowRequests: readonly number[] = [];
@@ -157,6 +161,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private pressRelays: number = 0;
   private readonly popUpAddresses: WebViewPopUpAddresses = new WebViewPopUpAddresses();
   private popUp: IPopUpWindow | null = null;
+  private popUpBoxes: WebViewPopUpBoxes | null = null;
   private lastLinkPress: number | undefined;
   private pressedLink: string | null = null;
   private relays: number = 0;
@@ -318,8 +323,12 @@ export class OpenWebView implements IWebViewPressTarget {
     this.search = undefined;
     this.dismissal = new WebViewDismissal((watch, reason) =>
       this.input(Resources.inputDismissedKind, { [Resources.dismissalField]: { [Resources.dismissalWatchField]: watch, [Resources.dismissalReasonField]: reason } }));
+    this.boxes = new WebViewBoxes(t => {
+      this.leaveFullScreen();
+      this.input(Resources.boxKind, { [Resources.boxField]: t.toJson() });
+    }, t => this.input(Resources.boxEndedKind, { [Resources.idField]: t }), t => this.refuse(Resources.boxRequest, t), waitAsync, now);
     this.menu = new WebViewMenu(session, allowsInspect, waitAsync);
-    this.refusals = new WebViewRefusals(waitAsync, (request, origin) => this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin }));
+    this.refusals = new WebViewRefusals(waitAsync, (request, origin) => this.reportRefusal(request, origin));
     this.favicon = new WebViewFavicon(session, check, () => [...this.policy.origins, ...this.local.pageOrigins], waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
   }
 
@@ -361,6 +370,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   public async keepAsync(): Promise<void> {
     const guest = this.guest;
+    this.leaveBoxes(false);
     const kept = this.readCommittedHistory();
     if (Object.isNull(guest) || Object.isNull(kept))
       return;
@@ -395,6 +405,8 @@ export class OpenWebView implements IWebViewPressTarget {
       return false;
     if (!Object.isNull(previous) && previous.id === guest.id)
       return true;
+    this.boxes.end();
+    this.boxes.stay();
     if (!Object.isNull(previous)) {
       this.permissions.leave();
       this.setFullScreen(false);
@@ -550,8 +562,11 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!isControlled)
       this.markControlled(false);
     this.isControlAsked = isControlled;
-    if (isControlled)
+    if (isControlled) {
+      this.boxes.end();
+      this.popUpBoxes?.end();
       this.permissions.noteControl();
+    }
     this.takeDrops();
     if (isControlled && this.isPdf && !this.isPdfHidden)
       this.hidePdf();
@@ -673,6 +688,7 @@ export class OpenWebView implements IWebViewPressTarget {
         if (!contents.isLoading())
           return OpenWebView.noHistory();
         this.navigationCount += 1;
+        this.stayBoxes();
         contents.stop();
         return OpenWebView.started();
     }
@@ -1033,6 +1049,10 @@ export class OpenWebView implements IWebViewPressTarget {
     this.refusals.note(request, asker ?? this.readPageOrigin(), this.pressCount + this.navigationCount);
   }
 
+  public answerBox(id: number, outcome: WebViewBoxOutcome, text: string, stops: boolean): boolean {
+    return this.boxes.receive(id, outcome, text, stops);
+  }
+
   public askFullScreen(request: IWebViewPermissionRequest): void {
     this.fullScreenAskers.add(request.isMainFrame ? null : request.requestingUrl);
     this.isFullScreenAllowed = this.takePress(this.now());
@@ -1077,6 +1097,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.setFullScreen(false);
     this.permissions.leave();
     this.isClosed = true;
+    this.boxes.close();
     this.siteHold?.resolve();
     this.closePopUp();
     this.keeper.stop();
@@ -1224,6 +1245,14 @@ export class OpenWebView implements IWebViewPressTarget {
       if (this.isBound(guest))
         this.refuse(request);
     });
+    guest.takeDialogs((request, answer) => {
+      if (!this.isBound(guest))
+        return answer(false, String.empty);
+      this.boxes.ask(request, guest.readOrigin(), !this.isControlAsked, answer);
+    }, () => {
+      if (this.isBound(guest))
+        this.boxes.end();
+    });
     guest.setWindowOpenHandler(details => {
       if (!this.isBound(guest))
         return WindowOpenAnswer.denied;
@@ -1317,6 +1346,8 @@ export class OpenWebView implements IWebViewPressTarget {
       this.local.noteShown(url ?? guest.getURL());
       this.dismissal.noteNavigation();
       this.pressedLink = null;
+      this.boxes.noteDocument();
+      this.popUpBoxes?.stay();
       if (Object.isNull(this.popUp))
         this.popUpAddresses.clear();
       this.documentCount += 1;
@@ -1351,6 +1382,9 @@ export class OpenWebView implements IWebViewPressTarget {
         return;
       if (this.loadDroppedAgain())
         return;
+      this.boxes.noteStop();
+      if (!this.boxes.isAway)
+        this.popUpBoxes?.stay();
       this.askedLoad = null;
       this.local.endLoad();
       this.focus.noteStop(guest);
@@ -1372,8 +1406,10 @@ export class OpenWebView implements IWebViewPressTarget {
       this.formGuard.noteAddress(guest.getURL());
       this.noteCommitted(guest);
       this.focus.noteStop(guest);
-      if (isMainFrame)
+      if (isMainFrame) {
+        this.stayBoxes();
         this.focus.noteMove(guest);
+      }
     });
     guest.on(Resources.foundInPageEvent, (_event, result) => {
       if (this.isBound(guest))
@@ -1425,6 +1461,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!this.isBound(guest))
       return;
     this.closePopUp();
+    this.boxes.end();
     this.permissions.leave();
     this.releaseWatchedKeys();
     this.entering = null;
@@ -1907,11 +1944,15 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private async leavesAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy): Promise<boolean> {
-    if (this.guest === guest)
+    if (this.guest === guest) {
+      this.leaveBoxes(!this.isControlAsked);
       await this.focus.endForLoadAsync(guest, new URL(url).href);
+    }
     const isPermitted = this.permits(url, policy);
-    if (!isPermitted && this.guest === guest)
+    if (!isPermitted && this.guest === guest) {
+      this.stayBoxes();
       this.focus.noteStop(guest);
+    }
     return isPermitted;
   }
 
@@ -1987,7 +2028,9 @@ export class OpenWebView implements IWebViewPressTarget {
       this.local.startNavigation(navigation, local);
       if (navigation.isMainFrame) {
         this.loadingPolicy = this.policy;
-        if (pressed === navigation.url && this.hasLinkPress() && !Object.isNull(navigation.frame) && navigation.initiator?.frameTreeNodeId === navigation.frame.frameTreeNodeId)
+        const isFromLink = pressed === navigation.url && this.hasLinkPress() && !Object.isNull(navigation.frame) && navigation.initiator?.frameTreeNodeId === navigation.frame.frameTreeNodeId;
+        this.boxes.notePageLoad(isFromLink && !this.isControlAsked);
+        if (isFromLink)
           this.emit(WebViewEventKind.LinkPressed, { [Resources.addressField]: pressed });
       }
       return;
@@ -2045,6 +2088,7 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument) {
       this.isNavigating = true;
+      this.boxes.noteStart();
       this.noteLeave();
       this.focus.noteStart(guest, navigation.url);
     }
@@ -2114,9 +2158,12 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private startPopUp(guest: IWebViewContents, window: IPopUpWindow): void {
     this.popUp = window;
+    this.popUpBoxes = new WebViewPopUpBoxes(window, () => !this.isControlAsked, t => this.refuse(Resources.boxRequest, t), this.waitAsync, this.now);
     window.on(Resources.closedEvent, () => {
-      if (this.popUp === window)
-        this.popUp = null;
+      if (this.popUp !== window)
+        return;
+      this.popUp = null;
+      this.popUpBoxes = null;
     });
     this.openPopUp(window);
     if (!this.isBound(guest) || this.isClosed)
@@ -2125,9 +2172,21 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private closePopUp(): void {
     const window = this.popUp;
+    this.popUpBoxes?.close();
+    this.popUpBoxes = null;
     this.popUp = null;
     if (!Object.isNull(window) && !window.isDestroyed())
       window.close();
+  }
+
+  private leaveBoxes(isPersons: boolean): void {
+    this.boxes.leave(isPersons);
+    this.popUpBoxes?.leave();
+  }
+
+  private stayBoxes(): void {
+    this.boxes.stay();
+    this.popUpBoxes?.stay();
   }
 
   private readLink(guest: IWebViewContents, address: string): Promise<boolean> | null {
@@ -2372,6 +2431,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private crash(): void {
+    this.boxes.end();
     this.releaseWatchedKeys();
     this.favicon.cancel();
     this.isCrashed = true;
@@ -2650,6 +2710,12 @@ export class OpenWebView implements IWebViewPressTarget {
     this.emit(WebViewEventKind.NavigationRefused, {
       [Resources.addressField]: url, [Resources.originField]: OpenWebView.originOf(url), [Resources.isRedirectField]: isRedirect, [Resources.fromPressField]: isFromPress
     });
+  }
+
+  private reportRefusal(request: string, origin: string): void {
+    this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin });
+    if (request === Resources.boxRequest)
+      void this.guest?.executeJavaScriptInNamedWorld(Resources.permissionWorld, Resources.boxRefusedScript).catch(() => undefined);
   }
 
   private emit(kind: WebViewEventKind, details: JsonObject = {}): void {

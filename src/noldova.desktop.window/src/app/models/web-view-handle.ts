@@ -20,6 +20,7 @@ import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
 import type { IWebViewNavigateOptions } from "../interfaces/i-web-view-navigate-options.js";
 import type { WebViewService } from "../services/web-view.service.js";
 import type { Tab } from "./layout/tab.js";
+import type { ShownPageBox } from "./shown-page-box.js";
 import { WebViewPageWait } from "./web-view-page-wait.js";
 import { Resources } from "../../resources.js";
 
@@ -42,6 +43,7 @@ export class WebViewHandle implements IOwnedWebView {
   public layer: IWebViewLayer<unknown> | null = null;
   public sitesNotice: IWebViewLayer<unknown> | null = null;
   public keyringNotice: IWebViewLayer<unknown> | null = null;
+  public pageBox: ShownPageBox | null = null;
   public isWanted: boolean = false;
   public isShown: boolean = false;
   public isControlled: boolean = false;

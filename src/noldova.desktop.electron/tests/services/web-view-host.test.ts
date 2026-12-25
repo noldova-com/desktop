@@ -55,6 +55,7 @@ import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.
 import type { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixture.js";
 import { UnlistableKeysFixture } from "../fixtures/unlistable-keys.fixture.js";
 import { UnreadableSessionEngineFixture } from "../fixtures/unreadable-session-engine.fixture.js";
+import { WebViewBoxRequestFixture } from "../fixtures/web-view-box-request.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 
 class SessionHostHarness {
@@ -2596,6 +2597,32 @@ export class WebViewHostTests {
       JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:webViewInput").map(t => t[1])));
     Assert.areEqual(JSON.stringify(["Emulation.setFocusEmulationEnabled true", "Page.captureScreenshot", "Emulation.setFocusEmulationEnabled false"]),
       JSON.stringify(debuggee.sent.filter(t => t.method === "Emulation.setFocusEmulationEnabled" || t.method === "Page.captureScreenshot").map(t => t.method === "Page.captureScreenshot" ? t.method : `${t.method} ${JSON.stringify(t.params).includes("true")}`)));
+  }
+
+  @TestMethod
+  public async takesABoxesAnswerOnlyFromTheViewsOwnWindowAndOnlyAWholeOne(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("linux", window.id);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const answers: string[] = [];
+    contents.url = "https://example.com/";
+    contents.askBox(new WebViewBoxRequestFixture(), (isAccepted, text) => answers.push(`${isAccepted} ${text}`));
+    const accepted = { id: 1, outcome: "Accepted", text: "Ideas", stops: false };
+    const answer = (value: unknown, module: string = "browser", event: typeof trusted = trusted): void => electron.ipcMain.send("desktop:webViewBox", event, module, "1", value);
+
+    answer({ ...accepted, outcome: "Shown" });
+    answer(accepted, "browser", MainProcessStartFixture.trustedEvent("linux", window.id + 1));
+    answer(accepted, "notes");
+    for (const refused of [null, "Accepted", { ...accepted, id: "1" }, { ...accepted, outcome: "Yes" }, { ...accepted, text: null }, { ...accepted, stops: 1 }])
+      answer(refused);
+    const before = answers.length;
+    answer(accepted);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual("true Ideas", answers.join(","));
+    Assert.areEqual(1, window.webContents.sent.filter(t => t[0] === "desktop:webViewInput").length);
   }
 
   @TestMethod

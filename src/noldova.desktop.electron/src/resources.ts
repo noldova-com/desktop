@@ -17,6 +17,7 @@ import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electr
 import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
 import { QuitChoice } from "./enums/quit-choice.js";
+import { WebViewBoxKind } from "./enums/web-view-box-kind.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
 import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
 import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
@@ -106,6 +107,7 @@ export class Resources {
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
+  public static readonly webViewBoxChannel: string = "desktop:webViewBox";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
@@ -890,6 +892,29 @@ export class Resources {
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
   public static readonly printRequest: string = "print";
+  public static readonly boxRequest: string = "box";
+  public static readonly runDialogEvent: string = "-run-dialog";
+  public static readonly cancelDialogsEvent: string = "-cancel-dialogs";
+  public static readonly boxKind: string = "Box";
+  public static readonly boxEndedKind: string = "BoxEnded";
+  public static readonly boxField: string = "box";
+  public static readonly hostField: string = "host";
+  public static readonly boxKinds: ReadonlyMap<string, WebViewBoxKind> = new Map([["alert", WebViewBoxKind.Message], ["confirm", WebViewBoxKind.Confirm], ["prompt", WebViewBoxKind.Prompt]]);
+  public static readonly presetField: string = "preset";
+  public static readonly offersStopField: string = "offersStop";
+  public static readonly outcomeField: string = "outcome";
+  public static readonly stopsField: string = "stops";
+  public static readonly webViewBoxPresetLimit: number = 10_240;
+  public static readonly webViewBoxShownMilliseconds: number = 3_000;
+  public static readonly webViewBoxRefusalLimit: number = 10;
+  public static readonly webViewBoxRefusalMilliseconds: number = 100;
+  public static readonly webViewBoxRefusalSpanMilliseconds: number = 1_000;
+  public static readonly boxRefusedText: string = "alert(), confirm() or prompt() was refused.";
+  public static readonly boxRefusedScript: string = `console.warn(${JSON.stringify(Resources.boxRefusedText)})`;
+  public static readonly stopBoxesLabel: string = "Don’t show more boxes from this page";
+  public static readonly popUpBoxLineLimit: number = 15;
+  public static readonly popUpBoxTextLimit: number = 1_000;
+  public static readonly promptEventSuffix: string = ".prompt";
   public static readonly formWorld: string = "noldova.forms";
   public static readonly formBinding: string = "noldovaNoteSecret";
   public static readonly formBindingParams: object = { [Resources.nameField]: Resources.formBinding, [Resources.executionContextNameField]: Resources.formWorld };
@@ -1475,6 +1500,7 @@ export class Resources {
     webViewClose: Resources.webViewCloseChannel,
     webViewPageCheck: Resources.webViewPageCheckChannel,
     webViewPanes: Resources.webViewPanesChannel,
+    webViewBox: Resources.webViewBoxChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
@@ -1616,6 +1642,7 @@ export class Resources {
   public static readonly unresponsiveEvent: "unresponsive" = "unresponsive";
   public static readonly responsiveEvent: "responsive" = "responsive";
   public static readonly cleanExitReason: string = "clean-exit";
+  public static readonly noneBoxType: "none" = "none";
   public static readonly warningBoxType: "warning" = "warning";
   public static readonly infoBoxType: "info" = "info";
   public static readonly errorBoxType: "error" = "error";
@@ -3276,6 +3303,7 @@ export class Resources {
   const { Event, MouseEvent, String } = globalThis;
   const { apply, defineProperty } = Reflect;
   const { addEventListener, dispatchEvent, removeEventListener } = EventTarget.prototype;
+  const { getAttribute, removeAttribute, setAttribute } = Element.prototype;
   const { toLowerCase } = String.prototype;
   const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
   const { execCommand: run } = Document.prototype;
@@ -3294,7 +3322,7 @@ export class Resources {
   defineProperty(globalThis, "noldovaPrints", { value: true });
   apply(addEventListener, document, [key + ".ask", offer]);
   offer();
-  const { print, execCommand } = {
+  const { print, prompt, execCommand } = {
     print() {
       if (apply(readState, document, []) === "complete")
         ask();
@@ -3303,12 +3331,22 @@ export class Resources {
         apply(addEventListener, globalThis, ["load", ask, { once: true }]);
       }
     },
+    prompt(message = "", preset = "") {
+      const text = String(message);
+      const suggested = String(preset);
+      apply(setAttribute, port, ["text", text]);
+      apply(setAttribute, port, ["preset", suggested]);
+      apply(removeAttribute, port, ["answer"]);
+      apply(dispatchEvent, port, [new Event(key + "${Resources.promptEventSuffix}")]);
+      return apply(getAttribute, port, ["answer"]);
+    },
     execCommand(command, ...rest) {
       const name = String(command);
       return apply(toLowerCase, name, []) === "print" && !isAllowed() ? false : apply(run, this, [name, ...rest]);
     }
   };
   defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
+  defineProperty(globalThis, "prompt", { value: prompt, writable: true, enumerable: true, configurable: true });
   defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
   ${Resources.formatPdfViewerScript()}
 })()`;
@@ -3383,7 +3421,13 @@ export class Resources {
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
   addEventListener.call(document, key, event => {
     event.preventDefault();
-    event.relatedTarget.addEventListener(key, judge);
+    const port = event.relatedTarget;
+    port.addEventListener(key, judge);
+    port.addEventListener(key + "${Resources.promptEventSuffix}", () => {
+      const answer = globalThis.prompt(port.getAttribute("text"), port.getAttribute("preset"));
+      if (answer !== null)
+        port.setAttribute("answer", answer);
+    });
   }, { once: true });
   dispatchEvent.call(document, new Event(key + ".ask"));
 })()`;
@@ -3419,6 +3463,10 @@ export class Resources {
 
   public static formatWebViewFrameWithoutRule(view: string): string {
     return `Web view ${view} loads a frame with its scripts but without its print rule: the engine has not confirmed it`;
+  }
+
+  public static formatPopUpBoxTitle(host: string | null, isQuestion: boolean): string {
+    return `${host ?? "This page"} ${isQuestion ? "asks" : "says"}`;
   }
 
   public static formatPopUpName(view: string): string {

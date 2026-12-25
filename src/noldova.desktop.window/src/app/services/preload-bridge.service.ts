@@ -41,6 +41,7 @@ import { ClipboardImage } from "../models/clipboard-image.js";
 import { FieldMenuRequest } from "../models/field-menu-request.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import { JsonValueCheck } from "../models/json-value-check.js";
+import { PageBox } from "../models/page-box.js";
 import { QuitQuestion } from "../models/quit-question.js";
 import { SpellingOffer } from "../models/spelling-offer.js";
 import { StartupState } from "../models/startup-state.js";
@@ -561,6 +562,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.pressWebView(moduleId, view, press);
   }
 
+  public answerWebViewBox(moduleId: string, view: string, answer: JsonObject): void {
+    this.bridge.answerWebViewBox(moduleId, view, answer);
+  }
+
   public watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void {
     this.bridge.watchWebViewDismissal(moduleId, view, watch);
   }
@@ -646,7 +651,9 @@ export class PreloadBridgeService extends ClipboardWriter {
         view: json.readString(nameof<IWebViewInput>(t => t.view)),
         kind,
         ...kind === WebViewInputKind.Dismissed ? { dismissal: PreloadBridgeService.readWebViewDismissed(json.readObject(nameof<IWebViewInput>(t => t.dismissal))) } : {},
-        ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: json.readBoolean(nameof<IWebViewInput>(t => t.offersDebianPackage)) } : {}
+        ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: json.readBoolean(nameof<IWebViewInput>(t => t.offersDebianPackage)) } : {},
+        ...kind === WebViewInputKind.Box ? { box: PageBox.fromJson(json.readObject(nameof<IWebViewInput>(t => t.box))) } : {},
+        ...kind === WebViewInputKind.BoxEnded ? { id: json.readInteger(nameof<IWebViewInput>(t => t.id)) } : {}
       };
     }
     catch {
@@ -792,6 +799,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onWebViewInput))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseWebViewFocus))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pressWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewBox))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewDismissal))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
