@@ -1252,7 +1252,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.documentCount += 1;
       this.refusals.forgetHeld();
       this.downloads.noteDocument(guest.getURL());
-      this.permissions.noteDocument(guest.getURL(), () => guest.readHistory().index);
+      this.permissions.noteDocument(guest.getURL(), () => guest.readHistory());
       this.sizeWait.end(guest);
       this.endCommits();
       this.filtering.noteNavigation(guest);

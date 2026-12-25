@@ -1181,7 +1181,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async countsNoEarlierAnswerInAViewThatKeepsAskingOrAPageBeforeThePersonsOwn(): Promise<void> {
+  public async countsNoEarlierAnswerInAViewThatKeepsAskingOrAPageBeforeOrAfterThePersonsOwn(): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] })).startAsync();
     const { contents, open } = harness;
     const counts: boolean[] = [];
@@ -1201,9 +1201,11 @@ export class OpenWebViewTests {
     await open.navigateAsync("https://example.com/second", false, undefined, true);
     show("https://example.com/second", 1);
     show("https://example.com/first", 0);
+    await open.navigateAsync("https://example.com/first", false, undefined, true);
+    show("https://example.com/first", 0);
     show("https://example.com/second", 1);
 
-    Assert.areEqual("false,true,false,false", counts.join(","));
+    Assert.areEqual("false,true,false,false,false", counts.join(","));
   }
 
   @TestMethod

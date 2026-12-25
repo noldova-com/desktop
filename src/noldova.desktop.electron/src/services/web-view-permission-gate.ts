@@ -12,6 +12,7 @@ import { WebViewEventKind, WebViewPermission, WebViewPermissionAnswer, WebViewPe
 
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewPermissionState } from "../interfaces/i-web-view-permission-state.js";
+import type { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewPermissionQuestion } from "../models/web-view-permission-question.js";
 import { Resources } from "../resources.js";
 import type { WebViewAskedLoad } from "./web-view-asked-load.js";
@@ -128,20 +129,23 @@ export class WebViewPermissionGate {
     this.loadControls = controls;
   }
 
-  public noteDocument(address: string, readIndex: () => number): void {
+  public noteDocument(address: string, readHistory: () => WebViewHistory): void {
     if (URL.parse(address)?.origin !== this.onceOrigin)
       this.forgetOnce();
     this.leave();
     this.hasDevices = false;
-    if (this.ownIndex > 0 && address !== Resources.blankPage && readIndex() < this.ownIndex)
+    if (this.ownIndex > 0 && address !== Resources.blankPage && readHistory().index < this.ownIndex)
       this.isMarked = true;
     if (this.load?.isAt(address) !== true)
       return;
     this.load = null;
     if (!this.isMarked || this.loadControls !== this.controls || this.readState().hasPopUp)
       return;
+    const { entries, index } = readHistory();
+    if (index !== entries.length - 1)
+      return;
     this.isMarked = false;
-    this.ownIndex = readIndex();
+    this.ownIndex = index;
   }
 
   public noteControl(): void {

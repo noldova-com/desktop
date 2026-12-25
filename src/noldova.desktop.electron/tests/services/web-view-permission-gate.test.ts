@@ -10,6 +10,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 
 import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-permission-request.js";
+import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
 import { WebViewAskedLoad } from "../../src/services/web-view-asked-load.js";
 import { WebViewPermissionBook } from "../../src/services/web-view-permission-book.js";
@@ -59,13 +60,13 @@ class GateHarness {
     this.gate.noteControl();
   }
 
-  public load(address: string, controls: number | null = this.gate.controlCount, shown: string = address, index: number = 0): void {
+  public load(address: string, controls: number | null = this.gate.controlCount, shown: string = address, index: number = 0, last: number = index): void {
     this.gate.expect(new WebViewAskedLoad(new FakeWebView(7, 3, "persist:browser.workspace-1").contents, address, new WebViewNavigationPolicy([]), 1), controls);
-    this.show(shown, index);
+    this.show(shown, index, last);
   }
 
-  public show(address: string, index: number = 0): void {
-    this.gate.noteDocument(address, () => index);
+  public show(address: string, index: number = 0, last: number = index): void {
+    this.gate.noteDocument(address, () => new WebViewHistory(Array.from({ length: last + 1 }, () => ({ url: address, title: String.empty })), index));
   }
 
   public choose(permission: WebViewPermission, setting: WebViewPermissionSetting): void {
@@ -248,15 +249,15 @@ export class WebViewPermissionGateTests {
   }
 
   @TestMethod
-  public countsNoEarlierAnswerInAPageBeforeThePersonsOwn(): void {
+  public countsNoEarlierAnswerInAPageBeforeOrAfterThePersonsOwn(): void {
     const harness = new GateHarness();
     const counts: boolean[] = [];
     const showAt = (index: number, address: string = "https://example.com/next"): void => {
       harness.show(address, index);
       counts.push(harness.allows());
     };
-    const loadAt = (index: number): void => {
-      harness.load("https://example.com/next", harness.gate.controlCount, "https://example.com/next", index);
+    const loadAt = (index: number, last: number = index): void => {
+      harness.load("https://example.com/next", harness.gate.controlCount, "https://example.com/next", index, last);
       counts.push(harness.allows());
     };
     harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
@@ -271,8 +272,11 @@ export class WebViewPermissionGateTests {
     showAt(2);
     loadAt(3);
     showAt(2);
+    loadAt(2, 3);
+    showAt(3);
+    loadAt(3);
 
-    Assert.areEqual("true,true,true,true,true,false,false,true,false", counts.join(","));
+    Assert.areEqual("true,true,true,true,true,false,false,true,false,false,false,true", counts.join(","));
   }
 
   @TestMethod

@@ -271,6 +271,9 @@ test.describe("what a page may use", () => {
     await goBackAsync(mainProcess, `${originOf(server)}/again`);
     await pressAsync(mainProcess, give);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("gave up");
+    await enterAsync(mainProcess, `${originOf(server)}/again`);
+    await pressAsync(mainProcess, give);
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("gave up");
     await loadAsync(mainProcess, `${originOf(server)}/last`);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
 
