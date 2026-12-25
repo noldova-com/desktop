@@ -130,12 +130,12 @@ export class TerminalRelaunchTests {
     await setImmediate();
 
     Assert.areEqual(0, process.relaunched.length);
-    Assert.areEqual("requestSingleInstanceLock,quit", electron.app.calls.slice(-2).join(","));
+    Assert.areEqual("requestSingleInstanceLock,exit 0", electron.app.calls.filter(t => !t.startsWith("setPath")).slice(-2).join(","));
   }
 
   @TestMethod
   @TestData(true, "releaseSingleInstanceLock,requestSingleInstanceLock", 1)
-  @TestData(false, "releaseSingleInstanceLock,requestSingleInstanceLock,quit", 0)
+  @TestData(false, "releaseSingleInstanceLock,requestSingleInstanceLock,exit 0", 0)
   public async runsInTheTerminalWhenItCannotStartItselfApartFromIt(regainsLock: boolean, calls: string, listeners: number): Promise<void> {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("darwin", ["/electron/electron"]);
@@ -175,9 +175,9 @@ export class TerminalRelaunchTests {
     };
 
     await MainProcessStartFixture.startAsync(electron, process);
-    await Condition.waitAsync(() => app.calls.includes("quit"));
+    await Condition.waitAsync(() => app.calls.includes("exit 0"));
 
-    Assert.areEqual("releaseSingleInstanceLock,requestSingleInstanceLock,quit", TerminalRelaunchTests.callsAfterTheSandbox(electron).join(","));
+    Assert.areEqual("releaseSingleInstanceLock,requestSingleInstanceLock,exit 0", TerminalRelaunchTests.callsAfterTheSandbox(electron).join(","));
     Assert.areEqual(JSON.stringify([{ startFolder: "/home/person/work" }, { startFolder: "/home/person/work" }]), JSON.stringify(app.lockData));
   }
 
@@ -198,6 +198,7 @@ export class TerminalRelaunchTests {
   }
 
   private static callsAfterTheSandbox(electron: FakeElectron): string[] {
-    return electron.app.calls.slice(electron.app.calls.indexOf("enableSandbox") + 1).filter(t => !t.startsWith("setAppUserModelId ") && !t.startsWith("setDesktopName "));
+    return electron.app.calls.slice(electron.app.calls.indexOf("enableSandbox") + 1)
+      .filter(t => !t.startsWith("setAppUserModelId ") && !t.startsWith("setDesktopName ") && !t.startsWith("setPath "));
   }
 }

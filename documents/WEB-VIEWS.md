@@ -759,7 +759,7 @@ Without it the module is told nothing and the question is refused.
   While input the runtime part sent is still on its way, the host can't tell the person's apart and counts neither, so a later press tells it.
 - A page without an `http:` or `https:` origin, an error page and a stopped page tell nothing.
   An origin whose host ends in a dot, such as `https://example.com.`, is its own site, and `findStoredSitesAsync` takes it as it comes.
-- The host keeps no list of these sites; what the module keeps of them is its own choice.
+- The host remembers the hosts of these sites only while the view is open, for [its sound](#the-hosts-defaults), and writes them nowhere; what the module keeps of them is its own choice.
 - `findStoredSitesAsync(profileKey, origins)` answers which of the sites it names still store something in the profile, in the order given, and no cookie's name or value.
   The origins are written as `clearSiteDataAsync` takes them, 1 to 100 a call.
   An app that gives its views its own engine answers it as `Unavailable` while its session has no `openStorageReader`.
@@ -1023,6 +1023,13 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
   A drag that starts in the same frame of the page is the page's own and goes through, also when it carries a picture as a file, and so does a picture the person pastes.
   The host refuses every drop it can, but an app shouldn't count on this refusal as a protection.
+- A page plays no sound before the person has pressed or typed something on its site in the view, as in an ordinary browser; a video without sound still starts by itself.
+  The engine refuses such a sound, as `NotAllowedError`, until the page has had a press or a key.
+  An agent's click counts as one for the engine, so the host also keeps the page silent until the person's own: then a page may believe it plays, but nothing is heard.
+  Which input is the person's own is judged as [Sites the person uses](#sites-the-person-uses) says, whether or not the module asks to be told.
+  A page whose connection broke off after it showed counts too.
+  The site's other pages in the same view aren't silenced again, but the engine may still want a press on each.
+  A page's pop-up goes by the same list of sites as its view, so one of the site the person pressed on is heard at once, and one of another site isn't.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
   By default a page or frame may navigate only to one of the view's allowed origins.
   Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their `wss:` WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.

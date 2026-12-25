@@ -18,8 +18,10 @@ export class WebViewSite {
   }
 
   public static isSame(first: string, second: string): boolean {
-    const host = WebViewSite.hostOf(first);
-    const other = WebViewSite.hostOf(second);
+    return WebViewSite.isSameHost(WebViewSite.hostOf(first), WebViewSite.hostOf(second));
+  }
+
+  public static isSameHost(host: string, other: string): boolean {
     if (host.length > 0 && host === other)
       return true;
     const site = WebViewSite.read(host);

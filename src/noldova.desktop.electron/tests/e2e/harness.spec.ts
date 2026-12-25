@@ -146,6 +146,7 @@ test.describe("the workflows' checkpoints", () => {
     ["main-process-log.spec.ts", "It reads made-up logs and starts no app."],
     ["off-cursor-placement.spec.ts", "It places a made-up window and starts no app."],
     ["process-control.spec.ts", "It ends made-up programs and starts no app."],
+    ["refused-start.spec.ts", "Its app shows a system message box and no window."],
     ["responsible-process.spec.ts", "It asks macOS about programs, which the window doesn't show."],
     ["secrets.spec.ts", "It seals and opens a secret, which the window doesn't show."],
     ["shared-files.spec.ts", "Its pages load files they don't show."],

@@ -48,6 +48,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public restoredUrl: string | null = null;
   public findRequest: number = 0;
   public zoomFactor: number = 1;
+  public isMuted: boolean = false;
   public readonly inputs: IWebViewKeyEvent[] = [];
   public readonly mouseEvents: IWebViewMouseEvent[] = [];
   public readonly texts: string[] = [];
@@ -169,6 +170,10 @@ export class FakeWebViewContents implements IWebViewContents {
   public setZoomFactor(factor: number): void {
     this.zoomFactor = factor;
     this.calls.push(`zoom ${factor}`);
+  }
+
+  public setAudioMuted(isMuted: boolean): void {
+    this.isMuted = isMuted;
   }
 
   public findInPage(text: string, options: IFindInPageOptions): number {

@@ -107,6 +107,7 @@ export class PackageStageTests {
 
     Assert.isTrue(JSON.stringify(written["dependencies"]).includes(`"${context}":"${InstalledAppFixture.VERSION}"`), JSON.stringify(written["dependencies"]));
     Assert.areEqual(InstalledAppFixture.VERSION, await PackageStageTests.readVersionAsync(path.join(stage.folder, "node_modules", ...context.split("/"))));
+    Assert.isFalse("type" in written, "The packaged app's package.json names no type: with \"module\", Electron is ready only once the main process's entry has loaded, so a start that waits for it never ends.");
   }
 
   @TestMethod
