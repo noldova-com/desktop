@@ -11,7 +11,8 @@ import { createServer, type Server } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 
 import "@noldova/context.core";
-import { expect } from "@playwright/test";
+import { JsonReader } from "@noldova/context.json";
+import { type JSHandle, type Page, expect } from "@playwright/test";
 
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
 import { CommandSearchFixture } from "./command-search.fixture.ts";
@@ -26,11 +27,13 @@ export class WebViewCertificatesFixture implements AsyncDisposable {
   private readonly mainProcess: MainProcessFixture;
   private readonly pages: Server;
   private readonly untrusted: Server;
+  private readonly events: JSHandle<unknown[]>;
   private connections: number = 0;
   private requests: number = 0;
 
-  private constructor(mainProcess: MainProcessFixture, certificate: UntrustedCertificateFixture) {
+  private constructor(mainProcess: MainProcessFixture, certificate: UntrustedCertificateFixture, events: JSHandle<unknown[]>) {
     this.mainProcess = mainProcess;
+    this.events = events;
     this.pages = createServer((_request, response) => response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(this.formatPage()));
     this.untrusted = createSecureServer({ key: certificate.key, cert: certificate.certificate }, (_request, response) => {
       this.requests += 1;
@@ -44,7 +47,7 @@ export class WebViewCertificatesFixture implements AsyncDisposable {
   }
 
   public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewCertificatesFixture> {
-    const certificates = new WebViewCertificatesFixture(mainProcess, await UntrustedCertificateFixture.createAsync());
+    const certificates = new WebViewCertificatesFixture(mainProcess, await UntrustedCertificateFixture.createAsync(), await WebViewCertificatesFixture.listenAsync(mainProcess.window));
     for (const server of [certificates.pages, certificates.untrusted]) {
       server.listen(0, WebViewCertificatesFixture.HOST);
       await once(server, "listening");
@@ -105,6 +108,11 @@ export class WebViewCertificatesFixture implements AsyncDisposable {
     return JSON.stringify(await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.events", null));
   }
 
+  public async readRefusedRequestsAsync(): Promise<readonly string[]> {
+    const kept = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t));
+    return kept.filter(t => t.readString("kind") === "RequestRefused").map(t => t.readObject("details").readString("request"));
+  }
+
   private formatPage(): string {
     const socket = this.untrustedOrigin.replace("https:", "wss:");
     return "<!doctype html><title>Certificates</title><body style=\"margin:0\"><div id=\"open\" style=\"width:200px;height:100px\">Open</div><script>"
@@ -113,6 +121,16 @@ export class WebViewCertificatesFixture implements AsyncDisposable {
       + "globalThis.openFrame = () => new Promise(resolve => { const frame = document.createElement(\"iframe\"); frame.addEventListener(\"load\", () => resolve(\"ended\"));"
       + ` frame.src = "${this.untrustedOrigin}/frame"; document.body.append(frame); });`
       + `globalThis.sendRequest = () => fetch("${this.untrustedOrigin}/request", { mode: "no-cors" }).then(() => "answered", () => "refused");</script></body>`;
+  }
+
+  private static listenAsync(window: Page): Promise<JSHandle<unknown[]>> {
+    return window.evaluateHandle(() => {
+      const events: unknown[] = [];
+      globalThis.desktop?.onWebViewEvent(t => {
+        events.push(t);
+      });
+      return events;
+    });
   }
 
   private static portOf(server: Server): number {

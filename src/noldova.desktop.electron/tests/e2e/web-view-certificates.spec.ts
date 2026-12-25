@@ -17,12 +17,13 @@ test("a socket, a frame, a request, a pop-up and a page whose certificate isn't 
     ended.push(await certificates.tryAsync(name));
 
   expect(ended).toEqual(["closed", "closed", "closed", "ended", "ended", "refused", "closed"]);
-  await expect.poll(() => certificates.readEventsAsync()).toContain("RequestRefused");
+  await expect.poll(() => certificates.readRefusedRequestsAsync()).toContain("certificate");
   const beforePopUp = certificates.connectionCount;
   expect(beforePopUp).toBeGreaterThan(0);
   await certificates.openPopUpAsync();
   await expect.poll(() => certificates.connectionCount).toBeGreaterThan(beforePopUp);
   await expect.poll(() => mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/).length).toBe(1);
+  await expect.poll(() => mainProcess.failures.filter(t => t.includes("/pop-up with error: ERR_CERT_")).length).toBeGreaterThan(0);
   await certificates.closePopUpAsync();
   const beforePage = certificates.connectionCount;
   await certificates.openPageAsync();
