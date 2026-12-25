@@ -14,6 +14,7 @@ import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permiss
 import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
+import { WebViewFocusedFrame } from "./web-view-focused-frame.js";
 import { WebViewPressRule } from "./web-view-press-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
@@ -24,6 +25,7 @@ export class WebViewFrameSessions {
   private readonly printGuard: WebViewPrintGuard;
   private readonly log: (text: string) => void;
   private readonly sessions: Set<string> = new Set();
+  private readonly frames: Map<string, string> = new Map();
   private takesFiles: boolean = false;
 
   public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void) {
@@ -31,6 +33,14 @@ export class WebViewFrameSessions {
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.log = log;
+  }
+
+  public get isEmpty(): boolean {
+    return this.sessions.size === 0;
+  }
+
+  public findFocusedAsync(guest: IWebViewContents): Promise<string | undefined> {
+    return WebViewFocusedFrame.findSessionAsync(guest, this.frames);
   }
 
   public takeFiles(guest: IWebViewContents | null, takesFiles: boolean): void {
@@ -47,6 +57,7 @@ export class WebViewFrameSessions {
 
   public reset(): void {
     this.sessions.clear();
+    this.frames.clear();
   }
 
   public receive(guest: IWebViewContents, method: string, params: unknown, page: string, session: string): void {
@@ -55,17 +66,23 @@ export class WebViewFrameSessions {
     if (method === Resources.detachedFromTargetEvent) {
       const ended = JsonReader.fromValue(params).readString(Resources.sessionIdField);
       this.sessions.delete(ended);
+      for (const [frame, session] of this.frames)
+        if (session === ended)
+          this.frames.delete(frame);
       this.printGuard.endFrame(ended);
     }
     if (method !== Resources.attachedToTargetEvent)
       return;
     const reader = JsonReader.fromValue(params);
     const target = reader.readString(Resources.sessionIdField);
-    const isWorker = reader.hasField(Resources.targetInfoField) && reader.readObject(Resources.targetInfoField).readString(Resources.typeField) !== Resources.frameTarget;
+    const info = reader.hasField(Resources.targetInfoField) ? reader.readObject(Resources.targetInfoField) : null;
+    const isWorker = !Object.isNull(info) && info.readString(Resources.typeField) !== Resources.frameTarget;
     const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
     const controls = this.privacyGuard.pageControls;
     if (!isWorker)
       this.sessions.add(target);
+    if (!isWorker && !Object.isNull(info) && info.hasField(Resources.targetIdField))
+      this.frames.set(info.readString(Resources.targetIdField), target);
     setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, target, isWaiting)
       : this.startAsync(guest, controls, target, page).catch((error: unknown) => this.noteFailure(String(error)))));
   }

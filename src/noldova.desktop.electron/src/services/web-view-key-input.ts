@@ -54,6 +54,17 @@ export class WebViewKeyInput {
     return !Object.isUndefined(modifiers) && (modifiers.length === 0 || modifiers.some(t => event.modifiers.includes(t)));
   }
 
+  public static usesClipboardNumber(params: JsonObject): boolean {
+    const modifiers = Resources.clipboardKeyNumbers.get(Number(params[Resources.keyNumberField]));
+    return !Object.isUndefined(modifiers) && (modifiers & Number(params[Resources.modifiersField])) !== 0;
+  }
+
+  public static readForFrame(params: JsonObject): JsonObject {
+    const fields = Object.fromEntries(Object.entries(params).filter(t => Resources.frameKeyFields.includes(t[0])));
+    const isUntexted = params[Resources.typeField] === Resources.charType && WebViewKeyInput.readText(params[Resources.textField]).length === 0;
+    return isUntexted ? { ...fields, [Resources.textField]: WebViewKeyInput.readText(params[Resources.keyField]) } : fields;
+  }
+
   private static type(text: string, modifiers: readonly NonNullable<KeyboardInputEvent["modifiers"]>[number][]): IWebViewKeyEvent[] {
     return [...text].map(t => ({ type: "char", keyCode: t, modifiers }));
   }

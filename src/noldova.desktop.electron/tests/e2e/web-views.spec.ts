@@ -1390,6 +1390,40 @@ test.describe("web views", () => {
     }
   });
 
+  test("a key and text the runtime part sends through the relay reach the focused field in a frame of another site, while the person's focus and keys stay in the window", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const tab = window.locator("nol-tab[data-tab-key=\"document/pages.page/1\"]");
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/type`)}`;
+      const readAsync = async (): Promise<unknown> => (await mainProcess.readFrameInViewAtAsync(page, "document.title"))?.value;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(readAsync).toBe("Type 0");
+      await expect(view(window, 0)).toHaveText("Framed");
+      await tab.focus();
+
+      await requestAsync(window, "pages.type", { view: 0, text: "héllo" });
+      await requestAsync(window, "pages.press", { view: 0, key: "q", code: "KeyQ", nativeKeyCode: 0 });
+      await expect.poll(readAsync).toBe("Type héllo q 0");
+      await window.keyboard.press("x");
+      await requestAsync(window, "pages.press", { view: 0, key: "w", code: "KeyW", nativeKeyCode: 0 });
+
+      await expect.poll(readAsync).toBe("Type héllo q w 0");
+      await expect(tab).toBeFocused();
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("input an agent sends never pastes, copies or cuts, while the person's own does, also while an agent has the page", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
@@ -3163,7 +3197,7 @@ test.describe("web views", () => {
       }).toPass({ timeout: 20000 });
       await window.mouse.click(left, top);
       await expect.poll(async () => (await mainProcess.readFrameInViewAtAsync(page, "document.activeElement?.id"))?.value).toBe("f");
-      const relayed = `${frameOrigin}/r false ${frameOrigin} foreground-tab false\n`;
+      const relayed = `${frameOrigin}/k false ${frameOrigin} foreground-tab false\n${frameOrigin}/r false ${frameOrigin} foreground-tab false\n`;
 
       await holdClockAsync(mainProcess, true, 6000);
       try {

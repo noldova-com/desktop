@@ -47,6 +47,7 @@ import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
+import { FocusPathFixture } from "../fixtures/focus-path.fixture.js";
 import { HeldPage } from "../fixtures/held-page.fixture.js";
 import { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
@@ -257,6 +258,12 @@ export class OpenWebViewTests {
   });
   private static readonly SITE_USE: WebViewDeclaration = WebViewDeclaration.fromJson({ ...OpenWebViewTests.DECLARATION.toJson(), privacy: { siteUse: true } });
   private static readonly TEXT: WebViewDeclaration = WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }] });
+  private static readonly FRAME_KEYS: WebViewDeclaration = WebViewDeclaration.fromJson({
+    methods: [
+      { name: "Input.dispatchKeyEvent", parameters: { type: {}, key: {}, code: {}, modifiers: {}, windowsVirtualKeyCode: {}, nativeVirtualKeyCode: {} } },
+      { name: "Input.insertText", parameters: { text: { required: true } } }
+    ]
+  });
   private static readonly SCREENSHOT: string = "Page.captureScreenshot";
   private static readonly MOUSE: string = "Input.dispatchMouseEvent";
   private static readonly FOCUS_EMULATION: string = "Emulation.setFocusEmulationEnabled";
@@ -835,6 +842,55 @@ export class OpenWebViewTests {
     Assert.areEqual("4 null Protocol The text input names no text.", `${OpenWebViewTests.describe(refused)} ${refused.failure?.message ?? String.empty}`);
     Assert.areEqual("héllo", harness.contents.texts.join("|"));
     Assert.isFalse(harness.contents.debugger.methods().includes("Input.insertText"));
+  }
+
+  @TestMethod
+  public async refusesAKeyWhoseNumberPastesWhateverItsName(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.FRAME_KEYS).startAsync();
+
+    const answer = await harness.open.sendAsync(8, "Input.dispatchKeyEvent", { type: "keyDown", key: "z", windowsVirtualKeyCode: 86, modifiers: 2 }, 1000);
+
+    Assert.areEqual("8 null ClipboardRefused", OpenWebViewTests.describe(answer));
+    Assert.areEqual(0, harness.contents.inputs.length);
+  }
+
+  @TestMethod
+  public async sendsARelayedKeyAndTextInTurnToTheFrameOfAnotherSiteThatHoldsThePagesFocus(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.FRAME_KEYS).startAsync();
+    const { debugger: target } = harness.contents;
+    target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
+    FocusPathFixture.install(target, [{ nodeName: "IFRAME", frameId: "a" }]);
+
+    const answers = await Promise.all([
+      harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK", nativeVirtualKeyCode: 40 }, 1000),
+      harness.open.sendAsync(2, "Input.insertText", { text: 7 }, 1000),
+      harness.open.sendAsync(3, "Input.dispatchKeyEvent", { type: "keyUp", code: "KeyK" }, 1000),
+      harness.open.sendAsync(4, "Input.insertText", { text: "héllo" }, 1000)
+    ]);
+
+    Assert.areEqual("1 {} none|2 null Protocol|3 null Protocol|4 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual("frame-1 Input.dispatchKeyEvent,frame-1 Input.insertText", target.framed.filter(t => t.includes(" Input.")).join(","));
+    Assert.areEqual(JSON.stringify([{ type: "rawKeyDown", key: "k", code: "KeyK" }, { text: "héllo" }]),
+      JSON.stringify(target.sent.filter(t => t.method.startsWith("Input.")).map(t => t.params)));
+    Assert.areEqual("0 0", `${harness.contents.inputs.length} ${harness.contents.texts.length}`);
+  }
+
+  @TestMethod
+  public async sendsARelayedKeyAndTextToThePageItselfWhileItsFocusIsInNoFrameOfAnotherSiteAndAfterThatFrameIsGone(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.FRAME_KEYS).startAsync();
+    const { debugger: target } = harness.contents;
+    target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
+    FocusPathFixture.install(target, []);
+
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK" }, 1000);
+    await harness.open.sendAsync(2, "Input.insertText", { text: "a" }, 1000);
+    target.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
+    target.sent.splice(0);
+    await harness.open.sendAsync(3, "Input.insertText", { text: "b" }, 1000);
+
+    Assert.areEqual("1 a,b", `${harness.contents.inputs.length} ${harness.contents.texts.join(",")}`);
+    Assert.isFalse(target.methods().includes("Page.getFrameTree"));
+    Assert.isFalse(target.framed.some(t => t.includes(" Input.")));
   }
 
   @TestMethod

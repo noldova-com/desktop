@@ -32,6 +32,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js";
+import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
 import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
@@ -162,6 +163,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private relayCopies: number = 0;
   private declinedKey: IKeyStroke | null = null;
   private isAnswerAwaited: boolean = false;
+  private typing: Promise<void> = Promise.resolve();
   private touchPoints: readonly unknown[] = [];
   private uncountedInputs: number = 0;
   private refusedPages: ReadonlyMap<number, string> = new Map();
@@ -645,7 +647,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const stroke = method === Resources.dispatchKeyEventMethod ? OpenWebView.readStroke(params) : null;
     if (!Object.isNull(stroke) && this.isShortcut(stroke))
       return OpenWebView.fail(call, WebViewFailureKind.ShortcutRefused);
-    if (Object.isNull(stroke) ? this.pastesSelection(method, params) : WebViewKeyInput.read(params).some(t => WebViewKeyInput.usesClipboard(t)))
+    if (Object.isNull(stroke) ? this.pastesSelection(method, params) : WebViewKeyInput.usesClipboardNumber(params) || WebViewKeyInput.read(params).some(t => WebViewKeyInput.usesClipboard(t)))
       return OpenWebView.fail(call, WebViewFailureKind.ClipboardRefused);
     const relayKey = !Object.isNull(stroke) && Resources.keyDownInputs.includes(String(params[Resources.typeField])) ? stroke : null;
     if (!Object.isNull(relayKey))
@@ -2177,10 +2179,26 @@ export class OpenWebView implements IWebViewPressTarget {
       ? Resources.heldMouseTypes.find(t => Resources.mouseCommandTypes[t] === params[Resources.typeField])
       : undefined;
     if (Object.isUndefined(type))
-      return OpenWebView.relayAsync(guest, method, params);
+      return this.isTypedIntoFrames(method) ? this.typeInTurnAsync(guest, method, params) : OpenWebView.relayAsync(guest, method, params);
     const button = params[Resources.buttonField];
     const sent = this.mouseReports.expectAgents(type, Object.isString(button) ? String(button) : Resources.noMouseButton);
     return OpenWebView.relayAsync(guest, method, params).finally(() => this.mouseReports.forget(sent));
+  }
+
+  private isTypedIntoFrames(method: string): boolean {
+    return (method === Resources.insertTextMethod || method === Resources.dispatchKeyEventMethod) && !this.frameSessions.isEmpty;
+  }
+
+  private typeInTurnAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
+    const typed = this.typing.then(() => this.typeAsync(guest, method, params));
+    this.typing = typed.then(() => undefined, () => undefined);
+    return typed;
+  }
+
+  private async typeAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
+    const session = await this.frameSessions.findFocusedAsync(guest);
+    return Object.isUndefined(session) ? OpenWebView.relayAsync(guest, method, params)
+      : guest.debugger.sendCommand(method, method === Resources.insertTextMethod ? OpenWebView.readFrameText(params) : OpenWebView.readFrameKey(params), session);
   }
 
   private dropHeld(): void {
@@ -2588,21 +2606,39 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private static async relayAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
     if (method === Resources.insertTextMethod) {
-      const text = params[Resources.textField];
-      if (!Object.isString(text))
-        throw new Error(Resources.webViewTextUnreadable);
-      await guest.insertText(text);
+      await guest.insertText(OpenWebView.readText(params));
       return {};
     }
     if (method !== Resources.dispatchKeyEventMethod)
       return guest.debugger.sendCommand(method, params);
-    const events = WebViewKeyInput.read(params);
-    if (events.length === 0)
-      throw new Error(Resources.webViewKeyUnreadable);
+    const events = OpenWebView.readKeys(params);
     OpenWebView.expectKeys(guest);
     for (const event of events)
       guest.sendInputEvent(event);
     return {};
+  }
+
+  private static readText(params: JsonObject): string {
+    const text = params[Resources.textField];
+    if (!Object.isString(text))
+      throw new Error(Resources.webViewTextUnreadable);
+    return text;
+  }
+
+  private static readKeys(params: JsonObject): readonly IWebViewKeyEvent[] {
+    const events = WebViewKeyInput.read(params);
+    if (events.length === 0)
+      throw new Error(Resources.webViewKeyUnreadable);
+    return events;
+  }
+
+  private static readFrameText(params: JsonObject): JsonObject {
+    return { [Resources.textField]: OpenWebView.readText(params) };
+  }
+
+  private static readFrameKey(params: JsonObject): JsonObject {
+    OpenWebView.readKeys(params);
+    return WebViewKeyInput.readForFrame(params);
   }
 
   private static isSameStroke(relayed: IKeyStroke, pressed: IKeyStroke): boolean {

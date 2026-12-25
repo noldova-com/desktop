@@ -810,7 +810,9 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   The person's own keys, presses and menus do as before, also while an agent has the page.
   A stated limit: a page's own copy button that uses the older `document.execCommand("copy")` still replaces what the person copied when an agent presses it.
 - A key or text the relay sends, `Input.dispatchKeyEvent` or `Input.insertText`, goes straight to that view's page, whichever page has the person's focus, and the focus stays where it is: the page's focused field takes it and keeps its focus, so it gets no `blur`, and the person's own keys still go where the person's focus is; nothing switches the page's focus state on or off, and a key event that names no key or a type a page doesn't take, or text that is no string, fails as `Protocol`.
-  A key the relay sends reaches only the page's own frame, since the host gives it to the engine through Electron's `sendInputEvent`, which sends it to the page's own frame, so a field focused in a frame of another site doesn't get it, a stated limit (#622).
+  When a frame of another site holds the page's focus, the host finds that frame and sends the key or text to it through the frame's own debugging session, so the frame's focused field takes it.
+  Such a key takes its number from `windowsVirtualKeyCode`, so without it a key such as Enter or Backspace reaches the frame but edits nothing, and the call's `commands`, such as pasting, are left out.
+  The host also refuses as `ClipboardRefused` a key whose `windowsVirtualKeyCode` pastes, copies or cuts, whatever its `key` says.
 - Any other call the relay sends reaches the page as sent, and the person's focus stays theirs.
   Before each such call, the host turns on `Emulation.setFocusEmulationEnabled` for the page, once until it is released or the page changes, so the page keeps its focus state: it sees no `blur` when the focus leaves it, or between an agent's click and the typing after it, and its field keeps its focus.
   The page reads `document.hasFocus()` as true while the emulation is on.

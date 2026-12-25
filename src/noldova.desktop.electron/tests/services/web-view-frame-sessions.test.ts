@@ -18,6 +18,7 @@ import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.j
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+import { FocusPathFixture } from "../fixtures/focus-path.fixture.js";
 
 @TestClass
 export class WebViewFrameSessionsTests {
@@ -66,6 +67,26 @@ export class WebViewFrameSessionsTests {
     await this.printGuard.setControlledAsync(true);
 
     Assert.areEqual(`b ${WebViewFrameSessionsTests.ADD},b Page.removeScriptToEvaluateOnNewDocument`, this.guest.debugger.framed.join(","));
+  }
+
+  @TestMethod
+  public async findsTheFocusOnlyInAFrameThatIsStillThere(): Promise<void> {
+    const attach = (session: string, frame: string): void =>
+      this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: session, targetInfo: { type: "iframe", targetId: frame } }, WebViewFrameSessionsTests.PAGE, String.empty);
+    const find = async (): Promise<string> => await this.sessions.findFocusedAsync(this.guest) ?? "none";
+    FocusPathFixture.install(this.guest.debugger, [{ nodeName: "IFRAME", frameId: "frame-b" }]);
+    const before = this.sessions.isEmpty;
+
+    attach("a", "frame-a");
+    attach("b", "frame-b");
+    const there = await find();
+    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "b" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    const gone = await find();
+    const isEmpty = this.sessions.isEmpty;
+    this.sessions.reset();
+
+    Assert.areEqual("b none", `${there} ${gone}`);
+    Assert.areEqual("true false true", `${before} ${isEmpty} ${this.sessions.isEmpty}`);
   }
 
   @TestMethod

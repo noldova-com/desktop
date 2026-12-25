@@ -484,6 +484,10 @@ export class Resources {
   public static readonly clipboardKeys: ReadonlyMap<string, readonly NonNullable<KeyboardInputEvent["modifiers"]>[number][]> = new Map([
     ["c", ["control", "meta"]], ["x", ["control", "meta"]], ["v", ["control", "meta"]], ["insert", ["control", "meta", "shift"]], ["delete", ["shift"]], ["\u007f", ["shift"]], ["copy", []], ["cut", []], ["paste", []]
   ]);
+  public static readonly clipboardKeyNumbers: ReadonlyMap<number, number> = new Map([
+    [67, Resources.ctrlModifier | Resources.metaModifier], [88, Resources.ctrlModifier | Resources.metaModifier], [86, Resources.ctrlModifier | Resources.metaModifier],
+    [45, Resources.ctrlModifier | Resources.metaModifier | Resources.shiftModifier], [46, Resources.shiftModifier]
+  ]);
   public static readonly webViewTextUnreadable: string = "The text input names no text.";
   public static readonly webViewKeyUnreadable: string = "The key event names no key, or a type the page's input doesn't take.";
   public static readonly mainFrameResource: string = "mainFrame";
@@ -777,6 +781,19 @@ export class Resources {
   public static readonly functionDeclarationField: string = "functionDeclaration";
   public static readonly filesField: string = "files";
   public static readonly resolveNodeMethod: string = "DOM.resolveNode";
+  public static readonly describeNodeMethod: string = "DOM.describeNode";
+  public static readonly releaseObjectGroupMethod: string = "Runtime.releaseObjectGroup";
+  public static readonly nodeField: string = "node";
+  public static readonly objectGroupField: string = "objectGroup";
+  public static readonly shadowRootsField: string = "shadowRoots";
+  public static readonly shadowRootTypeField: string = "shadowRootType";
+  public static readonly engineShadowRoot: string = "user-agent";
+  public static readonly targetIdField: string = "targetId";
+  public static readonly focusWorld: string = "noldova.focus";
+  public static readonly focusedElementScript: string = "document.activeElement";
+  public static readonly focusedInRootScript: string = "function () { return this.activeElement; }";
+  public static readonly frameKeyFields: readonly string[] = ["type", "key", "code", "text", "unmodifiedText", "windowsVirtualKeyCode", "modifiers", "autoRepeat"];
+  public static readonly keyNumberField: string = "windowsVirtualKeyCode";
   public static readonly callFunctionMethod: string = "Runtime.callFunctionOn";
   public static readonly setFilesMethod: string = "DOM.setFileInputFiles";
   public static readonly acceptedTypeLimit: number = 100;
