@@ -4202,7 +4202,10 @@ test.describe("web views", () => {
       await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
       const before = await readWindowFillAsync(mainProcess);
       await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setFullScreen(true));
-      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
+      await expect.poll(async () => {
+        const filled = await readWindowFillAsync(mainProcess);
+        return [filled?.isFull, process.platform === "linux" ? filled?.bounds : null];
+      }, { timeout: 10_000 }).toEqual([true, process.platform === "linux" ? before?.bounds : null]);
       const full = await readWindowFillAsync(mainProcess);
       const inPlace = await readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]");
 
