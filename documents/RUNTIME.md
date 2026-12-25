@@ -155,9 +155,15 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   After a crash, the next runtime's start removes a recorded extraction, or ends a recorded mount process whose id and start time still match, only when the record's holder no longer runs.
   It keeps the record of an extraction outside its own temporary folder, for a runtime with that temporary folder to remove.
 - No launcher starts a runtime while its installation's launch barrier holds.
-- A runtime stops on its own in two ways.
+- A runtime stops on its own in three ways.
   Once its first client has connected, it stops when it has had no connection and no work for its idle grace, 30 seconds unless its launcher gives another.
   Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
+  A runtime that no client has reached also stops, and writes why to its log, once the process that started it is gone, as when an app quits or crashes right after its launch.
+  It looks once after its start work and then every second until a client connects, at the process `logs/start-<id>.log.waiting` names, and compares that process's start with the one it first saw, so another program that took the id later doesn't count as the launcher.
+  When the file is gone, since the launcher connected or gave up, or the process list can't be read, it looks no more and the launch timeout stands.
+  A runtime that stops with no client connected first closes its endpoint, so a launcher that comes then connects to none of what is ending, waits until the directory is let go and starts its own.
+  When the runtime that launcher had started itself exits without a reason and nothing owns the directory, the launcher starts one once more and logs that it does.
+  That is for a runtime that left because the directory was still owned, but the launcher can't tell it from one that crashed without a word, so it starts that one once more too; a second such exit is reported.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
