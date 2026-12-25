@@ -10,11 +10,12 @@ import { symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type IPosixProcessAddon, NativeAddon } from "@noldova/desktop.runtime";
 import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
 
 import { OpenedFileReader } from "../../src/services/opened-file.reader.js";
+import { FileNumbersFixture } from "../fixtures/file-numbers.fixture.js";
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
 
 @TestClass
@@ -75,6 +76,22 @@ export class OpenedFileReaderTests {
     const start = await (await OpenedFileReaderTests.createAsync(folder.path, `() => (require('node:fs').renameSync(${JSON.stringify(other)}, ${JSON.stringify(file)}), true)`)).readAsync(file);
 
     Assert.areEqual("%PDF false", [Buffer.from(start.bytes).toString("latin1"), start.isUnchanged].join(" "));
+  }
+
+  @TestMethod
+  @TestData(FileNumbersFixture.FIRST, true)
+  @TestData(FileNumbersFixture.NEIGHBOR, false)
+  public async tellsAFileFromOneWhoseNumberDiffersOnlyInItsLowestBits(named: bigint, isUnchanged: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "report.pdf");
+    await writeFile(file, "%PDF-1.7");
+    const reader = await OpenedFileReaderTests.createAsync(folder.path, "() => true");
+    using numbers = new FileNumbersFixture(file);
+    numbers.named = named;
+
+    const start = await reader.readAsync(file);
+
+    Assert.areEqual(isUnchanged, start.isUnchanged);
   }
 
   @TestMethod

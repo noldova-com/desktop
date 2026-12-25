@@ -40,6 +40,15 @@ export class AppImageKeepaliveTests {
   }
 
   @TestMethod
+  public opensAPipeWhoseNumberIsTooLargeForAPlainNumber(): void {
+    using fileSystem = new DescriptorFolderPatchFixture(AppImageKeepaliveTests.FOLDER, new Map([["3", "pipe:[9007199254740993]"]]));
+    fileSystem.openedInode = 9_007_199_254_740_993n;
+
+    Assert.areEqual(DescriptorFolderPatchFixture.OPENED, AppImageKeepalive.open(4321));
+    Assert.areEqual(0, fileSystem.closed.length);
+  }
+
+  @TestMethod
   @TestData(new Map([["0", "/dev/null"], ["1", "socket:[1]"]]))
   @TestData(new Map([["3", "pipe:[1]"], ["5", "pipe:[2]"]]))
   @TestData(new Map<string, string>())
@@ -60,9 +69,9 @@ export class AppImageKeepaliveTests {
   }
 
   @TestMethod
-  @TestData(false, 81234)
-  @TestData(true, 90001)
-  public closesAndOpensNothingWhenTheListedNumberNamesAnotherFileByTheOpen(fifo: boolean, inode: number): void {
+  @TestData(false, 81234n)
+  @TestData(true, 90001n)
+  public closesAndOpensNothingWhenTheListedNumberNamesAnotherFileByTheOpen(fifo: boolean, inode: bigint): void {
     using fileSystem = new DescriptorFolderPatchFixture(AppImageKeepaliveTests.FOLDER, new Map([["0", "/dev/null"], ["4", "pipe:[81234]"]]));
     fileSystem.openedFifo = fifo;
     fileSystem.openedInode = inode;

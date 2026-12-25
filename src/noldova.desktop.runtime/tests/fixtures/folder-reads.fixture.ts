@@ -17,6 +17,7 @@ export class FolderReadsFixture implements Disposable {
   public count: number = 0;
   public unreadable: string | null = null;
   public gone: string | null = null;
+  public inode: bigint | null = null;
   public onFirstRead: () => void = () => undefined;
 
   public constructor(folder: string) {
@@ -38,13 +39,13 @@ export class FolderReadsFixture implements Disposable {
     });
     const firstEntry = mock.method(fs, "statSync", (target: fs.PathLike, options: fs.StatSyncOptions & { throwIfNoEntry: false }) => {
       this.refuse(target);
-      return String(target) === this.gone ? undefined : statSync(target, options);
+      return String(target) === this.gone ? undefined : this.number(statSync(target, options));
     });
     const laterEntry = mock.method(fs.promises, "stat", async (...values: Parameters<typeof fs.promises.stat>) => {
       this.refuse(values[0]);
       if (String(values[0]) === this.gone)
         throw Object.assign(new Error(`ENOENT: no such file or directory, stat '${this.gone}'`), { code: "ENOENT" });
-      return await stat(...values);
+      return this.number(await stat(...values));
     });
     this.restore = () => {
       firstEntry.mock.restore();
@@ -68,6 +69,12 @@ export class FolderReadsFixture implements Disposable {
     this.release();
     this.restore();
     syncBuiltinESMExports();
+  }
+
+  private number<T extends fs.Stats | fs.BigIntStats | undefined>(status: T): T {
+    if (!Object.isNull(this.inode) && !Object.isUndefined(status))
+      Object.assign(status, { ino: status instanceof fs.Stats ? Number(this.inode) : this.inode });
+    return status;
   }
 
   private refuse(target: fs.PathLike): void {

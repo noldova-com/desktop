@@ -17,6 +17,7 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 import { WebViewEngineFolder } from "../../src/services/web-view-engine-folder.js";
 import { FakeApplicationHost } from "../fixtures/fake-application-host.fixture.js";
 import { FakeFolderProtector } from "../fixtures/fake-folder-protector.fixture.js";
+import { FileNumbersFixture } from "../fixtures/file-numbers.fixture.js";
 
 @TestClass
 export class WebViewEngineFolderTests {
@@ -104,6 +105,26 @@ export class WebViewEngineFolderTests {
       Assert.areEqual(own, once);
       Assert.areEqual(`${own},${own}`, protector.folders.join());
       Assert.areEqual(`${own}|${own}|Downloads|`, [app.downloads, folder.path, folder.readPersonFolder(), logged.join()].join("|"));
+    });
+  }
+
+  @TestMethod
+  public async protectsAFolderAgainWhoseNumberDiffersFromTheOneBeforeOnlyInItsLowestBits(): Promise<void> {
+    await WebViewEngineFolderTests.runAsync(async (app, _folder, logged, profile) => {
+      const own = join(profile, "downloads");
+      const protector = new FakeFolderProtector();
+      const folder = new WebViewEngineFolder(app, protector, t => logged.push(t));
+      using numbers = new FileNumbersFixture(own);
+
+      await folder.keepApartAsync();
+      await folder.keepApartAsync();
+      const once = protector.folders.join();
+      numbers.named = FileNumbersFixture.NEIGHBOR;
+      await folder.keepApartAsync();
+
+      Assert.areEqual(own, once);
+      Assert.areEqual(`${own},${own}`, protector.folders.join());
+      Assert.areEqual(String.empty, logged.join());
     });
   }
 

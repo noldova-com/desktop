@@ -26,7 +26,7 @@ export class DescriptorFolderPatchFixture implements Disposable {
   public statFailure: string | null = null;
   public linkFailure: string | null = null;
   public openedFifo: boolean = true;
-  public openedInode: number = 81234;
+  public openedInode: bigint = 81234n;
 
   public constructor(folder: string, links: ReadonlyMap<string, string | null>, names: readonly string[] = [...links.keys()]) {
     const listing = mock.method(fs, "readdirSync", (target: fs.PathLike): string[] => {
@@ -52,10 +52,10 @@ export class DescriptorFolderPatchFixture implements Disposable {
         throw Object.assign(new Error(`${this.openFailure}: cannot open '${String(target)}'`), { code: this.openFailure });
       return DescriptorFolderPatchFixture.OPENED;
     };
-    Object.assign(fs, { fstatSync: (descriptor: number): Pick<fs.Stats, "isFIFO" | "ino"> => {
+    Object.assign(fs, { fstatSync: (descriptor: number, options?: fs.StatOptions): Pick<fs.Stats | fs.BigIntStats, "isFIFO" | "ino"> => {
       if (!Object.isNull(this.statFailure))
         throw Object.assign(new Error(`${this.statFailure}: cannot stat descriptor ${descriptor}`), { code: this.statFailure });
-      return { isFIFO: () => this.openedFifo, ino: this.openedInode };
+      return { isFIFO: () => this.openedFifo, ino: options?.bigint === true ? this.openedInode : Number(this.openedInode) };
     } });
     fs.closeSync = (descriptor: number): void => {
       this.closed.push(descriptor);
