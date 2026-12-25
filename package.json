@@ -63,18 +63,18 @@
     "test:ui:ci": "node scripts/ui-workflows-ci.ts"
   },
   "dependencies": {
-    "@noldova/context.collections": "0.0.21",
-    "@noldova/context.core": "0.0.21",
-    "@noldova/context.exceptions": "0.0.21",
-    "@noldova/context.json": "0.0.21",
-    "@noldova/context.processes": "0.0.21",
-    "@noldova/context.text": "0.0.21",
+    "@noldova/context.collections": "0.0.22",
+    "@noldova/context.core": "0.0.22",
+    "@noldova/context.exceptions": "0.0.22",
+    "@noldova/context.json": "0.0.22",
+    "@noldova/context.processes": "0.0.22",
+    "@noldova/context.text": "0.0.22",
     "electron-updater": "6.8.9",
     "node-pty": "1.2.0-beta.15",
     "tldts": "7.6.8"
   },
   "devDependencies": {
-    "@noldova/context.testing": "0.0.21",
+    "@noldova/context.testing": "0.0.22",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "@types/semver": "7.8.0",
