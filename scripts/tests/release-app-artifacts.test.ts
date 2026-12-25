@@ -27,9 +27,7 @@ const TAKE_ALIAS: string = "- *take";
 const DECIDED: Readonly<Record<string, IKeep>> = {
   "desktop.build": { withRevision: 35, withoutRevision: 35 },
   "release-*": { withRevision: 2, withoutRevision: 1 },
-  "report-*": { withRevision: 2, withoutRevision: 1 },
-  "release-${{ matrix.target }}": { withRevision: 2, withoutRevision: 1 },
-  "report-${{ matrix.target }}": { withRevision: 2, withoutRevision: 1 }
+  "report-*": { withRevision: 2, withoutRevision: 1 }
 };
 
 function readLines(workflow: string): readonly string[] {
@@ -96,9 +94,6 @@ function listUploads(): readonly (readonly [string, IKeep | null])[] {
 }
 
 function matches(download: string, upload: string): boolean {
-  const target = download.indexOf("${{ matrix.target }}");
-  if (target >= 0)
-    return upload.startsWith(download.slice(0, target));
   return download.endsWith("*") ? upload.startsWith(download.slice(0, -1)) : upload === download;
 }
 
@@ -116,9 +111,9 @@ async function checkKeptAsync(targets: string, kept: readonly string[]): Promise
 }
 
 describe("release-app.yml's artifacts", () => {
-  it("keeps each artifact the install, publish, internal, feed and unlock jobs take for its decided days, with a revision and without", () => {
+  it("keeps each artifact the publish, internal, feed and unlock jobs take for its decided days, with a revision and without", () => {
     const uploads = listUploads();
-    for (const job of ["install", "publish", "internal", "feed", "unlock"]) {
+    for (const job of ["publish", "internal", "feed", "unlock"]) {
       const downloads = listDownloads(job);
       assert.ok(downloads.length > 0, `The ${job} job takes no artifact.`);
       for (const download of downloads) {

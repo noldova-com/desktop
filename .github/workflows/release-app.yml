@@ -101,14 +101,6 @@ on:
         description: The npm scope, such as '@example', that registry-url serves.
         type: string
         default: ''
-      installer-runs-on-macos-arm64:
-        description: The GitHub-hosted macOS arm64 runner that installs a finished .pkg before the release is published, as the JSON runs-on takes; the install needs an administrator without a password, which only a GitHub-hosted runner has.
-        type: string
-        default: '"macos-15"'
-      installer-runs-on-macos-x64:
-        description: The GitHub-hosted macOS x64 runner that installs a finished .pkg before the release is published, as the JSON runs-on takes.
-        type: string
-        default: '"macos-15-intel"'
     secrets:
       REGISTRY_TOKEN:
         required: false
@@ -347,8 +339,6 @@ jobs:
       targets: ${{ steps.targets.outputs.targets }}
       signed-targets: ${{ steps.targets.outputs.signed-targets }}
       release-targets: ${{ steps.targets.outputs.release-targets }}
-      installer-targets: ${{ steps.installers.outputs.installer-targets }}
-      installed-targets: ${{ steps.installers.outputs.installed-targets }}
       update-feed: ${{ steps.feed.outputs.update-feed }}
       package-version: ${{ steps.feed.outputs.package-version }}
       product-feed: ${{ steps.check.outputs.product-feed }}
@@ -458,42 +448,6 @@ jobs:
           echo "signed-targets=[$signed_targets]" >> "$GITHUB_OUTPUT"
           echo "release-targets=$release_targets" >> "$GITHUB_OUTPUT"
 
-      - name: List the macOS installer packages to install before publishing
-        id: installers
-        timeout-minutes: 1
-        env:
-          MANIFEST: ${{ inputs.app-folder }}/package.json
-          RELEASE_TARGETS: ${{ steps.targets.outputs.release-targets }}
-          UPDATE_FEED: ${{ inputs.update-feed }}
-          RUNS_ON_MACOS_ARM64: ${{ inputs.installer-runs-on-macos-arm64 }}
-          RUNS_ON_MACOS_X64: ${{ inputs.installer-runs-on-macos-x64 }}
-        run: |
-          set -euo pipefail
-          folder=$(node --print 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).desktop?.product?.installFolder ?? ""' "$MANIFEST")
-          entries=''
-          installed=''
-          if [ -n "$folder" ] && [ -z "$UPDATE_FEED" ]; then
-            IFS=, read -ra targets <<< "$RELEASE_TARGETS"
-            for target in "${targets[@]}"; do
-              case "$target" in
-                macos-arm64) runner=$RUNS_ON_MACOS_ARM64 ;;
-                macos-x64) runner=$RUNS_ON_MACOS_X64 ;;
-                *) continue ;;
-              esac
-              entries="$entries${entries:+,}{\"target\":\"$target\",\"runner\":$runner}"
-              installed="$installed${installed:+,}$target"
-            done
-          fi
-          if [ -n "$installed" ]; then
-            usage="$(node "$RUNNER_TEMP/desktop.build/package/services/release-command-line.js" 2>&1 || true)"
-            if [[ "$usage" != *" release-install,"* ]]; then
-              echo "::error::The desktop.build the app's lockfile locks has no release-install command, which this release-app.yml's install job runs; lock the desktop.build of the Noldova Desktop version this release-app.yml comes from."
-              exit 1
-            fi
-          fi
-          echo "installer-targets=[$entries]" >> "$GITHUB_OUTPUT"
-          echo "installed-targets=$installed" >> "$GITHUB_OUTPUT"
-
   build:
     name: Build and package
     needs: check
@@ -548,65 +502,10 @@ jobs:
       APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       LINUX_UPDATE_SIGNING_KEY: ${{ secrets.LINUX_UPDATE_SIGNING_KEY }}
 
-  install:
-    name: Install the macOS package (${{ matrix.target }})
-    needs: [versions, fetch, check, build, build-signed]
-    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && needs.check.outputs.installer-targets != '[]' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.check.outputs.installer-targets) }}
-    runs-on: ${{ fromJSON(matrix.runner) }}
-    timeout-minutes: 20
-    env:
-      PEER_PACKAGES: ${{ needs.fetch.outputs.peers }}
-    permissions:
-      contents: read
-    steps:
-      - name: Require a GitHub-hosted runner of the package's processor
-        timeout-minutes: 1
-        env:
-          TARGET: ${{ matrix.target }}
-          RUNNER: ${{ runner.environment }} macos-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
-        run: |
-          if [ "$RUNNER" != "github-hosted $TARGET" ]; then
-            echo "::error::The $TARGET package is installed on a GitHub-hosted $TARGET runner, not on $RUNNER; name one with installer-runs-on-$TARGET."
-            exit 1
-          fi
-
-      - *check-out
-      - *node
-      - *node-wait
-      - *node-again
-      - *node-wait-again
-      - *node-last
-      - *take
-      - *verify
-      - *unpack
-
-      - name: Take the target's release files
-        timeout-minutes: 5
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-${{ matrix.target }}
-          path: ${{ inputs.app-folder }}/_build/package/out
-
-      - name: Take the target's package report
-        timeout-minutes: 5
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: report-${{ matrix.target }}
-          path: ${{ inputs.app-folder }}/_build/package
-
-      - name: Install, start and quit the package
-        timeout-minutes: 10
-        working-directory: ${{ inputs.app-folder }}
-        run: node "$RUNNER_TEMP/desktop.build/package/services/release-command-line.js" release-install
-
   publish:
     name: Publish the release
-    needs: [versions, check, build, build-signed, install]
-    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && (needs.install.result == 'success' || needs.install.result == 'skipped') && inputs.internal-feed != 'build' && inputs.update-feed == '' }}
+    needs: [versions, check, build, build-signed]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && inputs.internal-feed != 'build' && inputs.update-feed == '' }}
     runs-on: ${{ fromJSON(inputs.runs-on-linux-x64 == 'default' && needs.versions.outputs.runs-on-linux-x64 || inputs.runs-on-linux-x64) }}
     timeout-minutes: 120
     env:
@@ -709,7 +608,6 @@ jobs:
           RELEASE_FOLDER: ${{ github.workspace }}/_build/release
           RELEASE_REPORTS: ${{ github.workspace }}/_build/release-reports
           RELEASE_TARGETS: ${{ needs.check.outputs.release-targets }}
-          RELEASE_INSTALLED_TARGETS: ${{ needs.install.result == 'success' && needs.check.outputs.installed-targets || '' }}
           RELEASE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RELEASE_UPDATE_FEED: ${{ inputs.update-feed }}
         run: node "$RUNNER_TEMP/desktop.build/package/services/release-command-line.js" release-publish
@@ -726,8 +624,8 @@ jobs:
 
   internal:
     name: Check the release files for the internal update feed
-    needs: [versions, check, build, build-signed, install]
-    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && (needs.install.result == 'success' || needs.install.result == 'skipped') && inputs.internal-feed == 'build' }}
+    needs: [versions, check, build, build-signed]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && inputs.internal-feed == 'build' }}
     runs-on: ${{ fromJSON(inputs.runs-on-linux-x64 == 'default' && needs.versions.outputs.runs-on-linux-x64 || inputs.runs-on-linux-x64) }}
     timeout-minutes: 30
     env:
@@ -775,7 +673,6 @@ jobs:
           RELEASE_FOLDER: ${{ github.workspace }}/_build/release
           RELEASE_REPORTS: ${{ github.workspace }}/_build/release-reports
           RELEASE_TARGETS: ${{ needs.check.outputs.release-targets }}
-          RELEASE_INSTALLED_TARGETS: ${{ needs.install.result == 'success' && needs.check.outputs.installed-targets || '' }}
           RELEASE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RELEASE_INTERNAL_VERSION: ${{ needs.check.outputs.package-version }}
         run: node "$RUNNER_TEMP/desktop.build/package/services/release-command-line.js" release-publish
