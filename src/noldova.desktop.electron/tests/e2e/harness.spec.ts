@@ -140,6 +140,7 @@ test.describe("the workflows' checkpoints", () => {
     ["dock-yield.spec.ts", "Its fixture takes the checkpoints."],
     ["error-output.spec.ts", "It reads made-up output and starts no app."],
     ["launch-diagnostics.spec.ts", "The starts it makes fail, and it checks the pictures they leave."],
+    ["live-folder-fixture.spec.ts", "It lists made-up folders and starts no app."],
     ["machine-state.spec.ts", "It lists the machine's programs and starts no app."],
     ["main-process-answer.spec.ts", "It formats made-up answers and starts no app."],
     ["main-process-log.spec.ts", "It reads made-up logs and starts no app."],
