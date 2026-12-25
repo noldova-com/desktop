@@ -1705,6 +1705,10 @@ export class Resources {
   public static readonly debianDescriptionField: string = "Description";
   public static readonly debianBlankLine: string = ".";
   public static readonly debianLicenseField: string = "License";
+  public static readonly debianPackageSeparator: string = ",";
+  public static readonly debianRecommendsField: string = "Recommends";
+  public static readonly debianAdministratorPackage: string = "pkexec | policykit-1";
+  public static readonly debianRecommendedPackages: readonly string[] = ["libappindicator3-1", Resources.debianAdministratorPackage];
   public static readonly readlinkCommand: string = "readlink";
   public static readonly readlinkCanonicalOption: string = "--canonicalize-existing";
   public static readonly linuxCommandFolder: string = "/usr/bin";
@@ -5302,8 +5306,12 @@ export class Resources {
     return `${file} shows its license as "${shown}", not ${license}.`;
   }
 
+  public static formatDebianRecommendationMissing(file: string, shown: string): string {
+    return `${file} must recommend ${Resources.debianAdministratorPackage}, which its updates need, but its ${Resources.debianRecommendsField} is ${JSON.stringify(shown)}.`;
+  }
+
   public static formatDebianFieldsChecked(summary: string, license: string): string {
-    return `The Debian package has a summary, "${summary}", a description and its license, ${license}.`;
+    return `The Debian package has a summary, "${summary}", a description and its license, ${license}, and recommends ${Resources.debianAdministratorPackage}.`;
   }
 
   public static formatDebianPackageTypeChecked(file: string): string {
