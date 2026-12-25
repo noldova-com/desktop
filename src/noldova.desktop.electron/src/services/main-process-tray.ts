@@ -33,16 +33,18 @@ export class MainProcessTray {
   private readonly notices: TrayNotices;
   private readonly refresher: TrayRefresher;
   private readonly deviceState: DeviceState;
+  private readonly offersAgentControl: boolean;
 
   public constructor(options: IMainProcessOptions, parts: IMainProcessTrayParts) {
     const { electron, process, icons, log } = options;
     this.deviceState = parts.deviceState;
+    this.offersAgentControl = options.offersAgentControl;
     this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t), () => performance.now());
     this.tray = new TrayController(electron.tray, electron.menu, icons, process.platform,
       { open: () => parts.open(), openNewWindow: () => parts.openNewWindow(), openNotification: t => parts.openNotification(t),
         openWaiting: t => parts.openWaiting(t), setDoNotDisturb: t => void this.refresher.setDoNotDisturbAsync(t), stopAgents: () => parts.stopAgents(),
         resumeAgents: () => parts.resumeAgents(), restartToUpdate: () => parts.restartToUpdate(), quit: () => parts.quit(), runCommand: t => parts.runCommand(t) },
-      options.tray ?? Resources.defaultTrayItems, t => log.write(t),
+      (options.tray ?? Resources.defaultTrayItems).filter(t => options.offersAgentControl || t.item !== Resources.trayAgentsItem), t => log.write(t),
       t => parts.followTrayIcon(t));
     if (process.platform !== Resources.macPlatform)
       electron.theme.on(Resources.themeUpdatedEvent, () => this.tray.followTheme());
@@ -63,6 +65,10 @@ export class MainProcessTray {
     this.tray.setHostAvailable(this.hosts.isAvailable);
     this.tray.setEnabled(this.icon.value === true);
     this.hosts.start();
+  }
+
+  public get offeredStopKey(): KeyChord | null {
+    return this.offersAgentControl ? this.stopKey.boundKey : null;
   }
 
   public connect(): void {

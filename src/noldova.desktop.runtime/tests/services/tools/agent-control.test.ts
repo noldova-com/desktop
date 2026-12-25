@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRun, QualifiedName, Request, ShellMethods } from "@noldova/desktop.protocol";
+import { CommandList, CommandRun, QualifiedName, Request, ShellMethods } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
@@ -52,7 +52,7 @@ export class AgentControlTests {
       Assert.areEqual("{\"isStopped\":false,\"isActing\":true}", JSON.stringify(resuming[2]?.payload));
       Assert.isFalse(resumed.hasFailed);
       Assert.areEqual("{\"isStopped\":false,\"isActing\":true}", JSON.stringify(current.payload));
-    });
+    }, "permissions");
   }
 
   @TestMethod
@@ -74,6 +74,24 @@ export class AgentControlTests {
       Assert.isFalse(stopped.hasFailed);
       Assert.areEqual("Unauthorized|Only the app's window and tray resume agent control; the client cli can't.", `${refused.failure?.code}|${refused.failure?.message}`);
       Assert.isTrue(stillStopped);
+    }, "permissions");
+  }
+  @TestMethod
+  public offersNeitherCommandInAnAppWithoutAPermissionsModuleAndStillReportsAPartsStop(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+
+      const listed = await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.commands, null);
+      const refused = await RuntimeHostFixture.callAsync(connection, "main:2", ShellMethods.runCommand, new CommandRun(QualifiedName.parse("desktop.stopAgentControl"), null).toJson());
+      host.modules.tools.stopAll("The part stopped it.");
+      const stopped = await connection.readEventAsync();
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(0, CommandList.fromJson(listed.payload).commands.length);
+      Assert.isTrue(refused.hasFailed);
+      Assert.areEqual("desktop.agentControlChanged {\"isStopped\":true,\"isActing\":false}", `${stopped.name.text} ${JSON.stringify(stopped.payload)}`);
     });
   }
 }

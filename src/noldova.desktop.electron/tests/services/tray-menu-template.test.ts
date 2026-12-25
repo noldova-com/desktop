@@ -146,6 +146,20 @@ export class TrayMenuTemplateTests {
   }
 
   @TestMethod
+  @TestData(null, JSON.stringify(["Open Noldova Desktop Sample", "Turn on Do not disturb", "-", "Quit Noldova Desktop Sample"]))
+  @TestData(JSON.stringify([{ item: "agents" }, { item: "quit" }]), JSON.stringify(["Quit Noldova Desktop Sample"]))
+  public async offersNoStopAgentsAndTakesNoStopKeyInAnAppWithoutAgentControl(listed: string | null, rows: string): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync(undefined, Object.isNull(listed) ? null : TrayMenuTemplateTests.items(JSON.parse(listed)), false, false);
+
+    fixture.send("agentControl", { isStopped: false, isActing: true });
+    fixture.send("notifications", { notifications: [], quietDevices: [], mutedModules: [], sequence: 1 });
+
+    Assert.areEqual(String.empty, fixture.electron.shortcuts.steps.join(","));
+    Assert.areEqual(rows, JSON.stringify(fixture.rows));
+  }
+
+  @TestMethod
   public async showsTheAppsLabelsForEachStateOfStopAgentsAndDoNotDisturbAndKeepsTheRefusedKeysHint(): Promise<void> {
     const fixture = new TrayFixture("win32");
     fixture.electron.shortcuts.refused.add("Control+Shift+.");

@@ -14,6 +14,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { Resources } from "../resources.js";
 import { DataDirectory } from "../services/data-directory/data-directory.js";
 import { ModuleDeclarationReader } from "../services/modules/module-declaration.reader.js";
+import { ProductInfo } from "./product-info.js";
 import { ServerSettings } from "./server-settings.js";
 
 export class RuntimeOptions {
@@ -26,6 +27,7 @@ export class RuntimeOptions {
   public readonly installationFolder: string | null;
   public readonly launchTimeoutMilliseconds: number;
   public readonly settingsSource: DataDirectory | null;
+  public readonly permissionsModule: string | null;
 
   public constructor(
     dataDirectory: DataDirectory,
@@ -36,7 +38,8 @@ export class RuntimeOptions {
     takeoverMilliseconds: number = Resources.takeover,
     installationFolder: string | null = null,
     launchTimeoutMilliseconds: number = Resources.launchTimeout,
-    settingsSource: DataDirectory | null = null) {
+    settingsSource: DataDirectory | null = null,
+    permissionsModule: string | null = ProductInfo.current.permissionsModule) {
     if (!Object.isNull(startLogName) && !Resources.startLogNamePattern.test(startLogName))
       throw new ArgumentException(Resources.formatStartLogNameInvalid(startLogName), Resources.startLogNameParameterName);
 
@@ -49,6 +52,7 @@ export class RuntimeOptions {
     this.installationFolder = installationFolder;
     this.launchTimeoutMilliseconds = launchTimeoutMilliseconds;
     this.settingsSource = settingsSource;
+    this.permissionsModule = permissionsModule;
   }
 
   public static parse(entryArguments: readonly string[]): RuntimeOptions {

@@ -14,8 +14,10 @@ import { DefaultTheme } from "@noldova/ui.components.angular";
 
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
+import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
 import { Layout } from "../../../../src/app/models/layout/layout";
+import { CommandService } from "../../../../src/app/services/command.service";
 import { LiveViewService } from "../../../../src/app/services/live-view.service";
 import { ModuleStatusService } from "../../../../src/app/services/module-status.service";
 import { TabFocusService } from "../../../../src/app/services/tab-focus.service";
@@ -126,6 +128,7 @@ describe("ViewDialogComponent", () => {
       TestBed.inject(ModuleStatusService).report([
         new ModuleStatus("notes", "0.0.1", "Notes", "Keeps notes.", [], new Map([["tools", ["notes_search"]]]), ModuleState.Active, null)
       ]);
+      TestBed.inject(CommandService).setCommands([new CommandContribution("desktop.resumeAgentControl", "Resume agents", null, null, () => Promise.resolve(null))]);
       void dialogs.showAsync(plan);
       await vi.waitFor(() => expect(document.querySelector("nol-view-dialog .second")).not.toBeNull());
       bridge.publishEvent("desktop.agentControlChanged", { isStopped: true, isActing: true });

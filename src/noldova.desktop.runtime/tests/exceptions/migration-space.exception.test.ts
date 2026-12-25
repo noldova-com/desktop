@@ -19,7 +19,7 @@ export class MigrationSpaceExceptionTests {
     const exception = new MigrationSpaceException("create-tags", "/data/notes.sqlite", "/var/tmp", 10_120_000_001, 1_999_999, new ExceptionOptions(cause));
 
     Assert.areEqual("There wasn't enough disk space to update the database, and nothing was lost. "
-      + "Free up space until the drive of /var/tmp has at least 10,121 MB free (it has 1 MB now), then quit and open the app again.", exception.message);
+      + "The drive with /var/tmp needs at least 10,121 MB free, and it has 1 MB now. Free up some space, then quit and open the app again.", exception.message);
     Assert.areEqual("create-tags,/data/notes.sqlite,/var/tmp,10120000001,1999999",
       [exception.migrationId, exception.file, exception.folder, exception.neededBytes, exception.freeBytes].join(","));
     Assert.areEqual<unknown>(cause, exception.cause);

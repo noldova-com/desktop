@@ -517,6 +517,54 @@ export declare class MigrationException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when a module's database can't be opened because its
+ * disk is full. The database is left as it was.
+ */
+export declare class DatabaseSpaceException extends RuntimeException {
+  /**
+   * The database.
+   */
+  public readonly file: string;
+
+  /**
+   * The data directory, whose drive is full.
+   */
+  public readonly folder: string;
+
+  /**
+   * The free space to ask for, in bytes: the database and its write-ahead log,
+   * plus a tenth, and at least 100 MB more than is free.
+   */
+  public readonly neededBytes: number;
+
+  /**
+   * The free space the system reported, in bytes. A file system can report
+   * some even though it refuses every write.
+   */
+  public readonly freeBytes: number;
+
+  /**
+   * Creates the exception; its message tells the person how much space to
+   * free and on which drive.
+   *
+   * @param file The database.
+   * @param folder A folder on the drive that is full.
+   * @param neededBytes The free space to ask for, in bytes.
+   * @param freeBytes The free space that drive has, in bytes.
+   * @param options The failure of the open, as the `cause`, if any.
+   * @example
+   * ```ts
+   * import { DatabaseSpaceException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new DatabaseSpaceException("/home/person/.noldova/desktop/modules/notes/notes.sqlite", "/home/person/.noldova/desktop", 100_000_000, 0);
+   * }
+   * ```
+   */
+  public constructor(file: string, folder: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when a migration of the shell's or a module's database
  * runs out of disk space. Its changes and its history row were rolled back
  * together, and the next open runs it again.
@@ -4018,6 +4066,47 @@ export declare class LaunchDescriptorsUnavailableException extends LaunchExcepti
    * ```
    */
   public constructor(options?: ExceptionOptions);
+}
+
+/**
+ * The exception thrown when the runtime can't start because the data
+ * directory's disk is full.
+ */
+export declare class LaunchSpaceException extends LaunchException {
+  /**
+   * The data directory, whose drive is full.
+   */
+  public readonly folder: string;
+
+  /**
+   * The free space to ask for, in bytes: 100 MB more than is free.
+   */
+  public readonly neededBytes: number;
+
+  /**
+   * The free space the system reported, in bytes. A file system can report
+   * some even though it refuses every write.
+   */
+  public readonly freeBytes: number;
+
+  /**
+   * Creates the exception; its message tells the person how much space to
+   * free and on which drive.
+   *
+   * @param folder A folder on the drive that is full.
+   * @param neededBytes The free space to ask for, in bytes.
+   * @param freeBytes The free space that drive has, in bytes.
+   * @param options The failure of the start, as the `cause`, if any.
+   * @example
+   * ```ts
+   * import { LaunchSpaceException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(folder: string): never {
+   *   throw new LaunchSpaceException(folder, 100_000_000, 0);
+   * }
+   * ```
+   */
+  public constructor(folder: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions);
 }
 
 /**
@@ -12129,6 +12218,13 @@ export declare class RuntimeOptions {
   public readonly settingsSource: DataDirectory | null;
 
   /**
+   * The id of the module that answers permission requests, as the build's `desktop.product.permissionsModule` names it, or
+   * `null` when the app names none: every permission request is then denied, and the runtime offers neither
+   * `desktop.stopAgentControl` nor `desktop.resumeAgentControl`.
+   */
+  public readonly permissionsModule: string | null;
+
+  /**
    * Creates the options.
    *
    * @param dataDirectory The data directory.
@@ -12140,6 +12236,7 @@ export declare class RuntimeOptions {
    * @param installationFolder The folder of the installation the runtime belongs to, whose record it joins and whose launch barrier it checks once it owns the data directory, or `null`. Defaults to `null`.
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
    * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
+   * @param permissionsModule The id of the module that answers permission requests, or `null`. Defaults to `ProductInfo.current.permissionsModule`.
    * @throws {ArgumentException} When the start log's name is not of that form.
    * @example
    * ```ts
@@ -12149,7 +12246,7 @@ export declare class RuntimeOptions {
    * ```
    */
   public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number,
-    settingsSource?: DataDirectory | null);
+    settingsSource?: DataDirectory | null, permissionsModule?: string | null);
 
   /**
    * Reads the options from entry arguments.
@@ -12778,6 +12875,13 @@ export declare class ProductInfo {
    * ```
    */
   public withAppDefault(definition: SettingDefinition): SettingDefinition;
+
+  /**
+   * The id of the module whose web views may open an address on this computer or its network that the person asks for:
+   * {@link ProductInfo.browserModule} in an app without a {@link ProductInfo.permissionsModule}, so without agents, and `null` in any
+   * other app.
+   */
+  public get localAddressModule(): string | null;
 
   /**
    * The settings this app hides from the person, since it lacks what they

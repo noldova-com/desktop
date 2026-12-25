@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { closeSync, existsSync, openSync, renameSync, unlinkSync } from "node:fs";
+import { closeSync, existsSync, openSync, renameSync, truncateSync, unlinkSync } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,16 +15,18 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  BackupVerificationException, DatabaseBackup, DatabaseDamagedException, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase,
-  RuntimeException, SaveNotFlushedException, StartProgress, UnknownSchemaException, UpdateBackup
+  BackupVerificationException, DatabaseBackup, DatabaseDamagedException, DatabaseSpaceException, DataDirectory, Migration, MigrationException, MigrationSpaceException,
+  ModuleDatabase, RuntimeException, SaveNotFlushedException, StartProgress, UnknownSchemaException, UpdateBackup
 } from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
+import { FullDiskFixture } from "../../fixtures/full-disk.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -652,6 +654,50 @@ export class ModuleDatabaseTests {
 
     Assert.areEqual("The migration create-broken of the database of the module notes failed and was rolled back.", exception.message);
     Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(directory.locateModuleDatabase("notes")));
+  }
+
+  @TestMethod
+  @TestData("a small database", 0, 101_700_000)
+  @TestData("a large database", 150_000_000, 165_000_000)
+  public async saysThatTheDiskIsFullAndHowMuchToFreeWhenTheDatabaseCannotBeOpenedForIt(name: string, size: number, needed: number): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    if (size > 0)
+      truncateSync(file, size);
+    using _failure = new SqliteIoFailureFixture("notes.sqlite", 14);
+    using _full = new FullDiskFixture(folder.path, 1_700_000);
+
+    const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]), DatabaseSpaceException);
+
+    Assert.areEqual([file, folder.path, needed, 1_700_000].join(), [exception.file, exception.folder, exception.neededBytes, exception.freeBytes].join(), name);
+    Assert.isTrue(exception.cause instanceof Error && "errcode" in exception.cause && exception.cause.errcode === 14, name);
+  }
+
+  @TestMethod
+  public async saysThatTheDiskIsFullWhenANewModulesFolderCannotBeMade(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using _full = new FullDiskFixture(folder.path, 0);
+
+    const exception = await Assert.throwsAsync(
+      () => ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", [ModuleDatabaseFixture.NOTES]), DatabaseSpaceException);
+
+    Assert.areEqual([folder.path, 100_000_000, 0].join(), [exception.folder, exception.neededBytes, exception.freeBytes].join());
+  }
+
+  @TestMethod
+  public async keepsTheFailureOfADatabaseThatCannotBeOpenedOnADiskWithRoom(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    using _failure = new SqliteIoFailureFixture("notes.sqlite", 14);
+
+    const error = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]), Error);
+
+    Assert.isFalse(error instanceof RuntimeException);
+    Assert.areEqual("disk I/O error", error.message);
+    Assert.areEqual("notes.sqlite", (await readdir(path.dirname(directory.locateModuleDatabase("notes")))).join());
   }
 
   @TestMethod

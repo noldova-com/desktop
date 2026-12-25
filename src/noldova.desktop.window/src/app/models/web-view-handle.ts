@@ -86,7 +86,7 @@ export class WebViewHandle implements IOwnedWebView {
   }
 
   public navigateAsync(url: string, options: IWebViewNavigateOptions = {}): Promise<WebViewNavigation> {
-    return this.host.navigateAsync(this, url, options.isOpening ?? false, options.countsAsPress ?? false, options.keepsAsking ?? false);
+    return this.host.navigateAsync(this, url, options.isOpening ?? false, options.countsAsPress ?? false, options.keepsAsking ?? false, options.opensLocal ?? false);
   }
 
   public goBackAsync(): Promise<WebViewNavigation> {

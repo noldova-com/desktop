@@ -43,7 +43,8 @@ export interface IPageBridge {
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;
-  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown>;
+  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean, opensLocal?: boolean): Promise<unknown>;
+  actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
 }
 
 export class PageBridgeFixture {

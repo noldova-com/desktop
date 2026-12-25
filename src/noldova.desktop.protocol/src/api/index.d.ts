@@ -868,6 +868,11 @@ export declare enum WebViewEventKind {
   PermissionUsed = "PermissionUsed",
 
   /**
+   * A page got the files or the folder the person chose or dropped on it; its only detail is the page's `origin`, never which files or how many.
+   */
+  FilesGiven = "FilesGiven",
+
+  /**
    * A link or a script in the view asked for a new window, and the module's
    * `webViews.json` takes such requests; the host opens no window. Its details
    * are the `address`, `hadRecentInput`, whether the person's own key, mouse or

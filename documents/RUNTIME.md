@@ -155,9 +155,15 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   After a crash, the next runtime's start removes a recorded extraction, or ends a recorded mount process whose id and start time still match, only when the record's holder no longer runs.
   It keeps the record of an extraction outside its own temporary folder, for a runtime with that temporary folder to remove.
 - No launcher starts a runtime while its installation's launch barrier holds.
-- A runtime stops on its own in two ways.
+- A runtime stops on its own in three ways.
   Once its first client has connected, it stops when it has had no connection and no work for its idle grace, 30 seconds unless its launcher gives another.
   Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
+  A runtime that no client has reached also stops, and writes why to its log, once the process that started it is gone, as when an app quits or crashes right after its launch.
+  It looks once after its start work and then every second until a client connects, at the process `logs/start-<id>.log.waiting` names, and compares that process's start with the one it first saw, so another program that took the id later doesn't count as the launcher.
+  When the file is gone, since the launcher connected or gave up, or the process list can't be read, it looks no more and the launch timeout stands.
+  A runtime that stops with no client connected first closes its endpoint, so a launcher that comes then connects to none of what is ending, waits until the directory is let go and starts its own.
+  When the runtime that launcher had started itself exits without a reason and nothing owns the directory, the launcher starts one once more and logs that it does.
+  That is for a runtime that left because the directory was still owned, but the launcher can't tell it from one that crashed without a word, so it starts that one once more too; a second such exit is reported.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
@@ -201,6 +207,8 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A launcher that reaches the runtime it started, by its process id, renames that start log to `logs/runtime.errors.log`, after the earlier one's last 1 MiB is written, redacted, to `logs/runtime.previous.errors.log`, so what the runtime writes there later, such as the failure it ends with, is still there after it ends; the runtime keeps writing to the renamed file.
   When the earlier one can't move aside, the start log stays under its own name, and the next runtime's start removes it.
   A launcher that reaches another runtime, or none, removes its start log, as it does after it reports why the runtime exited.
+  When the launcher can't write in the data directory, or the runtime exits while starting, the launcher tries to write 1 MB in the `logs` folder, under a start log's name, and removes it at once; a file that can't be removed goes at the next start, as an abandoned start log does.
+  When that write is refused for want of space, the launch fails with `LaunchSpaceException`, which names the drive and the space to free, and the first failure goes to the launcher's log.
   Before starting a process, the launcher writes its process id to `logs/start-<id>.log.waiting` and removes that record when it finishes connecting or gives up.
   When another runtime opens its log, it leaves a start log alone while the recorded launcher is running, so a waiting launch can take over if the first runtime exits before publishing discovery.
   It removes a record left by an exited launcher even if the start log is gone, but leaves an empty record without a log alone because the launcher may still be writing its process id.
@@ -426,7 +434,9 @@ SQLite holds every durable record.
   The runtime closes the database before it measures the free space, since the failed migration's write-ahead log fills the drive until then.
   Its message asks for the same space as a copy needs, and at least 100 MB more than is free, since SQLite doesn't say how much was missing; when the next start has to copy the database again to the same drive, it asks for that copy's space too, even where that copy will be a clone and take none.
   SQLite sorts in the system's temporary folder while it builds an index, so when that folder is on another drive and the database's drive had at least 100 MB left, the message names the temporary folder's drive.
-  Both messages are the failed module's cause, so the person sees how much space to free and where; the migration's id goes to the log.
+  A module's database that can't be opened at all because the disk is full fails with `DatabaseSpaceException`, which asks for the database and its write-ahead log, plus a tenth, and at least 100 MB more than is free.
+  SQLite then says only that it can't open the file, and APFS still reports some free space, so the runtime makes the same trial write as the launcher does: the disk is full only when it is refused for want of space.
+  These messages are the failed module's cause, so the person sees how much space to free and where; the migration's id goes to the log.
   Opening a database first removes the files a backup interrupted by a crash left there, unless a backup still running, in this or another process, holds the folder's guard.
   That removal is best effort: when the guard or a file can't be used, it leaves the files, writes what it left to the runtime's log, and the database opens.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.

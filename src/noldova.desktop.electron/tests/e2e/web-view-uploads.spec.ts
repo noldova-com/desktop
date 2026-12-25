@@ -11,6 +11,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type { JSHandle } from "@playwright/test";
 import "@noldova/context.core";
 
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
@@ -26,6 +27,7 @@ const several = 150;
 const folder = 250;
 const frameLeft = 400;
 const sandboxLeft = 150;
+const given = "{\"origin\":\"http://127.0.0.1\"}";
 
 const test = base.extend<{ folder: string; server: Server }>({
   mainProcessArguments: async ({}, use) => {
@@ -97,6 +99,7 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server, route:
   expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/${route}` })).toEqual({ kind: "Started", origin: null });
   await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Files");
   await expect.poll(() => readGotAsync(mainProcess)).toBe(got);
+  await expect.poll(() => areFieldsPaintedAsync(mainProcess), { message: "A frame's button was never painted, so a press could miss it." }).toBe(true);
 }
 
 function answerAsync(mainProcess: MainProcessFixture, filePaths: readonly string[], response: number = 1): Promise<void> {
@@ -114,6 +117,27 @@ function answerAsync(mainProcess: MainProcessFixture, filePaths: readonly string
   }, [filePaths, response] as const);
 }
 
+function answerOnceAskedTwiceAsync(mainProcess: MainProcessFixture, filePath: string): Promise<void> {
+  return mainProcess.application.evaluate(({ dialog, webContents }, chosen) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const asked: string[] = [];
+    Reflect.set(globalThis, "askedFor", asked);
+    const twice = new Promise<void>(resolve => {
+      let choosers = 0;
+      first?.debugger.on("message", (_event, method) => {
+        choosers += method === "Page.fileChooserOpened" ? 1 : 0;
+        if (choosers === 2)
+          resolve();
+      });
+    });
+    Reflect.set(dialog, "showOpenDialog", async (_window: unknown, options: unknown) => {
+      asked.push(JSON.stringify(options));
+      await twice;
+      return { canceled: false, filePaths: [chosen] };
+    });
+  }, filePath);
+}
+
 function readAskedAsync(mainProcess: MainProcessFixture): Promise<readonly string[]> {
   return mainProcess.application.evaluate(() => Reflect.get(globalThis, "askedFor"));
 }
@@ -126,9 +150,32 @@ function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
   });
 }
 
+function areFieldsPaintedAsync(mainProcess: MainProcessFixture): Promise<boolean> {
+  return mainProcess.application.evaluate(async ({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t =>
+      t.executeJavaScript("document.querySelector(\"input\") === null || performance.getEntriesByName(\"first-contentful-paint\").length > 0")));
+    return all.length > 0 && all.every(t => t === true);
+  });
+}
+
 async function countRefusalsAsync(mainProcess: MainProcessFixture): Promise<number> {
   const events = await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null);
   return Array.isArray(events) ? events.filter(t => String(t).endsWith(" RequestRefused")).length : 0;
+}
+
+function keepEventsAsync(mainProcess: MainProcessFixture): Promise<JSHandle<string[]>> {
+  return mainProcess.window.evaluateHandle(() => {
+    const kept: string[] = [];
+    globalThis.desktop?.onWebViewEvent(t => {
+      kept.push(JSON.stringify(t));
+    });
+    return kept;
+  });
+}
+
+async function readGivenAsync(events: JSHandle<string[]>): Promise<readonly string[]> {
+  return (await events.jsonValue()).map(t => JSON.parse(t)).filter(t => t.kind === "FilesGiven").map(t => JSON.stringify(t.details).replace(/:\d+"/, "\""));
 }
 
 async function placeAsync(mainProcess: MainProcessFixture, x: number, y: number): Promise<readonly [number, number]> {
@@ -157,6 +204,7 @@ async function dropAsync(mainProcess: MainProcessFixture, dropped: string): Prom
 test.describe("files a person gives a page of a module that takes them", () => {
   test("a page gets the files the person chose, also in another site's frame, and learns of a cancel", async ({ mainProcess, folder: root, server }) => {
     await openAsync(mainProcess, server);
+    const events = await keepEventsAsync(mainProcess);
     const one = path.join(root, "one.txt");
     const two = path.join(root, "two.txt");
 
@@ -177,11 +225,28 @@ test.describe("files a person gives a page of a module that takes them", () => {
 
     await expect.poll(() => readGotAsync(mainProcess)).toBe("change one.txt=one;change one.txt=one,two.txt=two;cancel one.txt=one|change two.txt=two");
     expect(await countRefusalsAsync(mainProcess)).toBe(0);
+    expect(await readGivenAsync(events)).toEqual([given, given, given]);
+    expect(JSON.stringify(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null))).not.toContain("FilesGiven");
     await mainProcess.checkpointAsync("web-view-uploads");
+  });
+
+  test("a double click on a page's button opens one window for choosing files, and refuses nothing", async ({ mainProcess, folder: root, server }) => {
+    await openAsync(mainProcess, server);
+    const events = await keepEventsAsync(mainProcess);
+    await answerOnceAskedTwiceAsync(mainProcess, path.join(root, "one.txt"));
+
+    const [x, y] = await placeAsync(mainProcess, single, 15);
+    await mainProcess.window.mouse.dblclick(x, y);
+
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("change one.txt=one|");
+    expect(await readAskedAsync(mainProcess)).toHaveLength(1);
+    expect(await countRefusalsAsync(mainProcess)).toBe(0);
+    await expect.poll(() => readGivenAsync(events)).toEqual([given]);
   });
 
   test("a page gets a folder's files only after the person's yes, and none of a folder with a link out of it", async ({ mainProcess, folder: root, server }) => {
     await openAsync(mainProcess, server);
+    const events = await keepEventsAsync(mainProcess);
     const trip = path.join(root, "Trip");
 
     await answerAsync(mainProcess, [trip]);
@@ -197,6 +262,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
     await pressAsync(mainProcess, folder);
 
     await expect.poll(async () => (await readGotAsync(mainProcess)).split(";").length).toBe(3);
+    expect(await readGivenAsync(events)).toEqual([given]);
     expect(await readAskedAsync(mainProcess)).toEqual(["{\"properties\":[\"openDirectory\"]}", "“Trip” can’t be uploaded"]);
   });
 
@@ -209,13 +275,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
     await expect.poll(() => readGotAsync(mainProcess)).toBe("|none|cancel|");
     expect(await countRefusalsAsync(mainProcess)).toBe(0);
     await answerAsync(mainProcess, [path.join(root, "Trip")]);
-    const events = await mainProcess.window.evaluateHandle(() => {
-      const kept: string[] = [];
-      globalThis.desktop?.onWebViewEvent(t => {
-        kept.push(JSON.stringify(t));
-      });
-      return kept;
-    });
+    const events = await keepEventsAsync(mainProcess);
     await pressAsync(mainProcess, frameLeft + sandboxLeft + single);
 
     await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
@@ -225,6 +285,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
 
   test("a page's script and an agent's click open no chooser, and an agent's page takes no dropped file", async ({ mainProcess, folder: root, server }) => {
     await openAsync(mainProcess, server);
+    const events = await keepEventsAsync(mainProcess);
     await answerAsync(mainProcess, [path.join(root, "one.txt")]);
 
     await mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]
@@ -237,6 +298,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
     await dropAsync(mainProcess, path.join(root, "one.txt"));
     await expect.poll(() => countRefusalsAsync(mainProcess)).toBeGreaterThan(before);
     expect(await readGotAsync(mainProcess)).toBe("|");
+    expect(await readGivenAsync(events)).toEqual([]);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: false });
     await dropAsync(mainProcess, path.join(root, "one.txt"));
 
@@ -246,6 +308,7 @@ test.describe("files a person gives a page of a module that takes them", () => {
 
   test("a page gets a dropped file and no dropped folder", async ({ mainProcess, folder: root, server }) => {
     await openAsync(mainProcess, server);
+    const events = await keepEventsAsync(mainProcess);
 
     await dropAsync(mainProcess, path.join(root, "one.txt"));
     await expect.poll(() => readGotAsync(mainProcess)).toBe("drop one.txt|");
@@ -254,5 +317,6 @@ test.describe("files a person gives a page of a module that takes them", () => {
 
     await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
     expect(await readGotAsync(mainProcess)).toBe("drop one.txt|");
+    expect(await readGivenAsync(events)).toEqual([given]);
   });
 });
