@@ -325,6 +325,10 @@ export class WebViewHost {
     return await this.find(windowId, module, view)?.actOnMenuAsync(number, action, suggestion) ?? false;
   }
 
+  public async leaveMenuAsync(windowId: number, module: unknown, view: unknown, number: unknown): Promise<boolean> {
+    return await this.find(windowId, module, view)?.leaveMenuAsync(number) ?? false;
+  }
+
   public zoom(windowId: number, module: unknown, view: unknown, change: unknown): number | null {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))

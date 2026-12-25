@@ -476,6 +476,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.actOnWebViewMenu(moduleId, view, number, action, suggestion);
   }
 
+  public leaveWebViewMenuAsync(moduleId: string, view: string, number: number): Promise<boolean> {
+    return this.bridge.leaveWebViewMenu(moduleId, view, number);
+  }
+
   public async actOnWebViewAsync(moduleId: string, view: string, action: WebViewAction): Promise<WebViewNavigation | null> {
     const answer = await this.bridge.actOnWebView(moduleId, view, action);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
@@ -789,6 +793,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebViewMenu))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.leaveWebViewMenu))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.zoomWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.findInWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeWebView))) &&

@@ -24,7 +24,7 @@ export class PreloadTests {
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
-      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -308,6 +308,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true, true, true, true),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
       PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", 3, "ReplaceMisspelling", "world"),
+      PreloadTests.invoke(api["leaveWebViewMenu"], "browser", "1", 3),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
       PreloadTests.invoke(api["findInWebView"], "browser", "1", "next")
     ]);
@@ -363,6 +364,7 @@ export class PreloadTests {
       ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true, true, true, true],
       ["desktop:webViewAct", "browser", "1", "back"],
       ["desktop:webViewMenuAct", "browser", "1", 3, "ReplaceMisspelling", "world"],
+      ["desktop:webViewMenuLeave", "browser", "1", 3],
       ["desktop:webViewZoom", "browser", "1", "in"],
       ["desktop:webViewFind", "browser", "1", "next"]
     ]), JSON.stringify(electron.invoked));

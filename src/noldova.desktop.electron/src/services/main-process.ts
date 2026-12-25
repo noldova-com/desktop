@@ -13,7 +13,9 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
+import {
+  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList
+} from "@noldova/desktop.protocol";
 import {
   AppImageSource,
   DataDirectory,
@@ -238,7 +240,7 @@ export class MainProcess {
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
       this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection), this.services.fileDialogs,
       new KeyringNotice(process.platform, this.services.protectedStorage, this.deviceState, electron.app.commandLine, process.programs, process.env));
-    this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t));
+    this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t), () => this.openAbout());
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
       appearance: this.appearance,
@@ -429,8 +431,8 @@ export class MainProcess {
     const app = electron.app;
     if (MainProcess.readPartitioned(process, log))
       MainProcess.addFeature(app, Resources.enableFeaturesSwitch, Resources.partitionConnectionsFeature);
-    if (process.platform === Resources.linuxPlatform)
-      MainProcess.addFeature(app, Resources.disableFeaturesSwitch, Resources.secretPortalFeature);
+    MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
+      ? Resources.formatFeatureList(Resources.failureReportsFeature, Resources.secretPortalFeature) : Resources.failureReportsFeature);
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
       return false;
@@ -509,7 +511,7 @@ export class MainProcess {
     PageLanguages.name(electron.app, this.options.settings.platform, this.options.process.env);
     this.options.spelling.start();
     const session = electron.session.defaultSession;
-    ApplicationMenu.install(electron.menu, this.options.settings);
+    ApplicationMenu.install(electron.menu, this.options.settings, () => this.openAbout());
     electron.app.dock?.setIcon(this.options.icons.dock);
     LauncherEntries.install(electron.app, electron.menu, this.options.settings.platform, this.options.settings.isManyWindows, this.options.taskbar, () => this.openPath(null));
     this.device.begin(this.options.readDeviceAsync(this.options.deviceFolder), t => log.write(t));
@@ -832,6 +834,7 @@ export class MainProcess {
 
   private openNotification(id: string): void {
     const open = this.windows.last;
+    this.unhide();
     open?.focus();
     open?.window.webContents.send(Resources.notificationOpenedChannel, id);
   }
@@ -849,6 +852,10 @@ export class MainProcess {
   private openWaiting(command: CommandRun): void {
     this.reopen();
     this.windows.last?.giveCommand(command);
+  }
+
+  private openAbout(): void {
+    this.openWaiting(new CommandRun(new QualifiedName(Resources.shellOwner, Resources.openAboutMember), null));
   }
 
   private async quitWithoutGraphicsAsync(): Promise<void> {
@@ -907,8 +914,14 @@ export class MainProcess {
 
   private comeForward(): OpenWindow | null {
     const open = this.windows.last;
+    this.unhide();
     open?.comeForward();
     return open;
+  }
+
+  private unhide(): void {
+    if (this.options.settings.isMac)
+      this.options.electron.app.show();
   }
 
   private static createUpdater(

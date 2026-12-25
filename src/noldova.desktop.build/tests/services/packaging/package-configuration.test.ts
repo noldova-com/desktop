@@ -398,9 +398,13 @@ export class PackageConfigurationTests {
   public shipsTheAppsLicenseItsDictionariesWindowAndThirdPartyLicenses(): void {
     const configuration = PackageConfigurationTests.create(new PackageTarget("linux", "x64"), false, null, false);
 
-    const [license, fonts, ...others] = PackageConfigurationTests.read(configuration).readObjectArray("extraResources").map(t => t.toJson());
+    const [license, electron, chromium, fonts, ...others] = PackageConfigurationTests.read(configuration).readObjectArray("extraResources").map(t => t.toJson());
 
     Assert.areEqual(JSON.stringify({ from: path.join(PackageConfigurationTests.ROOT, "LICENSE"), to: "licenses/LICENSE" }), JSON.stringify(license));
+    Assert.areEqual(JSON.stringify([
+      { from: path.join(PackageConfigurationTests.ROOT, "electron", "LICENSE"), to: "licenses/LICENSE.electron.txt" },
+      { from: path.join(PackageConfigurationTests.ROOT, "electron", "LICENSES.chromium.html"), to: "licenses/LICENSES.chromium.html" }
+    ]), JSON.stringify([electron, chromium]));
     Assert.areEqual(JSON.stringify(["licenses", ["*.txt"]]), JSON.stringify([fonts?.["to"], fonts?.["filter"]]));
     Assert.isTrue(String(fonts?.["from"]).endsWith(path.join("assets", "licenses", "fonts")), String(fonts?.["from"]));
     Assert.areEqual(JSON.stringify([

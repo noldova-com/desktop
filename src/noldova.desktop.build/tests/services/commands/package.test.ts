@@ -444,7 +444,7 @@ export class PackageTests {
       "jxa/script.js": "console.log(\"sample\");\n",
       "jxa/other.js": "console.log(\"other\");\n"
     }));
-    await app.writeAppFileAsync("node_modules/electron/dist/electron", String.empty);
+    await app.writeEngineAsync();
     const runner = await TemporaryFolderRunnerFixture.createAsync(path.join(app.path, "temporary"));
     const stage = new PackageStage(app.path, new NpmCommand(runner, process.env), new StandInBuildFixture(app.path));
     const output = new PassThrough();
@@ -473,7 +473,7 @@ export class PackageTests {
         "prebuilds/win32-x64/conpty/OpenConsole.exe": native,
         "prebuilds/win32-x64/conpty/conpty.dll": native
       }));
-      await app.writeAppFileAsync("node_modules/electron/dist/electron", String.empty);
+      await app.writeEngineAsync();
       const runner = await TemporaryFolderRunnerFixture.createAsync(path.join(app.path, "temporary"));
       const stage = new PackageStage(app.path, new NpmCommand(runner, process.env), new StandInBuildFixture(app.path));
 
@@ -676,7 +676,7 @@ export class PackageTests {
       "LICENSE": "Script license",
       "jxa/script.js": "console.log(\"sample\");\n"
     }));
-    await app.writeAppFileAsync("node_modules/electron/dist/electron", String.empty);
+    await app.writeEngineAsync();
     const layout = new PackageLayout(app.path);
     const files = PackageTarget.fromProcess("linux", "x64").listFileNames(PackageTests.PRODUCT_NAME, PackageTests.PRODUCT_VERSION).map(t => path.join(layout.output, t));
     const temporary = await TemporaryFolderRunnerFixture.createAsync(path.join(app.path, "temporary"));
@@ -713,11 +713,12 @@ export class PackageTests {
     const result = await PackageTests.buildAsync(app, "linux", "arm64", true, [], {}, (t, u) => new StandInBuilderRunnerFixture(t, u, [], new Map([
       [path.join(unpacked, "sample-app"), PackageTests.elf(183)],
       [path.join(unpacked, "resources", "app.asar.unpacked", "node_modules", "node-pty", "prebuilds", "linux-arm64", "pty.node"), PackageTests.elf(183)],
-      [path.join(unpacked, "resources", "app.asar"), Buffer.from("sample")]
+      [path.join(unpacked, "resources", "app.asar"), Buffer.from("sample")],
+      ...PackageTests.licensesIn(path.join(unpacked, "resources"))
     ])));
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.isTrue(result.output.endsWith(`${Resources.formatNativeArchitectureVerified(unpacked, 2, "arm64")}\n`), result.output);
+    Assert.isTrue(result.output.endsWith(`${Resources.formatNativeArchitectureVerified(unpacked, 2, "arm64")}\n${Resources.engineLicensesVerified}\n`), result.output);
     Assert.isTrue(existsSync(layout.report));
   }
 
@@ -730,11 +731,12 @@ export class PackageTests {
     const result = await PackageTests.buildAsync(app, "win32", "arm64", true, [], {}, (t, u) => new StandInBuilderRunnerFixture(t, u, [], new Map([
       [path.join(unpacked, "Sample.exe"), PackageTests.pe(0xaa64)],
       [path.join(unpacked, "resources", "git", "usr", "bin", "ssh.exe"), PackageTests.pe(0x8664)],
-      [path.join(unpacked, "resources", "git", "usr", "libexec", "getprocaddr32.exe"), PackageTests.pe(0x14c)]
+      [path.join(unpacked, "resources", "git", "usr", "libexec", "getprocaddr32.exe"), PackageTests.pe(0x14c)],
+      ...PackageTests.licensesIn(path.join(unpacked, "resources"))
     ])));
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.isTrue(result.output.endsWith(`${Resources.formatWindowsMachinesVerified(unpacked, "arm64", ["arm64", "x64", "x86"], [["arm64", 1], ["x64", 1], ["x86", 1]])}\n`),
+    Assert.isTrue(result.output.endsWith(`${Resources.formatWindowsMachinesVerified(unpacked, "arm64", ["arm64", "x64", "x86"], [["arm64", 1], ["x64", 1], ["x86", 1]])}\n${Resources.engineLicensesVerified}\n`),
       result.output);
   }
 
@@ -752,6 +754,40 @@ export class PackageTests {
     Assert.areEqual(1, result.exitCode, result.output);
     Assert.isTrue(result.output.endsWith(`The file ${addon} is x64, not an arm64-only ELF file, so it would not run natively on arm64.\n`), result.output);
     Assert.isFalse(existsSync(layout.report));
+  }
+
+  @TestMethod
+  public async looksForNoAppInAFolderTheBuilderKeepsForItselfAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync();
+    const layout = new PackageLayout(app.path);
+    const unpacked = path.join(layout.output, "linux-arm64-unpacked");
+
+    const result = await PackageTests.buildAsync(app, "linux", "arm64", true, [], {}, (t, u) => new StandInBuilderRunnerFixture(t, u, [], new Map([
+      [path.join(layout.output, ".icon-icns", "icon.icns"), Buffer.from("icon")],
+      [path.join(unpacked, "sample-app"), PackageTests.elf(183)],
+      ...PackageTests.licensesIn(path.join(unpacked, "resources"))
+    ])));
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(result.output.endsWith(`${Resources.formatNativeArchitectureVerified(unpacked, 1, "arm64")}\n${Resources.engineLicensesVerified}\n`), result.output);
+    Assert.isFalse(result.output.includes(".icon-icns"), result.output);
+  }
+
+  @TestMethod
+  public async refusesABuiltPackageWithoutALicenseOfElectronOrChromiumBeforeItsReportAsync(): Promise<void> {
+    for (const name of ["LICENSE.electron.txt", "LICENSES.chromium.html"]) {
+      await using app = await InstalledAppFixture.createAsync();
+      const layout = new PackageLayout(app.path);
+      const resources = path.join(layout.output, "mac-arm64", `${PackageTests.PRODUCT_NAME}.app`, "Contents", "Resources");
+      const missing = path.join(resources, "licenses", name);
+
+      const result = await PackageTests.buildAsync(app, "darwin", "arm64", true, [], {}, (t, u) => new StandInBuilderRunnerFixture(t, u, [],
+        new Map([...PackageTests.licensesIn(resources)].filter(([file]) => file !== missing))));
+
+      Assert.areEqual(1, result.exitCode, result.output);
+      Assert.isTrue(result.output.endsWith(`${missing} is missing or empty, so the package would ship without a license text of Electron or Chromium.\n`), result.output);
+      Assert.isFalse(existsSync(layout.report));
+    }
   }
 
   @TestMethod
@@ -829,7 +865,7 @@ export class PackageTests {
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.isTrue(result.output.includes(`${Resources.formatPackagesMade([image, archive])}${Resources.formatMacNotarized(image, SignedMacBuilderRunnerFixture.SUBMISSION)}`
       + Resources.formatSignatures([Resources.formatAppleDiskImageVerified(image), Resources.formatAppleArchiveVerified(archive)].join("\n"))), result.output);
-    Assert.isTrue(result.output.endsWith(`${Resources.formatMacUpdateVerified(archive, 3, 0)}\n`), result.output);
+    Assert.isTrue(result.output.endsWith(`${Resources.formatMacUpdateVerified(archive, 7, 0)}\n`), result.output);
     Assert.areEqual("macos-x64,true,true,false", [report.readString("target"), String(report.readBoolean("signed")), String(report.readBoolean("checked")),
       String(report.readBoolean("started"))].join());
     Assert.areEqual(path.join(layout.signing, "notarization-key.p8"), result.environments[0]?.["APPLE_API_KEY"]);
@@ -899,6 +935,10 @@ export class PackageTests {
     return header;
   }
 
+  private static licensesIn(resources: string): ReadonlyMap<string, Buffer> {
+    return new Map(["LICENSE.electron.txt", "LICENSES.chromium.html"].map(t => [path.join(resources, "licenses", t), Buffer.from("license")]));
+  }
+
   private static async buildAsync(app: InstalledAppFixture, platform: string, architecture: string, makesPackages: boolean, packageArguments: readonly string[] = [],
     environment: NodeJS.ProcessEnv = {},
     createRunner: (temporary: TemporaryFolderRunnerFixture, files: readonly string[]) => StandInBuilderRunnerFixture = (t, u) => new StandInBuilderRunnerFixture(t, u),
@@ -906,7 +946,7 @@ export class PackageTests {
     Promise<{ readonly exitCode: number; readonly output: string; readonly environments: readonly NodeJS.ProcessEnv[]; readonly calls: readonly (readonly string[])[] }> {
     await app.installAsync(InstalledAppFixture.CLI);
     await app.installAsync(InstalledAppFixture.ELECTRON);
-    await app.writeAppFileAsync("node_modules/electron/dist/electron", String.empty);
+    await app.writeEngineAsync();
     const layout = new PackageLayout(app.path);
     const files = makesPackages ? PackageTarget.fromProcess(platform, architecture).listFileNames(PackageTests.PRODUCT_NAME, PackageTests.PRODUCT_VERSION).map(t => path.join(layout.output, t)) : [];
     const temporary = await TemporaryFolderRunnerFixture.createAsync(path.join(app.path, "temporary"));

@@ -73,10 +73,16 @@ export class PageMenuComponent {
       trigger.open(new DOMRect(x, y, 0, 0), Resources.keyboardFocusOrigin, shown.handle.guest);
     else
       trigger.openAtPointer(new MouseEvent(Resources.contextMenuEvent, { clientX: x, clientY: y, button: Resources.secondaryButton }), shown.handle.guest);
-    const release = shown.handle.watchDismissal(() => trigger.close());
+    let isPagePressed = false;
+    const release = shown.handle.watchDismissal(() => {
+      isPagePressed = true;
+      trigger.close();
+    });
     const closing = trigger.closed.subscribe(() => {
       closing.unsubscribe();
       release();
+      if (!isPagePressed && shown.menu.isEditable)
+        queueMicrotask(() => void this.pages.leaveAsync(shown));
     });
   }
 }

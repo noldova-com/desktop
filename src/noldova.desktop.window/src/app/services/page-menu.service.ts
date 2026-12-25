@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, type Signal, type WritableSignal, inject, signal } from "@angular/core";
+import { DOCUMENT, Injectable, type Signal, type WritableSignal, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
@@ -22,6 +22,7 @@ import { PreloadBridgeService } from "./preload-bridge.service.js";
 @Injectable({ providedIn: "root" })
 export class PageMenuService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
+  private readonly document: Document = inject(DOCUMENT);
   private readonly shownValue: WritableSignal<PageMenu | null> = signal(null);
 
   public readonly shown: Signal<PageMenu | null> = this.shownValue.asReadonly();
@@ -63,6 +64,11 @@ export class PageMenuService {
     const address = this.take(commandArguments)?.findAddress(kind) ?? null;
     if (!Object.isNull(address))
       await this.bridge.writeTextAsync(address);
+  }
+
+  public async leaveAsync({ handle, menu }: PageMenu): Promise<void> {
+    if (this.document.activeElement === handle.guest)
+      await this.bridge.leaveWebViewMenuAsync(handle.moduleId, handle.id, menu.number);
   }
 
   private take(commandArguments: JsonValue): PageMenu | null {

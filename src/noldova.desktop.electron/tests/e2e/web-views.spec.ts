@@ -56,6 +56,7 @@ const privacyRequests: string[] = [];
 const privacySockets: Map<Socket, Set<string>> = new Map();
 const filteredPage = "<!doctype html><title>Filtered</title><style>#ad { display: block !important; }</style><script>globalThis.seen = String(globalThis.fixed);</script><p id=\"ad\">Ad</p><p id=\"text\">Text</p><script src=\"/ads/unwanted.js\" onerror=\"globalThis.failed = true\"></script><script src=\"/wanted.js\"></script><iframe src=\"/filtered-frame\"></iframe>";
 const filteredScript = "globalThis.seen === undefined ? null : [String(globalThis.seen), String(globalThis.failed === true), (globalThis.loaded ?? []).join(\" \"), getComputedStyle(document.getElementById(\"ad\")).display, getComputedStyle(document.getElementById(\"text\")).display, String(frames[0].seen)]";
+const completeTitleScript = "document.readyState === \"complete\" ? document.title : null";
 const reboundName = "rebound.invalid";
 const proxiedRequests: string[] = [];
 const heldResponses: ServerResponse[] = [];
@@ -3061,7 +3062,7 @@ test.describe("web views", () => {
       expect(await runInFirstViewAsync(mainProcess, `void (document.querySelector("iframe").src = ${JSON.stringify(`${outside}/parent`)})`)).toBe(true);
       await expect.poll(async () => (await eventsAsync(window)).filter(t => t === `${id} FrameNavigationRefused`).length).toBe(1);
       await expect.poll(async () => (await mainProcess.readFirstViewFrameAddressAsync())?.startsWith("data:text/html;base64,")).toBe(true);
-      expect((await readFirstFrameAsync(mainProcess, "document.title"))?.value).toBe("Pages doesn't open this address");
+      await expect.poll(async () => (await readFirstFrameAsync(mainProcess, completeTitleScript))?.value).toBe("Pages doesn't open this address");
       const seen = await readFirstViewAsync(mainProcess, "globalThis.seen ?? []");
       const pages = (Array.isArray(seen) ? seen.filter(Object.isString) : []).filter(t => t.startsWith("data:text/html;base64,"));
       expect(pages.length).toBeGreaterThan(0);
@@ -3072,7 +3073,7 @@ test.describe("web views", () => {
       expect(await runInFirstViewAsync(mainProcess, `void document.querySelector("iframe").contentWindow.postMessage(${JSON.stringify(`${outside}/second`)}, "*")`)).toBe(true);
       await expect.poll(async () => (await eventsAsync(window)).filter(t => t === `${id} FrameNavigationRefused`).length).toBe(2);
       await expect.poll(async () => (await mainProcess.readFirstViewFrameAddressAsync())?.startsWith("data:text/html;base64,")).toBe(true);
-      expect((await readFirstFrameAsync(mainProcess, "document.title"))?.value).toBe(`Pages doesn't open ${outside}`);
+      await expect.poll(async () => (await readFirstFrameAsync(mainProcess, completeTitleScript))?.value).toBe(`Pages doesn't open ${outside}`);
       const refused = await readFirstFrameAsync(mainProcess, "[document.querySelector(\"h1\").textContent, document.querySelector(\"p\").textContent, typeof globalThis.isLive, document.scripts.length]");
       expect(refused?.address.startsWith("data:text/html;base64,")).toBe(true);
       expect(refused?.value).toEqual([`Pages doesn't open ${outside}`, "Its address isn't one Pages opens.", "undefined", 0]);
@@ -3083,7 +3084,7 @@ test.describe("web views", () => {
         const address = await mainProcess.readFirstViewFrameAddressAsync();
         return address !== refused?.address && address?.startsWith("data:text/html;base64,");
       }).toBe(true);
-      expect((await readFirstFrameAsync(mainProcess, "document.title"))?.value).toBe("Pages doesn't open this address");
+      await expect.poll(async () => (await readFirstFrameAsync(mainProcess, completeTitleScript))?.value).toBe("Pages doesn't open this address");
       const again = await readFirstFrameAsync(mainProcess, "typeof globalThis.isLive");
       expect(again?.address.startsWith("data:text/html;base64,")).toBe(true);
       expect(again?.address).not.toBe(refused?.address);

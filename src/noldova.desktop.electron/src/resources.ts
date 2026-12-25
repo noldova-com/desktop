@@ -117,6 +117,7 @@ export class Resources {
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
+  public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
@@ -1225,6 +1226,7 @@ export class Resources {
   public static readonly updateCheckerUnknown: string = "The main process could not identify its own process, so it cannot check for updates.";
   public static readonly restartToUpdateTitle: string = "Restart to update";
   public static readonly restartToUpdateMember: string = "restartToUpdate";
+  public static readonly openAboutMember: string = "openAbout";
   public static readonly updateInfoInvalidCodes: readonly string[] = [
     "ERR_UPDATER_INVALID_VERSION", "ERR_UPDATER_INVALID_UPDATE_INFO", "ERR_UPDATER_NO_FILES_PROVIDED", "ERR_UPDATER_NO_CHECKSUM", "ERR_UPDATER_ZIP_FILE_NOT_FOUND"
   ];
@@ -1393,6 +1395,7 @@ export class Resources {
   public static readonly enableFeaturesSwitch: string = "enable-features";
   public static readonly disableFeaturesSwitch: string = "disable-features";
   public static readonly secretPortalFeature: string = "DbusSecretPortal";
+  public static readonly failureReportsFeature: string = "NetworkErrorLogging";
   public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
@@ -1524,6 +1527,7 @@ export class Resources {
     webViewFind: Resources.webViewFindChannel,
     webViewFocusRelease: Resources.webViewFocusReleaseChannel,
     webViewMenuAct: Resources.webViewMenuActChannel,
+    webViewMenuLeave: Resources.webViewMenuLeaveChannel,
     webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
@@ -1803,7 +1807,6 @@ export class Resources {
   public static readonly zoomRole: "zoom" = "zoom";
   public static readonly closeRole: "close" = "close";
   public static readonly frontRole: "front" = "front";
-  public static readonly aboutRole: "about" = "about";
   public static readonly windowRole: "window" = "window";
   public static readonly helpRole: "help" = "help";
   public static readonly pngMimeType: string = "image/png";
@@ -2030,6 +2033,10 @@ export class Resources {
 
   public static get applicationName(): string {
     return ProductInfo.current.name;
+  }
+
+  public static get aboutTitle(): string {
+    return `About ${Resources.applicationName}`;
   }
 
   public static formatStartupStatePhase(kind: string): string {

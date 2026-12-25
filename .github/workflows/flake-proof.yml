@@ -53,7 +53,7 @@ permissions: {}
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@3c914f99c74d53420aa73e327522b20a129e1eae # v2.69.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@6aa193b5125dc457282bda7d5d4b4a4d348e9160 # v2.70.0
     permissions: {}
 
   group:
@@ -86,7 +86,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ inputs.ref || github.ref_name }}-${{ needs.group.outputs.inputs }}
       cancel-in-progress: false
-    uses: noldova-com/.github/.github/workflows/flake-proof.yml@3c914f99c74d53420aa73e327522b20a129e1eae # v2.69.0
+    uses: noldova-com/.github/.github/workflows/flake-proof.yml@6aa193b5125dc457282bda7d5d4b4a4d348e9160 # v2.70.0
     permissions:
       contents: read
       packages: read

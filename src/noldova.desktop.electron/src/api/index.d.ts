@@ -3096,6 +3096,20 @@ export interface IApplicationHost {
   exit(exitCode: number): void;
 
   /**
+   * Shows the application's windows again after the person hid the application, which only macOS has.
+   *
+   * @example
+   * ```ts
+   * import type { IApplicationHost } from "@noldova/desktop.electron";
+   *
+   * export function unhide(app: IApplicationHost): void {
+   *   app.show();
+   * }
+   * ```
+   */
+  show(): void;
+
+  /**
    * Waits until the application is ready to create windows.
    *
    * @returns A promise that settles when the application is ready.

@@ -44,6 +44,14 @@ export class MainPackageConfigurationsFixture {
           "to": "licenses/LICENSE"
         },
         {
+          "from": "<cwd>/sample-app/electron/LICENSE",
+          "to": "licenses/LICENSE.electron.txt"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSES.chromium.html",
+          "to": "licenses/LICENSES.chromium.html"
+        },
+        {
           "from": "<cwd>/node_modules/@noldova/desktop.build/assets/licenses/fonts",
           "to": "licenses",
           "filter": [
@@ -131,6 +139,14 @@ export class MainPackageConfigurationsFixture {
         {
           "from": "<cwd>/sample-app/LICENSE",
           "to": "licenses/LICENSE"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSE",
+          "to": "licenses/LICENSE.electron.txt"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSES.chromium.html",
+          "to": "licenses/LICENSES.chromium.html"
         },
         {
           "from": "<cwd>/node_modules/@noldova/desktop.build/assets/licenses/fonts",
@@ -264,6 +280,14 @@ export class MainPackageConfigurationsFixture {
           "to": "licenses/LICENSE"
         },
         {
+          "from": "<cwd>/sample-app/electron/LICENSE",
+          "to": "licenses/LICENSE.electron.txt"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSES.chromium.html",
+          "to": "licenses/LICENSES.chromium.html"
+        },
+        {
           "from": "<cwd>/node_modules/@noldova/desktop.build/assets/licenses/fonts",
           "to": "licenses",
           "filter": [
@@ -358,6 +382,14 @@ export class MainPackageConfigurationsFixture {
           "to": "licenses/LICENSE"
         },
         {
+          "from": "<cwd>/sample-app/electron/LICENSE",
+          "to": "licenses/LICENSE.electron.txt"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSES.chromium.html",
+          "to": "licenses/LICENSES.chromium.html"
+        },
+        {
           "from": "<cwd>/node_modules/@noldova/desktop.build/assets/licenses/fonts",
           "to": "licenses",
           "filter": [
@@ -441,6 +473,14 @@ export class MainPackageConfigurationsFixture {
         {
           "from": "<cwd>/sample-app/LICENSE",
           "to": "licenses/LICENSE"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSE",
+          "to": "licenses/LICENSE.electron.txt"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSES.chromium.html",
+          "to": "licenses/LICENSES.chromium.html"
         },
         {
           "from": "<cwd>/node_modules/@noldova/desktop.build/assets/licenses/fonts",
@@ -557,6 +597,14 @@ export class MainPackageConfigurationsFixture {
         {
           "from": "<cwd>/sample-app/LICENSE",
           "to": "licenses/LICENSE"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSE",
+          "to": "licenses/LICENSE.electron.txt"
+        },
+        {
+          "from": "<cwd>/sample-app/electron/LICENSES.chromium.html",
+          "to": "licenses/LICENSES.chromium.html"
         },
         {
           "from": "<cwd>/node_modules/@noldova/desktop.build/assets/licenses/fonts",
