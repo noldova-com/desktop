@@ -17,6 +17,7 @@ import "@noldova/context.core";
 import type { Locator, Page } from "@playwright/test";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
+import { LiveFolderFixture } from "./fixtures/live-folder.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
@@ -97,8 +98,7 @@ async function goToAsync(window: Page, route: string): Promise<void> {
 }
 
 async function readNamesAsync(): Promise<readonly string[]> {
-  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
-  return entries.filter(t => t.isFile()).map(t => t.name).sort();
+  return (await new LiveFolderFixture().filesAsync(folder)).map(t => path.basename(t)).sort();
 }
 
 async function locateEngineFolderAsync(mainProcess: MainProcessFixture): Promise<string> {

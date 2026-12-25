@@ -7,7 +7,6 @@
  */
 
 import { once } from "node:events";
-import { readdir } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 
@@ -16,6 +15,7 @@ import { expect, type Locator } from "@playwright/test";
 import type { WebContents } from "electron";
 
 import { CommandSearchFixture } from "./command-search.fixture.ts";
+import { LiveFolderFixture } from "./live-folder.fixture.ts";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 
@@ -110,8 +110,9 @@ export class WebViewSessionsFixture {
 
   public async listAsync(): Promise<readonly string[]> {
     const folder = await this.mainProcess.application.evaluate(({ app }) => app.getPath("sessionData"));
-    const files = await readdir(path.join(folder, "Partitions"), { recursive: true }).catch((): string[] => []);
-    return files.filter(t => t.endsWith(".session"));
+    const partitions = path.join(folder, "Partitions");
+    const files = await new LiveFolderFixture().filesAsync(partitions);
+    return files.filter(t => t.endsWith(".session")).map(t => path.relative(partitions, t));
   }
 
   public async waitForViewsAsync(): Promise<void> {
