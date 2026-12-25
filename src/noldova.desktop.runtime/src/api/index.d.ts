@@ -3142,8 +3142,8 @@ export declare class FileGrantTable {
   /**
    * Creates the table.
    *
-   * @param stagedFolder The data directory's staged folder, the only folder
-   * whose copies the table deletes.
+   * @param directory The data directory: its staged folder is the only one
+   * whose copies the table deletes, and its databases are never opened.
    * @param closures The closures that end a window's or a connection's grants.
    * @param now The clock, in milliseconds; `performance.now()` by default,
    * so a wall clock set back doesn't keep a grant alive.
@@ -3154,10 +3154,10 @@ export declare class FileGrantTable {
    * ```ts
    * import { ClientClosures, DataDirectory, FileGrantTable } from "@noldova/desktop.runtime";
    *
-   * export const table: FileGrantTable = new FileGrantTable(new DataDirectory("/home/person/.noldova/desktop").stagedFolder, new ClientClosures(process.stderr));
+   * export const table: FileGrantTable = new FileGrantTable(new DataDirectory("/home/person/.noldova/desktop"), new ClientClosures(process.stderr));
    * ```
    */
-  public constructor(stagedFolder: string, closures: ClientClosures, now?: () => number, removeAsync?: (target: string, options: RmOptions) => Promise<void>);
+  public constructor(directory: DataDirectory, closures: ClientClosures, now?: () => number, removeAsync?: (target: string, options: RmOptions) => Promise<void>);
 
   /**
    * The number of live grants.
@@ -3278,8 +3278,9 @@ export declare class FileGrantTable {
    * @throws MethodFailureException asynchronously: as `NotFound` when the
    * grant is unknown or ended, or was given to another module, window or
    * page, which leaves it as it was; as `InvalidParams` when the file is no
-   * longer a regular file; as `Conflict` when it changed or was replaced since
-   * it was granted, or can't be read. Each refusal but the first ends the grant.
+   * longer a regular file, or is one of the app's own databases, which it
+   * doesn't open; as `Conflict` when it changed or was replaced since it was
+   * granted, or can't be read. Each refusal but the first ends the grant.
    *
    * @example
    * ```ts
@@ -20044,8 +20045,8 @@ export interface IRuntimeFiles {
    * @returns The open file, which the part closes.
    * @throws MethodFailureException asynchronously, as
    * `FileGrantTable.redeemAsync` says, when the grant is unknown, ended,
-   * another module's or another page's, or the file changed or is no longer a
-   * regular file.
+   * another module's or another page's, or the file changed, is no longer a
+   * regular file or is one of the app's own databases.
    *
    * @example
    * ```ts
