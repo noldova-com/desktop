@@ -16,14 +16,16 @@ import { WebViewMenuFixture } from "./web-view-menu.fixture.ts";
 export class WebViewBoxFixture {
   private readonly mainProcess: MainProcessFixture;
   private readonly answers: JSHandle<unknown[]>;
+  private readonly loads: JSHandle<string[]>;
   private readonly view: string;
   public readonly menus: WebViewMenuFixture;
   public readonly box: Locator;
 
-  private constructor(mainProcess: MainProcessFixture, menus: WebViewMenuFixture, answers: JSHandle<unknown[]>, view: string) {
+  private constructor(mainProcess: MainProcessFixture, menus: WebViewMenuFixture, answers: JSHandle<unknown[]>, loads: JSHandle<string[]>, view: string) {
     this.mainProcess = mainProcess;
     this.menus = menus;
     this.answers = answers;
+    this.loads = loads;
     this.view = view;
     this.box = mainProcess.window.locator(".nol-page-box-cover");
   }
@@ -36,8 +38,16 @@ export class WebViewBoxFixture {
     mainProcess.application.context().on("dialog", () => undefined);
     const menus = await WebViewMenuFixture.openAsync(mainProcess);
     const answers = await mainProcess.application.evaluateHandle((): unknown[] => []);
+    const loads = await mainProcess.application.evaluateHandle(({ webContents }) => {
+      const kept: string[] = [];
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      guest?.on("did-navigate", (_event, url) => {
+        kept.push(new URL(url).pathname);
+      });
+      return kept;
+    });
     const view = await mainProcess.window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view");
-    return new WebViewBoxFixture(mainProcess, menus, answers, view ?? String.empty);
+    return new WebViewBoxFixture(mainProcess, menus, answers, loads, view ?? String.empty);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
@@ -54,6 +64,10 @@ export class WebViewBoxFixture {
 
   public readAnswersAsync(): Promise<unknown[]> {
     return this.answers.evaluate(kept => kept.splice(0));
+  }
+
+  public readLoadsAsync(): Promise<readonly string[]> {
+    return this.loads.jsonValue();
   }
 
   public async expectAnswerAsync(answer: unknown): Promise<void> {
@@ -129,8 +143,17 @@ export class WebViewBoxFixture {
 
   public async openPopUpAsync(): Promise<void> {
     await this.menus.readAsync("void document.addEventListener(\"click\", () => { globalThis.popUp = window.open(\"/empty\", \"sign-in\", \"popup,width=480,height=400\"); }, { once: true })");
-    await this.menus.clickAsync(20, 90, "left");
+    await this.menus.clickAsync(110, 10, "left");
     await expect.poll(() => this.runInPopUpAsync("document.title")).toBe("Empty");
+  }
+
+  public async closePopUpAsync(): Promise<void> {
+    await expect.poll(() => this.mainProcess.application.evaluate(({ BrowserWindow }) => {
+      const popUps = BrowserWindow.getAllWindows().filter(t => t.getParentWindow() !== null);
+      for (const popUp of popUps)
+        popUp.close();
+      return popUps.length;
+    })).toBe(0);
   }
 
   public runInPopUpAsync(script: string): Promise<unknown> {

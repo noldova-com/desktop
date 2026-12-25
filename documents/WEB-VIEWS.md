@@ -1215,7 +1215,7 @@ The host answers at once, `false` for `confirm()` and `null` for `prompt()`, wit
 - What the page writes in a box, the text it puts in the field and the person's answer stay out of the log, the events and the kept session.
 - A text is cut at 10,240 characters, the field's too.
 - A [pop-up](#pop-ups) shows the system's message box over its own window, with the site's name in it, its text cut to 15 lines and 1,000 characters.
-  It has no field, so `prompt()` in a pop-up answers `null`.
+  It has no field, and `prompt()` in a pop-up fails with an error, as in Electron.
 - The box is Noldova Desktop's own, so a module declares nothing for it, and no method of the relay answers it.
 
 ## Printing

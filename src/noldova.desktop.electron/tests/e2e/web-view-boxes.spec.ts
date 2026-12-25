@@ -66,9 +66,9 @@ test("a page the person told to show no more boxes shows none of the three, unti
   expect(await boxes.menus.readAsync("[confirm(\"Third?\"), prompt(\"Third?\"), alert(\"Third.\") ?? null]")).toEqual([false, null, null]);
   await expect(boxes.box).toHaveCount(0);
   await expect.poll(() => boxes.menus.readRefusedRequestsAsync()).toContain(`box ${boxes.menus.origin}`);
-  await boxes.menus.readAsync("globalThis.isOld = true");
   await boxes.reloadAsync();
-  await expect.poll(() => boxes.menus.readAsync("globalThis.isOld !== true && document.readyState")).toBe("complete");
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/menus"]);
+  await expect.poll(() => boxes.menus.readAsync("document.readyState")).toBe("complete");
   await boxes.startAsync("confirm(\"Again?\")");
   await boxes.expectBoxAsync(`${boxes.site} asks`, "Again?");
   await expect(boxes.box.getByRole("checkbox")).toHaveCount(0);
@@ -78,13 +78,15 @@ test("a page the person told to show no more boxes shows none of the three, unti
 test("a frame of the page's site shows its box, one of another site gets no as its answer, and the page's own words reach no event or log", async ({ mainProcess }) => {
   await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
   const own = await boxes.menus.addFrameAsync(boxes.menus.origin);
-  await boxes.startAsync("[confirm(\"Own?\"), prompt(\"Own name?\")]", own);
+  await boxes.startAsync("confirm(\"Own?\")", own);
   await boxes.expectBoxAsync(`${boxes.site} asks`, "Own?");
   await boxes.pressAsync("OK");
+  await boxes.expectAnswerAsync(true);
+  await boxes.startAsync("prompt(\"Own name?\")", own);
   await boxes.expectBoxAsync(`${boxes.site} asks`, "Own name?");
   await boxes.box.getByRole("textbox").fill("Ideas");
   await boxes.pressAsync("OK");
-  await boxes.expectAnswerAsync([true, "Ideas"]);
+  await boxes.expectAnswerAsync("Ideas");
 
   const other = await boxes.menus.addFrameAsync(boxes.menus.otherOrigin);
   expect(await boxes.menus.readAsync("[confirm(\"Far?\"), prompt(\"Far?\"), alert(\"Far.\") ?? null]", other)).toEqual([false, null, null]);
@@ -121,6 +123,7 @@ test("a page out of sight gets no as its answer, and hiding a page ends its open
   await expect(boxes.box).toHaveCount(0);
   expect(await boxes.menus.readAsync("confirm(\"Still there?\")")).toBe(false);
   await TabDragFixture.tab(window, "document/pages.page/1").click();
+  await expect(window.locator("webview").first()).toBeVisible();
   await expect(boxes.box).toHaveCount(0);
   await boxes.startAsync("confirm(\"And now?\")");
   await boxes.expectBoxAsync(`${boxes.site} asks`, "And now?");
@@ -133,7 +136,6 @@ test("Reload, another address and closing the tab work while a box is open, also
   await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
   const process = await boxes.readProcessAsync();
   for (const way of ["reload", "address", "close"]) {
-    await boxes.menus.readAsync("globalThis.isOld = true");
     await boxes.startAsync("for (let index = 0; index < 30; index++) confirm(`Go on ${index}?`); setInterval(() => confirm(\"And on?\"), 10)");
     await boxes.expectBoxAsync(`${boxes.site} asks`, "Go on 0?");
     if (way === "close") {
@@ -147,7 +149,7 @@ test("Reload, another address and closing the tab work while a box is open, also
       await boxes.reloadAsync();
     else
       await boxes.navigateAsync("/fields");
-    await expect.poll(() => boxes.menus.readAsync("globalThis.isOld !== true && location.pathname")).toBe(way === "reload" ? "/menus" : "/fields");
+    await expect.poll(() => boxes.readLoadsAsync()).toEqual(way === "reload" ? ["/menus"] : ["/menus", "/fields"]);
     await expect(boxes.box).toHaveCount(0);
     expect(await boxes.readProcessAsync()).toBe(process);
   }
@@ -157,7 +159,7 @@ test("a page in full screen leaves it before its box shows", async ({ mainProces
   const window = mainProcess.window;
   await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
   await boxes.menus.readAsync("void document.addEventListener(\"click\", () => void document.documentElement.requestFullscreen(), { once: true })");
-  await boxes.menus.clickAsync(20, 90, "left");
+  await boxes.menus.clickAsync(110, 10, "left");
   await expect.poll(() => window.evaluate(() => document.fullscreenElement?.tagName ?? null)).toBe("WEBVIEW");
   await expect.poll(() => boxes.menus.readAsync("document.fullscreenElement !== null")).toBe(true);
 
@@ -169,12 +171,13 @@ test("a page in full screen leaves it before its box shows", async ({ mainProces
   await expect.poll(() => boxes.menus.readAsync("document.fullscreenElement === null")).toBe(true);
 });
 
-test("a pop-up's alert and confirm wait in the system's message box that names its site, its prompt gets none, and its box ends when its tab goes to another page", async ({ mainProcess }) => {
+test("a pop-up's alert and confirm wait in the system's message box that names its site, its prompt fails, and its box ends when its tab goes to another page", async ({ mainProcess }) => {
   await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
   await boxes.holdPopUpBoxesAsync();
   await boxes.openPopUpAsync();
 
-  expect(await boxes.runInPopUpAsync("[confirm(\"Now?\"), prompt(\"Name?\")]")).toEqual([true, null]);
+  expect(await boxes.runInPopUpAsync("confirm(\"Now?\")")).toBe(true);
+  expect(await boxes.runInPopUpAsync("new Promise(resolve => { resolve(prompt(\"Name?\")); }).catch(() => \"failed\")")).toBe("failed");
   await boxes.startInPopUpAsync("confirm(\"Go on?\")");
   await expect.poll(() => boxes.readPopUpBoxesAsync()).toEqual([`${boxes.site} asks: Now?`, `${boxes.site} asks: Go on?`]);
   await expect(boxes.box).toHaveCount(0);
@@ -182,5 +185,6 @@ test("a pop-up's alert and confirm wait in the system's message box that names i
   await boxes.expectAnswerAsync(false);
 
   expect(await boxes.readPopUpBoxesAsync()).toEqual([`${boxes.site} asks: Now?`, `${boxes.site} asks: Go on?`, "ended"]);
+  await boxes.closePopUpAsync();
   expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/)).toHaveLength(1);
 });
