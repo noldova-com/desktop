@@ -36,6 +36,7 @@ import {
   type WebViewPermission
 } from "@noldova/desktop.protocol";
 import type { KeyringNoticeKind } from "../enums/keyring-notice-kind.js";
+import { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
@@ -414,6 +415,15 @@ export class WebViewHost {
 
   public forgetWindowKeys(windowId: number): void {
     this.pressOrders.get(windowId)?.forgetKeys();
+  }
+
+  public answerBox(windowId: number, module: unknown, view: unknown, answer: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    return !Object.isNull(open) && WebViewHost.read(() => {
+      const reader = JsonReader.fromValue(answer);
+      return open.answerBox(reader.readInteger(Resources.idField), reader.readOneOf(Resources.outcomeField, Object.values(WebViewBoxOutcome)),
+        reader.readString(Resources.textField), reader.readBoolean(Resources.stopsField));
+    }) === true;
   }
 
   public watchDismissal(windowId: number, module: unknown, view: unknown, watch: unknown): boolean {

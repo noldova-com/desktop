@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { MessageBoxOptions, MessageBoxReturnValue } from "electron";
+
 import type { IWebViewContents } from "./i-web-view-contents.js";
 
 export interface IPopUpWindow {
@@ -13,6 +15,7 @@ export interface IPopUpWindow {
   readonly openerOrigin: string | null;
 
   showOrigin(): void;
+  askAsync(options: MessageBoxOptions): Promise<MessageBoxReturnValue>;
   close(): void;
   isDestroyed(): boolean;
   on(event: "closed", listener: () => void): unknown;

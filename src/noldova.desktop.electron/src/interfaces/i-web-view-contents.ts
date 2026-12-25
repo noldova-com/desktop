@@ -14,6 +14,7 @@ import type { IFrameNavigation } from "./i-frame-navigation.js";
 import type { IIsolatedScript } from "./i-isolated-script.js";
 import type { ILoginDetails } from "./i-login-details.js";
 import type { IPreventableEvent } from "./i-preventable-event.js";
+import type { IWebViewBoxRequest } from "./i-web-view-box-request.js";
 import type { IWebViewConsoleMessage } from "./i-web-view-console-message.js";
 import type { IWebViewDebugger } from "./i-web-view-debugger.js";
 import type { IWebViewInput } from "./i-web-view-input.js";
@@ -50,6 +51,7 @@ export interface IWebViewContents {
   goForward(): void;
   reload(): void;
   stop(): void;
+  takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
   sharesProcess(): boolean;
   endProcess(): void;
   setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
@@ -83,6 +85,7 @@ export interface IWebViewContents {
   executeJavaScriptInFrame(url: string, code: string): Promise<unknown>;
   executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
+  on(event: "will-prevent-unload", listener: () => void): unknown;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
   on(event: "will-attach-webview", listener: (event: IPreventableEvent) => void): unknown;

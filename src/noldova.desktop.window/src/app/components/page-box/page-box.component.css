@@ -1,0 +1,90 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  z-index: 2;
+}
+
+.nol-page-box-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: var(--nol-space-6) var(--nol-space-2) var(--nol-space-2);
+  background-color: light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 35%));
+  pointer-events: auto;
+}
+
+.nol-page-box {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--nol-dialog-width), 100%);
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: var(--nol-border-width) solid var(--nol-widget-border);
+  border-radius: var(--nol-radius-large);
+  background-color: var(--nol-dialog);
+  box-shadow: var(--nol-shadow-xlarge);
+  color: var(--nol-text);
+  font-family: var(--nol-font-sans);
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
+}
+
+.nol-page-box-title {
+  flex: none;
+  margin: 0;
+  padding: var(--nol-dialog-title-padding);
+  color: var(--nol-text-strong);
+  font-size: inherit;
+  font-weight: var(--nol-weight-strong);
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.nol-page-box-body {
+  flex: 0 1 auto;
+  min-height: 1lh;
+  padding: var(--nol-dialog-body-padding);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.nol-page-box-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  white-space: pre-wrap;
+}
+
+.nol-page-box-answer {
+  flex: none;
+  padding: var(--nol-dialog-body-padding);
+}
+
+.nol-page-box-field {
+  width: 100%;
+  margin-block-start: var(--nol-space-2);
+}
+
+.nol-page-box-stop {
+  margin-block-start: var(--nol-space-3);
+}
+
+.nol-page-box-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--nol-space-2);
+  padding: 1.25rem;
+}

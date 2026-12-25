@@ -1404,6 +1404,8 @@ export class Resources {
   public static readonly opacityStyle: string = "opacity";
   public static readonly unseenOpacity: string = "0";
   public static readonly webViewLayerStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", overflow: "hidden", "pointer-events": "none" };
+  public static readonly marginBottomProperty: string = "margin-bottom";
+  public static readonly resizeStep: string = "1px";
   public static readonly visibilityProperty: string = "visibility";
   public static readonly hiddenVisibility: string = "hidden";
   public static readonly pointerEventsProperty: string = "pointer-events";
@@ -1428,6 +1430,14 @@ export class Resources {
   public static readonly webViewFindNext: string = "next";
   public static readonly webViewFindPrevious: string = "previous";
   public static readonly webViewTextField: string = "text";
+  public static readonly hostField: string = "host";
+  public static readonly presetField: string = "preset";
+  public static readonly offersStopField: string = "offersStop";
+  public static readonly outcomeField: string = "outcome";
+  public static readonly stopsField: string = "stops";
+  public static readonly pageBoxIdPrefix: string = "nol-page-box-";
+  public static readonly pageBoxPressDelay: number = 500;
+  public static readonly stopBoxesLabel: string = "Don’t show more boxes from this page";
   public static readonly webViewMatchCaseField: string = "matchCase";
   public static readonly webViewMatchesField: string = "matches";
   public static readonly webViewActiveField: string = "active";
@@ -1763,6 +1773,10 @@ export class Resources {
 
   public static formatRestoreBackup(madeAt: string): string {
     return `Restore the backup of ${madeAt}`;
+  }
+
+  public static formatPageBoxTitle(host: string | null, isQuestion: boolean): string {
+    return `${host ?? Resources.fullScreenUnnamedSite} ${isQuestion ? "asks" : "says"}`;
   }
 
   public static formatRestoreTitle(displayName: string): string {

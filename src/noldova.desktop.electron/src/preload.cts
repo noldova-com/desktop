@@ -189,6 +189,7 @@ class Preload {
       onWebViewInput: (listener: (input: unknown) => void): (() => void) => this.listen("webViewInput", listener),
       releaseWebViewFocus: (moduleId: string, view: string): void => this.send("webViewFocusRelease", moduleId, view),
       pressWebView: (moduleId: string, view: string, press: unknown): void => this.send("webViewPress", moduleId, view, press),
+      answerWebViewBox: (moduleId: string, view: string, answer: unknown): void => this.send("webViewBox", moduleId, view, answer),
       watchWebViewDismissal: (moduleId: string, view: string, watch: unknown): void => this.send("webViewDismissal", moduleId, view, watch),
       logModule: (moduleId: string, message: string): void => this.send("moduleLog", moduleId, message),
       logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text),

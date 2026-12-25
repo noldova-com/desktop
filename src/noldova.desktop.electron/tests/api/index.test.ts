@@ -153,6 +153,7 @@ export class MainProcessApiTests {
         "UpdateWorkQuestion",
         "UtilityProcessStarter",
         "WebAddressKind",
+        "WebViewBoxKind",
         "WebViewHistory",
         "WebViewOriginCheck",
         "WindowAppearance",

@@ -1,0 +1,30 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="nol-page-box-cover">
+  <div class="nol-page-box" role="alertdialog" [attr.aria-labelledby]="titleId" [attr.aria-describedby]="textId">
+    <h2 class="nol-page-box-title" [id]="titleId">{{ title() }}</h2>
+    <div class="nol-page-box-body">
+      <p class="nol-page-box-text" dir="auto" [id]="textId">{{ text() }}</p>
+    </div>
+    <div class="nol-page-box-answer">
+      @if (preset() !== null) {
+        <input #field nol-text-field type="text" class="nol-page-box-field" autocomplete="off" [value]="preset()" [attr.aria-labelledby]="titleId" [attr.aria-describedby]="textId" (keydown.enter)="acceptByKey($event)" />
+      }
+      @if (offersStop()) {
+        <nol-checkbox class="nol-page-box-stop" [checked]="stops()" (checkedChange)="stops.set($event)">{{ resources.stopBoxesLabel }}</nol-checkbox>
+      }
+    </div>
+    <div class="nol-page-box-actions">
+      @if (cancelLabel(); as label) {
+        <button type="button" nol-button data-nol-page-box="Cancel" [variant]="secondary" (click)="press($event, false)">{{ label }}</button>
+      }
+      <button #accept type="button" nol-button data-nol-page-box="Accept" (click)="press($event, true)">{{ acceptLabel() }}</button>
+    </div>
+  </div>
+</div>

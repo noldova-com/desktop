@@ -24,6 +24,7 @@ export class PageMenuService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly document: Document = inject(DOCUMENT);
   private readonly shownValue: WritableSignal<PageMenu | null> = signal(null);
+  private openHandle: WebViewHandle | null = null;
 
   public readonly shown: Signal<PageMenu | null> = this.shownValue.asReadonly();
 
@@ -33,6 +34,14 @@ export class PageMenuService {
 
   public end(handle: WebViewHandle): void {
     this.shownValue.update(t => t?.handle === handle ? null : t);
+  }
+
+  public noteOpen(handle: WebViewHandle | null): void {
+    this.openHandle = handle;
+  }
+
+  public isOpenOn(handle: WebViewHandle): boolean {
+    return this.openHandle === handle;
   }
 
   public offersAction(commandArguments: JsonValue, action: WebViewMenuAction): boolean {

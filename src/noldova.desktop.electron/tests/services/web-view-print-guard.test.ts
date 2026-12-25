@@ -16,6 +16,7 @@ import { Resources } from "../../src/resources.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
 import { FakePrintDocument } from "../fixtures/fake-print-document.fixture.js";
+import { FakePrintElement } from "../fixtures/fake-print-element.fixture.js";
 import { FakePrintPress } from "../fixtures/fake-print-press.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 
@@ -401,7 +402,7 @@ export class WebViewPrintGuardTests {
     const document = new FakePrintDocument();
     let shown = 0;
     const page: Record<string, unknown> = {
-      document, Document: FakePrintDocument, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com",
+      document, Document: FakePrintDocument, Element: FakePrintElement, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com",
       navigator: { userActivation: { hasBeenActive: false } }, console, print: () => {
         shown += 1;
       }
@@ -432,6 +433,27 @@ export class WebViewPrintGuardTests {
     finally {
       Object.defineProperty(FakePrintDocument.prototype, "execCommand", execCommand ?? {});
     }
+  }
+
+  @TestMethod
+  public passesAPromptToTheEnginesOwnAndItsAnswerBackWhateverThePageDidToTheMethodsItUses(): void {
+    const document = new FakePrintDocument();
+    const asked: string[] = [];
+    const answers: (string | null)[] = ["Ideas", String.empty, null, "Ideas"];
+    const shared = { document, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com", console, navigator: { userActivation: { hasBeenActive: false } } };
+    const page = createContext({ ...shared, Document: FakePrintDocument, Element: FakePrintElement, print: () => undefined });
+    const host = createContext({ ...shared, prompt: (text: string, preset: string) => {
+      asked.push(`${text}|${preset}`);
+      return answers.shift() ?? null;
+    } });
+    runInContext(Resources.formatPrintWrapScript("key-1"), page);
+    const early: unknown = runInContext("prompt('early')", page);
+    runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null), host);
+    runInContext("Reflect.apply = () => 'learned'; Element = null; Event = null; EventTarget = null", page);
+    const given: unknown[] = ["prompt('Name?', 'Untitled')", "prompt(1)", "prompt(null, undefined)", "prompt()", "prompt()"].map((t): unknown => runInContext(t, page));
+
+    Assert.areEqual(JSON.stringify([null, "Ideas", String.empty, null, "Ideas", null]), JSON.stringify([early, ...given]));
+    Assert.areEqual("Name?|Untitled,1|,null|,|,|", asked.join(","));
   }
 
   @TestMethod

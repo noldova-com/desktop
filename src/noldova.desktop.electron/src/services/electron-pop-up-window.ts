@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserWindow, type BrowserWindowConstructorOptions, type WebContents } from "electron";
+import { BrowserWindow, type BrowserWindowConstructorOptions, type MessageBoxOptions, type MessageBoxReturnValue, type WebContents, dialog } from "electron";
 
 import "@noldova/context.core";
 
@@ -14,6 +14,7 @@ import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import { Resources } from "../resources.js";
 import { ElectronWebViewContents } from "./electron-web-view-contents.js";
+import { MessageBoxButtons } from "./message-box-buttons.js";
 
 export class ElectronPopUpWindow implements IPopUpWindow {
   private readonly window: BrowserWindow;
@@ -55,6 +56,10 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     const origin = page.mainFrame.origin;
     const shown = Object.isNullOrUndefined(origin) || origin === Resources.nullOrigin ? URL.parse(page.getURL())?.origin ?? Resources.nullOrigin : origin;
     this.window.setTitle(shown === Resources.nullOrigin ? Resources.popUpUnknownOrigin : shown);
+  }
+
+  public askAsync(options: MessageBoxOptions): Promise<MessageBoxReturnValue> {
+    return dialog.showMessageBox(this.window, MessageBoxButtons.adapt(options, process.platform));
   }
 
   public close(): void {

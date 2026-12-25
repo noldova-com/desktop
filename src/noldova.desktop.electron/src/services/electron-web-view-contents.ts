@@ -12,12 +12,15 @@ import { type NavigationHistory, type WebContents, webContents } from "electron"
 
 import type { IFindInPageOptions } from "../interfaces/i-find-in-page-options.js";
 import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
+import type { IWebViewBoxRequest } from "../interfaces/i-web-view-box-request.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
+import type { IWebViewDialog } from "../interfaces/i-web-view-dialog.js";
 import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
 import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
+import { WebViewBoxRequest } from "../models/web-view-box-request.js";
 import { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewMouseCommand } from "../models/web-view-mouse-command.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
@@ -112,6 +115,18 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public stop(): void {
     this.page.stop();
+  }
+
+  public takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void {
+    this.events.removeAllListeners(Resources.runDialogEvent);
+    this.events.removeAllListeners(Resources.cancelDialogsEvent);
+    this.events.on(Resources.cancelDialogsEvent, cancel);
+    this.events.on(Resources.runDialogEvent, (dialog: IWebViewDialog, answer: (isAccepted: boolean, text: string) => void) => {
+      const kind = Resources.boxKinds.get(dialog.dialogType);
+      if (Object.isUndefined(kind))
+        return answer(false, String.empty);
+      run(new WebViewBoxRequest(kind, dialog, this.page.mainFrame.frameTreeNodeId), answer);
+    });
   }
 
   public sharesProcess(): boolean {

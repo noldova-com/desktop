@@ -16,6 +16,8 @@ import {
   WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
+import { PageBoxKind } from "../enums/page-box-kind.js";
+import { PageBoxOutcome } from "../enums/page-box-outcome.js";
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
 import { WebViewNotOpenedException } from "../exceptions/web-view-not-opened.exception.js";
@@ -25,11 +27,15 @@ import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
 import { KeyringNoticeComponent } from "../components/keyring-notice/keyring-notice.component.js";
+import { PageBoxComponent } from "../components/page-box/page-box.component.js";
 import { SitesNoticeComponent } from "../components/sites-notice/sites-notice.component.js";
 import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
 import type { Tab } from "../models/layout/tab.js";
+import type { PageBox } from "../models/page-box.js";
+import { PageBoxAnswer } from "../models/page-box-answer.js";
 import { ProductName } from "../models/product-name.js";
+import { ShownPageBox } from "../models/shown-page-box.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
 import { CommandService } from "./command.service.js";
@@ -85,7 +91,11 @@ export class WebViewService {
     const release = (event: MouseEvent): void => this.release(event);
     this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
-    const change = (): void => this.applyFullScreen();
+    const change = (): void => {
+      this.applyFullScreen();
+      for (const handle of this.handles.values())
+        this.resizeHeld(handle);
+    };
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
@@ -340,6 +350,15 @@ export class WebViewService {
       this.dismiss(handle, input.dismissal);
       return;
     }
+    if (!Object.isUndefined(input.box)) {
+      this.showPageBox(handle, input.box);
+      return;
+    }
+    if (input.kind === WebViewInputKind.BoxEnded) {
+      if (handle.pageBox?.id === input.id)
+        this.closePageBox(handle);
+      return;
+    }
     if (input.kind === WebViewInputKind.SitesHeld) {
       this.showSitesNotice(handle, input.offersDebianPackage === true);
       return;
@@ -413,6 +432,71 @@ export class WebViewService {
     handle.keyringNotice = notice;
     WebViewService.style(handle.frame, Resources.webViewLineFrameStyle);
     WebViewService.style(handle.guest, Resources.webViewLineGuestStyle);
+  }
+
+  private showPageBox(handle: WebViewHandle, box: PageBox): void {
+    this.closePageBox(handle);
+    if (!handle.isShown) {
+      this.answerPageBox(handle, box.id, new PageBoxAnswer(PageBoxOutcome.Hidden));
+      return;
+    }
+    const layer = new WebViewLayer(handle.frame, PageBoxComponent, handle.injector, this.application, () => {
+      handle.pageBox = null;
+    });
+    handle.pageBox = new ShownPageBox(box.id, layer);
+    const { componentRef } = layer;
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.title), box.title);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.text), box.text);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.preset), box.kind === PageBoxKind.Prompt ? box.preset : null);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.offersStop), box.offersStop);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.cancelLabel), box.kind === PageBoxKind.Message ? null : Resources.cancelLabel);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.takesFocus), this.document.activeElement === handle.guest);
+    componentRef.instance.answered.subscribe(answer => {
+      this.closePageBox(handle);
+      this.answerPageBox(handle, box.id, answer);
+    });
+    if (this.pageMenus.isOpenOn(handle)) {
+      componentRef.changeDetectorRef.detectChanges();
+      componentRef.instance.takeFocus();
+      this.pageMenus.end(handle);
+    }
+    this.answerPageBox(handle, box.id, new PageBoxAnswer(PageBoxOutcome.Shown));
+    this.resizeHeld(handle);
+  }
+
+  private resizeHeld(handle: WebViewHandle): void {
+    if (!handle.wasFullScreen || Object.isNull(handle.pageBox) || !Object.isNull(this.document.fullscreenElement))
+      return;
+    handle.wasFullScreen = false;
+    WebViewService.afterFrames(() => {
+      handle.guest.style.setProperty(Resources.marginBottomProperty, Resources.resizeStep);
+      WebViewService.afterFrames(() => handle.guest.style.removeProperty(Resources.marginBottomProperty));
+    });
+  }
+
+  private static afterFrames(action: () => void): void {
+    requestAnimationFrame(() => requestAnimationFrame(() => action()));
+  }
+
+  private closePageBox(handle: WebViewHandle): void {
+    const box = handle.pageBox;
+    if (Object.isNull(box))
+      return;
+    const hadFocus = box.hasFocus;
+    box.layer.close();
+    if (hadFocus && handle.isShown)
+      handle.guest.focus({ preventScroll: true });
+  }
+
+  private hidePageBox(handle: WebViewHandle): void {
+    const id = handle.pageBox?.id;
+    this.closePageBox(handle);
+    if (!Object.isUndefined(id))
+      this.answerPageBox(handle, id, new PageBoxAnswer(PageBoxOutcome.Hidden));
+  }
+
+  private answerPageBox(handle: WebViewHandle, id: number, answer: PageBoxAnswer): void {
+    this.bridge.answerWebViewBox(handle.moduleId, handle.id, answer.toJson(id));
   }
 
   private dismiss(handle: WebViewHandle, dismissed: IWebViewDismissed): void {
@@ -503,6 +587,7 @@ export class WebViewService {
   private followFullScreen(handle: WebViewHandle, event: WebViewEvent): void {
     handle.isFullScreen = event.details[Resources.isFullScreenField] === true;
     if (handle.isFullScreen && handle.isShown) {
+      handle.wasFullScreen = true;
       for (const other of [...this.handles.values()].filter(t => t !== handle))
         WebViewService.uncover(other);
       if (!handle.frame.contains(this.document.fullscreenElement))
@@ -559,8 +644,10 @@ export class WebViewService {
     if (isShown === handle.isShown)
       return;
     handle.isShown = isShown;
-    if (!isShown)
+    if (!isShown) {
       this.leaveFullScreen(handle);
+      this.hidePageBox(handle);
+    }
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
   }
@@ -613,6 +700,7 @@ export class WebViewService {
     handle.layer?.close();
     handle.sitesNotice?.close();
     handle.keyringNotice?.close();
+    handle.pageBox?.layer.close();
     handle.frame.remove();
     if (handle.isControlled)
       this.paint(handle.tab);

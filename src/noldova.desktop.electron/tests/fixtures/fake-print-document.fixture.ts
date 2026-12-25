@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { FakePrintElement } from "./fake-print-element.fixture.js";
+
 export class FakePrintDocument extends EventTarget {
   public readonly commands: string[] = [];
 
@@ -13,8 +15,8 @@ export class FakePrintDocument extends EventTarget {
     return "complete";
   }
 
-  public createElement(): EventTarget {
-    return new EventTarget();
+  public createElement(): FakePrintElement {
+    return new FakePrintElement();
   }
 
   public execCommand(command: string): boolean {

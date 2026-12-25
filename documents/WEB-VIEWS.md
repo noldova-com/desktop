@@ -362,7 +362,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
@@ -907,7 +907,7 @@ The file is an object with twelve optional fields: `methods`, each `{ "name": "<
       "quality": { "minimum": 0, "maximum": 100 },
       "clip": { "fields": { "x": {}, "y": {}, "width": { "required": true, "maximum": 4096 }, "height": { "required": true, "maximum": 4096 }, "scale": { "maximum": 1 } } }
     } },
-    { "name": "Page.handleJavaScriptDialog", "parameters": { "accept": { "required": true, "values": [false] } } }
+    { "name": "Emulation.setTouchEmulationEnabled", "parameters": { "enabled": { "required": true, "values": [false] } } }
   ],
   "events": ["Page.loadEventFired"],
   "filter": { "requests": true, "inject": true, "pages": true },
@@ -925,6 +925,7 @@ The file is an object with twelve optional fields: `methods`, each `{ "name": "<
 |---|---|
 | `Page.navigate`, `Page.navigateToHistoryEntry`, `Page.reload`, `Page.setDocumentContent`, `Page.resetNavigationHistory` | They load, replace or rewrite a document; navigation goes through the bridge and the controls, where the origin check runs. |
 | `Page.setInterceptFileChooserDialog`, `Page.disable` | The host refuses file choosers through the page domain, which stays on. |
+| `Page.handleJavaScriptDialog` | Only the person answers a [box a page opens](#boxes-a-page-opens). |
 | `Page.setDownloadBehavior` | The host decides on [downloads](#downloads). |
 | `Page.close`, `Page.crash` | The host owns the view's lifetime. |
 | `Network.setRequestInterception`, `Network.continueInterceptedRequest` | They rewrite requests past the origin check. |
@@ -1208,6 +1209,41 @@ The person scrolls, zooms, searches, selects and copies in it.
   A filled-in form saved before that is saved with the engine's own dialog, which leaves the chosen file empty.
   A very low view shows the PDF without the viewer's toolbar.
 
+## Boxes a page opens
+
+A page that calls `alert()`, `confirm()` or `prompt()` waits for the answer, so the host shows the box itself, for every module.
+It covers only that view's page, below the address and beside everything else in the window, so the person can go on working elsewhere.
+
+- The box names the site as "example.com says" for `alert()`, and as "example.com asks" for `confirm()` and `prompt()`; a page without a site is "This page".
+  The page's own words stand below it, as plain text.
+- OK and Cancel take no press in the first half second, neither a click nor a key, so a click the person meant for the page answers nothing.
+  Enter in the field of a `prompt()` is OK, and Escape is Cancel.
+- From the second box of a page on, it offers "Don't show more boxes from this page".
+  The choice is for the whole view and all three kinds, until the person loads a page themselves, with Reload, Back, Forward, a link they press or an address.
+  An address counts only when the module says the person asked for it, with `countsAsPress`.
+- A page in full screen leaves it before its box shows, and doesn't go back by itself.
+  Its box holds the page while the window goes back, and on Linux the engine can then go on sending every press in the window to the page behind the box; so once the document has left, the window makes the view one pixel shorter for two frames, which ends that and which the held page never sees.
+- A box closes its page's open menu and takes the focus from the menu or the page, so its keys work at once.
+- A view keeps one box at a time.
+  Closing the view, Reload, Back and another address always work while a box is open: the page gets "no" for it first, and shows no other box until the next page is there.
+
+The host answers at once, `false` for `confirm()` and `null` for `prompt()`, without showing a box, in these cases:
+
+| What asks | Why |
+|---|---|
+| A page of a view an agent controls | Only a person answers a box; when an agent takes the view, its open box ends the same way. |
+| A page the person doesn't see, such as one in another tab | A box shows only over a page in view; hiding the view ends its open box. |
+| A frame of another site, or one without an origin | The box would name the wrong site. |
+| A page the person told to show no more boxes | It was their choice. |
+
+- The host reports each as `RequestRefused` with `box` and the origin of the frame that asked, and the page's console says so.
+  From the tenth in a row on, a refused box is answered after a tenth of a second.
+- What the page writes in a box, the text it puts in the field and the person's answer stay out of the log, the events and the kept session.
+- A text is cut at 10,240 characters, the field's too.
+- A [pop-up](#pop-ups) shows the system's message box over its own window, with the site's name in it, its text cut to 15 lines and 1,000 characters.
+  It has no field, and `prompt()` in a pop-up fails with an error, as in Electron.
+- The box is Noldova Desktop's own, so a module declares nothing for it, and no method of the relay answers it.
+
 ## Printing
 
 The print dialog blocks its page until the person answers it, so the host decides which page may open it, for every module:
@@ -1263,6 +1299,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 | A message of requests to judge | At most 64 requests and 256 KB of addresses; more go in further messages in the same turn. |
 | A new page's first requests | Held until the engine shows the page, with no limit while its answer arrives and at most 10 seconds once the answer ended; an `Xhr` request at most 1 second; only for a view whose filter is asked. |
 | A page's injection | Within a second; its styles and its script at most 1,048,576 characters each. |
+| A page's boxes | One open per view; a text and a field's content at most 10,240 characters each, and one the window doesn't show within 3 seconds is answered. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |
 | A press's activation | One per press of the person's in a view, used within 5 seconds by one new window or page navigation, for a new window's `fromPress`. |
 | A refused page's name | At most 64 characters; the origin it names, at most 256; longer ones are cut. |
