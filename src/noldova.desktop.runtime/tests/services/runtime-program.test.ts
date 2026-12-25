@@ -151,12 +151,10 @@ export class RuntimeProgramTests {
       const child = RuntimeProgramTests.start([copy.entryPath], fixture);
       const closed = once(child, "close");
       child.stderr.resume();
-      const readLogAsync = (): Promise<string> => readFile(fixture.dataDirectory.runtimeLog, "utf8").catch(() => String.empty);
       try {
-        await WaitFixture.untilAsync(async () => (await readLogAsync()).includes("still stopping"), RuntimeProgramTests.STOP_LIMIT);
-        const log = await readLogAsync();
+        await WaitFixture.untilAsync(async () => (await RuntimeProgramTests.readLogAsync(fixture)).includes("still stopping"), RuntimeProgramTests.STOP_LIMIT);
 
-        Assert.isTrue(/The module notes \S+ is still stopping after 5000 ms, and the runtime waits for it\.\r?\n$/u.test(log), log);
+        await RuntimeProgramTests.verifyStillStoppingAsync(fixture);
         Assert.isNull(child.exitCode);
         Assert.isTrue(OwnershipLock.isOwned(fixture.dataDirectory));
       }
@@ -166,6 +164,38 @@ export class RuntimeProgramTests {
       }
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
+  }
+
+  @TestMethod
+  public async namesAModuleWhoseStopNeverEndsBeforeItsProcessEndsByItselfWithNothingOpen(): Promise<void> {
+    await using copy = await RuntimeCopyFixture.createAsync();
+    await copy.addModuleAsync("notes", "export class RuntimePart { async activateAsync() {} deactivateAsync() { return new Promise(() => undefined); } }");
+
+    await RuntimeProgramTests.runAsync(async fixture => {
+      const child = RuntimeProgramTests.start([copy.entryPath], fixture);
+      const closed = once(child, "close");
+      child.stderr.resume();
+      try {
+        const [code] = await RuntimeProgramTests.withinAsync(closed, RuntimeProgramTests.STOP_LIMIT, "The runtime with nothing open did not end");
+
+        await RuntimeProgramTests.verifyStillStoppingAsync(fixture);
+        Assert.areEqual(0, code);
+        Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      }
+      finally {
+        child.kill("SIGKILL");
+        await closed;
+      }
+    });
+  }
+
+  private static async verifyStillStoppingAsync(fixture: RuntimeHostFixture): Promise<void> {
+    const log = await RuntimeProgramTests.readLogAsync(fixture);
+    Assert.isTrue(/The module notes \S+ is still stopping after 5000 ms, and the runtime waits for it\.\r?\n$/u.test(log), log);
+  }
+
+  private static readLogAsync(fixture: RuntimeHostFixture): Promise<string> {
+    return readFile(fixture.dataDirectory.runtimeLog, "utf8").catch(() => String.empty);
   }
 
   private static endsWithATimerLeftAsync(limit: number, program: readonly string[]): Promise<void> {
