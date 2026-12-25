@@ -4,6 +4,22 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.78
+
+**Electron 45**
+
+- Noldova Desktop runs on Electron 45.8.2, with Chromium 156 (#1212).
+  An app that ships its own copy of the spelling dictionary for Linux needs the new file, `en-US-10-2.bdic`: with the old one the engine marks no word.
+
+**Secrets**
+
+- A keyring that hasn't answered yet, such as while it asks for its password, holds up nothing but secrets (#1212).
+  A module's save or read waits until the keyring has answered and then works without a restart; the window, the settings and the other modules start and go on, and a quit or an update doesn't wait for it.
+- A module that reads a secret while it activates should do so beside its activation, since that read can now wait for the keyring.
+- Without a keyring on Linux, a secret is refused, never saved with a key that is the same on every machine (#1212).
+- A secret that can't be saved says what wasn't saved and what helps, in words for Linux, macOS and Windows (#1212).
+- `ISecretStorageHost` has the three asynchronous calls of Electron's `safeStorage`; the three old ones are optional and deprecated, and go with Electron 46.
+
 ## 0.0.77
 
 **Web views**
