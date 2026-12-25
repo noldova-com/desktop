@@ -1246,6 +1246,14 @@ export interface IWebViewNavigateOptions {
    * only; `false` by default.
    */
   readonly keepsAsking?: boolean;
+
+  /**
+   * Whether the person opened this very address, by typing it or by choosing a bookmark or a history row, so that it may be one on this
+   * computer or its network that the allowed origins don't name. It counts only in the module that makes the app a web browser, in an app
+   * without a permissions module, and in a view open to public pages. Never set it for a link in a page, an address from another program
+   * or a tab's restored address; `false` by default.
+   */
+  readonly opensLocal?: boolean;
 }
 
 /**

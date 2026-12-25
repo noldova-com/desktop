@@ -92,6 +92,10 @@ export class ProductInfo {
     }
   }
 
+  public get localAddressModule(): string | null {
+    return Object.isNull(this.permissionsModule) ? this.browserModule : null;
+  }
+
   public withAppDefault(definition: SettingDefinition): SettingDefinition {
     const value = this.settingDefaults.get(definition.name.text);
     if (Object.isUndefined(value))

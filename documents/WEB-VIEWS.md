@@ -23,7 +23,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). |
+| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
@@ -1033,7 +1033,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   If the runtime disconnects, each view returns to its explicit list until the runtime grants public navigation again.
   The module must wait for the restricted call to succeed before an agent acts.
   If the call fails, block the action.
-  An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings.
+  An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens).
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
 - Every response of the profile, including redirects and same-origin icons, is judged again by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads any of it; a refused page or frame shows the not-allowed page, as at the start.
@@ -1051,6 +1051,23 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The runtime sends those ports to the main process on each change, and gives a tool endpoint's address to anyone only after the main process has acknowledged its port; it takes a port off the list only after its endpoint has closed.
   A runtime endpoint on a Unix socket has no port, and a view can't reach a socket, so it isn't listed.
 - The app's shortcuts reach the window when the person presses them in a view, and the keys the module declares reach its window part, as [Keys from a view](#keys-from-a-view) says.
+
+### A local address the person opens
+
+In an app that is a web browser, an address on this computer or its network opens when the person opens it, without a place in the allowed origins.
+A page from the internet still can't reach it.
+
+- It holds only for the module the app names as its `browserModule` ([BUILD.md](BUILD.md)), in an app that names no `permissionsModule`, so one without agents, and only in a view open to public pages.
+  The host checks this itself; in every other app the allowed origins alone decide.
+- The window part says so with `handle.navigateAsync(url, { opensLocal: true })`, for an address the person typed, a bookmark or a history row.
+  Back, Forward and Reload from the window part count too, for the address in the view's history.
+  A navigation from the runtime part and a restored session never do.
+- It counts for IP addresses and for `localhost` and the names under it, never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
+- It counts for that one load, and then for the page it shows: the page, and its frames of the same origin, may load from that origin and move within it, until the view shows another site.
+  A frame from another site, a worker's own request, another port of the same host and a pop-up get nothing from it.
+- A redirect stays within the origin; only the person's own load may also go from `http:` to `https:` on the same host, as many routers do.
+  A redirect from an internet address to a local one is refused, also when the person typed the first.
+- The view keeps nothing of it in its allowed origins, and it ends when the view returns to its list.
 
 ## Sites while the sandbox is off
 

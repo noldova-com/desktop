@@ -1,0 +1,141 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { once } from "node:events";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+
+import "@noldova/context.core";
+import { expect, type Locator } from "@playwright/test";
+
+import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
+import { CommandSearchFixture } from "./command-search.fixture.ts";
+import type { MainProcessFixture } from "./main-process.fixture.ts";
+import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+
+export class WebViewLocalFixture implements AsyncDisposable {
+  private static readonly HOST: string = "127.0.0.1";
+  private static readonly TYPES: ReadonlyMap<string, string> = new Map([["css", "text/css"], ["js", "text/javascript"], ["svg", "image/svg+xml"], ["txt", "text/plain"]]);
+
+  private readonly mainProcess: MainProcessFixture;
+  private readonly router: Server;
+  private readonly site: Server;
+  private readonly asked: string[] = [];
+
+  private constructor(mainProcess: MainProcessFixture) {
+    this.mainProcess = mainProcess;
+    this.router = createServer((request, response) => this.serveRouter(request, response));
+    this.router.on("upgrade", (request, socket) => {
+      this.asked.push(request.url ?? String.empty);
+      socket.destroy();
+    });
+    this.site = createServer((request, response) => this.serveSite(request, response));
+  }
+
+  public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewLocalFixture> {
+    const local = new WebViewLocalFixture(mainProcess);
+    for (const server of [local.router, local.site]) {
+      server.listen(0, WebViewLocalFixture.HOST);
+      await once(server, "listening");
+    }
+    const window = mainProcess.window;
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await window.keyboard.press("Enter");
+    await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+    await PageBridgeFixture.payloadAsync(window, "pages.allow", { publicOrigins: [local.siteOrigin] });
+    return local;
+  }
+
+  public get routerOrigin(): string {
+    return WebViewLocalFixture.originOf(this.router);
+  }
+
+  public get siteOrigin(): string {
+    return WebViewLocalFixture.originOf(this.site);
+  }
+
+  public get view(): Locator {
+    return this.mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    for (const server of [this.router, this.site]) {
+      server.closeAllConnections();
+      server.close();
+      await once(server, "close");
+    }
+  }
+
+  public takeAsked(): readonly string[] {
+    return this.asked.splice(0).sort();
+  }
+
+  public readAsked(): readonly string[] {
+    return [...this.asked].sort();
+  }
+
+  public async openForPersonAsync(url: string): Promise<unknown> {
+    const view = await this.view.getAttribute("data-view");
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address]) => bridge.navigateWebView("pages", id, address, false, true, false, true), [String(view), url] as const);
+  }
+
+  public async goBackForPersonAsync(): Promise<unknown> {
+    const view = await this.view.getAttribute("data-view");
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, id) => bridge.actOnWebView("pages", id, "Back"), String(view));
+  }
+
+  public runAsync(script: string): Promise<unknown> {
+    return this.mainProcess.application.evaluate(({ webContents }, code) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first === undefined ? null : first.executeJavaScript(code);
+    }, script);
+  }
+
+  private serveRouter(request: IncomingMessage, response: ServerResponse): void {
+    const path = request.url ?? String.empty;
+    this.asked.push(path);
+    if (path === "/") {
+      response.writeHead(302, { Location: "/home" }).end();
+      return;
+    }
+    const type = WebViewLocalFixture.TYPES.get(path.split(".").at(-1) ?? String.empty) ?? "text/html";
+    response.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store" }).end(this.formatRouter(path));
+  }
+
+  private formatRouter(path: string): string {
+    switch (path) {
+      case "/home":
+        return "<!doctype html><title>Router</title><link rel=\"icon\" href=\"/icon.svg\"><link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/script.js\"></script>"
+          + "<body><iframe src=\"/frame\"></iframe><img src=\"/picture.svg\"><script>"
+          + `void fetch("/data.txt"); new WebSocket("ws://${new URL(this.routerOrigin).host}/socket"); new Worker("/worker.js");</script></body>`;
+      case "/worker.js":
+        return "void fetch(\"/from-worker.txt\").catch(() => undefined);";
+      case "/icon.svg":
+      case "/picture.svg":
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\" fill=\"red\"/></svg>";
+      case "/next":
+        return "<!doctype html><title>Next</title>";
+      default:
+        return String.empty;
+    }
+  }
+
+  private serveSite(request: IncomingMessage, response: ServerResponse): void {
+    if (request.url === "/to-router")
+      response.writeHead(302, { Location: `${this.routerOrigin}/from-redirect` }).end();
+    else
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Site</title><body>Site</body>");
+  }
+
+  private static originOf(server: Server): string {
+    const address = server.address();
+    if (Object.isNull(address) || Object.isString(address))
+      throw new ServerNotListeningException();
+    return `http://${WebViewLocalFixture.HOST}:${address.port}`;
+  }
+}
