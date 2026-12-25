@@ -546,7 +546,7 @@ export class WebViewPrintGuardTests {
       },
       save: () => Promise.resolve({ dataToSave: new TextEncoder().encode(controller.text) })
     };
-    const viewer = { docLength_: 0, formFieldFocus_: "text", hasEdits_: false, hasUnsavedEdits_: false, pluginController_: controller };
+    const viewer = { documentDimensions: null, formFieldFocus_: "text", hasEdits_: false, hasUnsavedEdits_: false, pluginController_: controller };
     const steps: (() => void)[] = [];
     const shown: (typeof viewer | null)[] = [null];
     const page = createContext({
@@ -561,7 +561,7 @@ export class WebViewPrintGuardTests {
     await ask();
     shown.push(viewer);
     await ask();
-    viewer.docLength_ = 2;
+    Object.assign(viewer, { documentDimensions: {} });
     await ask();
     viewer.formFieldFocus_ = "none";
     await ask();

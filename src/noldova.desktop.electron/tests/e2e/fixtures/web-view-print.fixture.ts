@@ -111,7 +111,7 @@ export class WebViewPrintFixture {
       void guest.mainFrame.executeJavaScript(`void (location.href = ${JSON.stringify(address)})`).catch(() => undefined);
       await loaded;
     }, [`${origin}${path}`, state === "complete"] as const);
-    await expect.poll(() => this.menus.readAsync("`${location.pathname} ${document.readyState}`")).toBe(`${path} ${state}`);
+    await expect.poll(() => this.menus.readAsync("`${location.pathname}${location.hash} ${document.readyState}`")).toBe(`${path} ${state}`);
   }
 
   public async addOtherFrameAsync(): Promise<string> {

@@ -114,6 +114,10 @@ export class WebViewPdfFixture {
     return this.askViewersAsync("toolbar?.docLength ?? 0");
   }
 
+  public countLoadedPagesAsync(): Promise<readonly unknown[]> {
+    return this.askViewersAsync("document.querySelector(\"pdf-viewer\")?.documentDimensions?.pageDimensions.length ?? 0");
+  }
+
   public async readPageAsync(): Promise<number> {
     return Number((await this.askViewersAsync("toolbar.pageNo"))[0]);
   }

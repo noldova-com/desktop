@@ -3304,7 +3304,7 @@ export class Resources {
     };
     globalThis.${Resources.unsavedPdfName} = async () => {
       const viewer = document.querySelector("pdf-viewer");
-      if (viewer === null || viewer.docLength_ === 0)
+      if (viewer === null || viewer.documentDimensions === null)
         return false;
       const isInHand = () => ["text", "non-text"].includes(viewer.formFieldFocus_) || viewer.hasUnsavedEdits_;
       if (isInHand())

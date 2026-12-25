@@ -1161,6 +1161,7 @@ The person scrolls, zooms, searches, selects and copies in it.
 - A view an agent controls gets no viewer, and its PDF stays empty until the page is loaded again after the agent let go.
   A PDF that the person had open before goes as the agent takes the view.
   With changes the person hasn't saved it stays, and so does the view: `setControlledAsync` fails as `UnsavedPdf` with a message for the agent, until the person saves the PDF or leaves it.
+  A PDF shown without the viewer's toolbar, as with `#toolbar=0` in its address, has no save button, so the person can only leave it or load it again.
   The host knows a saved PDF by its content, so changes after a save count again, and a save counts once its download was asked for, also when the person then cancels it or the view's rule refuses it.
   A PDF counts as changed while the cursor is in one of its fields, and while its viewer fails or doesn't answer the host within 2 seconds, so nothing typed is lost; the message then says that the PDF didn't answer.
   A stated limit: a PDF that is encrypted with AES, for a password or for limited permissions, comes out different at each save, so once changed it counts as changed after a save too, until the page is loaded again; the message tells the agent so.

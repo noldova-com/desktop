@@ -148,6 +148,26 @@ test("an agent gets no view with a PDF the person changed until it's saved, also
   expect(await documents.countPartsAsync()).toEqual([0]);
 });
 
+test("an agent gets no view with a PDF the person changed when the PDF's address hides the viewer's toolbar", async ({ mainProcess }) => {
+  await using documents = await WebViewPdfFixture.openAsync(mainProcess);
+  await documents.openDocumentAsync(`${PdfDocument.FORM_PATH}#toolbar=0`);
+  await expect.poll(() => documents.countLoadedPagesAsync()).toEqual([2]);
+  expect(await documents.readPagesAsync()).toEqual([0]);
+
+  await expect(async () => {
+    await documents.pressPageAsync();
+    await expect.poll(() => documents.readFieldFocusAsync(), { timeout: 2_000 }).toEqual(["text"]);
+  }).toPass({ timeout: 20_000 });
+  await documents.typeAsync("Quince");
+  expect(await documents.takeAsync()).toBe(false);
+  await documents.leaveAsync();
+  await expect.poll(() => documents.readFieldFocusAsync()).toEqual(["none"]);
+
+  expect(await documents.takeAsync()).toBe(false);
+  expect(await documents.countLoadedPagesAsync()).toEqual([2]);
+  expect(await documents.isHiddenAsync()).toBe(false);
+});
+
 test("a PDF in a frame goes as well once an agent takes the view, and the page around it stays", async ({ mainProcess }) => {
   await using documents = await WebViewPdfFixture.openAsync(mainProcess);
   await documents.addFrameAsync("embed");
