@@ -1707,7 +1707,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async restoresNoLocalPageByItselfFromAKeptSession(): Promise<void> {
-    const saved = new WebViewSavedSession(new WebViewHistory([{ url: OpenWebViewTests.ROUTER, title: "Router", pageState: null }], 0), null);
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: OpenWebViewTests.ROUTER, title: "Router", pageState: "saved" }], 0), null);
     const harness = OpenWebViewTests.createLocalHarness(saved);
     harness.open.setAllowedOrigins([], true);
 
