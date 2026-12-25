@@ -345,6 +345,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - Away from all of these, Copy page address.
     On macOS a right click on plain text selects the word there, and one on a link its text, as the engine does there, so the menu then offers Copy, and Copy page address only away from text.
   Where several of them meet, such as a picture that is a link, the menu has the rows of each, the link's first.
+  A line stands only between two different things, such as the link and its picture, or a word's suggestions and the field, and never between Noldova Desktop's rows and the module's for the same one.
   An address is offered only when `LinkPolicy` allows it, in its normalized form, and what is copied changes only with the person's press.
   Only the module that holds the view adds rows to the place, also in its submenus; another module's groups there are never asked and never shown.
   A row gets the `view`, whether the point `isEditable`, and, when there is one, the `page`, `link` and `mediaAddress`, each an address `LinkPolicy` allows, the kind of `media` and the `selection`.

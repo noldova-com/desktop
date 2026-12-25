@@ -1199,7 +1199,7 @@ export class OpenWebView implements IWebViewPressTarget {
       }
       this.notePointer(input);
       if (Resources.everyFrameMouseTypes.includes(input.type)) {
-        this.menu.notePress(input, this.isRelayed(input.type), this.platform === Resources.macPlatform);
+        this.menu.notePress(input, this.isAskRelayed(input.type), this.platform === Resources.macPlatform);
         this.noteInput(input);
       }
     });
@@ -2181,7 +2181,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
     if (input.type === Resources.touchStartType)
-      this.menu.noteTouch(this.isRelayed(input.type));
+      this.menu.noteTouch(this.isAskRelayed(input.type));
     if (!Resources.everyFrameMouseTypes.includes(input.type) && !Resources.everyFrameKeyTypes.includes(input.type))
       this.noteInput(input);
     if (input.type === Resources.gestureScrollUpdateType)
@@ -2419,8 +2419,12 @@ export class OpenWebView implements IWebViewPressTarget {
     this.judgeInput(guest, observed, input);
     if (observed.isPrevented || !Resources.everyFrameKeyTypes.includes(input.type))
       return;
-    this.menu.noteKey(input, this.isRelayed(input.type));
+    this.menu.noteKey(input, this.isAskRelayed(input.type));
     this.noteInput(input, input.isAutoRepeat);
+  }
+
+  private isAskRelayed(type: string): boolean {
+    return this.relayedInputs > 0 || this.isRelayed(type);
   }
 
   private isRelayed(type: string): boolean {

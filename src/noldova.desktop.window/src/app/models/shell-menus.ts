@@ -103,7 +103,7 @@ export class ShellMenus {
     new MenuGroup(Resources.pageMediaAddressGroup, Resources.pageMenu, false, [
       MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Video]),
       MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Sound])
-    ]),
+    ], false, Resources.pageMediaGroup),
     MenuGroup.dynamic(Resources.pageSpellingGroup, Resources.pageMenu, false),
     new MenuGroup(Resources.pageEditingGroup, Resources.pageMenu, false, ShellMenus.pageItems(Resources.pageEditActions)),
     new MenuGroup(Resources.pageAddressGroup, Resources.pageMenu, false, [MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Page])]),

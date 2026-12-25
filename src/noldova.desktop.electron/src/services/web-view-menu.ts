@@ -40,7 +40,6 @@ export class WebViewMenu {
   private readonly noteEnd: () => void;
   private count: number = 0;
   private isUsed: boolean = false;
-  private isAskedByAgent: boolean = false;
   private hasAgentInput: boolean = false;
   private shown: WebViewContextMenu | null = null;
   private documents: readonly WebViewFrameDocument[] = [];
@@ -57,7 +56,7 @@ export class WebViewMenu {
   }
 
   public get isForPerson(): boolean {
-    return !this.isAskedByAgent;
+    return !this.hasAgentInput;
   }
 
   public notePress(input: IWebViewPointerEvent, isRelayed: boolean, isMac: boolean): void {
@@ -147,8 +146,7 @@ export class WebViewMenu {
   }
 
   private noteAsk(isRelayed: boolean): void {
-    this.isAskedByAgent = isRelayed;
-    this.hasAgentInput = false;
+    this.hasAgentInput = isRelayed;
   }
 
   private async editAsync(guest: IWebViewContents, shown: WebViewContextMenu, edit: (guest: IWebViewContents) => void): Promise<boolean> {

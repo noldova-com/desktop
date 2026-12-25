@@ -421,7 +421,7 @@ export class WebViewMenuTests {
   }
 
   @TestMethod
-  public remembersWhoAskedForTheMenuWhateverComesAfter(): void {
+  public isForThePersonFromTheirAskUntilAnAgentsNextInput(): void {
     const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
     const press = (button: string, isRelayed: boolean, isMac: boolean = false, modifiers: readonly string[] = []): void =>
       menu.notePress({ type: "mouseDown", button, modifiers, x: 1, y: 2 }, isRelayed, isMac);
@@ -430,7 +430,8 @@ export class WebViewMenuTests {
     const steps: readonly (() => void)[] = [
       () => undefined, () => press("right", true), () => key("a", false, false), () => press("left", false), () => press("left", false, false, ["control"]),
       () => key("F10", false, false), () => key("ContextMenu", false, false, "keyUp"), () => press("left", false, true, ["ctrl"]), () => key("a", false, true),
-      () => press("left", true, true), () => key("F10", true, true), () => key("ContextMenu", false, false), () => menu.noteTouch(true), () => menu.noteTouch(false)
+      () => press("left", true, true), () => key("F10", true, true), () => key("ContextMenu", false, false), () => menu.noteTouch(true), () => menu.noteTouch(false),
+      () => menu.noteAgentInput(), () => key("a", false, false), () => press("right", false)
     ];
 
     const answers = steps.map(t => {
@@ -438,22 +439,26 @@ export class WebViewMenuTests {
       return menu.isForPerson ? "person" : "agent";
     });
 
-    Assert.areEqual("person,agent,agent,agent,agent,agent,agent,person,person,person,agent,person,agent,person", answers.join(","));
+    Assert.areEqual("person,agent,agent,agent,agent,agent,agent,person,person,person,agent,person,agent,person,agent,agent,person", answers.join(","));
   }
 
   @TestMethod
   public async refusesAnEditAloneOnceAnAgentSentInputSinceTheMenuWasAskedFor(): Promise<void> {
     const menu = new WebViewMenu(new FakeWebViewSession(), true, WebViewMenuTests.neverAsync);
     const contents = new FakeWebViewContents(1);
-    const actAsync = (action: WebViewMenuAction, isAgentIn: boolean): Promise<boolean> => {
-      menu.notePress({ type: "mouseDown", button: "right", x: 1, y: 2 }, false, false);
-      if (isAgentIn)
-        menu.noteAgentInput();
-      return menu.actAsync(contents, menu.show(WebViewMenuParamsFixture.create({ isEditable: true })).number, action, undefined);
+    const press = (isRelayed: boolean): void => menu.notePress({ type: "mouseDown", button: "right", x: 1, y: 2 }, isRelayed, false);
+    const actAsync = (action: WebViewMenuAction, change: () => void): Promise<boolean> => {
+      press(false);
+      const { number } = menu.show(WebViewMenuParamsFixture.create({ isEditable: true }));
+      change();
+      return menu.actAsync(contents, number, action, undefined);
     };
 
-    const answers = [await actAsync(WebViewMenuAction.Paste, true), await actAsync(WebViewMenuAction.Inspect, true), await actAsync(WebViewMenuAction.Paste, false)];
+    const answers = [
+      await actAsync(WebViewMenuAction.Paste, () => menu.noteAgentInput()), await actAsync(WebViewMenuAction.Paste, () => press(true)),
+      await actAsync(WebViewMenuAction.Inspect, () => press(true)), await actAsync(WebViewMenuAction.Paste, () => undefined)
+    ];
 
-    Assert.areEqual("false,true,true", answers.join(","));
+    Assert.areEqual("false,false,true,true", answers.join(","));
   }
 }

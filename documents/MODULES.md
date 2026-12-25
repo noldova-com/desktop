@@ -502,6 +502,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module adds groups to its own places, Noldova Desktop's and those of its dependencies, and its items run its own commands and its dependencies'.
   It never adds items to another owner's group.
 - A place shows Noldova Desktop's groups first, then each module's in module order, each group's items in declared order, with separators between groups; an empty place or group is left out.
+  In a web page's menu, `desktop.page`, a group that names another counts as part of it, so no separator stands between the two.
   On Windows and Linux, `desktop.quit` stands last in `desktop.file` and `desktop.about` last in `desktop.help`, after the modules' groups, and a group that asks to stand after one of them stands right before it.
   A group that names another stands right next to it instead, also where the app hides the one it names, and several after or before the same group keep their own order; one whose named group's module is off stands last.
 - A row whose command doesn't apply to its arguments, or that no module registered, is left out, and so is a group left with no rows, with its separator; the row shows once its command registers and goes again when it's withdrawn.

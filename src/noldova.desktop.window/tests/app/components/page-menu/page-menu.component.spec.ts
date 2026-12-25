@@ -78,7 +78,11 @@ describe("PageMenuComponent", () => {
           provide: BuildTokens.menus, useValue: [
             MenuDeclarations.fromJson("notes", {
               places: [{ name: "notes.more", title: "More", shows: "menu" }],
-              groups: [{ name: "notes.page", place: "desktop.page", exclusive: false, items: [{ command: "notes.look", arguments: {} }, { command: "notes.gray", arguments: {} }, { submenu: "notes.more" }] },
+              groups: [{ name: "notes.link", place: "desktop.page", before: "desktop.pageLink", exclusive: false, items: [{ command: "notes.openLink", arguments: {} }] },
+                { name: "notes.picture", place: "desktop.page", before: "desktop.pagePicture", exclusive: false, items: [{ command: "notes.openPicture", arguments: {} }] },
+                { name: "notes.search", place: "desktop.page", after: "desktop.pageEditing", exclusive: false, items: [{ command: "notes.find", arguments: {} }] },
+                { name: "notes.address", place: "desktop.page", before: "desktop.pageAddress", exclusive: false, items: [{ command: "notes.reload", arguments: {} }] },
+                { name: "notes.page", place: "desktop.page", exclusive: false, items: [{ command: "notes.look", arguments: {} }, { command: "notes.gray", arguments: {} }, { submenu: "notes.more" }] },
                 { name: "notes.nested", place: "notes.more", exclusive: false, items: [{ command: "notes.look", arguments: {}, label: "Nested" }] }]
             }),
             MenuDeclarations.fromJson("tasks", {
@@ -217,6 +221,32 @@ describe("PageMenuComponent", () => {
     }]);
   });
 
+  const line = "-";
+  const parted: readonly (readonly [string, JsonObject, readonly string[]])[] = [
+    ["a link", { link: "https://example.com/next" }, ["Open link", "Copy link address"]],
+    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["CopyImage"] },
+      ["Open link", "Copy link address", line, "Open picture", "Copy picture", "Copy picture address"]],
+    ["selected text", { selection: "words", actions: ["Copy"] }, ["Copy", "Find"]],
+    ["a field with a misspelled word", { isEditable: true, word: "wrold", suggestions: ["world"], selection: "wrold", actions: ["Cut", "Copy", "Paste", "SelectAll", "ReplaceMisspelling", "AddToDictionary"] },
+      ["world", "Add to dictionary", line, "Cut", "Copy", "Paste", "Select all", "Find"]],
+    ["a video", { media: "Video", mediaAddress: "https://example.com/film.mp4", actions: ["PlayMedia"] }, ["Play", "Copy video address"]],
+    ["the plain page", {}, ["Reload", "Copy page address"]]
+  ];
+  for (const [name, asks, expected] of parted)
+    it(`draws a line on ${name} only between two different things, never between Desktop's rows and the module's`, async () => {
+      const command = (id: string, title: string, applies: (context: string) => boolean): CommandContribution =>
+        new CommandContribution(id, title, null, null, () => Promise.resolve(null), () => true, null, t => applies(JSON.stringify(t)));
+      TestBed.inject(CommandService).setCommands([
+        command("notes.openLink", "Open link", t => t.includes("\"link\"")),
+        command("notes.openPicture", "Open picture", t => t.includes("\"Image\"")),
+        command("notes.find", "Find", t => t.includes("\"selection\"")),
+        command("notes.reload", "Reload", t => !/"link"|"media"|"selection"|"isEditable":true/u.test(t))
+      ]);
+      await askAsync(asks);
+
+      expect([...menu()?.querySelectorAll<HTMLElement>("nol-menu-separator, .nol-menu-item-label") ?? []].map(t => t.matches("nol-menu-separator") ? line : t.textContent)).toEqual(expected);
+    });
+
   it("gives a module no address that Desktop wouldn't open", async () => {
     await askAsync({ page: "file:///home/ada/notes.html", link: "javascript:void 0", media: "Image", mediaAddress: "data:image/png;base64,aaaa", isEditable: true });
     await pressAsync("notes.look");
@@ -256,6 +286,27 @@ describe("PageMenuComponent", () => {
     await pressAsync("desktop.copyPageAddress");
 
     expect([before, bridge.copied, errors]).toEqual([[], [page], []]);
+  });
+
+  it("copies nothing for an earlier menu, another view or an address the menu doesn't have", async () => {
+    const pages = TestBed.inject(PageMenuService);
+    await askAsync();
+    await pages.copyAddressAsync({ view: handle.id, menuNumber: 7 }, PageAddress.Page);
+    await pages.copyAddressAsync({ view: "another", menuNumber: 1 }, PageAddress.Page);
+    const spelling = pages.suggestionsFor({ view: "another" }).length;
+    await pages.copyAddressAsync({ view: handle.id, menuNumber: 1 }, PageAddress.Link);
+
+    expect([bridge.copied, spelling, pages.shown()]).toEqual([[], 1, null]);
+  });
+
+  it("does nothing for a row pressed as its menu ends", async () => {
+    await askAsync();
+    const row = rows()[0];
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: "MenuEnded" });
+    row?.click();
+    await settledAsync();
+
+    expect([row?.dataset["command"], bridge.copied, menu(), errors]).toEqual(["desktop.copyPageAddress", [], null, []]);
   });
 
   it("opens with its first row focused when the keyboard asked for it", async () => {

@@ -1317,7 +1317,7 @@ export class OpenWebViewTests {
   @TestMethod
   public async tellsNothingOfFilesAPageGotAsItsViewClosed(): Promise<void> {
     const harness = await OpenWebViewTests.openWithFilesAsync();
-    const given = Promise.withResolvers<object>();
+    const given = Promise.withResolvers<unknown>();
     harness.askForFilesAsync = () => Promise.resolve(["/chosen/one.txt"]);
     harness.contents.debugger.replies.set("DOM.setFileInputFiles", () => given.promise);
 
@@ -3346,7 +3346,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async tellsWhoAskedForAMenuByTheInputThatAskedForIt(): Promise<void> {
+  public async showsAMenuOnlyWhileNoAgentSentInputSinceThePersonAskedForIt(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const menu = (): void => harness.contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({ isEditable: true }));
     const press = (button: string): void => harness.contents.emit("before-mouse-event", {}, { type: "mouseDown", button, x: 4, y: 5 });
@@ -3367,12 +3367,31 @@ export class OpenWebViewTests {
     press("right");
     await relayPressAsync("left");
     menu();
+    const afterBoth = count();
+    press("right");
+    menu();
     const afterPerson = count();
+    await relayPressAsync("right");
+    menu();
+    const afterAgentAgain = count();
     const isPasted = await harness.open.actOnMenuAsync(OpenWebViewTests.lastMenuOf(harness), "Paste", undefined);
     harness.contents.emit("input-event", {}, { type: "touchStart" });
     menu();
+    const afterTouch = count();
+    const reply = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => reply.promise);
+    const sent = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 4, y: 5 }, 1000);
+    await OpenWebViewTests.drainAsync();
+    press("right");
+    menu();
+    const whileSending = count();
+    reply.resolve({});
+    await sent;
+    await OpenWebViewTests.drainAsync();
+    press("right");
+    menu();
 
-    Assert.areEqual("0,1,2", [afterAgent, afterPerson, count()].join(","));
+    Assert.areEqual("0,0,1,1,2,2,3", [afterAgent, afterBoth, afterPerson, afterAgentAgain, afterTouch, whileSending, count()].join(","));
     Assert.isFalse(isPasted);
   }
 

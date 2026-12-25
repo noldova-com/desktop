@@ -574,8 +574,8 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
 | `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it; left out in a field that is or was a password, even while the page shows its text. |
 | `actions` | What the host offers to do in the page for this menu, a list of `WebViewMenuAction`. |
 
-- The host sends none when the page shows a menu of its own, or when an agent asked for the menu.
-  Who asked is who last sent input that asks for one, whatever other input comes before the menu: the right button, Ctrl with the left button on macOS, a touch, the context menu key or Shift+F10.
+- The host sends none when the page shows a menu of its own, or when an agent has sent input to the view since the person last asked for a menu, or was sending some as they asked.
+  The person asks with the right button, Ctrl with the left button on macOS, a touch, the context menu key or Shift+F10.
 - A page can't add, hide or name a row of the menu; only its owner, the module that holds the view, adds rows to it.
 - The actions are:
   - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.

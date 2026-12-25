@@ -25,6 +25,7 @@ import { ShellMenus } from "../models/shell-menus.js";
 import { CommandService } from "./command.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { UnknownIconsService } from "./unknown-icons.service.js";
+import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
 export class MenuService {
@@ -73,10 +74,11 @@ export class MenuService {
   }
 
   public resolve(place: string, context: JsonObject = {}, owner: string | null = null): readonly MenuSection[] {
-    return MenuSection.join(MenuGroupOrder.of(this.declarationsFor(owner).flatMap(t => t.groups).filter(t => t.place === place))
-      .filter(t => !this.hidden.includes(t.name))
+    const groups = MenuGroupOrder.of(this.declarationsFor(owner).flatMap(t => t.groups).filter(t => t.place === place));
+    const sections = groups.filter(t => !this.hidden.includes(t.name))
       .map(t => new MenuSection(t.name, this.itemsOf(t, context).flatMap(u => this.resolveItem(t, u, context, owner))))
-      .filter(t => t.rows.length > 0));
+      .filter(t => t.rows.length > 0);
+    return MenuSection.join(sections, place === Resources.pageMenu ? MenuGroupOrder.partsOf(groups) : Resources.joinedMenuGroups);
   }
 
   private declarationsFor(owner: string | null): readonly MenuDeclarations[] {
