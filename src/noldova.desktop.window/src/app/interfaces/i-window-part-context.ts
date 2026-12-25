@@ -61,6 +61,7 @@ export interface IWindowPartContext {
   readonly productName: string;
   readonly windowKey: string;
   readonly isElevated: boolean;
+  readonly isBrowserApp: boolean;
   readonly isWindowTranslucent: Signal<boolean>;
 
   registerView(view: ViewContribution): void;

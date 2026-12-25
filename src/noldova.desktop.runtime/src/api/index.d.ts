@@ -12664,6 +12664,12 @@ export declare class ProductInfo {
   public readonly permissionsModule: string | null;
 
   /**
+   * The id of the module that makes the app a web browser, from `desktop.product.browserModule`, or `null`
+   * when the app names none, since it is no browser itself.
+   */
+  public readonly browserModule: string | null;
+
+  /**
    * The folder the app installs in, beside the maker's other apps, from `desktop.product.installFolder`,
    * or `null` when the app names none and installs on its own.
    */
@@ -12776,7 +12782,8 @@ export declare class ProductInfo {
   /**
    * The settings this app hides from the person, since it lacks what they
    * show with: those that show with a permissions module, while
-   * {@link ProductInfo.permissionsModule} is `null`.
+   * {@link ProductInfo.permissionsModule} is `null`, and those that show only
+   * without a browser module, while {@link ProductInfo.browserModule} isn't.
    *
    * @param definitions The settings of the app's modules.
    * @returns The names of the hidden ones.

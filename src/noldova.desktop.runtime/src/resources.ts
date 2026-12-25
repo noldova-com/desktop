@@ -758,6 +758,7 @@ export class Resources {
   public static readonly linuxUpdateKeysField: string = "linuxUpdateKeys";
   public static readonly updateFeedField: string = "updateFeed";
   public static readonly permissionsModuleField: string = "permissionsModule";
+  public static readonly browserModuleField: string = "browserModule";
   public static readonly installFolderField: string = "installFolder";
   public static readonly manyWindowsField: string = "manyWindows";
   public static readonly windowOpacityField: string = "windowOpacity";

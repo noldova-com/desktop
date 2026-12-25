@@ -65,6 +65,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public platform: string = "linux";
   public windowKey: string = "main";
   public isElevated: boolean = false;
+  public isBrowserApp: boolean = false;
   public readonly isWindowTranslucent: WritableSignal<boolean> = signal(false);
   public fileAnswer: Promise<IssuedFileGrants> | null = null;
   public readonly listeners: Set<FakeNamedListener<(payload: JsonValue) => void>> = new Set();

@@ -13,6 +13,6 @@ import { SettingCondition } from "@noldova/desktop.protocol";
 export class SettingConditionTests {
   @TestMethod
   public namesEveryConditionByItsMember(): void {
-    Assert.areEqual("PermissionsModule", Object.values(SettingCondition).join(","));
+    Assert.areEqual("PermissionsModule,NoBrowserModule", Object.values(SettingCondition).join(","));
   }
 }
