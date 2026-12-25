@@ -35,9 +35,9 @@ class KeyringHarness {
     return new KeyringNotice(this.platform, new ProtectedStorage(this.storage, this.platform), new DeviceState(this.store, () => undefined), this.app.commandLine, this.programs, this.environment);
   }
 
-  public async openSiteAsync(notice: KeyringNotice = this.start()): Promise<void> {
-    await notice.noteSiteAsync(t => {
-      this.shown.push(t ? "locked" : "missing");
+  public async openSiteAsync(notice: KeyringNotice = this.start(), isTemporary: boolean = false): Promise<void> {
+    await notice.noteSiteAsync(isTemporary, t => {
+      this.shown.push(t);
       return true;
     });
   }
@@ -59,7 +59,7 @@ export class KeyringNoticeTests {
     harness.programs.answers = () => Promise.resolve("(false,)\n");
     await harness.openSiteAsync();
 
-    Assert.areEqual("locked,missing", harness.shown.join(","));
+    Assert.areEqual("KeyringLocked,KeyringMissing", harness.shown.join(","));
     const [run] = harness.programs.runs;
     Assert.areEqual(`/usr/bin/gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner ${name}`,
       [run?.file, ...run?.programArguments ?? []].join(" "));
@@ -74,7 +74,7 @@ export class KeyringNoticeTests {
 
     await harness.openSiteAsync();
 
-    Assert.areEqual("locked", harness.shown.join(","));
+    Assert.areEqual("KeyringLocked", harness.shown.join(","));
   }
 
   @TestMethod
@@ -84,7 +84,7 @@ export class KeyringNoticeTests {
 
     await harness.openSiteAsync();
 
-    Assert.areEqual("missing", harness.shown.join(","));
+    Assert.areEqual("KeyringMissing", harness.shown.join(","));
     Assert.areEqual(0, harness.programs.runs.length);
   }
 
@@ -119,12 +119,12 @@ export class KeyringNoticeTests {
     harness.storage.hasFixedKey = true;
     const notice = harness.start();
 
-    await notice.noteSiteAsync(() => false);
+    await notice.noteSiteAsync(false, () => false);
     const writes = harness.store.writes.length;
     await harness.openSiteAsync(notice);
 
     Assert.areEqual(0, writes);
-    Assert.areEqual("locked", harness.shown.join(","));
+    Assert.areEqual("KeyringLocked", harness.shown.join(","));
   }
 
   @TestMethod
@@ -140,7 +140,7 @@ export class KeyringNoticeTests {
     await waiting;
 
     Assert.areEqual(0, before);
-    Assert.areEqual("locked", harness.shown.join(","));
+    Assert.areEqual("KeyringLocked", harness.shown.join(","));
   }
 
   @TestMethod
@@ -153,6 +153,23 @@ export class KeyringNoticeTests {
     await harness.openSiteAsync();
 
     Assert.areEqual(0, harness.shown.length + harness.storage.probes + harness.programs.runs.length);
+  }
+
+  @TestMethod
+  @TestData("linux", "SignInsUnread")
+  @TestData("darwin", "KeychainRefused")
+  public async saysAtEveryStartThatTheSavedSignInsCantBeUsed(platform: string, kind: string): Promise<void> {
+    const harness = new KeyringHarness(platform);
+    harness.app.switches.set("password-store", "basic");
+    for (let start = 0; start < 2; start += 1) {
+      const notice = harness.start();
+      await notice.noteSiteAsync(true, () => false);
+      await harness.openSiteAsync(notice, true);
+      await harness.openSiteAsync(notice, true);
+    }
+
+    Assert.areEqual(`${kind},${kind}`, harness.shown.join(","));
+    Assert.areEqual(0, harness.store.writes.length + harness.programs.runs.length);
   }
 
   @TestMethod

@@ -29,6 +29,7 @@ import { SitesNoticeComponent } from "../components/sites-notice/sites-notice.co
 import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
 import type { Tab } from "../models/layout/tab.js";
+import { ProductName } from "../models/product-name.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
 import { CommandService } from "./command.service.js";
@@ -43,6 +44,11 @@ import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
 export class WebViewService {
+  private static readonly KEYRING_TEXTS: ReadonlyMap<WebViewInputKind, (product: string) => string> = new Map([
+    [WebViewInputKind.KeyringLocked, Resources.formatKeyringLocked], [WebViewInputKind.KeyringMissing, Resources.formatKeyringMissing],
+    [WebViewInputKind.SignInsUnread, Resources.formatSignInsUnread], [WebViewInputKind.KeychainRefused, Resources.formatKeychainRefused]
+  ]);
+
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly liveViews: LiveViewService = inject(LiveViewService);
@@ -339,8 +345,9 @@ export class WebViewService {
       this.apply(handle);
       return;
     }
-    if (input.kind === WebViewInputKind.KeyringLocked || input.kind === WebViewInputKind.KeyringMissing) {
-      this.showKeyringNotice(handle, input.kind === WebViewInputKind.KeyringLocked);
+    const formatKeyring = WebViewService.KEYRING_TEXTS.get(input.kind);
+    if (!Object.isUndefined(formatKeyring)) {
+      this.showKeyringNotice(handle, formatKeyring(ProductName.current));
       return;
     }
     if (input.kind === WebViewInputKind.Refocus) {
@@ -385,7 +392,7 @@ export class WebViewService {
     this.apply(handle);
   }
 
-  private showKeyringNotice(handle: WebViewHandle, isLocked: boolean): void {
+  private showKeyringNotice(handle: WebViewHandle, text: string): void {
     if (!Object.isNull(handle.keyringNotice))
       return;
     const notice = new WebViewLayer(handle.frame, KeyringNoticeComponent, handle.injector, this.application, () => {
@@ -393,7 +400,7 @@ export class WebViewService {
       WebViewService.style(handle.frame, Resources.webViewFrameStyle);
       WebViewService.style(handle.guest, Resources.webViewSizedGuestStyle);
     }, Resources.webViewLineStyle);
-    notice.componentRef.setInput(nameof<KeyringNoticeComponent>(t => t.isLocked), isLocked);
+    notice.componentRef.setInput(nameof<KeyringNoticeComponent>(t => t.text), text);
     notice.componentRef.instance.closed.subscribe(() => notice.close());
     handle.keyringNotice = notice;
     WebViewService.style(handle.frame, Resources.webViewLineFrameStyle);

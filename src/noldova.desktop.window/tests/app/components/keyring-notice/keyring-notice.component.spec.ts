@@ -12,25 +12,22 @@ import { KeyringNoticeComponent } from "../../../../src/app/components/keyring-n
 import { DomFixture } from "../../../fixtures/dom.fixture";
 
 describe("KeyringNoticeComponent", () => {
-  async function renderAsync(isLocked: boolean): Promise<ComponentFixture<KeyringNoticeComponent>> {
+  async function renderAsync(): Promise<ComponentFixture<KeyringNoticeComponent>> {
     const fixture = TestBed.createComponent(KeyringNoticeComponent);
-    fixture.componentRef.setInput("isLocked", isLocked);
+    fixture.componentRef.setInput("text", "Your system's keyring can't be opened.");
     await fixture.whenStable();
     return fixture;
   }
 
-  it.each([
-    [true, "Your system's keyring is locked. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Unlock the keyring and start Noldova Desktop Sample again."],
-    [false, "Noldova Desktop Sample found no keyring on this computer, so other programs could read the sign-ins saved here."]
-  ])("says what the keyring lacks, as a status, when it is locked: %s", async (isLocked, text) => {
-    const fixture = await renderAsync(isLocked);
+  it("says its text as a status", async () => {
+    const fixture = await renderAsync();
 
     expect(DomFixture.host(fixture).getAttribute("role")).toBe("status");
-    expect(DomFixture.host(fixture).querySelector("p")?.textContent.trim()).toBe(text);
+    expect(DomFixture.host(fixture).querySelector("p")?.textContent.trim()).toBe("Your system's keyring can't be opened.");
   });
 
   it("asks to be closed with its button, which has a name", async () => {
-    const fixture = await renderAsync(true);
+    const fixture = await renderAsync();
     let closes = 0;
     fixture.componentInstance.closed.subscribe(() => closes += 1);
     const button = DomFixture.host(fixture).querySelector("button");

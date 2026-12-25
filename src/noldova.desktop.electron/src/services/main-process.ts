@@ -415,13 +415,17 @@ export class MainProcess {
     application.run();
   }
 
+  private static addFeature(app: IApplicationHost, name: string, feature: string): void {
+    const features = app.commandLine.getSwitchValue(name);
+    app.commandLine.appendSwitch(name, features.length === 0 ? feature : Resources.formatFeatureList(features, feature));
+  }
+
   private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
     const app = electron.app;
-    if (MainProcess.readPartitioned(process, log)) {
-      const features = app.commandLine.getSwitchValue(Resources.enableFeaturesSwitch);
-      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch,
-        features.length === 0 ? Resources.partitionConnectionsFeature : Resources.formatFeatureList(features, Resources.partitionConnectionsFeature));
-    }
+    if (MainProcess.readPartitioned(process, log))
+      MainProcess.addFeature(app, Resources.enableFeaturesSwitch, Resources.partitionConnectionsFeature);
+    if (process.platform === Resources.linuxPlatform)
+      MainProcess.addFeature(app, Resources.disableFeaturesSwitch, Resources.secretPortalFeature);
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
       log.writeShared(Resources.formatSingleInstanceLockRefused(process.processId));
@@ -935,9 +939,7 @@ export class MainProcess {
   }
 
   private static refuseBluetooth(app: IApplicationHost): void {
-    const disabled = app.commandLine.getSwitchValue(Resources.disableBlinkFeaturesSwitch);
-    app.commandLine.appendSwitch(Resources.disableBlinkFeaturesSwitch,
-      disabled.length === 0 ? Resources.webBluetoothFeature : Resources.formatFeatureList(disabled, Resources.webBluetoothFeature));
+    MainProcess.addFeature(app, Resources.disableBlinkFeaturesSwitch, Resources.webBluetoothFeature);
     app.on(Resources.webContentsCreatedEvent, (_event, contents) => contents.on(Resources.selectBluetoothDeviceEvent, (event, _devices, choose) => {
       event.preventDefault();
       choose(String.empty);

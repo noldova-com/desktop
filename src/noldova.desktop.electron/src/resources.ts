@@ -455,6 +455,10 @@ export class Resources {
   public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly sessionDataPath: "sessionData" = "sessionData";
   public static readonly partitionsFolder: string = "Partitions";
+  public static readonly markField: string = "mark";
+  public static readonly networkFolder: string = "Network";
+  public static readonly cookiesFile: string = "Cookies";
+  public static readonly cookieMarksQuery: string = "SELECT DISTINCT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS mark FROM cookies WHERE is_persistent = 1 AND length(encrypted_value) > 0";
   public static readonly entriesField: string = "entries";
   public static readonly indexField: string = "index";
   public static readonly scrollField: string = "scroll";
@@ -698,8 +702,6 @@ export class Resources {
   public static readonly inputSitesHeldKind: string = "SitesHeld";
   public static readonly offersDebianPackageField: string = "offersDebianPackage";
   public static readonly inputSitesLeftKind: string = "SitesLeft";
-  public static readonly inputKeyringLockedKind: string = "KeyringLocked";
-  public static readonly inputKeyringMissingKind: string = "KeyringMissing";
   public static readonly clickDismissal: string = "Click";
   public static readonly escapeDismissal: string = "Escape";
   public static readonly navigationDismissal: string = "Navigation";
@@ -1309,6 +1311,8 @@ export class Resources {
   public static readonly installerArguments: readonly string[] = ["--updated", "/S", "--force-run"];
   public static readonly mainProcessFileSuffix: string = ".desktop";
   public static readonly enableFeaturesSwitch: string = "enable-features";
+  public static readonly disableFeaturesSwitch: string = "disable-features";
+  public static readonly secretPortalFeature: string = "DbusSecretPortal";
   public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
@@ -2490,6 +2494,14 @@ export class Resources {
 
   public static formatShortcutPress(windowId: number, press: number): string {
     return `${windowId} ${press}`;
+  }
+
+  public static formatWebViewProfileTemporary(module: string): string {
+    return `The sites of module "${module}" open without their saved sign-ins, which this start can't decrypt. Nothing they save is kept.`;
+  }
+
+  public static formatWebViewCookiesUnread(module: string, cause: string): string {
+    return `The cookies of module "${module}" can't be read, so they count as protected: ${cause}`;
   }
 
   public static formatWebViewPartition(module: string, profileKey: string): string {

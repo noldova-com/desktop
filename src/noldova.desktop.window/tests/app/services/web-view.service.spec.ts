@@ -1241,6 +1241,26 @@ describe("WebViewService", () => {
     expect([after, again, lines().length]).toEqual([[0, before], true, 0]);
   });
 
+  it.each([
+    [WebViewInputKind.KeyringLocked, "Your system's keyring is locked, so other programs could read the sign-ins saved here. Unlock it and start Noldova Desktop Sample again."],
+    [WebViewInputKind.KeyringMissing, "Noldova Desktop Sample found no keyring on this computer, so other programs could read the sign-ins saved here."],
+    [WebViewInputKind.SignInsUnread,
+      "Your system's keyring can't be opened. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Unlock the keyring and start Noldova Desktop Sample again."],
+    [WebViewInputKind.KeychainRefused,
+      "Your Keychain can't be opened. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Start Noldova Desktop Sample again and allow it to use the Keychain."]
+  ])("says in the line what %s means for the person", async (kind, text) => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind });
+    TestBed.tick();
+    const shown = handle.frame.querySelector("[role=status] p")?.textContent.trim();
+    handle.close();
+
+    expect(shown).toBe(text);
+  });
+
   it("shows the notice of a view that its part hides, until the view leaves the site, but not over another view of the pane that the part shows", async () => {
     const handle = await openAsync();
     const other = await openAsync();

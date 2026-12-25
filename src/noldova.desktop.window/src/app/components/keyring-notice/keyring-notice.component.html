@@ -8,6 +8,6 @@ LICENSE file in the root directory of this source tree.
 
 <div class="nol-keyring-notice">
   <span class="material-symbols-rounded nol-keyring-notice-icon" aria-hidden="true">{{ resources.sitesClosedGlyph }}</span>
-  <p class="nol-keyring-notice-text">{{ isLocked() ? resources.formatKeyringLocked(productName) : resources.formatKeyringMissing(productName) }}</p>
+  <p class="nol-keyring-notice-text">{{ text() }}</p>
   <button type="button" nol-icon-button class="nol-keyring-notice-close" [icon]="resources.closeGlyph" [label]="resources.dismissLabel" [nolTooltip]="resources.dismissLabel" (click)="closed.emit()"></button>
 </div>

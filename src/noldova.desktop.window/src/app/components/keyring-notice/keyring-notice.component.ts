@@ -11,7 +11,6 @@ import { Component, type InputSignal, type OutputEmitterRef, input, output } fro
 import "@noldova/context.core";
 import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
-import { ProductName } from "../../models/product-name.js";
 import { Resources } from "../../../resources.js";
 
 @Component({
@@ -23,8 +22,7 @@ import { Resources } from "../../../resources.js";
 })
 export class KeyringNoticeComponent {
   protected readonly resources: typeof Resources = Resources;
-  protected readonly productName: string = ProductName.current;
 
-  public readonly isLocked: InputSignal<boolean> = input.required<boolean>();
+  public readonly text: InputSignal<string> = input.required<string>();
   public readonly closed: OutputEmitterRef<void> = output<void>();
 }

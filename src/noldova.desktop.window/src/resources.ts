@@ -1799,7 +1799,15 @@ export class Resources {
   }
 
   public static formatKeyringLocked(product: string): string {
-    return `Your system's keyring is locked. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Unlock the keyring and start ${product} again.`;
+    return `Your system's keyring is locked, so other programs could read the sign-ins saved here. Unlock it and start ${product} again.`;
+  }
+
+  public static formatSignInsUnread(product: string): string {
+    return `Your system's keyring can't be opened. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Unlock the keyring and start ${product} again.`;
+  }
+
+  public static formatKeychainRefused(product: string): string {
+    return `Your Keychain can't be opened. Your saved sign-ins are safe, but you can't use them now, and new ones won't be kept. Start ${product} again and allow it to use the Keychain.`;
   }
 
   public static formatMoveToApplications(productName: string): string {

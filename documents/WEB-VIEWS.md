@@ -1081,19 +1081,39 @@ A page from the internet still can't reach it.
   A redirect from an internet address to a local one is refused, also when the person typed the first.
 - The view keeps nothing of it in its allowed origins, and it ends when the view returns to its list.
 
-## Sign-ins the system can't protect
+## Sign-ins the system protects
 
-On Linux, the engine encrypts what sites save, such as sign-ins, with a key from the system's keyring; without the keyring's answer it uses a fixed key, which protects nothing.
-Noldova Desktop then says so in a line above the page, so every app with web views does, and no module has a part in it.
+The engine encrypts what sites save, such as sign-ins, with a key the system keeps: in the Keychain on macOS, in the desktop's keyring on Linux.
+A start can fail to get that key, as when the keyring stays locked, the person refuses it, or no keyring runs.
+Noldova Desktop then sees to two things, for every app with web views; no module has a part in it, and an agent can't choose.
 
-- The line shows with the first site that a view opens in a start, once the keyring has answered, however long the person takes; until then nothing is said.
-  It takes its height from the page and gives it back when the person closes it, and it doesn't show over a page in full screen.
-- **Two cases:** the desktop's keyring runs but gave no key, as when the person didn't unlock it, or the engine found no keyring, as on a desktop it doesn't know, whether or not one runs there.
-  The main process tells them apart by whether the keyring's name has an owner on the session bus, asked with `gdbus`; where it can't ask, a desktop that comes with a keyring counts as one that is locked.
-- Each case shows once, not at every start: the device state keeps the case last seen, and the line shows again only after the case has changed.
-- A person who starts the app with `--password-store=basic` chose to use no keyring, so nothing is said.
+**A start never costs a person their saved sign-ins.**
+
+- Before a profile's first session opens, the main process looks in the profile's `Cookies` file for a persistent cookie that a protected key encrypted.
+  Where there is one, it waits for the key, however long the person takes, and where the key doesn't come, or carries another mark than the cookie, the profile's sites open in a temporary session, which is only in memory.
+  A profile without such a cookie waits for nothing and opens as always; a file that can't be read counts as one that has them.
+- The choice is made once for each profile and start, and it holds for all its views, pop-ups and restored views.
+  A key that comes later counts from the next start.
+- In a temporary session, sites know nothing of the person and keep nothing after the start.
+  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are.
+- `clearSiteDataAsync` and `findStoredSitesAsync` fail with `Unavailable` there, since they'd have to open the kept session.
+  Clearing the whole profile empties both sessions, and the next start is a usual one again, also without a key.
+- On Windows the engine makes a new key where the old one is lost, so there is no temporary session.
+  A keyring or Keychain that was reset has a new key too, and what the old one protected is lost.
+
+**A line above the page says what the person has to know.**
+
+- **Saved sign-ins can't be used:** the line shows at every start with a temporary session, with the first site it opens.
+- **New sign-ins aren't protected,** only on Linux, where the engine uses a fixed key without the keyring's: the line shows with the first site that a view opens in a start, once the keyring has answered.
+  It tells two cases apart: the desktop's keyring runs but gave no key, or the engine found none, as on a desktop it doesn't know, whether or not one runs there.
+  The main process goes by whether the keyring's name has an owner on the session bus, asked with `gdbus`; where it can't ask, a desktop that comes with a keyring counts as one that is locked.
+  Each case shows once, not at every start: the device state keeps the case last seen, and the line shows again only after the case has changed.
+- The line takes its height from the page and gives it back when the person closes it, and it doesn't show over a page in full screen.
+- A person who starts the app with `--password-store=basic` chose to use no keyring, so nothing is said of new sign-ins.
   An app's real-app tests on Linux start with it, so that the line doesn't change what they measure.
-- On macOS and Windows the engine never uses a fixed key, so there is no line.
+
+On Linux the app starts with the engine's feature `DbusSecretPortal` off: the engine would ask the desktop's portal for a second key it doesn't encrypt with, and a person who cancelled the keyring's dialog would get a second one.
+The feature stays off at an engine upgrade too: once an engine encrypts with the portal's key, turning it off loses what that key protects.
 
 ## Sites while the sandbox is off
 

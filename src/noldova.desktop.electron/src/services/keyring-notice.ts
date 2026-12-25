@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { KeyringNoticeKind } from "../enums/keyring-notice-kind.js";
 import { KeyringState } from "../enums/keyring-state.js";
 import type { ICommandLineHost } from "../interfaces/i-command-line-host.js";
 import type { IProgramHost } from "../interfaces/i-program-host.js";
@@ -16,14 +17,17 @@ import type { DeviceState } from "./device-state.js";
 import type { ProtectedStorage } from "./protected-storage.js";
 
 export class KeyringNotice {
+  private readonly platform: string;
   private readonly storage: ProtectedStorage;
   private readonly deviceState: DeviceState;
   private readonly commandLine: ICommandLineHost;
   private readonly programs: Pick<IProgramHost, "runAsync">;
   private readonly environment: NodeJS.ProcessEnv;
   private isSettled: boolean;
+  private isTemporaryTold: boolean = false;
 
   public constructor(platform: string, storage: ProtectedStorage, deviceState: DeviceState, commandLine: ICommandLineHost, programs: Pick<IProgramHost, "runAsync">, environment: NodeJS.ProcessEnv) {
+    this.platform = platform;
     this.storage = storage;
     this.deviceState = deviceState;
     this.commandLine = commandLine;
@@ -32,7 +36,11 @@ export class KeyringNotice {
     this.isSettled = platform !== Resources.linuxPlatform;
   }
 
-  public async noteSiteAsync(show: (isLocked: boolean) => boolean): Promise<void> {
+  public async noteSiteAsync(isTemporary: boolean, show: (kind: KeyringNoticeKind) => boolean): Promise<void> {
+    if (isTemporary) {
+      this.isTemporaryTold ||= show(this.platform === Resources.macPlatform ? KeyringNoticeKind.KeychainRefused : KeyringNoticeKind.SignInsUnread);
+      return;
+    }
     if (this.isSettled)
       return;
     this.isSettled = true;
@@ -42,7 +50,7 @@ export class KeyringNotice {
     const kept = (await this.deviceState.readAsync())[Resources.keyringStateKey] ?? KeyringState.Protected;
     if (state === kept)
       return;
-    if (state === KeyringState.Protected || show(state === KeyringState.Locked))
+    if (state === KeyringState.Protected || show(state === KeyringState.Locked ? KeyringNoticeKind.KeyringLocked : KeyringNoticeKind.KeyringMissing))
       await this.deviceState.rememberAsync(Resources.keyringStateKey, state);
     else
       this.isSettled = false;

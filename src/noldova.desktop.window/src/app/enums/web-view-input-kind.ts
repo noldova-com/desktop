@@ -16,5 +16,7 @@ export enum WebViewInputKind {
   SitesHeld = "SitesHeld",
   SitesLeft = "SitesLeft",
   KeyringLocked = "KeyringLocked",
-  KeyringMissing = "KeyringMissing"
+  KeyringMissing = "KeyringMissing",
+  SignInsUnread = "SignInsUnread",
+  KeychainRefused = "KeychainRefused"
 }

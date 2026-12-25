@@ -16,6 +16,7 @@ export class FakeSecretStorageHost implements ISecretStorageHost {
   public isAvailable: boolean = true;
   public answer: Promise<boolean> | null = null;
   public hasFixedKey: boolean = false;
+  public keyMark: string = "v11";
   public probes: number = 0;
   public backend: string = "gnome_libsecret";
   public encryptFailure: Error | null = null;
@@ -35,9 +36,11 @@ export class FakeSecretStorageHost implements ISecretStorageHost {
   public async encryptStringAsync(plainText: string): Promise<Buffer> {
     if (!Object.isNull(this.encryptFailure))
       throw this.encryptFailure;
-    if (plainText === FakeSecretStorageHost.PROBE)
+    if (plainText === FakeSecretStorageHost.PROBE) {
       this.probes += 1;
-    else if (Object.isNull(this.saveFailure))
+      return Buffer.from((this.hasFixedKey ? FakeSecretStorageHost.FIXED_KEY_SEAL : this.keyMark) + plainText);
+    }
+    if (Object.isNull(this.saveFailure))
       this.encrypted.push(plainText);
     else
       throw this.saveFailure;
