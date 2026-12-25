@@ -139,6 +139,7 @@ export class MainProcessFixture {
   private readonly mainProcessOutput: string[] = [];
   private isRuntimeEndAccepted: boolean = false;
   private isTraced: boolean = true;
+  private prepareAsync: ((application: ElectronApplication) => Promise<void>) | null = null;
 
   public readonly failures: string[] = [];
   public readonly diagnostics: string[] = [];
@@ -278,6 +279,11 @@ export class MainProcessFixture {
   public async stopTracingAsync(): Promise<void> {
     this.isTraced = false;
     await this.application.context().tracing.stop();
+  }
+
+  public async prepareStartsAsync(prepareAsync: (application: ElectronApplication) => Promise<void>): Promise<void> {
+    this.prepareAsync = prepareAsync;
+    await prepareAsync(this.application);
   }
 
   public async reopenAsync(): Promise<void> {
@@ -776,6 +782,7 @@ export class MainProcessFixture {
     });
     this.electronApplication = application;
     this.childProcess = application.process();
+    await this.prepareAsync?.(application);
     this.watchSignalExit(application.process());
     const launched = application.process().pid;
     await this.recordAsync(Object.isUndefined(launched) ? [] : [launched]);

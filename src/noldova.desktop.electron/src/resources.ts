@@ -323,6 +323,9 @@ export class Resources {
   public static readonly resultField: string = "result";
   public static readonly valueField: string = "value";
   public static readonly takeAccessKeyExpression: string = "globalThis.noldovaTakeAccessKey?.() ?? null";
+  public static readonly frameAttachedEvent: string = "Page.frameAttached";
+  public static readonly frameDetachedEvent: string = "Page.frameDetached";
+  public static readonly removeReason: string = "remove";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
   public static readonly navigationRequestEvent: string = "Page.frameRequestedNavigation";
   public static readonly navigationStartEvents: readonly string[] = [Resources.navigationRequestEvent, "Page.frameStartedNavigating"];
@@ -432,6 +435,8 @@ export class Resources {
   public static readonly webViewSessionByteLimit: number = 1024 * 1024;
   public static readonly webViewSessionLimit: number = 200;
   public static readonly webViewSessionSaveInterval: number = 2000;
+  public static readonly webViewSessionVersion: number = 1;
+  public static readonly webViewFormTimeout: number = 1000;
   public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly sessionDataPath: "sessionData" = "sessionData";
   public static readonly partitionsFolder: string = "Partitions";
@@ -517,6 +522,7 @@ export class Resources {
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
   public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
+  public static readonly goneDocumentErrors: readonly string[] = ["No frame for given id found", "Frame with the given id was not found", "Could not create isolated world"];
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
@@ -603,6 +609,11 @@ export class Resources {
   public static readonly loaderIdField: string = "loaderId";
   public static readonly frameTreeField: string = "frameTree";
   public static readonly frameField: string = "frame";
+  public static readonly versionField: string = "version";
+  public static readonly reasonField: string = "reason";
+  public static readonly stateField: string = "state";
+  public static readonly stackField: string = "stack";
+  public static readonly scriptField: string = "script";
   public static readonly parentIdField: string = "parentId";
   public static readonly navigationTypeField: string = "navigationType";
   public static readonly sameDocumentNavigationTypes: readonly string[] = ["sameDocument", "historySameDocument"];
@@ -681,6 +692,7 @@ export class Resources {
   public static readonly fromLinkField: string = "fromLink";
   public static readonly linkBinding: string = "noldovaNoteLink";
   public static readonly addBindingMethod: string = "Runtime.addBinding";
+  public static readonly removeBindingMethod: string = "Runtime.removeBinding";
   public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
   public static readonly executionContextNameField: string = "executionContextName";
   public static readonly linkRecordWorld: string = "noldova.linkRecord";
@@ -704,6 +716,133 @@ export class Resources {
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
   public static readonly printRequest: string = "print";
+  public static readonly formWorld: string = "noldova.forms";
+  public static readonly formBinding: string = "noldovaNoteSecret";
+  public static readonly formBindingParams: object = { [Resources.nameField]: Resources.formBinding, [Resources.executionContextNameField]: Resources.formWorld };
+  public static readonly formReadScript: string = "noldovaForms()";
+  public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
+  public static readonly formSecretTokens: readonly string[] = ["one-time-code", "current-password", "new-password"];
+  public static readonly formCodeWords: readonly string[] = ["csc", "cvn", "cvd"];
+  public static readonly formCardWords: readonly string[] = ["cardnumber", "cardnum", "cardno", "cardcode", "cardcsc", "cardverification", "creditcard", "debitcard", "ccnumber", "ccnum", "ccno", "cvc", "cvv", "securitycode", "kartennummer", "kartennr", "kreditkarte", "prüfnummer", "prüfziffer", "sicherheitscode", "numérodecarte", "numérodelacarte", "numérocarte", "numcarte", "cartebancaire", "cartedecrédit", "cryptogramme", "codedesécurité", "codesécurité", "númerodetarjeta", "númerodelatarjeta", "númerotarjeta", "numtarjeta", "tarjetadecrédito", "tarjetadedébito", "códigodeseguridad", "códigoseguridad", "numerodellacarta", "numerodicarta", "numerocarta", "cartadicredito", "cartadidebito", "codicedisicurezza", "codicesicurezza", "númerodocartão", "númerodecartão", "númerocartão", "cartãodecrédito", "cartãodedébito", "códigodesegurança", "códigosegurança", "kaartnummer", "creditkaart", "beveiligingscode", "veiligheidscode", "numerkarty", "kartakredytowa", "kartykredytowej", "kodzabezpieczający", "kodbezpieczeństwa", "номеркарты", "кредитнаякарта", "банковскаякарта", "кодбезопасности", "кодпроверкикарты", "numărulcardului", "numărcard", "carddecredit", "carddedebit", "coduldesecuritate", "coddesecuritate", "カード番号", "クレジットカード", "セキュリティコード"];
+  public static readonly formScript: string = `(() => {
+  if (Object.hasOwn(globalThis, "noldovaForms"))
+    return;
+  const plainTypes = ${JSON.stringify(Resources.formPlainTypes)};
+  const tokens = ${JSON.stringify(Resources.formSecretTokens)};
+  const codes = ${JSON.stringify(Resources.formCodeWords)};
+  const normalize = text => text.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase();
+  const words = ${JSON.stringify(Resources.formCardWords)}.map(normalize);
+  const queryAll = Document.prototype.querySelectorAll;
+  const body = Object.getOwnPropertyDescriptor(Document.prototype, "body").get.call(document);
+  const script = [...crypto.getRandomValues(new Uint32Array(4))].join("-");
+  const page = document;
+  const passwords = new WeakSet();
+  const edited = new WeakSet();
+  const names = new Set();
+  let state = body?.hasChildNodes() ? "Unknown" : "Clean";
+  const tell = () => {
+    if (state !== "Secret")
+      globalThis.${Resources.formBinding}?.(script);
+    state = "Secret";
+  };
+  const isText = node => node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement && !plainTypes.includes(node.type);
+  const namesOf = field => [field.name && "name " + field.name, field.id && "id " + field.id].filter(Boolean);
+  const notePassword = field => {
+    passwords.add(field);
+    namesOf(field).forEach(name => names.add(name));
+  };
+  const passes = digits => [...digits].reverse().reduce((sum, digit, index) => sum + (index % 2 === 0 ? Number(digit) : Number(digit) * 2 % 10 + Math.floor(Number(digit) / 5)), 0) % 10 === 0;
+  const hasCard = text => [...text.matchAll(/\\d(?:[\\u00a0 -]{0,3}\\d){12,}/g)].some(([run]) => {
+    const groups = run.split(/\\D+/);
+    return groups.some((_, start) => {
+      let digits = "";
+      return groups.slice(start, start + 19).some(group => {
+        digits += group;
+        return digits.length >= 13 && digits.length <= 19 && passes(digits);
+      });
+    });
+  });
+  const saysCard = field => [field.name, field.id, field.placeholder, field.getAttribute("aria-label") ?? "", ...[...field.labels ?? []].map(label => label.textContent.slice(0, 200))].map(normalize)
+    .some(text => codes.some(code => text.split(/[^\\p{L}\\p{N}]+/u).includes(code)) || words.some(word => text.replace(/[^\\p{L}\\p{N}]/gu, "").includes(word)));
+  const isSecret = field => {
+    if (field.type === "password")
+      notePassword(field);
+    return field.value !== "" && (passwords.has(field) || namesOf(field).some(name => names.has(name))
+      || (field.getAttribute("autocomplete") ?? "").toLowerCase().split(/\\s+/).some(token => token.startsWith("cc-") || tokens.includes(token))
+      || getComputedStyle(field).getPropertyValue("-webkit-text-security") !== "none" || hasCard(field.value) || saysCard(field));
+  };
+  const runs = (fields, fits) => fields.reduce((found, field) => {
+    if (fits(field))
+      found.at(-1).push(field);
+    else
+      found.push([]);
+    return found;
+  }, [[]]);
+  const hasRow = fields => runs(fields, field => /^\\d{1,6}$/.test(field.value)).some(run => hasCard(run.map(field => field.value).join("-")))
+    || runs(fields, field => field.maxLength === 1).some(run => run.length >= 4 && run.some(field => /^\\d$/.test(field.value)));
+  const elementsOf = root => [...root === document ? queryAll.call(document, "*") : root.querySelectorAll("*")].filter(node => !(node instanceof HTMLFormElement));
+  const isControl = node => node.localName.includes("-") && node.matches(":enabled, :disabled");
+  const isEditable = node => node.isContentEditable === true;
+  const toggles = new MutationObserver(records => records.filter(t => t.oldValue?.toLowerCase() === "password" && isText(t.target)).forEach(({ target }) => {
+    notePassword(target);
+    if (target.value !== "")
+      tell();
+  }));
+  const watch = (root, elements) => {
+    toggles.observe(root, { subtree: true, attributes: true, attributeFilter: ["type"], attributeOldValue: true });
+    elements.filter(node => isText(node) && node.type === "password").forEach(notePassword);
+  };
+  const watchAll = root => {
+    const elements = elementsOf(root);
+    watch(root, elements);
+    elements.filter(node => node.shadowRoot !== null).forEach(node => watchAll(node.shadowRoot));
+  };
+  const scan = root => {
+    const elements = elementsOf(root);
+    watch(root, elements);
+    const fields = elements.filter(isText);
+    const states = fields.map(isSecret).includes(true) || hasRow(fields) ? ["Secret"] : [];
+    let hasControl = elements.some(node => /^(?:input|textarea|select|button)$/.test(node.localName) && node.type !== "hidden");
+    let hasEditable = elements.some(isEditable);
+    for (const node of elements) {
+      const inner = node.shadowRoot === null ? null : scan(node.shadowRoot);
+      if (inner !== null)
+        states.push(inner.state);
+      if (isControl(node) && (inner?.hasControl !== true || inner.hasEditable || edited.has(node) || isEditable(node) || [...node.querySelectorAll("*")].some(isEditable)))
+        states.push("Unknown");
+      hasControl ||= isControl(node) && inner?.hasControl === true;
+      hasEditable ||= inner?.hasEditable === true;
+    }
+    return { state: ["Secret", "Unknown"].find(t => states.includes(t)) ?? "Clean", hasControl, hasEditable };
+  };
+  const hear = event => {
+    const [field, ...around] = event.composedPath();
+    if (field instanceof Element && isEditable(field))
+      around.filter(node => node instanceof Element && isControl(node)).forEach(node => edited.add(node));
+    if (state !== "Secret" && isText(field) && (isSecret(field) || /^\\d{1,6}$/.test(field.value) && hasRow(elementsOf(field.getRootNode()).filter(isText))))
+      tell();
+  };
+  const press = event => {
+    if (event.isTrusted && state !== "Secret" && (event.type === "pointerdown" || event.key === "Enter" || event.key === " "))
+      watchAll(document);
+  };
+  const handlers = [["input", hear], ["change", hear], ["focusout", hear], ["pointerdown", press], ["keydown", press]];
+  const listen = () => handlers.forEach(([name, handler]) => {
+    removeEventListener(name, handler, true);
+    addEventListener(name, handler, true);
+  });
+  listen();
+  new MutationObserver(listen).observe(document, { childList: true });
+  watchAll(document);
+  globalThis.noldovaForms = () => {
+    if (document !== page && state === "Clean")
+      state = "Unknown";
+    const found = state === "Secret" ? state : scan(document).state;
+    if (found === "Secret")
+      state = found;
+    return { script, state: state === "Clean" ? found : state };
+  };
+})()`;
   public static readonly printWorld: string = "noldova.prints";
   public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
@@ -2039,6 +2178,10 @@ export class Resources {
 
   public static formatWebViewSessionFailed(owner: string, error: string): string {
     return `A web view session of ${owner} could not be written or dropped: ${error}`;
+  }
+
+  public static formatWebViewFormsNotWatched(view: string, reason: string): string {
+    return `Web view ${view} has a page whose form fields could not be watched, so its text is not kept: ${reason}`;
   }
 
   public static formatWebViewSessionNotRead(module: string, view: string, error: string): string {
