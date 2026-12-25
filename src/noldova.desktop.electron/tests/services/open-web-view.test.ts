@@ -4310,7 +4310,7 @@ export class OpenWebViewTests {
     const login = harness.contents.prevent("login", { url: "https://example.com" }, {}, () => undefined);
     const nested = harness.contents.prevent("will-attach-webview");
 
-    Assert.areEqual("true,true,true", [certificate, login, nested].join(","));
+    Assert.areEqual("false,true,true", [certificate, login, nested].join(","));
     Assert.areEqual("RequestRefused,RequestRefused,RequestRefused", harness.events.map(t => t.kind).join(","));
   }
 

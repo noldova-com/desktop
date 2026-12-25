@@ -22,10 +22,7 @@ export class WebViewContentsRules {
     };
     contents.setWebRTCIPHandlingPolicy(Resources.webViewRtcPolicy);
     contents.on(Resources.willAttachWebviewEvent, event => prevent(event, Resources.nestedViewRequest));
-    contents.on(Resources.certificateErrorEvent, (event, _url, _error, _certificate, callback) => {
-      prevent(event, Resources.certificateRequest);
-      callback(false);
-    });
+    contents.on(Resources.certificateErrorEvent, () => refuse(Resources.certificateRequest));
     contents.on(Resources.selectClientCertificateEvent, (event, _url, _list, callback) => {
       prevent(event, Resources.certificateRequest);
       callback();

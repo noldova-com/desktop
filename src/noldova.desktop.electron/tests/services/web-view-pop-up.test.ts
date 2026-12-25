@@ -252,8 +252,8 @@ export class WebViewPopUpTests {
     await Promise.resolve();
 
     Assert.areEqual(false, window?.isAllowed);
-    Assert.areEqual("true,true,true,true", prevented.join(","));
-    Assert.areEqual("certificate false,client certificate,login", answers.join(","));
+    Assert.areEqual("true,false,true,true", prevented.join(","));
+    Assert.areEqual("client certificate,login", answers.join(","));
   }
 
   @TestMethod

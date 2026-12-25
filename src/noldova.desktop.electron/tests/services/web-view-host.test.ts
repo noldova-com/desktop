@@ -2135,14 +2135,13 @@ export class WebViewHostTests {
     const contents = WebViewHostTests.view(electron, 0).contents;
     const session = electron.webViews.session(WebViewHostTests.PARTITION);
     contents.url = "https://example.com/page";
-    let certificate: boolean | null = null;
     let calledBack = 0;
 
     const popup = contents.openWindow("https://example.com/popup");
     const prevented = [
       session.download(new FakeWebViewDownloadItem(), contents.id),
-      contents.prevent("certificate-error", "https://example.com/", "net::ERR_CERT_INVALID", {}, (t: boolean) => {
-        certificate = t;
+      contents.prevent("certificate-error", "https://example.com/", "net::ERR_CERT_INVALID", {}, () => {
+        calledBack += 1;
       }),
       contents.prevent("select-client-certificate", "https://example.com/", [], () => {
         calledBack += 1;
@@ -2157,8 +2156,8 @@ export class WebViewHostTests {
     contents.debugger.receive("Page.fileChooserOpened", { frameId: "f", mode: "selectSingle" });
 
     Assert.areEqual(false, popup?.isAllowed);
-    Assert.areEqual("true,true,true,true,true,true,false", prevented.join(","));
-    Assert.areEqual("false,2", `${String(certificate)},${calledBack}`);
+    Assert.areEqual("true,false,true,true,true,true,false", prevented.join(","));
+    Assert.areEqual(2, calledBack);
     Assert.areEqual("newWindow,download,certificate,authentication,nestedView,fileChooser",
       WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "RequestRefused").map(t => WebViewHostTests.details(t)["request"]).join(","));
     Assert.areEqual("https://example.com", WebViewHostTests.details(WebViewHostTests.windowEvents(window).find(t => t["kind"] === "RequestRefused"))["origin"]);
