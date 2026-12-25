@@ -751,7 +751,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const isStillShown = (): boolean => this.isBound(guest) && !guest.isDestroyed() && this.documentCount === documents && guest.getURL() === url;
     if (!await this.boxes.askToSendAgainAsync(guest.readOrigin()) || !isStillShown())
       return;
-    const leaves = await this.leavesAsync(guest, url, policy, isPersons, null);
+    const leaves = await this.leavesAsync(guest, url, policy, isPersons, null, true);
     if (!leaves || !isStillShown())
       return this.endUnstartedLoad(guest);
     this.navigationCount += 1;
@@ -770,6 +770,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!this.isBound(guest) || guest.isDestroyed())
       return;
     this.isFormSentAgain = false;
+    this.stuckPage.end();
     this.endNavigation();
     this.local.endLoad();
     this.stayBoxes();
@@ -1348,8 +1349,10 @@ export class OpenWebView implements IWebViewPressTarget {
         this.boxes.end();
     });
     guest.on(Resources.willPreventUnloadEvent, () => {
-      if (this.isBound(guest))
-        this.stayBoxes();
+      if (!this.isBound(guest))
+        return;
+      this.isFormSentAgain = false;
+      this.stayBoxes();
     });
     guest.setWindowOpenHandler(details => {
       if (!this.isBound(guest))
@@ -2049,12 +2052,14 @@ export class OpenWebView implements IWebViewPressTarget {
     return OpenWebView.started();
   }
 
-  private async leavesAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy, isPersons: boolean, move: string | null): Promise<boolean> {
+  private async leavesAsync(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy, isPersons: boolean, move: string | null,
+    endsScript: boolean = false): Promise<boolean> {
     if (this.guest === guest) {
       this.leaveBoxes(isPersons, move);
       await this.focus.endForLoadAsync(guest, new URL(url).href);
     }
-    if (isPersons && this.guest === guest && !this.isCrashed && guest.getURL().length > 0 && guest.sharesProcess() && await this.stuckPage.freeAsync(guest))
+    if (isPersons && this.guest === guest && !this.isCrashed && guest.getURL().length > 0 && (endsScript || guest.sharesProcess())
+      && await this.stuckPage.freeAsync(guest))
       this.log(Resources.formatWebViewStuckScriptEnded(this.info.id));
     const isPermitted = this.permits(url, policy);
     if (!isPermitted && this.guest === guest) {

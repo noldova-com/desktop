@@ -234,22 +234,25 @@ export class WebViewBoxesTests {
   }
 
   @TestMethod
-  @TestData(WebViewBoxOutcome.Accepted, true)
-  @TestData(WebViewBoxOutcome.Dismissed, false)
-  @TestData(WebViewBoxOutcome.Hidden, false)
-  public async asksWhetherToSendAFormAgainThoughThePageMayShowNoBoxesAndSaysNothingOfItToThePage(outcome: WebViewBoxOutcome, expected: boolean): Promise<void> {
+  @TestData(WebViewBoxOutcome.Accepted, true, 0)
+  @TestData(WebViewBoxOutcome.Dismissed, false, 0)
+  @TestData(WebViewBoxOutcome.Hidden, false, 1)
+  public async asksWhetherToSendAFormAgainThoughThePageMayShowNoBoxesAndReportsAQuestionOutOfView(outcome: WebViewBoxOutcome, expected: boolean,
+    reported: number): Promise<void> {
     this.silence();
     const asked = this.boxes.askToSendAgainAsync(WebViewBoxesTests.PAGE);
     const box = JSON.stringify(this.shown.at(-1)?.toJson());
     this.boxes.receive(3, WebViewBoxOutcome.Shown, String.empty, false);
     this.boxes.receive(3, outcome, String.empty, false);
     const isSent = await asked;
+    const refused = this.refused.length;
     this.ask();
 
     Assert.areEqual(expected, isSent);
     Assert.areEqual(JSON.stringify({ id: 3, kind: "SendAgain", host: "example.com", text: "", preset: "", offersStop: false }), box);
     Assert.areEqual("true |true |false ", this.answers.join("|"));
-    Assert.areEqual("https://example.com", this.refused.join(","));
+    Assert.areEqual(reported, refused);
+    Assert.areEqual(new Array<string>(reported + 1).fill("https://example.com").join(","), this.refused.join(","));
   }
 
   @TestMethod

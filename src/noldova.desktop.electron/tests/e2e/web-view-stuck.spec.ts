@@ -94,3 +94,36 @@ test("a stuck page that shares its process with another tab is reloaded, and wha
   expect(await stuck.readKindsAsync()).not.toContain("Crashed");
   expect(mainProcess.acceptFailures(endedScript)).toHaveLength(1);
 });
+
+test("the page of a sent form that stopped responding is sent again after the person's yes", async ({ mainProcess, stuck }) => {
+  await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");
+  await stuck.sendFormAsync(0, "/loop");
+  await stuck.expectShownAsync(0, "loop");
+  await stuck.hangAsync(0);
+
+  expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
+  await stuck.expectQuestionAsync();
+  expect(stuck.formCount).toBe(1);
+  await stuck.sendAgainAsync();
+  await expect.poll(() => stuck.formCount).toBe(2);
+  await stuck.expectShownAsync(0, "loop");
+
+  expect(await stuck.readKindsAsync()).not.toContain("Crashed");
+  expect(mainProcess.acceptFailures(endedScript)).toHaveLength(1);
+  await mainProcess.checkpointAsync("web-view-stuck-form");
+});
+
+test("the page of a sent form that stops responding while it still loads is sent again after the person's yes", async ({ mainProcess, stuck }) => {
+  await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");
+  await stuck.sendFormAsync(0, "/spin");
+
+  expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
+  await stuck.expectQuestionAsync();
+  await stuck.sendAgainAsync();
+  await expect.poll(() => stuck.formCount).toBe(2);
+  await stuck.expectShownAsync(0, "spin");
+
+  expect(await stuck.readKindsAsync()).not.toContain("Crashed");
+  expect(mainProcess.acceptFailures(endedScript)).toHaveLength(1);
+  await mainProcess.checkpointAsync("web-view-stuck-form-loading");
+});

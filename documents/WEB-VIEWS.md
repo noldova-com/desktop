@@ -1254,6 +1254,10 @@ The engine starts nothing for such a reload, so the host asks the person in the 
 - The person's own Reload always asks, and so does one from the runtime part, as after the person takes a view over from an agent; both return `Started` while the box is open.
 - A runtime part's Reload while an agent controls the view asks nobody and sends nothing; it returns `NoHistory`.
 - The box doesn't count as one of the page's, so the person sees it also after they told the page to show no more boxes.
+- A question that can't show, since the view is hidden, such as behind the app's own page for a load that failed, counts as a no.
+  The host reports it as `RequestRefused` with `box`, as for the page's own boxes, so the app can show the view and call Reload again.
+- When the page has stopped responding, the host ends its running script after the person's yes, so the form can be sent.
+  A page that never ends a script again right after stays as it is.
 - A form whose answer leads on to an ordinary page needs no question, since that page loads again without the form.
 
 ## Printing

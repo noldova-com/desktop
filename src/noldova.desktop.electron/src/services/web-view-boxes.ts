@@ -81,8 +81,10 @@ export class WebViewBoxes {
       this.release(open);
       if (isPages)
         this.refuse(open.origin, open.answer);
-      else
+      else {
+        this.noteRefused(open.origin);
         open.answer(false, String.empty);
+      }
       return true;
     }
     if (!open.isShown)

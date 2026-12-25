@@ -4200,6 +4200,62 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true, 0, 1, 1)
+  @TestData(false, 1, 1, 0)
+  public async endsTheScriptOfAStuckPageBeforeItsFormIsSentAgainForThePerson(isPersons: boolean, early: number, late: number, ended: number): Promise<void> {
+    const harness = await OpenWebViewTests.openFormPageAsync();
+    harness.contents.onAsk = () => Promise.withResolvers<unknown>().promise;
+    await harness.open.actAsync(WebViewAction.Reload, undefined, isPersons);
+    await OpenWebViewTests.answerSendAgainAsync(harness, 1, WebViewBoxOutcome.Accepted);
+    const sent = OpenWebViewTests.countReloads(harness);
+
+    await OpenWebViewTests.elapseStuckAsync(harness);
+
+    Assert.areEqual(early, sent);
+    Assert.areEqual(late, OpenWebViewTests.countReloads(harness));
+    Assert.areEqual(ended, harness.contents.debugger.methods().filter(t => t === "Runtime.terminateExecution").length);
+    Assert.areEqual(ended, harness.logs.filter(t => t.includes("ends its page's running script")).length);
+    Assert.areEqual("reload", harness.contents.calls.join(","));
+  }
+
+  @TestMethod
+  public async keepsTheProcessOfAStuckPageThatStillLoadsWhileItAsksToSendItsFormAgain(): Promise<void> {
+    const harness = await OpenWebViewTests.openFormPageAsync();
+    const url = "https://example.com/sent";
+    const request: IWebViewRequest = { id: 1, url, resourceType: "mainFrame", method: "POST" };
+    await harness.open.judgeRequestAsync(request);
+    await harness.open.judgeResponseAsync({ ...request, statusCode: 200 });
+    harness.contents.loading = true;
+    harness.contents.show(url);
+    harness.contents.onAsk = () => Promise.withResolvers<unknown>().promise;
+
+    await harness.open.actAsync(WebViewAction.Reload, undefined, true);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+
+    Assert.areEqual(1, harness.boxes.length);
+    Assert.areEqual("reload", harness.contents.calls.join(","));
+  }
+
+  @TestMethod
+  public async countsAPagesOwnLoadAsItsOwnAfterThePageRefusedToBeLeftForItsForm(): Promise<void> {
+    const harness = await OpenWebViewTests.openFormPageAsync();
+    const url = "https://example.com/sent";
+    harness.askBox();
+    OpenWebViewTests.turnBoxesOff(harness);
+    await harness.open.actAsync(WebViewAction.Reload, undefined, true);
+    await OpenWebViewTests.answerSendAgainAsync(harness, 3, WebViewBoxOutcome.Accepted);
+    harness.contents.emit("will-prevent-unload", {});
+
+    harness.contents.navigateFrame(url, true, new FakeWebViewFrame(1, "https://example.com"));
+    harness.contents.show(url);
+    harness.askBox();
+
+    Assert.areEqual(1, OpenWebViewTests.countReloads(harness));
+    Assert.areEqual(3, harness.boxes.length);
+  }
+
+  @TestMethod
   @TestData("start")
   @TestData("page")
   public async logsNothingWhenThePageGoesBecauseItsFormWasSentAgain(way: string): Promise<void> {

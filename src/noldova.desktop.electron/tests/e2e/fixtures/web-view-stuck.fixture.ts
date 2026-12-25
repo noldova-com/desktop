@@ -33,6 +33,7 @@ export class WebViewStuckFixture implements AsyncDisposable {
   private readonly site: Server;
   private readonly other: Server;
   private held: ServerResponse | null = null;
+  private forms: number = 0;
 
   private constructor(mainProcess: MainProcessFixture) {
     this.mainProcess = mainProcess;
@@ -63,12 +64,20 @@ export class WebViewStuckFixture implements AsyncDisposable {
     return !Object.isNull(this.held);
   }
 
+  public get formCount(): number {
+    return this.forms;
+  }
+
   public async [Symbol.asyncDispose](): Promise<void> {
     for (const server of [this.site, this.other]) {
       server.closeAllConnections();
       server.close();
       await once(server, "close");
     }
+  }
+
+  private get box(): Locator {
+    return this.mainProcess.window.locator(".nol-page-box-cover");
   }
 
   public view(index: number): Locator {
@@ -108,6 +117,30 @@ export class WebViewStuckFixture implements AsyncDisposable {
   public async expectShownAsync(index: number, title: string): Promise<void> {
     await expect(this.view(index)).toHaveText(title, { timeout: 15_000 });
     await expect.poll(() => this.answersAsync(index), `The page of view ${index} answers.`).toBe(true);
+  }
+
+  public async sendFormAsync(index: number, path: string): Promise<void> {
+    await this.runAsync(index, `{
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = ${JSON.stringify(path)};
+      document.body.append(form);
+      form.submit();
+    }`);
+    await expect.poll(async () => (await this.readHistoryAsync(index)).at(-1)).toBe(path);
+  }
+
+  public async expectQuestionAsync(): Promise<void> {
+    await expect(this.box.getByRole("heading")).toHaveText(`Send the form to ${new URL(this.format("site", String.empty)).host} again?`);
+  }
+
+  public async sendAgainAsync(): Promise<void> {
+    const button = this.box.getByRole("button", { name: "Send again", exact: true });
+    await expect(async () => {
+      if (await button.count() > 0)
+        await button.click({ timeout: 1000 });
+      expect(await this.box.count()).toBe(0);
+    }).toPass({ timeout: 10_000 });
   }
 
   public async hangAsync(index: number): Promise<void> {
@@ -157,6 +190,8 @@ export class WebViewStuckFixture implements AsyncDisposable {
 
   private serve(request: IncomingMessage, response: ServerResponse): void {
     const name = (request.url ?? String.empty).slice(1);
+    if (request.method === "POST")
+      this.forms += 1;
     if (name === "file") {
       response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=\"a.bin\"" }).end("a");
       return;
@@ -164,6 +199,8 @@ export class WebViewStuckFixture implements AsyncDisposable {
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     if (name === "slow")
       this.held = response;
+    else if (name === "spin")
+      response.end(`${WebViewStuckFixture.formatPage(name, String.empty)}<script>while (${this.forms === 1});</script>`);
     else
       response.end(WebViewStuckFixture.formatPage(name, name === "framed" ? `<iframe src="${this.format("site", "/calm")}"></iframe>` : String.empty));
   }
