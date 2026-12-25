@@ -306,6 +306,8 @@ export class Resources {
   public static readonly openModulesCommand: string = "desktop.openModules";
   public static readonly openModulesTitle: string = "Modules…";
   public static readonly modulesDocument: string = "desktop.modules";
+  public static readonly showNotificationsCommand: string = "desktop.showNotifications";
+  public static readonly showNotificationsTitle: string = "Show notifications";
   public static readonly modulesTitle: string = "Modules";
   public static readonly modulesGlyph: IconName = "extension";
   public static readonly modifiedLabel: string = "Modified";
@@ -927,6 +929,7 @@ export class Resources {
   public static readonly layoutViewsGroup: string = "desktop.layoutViews";
   public static readonly layoutResetGroup: string = "desktop.layoutReset";
   public static readonly modulesGroup: string = "desktop.modules";
+  public static readonly notificationsGroup: string = "desktop.notifications";
   public static readonly toolbarsMenu: string = "desktop.toolbars";
   public static readonly toolbarsMenuTitle: string = "Toolbars";
   public static readonly noPlace: string = String.empty;

@@ -228,6 +228,15 @@
   padding-inline: 0;
 }
 
+:host(.nol-window-row-holding-tabs) .nol-window-row-tabs {
+  flex: 0 1 auto;
+}
+
+:host(.nol-window-row-holding-tabs) .nol-window-row-middle {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 :host(.nol-window-row-browser-tabs) .nol-window-row-search {
   display: none;
 }

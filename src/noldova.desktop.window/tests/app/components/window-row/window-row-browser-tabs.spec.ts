@@ -12,6 +12,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type {} from "@vitest/browser-playwright";
 import { userEvent } from "vitest/browser";
 
+import { NotificationState } from "@noldova/desktop.protocol";
 import { AppearanceService, DefaultTheme, ModePreference, ThemeMode, Typography } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -29,13 +30,17 @@ import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
+import { NotificationService } from "../../../../src/app/services/notification.service";
 import { SearchService } from "../../../../src/app/services/search.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabRenameService } from "../../../../src/app/services/tab-rename.service";
+import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
+import { NotificationsFixture } from "../../../fixtures/notifications.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
+import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
 
 @Component({
   imports: [WindowRowComponent, TabGroupComponent],
@@ -82,6 +87,16 @@ describe("The browser-style document tabs in the window row", () => {
 
   function useTitleBar(tabStyle: string, panelActions: boolean): void {
     TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle, panelActions } }] });
+  }
+
+  function leaveOutStatusBar(notifications: NotificationsFixture): void {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BuildTokens.statusBar, useValue: false },
+        { provide: NotificationService, useValue: notifications },
+        { provide: WindowPartHostService, useValue: new WindowPartHostFixture() }
+      ]
+    });
   }
 
   function notes(count: number): Layout {
@@ -198,6 +213,83 @@ describe("The browser-style document tabs in the window row", () => {
       AppearanceFixture.expectPixels(tabs().getBoundingClientRect().left, before);
       expectEqualTabs(AppearanceFixture.toPixels(16));
     });
+
+  it("keeps a full row's tabs where they are under the pointer while the bell comes and goes without a status bar, and shares the row again once the pointer leaves", async () => {
+    const notifications = new NotificationsFixture();
+    const show = (count: number): void => notifications.stateValue.set(new NotificationState(
+      Array.from({ length: count }, (_, index) => NotificationsFixture.createNotification(index + 1, "clock.alarm", "Alarm")), false, [], 0));
+    const read = (): readonly (readonly number[])[] => boxes().map(t => [t.left, t.width]);
+    const drag = (): number => box(".nol-window-row-middle").width;
+    const hoverAsync = async (): Promise<void> => {
+      await userEvent.hover(DomFixture.tabOf(tabs(), new DocumentTab("notes.note", "note 0")));
+      await settleAsync();
+    };
+    const leaveAsync = async (): Promise<void> => {
+      await userEvent.unhover(document.body);
+      await settleAsync();
+      await settleAsync();
+    };
+    leaveOutStatusBar(notifications);
+    useTitleBar("browser", false);
+    await renderAsync("win32", notes(12));
+    const widest = AppearanceFixture.toPixels(6);
+
+    try {
+      await leaveAsync();
+      const quiet = read();
+      await hoverAsync();
+      show(3);
+      await settleAsync();
+      const held = read();
+      const [bell, heldDrag] = [box(".nol-window-row-notices").width, drag()];
+      await leaveAsync();
+      const counted = read();
+      const countedDrag = drag();
+      await hoverAsync();
+      show(0);
+      await settleAsync();
+      const heldCounted = read();
+      await leaveAsync();
+
+      expect(quiet[0]?.[1]).toBeLessThan(AppearanceFixture.toPixels(16) - 0.5);
+      expect(held).toEqual(quiet);
+      expect(bell).toBeGreaterThan(0);
+      AppearanceFixture.expectPixels(heldDrag, widest - bell);
+      expect(counted[0]?.[1]).toBeLessThan((quiet[0]?.[1] ?? Number.NaN) - 0.5);
+      AppearanceFixture.expectPixels(countedDrag, widest);
+      expect(heldCounted).toEqual(counted);
+      expect(read()).toEqual(quiet);
+    }
+    finally {
+      await userEvent.unhover(document.body);
+    }
+  });
+
+  it("gives the tabs' held width up once the row is resized, and lets them give way to notices wider than the drag region", async () => {
+    leaveOutStatusBar(new NotificationsFixture());
+    useTitleBar("browser", false);
+    await renderAsync("win32", notes(12));
+    const width = tabs().getBoundingClientRect().width;
+
+    try {
+      await userEvent.hover(DomFixture.tabOf(tabs(), new DocumentTab("notes.note", "note 0")));
+      await settleAsync();
+      DomFixture.one(row(), ".nol-window-row-notices").style.width = "200px";
+      await settleAsync();
+      const [crowdedDrag, crowdedWidth] = [box(".nol-window-row-middle").width, tabs().getBoundingClientRect().width];
+      const isInside = box(".nol-window-row-actions").right <= row().getBoundingClientRect().right;
+      const wasHolding = row().classList.contains("nol-window-row-holding-tabs");
+      await widenAsync(1500);
+
+      expect([crowdedDrag, isInside]).toEqual([0, true]);
+      AppearanceFixture.expectPixels(crowdedWidth, width + AppearanceFixture.toPixels(6) - 200);
+      expect([wasHolding, row().classList.contains("nol-window-row-holding-tabs")]).toEqual([true, false]);
+      AppearanceFixture.expectPixels(box(".nol-window-row-middle").width, AppearanceFixture.toPixels(6));
+    }
+    finally {
+      await userEvent.unhover(document.body);
+    }
+  });
 
   it("shrinks every tab by the same width to share the row, and overflows only once they are down to 4.5rem, keeping the new-tab button in sight after them", async () => {
     useTitleBar("browser", true);

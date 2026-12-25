@@ -96,6 +96,7 @@ export class Resources {
     ["desktop.editing", ["desktop.edit"]],
     ["desktop.search", ["desktop.view"]],
     ["desktop.modules", ["desktop.view"]],
+    ["desktop.notifications", ["desktop.view"]],
     ["desktop.docks", ["desktop.view"]],
     ["desktop.maximizeDock", ["desktop.view"]],
     ["desktop.viewPanels", ["desktop.view"]],

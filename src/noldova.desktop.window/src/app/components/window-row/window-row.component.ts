@@ -60,6 +60,7 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-full-screen]": "isFullScreen()",
     "[class.nol-window-row-with-tabs]": "documentTabs.isEnabled",
     "[class.nol-window-row-browser-tabs]": "documentTabs.isBrowserStyle",
+    "[class.nol-window-row-holding-tabs]": "isHoldingTabs()",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
     "(document:pointerdown)": "pointed()"
@@ -83,6 +84,7 @@ export class WindowRowComponent {
   private readonly iconShownValue: WritableSignal<boolean> = signal(true);
   private readonly nameShownValue: WritableSignal<boolean> = signal(true);
   private readonly nameRoom: WritableSignal<number | null> = signal(null);
+  private readonly heldTabsWidth: WritableSignal<number | null> = signal(null);
   private readonly fontLoads: WritableSignal<number> = signal(0);
   private readonly fullScreenValue: WritableSignal<boolean> = signal(false);
   private readonly bar: Signal<ElementRef<HTMLElement> | undefined> = viewChild("bar", { read: ElementRef });
@@ -93,6 +95,7 @@ export class WindowRowComponent {
   private readonly start: Signal<ElementRef<HTMLElement>> = viewChild.required("start", { read: ElementRef });
   private readonly end: Signal<ElementRef<HTMLElement>> = viewChild.required("end", { read: ElementRef });
   private readonly controls: Signal<ElementRef<HTMLElement> | undefined> = viewChild(WindowControlsComponent, { read: ElementRef });
+  private readonly tabs: Signal<ElementRef<HTMLElement> | undefined> = viewChild("tabs", { read: ElementRef });
   private readonly middle: Signal<ElementRef<HTMLElement>> = viewChild.required("middle", { read: ElementRef });
   private readonly field: Signal<ElementRef<HTMLElement>> = viewChild.required("field", { read: ElementRef });
   private readonly identity: Signal<ElementRef<HTMLElement> | undefined> = viewChild("identity", { read: ElementRef });
@@ -108,6 +111,7 @@ export class WindowRowComponent {
   private closing: readonly HTMLElement[] = [];
   private returnFocus: HTMLElement | null = null;
   private isAltAlone: boolean = false;
+  private heldRowWidth: number = 0;
   private wasMenuOpen: boolean = false;
   private readonly keyArriving: () => void = () => {
     this.wasMenuOpen = [...this.placeTriggers(), this.menuButtonTrigger()].some(t => t?.isOpen() ?? false);
@@ -135,6 +139,11 @@ export class WindowRowComponent {
   protected readonly search: SearchService = inject(SearchService);
   protected readonly palette: SearchPaletteService = inject(SearchPaletteService);
   protected readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
+  protected readonly isHoldingTabs: Signal<boolean> = computed(() => !Object.isNull(this.heldTabsWidth()));
+  protected readonly tabsBasis: Signal<string | null> = computed(() => {
+    const width = this.heldTabsWidth();
+    return Object.isNull(width) ? null : Resources.formatPixels(width);
+  });
   protected readonly searchKey: Signal<string | null> = computed(() => this.commands.keyLabel(Resources.searchCommand));
   protected readonly fieldShift: Signal<string> = computed(() => Resources.formatPixels(this.shiftValue()));
   protected readonly below: OverlaySide = OverlaySide.below;
@@ -224,6 +233,18 @@ export class WindowRowComponent {
       this.giveFocusBack(event, this.returnFocus);
     else if (!isHandled)
       this.openMenuOf(event);
+  }
+
+  protected holdTabs(): void {
+    const tabs = this.tabs()?.nativeElement;
+    if (Object.isUndefined(tabs) || this.hasStatusBar || !this.documentTabs.isBrowserStyle)
+      return;
+    this.heldRowWidth = this.host.getBoundingClientRect().width;
+    this.heldTabsWidth.set(tabs.getBoundingClientRect().width);
+  }
+
+  protected releaseTabs(): void {
+    this.heldTabsWidth.set(null);
   }
 
   protected pointed(): void {
@@ -349,6 +370,11 @@ export class WindowRowComponent {
   }
 
   private measure(): void {
+    if (this.isHoldingTabs()) {
+      if (this.host.getBoundingClientRect().width === this.heldRowWidth)
+        return;
+      this.releaseTabs();
+    }
     const start = this.start().nativeElement;
     const end = this.end().nativeElement;
     const style = getComputedStyle(this.host);

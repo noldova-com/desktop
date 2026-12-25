@@ -7,12 +7,14 @@
  */
 
 import "@noldova/context.core";
+import { TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import { NotificationState } from "@noldova/desktop.protocol";
 import { OverlaySide, type Theme, type ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
+import { NotificationListService } from "../../../../src/app/services/notification-list.service";
 import { NotificationsFixture } from "../../../fixtures/notifications.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -111,6 +113,35 @@ describe("NotificationsComponent", () => {
       await fixture.whenStable();
 
       expect([regular, seen, opened, focused, isShown()]).toEqual([true, [false, true], true, [true, true], false]);
+    }
+    finally {
+      other.remove();
+    }
+  });
+
+  it("shows its bell and opens its list when asked with nothing unread, keeps an open list open, and leaves again once the list is closed and the focus is elsewhere", async () => {
+    const fixture = await NotificationsFixture.renderAsync();
+    fixture.componentRef.setInput("isUnreadOnly", true);
+    await fixture.whenStable();
+    const list = TestBed.inject(NotificationListService);
+    const other = document.body.appendChild(document.createElement("button"));
+    const isShown = (): boolean => !Object.isNull(DomFixture.host(fixture).querySelector(".nol-notifications-item"));
+    const askAsync = async (): Promise<readonly boolean[]> => {
+      list.ask();
+      await fixture.whenStable();
+      return [isShown(), NotificationsFixture.findPopover()?.contains(document.activeElement) ?? false, list.isAsked()];
+    };
+
+    try {
+      const before = isShown();
+      const asked = [await askAsync(), await askAsync()];
+      await userEvent.keyboard("{Escape}");
+      await fixture.whenStable();
+      const closed = [isShown(), NotificationsFixture.findPopover()];
+      other.focus();
+      await fixture.whenStable();
+
+      expect([before, asked, closed, isShown()]).toEqual([false, [[true, true, false], [true, true, false]], [true, null], false]);
     }
     finally {
       other.remove();

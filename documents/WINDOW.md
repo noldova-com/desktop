@@ -288,6 +288,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - An app that sets `statusBar` to false, as [BUILD.md](BUILD.md#an-apps-inputs) says, ends the window with the panels' margin instead of the status bar.
   The window row then shows at its end, before the window's controls, what the bar's own items say, each only while there is something to say: an update, the bell while a notification is unread, and the modules that didn't start.
   The bell stays while its list is open or it has the focus, and opens its list below it.
+  With nothing unread, Notifications in the View menu, `desktop.showNotifications`, "Show notifications" in the command list, shows the bell and opens its list, with Do not disturb in it; an app with a status bar offers neither.
+  Tabs in the browser style keep their widths while the pointer is over them, so none moves under it as one of these comes or goes: the drag region gives or takes the room, and the tabs give way only once it has none left; they share the row again once the pointer leaves them or the window is resized.
   The modules' status bar items show nowhere, and F6 passes over the missing bar.
 - The View menu lists every panel the layout button lists, each view without instances, in the same order and checked while it is open, so opening or closing a panel anywhere changes the check in both.
   They stand under the docks' rows, in a submenu, Panels, or in View itself, as the shared setting `desktop.viewPanels`, Panels in the View menu, chooses: `Submenu`, the default, or `List`.
@@ -336,7 +338,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   These names are public; they are, place by place:
   - `desktop.file`: `desktop.new` and `desktop.close`, and on Windows and Linux `desktop.quit`.
   - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.
-  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
+  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.notifications`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.

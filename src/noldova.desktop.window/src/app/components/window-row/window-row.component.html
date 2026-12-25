@@ -70,7 +70,7 @@ LICENSE file in the root directory of this source tree.
   }
 </div>
 @if (documentTabs.isEnabled) {
-  <div class="nol-window-row-tabs">
+  <div #tabs class="nol-window-row-tabs" [style.flex-basis]="tabsBasis()" (pointerenter)="holdTabs()" (pointerleave)="releaseTabs()">
     @if (documentTabs.bar(); as bar) {
       <ng-container [ngTemplateOutlet]="bar" />
     }

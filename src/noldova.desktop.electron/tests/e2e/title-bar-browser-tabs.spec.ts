@@ -141,7 +141,7 @@ test.describe("the browser-style document tabs in the window row", () => {
     check(await readAsync(mainProcess.window));
   });
 
-  test("leaves out the row's own buttons and the status bar, and shows the bell in the row only until its notifications are read and the focus is elsewhere", async ({ mainProcess }) => {
+  test("leaves out the row's own buttons and the status bar, and shows the bell in the row only until its notifications are read and the focus is elsewhere, or once the View menu opens its list", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const bell = window.locator("nol-window-row button.nol-notifications-item");
     await expect(bell.locator(".nol-notifications-count")).toHaveText("3");
@@ -158,6 +158,17 @@ test.describe("the browser-style document tabs in the window row", () => {
 
     await expect(bell).toHaveCount(0);
     check(await readAsync(window));
+
+    if (process.platform === "darwin")
+      await mainProcess.application.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("desktop.view/desktop.notifications/0")?.click());
+    else {
+      await window.locator("nol-menu-bar").getByRole("menuitem", { name: "View" }).click();
+      await window.locator(".cdk-overlay-container nol-menu.nol-place-menu").last().getByRole("menuitem", { name: "Notifications" }).click();
+    }
+
+    await expect(window.locator(".nol-notifications-popover .nol-notifications-row")).toHaveCount(3);
+    await expect(window.locator(".nol-notifications-popover").getByRole("checkbox", { name: "Do not disturb" })).toBeVisible();
+    await expect(bell).toHaveCount(1);
   });
 
   test("still opens Settings by its key without the row's button", async ({ mainProcess }) => {
