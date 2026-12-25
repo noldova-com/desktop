@@ -92,6 +92,9 @@ export class Resources {
   public static readonly clickEvent: "click" = "click";
   public static readonly auxClickEvent: "auxclick" = "auxclick";
   public static readonly contextMenuEvent: "contextmenu" = "contextmenu";
+  public static readonly copyEvent: "copy" = "copy";
+  public static readonly plainTextType: string = "text/plain";
+  public static readonly markdownType: string = "text/markdown";
   public static readonly selectionChangeEvent: "selectionchange" = "selectionchange";
   public static readonly languageNamesFormat: Readonly<Intl.DisplayNamesOptions> = { type: "language", languageDisplay: "standard" };
   public static readonly maximumProgress: number = 100;

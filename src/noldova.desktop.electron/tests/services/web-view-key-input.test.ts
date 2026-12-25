@@ -56,6 +56,32 @@ export class WebViewKeyInputTests {
   }
 
   @TestMethod
+  @TestData("c", 2, true)
+  @TestData("x", 4, true)
+  @TestData("v", 2, true)
+  @TestData("V", 13, true)
+  @TestData("Insert", 8, true)
+  @TestData("insert", 8, true)
+  @TestData("INSERT", 2, true)
+  @TestData("Delete", 8, true)
+  @TestData("\u007f", 8, true)
+  @TestData("Copy", 0, true)
+  @TestData("Cut", 0, true)
+  @TestData("Paste", 0, true)
+  @TestData("v", 0, false)
+  @TestData("V", 8, false)
+  @TestData("v", 1, false)
+  @TestData("Insert", 0, false)
+  @TestData("Delete", 2, false)
+  @TestData("a", 2, false)
+  public tellsAKeyThatPastesCopiesOrCuts(key: string, modifiers: number, expected: boolean): void {
+    const events = WebViewKeyInput.read({ type: "rawKeyDown", key, modifiers });
+
+    Assert.areEqual(1, events.length);
+    Assert.areEqual(expected, events.every(t => WebViewKeyInput.usesClipboard(t)));
+  }
+
+  @TestMethod
   public keepsTheHeldKeysAndARepeatOnEachInput(): void {
     const events = WebViewKeyInput.read({ type: "keyDown", key: "a", text: "a", modifiers: 15, autoRepeat: true });
 

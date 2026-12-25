@@ -191,6 +191,22 @@ describe("SelectionMenuComponent", () => {
     expect([bridge.edits, menu()]).toEqual([["Copy"], null]);
   });
 
+  it("gives every row the text a part answers a copy with, such as a list that draws only the lines in view", async () => {
+    one(".page").addEventListener("copy", event => {
+      event.clipboardData?.setData("text/plain", "alpha beta gamma\nnot drawn");
+      event.preventDefault();
+    });
+    select(".first", 0, ".first", 16);
+    await rightClickAsync(".first", boxOf(".first", 0, 5));
+    press("notes.quote");
+    await settledAsync();
+    await rightClickAsync(".first", boxOf(".first", 0, 5));
+    press("desktop.copyAsMarkdown");
+    await vi.waitFor(() => expect(bridge.copied).toEqual(["alpha beta gamma\nnot drawn"]));
+
+    expect(pressed).toEqual([{ length: 26, text: "alpha beta gamma\nnot drawn", markdown: "alpha beta gamma\nnot drawn" }]);
+  });
+
   it("opens nothing beside the selection, on text that can't be selected, without a selection, and for another button", async () => {
     await rightClickAsync(".first", boxOf(".first", 0, 5));
     const without = menu();

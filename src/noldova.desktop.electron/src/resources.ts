@@ -459,6 +459,9 @@ export class Resources {
   public static readonly pressField: string = "press";
   public static readonly webViewKeyTexts: ReadonlyMap<string, string> = new Map([["Enter", "\r"]]);
   public static readonly webViewKeyNames: ReadonlyMap<string, string> = new Map([["ArrowUp", "Up"], ["ArrowDown", "Down"], ["ArrowLeft", "Left"], ["ArrowRight", "Right"], [" ", "Space"], ["+", "Plus"]]);
+  public static readonly clipboardKeys: ReadonlyMap<string, readonly NonNullable<KeyboardInputEvent["modifiers"]>[number][]> = new Map([
+    ["c", ["control", "meta"]], ["x", ["control", "meta"]], ["v", ["control", "meta"]], ["insert", ["control", "meta", "shift"]], ["delete", ["shift"]], ["\u007f", ["shift"]], ["copy", []], ["cut", []], ["paste", []]
+  ]);
   public static readonly webViewTextUnreadable: string = "The text input names no text.";
   public static readonly webViewKeyUnreadable: string = "The key event names no key, or a type the page's input doesn't take.";
   public static readonly mainFrameResource: string = "mainFrame";
@@ -636,6 +639,7 @@ export class Resources {
   public static readonly pointTolerance: number = 1;
   public static readonly gestureScrollUpdateType: string = "gestureScrollUpdate";
   public static readonly noMouseButton: string = "none";
+  public static readonly middleMouseButton: string = "middle";
   public static readonly mainMouseButton: NonNullable<MouseInputEvent["button"]> = "left";
   public static readonly heldButtonModifiers: Readonly<Record<NonNullable<MouseInputEvent["button"]>, NonNullable<MouseInputEvent["modifiers"]>[number]>> = {
     left: "leftbuttondown", middle: "middlebuttondown", right: "rightbuttondown"
