@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -93,9 +93,11 @@ export class WebViewEngineFolderTests {
       await Promise.all(both);
       await folder.keepApartAsync();
       const once = protector.folders.join();
+      const other = join(profile, "other");
+      await mkdir(other);
       await rm(own, { recursive: true });
       if (isMadeByAnother)
-        await mkdir(own);
+        await rename(other, own);
       await folder.keepApartAsync();
 
       Assert.areEqual("Downloads|", during);
