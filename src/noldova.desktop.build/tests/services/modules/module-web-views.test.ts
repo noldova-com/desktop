@@ -169,6 +169,24 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsFileUploadsOnlyWhenTheModuleAllowsThem(): Promise<void> {
+    await using allowing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ fileUploads: true }) });
+    await using refusing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ fileUploads: false }) });
+
+    const read = [await ModuleWebViews.readAsync(allowing.path, ModuleWebViewsTests.FOLDER), await ModuleWebViews.readAsync(refusing.path, ModuleWebViewsTests.FOLDER)];
+
+    Assert.areEqual(JSON.stringify([{ methods: [], events: [], fileUploads: true }, { methods: [], events: [] }]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("\"yes\"")
+  @TestData("1")
+  @TestData("null")
+  public refusesFileUploadsThatAreNotTrueOrFalse(value: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ fileUploads: JSON.parse(value) }, `${ModuleWebViewsTests.FILE}must say fileUploads as true or false.\n`);
+  }
+
+  @TestMethod
   public async keepsPopUpsOnlyWhenTheModuleAllowsThem(): Promise<void> {
     await using allowing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: true }) });
     await using refusing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ popUps: false }) });
@@ -240,8 +258,33 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsTheBrowserTheModuleNames(): Promise<void> {
+    const browser = { name: "SampleBrowser2", version: "1.2.3" };
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ browser }) });
+
+    const read = await ModuleWebViews.readAsync(tree.path, ModuleWebViewsTests.FOLDER);
+
+    Assert.areEqual(JSON.stringify({ methods: [], events: [], browser }), JSON.stringify(read));
+    Assert.areEqual(JSON.stringify(browser), JSON.stringify(WebViewDeclaration.fromJson(read).browser?.toJson()));
+  }
+
+  @TestMethod
+  @TestData("null", "browser a name and a version, and nothing else")
+  @TestData("\"SampleBrowser/1.2.3\"", "browser a name and a version, and nothing else")
+  @TestData("{\"name\":\"SampleBrowser\",\"version\":\"1\",\"system\":\"X11\"}", "browser a name and a version, and nothing else")
+  @TestData("{\"version\":\"1\"}", "browser.name letters and digits only, such as SampleBrowser")
+  @TestData("{\"name\":\"Sample Browser\",\"version\":\"1\"}", "browser.name letters and digits only, such as SampleBrowser")
+  @TestData("{\"name\":\"Sample/2\",\"version\":\"1\"}", "browser.name letters and digits only, such as SampleBrowser")
+  @TestData("{\"name\":\"SampleBrowser\"}", "browser.version numbers and dots only, such as 1.2.3")
+  @TestData("{\"name\":\"SampleBrowser\",\"version\":\"1.2-beta\"}", "browser.version numbers and dots only, such as 1.2.3")
+  @TestData("{\"name\":\"SampleBrowser\",\"version\":\"1.\"}", "browser.version numbers and dots only, such as 1.2.3")
+  public refusesABrowserThatIsNotANameAndAVersion(browser: string, problem: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ browser: JSON.parse(browser) }, `${ModuleWebViewsTests.FILE}must give ${problem}.\n`);
+  }
+
+  @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy and popUps.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser and fileUploads.\n`);
   }
 
   @TestMethod
@@ -317,6 +360,10 @@ export class ModuleWebViewsTests {
   @TestData("Input.setInterceptDrags")
   @TestData("DOM.getFileInfo")
   @TestData("Input.setIgnoreInputEvents")
+  @TestData("Network.setUserAgentOverride")
+  @TestData("Emulation.setUserAgentOverride")
+  @TestData("Emulation.setNavigatorOverrides")
+  @TestData("Network.setExtraHTTPHeaders")
   @TestData("Target.createTarget")
   @TestData("Browser.close")
   public async refusesAMethodThatNavigatesOrUndoesWhatTheHostHolds(name: string): Promise<void> {

@@ -197,6 +197,35 @@ test.describe("settings", () => {
     await expect(window.locator("nol-tab[data-tab-key^=\"document/notes.note/\"]")).toHaveCount(4);
   });
 
+  test("a module's setting that goes with an option of another shows only while that one is chosen, in Settings and its search, and keeps its value", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const heading = row(window, "notes.heading");
+    const own = heading.getByRole("radio", { name: "My own", exact: true });
+    const text = row(window, "notes.headingText");
+    const search = window.getByRole("searchbox", { name: "Search settings" });
+    await SettingsFixture.openPageAsync(window, "Notes");
+    await expect(heading).toBeVisible();
+    await expect(text).toHaveCount(0);
+
+    await own.click();
+    await text.locator("input").fill("Monday");
+    await window.keyboard.press("Enter");
+    await expect(text.locator(".nol-setting-row-marker")).toHaveCount(1);
+    await own.focus();
+    await window.keyboard.press("ArrowLeft");
+
+    await expect(text).toHaveCount(0);
+    await expect(heading.getByRole("radio", { name: "No heading", exact: true })).toBeFocused();
+    await search.fill("notes.heading");
+    await expect(heading).toBeVisible();
+    await expect(text).toHaveCount(0);
+    await own.click();
+    await expect(text.locator("input")).toHaveValue("Monday");
+    await mainProcess.restartAsync();
+    await SettingsFixture.openPageAsync(mainProcess.window, "Notes");
+    await expect(row(mainProcess.window, "notes.headingText").locator("input")).toHaveValue("Monday");
+  });
+
   test("a module's window part reads its setting for one of its objects through the object's folder and the application, and sets and resets it there", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const note = (id: number): Locator => window.locator(`nol-tab[data-tab-key="document/notes.note/${id}"]`);

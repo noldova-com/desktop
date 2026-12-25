@@ -352,7 +352,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -460,8 +460,8 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
-- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt and a file chooser are refused.
-- It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download and a file chooser.
+- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused.
+- It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
 - The app's shortcuts pressed in it run as in the app's window.
 - The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
 - The main process logs that a view opened a pop-up, and never its address.
@@ -656,6 +656,39 @@ A filter can answer a request with a `WebViewCutAddress`, the request's own addr
   The runtime's log names the module once for each of the two, and again only after it has answered in between.
 - A request goes on, too, while no runtime is connected, before the module registers its filter, and when the runtime doesn't answer within 500 ms, or 1.5 seconds for an injection, which the main process logs the same way.
 
+## The browser a site sees
+
+A web view's pages send the engine's own user agent, which names the app, its version and Electron, such as `… (KHTML, like Gecko) SampleApp/1.2.3 Chrome/156.0.8078.159 Electron/45.8.2 Safari/537.36`.
+A module whose `webViews.json` has `"browser": { "name": "SampleBrowser", "version": "1.2.3" }` presents that browser instead, in the form other Chromium browsers use:
+
+`Mozilla/5.0 (<system>) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<major>.0.0.0 Safari/537.36 SampleBrowser/1.2.3`
+
+| Part | What it is |
+|---|---|
+| `<system>` | What Chrome sends on that system, whatever its version or processor: `Windows NT 10.0; Win64; x64`, `Macintosh; Intel Mac OS X 10_15_7` or `X11; Linux x86_64`. |
+| `<major>` | The first number of the engine's own version, such as `156`. Nothing else of the engine, of Electron or of the app is in it. |
+| `name` | Letters and digits only. |
+| `version` | Numbers with dots between them only. |
+
+- Any other name or version stops the build with a sentence that names the field.
+- The request header, `navigator.userAgent` and `navigator.appVersion` say the same in pages, frames, workers, shared workers and [pop-ups](#pop-ups), and so do the requests for WebSockets and for the files a page downloads.
+- No page and no call of the module's runtime part changes it, and [webViews.json](#webviewsjson) refuses the methods that would.
+  A script the module itself runs in a page can still hide `navigator.userAgent` there, as the page's own can, which changes nothing that is sent.
+- The app's own windows and requests, such as update checks, keep theirs, and so do the views of a module that names no browser.
+- The engine keeps the user agent of pop-ups and of scripts in shared workers once for the whole app.
+  So in an app where several modules open web views and one of them names a browser, the pop-ups and shared workers of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
+
+The client hints, `Sec-CH-UA` and the headers beside it and `navigator.userAgentData`, come from the engine and are the same with and without a named browser, as measured on Linux, macOS and Windows with Chromium 156:
+
+| Hint | What it says |
+|---|---|
+| `Sec-CH-UA`, `userAgentData.brands` | `"Not:A-Brand";v="8", "Chromium";v="156"`: the engine's brand and first number, which is the one after `Chrome/` in the user agent. The first entry is the made-up brand that Chromium adds and changes with its versions. |
+| `Sec-CH-UA-Mobile`, `Sec-CH-UA-Platform` | `?0`, and `"Windows"`, `"macOS"` or `"Linux"`. |
+| `getHighEntropyValues` | The engine's full version as `Chromium`, the processor and the system's version, which the user agent leaves out. |
+
+They name neither the app, Electron nor the module's browser, so they never contradict the user agent.
+The engine sends the headers only to a secure origin, `https:` or this computer's own.
+
 ## Privacy
 
 A module whose `webViews.json` says `"privacy": { "settings": true }` sets how its profiles treat the sites that follow a person around, one `WebViewPrivacy` per profile.
@@ -811,7 +844,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with nine optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; and `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default.
+The file is an object with eleven optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); and `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default.
 
 ```json
 {
@@ -836,7 +869,8 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
   ],
   "events": ["Page.loadEventFired"],
   "filter": { "requests": true, "inject": true, "pages": true },
-  "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true }
+  "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true },
+  "browser": { "name": "SampleBrowser", "version": "1.2.3" }
 }
 ```
 
@@ -856,6 +890,7 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
 | `Input.setInterceptDrags` | It hands the module's runtime part the person's drags, with the paths of files dragged from their disk, and keeps the drop from the page. |
 | `DOM.getFileInfo` | It reads the path on the person's disk of a file the page holds. |
 | `Input.setIgnoreInputEvents` | It makes the page ignore the person's mouse, keyboard and touch input, so the module's runtime part can lock them out of the page. |
+| `Network.setUserAgentOverride`, `Emulation.setUserAgentOverride`, `Emulation.setNavigatorOverrides`, `Network.setExtraHTTPHeaders` | They change the [browser a site sees](#the-browser-a-site-sees), or add headers to every request, that one's among them. |
 | `Target`, `Browser`, `Fetch` and `Security` | Target reaches other pages and sessions; Browser controls the whole engine, its downloads and its permissions; Fetch rewrites and answers requests past the origin check; Security accepts certificate errors. |
 
 - A declared key's `name` is a lowercase letter followed by letters and digits, once in the file; it is what the `Key` event holds.
@@ -883,13 +918,39 @@ The file is an object with nine optional fields: `methods`, each `{ "name": "<Do
 - A declared key the person later binds to a command, or a module's default key, is that command's while it holds the key: the app's shortcuts go first in the view too.
 - The build refuses `webViews.json` in a module without a window part, which opens its views; the hosts read the file again from the declarations and refuse the same methods and keys.
 
+## Files for a page
+
+A module whose `webViews.json` says `"fileUploads": true` lets a person give its views' pages files.
+Without it, the host refuses every file chooser and every dropped file, as [its defaults](#the-hosts-defaults) say.
+
+- A page gets a file only through the person's own choice, drop or paste, never through anything an agent sends.
+  A file chooser opens only on the person's own new press in the view within the last 5 seconds: not on a script's call, a key held down, or input a tool sends.
+  One press opens one chooser, and a pop-up's page gets none.
+- The system's window for choosing files opens over the app's window, one at a time for a window, and offers what the page asks for: one file or several, or a folder, and the kinds of files its `accept` names, with "All files" beside them.
+  When the page names a kind the host doesn't know, the window offers every file.
+- The page gets the files' names and content, never where they are on the disk; a folder's files also have their places inside it.
+- Before a page gets a folder, the host asks the person, names the folder and the site, and says how many files it holds; "Cancel" is the default.
+  The site is the one of the frame that asks, and a frame without an address of its own has the site of the page that made it.
+  A frame that has no site at all, such as a sandboxed or a `data:` one, gets no folder: the view raises `RequestRefused` with `folderWithoutSite`, and the module tells the person why.
+  A folder that holds no files, more than 10,000 files and folders, or a link to a place outside it isn't given, and the person learns why.
+- After the choice the host checks again: the page gets nothing when the view closed, an agent took control, the page moved on, or its field asks for something else by then.
+  The system's window stays open when its view closes, since the engine can't close it; its choice then reaches no page, and the app's other file windows wait until the person closes it.
+- When the person cancels, the field keeps what it had, and the page gets the `cancel` event.
+- A dropped file reaches the page, in all of its frames, unless an agent controls the view.
+  A dropped folder never does: the view raises `RequestRefused` with `droppedFolder`, and the module tells the person to use the page's own button for folders.
+- While an agent controls the view, a file chooser and a dropped file are refused as in a view that takes none, with `RequestRefused` and `fileChooser`.
+
 ## The host's defaults
 
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
-- The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers, authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
-  So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
+- The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
+  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
+- A view of a module that doesn't [take files](#files-for-a-page) refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
+  While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
+  A drag that starts in the same frame of the page is the page's own and goes through, also when it carries a picture as a file, and so does a picture the person pastes.
+  The host refuses every drop it can, but an app shouldn't count on this refusal as a protection.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
   By default a page or frame may navigate only to one of the view's allowed origins.
   Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their `wss:` WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.

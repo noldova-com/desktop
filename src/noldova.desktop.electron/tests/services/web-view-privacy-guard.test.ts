@@ -434,7 +434,7 @@ export class WebViewPrivacyGuardTests {
 
     Assert.areEqual(JSON.stringify([[targets], [source("https://example.com")]]), first);
     Assert.areEqual("[]", same);
-    Assert.areEqual(["Page.enable,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
+    Assert.areEqual(["Page.enable,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
       "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
     Assert.areEqual(JSON.stringify([["script-1"], [source("https://example.net")]]), other);
     Assert.areEqual(JSON.stringify([["script-1"], [[{ type: "iframe" }]]]), exempt);
@@ -619,14 +619,15 @@ export class WebViewPrivacyGuardTests {
     const guest = this.createGuest();
     this.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, ["exempt.org"], "void 0;");
     const attachAsync = async (type: string, next: string | null): Promise<string> => {
+      const from = guest.debugger.sent.length;
       this.receive(guard, guest, "Target.attachedToTarget", { sessionId: "s", targetInfo: { type }, waitingForDebugger: true });
       const prepared = Object.isNull(next) ? null : guard.prepareAsync(guest, next, false);
       await Condition.waitAsync(() => guest.debugger.framed.includes("s Runtime.runIfWaitingForDebugger"));
       await prepared;
       const method = type === "worker" ? "Runtime.evaluate" : WebViewPrivacyGuardTests.ADD;
       const isSent = guest.debugger.framed.splice(0).includes(`s ${method}`);
-      const params = guest.debugger.sent.filter(t => t.method === method).at(-1)?.params ?? {};
-      return isSent ? String(Reflect.get(params, type === "worker" ? "expression" : "source")) : "none";
+      const sent = guest.debugger.sent.slice(from).filter(t => t.method === method && Reflect.get(t.params, "source") !== Resources.fileDropScript).at(-1);
+      return isSent && sent !== undefined ? String(Reflect.get(sent.params, type === "worker" ? "expression" : "source")) : "none";
     };
     const readAsync = async (next: string): Promise<readonly string[]> =>
       [await attachAsync("worker", next), await attachAsync("iframe", null), await attachAsync("worker", null)];
@@ -731,7 +732,7 @@ export class WebViewPrivacyGuardTests {
     const printGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
     if (isPrintHeld)
       printGuard.start(guest);
-    new WebViewFrameSessions("1", guard, printGuard, t => this.logs.push(t)).receive(guest, method, params, WebViewPrivacyGuardTests.PAGE);
+    new WebViewFrameSessions("1", guard, printGuard, t => this.logs.push(t)).receive(guest, method, params, WebViewPrivacyGuardTests.PAGE, String.empty);
   }
 
   private create(): WebViewPrivacyGuard {

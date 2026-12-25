@@ -233,7 +233,7 @@ export class MainProcess {
     });
     this.services = new MainProcessServices(options, this.windows, this.runtime, this.device);
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
-      this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection));
+      this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection), this.services.fileDialogs);
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t));
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {

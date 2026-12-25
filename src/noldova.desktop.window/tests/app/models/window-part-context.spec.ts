@@ -225,6 +225,14 @@ describe("WindowPartContext", () => {
     expect([person, new WindowPartContext(source, host).isElevated]).toEqual([false, true]);
   });
 
+  it("says whether the app is a web browser itself, as its host does", () => {
+    const source = new WindowPartSource("notes", [], [], [], [], [], [], [], () => Promise.reject<IWindowPart>(new Error("unused")));
+    const other = new WindowPartContext(source, host).isBrowserApp;
+    host.isBrowserApp = true;
+
+    expect([other, new WindowPartContext(source, host).isBrowserApp]).toEqual([false, true]);
+  });
+
   it("names the app by the name it started the window with", () => {
     const started = ProductName.current;
     ProductName.use("Example Product");

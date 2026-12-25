@@ -48,6 +48,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   readonly timeFormats: TimeFormatService;
   readonly windowKey: string;
   readonly isElevated: boolean;
+  readonly isBrowserApp: boolean;
   readonly isWindowTranslucent: Signal<boolean>;
 
   requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue>;

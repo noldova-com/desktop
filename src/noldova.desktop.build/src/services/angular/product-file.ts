@@ -44,6 +44,7 @@ export class ProductFile {
       Resources.formatProductHiddenMenuGroupsLine(product.hiddenMenuGroups),
       Resources.formatProductHideMacLayoutButtonLine(product.hidesMacLayoutButton),
       Resources.formatProductStatusBarLine(!isBrowserTabs && product.hasStatusBar),
+      Resources.formatProductIsBrowserAppLine(!Object.isNull(product.browserModule)),
       String.empty
     ].join(Resources.lineSeparator));
   }

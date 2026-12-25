@@ -322,19 +322,44 @@ export class ModuleSettingsTests {
     const messages = await ModuleSettingsTests.failEachAsync([1, "notes.enabled", null, withoutGroup, ModuleSettingsTests.define({ hint: "On" }), { ...withoutGroup, shownWith: "PermissionsModule" }]);
 
     Assert.areEqual(
-      ModuleSettingsTests.repeat(6, `${ModuleSettingsTests.FIRST}exactly the fields name, title, description, type, default, locality, scopes, page, group, and optionally shownWith.`).join("\n"), messages.join("\n"));
+      ModuleSettingsTests.repeat(6, `${ModuleSettingsTests.FIRST}exactly the fields name, title, description, type, default, locality, scopes, page, group, and optionally shownWith and shownWhile.`).join("\n"), messages.join("\n"));
   }
 
   @TestMethod
   public async keepsTheConditionASettingShowsWithAndRefusesAnUnknownOne(): Promise<void> {
-    const setting = ModuleSettingsTests.define({ shownWith: "PermissionsModule" });
-    await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings: [setting] }) });
+    const settings = [ModuleSettingsTests.define({ shownWith: "PermissionsModule" }), ModuleSettingsTests.define({ name: "notes.browser", shownWith: "NoBrowserModule" })];
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings }) });
 
-    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME]));
+    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME, "notes.browser"]));
     const messages = await ModuleSettingsTests.failEachAsync(["Always", null, true, ["PermissionsModule"]].map(t => ModuleSettingsTests.define({ shownWith: t })));
 
-    Assert.areEqual(JSON.stringify([setting]), JSON.stringify(read.settings));
-    Assert.areEqual(ModuleSettingsTests.repeat(4, `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule.`).join("\n"), messages.join("\n"));
+    Assert.areEqual(JSON.stringify(settings), JSON.stringify(read.settings));
+    Assert.areEqual(ModuleSettingsTests.repeat(4, `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule or NoBrowserModule.`).join("\n"), messages.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsTheOptionASettingShowsWithAndRefusesAnyButAnotherChoicesInTheFile(): Promise<void> {
+    const start = ModuleSettingsTests.define({ name: "notes.start", type: { kind: "Choice", options: [{ value: "Last", title: "Last" }, { value: "Chosen", title: "Chosen" }] }, default: "Last" });
+    const match = { setting: "notes.start", value: "Chosen" };
+    const chained = { ...start, name: "notes.chained", shownWhile: match };
+    const dynamic = { ...start, name: "notes.dynamic", type: { kind: "Choice", dynamic: true } };
+    const others = [start, chained, dynamic, ModuleSettingsTests.define({ name: "notes.wraps" })];
+    const read = async (shownWhile: unknown): Promise<string> => {
+      const settings = [ModuleSettingsTests.define({ shownWhile }), ...others];
+      await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings }) });
+      const contributions = ModuleSettingsTests.contribute(settings.map(t => String(t["name"])));
+      return ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], contributions).then(t => JSON.stringify(t.settings[0]), (error: unknown) => String(error));
+    };
+    const refused = [
+      null, "notes.start", { setting: "notes.start" }, { ...match, not: true }, { ...match, value: "Other" }, { setting: "notes.start", title: "Chosen" }, { ...match, setting: "notes.gone" },
+      { ...match, setting: ModuleSettingsTests.NAME }, { ...match, setting: "notes.chained" }, { ...match, setting: "notes.dynamic" }, { ...match, setting: "notes.wraps" }
+    ];
+
+    const messages = await Promise.all(refused.map(t => read(t)));
+
+    Assert.areEqual(JSON.stringify(ModuleSettingsTests.define({ shownWhile: match })), await read(match));
+    Assert.isTrue(messages.every(t => t.endsWith(`${ModuleSettingsTests.FIRST}no shownWhile, or one with exactly setting and value, `
+      + "which names an option of another choice in this file that has no shownWhile itself.")), messages.join("\n"));
   }
 
   @TestMethod

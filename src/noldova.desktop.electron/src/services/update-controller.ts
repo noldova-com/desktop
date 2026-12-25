@@ -31,7 +31,7 @@ export class UpdateController {
   private readonly lock: IUpdateCheckLock;
   private readonly currentVersion: string;
   private readonly mustMove: boolean;
-  private readonly refusal: string | null;
+  private readonly readRefusal: () => string | null;
   private readonly publish: (status: UpdateStatus) => void;
   private readonly postReadyAsync: (version: string) => Promise<boolean>;
   private readonly log: (text: string) => void;
@@ -57,7 +57,7 @@ export class UpdateController {
     lock: IUpdateCheckLock,
     currentVersion: string,
     mustMove: boolean,
-    refusal: string | null,
+    readRefusal: () => string | null,
     publish: (status: UpdateStatus) => void,
     postReadyAsync: (version: string) => Promise<boolean>,
     log: (text: string) => void,
@@ -70,7 +70,7 @@ export class UpdateController {
     this.lock = lock;
     this.currentVersion = currentVersion;
     this.mustMove = mustMove;
-    this.refusal = refusal;
+    this.readRefusal = readRefusal;
     this.publish = publish;
     this.postReadyAsync = postReadyAsync;
     this.log = log;
@@ -267,12 +267,13 @@ export class UpdateController {
     if (this.isStopped)
       return;
     const checkedAt = this.now();
+    const refusal = this.readRefusal();
     if (Object.isNull(version))
       this.set(new UpdateStatus(UpdateStateKind.UpToDate, null, null, checkedAt, null, false));
     else if (this.mustMove)
       this.set(new UpdateStatus(UpdateStateKind.Available, version, null, checkedAt, null, true));
-    else if (!Object.isNull(this.refusal))
-      this.set(new UpdateStatus(UpdateStateKind.Failed, null, null, checkedAt, this.refusal, false));
+    else if (!Object.isNull(refusal))
+      this.set(new UpdateStatus(UpdateStateKind.Failed, null, null, checkedAt, refusal, false));
     else
       await this.downloadAsync(version, checkedAt);
   }
@@ -282,8 +283,9 @@ export class UpdateController {
       this.set(new UpdateStatus(UpdateStateKind.Available, record.version, null, checkedAt, null, true));
       return;
     }
-    if (!Object.isNull(this.refusal)) {
-      this.set(new UpdateStatus(UpdateStateKind.Failed, null, null, checkedAt, this.refusal, false));
+    const refusal = this.readRefusal();
+    if (!Object.isNull(refusal)) {
+      this.set(new UpdateStatus(UpdateStateKind.Failed, null, null, checkedAt, refusal, false));
       return;
     }
     this.ready = record;

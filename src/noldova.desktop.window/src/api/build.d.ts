@@ -229,6 +229,15 @@ export interface IWindowInputs {
   readonly statusBar?: boolean;
 
   /**
+   * Whether the app is a web browser itself. The build writes it as
+   * `productIsBrowserApp`, true when the app names a module in
+   * `desktop.product.browserModule`; false when it is left out. A link's menu
+   * then offers "Open in your default browser", and the window parts read it
+   * as their context's `isBrowserApp`.
+   */
+  readonly isBrowserApp?: boolean;
+
+  /**
    * Where each module with a window part loads it from, in the order the
    * build lists the modules.
    */

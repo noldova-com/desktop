@@ -239,6 +239,7 @@ export class PackageConfiguration {
       default: {
         const debian = {
           maintainer: product.publisher,
+          recommends: [...Resources.debianRecommendedPackages],
           ...Object.fromEntries([...Resources.debianTemplates].map(([option, file]) => [option, path.join(new PackageLayout(this.root).debianTemplates, file)]))
         };
         const entry = { Name: product.name, StartupWMClass: product.applicationId };

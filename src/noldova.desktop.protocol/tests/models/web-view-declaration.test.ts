@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { KeyChord, WebViewDeclaration, WebViewKey, WebViewMethod, WebViewWatchedKey } from "@noldova/desktop.protocol";
+import { KeyChord, WebViewBrowser, WebViewDeclaration, WebViewKey, WebViewMethod, WebViewWatchedKey } from "@noldova/desktop.protocol";
 
 @TestClass
 export class WebViewDeclarationTests {
@@ -36,6 +36,20 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public takesFileUploadsOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ fileUploads: true });
+
+    Assert.isTrue(declaration.fileUploads);
+    Assert.isFalse(declaration.popUps);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"fileUploads\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isTrue(new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, true).fileUploads);
+    Assert.isFalse(WebViewDeclaration.fromJson({ fileUploads: false }).fileUploads);
+    Assert.isFalse(WebViewDeclaration.fromJson({}).fileUploads);
+    Assert.isFalse(new WebViewDeclaration().fileUploads);
+    Assert.areEqual("$.fileUploads", Assert.throws(() => WebViewDeclaration.fromJson({ fileUploads: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public opensPopUpsOnlyWhenItSaysSo(): void {
     const declaration = WebViewDeclaration.fromJson({ popUps: true });
 
@@ -47,6 +61,18 @@ export class WebViewDeclarationTests {
     Assert.isFalse(WebViewDeclaration.fromJson({}).popUps);
     Assert.isFalse(new WebViewDeclaration().popUps);
     Assert.areEqual("$.popUps", Assert.throws(() => WebViewDeclaration.fromJson({ popUps: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public namesTheBrowserItsViewsPresentOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ browser: { name: "SampleBrowser", version: "1.2.3" } });
+
+    Assert.areEqual("SampleBrowser 1.2.3", `${declaration.browser?.name ?? String.empty} ${declaration.browser?.version ?? String.empty}`);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"browser\":{\"name\":\"SampleBrowser\",\"version\":\"1.2.3\"}}", JSON.stringify(declaration.toJson()));
+    Assert.areEqual("Other", new WebViewDeclaration([], [], [], false, [], [], null, null, false, new WebViewBrowser("Other", "1")).browser?.name);
+    Assert.isNull(WebViewDeclaration.fromJson({}).browser);
+    Assert.isNull(new WebViewDeclaration().browser);
+    Assert.areEqual("$.browser.name", Assert.throws(() => WebViewDeclaration.fromJson({ browser: { name: "Sample Browser", version: "1.2.3" } }), JsonException).path);
   }
 
   @TestMethod

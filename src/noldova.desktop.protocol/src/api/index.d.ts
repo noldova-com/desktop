@@ -408,7 +408,12 @@ export declare enum SettingCondition {
    * The app names a permissions module, in its root `package.json`'s
    * `desktop.product.permissionsModule`.
    */
-  PermissionsModule = "PermissionsModule"
+  PermissionsModule = "PermissionsModule",
+  /**
+   * The app names no browser module in its root `package.json`'s
+   * `desktop.product.browserModule`, so it isn't a web browser itself.
+   */
+  NoBrowserModule = "NoBrowserModule"
 }
 
 /**
@@ -774,7 +779,8 @@ export declare enum WebViewEventKind {
 
   /**
    * The host refused something without asking; its details are the `request`, `download`, `newWindow`, `permission`,
-   * `fileChooser`, `authentication`, `certificate`, `nestedView` or `print`, and the `origin` that asked.
+   * `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView` or `print`, and
+   * the `origin` that asked.
    */
   RequestRefused = "RequestRefused",
 
@@ -4466,6 +4472,70 @@ export declare class WebViewInjection {
 }
 
 /**
+ * The browser a module's web views present to sites, the `browser` of its `webViews.json`: their pages get the user agent other Chromium
+ * browsers send, which ends with this name and version and names neither the app nor Electron.
+ */
+export declare class WebViewBrowser {
+  /**
+   * The product's name, letters and digits only, such as `SampleBrowser`.
+   */
+  public readonly name: string;
+
+  /**
+   * The product's version, numbers and dots only, such as `1.2.3`.
+   */
+  public readonly version: string;
+
+  /**
+   * Creates the browser.
+   *
+   * @param name The product's name, letters and digits only.
+   * @param version The product's version, numbers and dots only, with a number at each end.
+   * @throws ArgumentException synchronously when the name or the version is empty or has another character, or the version starts or ends with a
+   * dot or has two dots in a row.
+   *
+   * @example
+   * ```ts
+   * import { WebViewBrowser } from "@noldova/desktop.protocol";
+   *
+   * export const browser: WebViewBrowser = new WebViewBrowser("SampleBrowser", "1.2.3");
+   * ```
+   */
+  public constructor(name: string, version: string);
+
+  /**
+   * Reads the browser from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The browser.
+   * @throws JsonException synchronously when the value is not a valid browser.
+   *
+   * @example
+   * ```ts
+   * import { WebViewBrowser } from "@noldova/desktop.protocol";
+   *
+   * export const browser: WebViewBrowser = WebViewBrowser.fromJson({ name: "SampleBrowser", version: "1.2.3" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewBrowser;
+
+  /**
+   * Writes the browser in its wire form.
+   *
+   * @returns The browser's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { WebViewBrowser } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewBrowser("SampleBrowser", "1.2.3").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A module's `webViews.json`: the debugging calls its runtime part may send
  * its web views, the events it reads from them, and the keys its pane takes
  * from them. Only a module that declares it opens web views.
@@ -4527,6 +4597,19 @@ export declare class WebViewDeclaration {
   public readonly popUps: boolean;
 
   /**
+   * The browser the module's views present to sites, or `null` when they send
+   * the engine's own user agent, which names the app and Electron.
+   */
+  public readonly browser: WebViewBrowser | null;
+
+  /**
+   * Whether the person can give the module's pages files, by a page's own
+   * file button or by dropping them on the page; the host refuses both
+   * otherwise.
+   */
+  public readonly fileUploads: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4541,6 +4624,10 @@ export declare class WebViewDeclaration {
    * nothing, by default.
    * @param popUps Whether a page's popup request opens a pop-up window tied to
    * it; `false` by default.
+   * @param browser The browser the module's views present to sites; `null`,
+   * for the engine's own user agent, by default.
+   * @param fileUploads Whether the person can give a page files; `false` by
+   * default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -4556,7 +4643,8 @@ export declare class WebViewDeclaration {
    * ```
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
-    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean);
+    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
+    browser?: WebViewBrowser | null, fileUploads?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -7502,6 +7590,70 @@ export interface IKeyStroke {
 }
 
 /**
+ * The option of another setting a setting shows with, such as a field for an
+ * address that shows only while "A page I choose" is chosen.
+ */
+export declare class SettingMatch {
+  /**
+   * The other setting's name, a choice of the same module.
+   */
+  public readonly setting: QualifiedName;
+
+  /**
+   * The value it must have, one of its options.
+   */
+  public readonly value: string;
+
+  /**
+   * Creates the match.
+   *
+   * @param setting The other setting's name.
+   * @param value The value it must have.
+   *
+   * @example
+   * ```ts
+   * import { QualifiedName, SettingMatch } from "@noldova/desktop.protocol";
+   *
+   * export const match: SettingMatch = new SettingMatch(QualifiedName.parse("notes.start"), "Chosen");
+   * ```
+   */
+  public constructor(setting: QualifiedName, value: string);
+
+  /**
+   * Reads a match from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The match.
+   * @throws JsonException synchronously when a field is missing or invalid
+   * or another field is present.
+   *
+   * @example
+   * ```ts
+   * import { SettingMatch } from "@noldova/desktop.protocol";
+   *
+   * export const match: SettingMatch = SettingMatch.fromJson({ setting: "notes.start", value: "Chosen" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SettingMatch;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `setting` and `value` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { QualifiedName, SettingMatch } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new SettingMatch(QualifiedName.parse("notes.start"), "Chosen").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One option of a choice setting: the value stored and the title people
  * see.
  */
@@ -8061,6 +8213,13 @@ export declare class SettingDefinition {
   public readonly shownWith: SettingCondition | null;
 
   /**
+   * The value of another setting this one shows with, or `null` when it
+   * shows whatever the others are. While the other setting has another
+   * value, this one is hidden from the person and keeps its own value.
+   */
+  public readonly shownWhile: SettingMatch | null;
+
+  /**
    * Creates the definition.
    *
    * @param name The setting's name.
@@ -8077,9 +8236,11 @@ export declare class SettingDefinition {
    * @param group The group on the page; not blank.
    * @param shownWith What the app must have for the setting to show; `null`
    * by default, when it shows in every app.
+   * @param shownWhile The value of another setting it shows with; `null` by
+   * default, when it always shows.
    * @throws ArgumentException synchronously when a text is blank, the type
-   * does not accept the default, or the scopes repeat or are given for a
-   * device setting.
+   * does not accept the default, the scopes repeat or are given for a
+   * device setting, or the setting would show with a value of its own.
    *
    * @example
    * ```ts
@@ -8100,7 +8261,8 @@ export declare class SettingDefinition {
     scopes: readonly QualifiedName[],
     page: string,
     group: string,
-    shownWith?: SettingCondition | null);
+    shownWith?: SettingCondition | null,
+    shownWhile?: SettingMatch | null);
 
   /**
    * Reads a definition from its wire form, the form `settings.json` uses.

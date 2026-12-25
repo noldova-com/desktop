@@ -47,6 +47,7 @@ import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
+import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
@@ -69,6 +70,7 @@ import { WebViewSessionRecord } from "./web-view-session-record.js";
 import type { WebViewSessionStore } from "./web-view-session-store.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewStoredSites } from "./web-view-stored-sites.js";
+import { WebViewUserAgent } from "./web-view-user-agent.js";
 
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
@@ -97,6 +99,7 @@ export class WebViewHost {
   private readonly followSpelling: (session: ISpellCheckHost) => void;
   private readonly store: WebViewSessionStore;
   private readonly readWindowKey: (windowId: number) => string | undefined;
+  private readonly askForFilesAsync: (windowId: number, request: WebViewFileRequest) => Promise<readonly string[]>;
   private readonly sites: SiteGate;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly kept: OpenWebView[] = [];
@@ -138,6 +141,7 @@ export class WebViewHost {
     followSpelling: (session: ISpellCheckHost) => void,
     store: WebViewSessionStore,
     readWindowKey: (windowId: number) => string | undefined,
+    askForFilesAsync: (windowId: number, request: WebViewFileRequest) => Promise<readonly string[]>,
     sites: SiteGate) {
     this.engine = engine;
     this.check = check;
@@ -157,6 +161,7 @@ export class WebViewHost {
     this.followSpelling = followSpelling;
     this.store = store;
     this.readWindowKey = readWindowKey;
+    this.askForFilesAsync = askForFilesAsync;
     this.sites = sites;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
@@ -178,6 +183,10 @@ export class WebViewHost {
     const partition = Resources.formatWebViewPartition(owner, key);
     this.downloads.keepApart();
     const session = this.readSession(partition);
+    const userAgent = Object.isNull(declaration.browser) ? this.engine.userAgent : WebViewUserAgent.format(declaration.browser, this.platform, this.engine.engineVersion);
+    session.setUserAgent(userAgent);
+    if (!Object.isNull(declaration.browser))
+      this.engine.setFallbackUserAgent(userAgent);
     this.nextId += 1;
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
     const clears = this.clearsOf(partition);
@@ -190,7 +199,8 @@ export class WebViewHost {
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(partition) ?? null, waitAsync, this.log),
-      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId), this.sites);
+      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
+      t => this.askForFilesAsync(windowId, t), this.sites);
     if (this.clearsOf(partition) !== clears)
       open.clearProfile();
     this.views.set(info.id, open);

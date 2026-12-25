@@ -7,6 +7,7 @@
  */
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
+import type { IPoint } from "./off-cursor-placement.ts";
 
 export class ViewPressFixture {
   private readonly mainProcess: MainProcessFixture;
@@ -17,16 +18,7 @@ export class ViewPressFixture {
 
   public async pressAsync(address: string | null, x: number, y: number, button: "left" | "middle" | "right", isCommandHeld: boolean = false): Promise<boolean> {
     const id = await this.findViewAsync(address);
-    const views = this.mainProcess.window.locator("webview");
-    const index = await views.evaluateAll((all, wanted) => all.findIndex(t => {
-      try {
-        return Reflect.apply(Reflect.get(t, "getWebContentsId"), t, []) === wanted;
-      }
-      catch {
-        return false;
-      }
-    }), id);
-    const box = index < 0 ? null : await views.nth(index).boundingBox();
+    const box = await this.readBoxAsync(id);
     if (Object.isNull(box))
       return false;
     return await this.mainProcess.application.evaluate(({ BrowserWindow, webContents }, [wanted, viewX, viewY, left, top, pressed, isHeld]) => {
@@ -41,6 +33,23 @@ export class ViewPressFixture {
         view.sendInputEvent({ type, ...at, button: pressed, clickCount: 1, modifiers: isHeld ? [command] : [] });
       return true;
     }, [id, box.x, box.y, x, y, button, isCommandHeld] as const);
+  }
+
+  public async findBoxAsync(address: string | null): Promise<IPoint | null> {
+    return await this.readBoxAsync(await this.findViewAsync(address));
+  }
+
+  private async readBoxAsync(id: number | null): Promise<IPoint | null> {
+    const views = this.mainProcess.window.locator("webview");
+    const index = await views.evaluateAll((all, wanted) => all.findIndex(t => {
+      try {
+        return Reflect.apply(Reflect.get(t, "getWebContentsId"), t, []) === wanted;
+      }
+      catch {
+        return false;
+      }
+    }), id);
+    return index < 0 ? null : await views.nth(index).boundingBox();
   }
 
   private findViewAsync(address: string | null): Promise<number | null> {

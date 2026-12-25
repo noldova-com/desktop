@@ -793,26 +793,39 @@ export class ModuleCatalogTests {
 
   @TestMethod
   public acceptsAPermissionsModuleThatDesktopModulesLists(): Promise<void> {
-    return ModuleCatalogTests.permissionsRunAsync({ permissionsModule: "sample", name: String.empty }, ModuleCatalogTests.INVALID_NAME);
+    return ModuleCatalogTests.productRunAsync({ permissionsModule: "sample", name: String.empty }, ModuleCatalogTests.INVALID_NAME);
   }
 
   @TestMethod
   public acceptsAnAppWithoutAPermissionsModule(): Promise<void> {
-    return ModuleCatalogTests.permissionsRunAsync({ name: String.empty }, ModuleCatalogTests.INVALID_NAME);
+    return ModuleCatalogTests.productRunAsync({ name: String.empty }, ModuleCatalogTests.INVALID_NAME);
   }
 
   @TestMethod
   public refusesAPermissionsModuleThatDesktopModulesDoesNotList(): Promise<void> {
-    return ModuleCatalogTests.permissionsRunAsync(
+    return ModuleCatalogTests.productRunAsync(
       { permissionsModule: "notes" },
       "The root package.json's desktop.product.permissionsModule must be the id of a module in desktop.modules, not \"notes\".\n");
   }
 
   @TestMethod
   public refusesAPermissionsModuleThatIsNotAnId(): Promise<void> {
-    return ModuleCatalogTests.permissionsRunAsync(
+    return ModuleCatalogTests.productRunAsync(
       { permissionsModule: null },
       "The root package.json's desktop.product.permissionsModule must be the id of a module in desktop.modules, not null.\n");
+  }
+
+  @TestMethod
+  public acceptsABrowserModuleThatDesktopModulesLists(): Promise<void> {
+    return ModuleCatalogTests.productRunAsync({ browserModule: "sample", name: String.empty }, ModuleCatalogTests.INVALID_NAME);
+  }
+
+  @TestMethod
+  public async refusesABrowserModuleThatDesktopModulesDoesNotListOrThatIsNotAnId(): Promise<void> {
+    for (const browserModule of ["notes", null])
+      await ModuleCatalogTests.productRunAsync(
+        { browserModule },
+        `The root package.json's desktop.product.browserModule must be the id of a module in desktop.modules, not ${JSON.stringify(browserModule)}.\n`);
   }
 
   @TestMethod
@@ -1328,7 +1341,7 @@ export class ModuleCatalogTests {
     });
   }
 
-  private static async permissionsRunAsync(product: Readonly<Record<string, unknown>>, ending: string): Promise<void> {
+  private static async productRunAsync(product: Readonly<Record<string, unknown>>, ending: string): Promise<void> {
     await using app = await ModuleAppFixture.createAsync(ModuleAppFixture.NEEDED, ModuleAppFixture.NEEDED);
     await app.writeProductAsync(product);
     const output = new PassThrough();

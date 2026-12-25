@@ -196,6 +196,7 @@ export class ProductAboutTests {
       "export const productHiddenMenuGroups: readonly string[] = [];",
       "export const productHideMacLayoutButton: boolean = false;",
       "export const productStatusBar: boolean = true;",
+      "export const productIsBrowserApp: boolean = false;",
       String.empty
     ].join("\n");
   }

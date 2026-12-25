@@ -15,6 +15,7 @@ import {
 } from "@noldova/desktop.protocol";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
+import type { WebViewFileRequest } from "../../src/models/web-view-file-request.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
@@ -102,6 +103,7 @@ class OpenWebViewHarness {
   public isLost: boolean = false;
   public isAnswerHeld: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
+  public askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]> = () => Promise.resolve([]);
   public onInput: () => void = () => undefined;
   public onReport: (event: WebViewEvent) => void = () => undefined;
 
@@ -127,7 +129,8 @@ class OpenWebViewHarness {
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false,
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
-      new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder, sites);
+      new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
+      t => this.askForFilesAsync(t), sites);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -266,6 +269,9 @@ export class OpenWebViewTests {
   });
 
   private static readonly PAGE_CALLS_AND_WINDOWS: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, OpenWebViewTests.PAGE_CALLS.events, [], true);
+  private static readonly FILES: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, OpenWebViewTests.PAGE_CALLS.events, [], false, [], [], null, null, false, null, true);
+  private static readonly CHOOSER: object = { frameId: "main", mode: "selectSingle", backendNodeId: 9 };
+  private static readonly FILE_REFUSED: string = "RequestRefused {\"request\":\"fileChooser\",\"origin\":\"https://example.com\"}";
   private static readonly NAVIGATIONS: WebViewDeclaration = WebViewDeclaration.fromJson({
     methods: [
       { name: "Input.dispatchMouseEvent", parameters: { type: { required: true }, x: {}, y: {} } },
@@ -299,7 +305,8 @@ export class OpenWebViewTests {
     Assert.areEqual(JSON.stringify([
       { method: "Page.enable", params: {} },
       { method: "Target.setAutoAttach", params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }] } },
-      { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } }
+      { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } },
+      { method: "Runtime.addBinding", params: { name: "noldovaNoteFile", executionContextName: "noldova.files" } }
     ]), JSON.stringify(harness.contents.debugger.sent.filter(t => t.method !== "Page.addScriptToEvaluateOnNewDocument")));
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable", harness.contents.debugger.methods().slice(0, 3).join(","));
     Assert.areEqual(7, harness.open.contents?.id);
@@ -492,7 +499,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("0,0", same);
     Assert.areEqual(isLate ? "1,1" : "0,1", [first, second].join(","));
-    Assert.areEqual("host|host,new;", [exempt, scripts(begun)].join("|"));
+    Assert.areEqual("host,host|host,host,new;", [exempt, scripts(begun)].join("|"));
   }
 
   @TestMethod
@@ -795,7 +802,7 @@ export class OpenWebViewTests {
     ];
 
     Assert.areEqual("1 null NotAllowed|2 null NotAllowed", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -979,6 +986,104 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async opensAFileChooserOnlyForTheModulesThatTakeFilesOnThePersonsOwnNewPress(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    const plain = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+    let asked = 0;
+    harness.askForFilesAsync = () => {
+      asked += 1;
+      return Promise.resolve([]);
+    };
+    const open = async (target: OpenWebViewHarness): Promise<void> => {
+      target.time += 100;
+      target.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+      await new Promise(resolve => setImmediate(resolve));
+    };
+
+    plain.contents.url = "https://example.com/form";
+    plain.contents.inputInPage("mouseDown");
+    await open(plain);
+    await open(harness);
+    harness.time += 2000;
+    harness.contents.inputInPage("mouseDown");
+    await open(harness);
+    await open(harness);
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("Enter", "Enter", false, "keyDown", true));
+    await open(harness);
+    harness.time += 2000;
+    harness.contents.inputInPage("mouseDown");
+    await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 4, y: 5 }, 1000);
+    await open(harness);
+
+    Assert.areEqual(1, asked);
+    Assert.areEqual(OpenWebViewTests.FILE_REFUSED, plain.describe());
+    Assert.isTrue(harness.describe().startsWith(OpenWebViewTests.FILE_REFUSED), harness.describe());
+  }
+
+  @TestMethod
+  public async opensNoFileChooserAndTakesNoDroppedFileWhileAnAgentControlsTheView(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    let asked = 0;
+    const chosen = Promise.withResolvers<readonly string[]>();
+    harness.askForFilesAsync = () => {
+      asked += 1;
+      return chosen.promise;
+    };
+    const drops = (): string => harness.contents.debugger.sent.filter(t => t.method === "Runtime.evaluate").map(t => String(Reflect.get(t.params, "expression")))
+      .filter(t => t.startsWith("globalThis.noldovaTakesFiles")).map(t => t.slice(0, 40)).join(" ");
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+    await Condition.waitAsync(() => asked === 1);
+    await harness.open.setControlledAsync(true);
+    chosen.resolve(["/chosen/one.txt"]);
+    await Condition.waitAsync(() => harness.describe().includes("RequestRefused"));
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+    await Condition.waitAsync(() => drops().endsWith("false;"));
+    await harness.open.setControlledAsync(false);
+    await Condition.waitAsync(() => drops().endsWith("true;"));
+
+    Assert.areEqual(1, asked);
+    Assert.isFalse(harness.contents.debugger.methods().includes("DOM.setFileInputFiles"));
+  }
+
+  @TestMethod
+  public async tellsOfAFolderThatAFrameWithoutASiteAsksFor(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    harness.contents.debugger.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { accept: "", multiple: false, wantsFolder: true, origin: "null" } } }));
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+    await Condition.waitAsync(() => harness.describe().includes("RequestRefused"));
+
+    Assert.areEqual("RequestRefused {\"request\":\"folderWithoutSite\",\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
+  public async tellsOfADroppedFolder(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+
+    harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "droppedFolder" });
+
+    Assert.areEqual("RequestRefused {\"request\":\"droppedFolder\",\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
+  @TestData("Page.fileChooserOpened", { mode: "selectSingle" }, "frame-1", 1)
+  @TestData("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "" }, "", 1)
+  @TestData("Runtime.bindingCalled", { name: "noldovaNoteFile", payload: "" }, "frame-1", 1)
+  @TestData("Runtime.bindingCalled", { name: "other", payload: "" }, "frame-1", 0)
+  public async tellsOfAFileRefusedInAnyFrame(method: string, params: object, session: string, count: number): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.contents.url = "https://example.com/form";
+
+    harness.contents.debugger.receive(method, params, session);
+
+    Assert.areEqual(count === 0 ? String.empty : "RequestRefused {\"request\":\"fileChooser\",\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
   public async neverTurnsTheRuntimeDomainOnItselfAndPassesAModulesEnableAndDisableToThePageAsTheyAre(): Promise<void> {
     const results: string[] = [];
     for (const platform of ["linux", "darwin"]) {
@@ -994,19 +1099,19 @@ export class OpenWebViewTests {
       results.push(`${platform} ${domain.join(",")} ${harness.presses.join(",")} ${methods.filter(t => t === "Page.getFrameTree").length}`);
     }
 
-    Assert.areEqual("linux Runtime.enable,Runtime.disable f 1|darwin Runtime.enable,Runtime.disable  0", results.join("|"));
+    Assert.areEqual("linux Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
   }
 
   @TestMethod
   public async listensForAccessKeysInAnIsolatedWorldOnWindowsAndLinuxButNotOnMacOS(): Promise<void> {
     const linux = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const mac = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "darwin").startAsync();
-    const { method, params } = linux.contents.debugger.sent[5] ?? new SentDebuggerCommand(String.empty, {});
+    const { method, params } = linux.contents.debugger.sent[7] ?? new SentDebuggerCommand(String.empty, {});
 
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
     Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaTakeAccessKey"));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog", mac.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -4340,7 +4445,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual(String.empty, sentBefore);
     Assert.areEqual("4 {\"data\":\"AA==\"} none", OpenWebViewTests.describe(await answering));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
     Assert.areEqual(0, harness.waits.count(1000));
   }
 
@@ -4354,7 +4459,7 @@ export class OpenWebViewTests {
     await harness.open.bindAsync(harness.contents);
 
     Assert.areEqual("6 null TimedOut", OpenWebViewTests.describe(answer));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -4551,6 +4656,20 @@ export class OpenWebViewTests {
     Assert.areEqual(1, starts);
     Assert.areEqual(0, harness.contents.processStarts);
     Assert.areEqual("restore 0 https://example.com/a state of https://example.com/a", fresh.calls.join(","));
+  }
+
+  @TestMethod
+  public async opensAViewAndLogsItWhenTheEngineRefusesTheRuleForDroppedFiles(): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.NAVIGATIONS);
+    harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument",
+      params => Reflect.get(params, "worldName") === "noldova.files" ? Promise.reject(new Error("The engine refused the script.")) : Promise.resolve({}));
+    await harness.startAsync();
+
+    const answer = await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 4, y: 5 }, 1000);
+
+    Assert.areEqual("1 {} none", OpenWebViewTests.describe(answer));
+    Assert.areEqual("Web view 1 has a page or a frame that takes dropped files, or tells of none it refuses: Error: The engine refused the script.",
+      harness.logs.filter(t => t.includes("dropped files")).join("|"));
   }
 
   @TestMethod
@@ -6796,6 +6915,17 @@ export class OpenWebViewTests {
     await answering;
     contents.onIsolated = () => Promise.resolve(0);
     return answered;
+  }
+
+  private static async openWithFilesAsync(): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.FILES).startAsync();
+    const { debugger: engine } = harness.contents;
+    harness.contents.url = "https://example.com/form";
+    engine.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main" } } }));
+    engine.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    engine.replies.set("DOM.resolveNode", () => Promise.resolve({ object: { objectId: "node" } }));
+    engine.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { accept: "", multiple: false, wantsFolder: false, origin: "https://example.com" } } }));
+    return harness;
   }
 
   private static async openWithPopUpsAsync(declaration: WebViewDeclaration = OpenWebViewTests.POP_UPS): Promise<OpenWebViewHarness> {

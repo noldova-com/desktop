@@ -1340,7 +1340,8 @@ export declare class DebianHandoff implements IUpdateHandoff {
   /**
    * Creates the handoff.
    *
-   * @param installer The pkexec program that runs the update installer as root, or `null` when the system has none.
+   * @param findInstaller Gives the pkexec program that runs the update installer as root, or `null` when the system has
+   * none; asked each time an update is about to be installed, so a pkexec installed or removed meanwhile counts.
    * @param updateInstaller The package's update installer, as {@link DebianHandoff.findUpdateInstaller} finds it, or
    * `null` when it is missing or someone other than root can change it.
    * @param runAsync Runs a program with its arguments and resolves once it exits successfully, or rejects with why it
@@ -1356,11 +1357,11 @@ export declare class DebianHandoff implements IUpdateHandoff {
    * import { DebianHandoff, UpdateSignatureCheck } from "@noldova/desktop.electron";
    *
    * const check = new UpdateSignatureCheck(ProductInfo.current.linuxUpdateKeys, process.platform, process.arch, console.log, Date.now);
-   * export const handoff: DebianHandoff = new DebianHandoff("/usr/bin/pkexec", DebianHandoff.findUpdateInstaller("/opt/Sample/resources/linux-update-install"),
+   * export const handoff: DebianHandoff = new DebianHandoff(() => "/usr/bin/pkexec", DebianHandoff.findUpdateInstaller("/opt/Sample/resources/linux-update-install"),
    *   (program, args) => promisify(execFile)(program, [...args]), t => check.checkReadyAsync(t));
    * ```
    */
-  public constructor(installer: string | null, updateInstaller: string | null, runAsync: (program: string, programArguments: readonly string[]) => Promise<unknown>,
+  public constructor(findInstaller: () => string | null, updateInstaller: string | null, runAsync: (program: string, programArguments: readonly string[]) => Promise<unknown>,
     verifyAsync: (record: UpdateReadyRecord) => Promise<string | null>);
 
   /**
@@ -3936,6 +3937,16 @@ export interface IWebViewMenuParams extends IContextMenuParams {
  */
 export interface IWebViewEngine {
   /**
+   * The Chromium version the engine is built from, such as `156.0.8078.159`, whose first number a module's named browser presents.
+   */
+  readonly engineVersion: string;
+
+  /**
+   * The engine's own user agent, as the app started with it, which names the app and Electron.
+   */
+  readonly userAgent: string;
+
+  /**
    * Reads a profile's session, persistent and without an HTTP cache, so every response comes from the network.
    *
    * @param partition The profile's partition, `persist:<module>.<profile key>`.
@@ -3950,6 +3961,22 @@ export interface IWebViewEngine {
    * ```
    */
   readSession(partition: string): IWebViewSession;
+
+  /**
+   * Sets the user agent of pop-ups and of scripts in shared workers, which the engine keeps once for the whole app and not for each session.
+   * The app's own windows and requests keep theirs.
+   *
+   * @param userAgent The user agent.
+   * @example
+   * ```ts
+   * import type { IWebViewEngine } from "@noldova/desktop.electron";
+   *
+   * export function present(engine: IWebViewEngine, userAgent: string): void {
+   *   engine.setFallbackUserAgent(userAgent);
+   * }
+   * ```
+   */
+  setFallbackUserAgent(userAgent: string): void;
 
   /**
    * Finds the page of a `<webview>` a window holds, for the window to attach it to one of its views.
@@ -5532,6 +5559,21 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   openStorageReader?(): IWebViewStorageReader;
+
+  /**
+   * Sets the user agent of every page, frame, worker and request the session starts from now on.
+   *
+   * @param userAgent The user agent.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function present(session: IWebViewSession, userAgent: string): void {
+   *   session.setUserAgent(userAgent);
+   * }
+   * ```
+   */
+  setUserAgent(userAgent: string): void;
 
   /**
    * Reads where the session keeps its data, under which the host keeps the sessions of the profile's web views.
@@ -12811,8 +12853,8 @@ export declare class UpdateController {
    * @param currentVersion The installed version.
    * @param mustMove Whether Noldova Desktop Sample runs on macOS outside an Applications folder, where a newer version only shows
    * as available.
-   * @param refusal Why this copy can never install an update, such as {@link IUpdateHandoff.refusal}, or `null`. A newer
-   * version, and a ready update from its record, then show as failed with this reason, so nothing is downloaded,
+   * @param readRefusal Gives why this copy can't install an update, such as {@link IUpdateHandoff.refusal}, or `null`;
+   * asked at each check, so a reason that is gone no longer counts. While there is one, a newer version, and a ready update from its record, show as failed with it, so nothing is downloaded,
    * posted or restarted.
    * @param publish Receives each state.
    * @param postReadyAsync Posts `desktop.updateReady` for a version, resolving to whether the runtime took it.
@@ -12829,7 +12871,7 @@ export declare class UpdateController {
    * import { DeviceFileStore, type IUpdateCheckLock, type IUpdater, UpdateController } from "@noldova/desktop.electron";
    *
    * export function create(updater: IUpdater, lock: IUpdateCheckLock): UpdateController {
-   *   return new UpdateController(updater, new DeviceFileStore("/tmp/installation", "update-ready.json"), lock, "1.2.0", false, null, console.log,
+   *   return new UpdateController(updater, new DeviceFileStore("/tmp/installation", "update-ready.json"), lock, "1.2.0", false, () => null, console.log,
    *     () => Promise.resolve(true), console.error, Date.now, (wait, run) => {
    *       const timer = setTimeout(run, wait);
    *       return () => clearTimeout(timer);
@@ -12843,7 +12885,7 @@ export declare class UpdateController {
     lock: IUpdateCheckLock,
     currentVersion: string,
     mustMove: boolean,
-    refusal: string | null,
+    readRefusal: () => string | null,
     publish: (status: UpdateStatus) => void,
     postReadyAsync: (version: string) => Promise<boolean>,
     log: (text: string) => void,

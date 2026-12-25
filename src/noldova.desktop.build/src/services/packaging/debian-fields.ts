@@ -30,6 +30,9 @@ export class DebianFields {
     const shown = (await this.readAsync(Resources.debianLicenseField)).trim();
     if (shown !== license)
       throw new BuildException(Resources.formatDebianLicenseWrong(this.file, shown, license));
+    const recommended = (await this.readAsync(Resources.debianRecommendsField)).trim();
+    if (!recommended.split(Resources.debianPackageSeparator).some(t => t.trim() === Resources.debianAdministratorPackage))
+      throw new BuildException(Resources.formatDebianRecommendationMissing(this.file, recommended));
     return Resources.formatDebianFieldsChecked(summary.trim(), license);
   }
 

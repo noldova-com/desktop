@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 
+import type { BundledPackage } from "./models/packaging/bundled-package.ts";
+
 export class Resources {
   public static readonly commandName: string = "noldova-desktop-build";
   public static readonly buildCommand: string = "build";
@@ -744,6 +746,33 @@ export class Resources {
   public static readonly unpackedPatternCharacters: RegExp = /[*?[\]{}()!\\]/u;
   public static readonly unpackedPackagesFolder: string = `${Resources.nodeModulesFolder}${Resources.pathSegmentSeparator}`;
   public static readonly unpackedPackagePrefix: string = `**/${Resources.unpackedPackagesFolder}`;
+  public static readonly codeFilePattern: RegExp = /\.[cm]?js$/;
+  public static readonly codeCommentPattern: RegExp = /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu;
+  public static readonly emptyModuleText: string = "export {};";
+  public static readonly importSpecifierPattern: RegExp = /\b(?:from|import)\s*\(?\s*(?:"[^"\n]*"|'[^'\n]*')/gu;
+  public static readonly moduleAddressPattern: RegExp = /\bimport\.meta\b/u;
+  public static readonly moduleFieldPattern: RegExp = /\bimport\.meta\b(?!\.(?:url|filename|dirname|main)\b|\.resolve\(["'](?:@|[a-z]))|\bimport\(\s*(?:["']\.{1,2}\/[^"'\n]*["']\s*\+|`\.{1,2}\/)|\$\{[^`}]*\}[^`/\s]*\.[cm]?js[`?#]|\+\s*["'][^"'/\s]*\.[cm]?js["'?#]/u;
+  public static readonly namedFilePattern: RegExp = /(["'`/])([^"'`/\s\\${}?#]+)(?=(["'`?#]|\$\{))/gu;
+  public static readonly nameContinues: string = "*";
+  public static readonly moduleAddressDefines: Readonly<Record<string, string>> = {
+    "import.meta.url": "noldovaModuleUrl",
+    "import.meta.filename": "noldovaModuleFile",
+    "import.meta.dirname": "noldovaModuleFolder",
+    "import.meta.main": "noldovaModuleMain"
+  };
+  public static readonly scriptFileExtension: string = ".js";
+  public static readonly sourceMapExtension: string = ".map";
+  public static readonly sourceMapSourcesField: string = "sources";
+  public static readonly packagedMapPattern: RegExp = /^node_modules\/(@noldova\/[^/]+)\/.*\.js\.map$/u;
+  public static readonly currentFolderPrefix: string = "./";
+  public static readonly parentFolderPrefix: string = "../";
+  public static readonly hashbang: string = "#!";
+  public static readonly sourceStacksEntryName: string = "source-stacks-entry";
+  public static readonly sourceStacksFile: string = "source-stacks.mjs";
+  public static readonly bundleAddressesPlugin: string = "module-addresses";
+  public static readonly bundleStacksPlace: string = "noldova:source-stacks";
+  public static readonly bundleBanner: string = `import "${Resources.bundleStacksPlace}";`;
+  public static readonly bundleNoEntries: string = "its package.json names no exports, so other code may import any of its files";
   public static readonly unpackedNoneVerified: string = "The package's configuration keeps no named file outside app.asar.";
   public static readonly statusWindowField: string = "window";
   public static readonly statusTitleField: string = "title";
@@ -951,6 +980,8 @@ export class Resources {
   public static readonly kindField: string = "kind";
   public static readonly localityField: string = "locality";
   public static readonly shownWithField: string = "shownWith";
+  public static readonly shownWhileField: string = "shownWhile";
+  public static readonly settingField: string = "setting";
   public static readonly scopesField: string = "scopes";
   public static readonly summaryField: string = "summary";
   public static readonly argumentsField: string = "arguments";
@@ -968,11 +999,13 @@ export class Resources {
   public static readonly spaceKey: string = "Space";
   public static readonly newWindowsField: string = "newWindows";
   public static readonly popUpsField: string = "popUps";
+  public static readonly fileUploadsField: string = "fileUploads";
   public static readonly filterField: string = "filter";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly requestsField: string = "requests";
   public static readonly injectField: string = "inject";
   public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly browserField: string = "browser";
   public static readonly partitionConnectionsField: string = "partitionConnections";
   public static readonly scriptField: string = "script";
   public static readonly siteUseField: string = "siteUse";
@@ -1016,6 +1049,7 @@ export class Resources {
   public static readonly modulesField: string = "modules";
   public static readonly productField: string = "product";
   public static readonly permissionsModuleField: string = "permissionsModule";
+  public static readonly browserModuleField: string = "browserModule";
   public static readonly modulesListSection: string = `${Resources.desktopField}.${Resources.modulesField}`;
   public static readonly textType: string = "Text";
   public static readonly numberType: string = "Number";
@@ -1132,7 +1166,9 @@ export class Resources {
     Resources.nameField, Resources.titleField, Resources.descriptionField, Resources.typeField, Resources.defaultField, Resources.localityField, Resources.scopesField,
     Resources.pageField, Resources.groupField
   ];
-  public static readonly settingConditions: readonly string[] = ["PermissionsModule"];
+  public static readonly settingOptionalFields: readonly string[] = [Resources.shownWithField, Resources.shownWhileField];
+  public static readonly settingConditions: readonly string[] = ["PermissionsModule", "NoBrowserModule"];
+  public static readonly settingMatchFields: readonly string[] = [Resources.settingField, Resources.valueField];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
   public static readonly settingKindFields: ReadonlyMap<string, readonly string[]> = new Map([
@@ -1151,11 +1187,13 @@ export class Resources {
   public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
   public static readonly settingChoiceOptionFieldCount: number = 2;
-  public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.shownWithField}`;
+  public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.settingOptionalFields.join(" and ")}`;
   public static readonly settingTextsBlank: string = "must have a title, description, page and group that are not blank";
   public static readonly settingDefaultInvalid: string = "must have a default its type accepts";
   public static readonly settingLocalityInvalid: string = `must have the locality ${Resources.settingLocalities.join(" or ")}`;
   public static readonly settingShownWithInvalid: string = `must have no ${Resources.shownWithField} or ${Resources.settingConditions.join(" or ")}`;
+  public static readonly settingShownWhileInvalid: string =
+    `must have no ${Resources.shownWhileField}, or one with exactly ${Resources.settingMatchFields.join(" and ")}, which names an option of another choice in this file that has no ${Resources.shownWhileField} itself`;
   public static readonly settingScopesInvalid: string =
     `must list distinct scopes, each one its module declares among its ${Resources.settingScopesKind} or a dependency's, and none for a device setting`;
   public static readonly settingTypeInvalid: string =
@@ -1215,10 +1253,14 @@ export class Resources {
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
     "Page.setInterceptFileChooserDialog", "Page.disable", "Page.setDownloadBehavior", "Page.close", "Page.crash",
     "Network.setRequestInterception", "Network.continueInterceptedRequest", "DOM.setFileInputFiles", "Input.dispatchDragEvent",
-    "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents"
+    "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents", "Network.setUserAgentOverride", "Emulation.setUserAgentOverride",
+    "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField];
+  public static readonly webViewBrowserFields: readonly string[] = [Resources.nameField, Resources.versionField];
+  public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
+  public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
   public static readonly webViewFilterFields: readonly string[] = [Resources.requestsField, Resources.injectField, Resources.pagesField];
   public static readonly webViewPrivacyFields: readonly string[] = [Resources.webViewSettingsField, Resources.partitionConnectionsField, Resources.scriptField, Resources.siteUseField];
   public static readonly webViewMethodFields: readonly string[] = [Resources.nameField, Resources.parametersField];
@@ -1230,12 +1272,16 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField} and ${Resources.popUpsField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField} and ${Resources.fileUploadsField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
   public static readonly webViewNewWindowsNotBoolean: string = `must say ${Resources.newWindowsField} as true or false`;
   public static readonly webViewPopUpsNotBoolean: string = `must say ${Resources.popUpsField} as true or false`;
+  public static readonly webViewBrowserInvalid: string = `must give ${Resources.browserField} a ${Resources.nameField} and a ${Resources.versionField}, and nothing else`;
+  public static readonly webViewBrowserNameInvalid: string = `must give ${Resources.browserField}.${Resources.nameField} letters and digits only, such as SampleBrowser`;
+  public static readonly webViewBrowserVersionInvalid: string = `must give ${Resources.browserField}.${Resources.versionField} numbers and dots only, such as 1.2.3`;
+  public static readonly webViewFileUploadsNotBoolean: string = `must say ${Resources.fileUploadsField} as true or false`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
   public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField}, ${Resources.siteUseField} or ${Resources.scriptField}, each as true or false, at least one of them true, and ${Resources.scriptField} only with ${Resources.webViewSettingsField}`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
@@ -1691,6 +1737,10 @@ export class Resources {
   public static readonly debianDescriptionField: string = "Description";
   public static readonly debianBlankLine: string = ".";
   public static readonly debianLicenseField: string = "License";
+  public static readonly debianPackageSeparator: string = ",";
+  public static readonly debianRecommendsField: string = "Recommends";
+  public static readonly debianAdministratorPackage: string = "pkexec | policykit-1";
+  public static readonly debianRecommendedPackages: readonly string[] = ["libappindicator3-1", Resources.debianAdministratorPackage];
   public static readonly readlinkCommand: string = "readlink";
   public static readonly readlinkCanonicalOption: string = "--canonicalize-existing";
   public static readonly linuxCommandFolder: string = "/usr/bin";
@@ -1951,6 +2001,7 @@ export class Resources {
   public static readonly manifestDevDependenciesField: string = "devDependencies";
   public static readonly manifestFilesField: string = "files";
   public static readonly manifestExportsField: string = "exports";
+  public static readonly manifestBinField: string = "bin";
   public static readonly manifestCommitField: string = "gitHead";
   public static readonly manifestNoldovaField: string = "noldova";
   public static readonly manifestDesktopField: "desktop" = "desktop";
@@ -2089,6 +2140,7 @@ export class Resources {
   public static readonly productCategoriesField: string = "categories";
   public static readonly productWindowsSigningField: string = "windowsSigning";
   public static readonly productPermissionsModuleField: string = "permissionsModule";
+  public static readonly productBrowserModuleField: string = "browserModule";
   public static readonly productDescriptionField: string = "description";
   public static readonly productWebsiteField: string = "website";
   public static readonly productReleasesField: string = "releases";
@@ -2530,6 +2582,66 @@ export class Resources {
 
   public static formatStagePackages(names: readonly string[]): string {
     return `Packages in the stage: ${names.join(Resources.listSeparator) || Resources.noneLabel}.\n`;
+  }
+
+  public static formatStageBundled(packages: readonly BundledPackage[]): string {
+    return packages.filter(t => t.before > 0).map(t => Object.isNull(t.reason)
+      ? `Bundled ${t.name}: ${t.before} code files are now ${t.after}.\n`
+      : `Left ${t.name}'s ${t.before} code files as they are: ${t.reason}.\n`).join(String.empty);
+  }
+
+  public static formatBundleEntriesMissing(files: readonly string[]): string {
+    return `its package.json exports files it doesn't hold: ${files.join(Resources.listSeparator)}`;
+  }
+
+  public static formatBundleFieldsUnknown(files: readonly string[]): string {
+    return `the build can't follow how these files find others at run time: ${files.join(Resources.listSeparator)}`;
+  }
+
+  public static formatBundleUnreadable(error: unknown): string {
+    return `its code can't be bundled: ${String(error).replaceAll(/\s+/gu, " ")}`;
+  }
+
+  public static formatBundleFilesFixed(files: readonly string[]): string {
+    return `other code imports files that must stay as they are: ${files.join(Resources.listSeparator)}`;
+  }
+
+  public static formatBundleCopied(name: string, files: readonly string[]): string {
+    return `${name}'s bundle must hold each of the package's own files once, but holds a second copy or another package's file: ${files.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatBundleEntriesLost(name: string, files: readonly string[]): string {
+    return `${name}'s bundle lacks files that are started or read by their path: ${files.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatPackagedCopy(archive: string, source: string, first: string, second: string): string {
+    return `The installed ${archive} holds two copies of ${source}, in ${first} and ${second}; two copies share no state, and instanceof fails between them.`;
+  }
+
+  public static formatPackagedOnce(sources: number, packages: number): string {
+    return `The installed package holds each of its ${sources} source files with a map once, from ${packages} of the company's packages.`;
+  }
+
+  public static formatBundleEntriesOpen(targets: readonly string[]): string {
+    return `its package.json exports code files by a pattern: ${targets.join(Resources.listSeparator)}`;
+  }
+
+  public static formatTargetPattern(target: string): RegExp {
+    return new RegExp(`^${target.split(Resources.nameContinues).map(t => RegExp.escape(t)).join(".*")}$`, "u");
+  }
+
+  public static formatModuleAddresses(name: string, file: string, text: string): string {
+    const folder = JSON.stringify(`^(.*/node_modules/${RegExp.escape(name)}/).*$`);
+    const values = [
+      `noldovaModuleUrl = (t => t.url.replace(new RegExp(${folder}, "u"), (_, folder) => folder + ${JSON.stringify(file)}))(import.meta)`,
+      ...text.includes("import.meta.filename") || text.includes("import.meta.dirname") ? ["noldovaModuleFile = process.getBuiltinModule(\"node:url\").fileURLToPath(noldovaModuleUrl)"] : [],
+      ...text.includes("import.meta.dirname") ? ["noldovaModuleFolder = process.getBuiltinModule(\"node:path\").dirname(noldovaModuleFile)"] : [],
+      ...text.includes("import.meta.main") ? ["noldovaModuleMain = ((files, started) => process.getBuiltinModule(\"node:worker_threads\").isMainThread && files.existsSync(started) "
+        + "&& process.getBuiltinModule(\"node:url\").pathToFileURL(files.realpathSync(started)).href === noldovaModuleUrl)(process.getBuiltinModule(\"node:fs\"), process.argv[1] ?? \"\")"] : []
+    ];
+    const declaration = `const ${values.join(", ")}; `;
+    const start = text.startsWith(Resources.hashbang) ? text.indexOf("\n") + 1 : 0;
+    return `${text.slice(0, start)}${declaration}${text.slice(start)}`;
   }
 
   public static formatStageForeignAddons(addons: readonly string[]): string {
@@ -3936,8 +4048,8 @@ export class Resources {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name)} is a value the setting's type in ${file} refuses.`;
   }
 
-  public static formatCatalogPermissionsModuleInvalid(name: unknown): string {
-    return `The root ${Resources.packageManifestFileName}'s ${Resources.desktopField}.${Resources.productField}.${Resources.permissionsModuleField} must be the id of a module in ${Resources.modulesListSection}, not ${JSON.stringify(name)}.`;
+  public static formatCatalogProductModuleInvalid(field: string, name: unknown): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.desktopField}.${Resources.productField}.${field} must be the id of a module in ${Resources.modulesListSection}, not ${JSON.stringify(name)}.`;
   }
 
   public static formatModuleFormerNamesUndeclared(name: string): string {
@@ -4122,6 +4234,10 @@ export class Resources {
 
   public static formatProductStatusBarLine(isShown: boolean): string {
     return `export const productStatusBar: boolean = ${isShown};`;
+  }
+
+  public static formatProductIsBrowserAppLine(isBrowserApp: boolean): string {
+    return `export const productIsBrowserApp: boolean = ${isBrowserApp};`;
   }
 
   public static formatProductHideMacLayoutButtonLine(isHidden: boolean): string {
@@ -5288,8 +5404,12 @@ export class Resources {
     return `${file} shows its license as "${shown}", not ${license}.`;
   }
 
+  public static formatDebianRecommendationMissing(file: string, shown: string): string {
+    return `${file} must recommend ${Resources.debianAdministratorPackage}, which its updates need, but its ${Resources.debianRecommendsField} is ${JSON.stringify(shown)}.`;
+  }
+
   public static formatDebianFieldsChecked(summary: string, license: string): string {
-    return `The Debian package has a summary, "${summary}", a description and its license, ${license}.`;
+    return `The Debian package has a summary, "${summary}", a description and its license, ${license}, and recommends ${Resources.debianAdministratorPackage}.`;
   }
 
   public static formatDebianPackageTypeChecked(file: string): string {

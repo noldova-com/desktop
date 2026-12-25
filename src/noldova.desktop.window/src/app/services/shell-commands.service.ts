@@ -81,6 +81,7 @@ export class ShellCommandsService {
   private readonly updates: UpdateService = inject(UpdateService);
   private readonly notifications: NotificationListService = inject(NotificationListService);
   private readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
+  private readonly isBrowserApp: boolean = inject(BuildTokens.isBrowserApp);
   private readonly support: SupportService = inject(SupportService);
   private readonly restores: DatabaseRestoreService = inject(DatabaseRestoreService);
   private readonly document: Document = inject(DOCUMENT);
@@ -106,7 +107,7 @@ export class ShellCommandsService {
       t => this.place(t.tab, new SplitDropTarget(t.group.id, edge)), t => t.canSplit)),
     ...Object.values(DockSide).map(side => this.tabCommand(Resources.dockTabCommands[side], Resources.dockTabTitles[side], Resources.dockGlyphs[side],
       t => this.place(t.tab, new SideDropTarget(side)), t => t.tab.isMovable, t => t.tab.isMovable)),
-    new CommandContribution(Resources.moveTabToGroupCommand, Resources.moveTabToGroupTitle, Resources.moveToGlyph, null,
+    this.argumentCommand(Resources.moveTabToGroupCommand, Resources.moveTabToGroupTitle, Resources.moveToGlyph,
       commandArguments => this.done(() => {
         const move = this.moveOf(commandArguments);
         if (!Object.isNull(move))
@@ -142,14 +143,14 @@ export class ShellCommandsService {
       () => this.editAsync(action), () => this.canEdit(action))),
     new CommandContribution(Resources.copyAsMarkdownCommand, Resources.copyAsMarkdownTitle, Resources.copyAsMarkdownGlyph, null,
       () => this.copyAsMarkdownAsync(), () => this.edits.hasPageSelection()),
-    new CommandContribution(Resources.replaceMisspellingCommand, Resources.replaceMisspellingTitle, null, null,
+    this.argumentCommand(Resources.replaceMisspellingCommand, Resources.replaceMisspellingTitle, null,
       commandArguments => this.replaceMisspellingAsync(commandArguments), commandArguments => !Object.isNull(ShellCommandsService.textOf(commandArguments, Resources.textArgument))),
-    new CommandContribution(Resources.addToDictionaryCommand, Resources.addToDictionaryTitle, Resources.addToDictionaryGlyph, null,
+    this.argumentCommand(Resources.addToDictionaryCommand, Resources.addToDictionaryTitle, Resources.addToDictionaryGlyph,
       commandArguments => this.addToDictionaryAsync(commandArguments), commandArguments => !Object.isNull(ShellCommandsService.textOf(commandArguments, Resources.wordArgument))),
-    new CommandContribution(Resources.openLinkInAppCommand, Resources.formatOpenLinkInAppTitle(ProductName.current), Resources.openLinkInAppGlyph, null,
+    this.argumentCommand(Resources.openLinkInAppCommand, Resources.formatOpenLinkInAppTitle(ProductName.current), Resources.openLinkInAppGlyph,
       commandArguments => this.openLinkAsync(commandArguments, LinkPlace.InApp), commandArguments => this.opensInApp(commandArguments), null,
       commandArguments => this.opensInApp(commandArguments)),
-    new CommandContribution(Resources.openLinkInBrowserCommand, Resources.openLinkInBrowserTitle, Resources.openLinkInBrowserGlyph, null,
+    this.argumentCommand(Resources.openLinkInBrowserCommand, this.isBrowserApp ? Resources.openLinkInDefaultBrowserTitle : Resources.openLinkInBrowserTitle, Resources.openLinkInBrowserGlyph,
       commandArguments => this.openLinkAsync(commandArguments, LinkPlace.System), commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments)), null,
       commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments))),
     new CommandContribution(Resources.newWindowCommand, Resources.newWindowTitle, Resources.newWindowGlyph, this.bridge.isManyWindows ? Resources.newWindowKey : null,
@@ -179,7 +180,7 @@ export class ShellCommandsService {
     new CommandContribution(Resources.openLogFolderCommand, Resources.openLogFolderLabel, Resources.logFolderGlyph, null, () => this.support.openLogFolderAsync()),
     new CommandContribution(Resources.openBackupsFolderCommand, Resources.openBackupsFolderLabel, Resources.logFolderGlyph, null,
       () => this.support.openBackupsFolderAsync()),
-    new CommandContribution(Resources.restoreDatabaseCommand, Resources.restore, Resources.restoreGlyph, null,
+    this.argumentCommand(Resources.restoreDatabaseCommand, Resources.restore, Resources.restoreGlyph,
       commandArguments => this.done(() => {
         const module = ShellCommandsService.textOf(commandArguments, Resources.moduleArgument);
         const madeAt = ShellCommandsService.textOf(commandArguments, Resources.backupMadeAtArgument);
@@ -193,10 +194,10 @@ export class ShellCommandsService {
       () => this.layout.registry().hasDocument(ShellDocuments.modules.name)),
     new CommandContribution(Resources.showNotificationsCommand, Resources.showNotificationsTitle, Resources.notificationsGlyph, null,
       () => this.done(() => this.notifications.ask()), () => true, null, () => !this.hasStatusBar),
-    new CommandContribution(Resources.showInDialogCommand, Resources.showInDialogTitle, Resources.showInDialogGlyph, null,
+    this.argumentCommand(Resources.showInDialogCommand, Resources.showInDialogTitle, Resources.showInDialogGlyph,
       commandArguments => this.showInDialogAsync(commandArguments),
       commandArguments => !Object.isNull(this.shownTabOf(commandArguments))),
-    new CommandContribution(Resources.toggleToolbarCommand, Resources.toggleToolbarTitle, Resources.focusToolbarsGlyph, null,
+    this.argumentCommand(Resources.toggleToolbarCommand, Resources.toggleToolbarTitle, Resources.focusToolbarsGlyph,
       commandArguments => this.done(() => {
         const name = this.toolbarOf(commandArguments);
         if (!Object.isNull(name))
@@ -207,7 +208,7 @@ export class ShellCommandsService {
         const name = this.toolbarOf(commandArguments);
         return !Object.isNull(name) && this.toolbars.isShown(name);
       }),
-    ...Object.values(ToolbarMove).map(move => new CommandContribution(Resources.moveToolbarCommands[move], Resources.moveToolbarTitles[move], Resources.moveToolbarGlyphs[move], null,
+    ...Object.values(ToolbarMove).map(move => this.argumentCommand(Resources.moveToolbarCommands[move], Resources.moveToolbarTitles[move], Resources.moveToolbarGlyphs[move],
       commandArguments => this.done(() => {
         const name = this.toolbarOf(commandArguments);
         if (!Object.isNull(name)) {
@@ -219,7 +220,7 @@ export class ShellCommandsService {
         const name = this.toolbarOf(commandArguments);
         return !Object.isNull(name) && this.toolbars.canMove(name, move);
       })),
-    new CommandContribution(Resources.hideToolbarCommand, Resources.hideToolbarTitle, Resources.hideToolbarGlyph, null,
+    this.argumentCommand(Resources.hideToolbarCommand, Resources.hideToolbarTitle, Resources.hideToolbarGlyph,
       commandArguments => this.done(() => {
         const name = this.toolbarOf(commandArguments);
         if (!Object.isNull(name)) {
@@ -235,7 +236,7 @@ export class ShellCommandsService {
     new CommandContribution(Resources.goBackCommand, Resources.goBackTitle, Resources.goBackGlyph, null, () => this.done(() => this.history.go(-1)), () => this.history.canGoBack()),
     new CommandContribution(Resources.goForwardCommand, Resources.goForwardTitle, Resources.goForwardGlyph, null, () => this.done(() => this.history.go(1)),
       () => this.history.canGoForward()),
-    new CommandContribution(Resources.toggleViewCommand, Resources.toggleViewTitle, Resources.toggleViewGlyph, null,
+    this.argumentCommand(Resources.toggleViewCommand, Resources.toggleViewTitle, Resources.toggleViewGlyph,
       commandArguments => this.done(() => {
         const tab = this.viewOf(commandArguments);
         if (!Object.isNull(tab))
@@ -299,6 +300,12 @@ export class ShellCommandsService {
       }),
       commandArguments => holds(commandArguments, isEnabled), null,
       commandArguments => holds(commandArguments, isApplicable));
+  }
+
+  private argumentCommand(name: string, title: string, icon: string | null, runAsync: (commandArguments: JsonValue) => Promise<JsonValue>,
+    isEnabled: (commandArguments: JsonValue) => boolean, isChecked: ((commandArguments: JsonValue) => boolean) | null = null,
+    isApplicable: (commandArguments: JsonValue) => boolean = ShellCommandsService.always): CommandContribution {
+    return new CommandContribution(name, title, icon, null, runAsync, isEnabled, isChecked, isApplicable, true);
   }
 
   private static always(): boolean {

@@ -51,5 +51,6 @@ test.describe("window pages", () => {
     expect(await window.evaluate(() => ["fixture.fromFile", "length", "fixture.both", "desktop.fileOriginStorageMoved"].map(t => localStorage.getItem(t))))
       .toEqual(["kept", "named like a member", "new", "true"]);
     await expect.poll(() => mainProcess.acceptFailures(/The window's page asked again for the localStorage keys/u).length).toBe(1);
+    await mainProcess.checkpointAsync("window-page-loaded-again");
   });
 });

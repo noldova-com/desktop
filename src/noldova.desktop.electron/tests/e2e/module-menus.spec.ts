@@ -79,6 +79,7 @@ test.describe("the inline menu bar on Windows and Linux", () => {
     await expect(view.getByRole("menuitemcheckbox", { name: "Left dock" })).toHaveAttribute("aria-checked", "true");
     await view.getByRole("menuitemcheckbox", { name: "Left dock" }).click();
     await expect((await openBarMenuAsync(window, "View")).getByRole("menuitemcheckbox", { name: "Left dock" })).toHaveAttribute("aria-checked", "false");
+    await mainProcess.checkpointAsync("module-menus-view");
     await window.keyboard.press("Escape");
     await window.keyboard.press("Escape");
 

@@ -28,7 +28,7 @@ export class DebianHandoffTests {
   public async installsTheCheckedDownloadThroughTheUpdateInstallerUnderPkexecWithItsHashInHexAndGivesNoProcess(): Promise<void> {
     await DebianHandoffTests.withDownloadAsync(async download => {
       const ran: string[][] = [];
-      const handoff = new DebianHandoff("/usr/bin/pkexec", DebianHandoffTests.INSTALLER, (program, args) => {
+      const handoff = new DebianHandoff(() => "/usr/bin/pkexec", DebianHandoffTests.INSTALLER, (program, args) => {
         ran.push([program, ...args]);
         return Promise.resolve();
       }, () => Promise.resolve(null));
@@ -48,7 +48,7 @@ export class DebianHandoffTests {
   public async refusesADownloadThatChangedIsGoneOrIsAFolderWithoutInstallingAnything(): Promise<void> {
     await DebianHandoffTests.withDownloadAsync(async download => {
       const ran: string[] = [];
-      const handoff = new DebianHandoff("/usr/bin/pkexec", DebianHandoffTests.INSTALLER, program => {
+      const handoff = new DebianHandoff(() => "/usr/bin/pkexec", DebianHandoffTests.INSTALLER, program => {
         ran.push(program);
         return Promise.resolve();
       }, () => Promise.resolve(null));
@@ -68,7 +68,7 @@ export class DebianHandoffTests {
   @TestMethod
   public async reportsAnInstallThatFailsWithItsCause(): Promise<void> {
     await DebianHandoffTests.withDownloadAsync(async download => {
-      const handoff = new DebianHandoff("/usr/bin/pkexec", DebianHandoffTests.INSTALLER, () => Promise.reject(new Error("Command failed: pkexec, request dismissed")), () => Promise.resolve(null));
+      const handoff = new DebianHandoff(() => "/usr/bin/pkexec", DebianHandoffTests.INSTALLER, () => Promise.reject(new Error("Command failed: pkexec, request dismissed")), () => Promise.resolve(null));
 
       const failure = await Assert.throwsAsync(() => handoff.handOffAsync(new UpdateReadyRecord("1.3.0", download, DebianHandoffTests.HASH, true, null)), DebianPackageNotInstalledException);
 
@@ -81,7 +81,7 @@ export class DebianHandoffTests {
   public async refusesWithoutPkexecAndRunsNothing(): Promise<void> {
     await DebianHandoffTests.withDownloadAsync(async download => {
       const ran: string[] = [];
-      const handoff = new DebianHandoff(null, DebianHandoffTests.INSTALLER, program => {
+      const handoff = new DebianHandoff(() => null, DebianHandoffTests.INSTALLER, program => {
         ran.push(program);
         return Promise.resolve();
       }, () => Promise.resolve(null));
@@ -96,13 +96,38 @@ export class DebianHandoffTests {
   }
 
   @TestMethod
+  public async looksForPkexecAgainAtEachInstallSoOneInstalledOrRemovedMeanwhileCounts(): Promise<void> {
+    await DebianHandoffTests.withDownloadAsync(async download => {
+      const ran: string[] = [];
+      let installer: string | null = null;
+      const handoff = new DebianHandoff(() => installer, DebianHandoffTests.INSTALLER, program => {
+        ran.push(program);
+        return Promise.resolve();
+      }, () => Promise.resolve(null));
+      const record = new UpdateReadyRecord("1.3.0", download, DebianHandoffTests.HASH, true, null);
+
+      const missing = await Assert.throwsAsync(() => handoff.handOffAsync(record), DebianInstallerMissingException);
+      installer = "/usr/bin/pkexec";
+      const refusal = handoff.refusal;
+      await handoff.handOffAsync(record);
+      installer = null;
+      const removed = await Assert.throwsAsync(() => handoff.handOffAsync(record), DebianInstallerMissingException);
+
+      Assert.isNull(refusal);
+      Assert.areEqual("/usr/bin/pkexec", ran.join(","));
+      Assert.areEqual(missing.message, removed.message);
+      Assert.areEqual(missing.message, handoff.refusal);
+    });
+  }
+
+  @TestMethod
   public async checksTheReadyRecordsSignatureAgainAndRunsNothingForAnUnsignedOrForgedOne(): Promise<void> {
     await DebianHandoffTests.withDownloadAsync(async download => {
       const [shipped, other] = [generateKeyPairSync("ed25519"), generateKeyPairSync("ed25519")];
       const check = new UpdateSignatureCheck([shipped.publicKey.export({ type: "spki", format: "der" }).toString("base64")], "linux", "x64", () => undefined, () => 0);
       const message = Buffer.from(`noldova-desktop-update/1\n1.3.0\nlinux-x64\n${basename(download)}\n${DebianHandoffTests.HASH}\n`, "utf8");
       const ran: string[] = [];
-      const handoff = new DebianHandoff("/usr/bin/pkexec", DebianHandoffTests.INSTALLER, program => {
+      const handoff = new DebianHandoff(() => "/usr/bin/pkexec", DebianHandoffTests.INSTALLER, program => {
         ran.push(program);
         return Promise.resolve();
       }, t => check.checkReadyAsync(t));
@@ -125,7 +150,7 @@ export class DebianHandoffTests {
   public async tellsEachRefusalOfTheUpdateInstallerByItsExitCode(): Promise<void> {
     await DebianHandoffTests.withDownloadAsync(async download => {
       const record = new UpdateReadyRecord("1.3.0", download, DebianHandoffTests.HASH, true, null);
-      const failWith = (code: number | string): DebianHandoff => new DebianHandoff("/usr/bin/pkexec", DebianHandoffTests.INSTALLER,
+      const failWith = (code: number | string): DebianHandoff => new DebianHandoff(() => "/usr/bin/pkexec", DebianHandoffTests.INSTALLER,
         () => Promise.reject(Object.assign(new Error(`Command failed: pkexec, exit ${code}`), { code })), () => Promise.resolve(null));
 
       const changed = await Assert.throwsAsync(() => failWith(65).handOffAsync(record), UpdateChangedBeforeHandoffException);
@@ -148,7 +173,7 @@ export class DebianHandoffTests {
   public async refusesWithoutAnUpdateInstallerOnlyRootCanChangeAndRunsNothing(): Promise<void> {
     await DebianHandoffTests.withDownloadAsync(async download => {
       const ran: string[] = [];
-      const handoff = new DebianHandoff("/usr/bin/pkexec", null, program => {
+      const handoff = new DebianHandoff(() => "/usr/bin/pkexec", null, program => {
         ran.push(program);
         return Promise.resolve();
       }, () => Promise.resolve(null));

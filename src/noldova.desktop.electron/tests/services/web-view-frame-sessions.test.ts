@@ -23,6 +23,7 @@ import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.
 export class WebViewFrameSessionsTests {
   private static readonly PAGE: string = "https://example.com/";
   private static readonly ADD: string = "Page.addScriptToEvaluateOnNewDocument";
+  private static readonly CHOOSERS: string = "Page.setInterceptFileChooserDialog";
   private static readonly DISABLE: string = "Emulation.setScriptExecutionDisabled";
   private static readonly RUN: string = "Runtime.runIfWaitingForDebugger";
 
@@ -41,7 +42,7 @@ export class WebViewFrameSessionsTests {
   @TestMethod
   public async setsUpAFrameBeforeItRunsWithThePrivacySettingsOnlyWhenTheyAreOn(): Promise<void> {
     this.printGuard.start(this.guest);
-    this.sessions.receive(this.guest, "Page.loadEventFired", {}, WebViewFrameSessionsTests.PAGE);
+    this.sessions.receive(this.guest, "Page.loadEventFired", {}, WebViewFrameSessionsTests.PAGE, String.empty);
 
     const plain = await this.attachAsync("a");
     await this.privacyGuard.prepareAsync(this.guest, WebViewFrameSessionsTests.PAGE, false);
@@ -49,9 +50,9 @@ export class WebViewFrameSessionsTests {
     this.privacyGuard.noteNavigation(this.guest);
     const guarded = await this.attachAsync("b");
 
-    const { ADD, RUN } = WebViewFrameSessionsTests;
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,${ADD},${ADD},${RUN}`, plain);
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${ADD},${ADD},${RUN}`, guarded);
+    const { ADD, CHOOSERS, RUN } = WebViewFrameSessionsTests;
+    Assert.areEqual(`Page.enable,Target.setAutoAttach,${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
+    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 
@@ -61,10 +62,40 @@ export class WebViewFrameSessionsTests {
     await this.attachAsync("a");
     await this.attachAsync("b");
 
-    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
+    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
     await this.printGuard.setControlledAsync(true);
 
     Assert.areEqual(`b ${WebViewFrameSessionsTests.ADD},b Page.removeScriptToEvaluateOnNewDocument`, this.guest.debugger.framed.join(","));
+  }
+
+  @TestMethod
+  public async tellsEverySessionThatIsStillThereWhetherThePageTakesFiles(): Promise<void> {
+    this.printGuard.start(this.guest);
+    await this.attachAsync("a");
+    await this.attachAsync("b");
+    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    const count = (): number => this.guest.debugger.methods().filter(t => t === "Page.getFrameTree").length;
+
+    this.sessions.takeFiles(this.guest, true);
+    Assert.areEqual("2 b Page.getFrameTree", `${count()} ${this.guest.debugger.framed.filter(t => t.endsWith("Page.getFrameTree")).join(",")}`);
+    this.sessions.reset();
+    this.sessions.takeFiles(this.guest, true);
+    this.sessions.takeFiles(null, true);
+    this.guest.destroyed = true;
+    this.sessions.takeFiles(this.guest, true);
+
+    Assert.areEqual(3, count());
+  }
+
+  @TestMethod
+  public async logsAPageItCantTellWhetherItTakesFiles(): Promise<void> {
+    this.guest.debugger.replies.set("Page.getFrameTree", () => Promise.reject(new Error("refused")));
+
+    this.sessions.takeFiles(this.guest, true);
+    await yieldTurn();
+
+    Assert.areEqual(1, this.logs.length);
+    Assert.isTrue(this.logs.join("|").endsWith("Error: refused"), this.logs.join("|"));
   }
 
   @TestMethod
@@ -87,8 +118,8 @@ export class WebViewFrameSessionsTests {
     this.printGuard.start(this.guest);
     await yieldTurn();
     this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
-    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 2);
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
@@ -109,8 +140,8 @@ export class WebViewFrameSessionsTests {
     this.printGuard.start(this.guest);
     await yieldTurn();
     this.guest.debugger.replies.set(ADD, () => new Promise(resolve => late.push(() => resolve({ identifier: "1" }))));
-    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 2);
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
@@ -119,7 +150,7 @@ export class WebViewFrameSessionsTests {
     await yieldTurn();
 
     const isHeldWithTheFrame = await this.printGuard.setControlledAsync(true);
-    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
+    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
     this.printGuard.keepFromAgents("a");
     const isHeldWithoutIt = await this.printGuard.setControlledAsync(true);
 
@@ -135,8 +166,8 @@ export class WebViewFrameSessionsTests {
     this.printGuard.start(this.guest);
     Assert.isTrue(await this.printGuard.setControlledAsync(true));
     this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
-    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 2);
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
@@ -158,15 +189,55 @@ export class WebViewFrameSessionsTests {
     for (const method of [ADD, DISABLE])
       this.guest.debugger.replies.set(method, () => Promise.reject(new Error("refused")));
 
-    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE);
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
     await Condition.waitAsync(() => this.logs.some(t => t.startsWith("Web view 1 loads a frame")));
 
     Assert.areEqual("Web view 1 loads a frame without its settings: Error: refused", this.logs.at(-1));
     Assert.isFalse(this.guest.debugger.framed.includes(`a ${RUN}`));
   }
 
+  @TestMethod
+  public async keepsAFrameWaitingWhenTheEngineDoesntRefuseItsFileChoosers(): Promise<void> {
+    const { CHOOSERS, RUN } = WebViewFrameSessionsTests;
+    this.printGuard.start(this.guest);
+    this.guest.debugger.replies.set(CHOOSERS, () => Promise.reject(new Error("refused")));
+
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.logs.length === 1);
+    await yieldTurn();
+
+    Assert.areEqual("Web view 1 loads a frame without its settings: Error: refused", this.logs.join("|"));
+    Assert.isFalse(this.guest.debugger.framed.includes(`a ${RUN}`));
+  }
+
+  @TestMethod
+  @TestData({ frame: { id: "main" } }, "", "Page.createIsolatedWorld,Runtime.addBinding,Runtime.evaluate", "")
+  @TestData({ frame: { id: "inner", parentId: "main" } }, "a", "Page.createIsolatedWorld,Runtime.addBinding,Runtime.evaluate", "a Page.createIsolatedWorld,a Runtime.addBinding,a Runtime.evaluate")
+  @TestData({ frame: {} }, "", "", "")
+  @TestData({}, "", "", "")
+  public async refusesDropsAgainOnEachPageAFrameShows(params: object, session: string, sent: string, framed: string): Promise<void> {
+    this.guest.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+
+    this.sessions.receive(this.guest, "Page.frameNavigated", params, WebViewFrameSessionsTests.PAGE, session);
+    await yieldTurn();
+
+    Assert.areEqual(sent, this.guest.debugger.methods().join(","));
+    Assert.areEqual(framed, this.guest.debugger.framed.join(","));
+    Assert.areEqual(sent.length === 0 ? 0 : 1, this.guest.debugger.sent.filter(t => Reflect.get(t.params, "contextId") === 7).length);
+  }
+
+  @TestMethod
+  public async tellsWhenAPageAFrameShowsTakesDrops(): Promise<void> {
+    this.guest.debugger.replies.set("Page.createIsolatedWorld", () => Promise.reject(new Error("refused")));
+
+    this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "main" } }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await yieldTurn();
+
+    Assert.areEqual("Web view 1 has a page or a frame that takes dropped files, or tells of none it refuses: Error: refused", this.logs.join("|"));
+  }
+
   private async attachAsync(session: string): Promise<string> {
-    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: session }, WebViewFrameSessionsTests.PAGE);
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: session }, WebViewFrameSessionsTests.PAGE, String.empty);
     Assert.areEqual(0, this.guest.debugger.framed.length);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`${session} ${WebViewFrameSessionsTests.RUN}`));
     return this.guest.debugger.framed.splice(0).map(t => t.slice(session.length + 1)).join(",");
