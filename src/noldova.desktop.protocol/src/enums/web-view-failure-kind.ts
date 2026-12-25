@@ -18,5 +18,6 @@ export enum WebViewFailureKind {
   ProfileCleared = "ProfileCleared",
   Unavailable = "Unavailable",
   DevicesInUse = "DevicesInUse",
+  UnsavedPdf = "UnsavedPdf",
   Protocol = "Protocol"
 }

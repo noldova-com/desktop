@@ -75,14 +75,14 @@ export class WebViewMenuFixture {
     this.otherOrigin = `http://localhost:${port}`;
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewMenuFixture> {
+  public static async openAsync(mainProcess: MainProcessFixture, command: string = "Open the page"): Promise<WebViewMenuFixture> {
     const window = mainProcess.window;
     const view = window.locator("[data-fixture-content=pages-view-0]");
     const held: ServerResponse[] = [];
     const server = await WebViewMenuFixture.startServerAsync(held);
     try {
       await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await CommandSearchFixture.searchAsync(window, command);
       await window.keyboard.press("Enter");
       await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
       const id = await view.getAttribute("data-view") ?? String.empty;
@@ -163,6 +163,16 @@ export class WebViewMenuFixture {
   public async readRefusedRequestsAsync(): Promise<readonly string[]> {
     const kept = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t));
     return kept.filter(t => t.readString("kind") === "RequestRefused").map(t => t.readObject("details")).map(t => `${t.readString("request")} ${t.readString("origin")}`);
+  }
+
+  public async readDetailsAsync(kind: string): Promise<readonly string[]> {
+    const kept = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t));
+    return kept.filter(t => t.readString("kind") === kind).map(t => JSON.stringify(t.readObject("details").toJson()));
+  }
+
+  public async isPdfHiddenAsync(): Promise<boolean> {
+    const states = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t)).filter(t => t.readString("kind") === "State");
+    return states.at(-1)?.readObject("details").hasField("isPdfHidden") === true;
   }
 
   public async askAsync(x: number, y: number, isMouse: boolean = false): Promise<JsonReader> {
