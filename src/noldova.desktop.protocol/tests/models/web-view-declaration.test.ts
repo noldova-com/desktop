@@ -42,7 +42,7 @@ export class WebViewDeclarationTests {
     Assert.isTrue(declaration.fileUploads);
     Assert.isFalse(declaration.popUps);
     Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"fileUploads\":true}", JSON.stringify(declaration.toJson()));
-    Assert.isTrue(new WebViewDeclaration([], [], [], false, [], [], null, null, false, true).fileUploads);
+    Assert.isTrue(new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, true).fileUploads);
     Assert.isFalse(WebViewDeclaration.fromJson({ fileUploads: false }).fileUploads);
     Assert.isFalse(WebViewDeclaration.fromJson({}).fileUploads);
     Assert.isFalse(new WebViewDeclaration().fileUploads);

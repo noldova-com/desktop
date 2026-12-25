@@ -268,7 +268,7 @@ export class OpenWebViewTests {
   });
 
   private static readonly PAGE_CALLS_AND_WINDOWS: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, OpenWebViewTests.PAGE_CALLS.events, [], true);
-  private static readonly FILES: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, OpenWebViewTests.PAGE_CALLS.events, [], false, [], [], null, null, false, true);
+  private static readonly FILES: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.PAGE_CALLS.methods, OpenWebViewTests.PAGE_CALLS.events, [], false, [], [], null, null, false, null, true);
   private static readonly CHOOSER: object = { frameId: "main", mode: "selectSingle", backendNodeId: 9 };
   private static readonly FILE_REFUSED: string = "RequestRefused {\"request\":\"fileChooser\",\"origin\":\"https://example.com\"}";
   private static readonly NAVIGATIONS: WebViewDeclaration = WebViewDeclaration.fromJson({
