@@ -17,9 +17,12 @@ import { Resources } from "../resources.js";
 export class WebViewOriginCheck {
   private readonly localOrigins: ReadonlySet<string>;
   private readonly readNeverAllowedPorts: () => ReadonlySet<number> | null;
+  private readonly areSitesOpen: boolean;
 
-  public constructor(localOrigins: readonly string[] = [], neverAllowedPorts: readonly number[] | (() => ReadonlySet<number> | null) = []) {
+  public constructor(localOrigins: readonly string[] = [], neverAllowedPorts: readonly number[] | (() => ReadonlySet<number> | null) = [],
+    areSitesOpen: boolean = true) {
     this.localOrigins = new Set(localOrigins);
+    this.areSitesOpen = areSitesOpen;
     if (Object.isFunction(neverAllowedPorts))
       this.readNeverAllowedPorts = neverAllowedPorts;
     else {
@@ -78,7 +81,7 @@ export class WebViewOriginCheck {
     if (Resources.webViewSubresourceSchemes.includes(parsed.protocol))
       return true;
     const socketScheme = Resources.webViewSocketSchemes.get(parsed.protocol);
-    if (!Resources.webViewSchemes.includes(parsed.protocol) && Object.isUndefined(socketScheme))
+    if (!this.areSitesOpen || (!Resources.webViewSchemes.includes(parsed.protocol) && Object.isUndefined(socketScheme)))
       return false;
     if (parsed.username.length > 0 || parsed.password.length > 0)
       return false;

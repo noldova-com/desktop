@@ -627,7 +627,8 @@ export class PreloadBridgeService extends ClipboardWriter {
         module: json.readString(nameof<IWebViewInput>(t => t.module)),
         view: json.readString(nameof<IWebViewInput>(t => t.view)),
         kind,
-        ...kind === WebViewInputKind.Dismissed ? { dismissal: PreloadBridgeService.readWebViewDismissed(json.readObject(nameof<IWebViewInput>(t => t.dismissal))) } : {}
+        ...kind === WebViewInputKind.Dismissed ? { dismissal: PreloadBridgeService.readWebViewDismissed(json.readObject(nameof<IWebViewInput>(t => t.dismissal))) } : {},
+        ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: json.readBoolean(nameof<IWebViewInput>(t => t.offersDebianPackage)) } : {}
       };
     }
     catch {

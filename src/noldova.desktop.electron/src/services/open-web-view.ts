@@ -59,6 +59,7 @@ import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
+import type { SiteGate } from "./site-gate.js";
 import { WebViewAskedLoad } from "./web-view-asked-load.js";
 import { WebViewCommit } from "./web-view-commit.js";
 import { WebViewContentsRules } from "./web-view-contents-rules.js";
@@ -107,6 +108,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly printGuard: WebViewPrintGuard;
   private readonly formGuard: WebViewFormGuard;
   private readonly openPopUp: (window: IPopUpWindow) => void;
+  private readonly sites: SiteGate;
   private readonly frameSessions: WebViewFrameSessions;
   private readonly fileChooser: WebViewFileChooser;
   private readonly commit: WebViewCommit;
@@ -173,6 +175,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private restoring: IWebViewContents | null = null;
   private saved: WebViewSavedSession | null;
   private isSavedPending: boolean;
+  private siteHold: PromiseWithResolvers<void> | null = null;
   private isStarted: boolean = false;
   private keptScroll: ScrollPosition | null = null;
   private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: ScrollPosition; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
@@ -242,7 +245,8 @@ export class OpenWebView implements IWebViewPressTarget {
     printGuard: WebViewPrintGuard,
     openPopUp: (window: IPopUpWindow) => void,
     pressOrder: WebViewPressOrder,
-    askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]>) {
+    askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]>,
+    sites: SiteGate) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -267,6 +271,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.printGuard = printGuard;
     this.openPopUp = openPopUp;
     this.pressOrder = pressOrder;
+    this.sites = sites;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, log);
@@ -525,6 +530,10 @@ export class OpenWebView implements IWebViewPressTarget {
   public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy, countsAsPress: boolean = false): Promise<JsonObject | null> {
     if (!isOpening)
       this.askedCount += 1;
+    if (!this.sites.isOpen && Resources.webViewSchemes.includes(URL.parse(url)?.protocol ?? String.empty))
+      return this.holdSiteAsync().then(() => this.isClosed ? null : OpenWebView.started());
+    if (!isOpening && url === Resources.blankPage)
+      this.leaveSite();
     return this.loadAskedAsync(url, isOpening, policy, isOpening ? this.loadedAsk : this.askedCount, countsAsPress);
   }
 
@@ -982,6 +991,7 @@ export class OpenWebView implements IWebViewPressTarget {
       return;
     this.setFullScreen(false);
     this.isClosed = true;
+    this.siteHold?.resolve();
     this.closePopUp();
     this.keeper.stop();
     this.refusals.close();
@@ -1577,7 +1587,25 @@ export class OpenWebView implements IWebViewPressTarget {
     return await this.goToRequestAsync(await this.findAllowedAsync(newer), newer) ?? OpenWebView.started();
   }
 
+  private async holdSiteAsync(): Promise<void> {
+    if (this.isClosed)
+      return;
+    this.siteHold ??= Promise.withResolvers();
+    this.input(Resources.inputSitesHeldKind, { [Resources.offersDebianPackageField]: this.sites.offersDebianPackage });
+    await this.siteHold.promise;
+  }
+
+  private leaveSite(): void {
+    if (Object.isNull(this.siteHold))
+      return;
+    this.siteHold.resolve();
+    this.siteHold = null;
+    this.input(Resources.inputSitesLeftKind);
+  }
+
   private async startSavedAsync(guest: IWebViewContents, count: number): Promise<void> {
+    if (!this.sites.isOpen && !this.waiting.some(t => !t.isOpening && t.url === Resources.blankPage))
+      await this.holdSiteAsync();
     const policy = await this.asked.promise;
     const url = Object.isNull(this.saved) ? null : this.saved.history.currentUrl;
     let address: WebViewNavigationRequest | undefined;

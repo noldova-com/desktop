@@ -39,7 +39,8 @@ export class FakeApplicationHost implements IApplicationHost {
   public readonly commandLine: ICommandLineHost = {
     appendSwitch: (name, value) => void this.calls.push(name === FakeApplicationHost.READ_EACH_TIME ? `appendSwitch ${name}` : this.refuseAfterReady(`appendSwitch ${name} ${value}`)),
     removeSwitch: name => void this.calls.push(`removeSwitch ${name}`),
-    getSwitchValue: name => this.switches.get(name) ?? String.empty
+    getSwitchValue: name => this.switches.get(name) ?? String.empty,
+    hasSwitch: name => this.switches.has(name)
   };
 
   public constructor(hasLock: boolean, isPackaged: boolean) {
@@ -100,6 +101,7 @@ export class FakeApplicationHost implements IApplicationHost {
 
   public enableSandbox(): void {
     this.calls.push(this.refuseAfterReady("enableSandbox"));
+    this.switches.delete("no-sandbox");
   }
 
   public quit(): void {

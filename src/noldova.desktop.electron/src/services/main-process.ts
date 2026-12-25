@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -91,6 +92,7 @@ import { RuntimeRequests } from "./runtime-requests.js";
 import { RuntimeStartup } from "./runtime-startup.js";
 import { SenderPolicy } from "./sender-policy.js";
 import { SharedFileServer } from "./shared-file-server.js";
+import { SiteGate } from "./site-gate.js";
 import { SpellChecker } from "./spell-checker.js";
 import { SpellingDictionaries } from "./spelling-dictionaries.js";
 import { SystemNotifier } from "./system-notifier.js";
@@ -332,6 +334,7 @@ export class MainProcess {
       log.write(failure);
     if (isElevated)
       log.write(Resources.formatRunningElevated(dataDirectory.root));
+    const sites = SiteGate.read(electron.app.commandLine, existsSync);
     if (!MainProcess.prepareBeforeReady(electron, process, log))
       return;
     timeline.mark(Resources.startupInstanceLockHeld);
@@ -383,6 +386,7 @@ export class MainProcess {
       launcher: createLauncher(launchSettings, installation, t => log.write(t)),
       icons,
       spelling,
+      sites,
       installation,
       presence,
       connector,

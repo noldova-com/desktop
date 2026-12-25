@@ -14,4 +14,5 @@ export interface IWebViewInput {
   readonly view: string;
   readonly kind: WebViewInputKind;
   readonly dismissal?: IWebViewDismissed;
+  readonly offersDebianPackage?: boolean;
 }

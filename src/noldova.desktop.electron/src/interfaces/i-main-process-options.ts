@@ -14,6 +14,7 @@ import type { AppIcons } from "../services/app-icons.js";
 import type { MainProcessLog } from "../services/main-process-log.js";
 import type { PathCommand } from "../services/path-command.js";
 import type { RestartArguments } from "../services/restart-arguments.js";
+import type { SiteGate } from "../services/site-gate.js";
 import type { SpellChecker } from "../services/spell-checker.js";
 import type { UpdateTargetConnector } from "../services/update-target-connector.js";
 import type { ICreatedUpdater } from "./i-created-updater.js";
@@ -39,6 +40,7 @@ export interface IMainProcessOptions {
   readonly launcher: IRuntimeLauncher;
   readonly icons: AppIcons;
   readonly spelling: SpellChecker;
+  readonly sites: SiteGate;
   readonly installation: Installation;
   readonly presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">;
   readonly connector: UpdateTargetConnector;

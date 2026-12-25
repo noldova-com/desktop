@@ -55,7 +55,7 @@ export class UpdateRestartTests {
   @TestMethod
   @TestData("win32")
   @TestData("darwin")
-  public async keepsItsFoldersForTheNewVersionThatWindowsOrMacOSStartsWithoutArguments(platform: string): Promise<void> {
+  public async keepsItsFoldersButNoSwitchForTheNewVersionThatWindowsOrMacOSStartsWithoutArguments(platform: string): Promise<void> {
     const handoff = new FakeUpdateHandoff();
     const kept: (JsonReader | null)[] = [];
     const before = Date.now();
@@ -568,7 +568,7 @@ export class UpdateRestartTests {
       try {
         const files = new FakeDeviceFiles();
         files.updateReady.kept = record;
-        const mainProcess = new FakeMainProcessEnvironment(platform, [`--device-dir=${folder}`], { SystemRoot: process.env["SystemRoot"] });
+        const mainProcess = new FakeMainProcessEnvironment(platform, [`--device-dir=${folder}`, "--open-sites-without-sandbox"], { SystemRoot: process.env["SystemRoot"] });
         mainProcess.processId = process.pid;
         mainProcess.temporaryFolder = join(folder, "temporary");
         const electron = new FakeElectron();

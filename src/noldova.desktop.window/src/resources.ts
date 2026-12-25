@@ -1291,6 +1291,10 @@ export class Resources {
   public static readonly pressCountField: string = "count";
   public static readonly pressModifiersField: string = "modifiers";
   public static readonly pressModifiers: readonly string[] = ["shift", "control", "alt", "meta"];
+  public static readonly sitesClosedGlyph: string = "gpp_maybe";
+  public static readonly sitesClosedTitle: string = "Sites can't open safely in this copy";
+  public static readonly sitesClosedDebianHint: string = "Install the Debian package instead. It has this protection.";
+  public static readonly getDebianPackage: string = "Get the Debian package";
   public static readonly webViewLayerClass: string = "nol-web-view-layer";
   public static readonly manualPopover: string = "manual";
   public static readonly fullScreenChangeEvent: string = "fullscreenchange";
@@ -1776,6 +1780,14 @@ export class Resources {
 
   public static formatUpToDate(productName: string): string {
     return `${productName} is up to date.`;
+  }
+
+  public static formatSitesClosedReason(product: string): string {
+    return `Your system doesn't let ${product} use the protection that keeps harmful pages away from your files.`;
+  }
+
+  public static formatSitesClosedSettingHint(product: string): string {
+    return `To turn the protection on, allow unprivileged user namespaces in your system's settings, then start ${product} again.`;
   }
 
   public static formatMoveToApplications(productName: string): string {

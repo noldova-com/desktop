@@ -22,6 +22,7 @@ import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js"
 import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdict.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
+import { SiteGate } from "../../src/services/site-gate.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import type { WindowOpenAnswer } from "../../src/models/window-open-answer.js";
@@ -109,7 +110,7 @@ class OpenWebViewHarness {
   private markLost: () => void = () => undefined;
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
-    isKept: boolean = !Object.isNull(saved)) {
+    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate()) {
     this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
@@ -129,7 +130,7 @@ class OpenWebViewHarness {
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
-      t => this.askForFilesAsync(t));
+      t => this.askForFilesAsync(t), sites);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -6249,6 +6250,88 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async holdsASavedSessionWhileSitesAreClosedAndLeavesItAsItWasWhenTheViewCloses(): Promise<void> {
+    const harness = OpenWebViewTests.saved(null, new SiteGate(false, true));
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const contents = OpenWebViewTests.rendererless();
+    const navigation = harness.open.navigateAsync("https://example.com/home", true);
+    const binding = harness.open.bindAsync(contents, true);
+    await Condition.waitAsync(() => harness.inputs.length === 2);
+
+    harness.open.saveSession();
+    harness.open.close();
+    const answer = await navigation;
+    await binding;
+
+    Assert.isNull(answer);
+    Assert.areEqual("SitesHeld,SitesHeld", harness.inputs.join(","));
+    Assert.areEqual("stop", contents.calls.join(","));
+    Assert.areEqual(0, harness.record.writes.length);
+  }
+
+  @TestMethod
+  @TestData(true, "SitesHeld,SitesLeft")
+  @TestData(false, "")
+  public async loadsABlankPageInPlaceOfAHeldSavedSession(isHeldFirst: boolean, inputs: string): Promise<void> {
+    const harness = OpenWebViewTests.saved(null, new SiteGate(false));
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const contents = OpenWebViewTests.rendererless();
+    const asked: Promise<JsonObject | null>[] = [];
+    if (!isHeldFirst)
+      asked.push(harness.open.navigateAsync("about:blank"));
+    const binding = harness.open.bindAsync(contents, true);
+    if (isHeldFirst) {
+      await Condition.waitAsync(() => harness.inputs.length === 1);
+      asked.push(harness.open.navigateAsync("about:blank"));
+    }
+    const answers = await Promise.all(asked);
+    await binding;
+
+    Assert.areEqual("[{\"kind\":\"Started\"}]", JSON.stringify(answers));
+    Assert.areEqual("load about:blank", contents.calls.join(","));
+    Assert.areEqual(inputs, harness.inputs.join(","));
+  }
+
+  @TestMethod
+  public async loadsABlankPageAtOnceAnsweringTheAddressesHeldBeforeItAndHoldsTheNextOne(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(false)).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+
+    const held = ["https://example.com/a", "https://example.com/b"].map(t => harness.open.navigateAsync(t));
+    const answers = await Promise.all([harness.open.navigateAsync("about:blank"), ...held]);
+    void harness.open.navigateAsync("https://example.com/c");
+
+    Assert.areEqual(JSON.stringify(answers.map(() => ({ kind: "Started" }))), JSON.stringify(answers));
+    Assert.areEqual("load about:blank", harness.contents.calls.filter(t => t.startsWith("load")).join(","));
+    Assert.areEqual("SitesHeld,SitesHeld,SitesLeft,SitesHeld", harness.inputs.join(","));
+  }
+
+  @TestMethod
+  public async refusesWhatIsNoAddressAtOnceWhileSitesAreClosed(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(false)).startAsync();
+
+    const answer = await harness.open.navigateAsync("not an address");
+
+    Assert.areEqual("Refused", JsonReader.fromValue(answer).readString("kind"));
+    Assert.areEqual(String.empty, harness.inputs.join(","));
+    Assert.isFalse(harness.contents.calls.some(t => t.startsWith("load")));
+  }
+
+  @TestMethod
+  public async endsAHeldNavigationWhenItsViewClosesWithoutLoadingAnything(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(false)).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+
+    const navigation = harness.open.navigateAsync("https://example.com/a");
+    harness.open.close();
+    const answers = [await navigation, await harness.open.navigateAsync("https://example.com/b")];
+
+    Assert.areEqual("[null,null]", JSON.stringify(answers));
+    Assert.areEqual("SitesHeld", harness.inputs.join(","));
+    Assert.isFalse(harness.contents.calls.some(t => t.startsWith("load")));
+  }
+
+  @TestMethod
   public async restoresASavedSessionForANavigationAskedBeforeItsPageCame(): Promise<void> {
     const harness = OpenWebViewTests.saved();
     harness.open.setAllowedOrigins(["https://example.com"]);
@@ -6715,9 +6798,9 @@ export class OpenWebViewTests {
       harness.logs.join("|"));
   }
 
-  private static saved(scroll: ScrollPosition | null = null): OpenWebViewHarness {
+  private static saved(scroll: ScrollPosition | null = null, sites?: SiteGate): OpenWebViewHarness {
     const entries = ["a", "b"].map(t => ({ url: `https://example.com/${t}`, title: t, pageState: `state ${t}` }));
-    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", new WebViewSavedSession(new WebViewHistory(entries, 1), scroll));
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", new WebViewSavedSession(new WebViewHistory(entries, 1), scroll), undefined, undefined, sites);
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     return harness;
   }

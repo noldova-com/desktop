@@ -77,6 +77,8 @@ export class MainProcessFixture {
     "--force-color-profile=srgb"
   ];
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
+  private static readonly NO_SANDBOX: string = "--no-sandbox";
+  private static readonly OPEN_SITES: string = "--open-sites-without-sandbox";
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
@@ -286,9 +288,9 @@ export class MainProcessFixture {
     await prepareAsync(this.application);
   }
 
-  public async reopenAsync(): Promise<void> {
+  public async reopenAsync(startArguments: readonly string[] = []): Promise<void> {
     expect(await this.closeAsync(true)).toBe(0);
-    await this.startAsync();
+    await this.startAsync(startArguments);
   }
 
   public async restartAsync(beforeStart?: () => Promise<void>): Promise<void> {
@@ -769,7 +771,7 @@ export class MainProcessFixture {
     }
   }
 
-  private async startAsync(): Promise<void> {
+  private async startAsync(startArguments: readonly string[] = []): Promise<void> {
     const application = await _electron.launch({
       executablePath: await readFile(MainProcessFixture.EXECUTABLE_RECORD, "utf8"),
       args: [
@@ -778,7 +780,9 @@ export class MainProcessFixture {
         `--device-dir=${this.deviceDirectory}`,
         ...MainProcessFixture.LAUNCH_ARGUMENTS,
         ...process.platform === "darwin" ? [MainProcessFixture.MAC_MOCK_KEYCHAIN] : [],
-        ...this.extraArguments
+        ...process.platform === "linux" && !this.extraArguments.includes(MainProcessFixture.NO_SANDBOX) ? [MainProcessFixture.OPEN_SITES] : [],
+        ...this.extraArguments,
+        ...startArguments
       ],
       cwd: this.root,
       env: Object.fromEntries(Object.entries({ ...process.env, ...SignalExitReport.ENVIRONMENT, ...this.environment }).filter((t): t is [string, string] => !Object.isUndefined(t[1])))

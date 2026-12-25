@@ -1399,6 +1399,10 @@ export interface IWebViewHandle {
    * has loaded first: the earlier one then loads nothing and answers
    * `Started`. Only an opening navigation restores a session.
    *
+   * While the app runs without the engine's sandbox, a navigation to a site
+   * loads nothing, and Noldova Desktop shows a notice over the view. It answers
+   * once the view goes to `about:blank` or closes.
+   *
    * @param url The address.
    * @param options What the navigation is; left out, one to an address that was asked for.
    * @returns A promise of `Started`, or `Refused` with the origin the check

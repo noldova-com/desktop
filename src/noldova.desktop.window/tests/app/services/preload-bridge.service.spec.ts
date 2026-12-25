@@ -1039,6 +1039,20 @@ describe("PreloadBridgeService", () => {
     expect(bridge.webViewCalls).toEqual(["release browser 3", "press browser 3 {\"kind\":\"mouseDown\"}"]);
   });
 
+  it("passes on that a view's site is held, with whether a Debian package helps, skipping one that doesn't say it, and that the view left it", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: string[] = [];
+    const input = { module: "browser", view: "3", kind: "SitesHeld" };
+
+    service.onWebViewInput(t => heard.push(`${t.kind} ${t.offersDebianPackage}`));
+    for (const offersDebianPackage of [true, false, undefined, null, "true"])
+      bridge.publishWebViewInput({ ...input, offersDebianPackage });
+    bridge.publishWebViewInput({ ...input, kind: "SitesLeft" });
+
+    expect(heard).toEqual(["SitesHeld true", "SitesHeld false", "SitesLeft undefined"]);
+  });
+
   it("passes on what ended a wait for the person's click or Escape in a view with the wait's number, skipping one that isn't whole, and starts and ends a wait through the bridge", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
