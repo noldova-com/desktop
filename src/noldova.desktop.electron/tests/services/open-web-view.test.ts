@@ -4000,8 +4000,35 @@ export class OpenWebViewTests {
     show("file:///a.html");
     harness.contents.inputInPage("rawKeyDown", "a");
     silent.push(harness.contents.isMuted);
+    show("file:///b.html");
 
-    Assert.areEqual("true,false,false,true,false,false,true,false", silent.join(","));
+    Assert.areEqual("true,false,false,true,false,false,true,false,true", silent.join(","));
+    Assert.areEqual(String.empty, OpenWebViewTests.uses(harness));
+  }
+
+  @TestMethod
+  public async letsAPageWhoseConnectionBrokeOffBeHeardAtThePersonsPressWithoutTellingItButNoSiteThatOnlyFailedToLoad(): Promise<void> {
+    const harness = await OpenWebViewTests.showUsedAsync();
+    const silent: boolean[] = [];
+    const press = (): void => {
+      harness.contents.inputInPage("mouseDown");
+      silent.push(harness.contents.isMuted);
+    };
+
+    harness.contents.show("https://example.net/player");
+    harness.contents.emit("did-fail-load", {}, -354, "ERR_CONTENT_LENGTH_MISMATCH", "https://example.net/player", true);
+    silent.push(harness.contents.isMuted);
+    press();
+    harness.contents.show("https://example.net/next");
+    silent.push(harness.contents.isMuted);
+    harness.contents.show("https://example.org/a");
+    harness.contents.showError("https://sub.example.com/failed");
+    harness.contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://sub.example.com/failed", true);
+    press();
+    harness.contents.show("https://sub.example.com/failed");
+    silent.push(harness.contents.isMuted);
+
+    Assert.areEqual("true,false,false,true,true", silent.join(","));
     Assert.areEqual(String.empty, OpenWebViewTests.uses(harness));
   }
 

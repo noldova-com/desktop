@@ -1231,7 +1231,7 @@ export class OpenWebView implements IWebViewPressTarget {
         this.downloads.noteFailure(url);
         const committed = guest.getURL() === url;
         if (committed) {
-          this.siteUse.forgetDocument();
+          this.siteUse.noteFailure(url);
           this.dismissal.noteNavigation();
           this.reportState();
         }

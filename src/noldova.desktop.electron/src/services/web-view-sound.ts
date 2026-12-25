@@ -6,23 +6,26 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import type { WebViewUnusedPage } from "../models/web-view-unused-page.js";
 import { WebViewSite } from "./web-view-site.js";
 
 export class WebViewSound {
-  private readonly used: string[] = [];
+  private readonly usedHosts: string[] = [];
 
   public notePage(page: WebViewUnusedPage): void {
-    page.contents.setAudioMuted(!this.isUsed(page.address));
+    page.contents.setAudioMuted(!this.isUsed(WebViewSite.hostOf(page.address)));
   }
 
   public noteUse(page: WebViewUnusedPage): void {
-    if (!this.isUsed(page.address))
-      this.used.push(page.address);
+    const host = WebViewSite.hostOf(page.address);
+    if (!String.isNullOrWhitespace(host) && !this.isUsed(host))
+      this.usedHosts.push(host);
     page.contents.setAudioMuted(false);
   }
 
-  private isUsed(address: string): boolean {
-    return this.used.some(t => WebViewSite.isSame(t, address));
+  private isUsed(host: string): boolean {
+    return this.usedHosts.some(t => WebViewSite.isSameHost(t, host));
   }
 }

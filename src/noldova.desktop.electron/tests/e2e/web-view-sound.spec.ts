@@ -18,6 +18,7 @@ test("a page plays no sound before the person presses on its site, while its mut
   await expect.poll(() => sounds.isSilentAsync()).toBe(false);
   await sounds.loadAsync();
   expect(await sounds.isSilentAsync()).toBe(false);
+  await mainProcess.checkpointAsync("web-view-sound");
 });
 
 test("a page an agent clicked in stays silent, though the engine lets it play then, until the person presses on it", async ({ mainProcess }) => {

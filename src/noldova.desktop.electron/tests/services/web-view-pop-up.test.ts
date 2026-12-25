@@ -332,7 +332,7 @@ export class WebViewPopUpTests {
   @TestMethod
   public letsAPageBeHeardAtOnceOnlyOnASiteThePersonAlreadyUsedInItsView(): void {
     const harness = new PopUpHarness();
-    harness.sound.noteUse(new WebViewUnusedPage(new FakePopUpWindow(2).contents, "https://www.example.com/"));
+    harness.sound.noteUse(new WebViewUnusedPage(new FakePopUpWindow(2).contents, "https://www.example.com/", true));
     harness.start();
 
     harness.contents.show("https://example.com/player");
@@ -379,6 +379,20 @@ export class WebViewPopUpTests {
     Assert.areEqual("https://example.com", declined);
     Assert.areEqual("https://example.com,https://example.net", kept);
     Assert.areEqual(kept, harness.uses.join(","));
+  }
+
+  @TestMethod
+  public letsAPageWhoseConnectionBrokeOffBeHeardAtThePersonsPressWithoutTellingIt(): void {
+    const harness = new PopUpHarness();
+    harness.start();
+    harness.contents.show("https://example.com/player");
+    harness.contents.emit("did-fail-load", {}, -354, "ERR_CONTENT_LENGTH_MISMATCH", "https://example.com/player", true);
+    const isSilent = harness.contents.isMuted;
+
+    harness.contents.inputInPage("mouseDown");
+
+    Assert.areEqual("true,false", [isSilent, harness.contents.isMuted].join(","));
+    Assert.areEqual(String.empty, harness.uses.join(","));
   }
 
   @TestMethod
