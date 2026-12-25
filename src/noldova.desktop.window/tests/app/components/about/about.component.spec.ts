@@ -39,8 +39,8 @@ describe("AboutComponent", () => {
     logo: { light: `${pixel}#light`, dark: `${pixel}#dark` }
   };
 
-  const of = (kind: UpdateStateKind, fields: Partial<{ version: string; progress: number; checkedAt: number; reason: string; mustMove: boolean }> = {}): UpdateState =>
-    new UpdateState(kind, fields.version ?? null, fields.progress ?? null, fields.checkedAt ?? null, fields.reason ?? null, fields.mustMove ?? false);
+  const of = (kind: UpdateStateKind, fields: Partial<{ version: string; progress: number; checkedAt: number; reason: string; mustMove: boolean; next: UpdateState }> = {}): UpdateState =>
+    new UpdateState(kind, fields.version ?? null, fields.progress ?? null, fields.checkedAt ?? null, fields.reason ?? null, fields.mustMove ?? false, fields.next ?? null);
 
   beforeEach(() => {
     state = signal(UpdateState.off);
@@ -296,13 +296,17 @@ describe("AboutComponent", () => {
       of(UpdateStateKind.Downloading, { version: "1.3.0", progress: 42 }),
       of(UpdateStateKind.Ready, { version: "1.3.0", reason: "Notes couldn't save." }),
       of(UpdateStateKind.Ready),
+      of(UpdateStateKind.Ready, { version: "1.3.0", checkedAt: today.getTime() }),
+      of(UpdateStateKind.Ready, { version: "1.3.0", checkedAt: today.getTime(), reason: "Notes couldn't save.", next: of(UpdateStateKind.Checking) }),
+      of(UpdateStateKind.Ready, { version: "1.3.0", next: of(UpdateStateKind.Downloading, { version: "1.4.0", progress: 42 }) }),
       of(UpdateStateKind.Failed, { reason: "The download doesn't match the release." }),
       of(UpdateStateKind.Failed, { reason: "The release's information is invalid.", mustMove: true })
     ]) {
       state.set(next);
       await fixture.whenStable();
-      const lines = [...hostOf(fixture).querySelectorAll<HTMLElement>(".nol-about-status > span")];
-      shown.push(`${lines.map(t => t.textContent).join(" / ")} | ${buttons(fixture).map(t => t.textContent?.trim()).join(",")}`);
+      const lines = [...hostOf(fixture).querySelectorAll<HTMLElement>(".nol-about-status > span, .nol-about-below > span")];
+      const labels = buttons(fixture).map(t => `${t.textContent?.trim()}${t.ariaDisabled === "true" ? " (disabled)" : String.empty}`);
+      shown.push(`${lines.map(t => t.textContent).join(" / ")} | ${labels.join(",")}`);
       muted.push(lines.map(t => getComputedStyle(t).color === mutedColor));
       for (const button of buttons(fixture))
         button.click();
@@ -314,13 +318,16 @@ describe("AboutComponent", () => {
       "Noldova Desktop Sample is up to date. / Last checked Oct 3, 10:42 AM. | Check for updates",
       "Checking for updates… | ",
       "Downloading Noldova Desktop Sample 1.3.0… 42% | ",
-      "Noldova Desktop Sample 1.3.0 is ready to install. / Notes couldn't save. | Restart to update",
-      "Noldova Desktop Sample is ready to install. | Restart to update",
+      "Noldova Desktop Sample 1.3.0 is ready to install. / Notes couldn't save. | Restart to update,Check for updates",
+      "Noldova Desktop Sample is ready to install. | Restart to update,Check for updates",
+      "Noldova Desktop Sample 1.3.0 is ready to install. / Last checked 10:42 AM. | Restart to update,Check for updates",
+      "Noldova Desktop Sample 1.3.0 is ready to install. / Checking for updates… | Restart to update,Check for updates (disabled)",
+      "Noldova Desktop Sample 1.3.0 is ready to install. / Downloading Noldova Desktop Sample 1.4.0… 42% | Restart to update,Check for updates (disabled)",
       "The update failed. / The download doesn't match the release. | Try again",
       "The update failed. / The release's information is invalid. / Move Noldova Desktop Sample to Applications to get updates. | Try again"
     ]);
-    expect(muted).toEqual([[false], [false, true], [false, true], [false], [false], [false, true], [false], [false, true], [false, true, false]]);
-    expect(calls).toEqual(["Check", "Check", "Check", "Restart", "Restart", "Check", "Check"]);
+    expect(muted).toEqual([[false], [false, true], [false, true], [false], [false], [false, true], [false], [false, true], [false, true], [false, true], [false, true], [false, true, false]]);
+    expect(calls).toEqual(["Check", "Check", "Check", ...Array.from({ length: 3 }, () => ["Restart", "Check"]).flat(), "Restart", "Restart", "Check", "Check"]);
   });
 
   it("writes the last check in the time format today and the date and time format before today, and rewrites it when a format changes", async () => {
@@ -387,6 +394,42 @@ describe("AboutComponent", () => {
     outside.remove();
 
     expect([onButton, kept, elsewhere === outside]).toEqual(["nol-about-status", "Restart to update", true]);
+  });
+
+  it("keeps the buttons in their place while an update is ready, with each text about a newer one in the same place below them", async () => {
+    AppearanceFixture.apply();
+    state.set(of(UpdateStateKind.Ready, { version: "1.3.0" }));
+    const fixture = await renderAsync();
+    const host = hostOf(fixture);
+    host.style.width = "800px";
+    const placeOf = (element: Element): string => {
+      const { left, top, width } = element.getBoundingClientRect();
+      return [left, top, width].join(" ");
+    };
+    const alone = buttons(fixture).map(placeOf);
+    const places: (readonly string[])[] = [];
+    const lines: string[] = [];
+    const starts = new Set<string>();
+    for (const next of [
+      of(UpdateStateKind.Ready, { version: "1.3.0", checkedAt: 1_000 }),
+      of(UpdateStateKind.Ready, { version: "1.3.0", next: of(UpdateStateKind.Checking) }),
+      of(UpdateStateKind.Ready, { version: "1.3.0", next: of(UpdateStateKind.Downloading, { version: "1.4.0", progress: 100 }) }),
+      of(UpdateStateKind.Ready, { version: "1.3.0", reason: "Checking for a newer update failed. The update isn't signed by the publisher." })
+    ]) {
+      state.set(next);
+      await fixture.whenStable();
+      const line = DomFixture.one(host, ".nol-about-below > span");
+      const { left, top } = line.getBoundingClientRect();
+      places.push(buttons(fixture).map(placeOf));
+      lines.push(String(line.textContent));
+      starts.add(`${left} ${top}`);
+      expect(top).toBeGreaterThanOrEqual(DomFixture.present(buttons(fixture)[0]).getBoundingClientRect().bottom);
+    }
+
+    expect(alone).toHaveLength(2);
+    expect(places).toEqual(places.map(() => alone));
+    expect(new Set(lines).size).toBe(4);
+    expect(starts.size).toBe(1);
   });
 
   it("shows the download's progress below its line and as wide as it, named for the download, and an unknown amount while it has none", async () => {

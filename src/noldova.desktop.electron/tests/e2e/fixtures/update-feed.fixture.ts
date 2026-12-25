@@ -21,6 +21,7 @@ import { FeedHostMissingException } from "../exceptions/feed-host-missing.except
 import { FeedNotWrittenException } from "../exceptions/feed-not-written.exception.ts";
 import { UpdatePackageUndefinedException } from "../exceptions/update-package-undefined.exception.ts";
 import { installedElectron } from "./installed-electron.fixture.ts";
+import { PackageDeliveryFixture } from "./package-delivery.fixture.ts";
 
 export class UpdateFeedFixture {
   public static readonly VARIANT: string = "update-feed";
@@ -35,13 +36,15 @@ export class UpdateFeedFixture {
   public readonly headers: readonly IncomingHttpHeaders[];
 
   private readonly server: Server;
+  private readonly deliveries: Map<string, PackageDeliveryFixture>;
 
-  private constructor(server: Server, folder: string, url: string, requests: readonly string[], headers: readonly IncomingHttpHeaders[]) {
+  private constructor(server: Server, folder: string, url: string, requests: readonly string[], headers: readonly IncomingHttpHeaders[], deliveries: Map<string, PackageDeliveryFixture>) {
     this.server = server;
     this.folder = folder;
     this.url = url;
     this.requests = requests;
     this.headers = headers;
+    this.deliveries = deliveries;
   }
 
   public static get source(): FeedSource {
@@ -62,12 +65,18 @@ export class UpdateFeedFixture {
     await mkdir(folder, { recursive: true });
     const requests: string[] = [];
     const headers: IncomingHttpHeaders[] = [];
+    const deliveries = new Map<string, PackageDeliveryFixture>();
     const server = createServer((request, response) => {
       const name = decodeURIComponent(new URL(request.url ?? "/", `http://${UpdateFeedFixture.HOST}`).pathname.slice(1));
       requests.push(name);
       headers.push({ ...request.headers });
       if (requests.length === 1)
         response.setHeader("Set-Cookie", UpdateFeedFixture.COOKIE);
+      const delivery = deliveries.get(name);
+      if (!Object.isUndefined(delivery)) {
+        delivery.begin(response);
+        return;
+      }
       const file = path.join(folder, name);
       if (name.length === 0 || name.includes("/") || name.includes("\\")) {
         response.writeHead(404).end();
@@ -80,7 +89,7 @@ export class UpdateFeedFixture {
     });
     server.listen(0, UpdateFeedFixture.HOST);
     await once(server, "listening");
-    const feedFixture = new UpdateFeedFixture(server, folder, UpdateFeedFixture.urlOf(server), requests, headers);
+    const feedFixture = new UpdateFeedFixture(server, folder, UpdateFeedFixture.urlOf(server), requests, headers, deliveries);
     try {
       const product = await readFile(ProductInfo.file, "utf8");
       const named = product.replace(JSON.stringify(feed), JSON.stringify(feedFixture.url));
@@ -112,6 +121,13 @@ export class UpdateFeedFixture {
       String.empty
     ].join("\n"));
     return sha512;
+  }
+
+  public async publishHeldAsync(version: string, contents: Buffer): Promise<PackageDeliveryFixture> {
+    const delivery = new PackageDeliveryFixture(contents);
+    this.deliveries.set(UpdateFeedFixture.source.formatReleasedFile(version), delivery);
+    await this.publishAsync(version, contents);
+    return delivery;
   }
 
   public async disposeAsync(): Promise<void> {

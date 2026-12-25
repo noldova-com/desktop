@@ -1140,6 +1140,8 @@ export class Resources {
   public static readonly updateCheckedAtField: string = "checkedAt";
   public static readonly updateReasonField: string = "reason";
   public static readonly updateMustMoveField: string = "mustMove";
+  public static readonly updateNextField: string = "next";
+  public static readonly updateReadyKey: string = "ready";
   public static readonly updateFilesField: string = "files";
   public static readonly updateFileField: string = "file";
   public static readonly updateSha512Field: string = "sha512";
@@ -1196,6 +1198,17 @@ export class Resources {
   public static readonly invalidAddress: string = "an invalid address";
   public static readonly downloadProgressEvent: "download-progress" = "download-progress";
   public static readonly pendingUpdateFolder: string = "pending";
+  public static readonly heldUpdateFolder: string = "ready";
+  public static readonly loopbackAddress: string = "127.0.0.1";
+  public static readonly listeningEvent: string = "listening";
+  public static readonly authorizationHeader: string = "Authorization";
+  public static readonly bearerPrefix: string = "Bearer ";
+  public static readonly cacheControlHeader: string = "Cache-Control";
+  public static readonly noCache: string = "no-cache";
+  public static readonly jsonContentType: string = "application/json";
+  public static readonly zipContentType: string = "application/zip";
+  public static readonly zipExtension: string = ".zip";
+  public static readonly squirrelFeedSecretLength: number = 32;
   public static readonly updaterCacheFolderField: string = "updaterCacheDirName";
   public static readonly productFileNameDroppedPattern: RegExp = /^[^A-Za-z0-9]+|[^A-Za-z0-9._-]/g;
   public static readonly releaseVersionPattern: RegExp = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
@@ -2716,6 +2729,16 @@ export class Resources {
       + `Free up some space, then choose Restart to update again.`;
   }
 
+  public static formatUpdateDownloadSpaceShort(folder: string, needed: number, free: number): string {
+    const neededMegabytes = Resources.formatWholeMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
+    const freeMegabytes = Resources.formatWholeMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
+    return `The newer version needs more disk space. The drive with ${folder} needs at least ${neededMegabytes} free, and it has ${freeMegabytes} now.`;
+  }
+
+  public static formatLoopbackUrl(port: number): string {
+    return `http://${Resources.loopbackAddress}:${port}`;
+  }
+
   public static formatWholeMegabytes(megabytes: number): string {
     return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
   }
@@ -3641,6 +3664,10 @@ export class Resources {
     return `The update feed answered with HTTP status ${status}.`;
   }
 
+  public static formatNewerUpdateFailed(reason: string): string {
+    return `Checking for a newer update failed. ${reason}`;
+  }
+
   public static get updateCheckedElsewhere(): string {
     return `Another ${Resources.applicationName} is checking for updates.`;
   }
@@ -3687,6 +3714,14 @@ export class Resources {
 
   public static formatUpdateNotDeleted(error: string): string {
     return `The update that failed its publisher check could not be deleted: ${error}`;
+  }
+
+  public static formatUpdateRestartNotLocked(error: string): string {
+    return `Restart to update went on without the update check's lock: ${error}`;
+  }
+
+  public static formatSquirrelFeedBroken(error: string): string {
+    return `The ready update could not be given to macOS whole: ${error}`;
   }
 
   public static formatUpdateCheckNotReleased(error: string): string {

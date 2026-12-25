@@ -7,6 +7,7 @@
  */
 
 export interface INativeUpdater {
+  setFeedURL(options: { readonly url: string; readonly headers: Record<string, string> }): void;
   checkForUpdates(): void;
   on(event: string, listener: (...values: unknown[]) => void): unknown;
   once(event: string, listener: (...values: unknown[]) => void): unknown;

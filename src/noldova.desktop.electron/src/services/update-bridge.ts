@@ -95,7 +95,7 @@ export class UpdateBridge {
 
   public async postReadyAsync(version: string): Promise<boolean> {
     const restart = new CommandRun(new QualifiedName(ShellNotifications.updateReady.owner, Resources.restartToUpdateMember), null);
-    const post = new NotificationPost(ShellNotifications.updateReady, version, Resources.formatUpdateReadyTitle(version), null, NotificationSeverity.Info, null,
+    const post = new NotificationPost(ShellNotifications.updateReady, Resources.updateReadyKey, Resources.formatUpdateReadyTitle(version), null, NotificationSeverity.Info, null,
       [new NotificationAction(Resources.restartToUpdateTitle, restart)], null);
     const failure = (await this.runtime.callAsync(ShellMethods.postNotification, post.toJson())).failure;
     if (!Object.isUndefined(failure))

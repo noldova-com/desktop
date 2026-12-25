@@ -24,7 +24,9 @@ import type { IShipItProcess } from "../interfaces/i-ship-it-process.js";
 import type { IUpdateHandoff } from "../interfaces/i-update-handoff.js";
 import type { IUpdater } from "../interfaces/i-updater.js";
 import type { UpdateReadyRecord } from "../models/update-ready-record.js";
+import { UpdateVersion } from "../models/update-version.js";
 import { Resources } from "../resources.js";
+import { SquirrelFeed } from "./squirrel-feed.js";
 import { UpdateController } from "./update-controller.js";
 
 export class SquirrelHandoff implements IUpdateHandoff {
@@ -67,13 +69,15 @@ export class SquirrelHandoff implements IUpdateHandoff {
 
   public async handOffAsync(record: UpdateReadyRecord): Promise<number> {
     if (this.updater.downloadedFile !== record.file) {
-      if (await this.updater.checkAsync() !== record.version)
+      const offered = await this.updater.checkAsync();
+      if (offered !== record.version && (Object.isNull(offered) || !UpdateVersion.isNewer(offered, record.version)))
         throw new UpdateNoLongerOfferedException(record.version);
-      await this.updater.downloadAsync(record.version, () => undefined);
     }
     if (await UpdateController.hashFileAsync(record.file).catch(() => null) !== record.sha512)
       throw new UpdateChangedBeforeHandoffException();
+    const feed = await SquirrelFeed.openAsync(record.file, this.log);
     try {
+      this.native.setFeedURL({ url: feed.url, headers: feed.headers });
       await this.stageAsync();
       const processId = await this.shipIt.findAsync();
       if (Object.isNull(processId))
@@ -83,6 +87,9 @@ export class SquirrelHandoff implements IUpdateHandoff {
     catch (error) {
       await this.removeShipItAsync();
       throw error;
+    }
+    finally {
+      feed.close();
     }
   }
 

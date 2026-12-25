@@ -59,11 +59,18 @@ export class AboutComponent {
   protected readonly websiteLabel: string | null = Object.isNull(this.about.website) ? null : AboutComponent.hostOf(this.about.website);
   protected readonly state: Signal<UpdateState> = this.updates.state;
   protected readonly status: Signal<string> = computed(() => this.statusOf(this.state()));
-  protected readonly percent: Signal<string | null> = computed(() => {
+  protected readonly percent: Signal<string | null> = computed(() => AboutComponent.percentOf(this.state()));
+  protected readonly below: Signal<string | null> = computed(() => {
     const state = this.state();
-    return state.kind !== UpdateStateKind.Downloading || Object.isNull(state.progress) ? null : Resources.formatDownloadPercent(state.progress);
+    if (state.kind !== UpdateStateKind.Ready)
+      return null;
+    return Object.isNull(state.next) ? this.detailOf(state) : this.statusOf(state.next);
   });
-  protected readonly details: Signal<readonly string[]> = computed(() => this.detailsOf(this.state()));
+  protected readonly nextPercent: Signal<string | null> = computed(() => {
+    const next = this.state().next;
+    return Object.isNull(next) ? null : AboutComponent.percentOf(next);
+  });
+  protected readonly detail: Signal<string | null> = computed(() => this.state().kind === UpdateStateKind.Ready ? null : this.detailOf(this.state()));
   protected readonly showsMoveHint: Signal<boolean> = computed(() => this.state().kind === UpdateStateKind.Failed && this.state().mustMove);
   protected readonly progressLabel: Signal<string> = computed(() => Resources.formatDownloadingVersion(ProductName.current, this.state().version));
   protected readonly share: Signal<number | null> = computed(() => {
@@ -84,7 +91,8 @@ export class AboutComponent {
   }
 
   protected check(): void {
-    this.updates.act(UpdateAction.Check);
+    if (this.state().canCheck)
+      this.updates.act(UpdateAction.Check);
   }
 
   protected restart(): void {
@@ -102,6 +110,10 @@ export class AboutComponent {
 
   private static hostOf(address: string): string {
     return URL.canParse(address) ? new URL(address).host : address;
+  }
+
+  private static percentOf(state: UpdateState): string | null {
+    return state.kind !== UpdateStateKind.Downloading || Object.isNull(state.progress) ? null : Resources.formatDownloadPercent(state.progress);
   }
 
   private statusOf(state: UpdateState): string {
@@ -123,10 +135,12 @@ export class AboutComponent {
     }
   }
 
-  private detailsOf(state: UpdateState): readonly string[] {
-    if (state.kind === UpdateStateKind.UpToDate && !Object.isNull(state.checkedAt))
-      return [Resources.formatLastChecked(this.formatChecked(state.checkedAt))];
-    return [UpdateStateKind.Ready, UpdateStateKind.Failed].includes(state.kind) && !Object.isNull(state.reason) ? [state.reason] : [];
+  private detailOf(state: UpdateState): string | null {
+    if ([UpdateStateKind.Ready, UpdateStateKind.Failed].includes(state.kind) && !Object.isNull(state.reason))
+      return state.reason;
+    return [UpdateStateKind.Ready, UpdateStateKind.UpToDate].includes(state.kind) && !Object.isNull(state.checkedAt)
+      ? Resources.formatLastChecked(this.formatChecked(state.checkedAt))
+      : null;
   }
 
   private formatChecked(checkedAt: number): string {

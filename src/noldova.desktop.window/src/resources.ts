@@ -1286,6 +1286,7 @@ export class Resources {
   public static readonly checkedAtField: string = "checkedAt";
   public static readonly reasonField: string = "reason";
   public static readonly mustMoveField: string = "mustMove";
+  public static readonly nextField: string = "next";
   public static readonly notificationsNotConfirmed: string = "The runtime did not confirm the change to the notifications because the connection to it ended.";
   public static readonly moveAsideAction: string = "moveAside";
   public static readonly waitAction: string = "wait";
