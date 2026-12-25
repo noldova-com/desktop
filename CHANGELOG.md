@@ -4,6 +4,38 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.81
+
+**Web views**
+
+- A module can let a person give its pages files, with `"fileUploads": true` in `webViews.json` (#1247).
+  A page gets a file only through the person's own choice, drop or paste, never through anything an agent sends, and never while an agent controls the view.
+  Before a page gets a folder, the person is asked, and the question names the site that asks.
+  A refused folder reaches the module as `RequestRefused` with `droppedFolder` or `folderWithoutSite`.
+  "Files for a page" in `WEB-VIEWS.md` has the rules.
+- An app keeps running when a page meets a certificate that isn't trusted, and the connection stays refused (#1301).
+- Sites open only while the browser's sandbox is on; where the system refuses it, a notice says why and what to do (#1280).
+  A start with `--open-sites-without-sandbox` opens them anyway, for that start only; `WEB-VIEWS.md` says what it risks.
+  An app whose real-app tests open sites on Linux must start it with that switch, because Playwright's Electron launcher turns the sandbox off unless `chromiumSandbox` is set.
+  `WebViewOriginCheck` takes an optional third parameter, `areSitesOpen`, and `ICommandLineHost` has `hasSwitch`.
+- A page's own copy button works, without a question, right after the person's own press in that frame (#1293).
+  Text, cleaned HTML and pictures can be copied; reading the clipboard, raw formats and copies from a pop-up stay refused.
+  An agent's input never lets a page copy.
+  "Copying from a page" in `WEB-VIEWS.md` has the rules.
+- On Windows, only the person can open the app's own downloads folder, where a download is written before it's saved (#1296).
+
+**Building an app**
+
+- An app can say that it is a web browser itself: `browserModule` under `desktop.product` names the module that makes it one (#1297).
+  A setting with `"shownWith": "NoBrowserModule"` is hidden in such an app, and a link's menu says "Open in your default browser".
+  The app's entry must pass `productIsBrowserApp` as `isBrowserApp`, and window parts read it from their context.
+  A test that uses `FakeWindowPartContext` and reads `isBrowserApp` must answer it, and an own stand-in for `IWindowPartContext` needs the new member.
+
+**The window**
+
+- The button of a system message box says "OK" on Linux too, where it said "Ok".
+- `@noldova/desktop.window` takes the kit, `@noldova/ui.components.angular`, 0.0.123 or later as its peer, in place of 0.0.120 (#1284).
+
 ## 0.0.80
 
 **Building an app**
