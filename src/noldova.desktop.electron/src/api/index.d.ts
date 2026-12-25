@@ -4732,6 +4732,36 @@ export interface IWebViewContents {
   stop(): void;
 
   /**
+   * Whether another page of the app has a frame in this page's process, so ending the process would end that page too.
+   *
+   * @returns True when another page has.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function isAlone(contents: IWebViewContents): boolean {
+   *   return !contents.sharesProcess();
+   * }
+   * ```
+   */
+  sharesProcess(): boolean;
+
+  /**
+   * Ends the page's process at once, which lets a page that no longer responds load again.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function end(contents: IWebViewContents): void {
+   *   if (!contents.sharesProcess())
+   *     contents.endProcess();
+   * }
+   * ```
+   */
+  endProcess(): void;
+
+  /**
    * Answers the page's requests for a new window.
    *
    * @param handler Receives each request's address, referrer, disposition and features, and answers it.

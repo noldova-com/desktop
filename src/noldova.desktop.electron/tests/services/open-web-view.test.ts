@@ -7672,6 +7672,207 @@ export class OpenWebViewTests {
     Assert.areEqual(JSON.stringify([{ watch: 1, reason: "Navigation" }, { watch: 2, reason: "Navigation" }]), `[${harness.dismissals.join(",")}]`);
   }
 
+  @TestMethod
+  @TestData("address", "load https://example.com/b")
+  @TestData("reload", "reload")
+  @TestData("back", "back")
+  @TestData("forward", "forward")
+  public async endsTheProcessOfAPageThatHoldsBackThePersonsLoadAndStartsTheLoadAgainOnceWithoutReportingACrash(kind: string, load: string): Promise<void> {
+    const harness = await OpenWebViewTests.showStuckAsync();
+
+    await OpenWebViewTests.leaveAsync(harness, kind, true);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    const ended = harness.contents.calls.join(",");
+    harness.contents.emit("render-process-gone", {}, { reason: "crashed" });
+    await OpenWebViewTests.drainAsync();
+    await OpenWebViewTests.elapseStuckAsync(harness);
+
+    Assert.areEqual(`${load},stop,end process`, ended);
+    Assert.areEqual(`${load},stop,end process,${load}`, harness.contents.calls.join(","));
+    Assert.isFalse(harness.describe().includes("Crashed"));
+    Assert.areEqual(1, harness.logs.filter(t => t.includes("starts that load again")).length);
+    harness.contents.emit("render-process-gone", {}, { reason: "crashed" });
+    Assert.isTrue(harness.describe().includes("Crashed"));
+  }
+
+  @TestMethod
+  @TestData("address")
+  @TestData("reload")
+  @TestData("back")
+  public async neverEndsAPageForALoadThePersonDidNotStart(kind: string): Promise<void> {
+    const alone = await OpenWebViewTests.showStuckAsync();
+    const shared = await OpenWebViewTests.showStuckAsync();
+    shared.contents.isProcessShared = true;
+
+    for (const harness of [alone, shared]) {
+      await OpenWebViewTests.leaveAsync(harness, kind, false);
+      await OpenWebViewTests.elapseStuckAsync(harness);
+    }
+
+    Assert.areEqual("1 1 0 0", [alone.contents.calls.length, shared.contents.calls.length, alone.contents.asks, shared.contents.asks].join(" "));
+    Assert.isFalse(shared.contents.debugger.methods().includes("Runtime.terminateExecution"));
+  }
+
+  @TestMethod
+  @TestData("shown")
+  @TestData("stopped loading")
+  @TestData("stopped by the person")
+  @TestData("a newer load")
+  @TestData("a download")
+  @TestData("no page")
+  @TestData("closed")
+  @TestData("crashed by itself")
+  @TestData("taken by an agent")
+  public async leavesAPageAloneOnceThePersonsLoadHasEnded(ending: string): Promise<void> {
+    const harness = await OpenWebViewTests.showStuckAsync();
+    const { contents, open } = harness;
+    const request: IWebViewRequest = { id: 5, url: "https://example.com/b", method: "GET", resourceType: "mainFrame" };
+    await OpenWebViewTests.leaveAsync(harness, "address", true);
+    await open.judgeRequestAsync(request);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    const beforeAnswer = contents.calls.includes("end process");
+    await open.judgeResponseAsync({ ...request, statusCode: ending === "no page" ? 204 : 200 });
+
+    if (ending === "shown")
+      contents.show("https://example.com/b");
+    else if (ending === "stopped loading")
+      contents.emit("did-stop-loading");
+    else if (ending === "stopped by the person")
+      await open.actAsync(WebViewAction.Stop);
+    else if (ending === "a newer load")
+      await open.navigateAsync("https://example.com/c");
+    else if (ending === "a download")
+      open.noteDownload("https://example.com/b");
+    else if (ending === "closed")
+      open.close();
+    else if (ending === "taken by an agent")
+      await open.setControlledAsync(true);
+    else if (ending === "crashed by itself")
+      contents.emit("render-process-gone", {}, { reason: "crashed" });
+    await OpenWebViewTests.elapseStuckAsync(harness);
+
+    Assert.isFalse(beforeAnswer);
+    Assert.isFalse(contents.calls.includes("end process"));
+  }
+
+  @TestMethod
+  public async endsAStuckPageOnceTheServerHasAnsweredThePersonsLoad(): Promise<void> {
+    const harness = await OpenWebViewTests.showStuckAsync();
+    const request: IWebViewRequest = { id: 5, url: "https://example.com/b", method: "GET", resourceType: "mainFrame" };
+    await OpenWebViewTests.leaveAsync(harness, "address", true);
+    await harness.open.judgeRequestAsync(request);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    const early = harness.contents.calls.includes("end process");
+
+    await harness.open.judgeResponseAsync({ ...request, statusCode: 200 });
+    await OpenWebViewTests.elapseStuckAsync(harness);
+
+    Assert.areEqual("false true", `${early} ${harness.contents.calls.includes("end process")}`);
+  }
+
+  @TestMethod
+  public async startsTheNewestLoadAfterAStuckPageEndedAndNoneInAViewThatClosedOrGotAnotherPage(): Promise<void> {
+    const results: string[] = [];
+    for (const step of ["newer", "closed", "replaced", "destroyed"]) {
+      const harness = await OpenWebViewTests.showStuckAsync();
+      const contents = harness.contents;
+      await OpenWebViewTests.leaveAsync(harness, "address", true);
+      await OpenWebViewTests.elapseStuckAsync(harness);
+      contents.calls.length = 0;
+      if (step === "newer")
+        await harness.open.navigateAsync("https://example.com/c");
+      contents.emit("render-process-gone", {}, { reason: "crashed" });
+      if (step === "closed")
+        harness.open.close();
+      if (step === "replaced")
+        contents.emit("destroyed");
+      if (step === "destroyed")
+        contents.destroyed = true;
+      await OpenWebViewTests.drainAsync();
+      results.push(`${step}: ${contents.calls.filter(t => t.startsWith("load")).join(",")}`);
+    }
+
+    Assert.areEqual("newer: load https://example.com/c,load https://example.com/c|closed: |replaced: |destroyed: ", results.join("|"));
+  }
+
+  @TestMethod
+  @TestData("address", "load https://example.com/b")
+  @TestData("reload", "reload")
+  @TestData("back", "back")
+  public async endsOnlyTheScriptOfAStuckPageThatSharesItsProcessAndLoadsThen(kind: string, load: string): Promise<void> {
+    const harness = await OpenWebViewTests.showStuckAsync();
+    harness.contents.isProcessShared = true;
+
+    const leaving = OpenWebViewTests.leaveAsync(harness, kind, true);
+    await OpenWebViewTests.drainAsync();
+    const early = harness.contents.calls.length;
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    await leaving;
+    await OpenWebViewTests.elapseStuckAsync(harness);
+
+    Assert.areEqual(0, early);
+    Assert.areEqual(load, harness.contents.calls.join(","));
+    Assert.isTrue(harness.contents.debugger.methods().includes("Runtime.terminateExecution"));
+    Assert.areEqual(1, harness.logs.filter(t => t.includes("ends its page's running script")).length);
+  }
+
+  @TestMethod
+  public async asksNoPageThatHasNotLoadedOrHasCrashedAndEndsNothingOfOneThatAnswers(): Promise<void> {
+    const results: string[] = [];
+    for (const [step, isShared] of [["empty", false], ["empty", true], ["crashed", true], ["answers", true]] as const) {
+      const harness = await OpenWebViewTests.showStuckAsync();
+      harness.contents.isProcessShared = isShared;
+      if (step === "empty")
+        harness.contents.url = String.empty;
+      if (step === "crashed")
+        harness.contents.emit("render-process-gone", {}, { reason: "crashed" });
+      if (step === "answers")
+        harness.contents.onAsk = () => Promise.resolve(0);
+      await OpenWebViewTests.leaveAsync(harness, "address", true);
+      const isScriptEnded = harness.contents.debugger.methods().includes("Runtime.terminateExecution");
+      results.push(`${step} ${harness.contents.asks} ${harness.contents.calls.join(",")} ${isScriptEnded}`);
+    }
+
+    Assert.areEqual(["empty 0", "empty 0", "crashed 0", "answers 1"].map(t => `${t} load https://example.com/b false`).join("|"), results.join("|"));
+  }
+
+  private static async showStuckAsync(): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    for (const page of ["first", "a", "last"])
+      harness.contents.show(`https://example.com/${page}`);
+    harness.contents.index = 1;
+    harness.contents.url = "https://example.com/a";
+    harness.contents.loading = true;
+    harness.contents.onAsk = () => Promise.withResolvers<unknown>().promise;
+    harness.contents.calls.length = 0;
+    harness.events.length = 0;
+    return harness;
+  }
+
+  private static leaveAsync(harness: OpenWebViewHarness, kind: string, isPersons: boolean): Promise<JsonObject | null> {
+    const open = harness.open;
+    switch (kind) {
+      case "address":
+        return open.navigateAsync("https://example.com/b", false, undefined, isPersons);
+      case "reload":
+        return open.actAsync(WebViewAction.Reload, undefined, isPersons);
+      case "back":
+        return open.actAsync(WebViewAction.Back, undefined, isPersons);
+      default:
+        return open.actAsync(WebViewAction.Forward, undefined, isPersons);
+    }
+  }
+
+  private static async elapseStuckAsync(harness: OpenWebViewHarness): Promise<void> {
+    for (const wait of [2000, 500, 500]) {
+      await OpenWebViewTests.drainAsync();
+      harness.waits.elapse(wait);
+      await OpenWebViewTests.drainAsync();
+    }
+  }
+
   private static input(key: string, code: string, isControl: boolean, type: string = "keyDown", isAutoRepeat: boolean = false): JsonObject {
     return { type, key, code, isAutoRepeat, control: isControl, alt: false, shift: false, meta: false };
   }

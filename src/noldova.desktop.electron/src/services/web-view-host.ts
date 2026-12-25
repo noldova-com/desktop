@@ -305,7 +305,7 @@ export class WebViewHost {
       return Object.isNull(open) ? null : new WebViewNavigation(WebViewNavigationKind.Started).toJson();
     }
     const move = WebViewHost.MOVES.find(t => t === action);
-    return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move, open.personPolicy);
+    return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move, open.personPolicy, true);
   }
 
   public async actOnMenuAsync(windowId: number, module: unknown, view: unknown, action: unknown, suggestion: unknown): Promise<boolean> {

@@ -49,6 +49,8 @@ export interface IWebViewContents {
   goForward(): void;
   reload(): void;
   stop(): void;
+  sharesProcess(): boolean;
+  endProcess(): void;
   setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
   getZoomFactor(): number;

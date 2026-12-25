@@ -18,6 +18,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 export class FakeWebViewContents implements IWebViewContents {
   public static readonly MAIN_FRAME: string = "main";
   public static readonly PROCESS: number = 7;
+  private static readonly ASK: string = "true";
   private static readonly FULL_SCREEN_WORLD: number = 1996;
   private static readonly LINK_WORLD: string = "noldova.linkRecord";
   private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
@@ -36,6 +37,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public origin: string | null = null;
   public title: string = String.empty;
   public loading: boolean = false;
+  public isProcessShared: boolean = false;
   public processStarts: number = 0;
   public destroyed: boolean = false;
   public frames: readonly number[] = [];
@@ -66,6 +68,8 @@ export class FakeWebViewContents implements IWebViewContents {
   public isMouseEnded: boolean = false;
   public isKeyboardOnHostValue: boolean = false;
   public focusedFrame: IWebViewMenuFrame | null = new FakeWebViewMenuFrame();
+  public asks: number = 0;
+  public onAsk: () => Promise<unknown> = () => Promise.resolve(0);
   public onLink: (code: string) => Promise<unknown> = () => Promise.resolve(false);
 
   public constructor(id: number) {
@@ -153,6 +157,14 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public stop(): void {
     this.calls.push("stop");
+  }
+
+  public sharesProcess(): boolean {
+    return this.isProcessShared;
+  }
+
+  public endProcess(): void {
+    this.calls.push("end process");
   }
 
   public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {
@@ -282,6 +294,10 @@ export class FakeWebViewContents implements IWebViewContents {
   }
 
   public executeJavaScriptInMainFrame(code: string): Promise<unknown> {
+    if (code === FakeWebViewContents.ASK) {
+      this.asks += 1;
+      return this.onAsk();
+    }
     this.isolated.push(`${FakeWebViewContents.MAIN_FRAME} ${code}`);
     return this.onIsolated();
   }
