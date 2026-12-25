@@ -1134,6 +1134,67 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("own", true)
+  @TestData("unsaid", false)
+  @TestData("page", false)
+  @TestData("early", false)
+  @TestData("between", false)
+  @TestData("reload", false)
+  @TestData("window", false)
+  public async countsAnEarlierAnswerAgainOnlyOnceTheViewShowsAPageThePersonAskedFor(way: string, expected: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ newWindows: true, popUps: true, permissions: ["Camera"] })).startAsync();
+    const { contents, open } = harness;
+    const next = "https://example.com/next";
+    const goAsync = (countsAsPress: boolean = true): Promise<JsonObject | null> => open.navigateAsync(next, false, undefined, countsAsPress);
+    contents.origin = "https://example.com";
+    contents.url = "https://example.com/";
+    open.setAllowedOrigins(["https://example.com"]);
+    void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+    const allows = (): boolean => open.permissions.allows([WebViewPermission.Camera], OpenWebViewTests.PAGE);
+
+    const before = allows();
+    await open.setControlledAsync(true);
+    if (way === "early")
+      await goAsync();
+    await open.setControlledAsync(false);
+    if (way === "window") {
+      harness.time = 60_000;
+      contents.inputInPage("mouseDown");
+      contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(new FakePopUpWindow(61));
+      Assert.areEqual(1, harness.popUps.length);
+    }
+    if (way !== "early")
+      await goAsync(way !== "unsaid");
+    if (way === "page")
+      Assert.isFalse(contents.navigateFrame(next, true));
+    if (way === "between") {
+      await open.setControlledAsync(true);
+      await open.setControlledAsync(false);
+    }
+    if (way === "reload")
+      await open.actAsync(WebViewAction.Reload);
+    contents.url = next;
+    contents.emit("did-navigate", {}, next);
+
+    Assert.areEqual(`true,${expected}`, [before, allows()].join(","));
+  }
+
+  @TestMethod
+  public async endsAQuestionWhenItsPageIsGone(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] })).startAsync();
+    const { contents, open } = harness;
+    contents.origin = "https://example.com";
+    const asked = open.permissions.requestAsync([WebViewPermission.Camera], OpenWebViewTests.PAGE);
+    await Condition.waitAsync(() => harness.describe().includes("PermissionRequested"));
+
+    contents.emit("destroyed");
+
+    Assert.areEqual("false,false", [await asked, open.permissions.answer("1", WebViewPermissionAnswer.Allow)].join(","));
+    Assert.isTrue(harness.describe().includes("PermissionSettled {\"id\":\"1\"}"));
+    Assert.areEqual(0, harness.permissions.all.length);
+  }
+
+  @TestMethod
   public async givesNoAgentAViewWhosePageHoldsTheCamera(): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] })).startAsync();
     const { contents, open } = harness;

@@ -10,9 +10,12 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 
 import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-permission-request.js";
+import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
+import { WebViewAskedLoad } from "../../src/services/web-view-asked-load.js";
 import { WebViewPermissionBook } from "../../src/services/web-view-permission-book.js";
 import { WebViewPermissionGate } from "../../src/services/web-view-permission-gate.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
 
 class GateHarness {
   public static readonly SITE: string = "https://example.com";
@@ -24,6 +27,7 @@ class GateHarness {
   public readonly gate: WebViewPermissionGate;
   public origin: string | null = GateHarness.SITE;
   public isControlled: boolean = false;
+  public hasPopUp: boolean = false;
   public isPressed: boolean = true;
   public presses: number = 1;
   public relays: number = 0;
@@ -53,6 +57,11 @@ class GateHarness {
   public take(): void {
     this.isControlled = true;
     this.gate.noteControl();
+  }
+
+  public load(address: string, controls: number | null = this.gate.controlCount, shown: string = address): void {
+    this.gate.expect(new WebViewAskedLoad(new FakeWebView(7, 3, "persist:browser.workspace-1").contents, address, new WebViewNavigationPolicy([]), 1), controls);
+    this.gate.noteDocument(shown);
   }
 
   public choose(permission: WebViewPermission, setting: WebViewPermissionSetting): void {
@@ -174,6 +183,7 @@ export class WebViewPermissionGateTests {
   public async refusesEveryRequestWhileAnAgentControlsTheView(): Promise<void> {
     const harness = new GateHarness();
     harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+    harness.choose(WebViewPermission.Microphone, WebViewPermissionSetting.Block);
     harness.take();
 
     const during = [harness.allows(), await harness.askAsync(), await harness.askAsync([WebViewPermission.Microphone]), await harness.askAsync(WebViewPermissionGateTests.READ)];
@@ -183,7 +193,7 @@ export class WebViewPermissionGateTests {
   }
 
   @TestMethod
-  public async countsNoEarlierOrKeptAnswerInAPageAnAgentHasControlledUntilTheNextPage(): Promise<void> {
+  public async countsNoEarlierOrKeptAnswerInAPageAnAgentHasControlledUntilThePersonsOwnLoad(): Promise<void> {
     const harness = new GateHarness();
     harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
     harness.take();
@@ -198,10 +208,39 @@ export class WebViewPermissionGateTests {
       answers.push(await asked);
     }
     const isKept = harness.book.find(GateHarness.SITE, WebViewPermission.Microphone);
-    harness.gate.noteDocument("https://example.com/next");
+    harness.load("https://example.com/next");
 
     Assert.areEqual("false,true,true,Ask,true,false", [isAllowed, ...answers, isKept, harness.allows(), harness.allows([WebViewPermission.Microphone])].join(","));
     Assert.isTrue(harness.told.filter(t => t.startsWith("PermissionRequested")).every(t => t.endsWith("\"canRemember\":false}")));
+  }
+
+  @TestMethod
+  public countsAnEarlierAnswerAgainOnlyInThePageThePersonAskedFor(): void {
+    const harness = new GateHarness();
+    const counts: boolean[] = [];
+    const note = (): void => void counts.push(harness.allows());
+    harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+    harness.take();
+    harness.isControlled = false;
+
+    harness.gate.noteDocument("https://example.com/next");
+    note();
+    harness.load("https://example.com/next", null);
+    note();
+    harness.load("https://example.com/next", harness.gate.controlCount - 1);
+    note();
+    harness.hasPopUp = true;
+    harness.load("https://example.com/next");
+    note();
+    harness.hasPopUp = false;
+    harness.gate.noteDocument("https://example.com/next");
+    note();
+    harness.load("https://example.com/next", harness.gate.controlCount, "https://example.com/other");
+    note();
+    harness.gate.noteDocument("https://example.com/next");
+    note();
+
+    Assert.areEqual("false,false,false,false,false,false,true", counts.join(","));
   }
 
   @TestMethod

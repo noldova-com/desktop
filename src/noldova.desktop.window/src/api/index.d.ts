@@ -1229,7 +1229,8 @@ export interface IWebViewNavigateOptions {
    * Whether the person asked for this address, by typing or choosing it or
    * pressing a link that opens it here, so that a file it leads to, through
    * redirects too, counts as pressed for: one file, until the view goes
-   * elsewhere. Never set it for an address that a page, a script or an agent
+   * elsewhere. After an agent controlled the view, what the person allowed the
+   * site counts again only from such an address on. Never set it for an address that a page, a script or an agent
    * chose; `false` by default.
    */
   readonly countsAsPress?: boolean;

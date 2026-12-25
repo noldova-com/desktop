@@ -75,6 +75,25 @@ async function standInAsync(mainProcess: MainProcessFixture, answer: boolean): P
 
 async function loadAsync(mainProcess: MainProcessFixture, address: string): Promise<void> {
   expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url: address })).toEqual({ kind: "Started", origin: null });
+  await waitForPageAsync(mainProcess, address);
+}
+
+async function enterAsync(mainProcess: MainProcessFixture, address: string): Promise<void> {
+  const field = mainProcess.window.locator("[data-fixture-content=pages-address]");
+  await field.fill(address);
+  await field.press("Enter");
+  await waitForPageAsync(mainProcess, address);
+}
+
+async function moveAsync(mainProcess: MainProcessFixture, address: string): Promise<void> {
+  await mainProcess.application.evaluate(async ({ webContents }, url) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    await first?.mainFrame.executeJavaScript(`void setTimeout(() => location.assign(${JSON.stringify(url)}))`);
+  }, address);
+  await waitForPageAsync(mainProcess, address);
+}
+
+async function waitForPageAsync(mainProcess: MainProcessFixture, address: string): Promise<void> {
   await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-address", address);
   await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Asks");
   await expect.poll(() => readGotAsync(mainProcess)).toMatch(/^\|?$/u);
@@ -227,12 +246,21 @@ test.describe("what a page may use", () => {
     await pressAsync(mainProcess, give);
 
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError,gave up");
+    await moveAsync(mainProcess, `${originOf(server)}/moved`);
+    await pressAsync(mainProcess, give);
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("gave up");
     await pressAsync(mainProcess, ask);
     await answerAsync(mainProcess, "Camera", "Allow");
-    await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError,gave up,camera");
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("gave up,camera");
     const refused = await PageBridgeFixture.answerAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
     expect(refused.hasField("payload")).toBe(false);
     await loadAsync(mainProcess, `${originOf(server)}/again`);
+    await pressAsync(mainProcess, give);
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("gave up");
+    await enterAsync(mainProcess, `${originOf(server)}/typed`);
+    await pressAsync(mainProcess, give);
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("granted camera");
+    await loadAsync(mainProcess, `${originOf(server)}/last`);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
 
     await pressAsync(mainProcess, ask);

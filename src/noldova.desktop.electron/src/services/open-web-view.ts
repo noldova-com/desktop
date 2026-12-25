@@ -284,7 +284,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, log);
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
-      () => ({ origin: this.readOrigin(), isControlled: this.isControlAsked, isPressed: this.isPagePressed(), presses: this.pressCount, relays: this.relays }),
+      () => ({ origin: this.readOrigin(), isControlled: this.isControlAsked, hasPopUp: !Object.isNull(this.popUp), isPressed: this.isPagePressed(), presses: this.pressCount, relays: this.relays }),
       t => this.wasFramePressedAsync(t), askSystemAsync, t => this.refuse(t), (kind, details) => this.emit(kind, details), () => this.focusPageAsync());
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
     this.commit = new WebViewCommit(waitAsync, hasRequestEnds);
@@ -551,17 +551,18 @@ export class OpenWebView implements IWebViewPressTarget {
       return this.holdSiteAsync().then(() => this.isClosed ? null : OpenWebView.started());
     if (!isOpening && url === Resources.blankPage)
       this.leaveSite();
-    return this.loadAskedAsync(url, isOpening, policy, isOpening ? this.loadedAsk : this.askedCount, countsAsPress);
+    return this.loadAskedAsync(url, isOpening, policy, isOpening ? this.loadedAsk : this.askedCount, countsAsPress,
+      countsAsPress && !this.isControlAsked ? this.permissions.controlCount : null);
   }
 
   private async loadAskedAsync(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number,
-    countsAsPress: boolean): Promise<JsonObject | null> {
+    countsAsPress: boolean, controls: number | null): Promise<JsonObject | null> {
     if (this.isClosed)
       return null;
     if (isOpening && this.isStarted)
       return OpenWebView.started();
     if (Object.isNull(this.guest) || this.isSavedPending) {
-      const request = new WebViewNavigationRequest(url, isOpening, policy, ask, countsAsPress);
+      const request = new WebViewNavigationRequest(url, isOpening, policy, ask, countsAsPress, controls);
       this.waiting.push(request);
       this.asked.resolve(policy);
       return request.answered;
@@ -574,7 +575,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
-      return allows ? this.loadAskedAsync(url, isOpening, policy, ask, countsAsPress) : OpenWebView.refused(url);
+      return allows ? this.loadAskedAsync(url, isOpening, policy, ask, countsAsPress, controls) : OpenWebView.refused(url);
     }
     if (isOvertaken()) {
       this.endLookup();
@@ -588,6 +589,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.loadingPolicy = policy;
     this.askedLoad = new WebViewAskedLoad(guest, url, policy, this.navigationCount);
     this.downloads.expect(countsAsPress ? this.askedLoad : null);
+    this.permissions.expect(this.askedLoad, controls);
     void guest.loadURL(url).catch(() => undefined);
     const failure = this.isAttached ? null : await this.attachAsync(guest);
     if (!Object.isNull(failure) && this.guest === guest)
@@ -600,6 +602,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (Object.isNull(contents) || contents.isDestroyed())
       return null;
     this.downloads.expect(null);
+    this.permissions.expect(null, null);
     switch (action) {
       case WebViewAction.Back:
         return this.moveAsync(contents, policy, action, -1, () => contents.goBack());
@@ -1347,6 +1350,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!this.isBound(guest))
       return;
     this.closePopUp();
+    this.permissions.leave();
     this.releaseWatchedKeys();
     this.entering = null;
     this.setFullScreen(false);
@@ -1590,7 +1594,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private goToAsync(url: string | undefined, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
-    return Object.isUndefined(url) ? Promise.resolve(null) : this.loadAskedAsync(url, false, policy, this.loadedAsk, false);
+    return Object.isUndefined(url) ? Promise.resolve(null) : this.loadAskedAsync(url, false, policy, this.loadedAsk, false, null);
   }
 
   private static latestAddress(requests: readonly WebViewNavigationRequest[]): WebViewNavigationRequest | undefined {
@@ -1608,7 +1612,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private goToRequestAsync(address: WebViewNavigationRequest | undefined, requests: readonly WebViewNavigationRequest[]): Promise<JsonObject | null> {
     const target = address ?? requests.find(t => t.isOpening);
-    return Object.isUndefined(target) ? Promise.resolve(null) : this.loadAskedAsync(target.url, target.isOpening, target.policy, target.ask, target.countsAsPress);
+    return Object.isUndefined(target) ? Promise.resolve(null) : this.loadAskedAsync(target.url, target.isOpening, target.policy, target.ask, target.countsAsPress, target.controls);
   }
 
   private async goToNewerAsync(requests: readonly WebViewNavigationRequest[]): Promise<JsonObject> {
@@ -1895,6 +1899,7 @@ export class OpenWebView implements IWebViewPressTarget {
       if (this.askedLoad?.outlasts(navigation.url, this.inputCount) !== true)
         this.askedLoad = null;
       this.downloads.expect(null);
+      this.permissions.expect(null, null);
     }
     if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.permitsFrame(navigation.url, this.policy)) {
       if (navigation.isMainFrame) {

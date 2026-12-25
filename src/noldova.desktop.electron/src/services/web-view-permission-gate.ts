@@ -14,6 +14,7 @@ import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permiss
 import type { IWebViewPermissionState } from "../interfaces/i-web-view-permission-state.js";
 import { WebViewPermissionQuestion } from "../models/web-view-permission-question.js";
 import { Resources } from "../resources.js";
+import type { WebViewAskedLoad } from "./web-view-asked-load.js";
 import type { WebViewPermissionBook } from "./web-view-permission-book.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
 
@@ -33,6 +34,9 @@ export class WebViewPermissionGate {
   private documents: number = 0;
   private asked: number = 0;
   private controls: number = 0;
+  private isMarked: boolean = false;
+  private load: WebViewAskedLoad | null = null;
+  private loadControls: number | null = null;
   private hasDevices: boolean = false;
 
   public constructor(declared: readonly WebViewPermission[], book: WebViewPermissionBook, readState: () => IWebViewPermissionState,
@@ -49,6 +53,10 @@ export class WebViewPermissionGate {
     this.focusAsync = focusAsync;
   }
 
+  public get controlCount(): number {
+    return this.controls;
+  }
+
   public get holdsDevices(): boolean {
     return this.hasDevices;
   }
@@ -62,13 +70,13 @@ export class WebViewPermissionGate {
     const origin = this.originOf(permissions, request);
     if (Object.isNull(origin))
       return this.refuseFor(Resources.permissionRequest);
+    const { isControlled, isPressed, relays } = this.readState();
+    if (isControlled)
+      return this.refuseFor(Resources.permissionRequest);
     if (permissions.some(t => this.book.find(origin, t) === WebViewPermissionSetting.Block))
       return false;
     const document = this.documents;
     const controls = this.controls;
-    const { isControlled, isPressed, relays } = this.readState();
-    if (isControlled)
-      return this.refuseFor(Resources.permissionRequest);
     const isReading = permissions.includes(WebViewPermission.ClipboardRead);
     const isPersons = !isReading || (isPressed && await this.wasPressedAsync(request) && this.isPersons(relays));
     if (document !== this.documents)
@@ -99,7 +107,7 @@ export class WebViewPermissionGate {
       return false;
     this.questions.delete(id);
     const { origin, permissions } = question;
-    const canRemember = this.controls === 0;
+    const canRemember = !this.isMarked;
     if ((answer === WebViewPermissionAnswer.Allow && canRemember) || answer === WebViewPermissionAnswer.Block) {
       const setting = answer === WebViewPermissionAnswer.Allow ? WebViewPermissionSetting.Allow : WebViewPermissionSetting.Block;
       void this.book.setAsync(permissions.map(t => new WebViewSitePermission(origin, t, setting)));
@@ -114,16 +122,26 @@ export class WebViewPermissionGate {
     return true;
   }
 
+  public expect(load: WebViewAskedLoad | null, controls: number | null): void {
+    this.load = load;
+    this.loadControls = controls;
+  }
+
   public noteDocument(address: string): void {
     if (URL.parse(address)?.origin !== this.onceOrigin)
       this.forgetOnce();
     this.leave();
-    this.controls = this.readState().isControlled ? 1 : 0;
     this.hasDevices = false;
+    if (this.load?.isAt(address) !== true)
+      return;
+    this.load = null;
+    if (this.loadControls === this.controls && !this.readState().hasPopUp)
+      this.isMarked = false;
   }
 
   public noteControl(): void {
     this.controls += 1;
+    this.isMarked = true;
     this.endQuestions();
   }
 
@@ -151,7 +169,7 @@ export class WebViewPermissionGate {
       [Resources.originField]: origin,
       [Resources.permissionsField]: [...permissions],
       [Resources.fromPressField]: fromPress,
-      [Resources.canRememberField]: this.controls === 0
+      [Resources.canRememberField]: !this.isMarked
     });
     return question.answered;
   }
@@ -171,7 +189,7 @@ export class WebViewPermissionGate {
 
   private isAllowed(origin: string, permission: WebViewPermission): boolean {
     const setting = this.book.find(origin, permission);
-    return this.controls === 0 && (setting === WebViewPermissionSetting.Allow
+    return !this.isMarked && (setting === WebViewPermissionSetting.Allow
       || (setting === WebViewPermissionSetting.Ask && this.onceOrigin === origin && this.once.has(permission)));
   }
 

@@ -9,6 +9,7 @@
 export interface IWebViewPermissionState {
   readonly origin: string | null;
   readonly isControlled: boolean;
+  readonly hasPopUp: boolean;
   readonly isPressed: boolean;
   readonly presses: number;
   readonly relays: number;
