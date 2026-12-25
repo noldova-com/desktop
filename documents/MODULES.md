@@ -161,6 +161,15 @@ Noldova Desktop's packages take context's packages and the kit as ranges, as mod
 - A window part's package ships its code compiled by the Angular compiler in partial compilation mode, since the window's build compiles no TypeScript from installed packages.
 - No event, call or limit is particular to a module from a package.
 
+### Code found by its path
+
+- A packaged app holds each package's code in a few files, as [BUILD.md](BUILD.md#packaging) says, so most of a package's code files are gone from it.
+- A file the module starts or reads by its path, such as a worker's, stays at its place when the module's code gives its name as one text, such as `new URL("./filter.worker.js", import.meta.url)`, with or without its extension or a query, or as a template that ends with the extension, such as `./filter.worker${extension}`.
+  A package that puts the name itself together, such as `./${kind}.worker.js`, stays unbundled, which packaging's output says.
+  A path put together in another way, such as from a folder's listing or in `import(file)`, isn't seen: the module names the file in full somewhere in its code.
+- `import.meta.url` and its companions always give the address of the source's own file, so an address beside it, such as an addon's or a JSON file's, stays right.
+- Two files of a module's package share one copy of what both import, and two packages share one copy of a third, as before; no change is needed on the module's side.
+
 ### Files other programs read
 
 - A packaged app keeps a module's code inside its archive, `app.asar`, which only Electron's own file access reads, so a file the module hands another program by its path, such as a script it runs with `osascript`, must be kept outside it.
