@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -77,7 +77,9 @@ export class WebViewEngineFolderTests {
   }
 
   @TestMethod
-  public async givesTheEngineItsFolderOnlyOnceItIsProtectedAndProtectsItAgainOnlyWhenItIsMadeAnew(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async givesTheEngineItsFolderOnlyOnceItIsProtectedAndProtectsItAgainOnlyWhenItIsMadeAnew(isMadeByAnother: boolean): Promise<void> {
     await WebViewEngineFolderTests.runAsync(async (app, _folder, logged, profile) => {
       const own = join(profile, "downloads");
       const protector = new FakeFolderProtector();
@@ -91,7 +93,11 @@ export class WebViewEngineFolderTests {
       await Promise.all(both);
       await folder.keepApartAsync();
       const once = protector.folders.join();
+      const other = join(profile, "other");
+      await mkdir(other);
       await rm(own, { recursive: true });
+      if (isMadeByAnother)
+        await rename(other, own);
       await folder.keepApartAsync();
 
       Assert.areEqual("Downloads|", during);
@@ -160,7 +166,7 @@ export class WebViewEngineFolderTests {
     const logged: string[] = [];
     const app = new FakeApplicationHost(true, false);
     app.sessionData = null;
-    const folder = new WebViewEngineFolder(app, null, t => logged.push(t));
+    const folder = new WebViewEngineFolder(app, new FakeFolderProtector(), t => logged.push(t));
 
     Assert.areEqual(0, folder.list().length);
     Assert.areEqual("A file the engine left of a web view's download could not be removed: Error: Failed to get 'sessionData' path", logged.join());
@@ -172,7 +178,7 @@ export class WebViewEngineFolderTests {
       const app = new FakeApplicationHost(true, false);
       app.sessionData = profile;
       const logged: string[] = [];
-      await run(app, new WebViewEngineFolder(app, null, t => logged.push(t)), logged, profile);
+      await run(app, new WebViewEngineFolder(app, new FakeFolderProtector(), t => logged.push(t)), logged, profile);
     }
     finally {
       await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

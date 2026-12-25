@@ -115,7 +115,17 @@ async function readAccessAsync(target: string, root: string): Promise<string> {
   return readFile(saved, "utf16le");
 }
 
+async function readAccessListAsync(target: string): Promise<string> {
+  return (await promisify(execFile)("/bin/ls", ["-led", target])).stdout;
+}
+
 async function openToGuestsAsync(engine: string, root: string): Promise<void> {
+  if (process.platform === "darwin") {
+    await mkdir(path.dirname(engine), { recursive: true });
+    await promisify(execFile)("/bin/chmod", ["+a", "group:everyone allow list,search,file_inherit,directory_inherit", path.dirname(engine)]);
+    await mkdir(engine);
+    expect(await readAccessListAsync(engine)).toContain("group:everyone inherited allow");
+  }
   if (process.platform !== "win32")
     return;
   await mkdir(engine, { recursive: true });
@@ -137,6 +147,8 @@ async function expectAccessOfFolderAsync(file: string, root: string): Promise<vo
 async function expectPrivateAsync(engine: string, root: string): Promise<void> {
   if (process.platform !== "win32") {
     expect((await stat(engine)).mode & 0o777).toBe(0o700);
+    if (process.platform === "darwin")
+      expect(await readAccessListAsync(engine)).not.toContain(" allow ");
     return;
   }
   const access = await readAccessAsync(engine, root);

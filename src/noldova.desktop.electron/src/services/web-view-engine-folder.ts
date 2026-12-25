@@ -18,14 +18,15 @@ import { Resources } from "../resources.js";
 
 export class WebViewEngineFolder implements IWebViewEngineFolder {
   private readonly app: Pick<IApplicationHost, "getPath" | "setPath">;
-  private readonly protector: IFolderProtector | null;
+  private readonly protector: IFolderProtector;
   private readonly log: (text: string) => void;
   private protection: Promise<void> | null = null;
+  private prepared: string = String.empty;
   private own: string | null = null;
   private person: string = String.empty;
   private isFailureLogged: boolean = false;
 
-  public constructor(app: Pick<IApplicationHost, "getPath" | "setPath">, protector: IFolderProtector | null, log: (text: string) => void) {
+  public constructor(app: Pick<IApplicationHost, "getPath" | "setPath">, protector: IFolderProtector, log: (text: string) => void) {
     this.app = app;
     this.protector = protector;
     this.log = log;
@@ -54,9 +55,8 @@ export class WebViewEngineFolder implements IWebViewEngineFolder {
   public async keepApartAsync(): Promise<void> {
     try {
       const folder = this.locate();
-      if (WebViewEngineFolder.prepare(folder))
-        this.protection = null;
-      this.protection ??= this.protectAsync(folder);
+      this.prepare(folder);
+      this.protection ??= this.protector.protectAsync(folder);
       await this.protection;
       const person = this.app.getPath(Resources.downloadsPath);
       if (person === this.own)
@@ -99,8 +99,16 @@ export class WebViewEngineFolder implements IWebViewEngineFolder {
     return join(this.app.getPath(Resources.sessionDataPath), Resources.webViewEngineFolder);
   }
 
-  private async protectAsync(folder: string): Promise<void> {
-    await this.protector?.protectAsync(folder);
+  private prepare(folder: string): void {
+    const isMissing = !WebViewEngineFolder.isFolder(folder);
+    if (isMissing)
+      mkdirSync(folder, { mode: Resources.webViewEngineFolderMode });
+    chmodSync(folder, Resources.webViewEngineFolderMode);
+    const { ino, birthtimeMs } = statSync(folder);
+    const prepared = `${ino} ${birthtimeMs}`;
+    if (isMissing || prepared !== this.prepared)
+      this.protection = null;
+    this.prepared = prepared;
   }
 
   private giveBack(): void {
@@ -109,14 +117,6 @@ export class WebViewEngineFolder implements IWebViewEngineFolder {
     if (this.app.getPath(Resources.downloadsPath) === this.own)
       this.app.setPath(Resources.downloadsPath, this.person);
     this.own = null;
-  }
-
-  private static prepare(folder: string): boolean {
-    const isNew = !WebViewEngineFolder.isFolder(folder);
-    if (isNew)
-      mkdirSync(folder, { mode: Resources.webViewEngineFolderMode });
-    chmodSync(folder, Resources.webViewEngineFolderMode);
-    return isNew;
   }
 
   private static isFolder(path: string): boolean {
