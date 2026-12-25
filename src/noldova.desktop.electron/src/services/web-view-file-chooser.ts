@@ -25,10 +25,10 @@ export class WebViewFileChooser {
     this.log = log;
   }
 
-  public async chooseAsync(guest: IWebViewContents, params: unknown, session: string, isAllowed: () => boolean): Promise<boolean> {
+  public async chooseAsync(guest: IWebViewContents, params: unknown, session: string, isAllowed: () => boolean): Promise<string | null> {
     const chooser = JsonReader.fromValue(params);
     if (this.isAsking || !chooser.hasField(Resources.backendNodeIdField))
-      return false;
+      return Resources.fileChooserRequest;
     this.isAsking = true;
     try {
       const target = String.isNullOrWhitespace(session) ? undefined : session;
@@ -36,22 +36,24 @@ export class WebViewFileChooser {
       const frame = chooser.readString(Resources.frameIdField);
       const request = await this.readFieldAsync(guest, frame, field, target, Resources.readFileFieldScript);
       if (Object.isNull(request) || !isAllowed())
-        return false;
+        return Resources.fileChooserRequest;
+      if (request.lacksSite)
+        return Resources.folderWithoutSiteRequest;
       const paths = await this.askAsync(request);
       if (!isAllowed())
-        return false;
+        return Resources.fileChooserRequest;
       const current = await this.readFieldAsync(guest, frame, field, target, paths.length === 0 ? Resources.cancelFileFieldScript : Resources.readFileFieldScript);
       if (paths.length === 0)
-        return true;
+        return null;
       if (Object.isNull(current) || !current.asksAs(request) || !isAllowed())
-        return false;
+        return Resources.fileChooserRequest;
       await guest.debugger.sendCommand(Resources.setFilesMethod, { ...field, [Resources.filesField]: [...paths] }, target);
-      return true;
+      return null;
     }
     catch (error) {
       if (!Resources.goneFilePageErrors.some(t => String(error).includes(t)))
         this.log(Resources.formatWebViewFilesNotGiven(this.view, String(error)));
-      return false;
+      return Resources.fileChooserRequest;
     }
     finally {
       this.isAsking = false;

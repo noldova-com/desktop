@@ -774,7 +774,8 @@ export declare enum WebViewEventKind {
 
   /**
    * The host refused something without asking; its details are the `request`, `download`, `newWindow`, `permission`,
-   * `fileChooser`, `droppedFolder`, `authentication`, `certificate`, `nestedView` or `print`, and the `origin` that asked.
+   * `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView` or `print`, and
+   * the `origin` that asked.
    */
   RequestRefused = "RequestRefused",
 

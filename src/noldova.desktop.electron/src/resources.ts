@@ -802,6 +802,7 @@ export class Resources {
   public static readonly permissionRequest: string = "permission";
   public static readonly fileChooserRequest: string = "fileChooser";
   public static readonly droppedFolderRequest: string = "droppedFolder";
+  public static readonly folderWithoutSiteRequest: string = "folderWithoutSite";
   public static readonly authenticationRequest: string = "authentication";
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";

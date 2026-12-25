@@ -31,7 +31,7 @@ export class WebViewFileChooserTests {
   public async givesTheChosenFilesToTheFieldThatAsked(session: string, expected: string): Promise<void> {
     const chooser = this.create(WebViewFileChooserTests.FIELD, WebViewFileChooserTests.FIELD);
 
-    Assert.isTrue(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, session, () => true));
+    Assert.isNull(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, session, () => true));
 
     Assert.areEqual("example.com .txt", this.asked.map(t => `${t.site} ${t.accept}`).join(","));
     Assert.areEqual(JSON.stringify([{ backendNodeId: 9, files: ["/chosen/one.txt"] }]), JSON.stringify(this.sent("DOM.setFileInputFiles")));
@@ -43,7 +43,7 @@ export class WebViewFileChooserTests {
   public async asksForNoFolderForAFrameWithoutASite(): Promise<void> {
     const chooser = this.create({ accept: "", multiple: false, wantsFolder: true, origin: "null" });
 
-    Assert.isFalse(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
+    Assert.areEqual("folderWithoutSite", await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
 
     Assert.areEqual(0, this.asked.length);
   }
@@ -53,7 +53,7 @@ export class WebViewFileChooserTests {
     this.paths = [];
     const chooser = this.create(WebViewFileChooserTests.FIELD, undefined);
 
-    Assert.isTrue(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
+    Assert.isNull(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
 
     Assert.isTrue(String(Reflect.get(this.sent("Runtime.callFunctionOn").at(-1) ?? {}, "functionDeclaration")).includes("new Event(\"cancel\""));
     Assert.areEqual(0, this.sent("DOM.setFileInputFiles").length);
@@ -65,13 +65,13 @@ export class WebViewFileChooserTests {
     this.askAsync = () => waiting.promise;
     const chooser = this.create(undefined, WebViewFileChooserTests.FIELD, WebViewFileChooserTests.FIELD);
 
-    Assert.isFalse(await chooser.chooseAsync(this.contents, { frameId: "main", mode: "selectSingle" }, String.empty, () => true));
-    Assert.isFalse(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
+    Assert.areEqual("fileChooser", await chooser.chooseAsync(this.contents, { frameId: "main", mode: "selectSingle" }, String.empty, () => true));
+    Assert.areEqual("fileChooser", await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
     const first = chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true);
-    Assert.isFalse(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
+    Assert.areEqual("fileChooser", await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
     waiting.resolve(["/chosen/one.txt"]);
 
-    Assert.isTrue(await first);
+    Assert.isNull(await first);
     Assert.areEqual(1, this.asked.length);
   }
 
@@ -83,7 +83,7 @@ export class WebViewFileChooserTests {
     const chooser = this.create(WebViewFileChooserTests.FIELD, WebViewFileChooserTests.FIELD);
     let checks = 0;
 
-    Assert.isFalse(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => {
+    Assert.areEqual("fileChooser", await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => {
       checks += 1;
       return checks < allowedChecks;
     }));
@@ -99,7 +99,7 @@ export class WebViewFileChooserTests {
   public async givesNothingToAFieldThatChangedMeanwhile(changed: object | undefined): Promise<void> {
     const chooser = this.create(WebViewFileChooserTests.FIELD, changed);
 
-    Assert.isFalse(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
+    Assert.areEqual("fileChooser", await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
 
     Assert.areEqual(0, this.sent("DOM.setFileInputFiles").length);
   }
@@ -111,7 +111,7 @@ export class WebViewFileChooserTests {
     const chooser = this.create(WebViewFileChooserTests.FIELD, WebViewFileChooserTests.FIELD);
     this.contents.debugger.replies.set("DOM.setFileInputFiles", () => Promise.reject(new Error(failure)));
 
-    Assert.isFalse(await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
+    Assert.areEqual("fileChooser", await chooser.chooseAsync(this.contents, WebViewFileChooserTests.OPENED, String.empty, () => true));
 
     Assert.areEqual(expected, this.logs.join("|"));
   }

@@ -1941,11 +1941,11 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!this.takesFileChooser())
       return this.refuse(Resources.fileChooserRequest);
     const isAllowed = (): boolean => this.isBound(guest) && !guest.isDestroyed() && !this.isClosed && !this.isControlAsked;
-    void this.fileChooser.chooseAsync(guest, params, sessionId, isAllowed).then(isAnswered => {
+    void this.fileChooser.chooseAsync(guest, params, sessionId, isAllowed).then(refused => {
       this.lastPress = undefined;
       this.lastNewPress = undefined;
-      if (!isAnswered && !this.isClosed)
-        this.refuse(Resources.fileChooserRequest);
+      if (!Object.isNull(refused) && !this.isClosed)
+        this.refuse(refused);
     });
   }
 

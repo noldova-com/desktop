@@ -30,16 +30,18 @@ export class WebViewFileRequest {
     return accepted.length > Resources.acceptedTypeLimit || extensions.some(t => t.length === 0) ? [] : [...new Set(extensions.flat())];
   }
 
+  public get lacksSite(): boolean {
+    return this.isFolder && this.site.length === 0;
+  }
+
   public asksAs(other: WebViewFileRequest): boolean {
     return this.isMultiple === other.isMultiple && this.isFolder === other.isFolder;
   }
 
-  public static read(field: JsonReader): WebViewFileRequest | null {
+  public static read(field: JsonReader): WebViewFileRequest {
     const origin = field.readString(Resources.originField);
-    const isFolder = field.readBoolean(Resources.wantsFolderField);
-    if (isFolder && origin === Resources.nullOrigin)
-      return null;
-    return new WebViewFileRequest(field.readString(Resources.acceptField), field.readBoolean(Resources.multipleField), isFolder, WebViewFileRequest.nameSite(origin));
+    const site = origin === Resources.nullOrigin ? String.empty : WebViewFileRequest.nameSite(origin);
+    return new WebViewFileRequest(field.readString(Resources.acceptField), field.readBoolean(Resources.multipleField), field.readBoolean(Resources.wantsFolderField), site);
   }
 
   private static nameSite(address: string): string {

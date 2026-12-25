@@ -1048,6 +1048,18 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async tellsOfAFolderThatAFrameWithoutASiteAsksFor(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithFilesAsync();
+    harness.contents.debugger.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { accept: "", multiple: false, wantsFolder: true, origin: "null" } } }));
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.debugger.receive("Page.fileChooserOpened", OpenWebViewTests.CHOOSER);
+    await Condition.waitAsync(() => harness.describe().includes("RequestRefused"));
+
+    Assert.areEqual("RequestRefused {\"request\":\"folderWithoutSite\",\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
   public async tellsOfADroppedFolder(): Promise<void> {
     const harness = await OpenWebViewTests.openWithFilesAsync();
 

@@ -209,9 +209,17 @@ test.describe("files a person gives a page of a module that takes them", () => {
     await expect.poll(() => readGotAsync(mainProcess)).toBe("|none|cancel|");
     expect(await countRefusalsAsync(mainProcess)).toBe(0);
     await answerAsync(mainProcess, [path.join(root, "Trip")]);
+    const events = await mainProcess.window.evaluateHandle(() => {
+      const kept: string[] = [];
+      globalThis.desktop?.onWebViewEvent(t => {
+        kept.push(JSON.stringify(t));
+      });
+      return kept;
+    });
     await pressAsync(mainProcess, frameLeft + sandboxLeft + single);
 
     await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
+    await expect.poll(async () => (await events.jsonValue()).filter(t => t.includes("\"folderWithoutSite\"")).length).toBe(1);
     expect(await readAskedAsync(mainProcess)).toEqual([]);
   });
 

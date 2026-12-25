@@ -352,7 +352,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `droppedFolder`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView` or [`print`](#printing), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A link the person pressed
@@ -931,7 +931,7 @@ Without it, the host refuses every file chooser and every dropped file, as [its 
 - The page gets the files' names and content, never where they are on the disk; a folder's files also have their places inside it.
 - Before a page gets a folder, the host asks the person, names the folder and the site, and says how many files it holds; "Cancel" is the default.
   The site is the one of the frame that asks, and a frame without an address of its own has the site of the page that made it.
-  A frame that has no site at all, such as a sandboxed or a `data:` one, gets no folder.
+  A frame that has no site at all, such as a sandboxed or a `data:` one, gets no folder: the view raises `RequestRefused` with `folderWithoutSite`, and the module tells the person why.
   A folder that holds no files, more than 10,000 files and folders, or a link to a place outside it isn't given, and the person learns why.
 - After the choice the host checks again: the page gets nothing when the view closed, an agent took control, the page moved on, or its field asks for something else by then.
   The system's window stays open when its view closes, since the engine can't close it; its choice then reaches no page, and the app's other file windows wait until the person closes it.

@@ -26,21 +26,21 @@ export class WebViewFileRequestTests {
   }
 
   @TestMethod
-  @TestData("https://example.com:8443", false, "example.com:8443 .txt true false")
-  @TestData("https://example.com", true, "example.com .txt true true")
-  @TestData("null", false, "null .txt true false")
-  @TestData("null", true, "none")
-  public namesTheSiteThatAsksAndAsksForNoFolderWithoutOne(origin: string, wantsFolder: boolean, expected: string): void {
+  @TestData("https://example.com:8443", false, "example.com:8443 .txt true false false")
+  @TestData("https://example.com", true, "example.com .txt true true false")
+  @TestData("null", false, " .txt true false false")
+  @TestData("null", true, " .txt true true true")
+  public namesTheSiteThatAsksAndKnowsAFolderWithoutOne(origin: string, wantsFolder: boolean, expected: string): void {
     const request = WebViewFileRequest.read(JsonReader.fromValue({ accept: ".txt", multiple: true, wantsFolder, origin }));
 
-    Assert.areEqual(expected, Object.isNull(request) ? "none" : `${request.site} ${request.accept} ${request.isMultiple} ${request.isFolder}`);
+    Assert.areEqual(expected, `${request.site} ${request.accept} ${request.isMultiple} ${request.isFolder} ${request.lacksSite}`);
   }
 
   @TestMethod
   public keepsTheEndOfALongSite(): void {
     const request = WebViewFileRequest.read(JsonReader.fromValue({ accept: "", multiple: false, wantsFolder: true, origin: `https://bank.example.${"a".repeat(50)}.example.com` }));
 
-    Assert.areEqual(`…${"a".repeat(48)}.example.com`, request?.site);
+    Assert.areEqual(`…${"a".repeat(48)}.example.com`, request.site);
   }
 
   @TestMethod
