@@ -8,7 +8,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -62,6 +62,20 @@ export class StageBundleTests {
       JSON.stringify(left.filter(t => !t.endsWith(".map") && !path.basename(t).startsWith("chunk-"))));
     Assert.areEqual("window.name = \"page\";\n", await readFile(path.join(stage.path, StageBundleTests.UP, "services/page.js"), "utf8"));
     Assert.isTrue((await StageBundleTests.readCodeAsync(stage.path, StageBundleTests.UP)).includes("Made-up licence."));
+  }
+
+  @TestMethod
+  public async bundlesAStageThatIsReachedThroughALink(): Promise<void> {
+    await using stage = await StageBundleTests.createStageAsync(new Map([[StageBundleTests.UP, StageBundleTests.UP_FILES]]));
+    await using other = await TemporaryFolderFixture.createAsync("stage-bundle-link-");
+    const link = path.join(other.path, "stage");
+    await symlink(stage.path, link, "junction");
+
+    const output = await StageBundleTests.bundleAsync(link);
+    const answer = await StageBundleTests.runAsync(link, "import { Kept, Places, Work } from \"@noldova/up\"; console.log(await Work.run(), Kept.count, Places.url.endsWith(\"/up/services/places.js\"));");
+
+    Assert.isTrue(/^Bundled @noldova\/up: 10 code files are now \d+\.\n$/u.test(output), output);
+    Assert.areEqual("5 false 1 true", answer);
   }
 
   @TestMethod

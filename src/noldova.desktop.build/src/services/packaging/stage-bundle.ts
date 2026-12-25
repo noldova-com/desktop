@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -23,7 +23,8 @@ import { PackageCode } from "./package-code.ts";
 export class StageBundle {
   private static readonly STACKS: string = fileURLToPath(new URL(`${Resources.sourceStacksEntryName}${path.extname(import.meta.filename)}`, import.meta.url));
 
-  public static async bundleAsync(stage: string, unpacked: ReadonlySet<string>, output: Writable): Promise<readonly BundledPackage[]> {
+  public static async bundleAsync(folder: string, unpacked: ReadonlySet<string>, output: Writable): Promise<readonly BundledPackage[]> {
+    const stage = await realpath(folder);
     const names = await StageBundle.listNamesAsync(path.join(stage, Resources.nodeModulesFolder, Resources.noldovaScope));
     const bundles = names.map(t => new PackageBundle(stage, t, unpacked));
     const named = PackageCode.listNamed((await Promise.all(bundles.map(t => t.readAsync()))).flat());
