@@ -859,6 +859,33 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async refusesAKeyTheRelaySendsThatPastesCopiesOrCuts(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+
+    const answers = [
+      await harness.open.sendAsync(8, "Input.dispatchKeyEvent", { type: "keyDown", key: "V", code: "KeyV", modifiers: 10 }, 1000),
+      await harness.open.sendAsync(9, "Input.dispatchKeyEvent", { type: "keyUp", key: "Insert", code: "Insert", modifiers: 8 }, 1000)
+    ];
+
+    Assert.areEqual("8 null ClipboardRefused|9 null ClipboardRefused", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual(0, harness.contents.inputs.length);
+  }
+
+  @TestMethod
+  @TestData("linux", "middle", "8 null ClipboardRefused")
+  @TestData("linux", "left", "8 {} none")
+  @TestData("win32", "middle", "8 {} none")
+  @TestData("darwin", "middle", "8 {} none")
+  public async refusesAPressTheRelaySendsWherePressingPastes(platform: string, button: string, expected: string): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ methods: [{ name: "Input.dispatchMouseEvent", parameters: { type: {}, x: {}, y: {}, button: {} } }] });
+    const harness = await new OpenWebViewHarness(declaration, platform).startAsync();
+
+    const answer = await harness.open.sendAsync(8, "Input.dispatchMouseEvent", { type: "mousePressed", x: 1, y: 2, button }, 1000);
+
+    Assert.areEqual(expected, OpenWebViewTests.describe(answer));
+  }
+
+  @TestMethod
   public async endsTheCommandsInFlightAndRemovesTheViewWhenItCloses(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.contents.debugger.replies.set(OpenWebViewTests.SCREENSHOT, () => new Promise(() => undefined));

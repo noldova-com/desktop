@@ -44,6 +44,7 @@ export interface IPreloadChannels {
   readonly page: string;
   readonly quitAnswer: string;
   readonly quitQuestion: string;
+  readonly quitShown: string;
   readonly readBuild: string;
   readonly readFullScreen: string;
   readonly readLayout: string;

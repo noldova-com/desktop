@@ -705,6 +705,8 @@ A module's runtime part reads a file the person picked, dropped or pasted in its
   Each grant is redeemed once, and only by its module, in a request from its connection, window and page, so a grant of a page that has ended is refused even when the main process's notice comes later; anything else is `NotFound`, the same for a grant that never was.
 - The runtime then checks that the path is still a regular file, never a folder, a FIFO, a socket or a device, opens it read-only and compares the open file's identity with the grant's; a file that changed or was replaced is refused, with `Conflict`, and so is one that can't be read, with its reason.
   On Linux and macOS the open doesn't follow a link and doesn't wait, so a FIFO can't hang it.
+  Before it opens the file, it refuses the app's own databases, with `InvalidParams`, since closing one in the runtime's process would drop SQLite's locks on it, as [ARCHITECTURE.md](ARCHITECTURE.md#files-the-runtime-opens) says.
+  Those are the ownership database, Noldova Desktop's, every `.sqlite` file directly in a module's folder and the guard in the `backups` folder, with the files SQLite keeps beside them, found by device and file number, so another name for one is refused too.
   Windows has neither flag, so there the open follows a link, and the identity comparison, its device and file index above all, is what refuses a file swapped since the check.
 - The part gets the file's name, media type, size and an open handle, and closes it when it has read the file.
   A file the part never closes keeps its handle until the runtime stops, and its staged copy until the next start empties the `staged` folder.
@@ -735,13 +737,23 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
   The main process answers each with a `SecretAnswered` of the same call, holding either the answer or a failure, `NoDevice`, `Unprotected` or `Undecryptable`.
   Removing and checking need only the database and the device's identity.
 - The runtime applies the saves and removes of one name in the order they were asked: a save still waiting for its ciphertext holds back a later save or remove of that name, so a remove is never undone by a save asked before it.
-- The main process encrypts and decrypts only while `safeStorage` says encryption is available and, on Linux, while its keyring is neither `basic_text`, its own text key, nor `unknown`; otherwise, and when encryption fails, it answers `Unprotected`, and nothing is written or read.
+  Only the newest of the saves that wait is written: one that a later save or remove of its name overtakes isn't, and ends as the later one does.
+- The main process uses `safeStorage`'s asynchronous calls, so a keyring that asks the person first doesn't hold up the app.
+  They open what an earlier version saved with the synchronous ones, and an earlier version opens what they save.
+- Before each value, the main process encrypts a short text of its own, and it encrypts or decrypts the value only when that worked; otherwise it answers `Unprotected`, and nothing is written or read.
+  On Linux, the keyring must also be neither `basic_text` nor `unknown`, and that short text must not start with `v10`: when the keyring doesn't answer, `safeStorage` uses a fixed key instead, which is the same on every machine and protects nothing, and still says that encryption is available.
+  A save or a read waits until the keyring has answered, however long the person takes, such as to type the keyring's password; the app's start doesn't wait for it, since the runtime activates its modules before the main process connects.
+  A window's or the command line's request to save or remove a secret still ends after 10 minutes, like any request, or when it is cancelled, as by closing its window; the save or remove is then never done, so what the window or the command line said stays true, and an earlier save that waits is written instead.
+  Meanwhile the window, the settings and every other call go on, and a quit, an update or a closed window doesn't wait: once the main process or the runtime ends, what still waits fails as `NotConnected`, and what was saved before stays.
+  The main process sends an answer only over the connection that asked, so one that comes late never reaches a runtime that has started since.
+  A web view and the quit wait 5 seconds at most, as [WEB-VIEWS.md](WEB-VIEWS.md) says.
+  `safeStorage` asks the keyring once in each start of the app, so one that refused is asked again at the next start.
   A ciphertext it can't decrypt, such as one from before the keyring was reset, is `Undecryptable`, and the module saves the value again.
 - Every refusal is `Unavailable`, and its `details` are `{ "reason": <SecretFailureReason> }`, the reason in parentheses below, which `SecretFailures.reasonOf` reads:
   - while no main process has connected since the runtime started, every call, saying to open the app, since the runtime doesn't know the device (`NotConnected`);
   - once the main process has gone, a save or a read still waiting, and later saves and reads until it connects again (`NotConnected`); removing and checking go on when the runtime already has the identity, and fail otherwise (`NotConnected`);
   - when the main process has no device identity, every call (`NoDevice`);
-  - when the system has no keyring that protects a value, a save, saying nothing was saved, and a read, naming the secret it didn't read (`Unprotected`);
+  - when the system has no keyring that protects a value, a save, saying that nothing was saved and what helps on that system, and a read, naming the secret it didn't read (`Unprotected`);
   - when the keyring can't decrypt a value, a read (`Undecryptable`).
 - A command the main process can't read is logged without its value and left unanswered.
   A value never appears in the log, a failure's message, a notification or settings, and a model that refuses a value leaves it out of its message.

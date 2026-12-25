@@ -72,6 +72,32 @@ describe("WindowComponent", () => {
     expect(root.querySelector("nol-empty-window")).not.toBeNull();
   });
 
+  for (const panelSize of [12, 18])
+    it(`ends with the panels' margin in place of a status bar the app leaves out, faded as the status bar is, at panel size ${panelSize}`, async () => {
+      const bridge = PreloadBridgeFixture.install();
+      bridge.responses.set("desktop.settings", {
+        payload: new SettingsSnapshot([SettingsFixture.windowOpacity], [new SettingEntry(SettingsFixture.windowOpacity.name, 60, true)]).toJson()
+      });
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.statusBar, useValue: false }] });
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, panelSize);
+      TestBed.inject(AppearanceService).setTypography(new Typography(panelSize));
+      const fixture = TestBed.createComponent(WindowComponent);
+      await fixture.whenStable();
+      const root: HTMLElement = DomFixture.host(fixture);
+      const foot = DomFixture.one(root, ":scope > .nol-window-foot");
+      const [solid, band] = [foot, DomFixture.one(root, "nol-toolbar-band")].map(t => getComputedStyle(t).backgroundColor);
+      const box = foot.getBoundingClientRect();
+      await TestBed.inject(SettingsService).loadAsync();
+      await fixture.whenStable();
+
+      expect([root.querySelector("nol-status-bar"), solid]).toEqual([null, band]);
+      AppearanceFixture.expectLook(`${box.height}px`, DefaultTheme.theme, "panel-card-margin", "height");
+      AppearanceFixture.expectPixels(box.bottom, innerHeight);
+      AppearanceFixture.expectPixels(DomFixture.one(root, "nol-workspace").getBoundingClientRect().bottom, box.top);
+      expect(DomFixture.alphaOf(getComputedStyle(foot).backgroundColor)).toBe(0.6);
+      expect(getComputedStyle(DomFixture.one(root, "nol-toasts")).getPropertyValue("--nol-status-bar-height")).toBe(getComputedStyle(root).getPropertyValue("--nol-panel-card-margin"));
+    });
+
   it("clears its own background while the window is translucent, keeping the window's color under the window row only, and keeps the toolbar band and the status bar on the window's color", async () => {
     PreloadBridgeFixture.install();
     const fixture = TestBed.createComponent(WindowComponent);

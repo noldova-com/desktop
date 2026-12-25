@@ -15,6 +15,7 @@ import { FailureCode, FileGrant, FileShareResolve } from "@noldova/desktop.proto
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { RequestContext } from "../../../src/models/request-context.js";
+import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import { ClientClosures } from "../../../src/services/endpoint/client-closures.js";
 import { FileGrantTable } from "../../../src/services/files/file-grant-table.js";
 import { FileIdentity } from "../../../src/services/files/file-identity.js";
@@ -67,7 +68,7 @@ export class ResolveFileShareMethodTests {
     const file = path.join(folder.path, "photo.png");
     await writeFile(file, "png");
     const stats = await lstat(file, { bigint: true });
-    const table = new FileGrantTable(path.join(folder.path, "staged"), new ClientClosures(new TextOutputFixture()));
+    const table = new FileGrantTable(new DataDirectory(folder.path), new ClientClosures(new TextOutputFixture()));
     table.share(1, new FileGrant(ResolveFileShareMethodTests.SHARED, file, "photo.png", "image/png", Number(stats.size), FileIdentity.of(stats), "notes", 3, 2, 600_000, false));
     try {
       await test(table, file);

@@ -266,7 +266,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.programsEvent = this.events.declare(ShellEvents.programsChanged);
     this.commands = new CommandRegistry(t => commandsChanged.publish(t.toJson()));
     this.webViews = new WebViewCenter(log.diagnostics, this.events.declare(ShellEvents.webViewCommand), this.events.declare(ShellEvents.webViewBlockedPorts));
-    this.grants = new FileGrantTable(lock.dataDirectory.stagedFolder, this.server.closures);
+    this.grants = new FileGrantTable(lock.dataDirectory, this.server.closures);
     this.secrets = new MachineSecretBackend(this.events.declare(ShellEvents.secretCommand));
     this.trash = new TrashCenter(this.events.declare(ShellEvents.trashCommand));
     this.updates = new AppUpdates(log.diagnostics);

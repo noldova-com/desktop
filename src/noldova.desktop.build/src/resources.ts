@@ -96,6 +96,7 @@ export class Resources {
     ["desktop.editing", ["desktop.edit"]],
     ["desktop.search", ["desktop.view"]],
     ["desktop.modules", ["desktop.view"]],
+    ["desktop.notifications", ["desktop.view"]],
     ["desktop.docks", ["desktop.view"]],
     ["desktop.maximizeDock", ["desktop.view"]],
     ["desktop.viewPanels", ["desktop.view"]],
@@ -1476,6 +1477,9 @@ export class Resources {
   public static readonly productHiddenMenuGroupsField: string = "hiddenMenuGroups";
   public static readonly productTitleBarTabStyleField: string = "titleBarTabStyle";
   public static readonly productTitleBarPanelActionsField: string = "titleBarPanelActions";
+  public static readonly productTitleBarLeftDockField: string = "titleBarLeftDock";
+  public static readonly productTitleBarNavigationField: string = "titleBarNavigation";
+  public static readonly productStatusBarField: string = "statusBar";
   public static readonly panelTabStyle: string = "panel";
   public static readonly browserTabStyle: string = "browser";
   public static readonly productHideMacLayoutButtonField: string = "hideMacLayoutButton";
@@ -2157,6 +2161,9 @@ export class Resources {
   public static readonly productHiddenMenuGroupsExpected: string = `a list of Noldova Desktop's menu groups, each named once, among ${[...Resources.shellMenuGroups.keys()].join(", ")}`;
   public static readonly productTitleBarTabStyleExpected: string = "\"panel\" or \"browser\", and \"browser\" only with titleBarDocumentTabs true";
   public static readonly productTitleBarPanelActionsExpected: string = "true or false";
+  public static readonly productTitleBarLeftDockExpected: string = "true or false";
+  public static readonly productTitleBarNavigationExpected: string = "true or false";
+  public static readonly productStatusBarExpected: string = "true or false";
   public static readonly productHideMacLayoutButtonExpected: string = "true or false";
   public static readonly productManyWindowsExpected: string = "true or false";
   public static readonly productWindowOpacityExpected: string = "true or false";
@@ -4114,6 +4121,10 @@ export class Resources {
 
   public static formatProductHiddenMenuGroupsLine(groups: readonly string[]): string {
     return `export const productHiddenMenuGroups: readonly string[] = ${JSON.stringify(groups)};`;
+  }
+
+  public static formatProductStatusBarLine(isShown: boolean): string {
+    return `export const productStatusBar: boolean = ${isShown};`;
   }
 
   public static formatProductHideMacLayoutButtonLine(isHidden: boolean): string {

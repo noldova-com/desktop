@@ -51,6 +51,8 @@ export class ProductIdentity {
   public readonly isTitleBarDocumentTabs: boolean;
   public readonly titleBarTabStyle: string;
   public readonly hasTitleBarPanelActions: boolean;
+  public readonly hasTitleBarLeftDock: boolean;
+  public readonly hasTitleBarNavigation: boolean;
   public readonly tray: readonly ProductTrayItem[] | null;
   public readonly isManyWindows: boolean;
   public readonly iconsPackage: ProductIconsPackage | null;
@@ -58,6 +60,7 @@ export class ProductIdentity {
   public readonly layout: ProductLayout;
   public readonly hiddenMenuGroups: readonly string[];
   public readonly hidesMacLayoutButton: boolean;
+  public readonly hasStatusBar: boolean;
 
   public constructor(
     name: string,
@@ -83,7 +86,8 @@ export class ProductIdentity {
     hasWindowOpacity: boolean = false,
     layout: ProductLayout = ProductLayout.NONE,
     hiddenMenuGroups: readonly string[] = [],
-    hidesMacLayoutButton: boolean = false) {
+    hidesMacLayoutButton: boolean = false,
+    hasStatusBar: boolean = true) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -148,6 +152,8 @@ export class ProductIdentity {
     this.isTitleBarDocumentTabs = titleBar.isDocumentTabs;
     this.titleBarTabStyle = titleBar.tabStyle;
     this.hasTitleBarPanelActions = titleBar.hasPanelActions;
+    this.hasTitleBarLeftDock = titleBar.hasLeftDock;
+    this.hasTitleBarNavigation = titleBar.hasNavigation;
     this.tray = tray;
     this.isManyWindows = isManyWindows;
     this.iconsPackage = iconsPackage;
@@ -155,6 +161,7 @@ export class ProductIdentity {
     this.layout = layout;
     this.hiddenMenuGroups = [...hiddenMenuGroups];
     this.hidesMacLayoutButton = hidesMacLayoutButton;
+    this.hasStatusBar = hasStatusBar;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -206,14 +213,17 @@ export class ProductIdentity {
       new ProductTitleBar(ProductIdentity.readOptionalText(product, Resources.productTitleBarNameField), ProductIdentity.readOptionalText(product, Resources.productTitleBarIconField),
         ProductIdentity.readFlag(product, Resources.productTitleBarDocumentTabsField, Resources.productTitleBarDocumentTabsExpected),
         ProductIdentity.readText(product, Resources.productTitleBarTabStyleField, Resources.panelTabStyle),
-        ProductIdentity.readFlag(product, Resources.productTitleBarPanelActionsField, Resources.productTitleBarPanelActionsExpected, true)),
+        ProductIdentity.readFlag(product, Resources.productTitleBarPanelActionsField, Resources.productTitleBarPanelActionsExpected, true),
+        ProductIdentity.readFlag(product, Resources.productTitleBarLeftDockField, Resources.productTitleBarLeftDockExpected, true),
+        ProductIdentity.readFlag(product, Resources.productTitleBarNavigationField, Resources.productTitleBarNavigationExpected, true)),
       tray,
       isManyWindows,
       iconsPackage,
       ProductIdentity.readFlag(product, Resources.productWindowOpacityField, Resources.productWindowOpacityExpected),
       ProductLayout.read(product),
       ProductIdentity.readHiddenMenuGroups(product),
-      ProductIdentity.readFlag(product, Resources.productHideMacLayoutButtonField, Resources.productHideMacLayoutButtonExpected));
+      ProductIdentity.readFlag(product, Resources.productHideMacLayoutButtonField, Resources.productHideMacLayoutButtonExpected),
+      ProductIdentity.readFlag(product, Resources.productStatusBarField, Resources.productStatusBarExpected, true));
   }
 
   public get updateFeed(): string {

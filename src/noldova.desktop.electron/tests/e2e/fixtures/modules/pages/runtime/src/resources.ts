@@ -76,6 +76,9 @@ export class Resources {
   public static readonly noButton: string = "none";
   public static readonly noElementMessage: string = "The page has no element with that id.";
   public static readonly nativeKeyCodeField: string = "nativeKeyCode";
+  public static readonly modifiersField: string = "modifiers";
+  public static readonly buttonField: string = "button";
+  public static readonly takenAnswer: string = "Taken";
   public static readonly dataField: string = "data";
   public static readonly permitMethod: string = "pages.permit";
   public static readonly permitField: string = "permit";

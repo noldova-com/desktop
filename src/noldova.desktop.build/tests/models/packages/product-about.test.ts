@@ -191,10 +191,11 @@ export class ProductAboutTests {
       String.empty,
       "export const productName: string = \"Sample App\";",
       `export const productAbout: IProductAbout = ${JSON.stringify(about)};`,
-      "export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":false,\"tabStyle\":\"panel\",\"panelActions\":true};",
+      "export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":false,\"tabStyle\":\"panel\",\"panelActions\":true,\"leftDock\":true,\"navigation\":true};",
       "export const productLayout: IProductLayout = {\"views\":{},\"collapsedDocks\":[]};",
       "export const productHiddenMenuGroups: readonly string[] = [];",
       "export const productHideMacLayoutButton: boolean = false;",
+      "export const productStatusBar: boolean = true;",
       String.empty
     ].join("\n");
   }

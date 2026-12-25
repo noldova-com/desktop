@@ -49,6 +49,11 @@ export class WebViewKeyInput {
     return [{ type: "keyDown", keyCode, modifiers }, ...typesText ? WebViewKeyInput.type(text, modifiers) : []];
   }
 
+  public static usesClipboard(event: IWebViewKeyEvent): boolean {
+    const modifiers = Resources.clipboardKeys.get(event.keyCode.toLowerCase());
+    return !Object.isUndefined(modifiers) && (modifiers.length === 0 || modifiers.some(t => event.modifiers.includes(t)));
+  }
+
   private static type(text: string, modifiers: readonly NonNullable<KeyboardInputEvent["modifiers"]>[number][]): IWebViewKeyEvent[] {
     return [...text].map(t => ({ type: "char", keyCode: t, modifiers }));
   }

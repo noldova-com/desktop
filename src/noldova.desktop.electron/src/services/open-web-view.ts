@@ -588,6 +588,8 @@ export class OpenWebView implements IWebViewPressTarget {
     const stroke = method === Resources.dispatchKeyEventMethod ? OpenWebView.readStroke(params) : null;
     if (!Object.isNull(stroke) && this.isShortcut(stroke))
       return OpenWebView.fail(call, WebViewFailureKind.ShortcutRefused);
+    if (Object.isNull(stroke) ? this.pastesSelection(method, params) : WebViewKeyInput.read(params).some(t => WebViewKeyInput.usesClipboard(t)))
+      return OpenWebView.fail(call, WebViewFailureKind.ClipboardRefused);
     const relayKey = !Object.isNull(stroke) && Resources.keyDownInputs.includes(String(params[Resources.typeField])) ? stroke : null;
     if (!Object.isNull(relayKey))
       this.relayKeys.push(relayKey);
@@ -2439,6 +2441,10 @@ export class OpenWebView implements IWebViewPressTarget {
   private static isSameStroke(relayed: IKeyStroke, pressed: IKeyStroke): boolean {
     return relayed.key === pressed.key && (relayed.code === String.empty || relayed.code === pressed.code)
       && relayed.ctrlKey === pressed.ctrlKey && relayed.altKey === pressed.altKey && relayed.shiftKey === pressed.shiftKey && relayed.metaKey === pressed.metaKey;
+  }
+
+  private pastesSelection(method: string, params: JsonObject): boolean {
+    return this.platform === Resources.linuxPlatform && method === Resources.dispatchMouseEventMethod && params[Resources.buttonField] === Resources.middleMouseButton;
   }
 
   private countPresses(method: string, params: JsonObject): number {

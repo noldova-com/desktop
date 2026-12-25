@@ -57,13 +57,24 @@ The imports go one way:
 Context's packages, `@noldova/context.*`, come from the context repository, and the interface kit, `@noldova/ui.components.angular`, from the ui-components repository, each installed as a published version; nothing here copies them.
 The JSON helpers Protocol needs, the JSON value types and a reader that checks what it reads, are one of context's packages, `@noldova/context.json`.
 
+## Files the runtime opens
+
+- On Linux and macOS, closing any descriptor of a file drops all of the process's locks on it, SQLite's included.
+  Another program with an SQLite older than 3.51.0 can then delete the log the runtime still writes to, and a crash loses what was saved since.
+- So nothing in the runtime's process opens a database outside SQLite while a connection to it may be open.
+  The runtime checks a file the person gives a module before it opens it, and refuses the app's own databases, as [RUNTIME.md](RUNTIME.md#file-grants) says.
+- That check covers only the files a runtime part redeems with a grant.
+  A runtime part that opens a file by its path itself, when the person, an agent or a program chose the path, first resolves the file's real path.
+  When that is a database in the app's data directory, another database the part has open, or a file SQLite keeps beside one of them, it refuses the file or reads it in a program of its own, never in the runtime's process.
+  Every other file, also one in the data directory, it may read as before.
+
 ## Secrets
 
 - A module keeps the tokens, keys and passwords it needs in this machine's secret store, never in a setting, a file or its database.
   Settings hold references only: a setting that needs a secret holds its name, `<module>.<member>`, never its value.
 - The store is one interface, the runtime's `ISecretBackend`, and this machine's store is its only backend.
   The runtime keeps each value in Noldova Desktop's database, keyed by the device, the module and the name, as a ciphertext the main process made with Electron's `safeStorage`, which uses the system's keyring; a value saved on one device can't be read on another.
-- The main process refuses to encrypt or decrypt when the system has no keyring, or on Linux when `safeStorage` would fall back to its own text key, so a value is never written unprotected.
+- The main process refuses to encrypt or decrypt when the system has no keyring, or on Linux when `safeStorage` would fall back to its own fixed key, so a value is never written unprotected.
 - Only the main process decrypts a value: it answers the runtime with `desktop.secretAnswered` over the runtime's connection to the main process, and the runtime hands the value, in its own process, only to the owning module's runtime part.
   Windows, the command line and other modules save, replace, remove and check a module's values, but never read one back.
 - A value never appears in a log, an error, a notification or a settings file.
@@ -106,7 +117,7 @@ The code rules only this repository has; the organization's standards, `https://
 - **Toolbar bands:** `ToolbarService` keeps every band's arrangement, the window's under the layout's `toolbars` and each view's or document's under `viewToolbars` by its name, and routes a toolbar's commands by the band its place names; `ToolbarBandComponent` shows one band, and `ViewToolbarBandComponent` the band of the page whose injector holds `PageTokens.toolbarBand`.
   `ToolbarDragService` measures only the band a drag starts in, the closest `.nol-toolbar-band` to its grip, so two bands open at once drag apart and only that band draws the drop line.
 - **Build scripts:** a package's own `scripts/build.ts` runs in Node.js at build time and is no part of the window.
-- **Node's API:** the parts an app's program runs, the main process, the runtime and the command line with the protocol they load, run on the Node.js that Electron embeds, 24.24.0 in Electron 44.13.3, so they call only what that Node has.
+- **Node's API:** the parts an app's program runs, the main process, the runtime and the command line with the protocol they load, run on the Node.js that Electron embeds, 24.24.0 in Electron 45.8.2, so they call only what that Node has.
   The repository builds and tests on Node 26, and the root `package.json`'s `overrides` gives Electron the same `@types/node` 26 in place of the 24 it asks for, so one Node type set covers every package; the type check and the unit tests, which run on Node 26, don't catch a call that only Node 26 has, so a review checks it against Electron's Node, and a change of Electron's version updates this line.
 - **Process tables:** the runtime and its clients read the process table without starting a program: from `/proc` on Linux, and through Runtime's own addons on macOS and Windows.
   What a platform doesn't show is that platform's limit, never a reason to start one: a terminal's job that has left the terminal's session, as `setsid` makes it, and whose parent has exited, can't be found on macOS or Linux; a `/proc` mounted with `hidepid` hides other users' processes, which the runtime then skips; and on Windows a process a program started in the moment before the runtime put the program in its job, and whose parent has exited, can't be found.

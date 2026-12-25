@@ -141,7 +141,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     database?: IModuleDatabase,
     closures: ClientClosures = new ClientClosures(diagnostics),
     webViews: WebViewCenter = new WebViewCenter(diagnostics),
-    grants: FileGrantTable = new FileGrantTable(dataDirectory.stagedFolder, closures),
+    grants: FileGrantTable = new FileGrantTable(dataDirectory, closures),
     dependencyStates: DependencyStates = new DependencyStates(() => undefined),
     secrets: ISecretBackend = new MachineSecretBackend(),
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),

@@ -24,6 +24,19 @@
   background: transparent;
 }
 
+:host(.nol-window-without-status-bar) {
+  --nol-status-bar-height: var(--nol-panel-card-margin);
+}
+
+.nol-window-foot {
+  height: var(--nol-panel-card-margin);
+  background-color: var(--nol-window);
+}
+
+:host(.nol-window-faded) .nol-window-foot {
+  background-color: var(--nol-window-faded);
+}
+
 nol-workspace,
 .nol-window-reconnecting {
   grid-row: 3;

@@ -83,6 +83,7 @@ import { MainProcessUpdates } from "./main-process-updates.js";
 import { OpenWindow } from "./open-window.js";
 import type { PathCommand } from "./path-command.js";
 import { QuitControl } from "./quit-control.js";
+import { QuitQuestionBox } from "./quit-question-box.js";
 import { RestartArguments } from "./restart-arguments.js";
 import { RuntimeCaller } from "./runtime-caller.js";
 import { RuntimeEvents } from "./runtime-events.js";
@@ -254,7 +255,7 @@ export class MainProcess {
       webViewDownloads: this.webViews.downloads,
       readUpdate: () => this.updates.bridge.status,
       actOnUpdate: t => this.updates.bridge.act(t),
-      answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice),
+      answerQuit: (open, choice) => this.answerQuit(open, choice),
       openWindowFrom: t => this.openFrom(t),
       quit: () => electron.app.quit(),
       takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
@@ -406,11 +407,10 @@ export class MainProcess {
 
   private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
     const app = electron.app;
-    const added = [...process.platform === Resources.linuxPlatform ? [Resources.globalShortcutsPortalFeature] : [],
-      ...MainProcess.readPartitioned(process, log) ? [Resources.partitionConnectionsFeature] : []];
-    if (added.length > 0) {
+    if (MainProcess.readPartitioned(process, log)) {
       const features = app.commandLine.getSwitchValue(Resources.enableFeaturesSwitch);
-      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch, added.reduce((t, u) => t.length === 0 ? u : Resources.formatFeatureList(t, u), features));
+      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch,
+        features.length === 0 ? Resources.partitionConnectionsFeature : Resources.formatFeatureList(features, Resources.partitionConnectionsFeature));
     }
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
@@ -652,6 +652,7 @@ export class MainProcess {
     });
     window.webContents.on(Resources.contextMenuEvent, (_event, params) => this.controls.forwardFieldMenu(open, params));
     new WindowRecovery(open, electron.dialog, log, process, () => electron.app.quit(), () => this.services.shellOpener.openLogFolderAsync(), Resources.reloadCrashLimit, Resources.rendererEndLimit);
+    new QuitQuestionBox(open, electron.dialog, log, t => void this.answerQuit(open, t), Resources.quitShownTimeout);
     this.windows.add(contentsId, open);
     this.followDock();
     this.surface.openWindow(contentsId, this.isWayland() ? null : window.getMediaSourceId());
@@ -787,6 +788,10 @@ export class MainProcess {
       dock.hide();
     else
       void dock.show();
+  }
+
+  private answerQuit(open: OpenWindow, choice: unknown): boolean {
+    return this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice);
   }
 
   private async findPromptAsync(): Promise<IQuitPrompt | null> {

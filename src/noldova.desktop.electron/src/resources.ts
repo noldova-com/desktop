@@ -16,6 +16,7 @@ import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electr
 
 import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
+import { QuitChoice } from "./enums/quit-choice.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
 import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
 import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
@@ -257,6 +258,7 @@ export class Resources {
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
+  public static readonly quitShownChannel: string = "desktop:quitShown";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
   public static readonly windowErrorChannel: string = "desktop:windowError";
   public static readonly copyTextLimit: number = 32 * 1024 * 1024;
@@ -439,6 +441,7 @@ export class Resources {
   public static readonly pageStateField: string = "pageState";
   public static readonly webViewSessionsUnprotected: string =
     "This system protects no secrets, so no web view's session is kept for the next start.";
+  public static readonly keyringAnswerLimit: number = 5_000;
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";
   public static readonly webViewScrollNavigated: string = "a navigation came while its page loaded";
@@ -458,6 +461,9 @@ export class Resources {
   public static readonly pressField: string = "press";
   public static readonly webViewKeyTexts: ReadonlyMap<string, string> = new Map([["Enter", "\r"]]);
   public static readonly webViewKeyNames: ReadonlyMap<string, string> = new Map([["ArrowUp", "Up"], ["ArrowDown", "Down"], ["ArrowLeft", "Left"], ["ArrowRight", "Right"], [" ", "Space"], ["+", "Plus"]]);
+  public static readonly clipboardKeys: ReadonlyMap<string, readonly NonNullable<KeyboardInputEvent["modifiers"]>[number][]> = new Map([
+    ["c", ["control", "meta"]], ["x", ["control", "meta"]], ["v", ["control", "meta"]], ["insert", ["control", "meta", "shift"]], ["delete", ["shift"]], ["\u007f", ["shift"]], ["copy", []], ["cut", []], ["paste", []]
+  ]);
   public static readonly webViewTextUnreadable: string = "The text input names no text.";
   public static readonly webViewKeyUnreadable: string = "The key event names no key, or a type the page's input doesn't take.";
   public static readonly mainFrameResource: string = "mainFrame";
@@ -635,6 +641,7 @@ export class Resources {
   public static readonly pointTolerance: number = 1;
   public static readonly gestureScrollUpdateType: string = "gestureScrollUpdate";
   public static readonly noMouseButton: string = "none";
+  public static readonly middleMouseButton: string = "middle";
   public static readonly mainMouseButton: NonNullable<MouseInputEvent["button"]> = "left";
   public static readonly heldButtonModifiers: Readonly<Record<NonNullable<MouseInputEvent["button"]>, NonNullable<MouseInputEvent["modifiers"]>[number]>> = {
     left: "leftbuttondown", middle: "middlebuttondown", right: "rightbuttondown"
@@ -954,6 +961,8 @@ export class Resources {
   public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true };
   public static readonly linuxPlatform: string = "linux";
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
+  public static readonly storageProbeText: string = "probe";
+  public static readonly fixedKeyMark: string = "v10";
   public static readonly relaunchPlatforms: readonly string[] = [Resources.linuxPlatform, Resources.macPlatform, Resources.windowsPlatform];
   public static readonly appImageVariables: readonly string[] = ["APPIMAGE", "APPDIR", "ARGV0", "OWD"];
   public static readonly appImageFolderVariable: string = "APPDIR";
@@ -1019,7 +1028,6 @@ export class Resources {
   public static readonly enableFeaturesSwitch: string = "enable-features";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
   public static readonly waylandPlatform: string = "wayland";
-  public static readonly globalShortcutsPortalFeature: string = "GlobalShortcutsPortalPreferredTrigger";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly webBluetoothFeature: string = "WebBluetooth";
@@ -1100,6 +1108,7 @@ export class Resources {
     page: Resources.pageChannel,
     quitAnswer: Resources.quitAnswerChannel,
     quitQuestion: Resources.quitQuestionChannel,
+    quitShown: Resources.quitShownChannel,
     readBuild: Resources.readBuildChannel,
     readFullScreen: Resources.readFullScreenChannel,
     readLayout: Resources.readLayoutChannel,
@@ -1319,6 +1328,16 @@ export class Resources {
   public static readonly savingUnfinished: string = "This window hasn’t finished saving.";
   public static readonly unsavedTextWarning: string = "Closing now may lose unsaved text.";
   public static readonly keepOpenButton: string = "Keep open";
+  public static readonly quitTitle: string = "Work is still running";
+  public static readonly quitHint: string = "Wait for it to finish, or stop it now.";
+  public static readonly quitWaitingTitle: string = "Waiting for the work to finish";
+  public static readonly waitThenQuit: string = "Wait, then quit";
+  public static readonly waitThenUpdate: string = "Wait, then update";
+  public static readonly stopWorkAndQuit: string = "Stop the work and quit";
+  public static readonly stopWorkAndUpdate: string = "Stop the work and update";
+  public static readonly quitListLimit: number = 5;
+  public static readonly quitShownTimeout: number = 5_000;
+  public static readonly quitQuestionHidden: string = "The window's page didn't show the question about work in progress within 5 s, so a message box asks it.";
   public static readonly closeAnywayButton: string = "Close anyway";
   public static readonly windowNotRespondingDetail: string = "You can wait for it or reload it.";
   public static readonly reloadButton: string = "Reload";
@@ -2984,6 +3003,25 @@ export class Resources {
 
   public static formatRendererNotEnded(reason: string): string {
     return `The window's page did not stop when asked, and its process could not be ended, so the main process reloads it: ${reason}`;
+  }
+
+  public static formatQuitChoice(choice: QuitChoice, isUpdate: boolean): string {
+    switch (choice) {
+      case QuitChoice.Wait:
+        return isUpdate ? Resources.waitThenUpdate : Resources.waitThenQuit;
+      case QuitChoice.Stop:
+        return isUpdate ? Resources.stopWorkAndUpdate : Resources.stopWorkAndQuit;
+      case QuitChoice.Cancel:
+        return Resources.cancelButton;
+    }
+  }
+
+  public static formatQuitDetail(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean): string {
+    const hiddenCount = descriptions.length - Resources.quitListLimit;
+    const work = [...descriptions.slice(0, Resources.quitListLimit).map(t => `• ${t}`), ...hiddenCount > 0 ? [`and ${hiddenCount} more`] : []].join("\n");
+    if (isWaiting)
+      return `${Resources.applicationName} ${isUpdate ? "updates" : "quits"} when this work finishes:\n${work}`;
+    return `${Resources.applicationName} is still working on:\n${work}\n\n${Resources.quitHint}`;
   }
 
   public static formatRecoveryChoice(choice: string): string {
