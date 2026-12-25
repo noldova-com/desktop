@@ -20,6 +20,7 @@ export class SessionBusWatcher {
   private readonly queryArguments: readonly string[];
   private readonly onAnswer: (answer: string | null) => void;
   private monitor: StartedProgram | undefined;
+  private turn: number = 0;
   private isWatching: boolean = false;
   private isQuerying: boolean = false;
   private isStale: boolean = false;
@@ -45,12 +46,14 @@ export class SessionBusWatcher {
 
   public stop(): void {
     this.isWatching = false;
+    this.turn++;
     this.monitor?.stop();
     this.monitor = undefined;
   }
 
   private watch(): void {
-    this.monitor = this.programs.start(Resources.gdbusPath, this.monitorArguments, this.environment, () => this.hear(), () => void this.restartAsync());
+    const turn = this.turn;
+    this.monitor = this.programs.start(Resources.gdbusPath, this.monitorArguments, this.environment, () => this.hear(), () => void this.restartAsync(turn));
     void this.queryAsync();
   }
 
@@ -59,8 +62,8 @@ export class SessionBusWatcher {
     void this.queryAsync();
   }
 
-  private async restartAsync(): Promise<void> {
-    if (!this.isWatching)
+  private async restartAsync(turn: number): Promise<void> {
+    if (turn !== this.turn)
       return;
     this.monitor = undefined;
     void this.queryAsync();

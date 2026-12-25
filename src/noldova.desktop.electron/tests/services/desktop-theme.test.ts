@@ -20,15 +20,15 @@ const NO_PREFERENCE = "(<<uint32 0>>,)\n";
 class ThemeFixture {
   public readonly engine: FakeThemeHost = new FakeThemeHost();
   public readonly programs: FakeProgramHost = new FakeProgramHost();
+  public readonly clock: FakeClock = new FakeClock();
   public readonly environment: NodeJS.ProcessEnv = { DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus" };
   public readonly heard: boolean[] = [];
   public readonly theme: DesktopTheme;
   public readonly listener: () => void;
 
   public constructor(platform: string, isDark: boolean) {
-    const clock = new FakeClock();
     this.engine.update(isDark, isDark);
-    this.theme = new DesktopTheme(this.engine, platform, this.programs, this.environment, t => clock.waitAsync(t, new AbortController().signal));
+    this.theme = new DesktopTheme(this.engine, platform, this.programs, this.environment, t => this.clock.waitAsync(t, new AbortController().signal));
     this.listener = () => this.heard.push(this.theme.shouldUseDarkColors);
     this.theme.on("updated", this.listener);
   }
@@ -111,6 +111,23 @@ export class DesktopThemeTests {
     Assert.isTrue(fixture.theme.shouldUseDarkColors);
     Assert.areEqual("true", fixture.heard.join());
     Assert.areEqual(1, fixture.programs.stops);
+  }
+
+  @TestMethod
+  public async keepsItsNewMonitorWhenTheStoppedOneEndsLate(): Promise<void> {
+    const fixture = new ThemeFixture("linux", false);
+    fixture.theme.themeSource = "dark";
+    fixture.theme.themeSource = "system";
+    fixture.theme.themeSource = "dark";
+
+    fixture.programs.exit(0);
+    await FakeProgramHost.settleAsync();
+    const waits = fixture.clock.waits.length;
+    fixture.theme.release();
+
+    Assert.areEqual(0, waits);
+    Assert.areEqual(2, fixture.programs.starts.length);
+    Assert.areEqual(2, fixture.programs.stops);
   }
 
   @TestMethod
