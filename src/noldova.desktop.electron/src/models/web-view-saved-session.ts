@@ -25,7 +25,8 @@ export class WebViewSavedSession {
 
   public static parse(text: string): WebViewSavedSession {
     const reader = JsonReader.parse(text);
-    const entries = reader.readObjectArray(Resources.entriesField).map(t => WebViewSavedSession.readEntry(t));
+    const isJudged = reader.hasField(Resources.versionField) && reader.readInteger(Resources.versionField) === Resources.webViewSessionVersion;
+    const entries = reader.readObjectArray(Resources.entriesField).map(t => WebViewSavedSession.readEntry(t)).map(t => isJudged ? t : WebViewSavedSession.withoutState(t));
     const scroll = reader.hasField(Resources.scrollField) ? reader.readObject(Resources.scrollField) : null;
     return new WebViewSavedSession(new WebViewHistory(entries, reader.readInteger(Resources.indexField)),
       Object.isNull(scroll) ? null : new ScrollPosition(scroll.readInteger(Resources.xField), scroll.readInteger(Resources.yField)));
@@ -59,6 +60,7 @@ export class WebViewSavedSession {
       ...Object.isUndefined(t.pageState) ? {} : { [Resources.pageStateField]: t.pageState }
     }));
     return JSON.stringify({
+      [Resources.versionField]: Resources.webViewSessionVersion,
       [Resources.entriesField]: entries,
       [Resources.indexField]: this.history.index,
       ...Object.isNull(this.scroll) ? {} : { [Resources.scrollField]: { [Resources.xField]: this.scroll.x, [Resources.yField]: this.scroll.y } }

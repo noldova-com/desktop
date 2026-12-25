@@ -26,7 +26,7 @@ export class ModuleSwitchComponent {
   private readonly pending: WritableSignal<{ readonly isOn: boolean } | null> = signal(null);
 
   protected readonly isOn: Signal<boolean> = computed(() => this.pending()?.isOn ?? this.settings.values().get(this.setting()) !== false);
-  protected readonly label: Signal<string> = computed(() => this.settings.definitions().find(t => t.name.text === this.setting())?.description ?? this.setting());
+  protected readonly label: Signal<string> = computed(() => this.settings.knownDefinitions().find(t => t.name.text === this.setting())?.description ?? this.setting());
 
   public readonly setting: InputSignal<string> = input.required<string>();
 

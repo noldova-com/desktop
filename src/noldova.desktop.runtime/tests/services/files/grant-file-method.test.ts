@@ -17,6 +17,7 @@ import { RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { RequestContext } from "../../../src/models/request-context.js";
+import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import { ClientClosures } from "../../../src/services/endpoint/client-closures.js";
 import { FileGrantTable } from "../../../src/services/files/file-grant-table.js";
 import { FileIdentity } from "../../../src/services/files/file-identity.js";
@@ -172,7 +173,7 @@ export class GrantFileMethodTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "notes.txt");
     await writeFile(file, "kept notes");
-    const table = new FileGrantTable(path.join(folder.path, "staged"), new ClientClosures(new TextOutputFixture()));
+    const table = new FileGrantTable(new DataDirectory(folder.path), new ClientClosures(new TextOutputFixture()));
     try {
       await test(table, file);
     }

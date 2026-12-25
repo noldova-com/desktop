@@ -92,6 +92,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
+  public quitsShown: number = 0;
   public readonly logged: string[] = [];
   public readonly errorsLogged: (readonly [string | null, string])[] = [];
   public readonly startupPhases: WrittenStartupPhase[] = [];
@@ -436,6 +437,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public tellUpdateFailure(reason: unknown): void {
     for (const listener of this.updateFailureListeners)
       listener(reason);
+  }
+
+  public notifyQuitShown(): void {
+    this.quitsShown++;
   }
 
   public answerQuit(choice: string): Promise<boolean> {

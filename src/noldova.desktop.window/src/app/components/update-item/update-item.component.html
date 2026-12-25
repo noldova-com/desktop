@@ -10,19 +10,19 @@ LICENSE file in the root directory of this source tree.
   @case (kinds.Available) {
     <button type="button" class="nol-update-item" (click)="openAbout()">
       <span class="material-symbols-rounded nol-update-item-icon" aria-hidden="true">{{ resources.updateAvailableGlyph }}</span>
-      <span>{{ resources.moveToUpdateItem }}</span>
+      <span class="nol-update-item-text" data-truncates [nolTooltip]="resources.moveToUpdateItem" [nolTooltipTruncated]="true">{{ resources.moveToUpdateItem }}</span>
     </button>
   }
   @case (kinds.Ready) {
     <button type="button" class="nol-update-item" (click)="restart()">
       <span class="material-symbols-rounded nol-update-item-icon" aria-hidden="true">{{ resources.restartToUpdateGlyph }}</span>
-      <span>{{ resources.restartToUpdateLabel }}</span>
+      <span class="nol-update-item-text" data-truncates [nolTooltip]="resources.restartToUpdateLabel" [nolTooltipTruncated]="true">{{ resources.restartToUpdateLabel }}</span>
     </button>
   }
   @case (kinds.Failed) {
     <button type="button" class="nol-update-item" (click)="openAbout()">
       <span class="material-symbols-rounded nol-update-item-icon nol-update-item-error" aria-hidden="true">{{ resources.updateFailedGlyph }}</span>
-      <span>{{ resources.updateFailedItem }}</span>
+      <span class="nol-update-item-text" data-truncates [nolTooltip]="resources.updateFailedItem" [nolTooltipTruncated]="true">{{ resources.updateFailedItem }}</span>
     </button>
   }
 }

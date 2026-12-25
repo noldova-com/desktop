@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { SettingDefinition } from "@noldova/desktop.protocol";
+import type { QualifiedName, SettingDefinition } from "@noldova/desktop.protocol";
 import {
   DataDirectory, OwnershipLock, ProcessSettings, ProcessSupervisor, SettingsService, ShellDatabase, ShellMigrations
 } from "@noldova/desktop.runtime";
@@ -25,21 +25,22 @@ export class SettingsFixture implements AsyncDisposable {
 
   private constructor(
     folder: TemporaryFolderFixture, lock: OwnershipLock, database: ShellDatabase, diagnostics: TextOutputFixture, definitions: readonly SettingDefinition[],
-    processSettings: ProcessSettings) {
+    processSettings: ProcessSettings, hidden: readonly QualifiedName[]) {
     this.folder = folder;
     this.lock = lock;
     this.database = database;
     this.diagnostics = diagnostics;
-    this.service = new SettingsService(database, definitions, diagnostics);
+    this.service = new SettingsService(database, definitions, diagnostics, hidden);
     this.processes = ProcessSupervisor.create(database, process.platform, process.env, diagnostics, processSettings);
   }
 
   public static async createAsync(
-    definitions: readonly SettingDefinition[] = [], processSettings: ProcessSettings = SettingsFixture.PROCESS_LIMITS): Promise<SettingsFixture> {
+    definitions: readonly SettingDefinition[] = [], processSettings: ProcessSettings = SettingsFixture.PROCESS_LIMITS,
+    hidden: readonly QualifiedName[] = []): Promise<SettingsFixture> {
     const folder = await TemporaryFolderFixture.createAsync();
     const lock = OwnershipLock.acquire(new DataDirectory(folder.path));
     const database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
-    return new SettingsFixture(folder, lock, database, new TextOutputFixture(), definitions, processSettings);
+    return new SettingsFixture(folder, lock, database, new TextOutputFixture(), definitions, processSettings, hidden);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

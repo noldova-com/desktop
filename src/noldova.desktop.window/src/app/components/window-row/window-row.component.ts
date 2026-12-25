@@ -41,12 +41,16 @@ import { SettingsService } from "../../services/settings.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
+import { UpdateService } from "../../services/update.service.js";
+import { ModuleFailuresComponent } from "../module-failures/module-failures.component.js";
+import { NotificationsComponent } from "../notifications/notifications.component.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
+import { UpdateItemComponent } from "../update-item/update-item.component.js";
 import { WindowControlsComponent } from "../window-controls/window-controls.component.js";
 
 @Component({
   selector: "nol-window-row",
-  imports: [IconButtonComponent, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, NgTemplateOutlet, PlaceMenuComponent, TooltipDirective, WindowControlsComponent],
+  imports: [IconButtonComponent, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, ModuleFailuresComponent, NgTemplateOutlet, NotificationsComponent, PlaceMenuComponent, TooltipDirective, UpdateItemComponent, WindowControlsComponent],
   templateUrl: "./window-row.component.html",
   styleUrl: "./window-row.component.css",
   host: {
@@ -56,6 +60,7 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-full-screen]": "isFullScreen()",
     "[class.nol-window-row-with-tabs]": "documentTabs.isEnabled",
     "[class.nol-window-row-browser-tabs]": "documentTabs.isBrowserStyle",
+    "[class.nol-window-row-holding-tabs]": "isHoldingTabs()",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
     "(document:pointerdown)": "pointed()"
@@ -79,6 +84,7 @@ export class WindowRowComponent {
   private readonly iconShownValue: WritableSignal<boolean> = signal(true);
   private readonly nameShownValue: WritableSignal<boolean> = signal(true);
   private readonly nameRoom: WritableSignal<number | null> = signal(null);
+  private readonly heldTabsWidth: WritableSignal<number | null> = signal(null);
   private readonly fontLoads: WritableSignal<number> = signal(0);
   private readonly fullScreenValue: WritableSignal<boolean> = signal(false);
   private readonly bar: Signal<ElementRef<HTMLElement> | undefined> = viewChild("bar", { read: ElementRef });
@@ -89,6 +95,7 @@ export class WindowRowComponent {
   private readonly start: Signal<ElementRef<HTMLElement>> = viewChild.required("start", { read: ElementRef });
   private readonly end: Signal<ElementRef<HTMLElement>> = viewChild.required("end", { read: ElementRef });
   private readonly controls: Signal<ElementRef<HTMLElement> | undefined> = viewChild(WindowControlsComponent, { read: ElementRef });
+  private readonly tabs: Signal<ElementRef<HTMLElement> | undefined> = viewChild("tabs", { read: ElementRef });
   private readonly middle: Signal<ElementRef<HTMLElement>> = viewChild.required("middle", { read: ElementRef });
   private readonly field: Signal<ElementRef<HTMLElement>> = viewChild.required("field", { read: ElementRef });
   private readonly identity: Signal<ElementRef<HTMLElement> | undefined> = viewChild("identity", { read: ElementRef });
@@ -104,6 +111,7 @@ export class WindowRowComponent {
   private closing: readonly HTMLElement[] = [];
   private returnFocus: HTMLElement | null = null;
   private isAltAlone: boolean = false;
+  private heldRowWidth: number = 0;
   private wasMenuOpen: boolean = false;
   private readonly keyArriving: () => void = () => {
     this.wasMenuOpen = [...this.placeTriggers(), this.menuButtonTrigger()].some(t => t?.isOpen() ?? false);
@@ -111,6 +119,10 @@ export class WindowRowComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
+  protected readonly hasLeftDock: boolean = this.titleBar.leftDock ?? true;
+  protected readonly hasNavigation: boolean = this.titleBar.navigation ?? true;
+  protected readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
+  protected readonly updates: UpdateService = inject(UpdateService);
   protected readonly hasIdentity: boolean = !Object.isNull(this.titleBar.name) || !Object.isNull(this.titleBar.icon);
   protected readonly isIconShown: Signal<boolean> = this.iconShownValue.asReadonly();
   protected readonly isNameShown: Signal<boolean> = this.nameShownValue.asReadonly();
@@ -127,6 +139,11 @@ export class WindowRowComponent {
   protected readonly search: SearchService = inject(SearchService);
   protected readonly palette: SearchPaletteService = inject(SearchPaletteService);
   protected readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
+  protected readonly isHoldingTabs: Signal<boolean> = computed(() => !Object.isNull(this.heldTabsWidth()));
+  protected readonly tabsBasis: Signal<string | null> = computed(() => {
+    const width = this.heldTabsWidth();
+    return Object.isNull(width) ? null : Resources.formatPixels(width);
+  });
   protected readonly searchKey: Signal<string | null> = computed(() => this.commands.keyLabel(Resources.searchCommand));
   protected readonly fieldShift: Signal<string> = computed(() => Resources.formatPixels(this.shiftValue()));
   protected readonly below: OverlaySide = OverlaySide.below;
@@ -216,6 +233,18 @@ export class WindowRowComponent {
       this.giveFocusBack(event, this.returnFocus);
     else if (!isHandled)
       this.openMenuOf(event);
+  }
+
+  protected holdTabs(): void {
+    const tabs = this.tabs()?.nativeElement;
+    if (Object.isUndefined(tabs) || this.hasStatusBar || !this.documentTabs.isBrowserStyle)
+      return;
+    this.heldRowWidth = this.host.getBoundingClientRect().width;
+    this.heldTabsWidth.set(tabs.getBoundingClientRect().width);
+  }
+
+  protected releaseTabs(): void {
+    this.heldTabsWidth.set(null);
   }
 
   protected pointed(): void {
@@ -341,6 +370,11 @@ export class WindowRowComponent {
   }
 
   private measure(): void {
+    if (this.isHoldingTabs()) {
+      if (this.host.getBoundingClientRect().width === this.heldRowWidth)
+        return;
+      this.releaseTabs();
+    }
     const start = this.start().nativeElement;
     const end = this.end().nativeElement;
     const style = getComputedStyle(this.host);
@@ -348,7 +382,7 @@ export class WindowRowComponent {
     const controls = this.controls()?.nativeElement;
     const controlsWidth = Object.isUndefined(controls) ? 0 : controls.getBoundingClientRect().width;
     const inner = this.host.getBoundingClientRect().width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
-    const room = inner - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - start.getBoundingClientRect().width - end.getBoundingClientRect().width
+    const room = inner - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - start.getBoundingClientRect().width - WindowRowComponent.uncutWidth(end)
       - controlsWidth - Resources.windowRowMinimumDragRem * rem - (this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0);
     const bar = this.bar()?.nativeElement;
     const search = this.documentTabs.isBrowserStyle ? 0 : Resources.searchFieldMinimumRem * rem;
@@ -392,5 +426,9 @@ export class WindowRowComponent {
   private static outerWidth(element: HTMLElement): number {
     const style = getComputedStyle(element);
     return element.getBoundingClientRect().width + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
+  }
+
+  private static uncutWidth(element: HTMLElement): number {
+    return [...element.querySelectorAll(Resources.truncatingSelector)].reduce((total, text) => total + text.scrollWidth - text.clientWidth, element.getBoundingClientRect().width);
   }
 }

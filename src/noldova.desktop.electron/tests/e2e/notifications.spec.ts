@@ -8,6 +8,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 
+import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { ContrastFixture } from "./fixtures/contrast.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
@@ -54,6 +55,18 @@ test.describe("notifications", () => {
     await expect(list(window).locator(".nol-notifications-row").nth(1).locator("nol-progress")).toBeVisible();
     await expect(bell(window).locator(".nol-notifications-count")).toHaveCount(0);
     await expect(bell(window)).toHaveAttribute("aria-label", "Notifications");
+  });
+
+  test("Show notifications in the command list opens the list from the status bar's bell", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await expect(bell(window).locator(".nol-notifications-count")).toHaveText("3");
+
+    await CommandSearchFixture.searchAsync(window, "Show notifications");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/desktop.showNotifications");
+    await window.keyboard.press("Enter");
+
+    await expect(window.locator("nol-status-bar button.nol-notifications-item")).toHaveAttribute("aria-expanded", "true");
+    await expect(list(window).locator(".nol-notifications-row-title")).toHaveText(titles);
   });
 
   test("an action runs its module's command and closes the list", async ({ mainProcess }) => {

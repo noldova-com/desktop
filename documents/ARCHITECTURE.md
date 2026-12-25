@@ -57,6 +57,17 @@ The imports go one way:
 Context's packages, `@noldova/context.*`, come from the context repository, and the interface kit, `@noldova/ui.components.angular`, from the ui-components repository, each installed as a published version; nothing here copies them.
 The JSON helpers Protocol needs, the JSON value types and a reader that checks what it reads, are one of context's packages, `@noldova/context.json`.
 
+## Files the runtime opens
+
+- On Linux and macOS, closing any descriptor of a file drops all of the process's locks on it, SQLite's included.
+  Another program with an SQLite older than 3.51.0 can then delete the log the runtime still writes to, and a crash loses what was saved since.
+- So nothing in the runtime's process opens a database outside SQLite while a connection to it may be open.
+  The runtime checks a file the person gives a module before it opens it, and refuses the app's own databases, as [RUNTIME.md](RUNTIME.md#file-grants) says.
+- That check covers only the files a runtime part redeems with a grant.
+  A runtime part that opens a file by its path itself, when the person, an agent or a program chose the path, first resolves the file's real path.
+  When that is a database in the app's data directory, another database the part has open, or a file SQLite keeps beside one of them, it refuses the file or reads it in a program of its own, never in the runtime's process.
+  Every other file, also one in the data directory, it may read as before.
+
 ## Secrets
 
 - A module keeps the tokens, keys and passwords it needs in this machine's secret store, never in a setting, a file or its database.

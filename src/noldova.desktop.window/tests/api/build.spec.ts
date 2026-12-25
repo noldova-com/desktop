@@ -16,9 +16,9 @@ describe("the window's build entry", () => {
     expect([WindowApplication, WindowPartSource]).toEqual([SourceWindowApplication, SourceWindowPartSource]);
   });
 
-  it("takes title bar settings that leave out the tab style and the Panel actions", () => {
+  it("takes title bar settings that leave out the tab style, the Panel actions, the left dock's button and the navigation", () => {
     const titleBar: IProductTitleBar = { name: "Notes", icon: null, documentTabs: true };
 
-    expect([titleBar.tabStyle, titleBar.panelActions]).toEqual([undefined, undefined]);
+    expect([titleBar.tabStyle, titleBar.panelActions, titleBar.leftDock, titleBar.navigation]).toEqual([undefined, undefined, undefined, undefined]);
   });
 });

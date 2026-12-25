@@ -705,6 +705,8 @@ A module's runtime part reads a file the person picked, dropped or pasted in its
   Each grant is redeemed once, and only by its module, in a request from its connection, window and page, so a grant of a page that has ended is refused even when the main process's notice comes later; anything else is `NotFound`, the same for a grant that never was.
 - The runtime then checks that the path is still a regular file, never a folder, a FIFO, a socket or a device, opens it read-only and compares the open file's identity with the grant's; a file that changed or was replaced is refused, with `Conflict`, and so is one that can't be read, with its reason.
   On Linux and macOS the open doesn't follow a link and doesn't wait, so a FIFO can't hang it.
+  Before it opens the file, it refuses the app's own databases, with `InvalidParams`, since closing one in the runtime's process would drop SQLite's locks on it, as [ARCHITECTURE.md](ARCHITECTURE.md#files-the-runtime-opens) says.
+  Those are the ownership database, Noldova Desktop's, every `.sqlite` file directly in a module's folder and the guard in the `backups` folder, with the files SQLite keeps beside them, found by device and file number, so another name for one is refused too.
   Windows has neither flag, so there the open follows a link, and the identity comparison, its device and file index above all, is what refuses a file swapped since the check.
 - The part gets the file's name, media type, size and an open handle, and closes it when it has read the file.
   A file the part never closes keeps its handle until the runtime stops, and its staged copy until the next start empties the `staged` folder.

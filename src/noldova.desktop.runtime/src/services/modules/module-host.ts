@@ -117,7 +117,7 @@ export class ModuleHost {
     closures: ClientClosures = new ClientClosures(diagnostics),
     webViews: WebViewCenter = new WebViewCenter(diagnostics),
     permissions: PermissionCenter = new PermissionCenter(),
-    grants: FileGrantTable = new FileGrantTable(dataDirectory.stagedFolder, closures),
+    grants: FileGrantTable = new FileGrantTable(dataDirectory, closures),
     secrets: ISecretBackend = new MachineSecretBackend(),
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
     platform: string = process.platform,

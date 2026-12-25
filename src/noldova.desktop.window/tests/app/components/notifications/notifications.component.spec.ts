@@ -7,12 +7,14 @@
  */
 
 import "@noldova/context.core";
+import { TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import { NotificationState } from "@noldova/desktop.protocol";
-import type { Theme, ThemeMode } from "@noldova/ui.components.angular";
+import { OverlaySide, type Theme, type ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
+import { NotificationListService } from "../../../../src/app/services/notification-list.service";
 import { NotificationsFixture } from "../../../fixtures/notifications.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -84,6 +86,98 @@ describe("NotificationsComponent", () => {
 
     expect(isOpenAfterKey).toBe(true);
     expect(NotificationsFixture.findPopover()).toBeNull();
+  });
+
+  it("shows its bell only while something is unread where it stands for unread notifications alone, and keeps it while its list is open or it has the focus", async () => {
+    const unread = new NotificationState([NotificationsFixture.createNotification(1, "clock.alarm", "Alarm")], false, [], 0);
+    const read = new NotificationState([NotificationsFixture.createNotification(1, "clock.alarm", "Alarm", { isRead: true })], false, [], 0);
+    const fixture = await NotificationsFixture.renderAsync();
+    const other = document.body.appendChild(document.createElement("button"));
+    const isShown = (): boolean => !Object.isNull(DomFixture.host(fixture).querySelector(".nol-notifications-item"));
+    const showAsync = async (state: NotificationState): Promise<boolean> => {
+      service.stateValue.set(state);
+      await fixture.whenStable();
+      return isShown();
+    };
+
+    try {
+      const regular = isShown();
+      fixture.componentRef.setInput("isUnreadOnly", true);
+      const seen = [await showAsync(read), await showAsync(unread)];
+      await NotificationsFixture.openAsync(fixture);
+      const opened = await showAsync(read);
+      await userEvent.keyboard("{Escape}");
+      await fixture.whenStable();
+      const focused = [isShown(), document.activeElement === NotificationsFixture.findItem(fixture)];
+      other.focus();
+      await fixture.whenStable();
+
+      expect([regular, seen, opened, focused, isShown()]).toEqual([true, [false, true], true, [true, true], false]);
+    }
+    finally {
+      other.remove();
+    }
+  });
+
+  it("shows its bell and opens its list when asked with nothing unread, keeps an open list open, and leaves again once the list is closed and the focus is elsewhere", async () => {
+    const fixture = await NotificationsFixture.renderAsync();
+    fixture.componentRef.setInput("isUnreadOnly", true);
+    await fixture.whenStable();
+    const list = TestBed.inject(NotificationListService);
+    const other = document.body.appendChild(document.createElement("button"));
+    const isShown = (): boolean => !Object.isNull(DomFixture.host(fixture).querySelector(".nol-notifications-item"));
+    const askAsync = async (): Promise<readonly boolean[]> => {
+      list.ask();
+      await fixture.whenStable();
+      return [isShown(), NotificationsFixture.findPopover()?.contains(document.activeElement) ?? false, list.isAsked()];
+    };
+
+    try {
+      const before = isShown();
+      const asked = [await askAsync(), await askAsync()];
+      await userEvent.keyboard("{Escape}");
+      await fixture.whenStable();
+      const closed = [isShown(), NotificationsFixture.findPopover()];
+      other.focus();
+      await fixture.whenStable();
+
+      expect([before, asked, closed, isShown()]).toEqual([false, [[true, true, false], [true, true, false]], [true, null], false]);
+    }
+    finally {
+      other.remove();
+    }
+  });
+
+  it("opens its list when asked where the bell always shows, as in the status bar", async () => {
+    const fixture = await NotificationsFixture.renderAsync();
+    const list = TestBed.inject(NotificationListService);
+
+    list.ask();
+    await fixture.whenStable();
+    const opened = [NotificationsFixture.findPopover()?.contains(document.activeElement), list.isAsked()];
+    await userEvent.keyboard("{Escape}");
+    await fixture.whenStable();
+
+    expect([opened, NotificationsFixture.findPopover(), document.activeElement === NotificationsFixture.findItem(fixture)]).toEqual([[true, false], null, true]);
+  });
+
+  it("opens its list above it, and below it where the bell stands at the window's top", async () => {
+    const fixture = await NotificationsFixture.renderAsync();
+    const host = DomFixture.host(fixture);
+    host.style.cssText = "position: fixed; top: 50%; left: 50%";
+    const isBelowAsync = async (): Promise<boolean> => {
+      const list = (await NotificationsFixture.openAsync(fixture)).getBoundingClientRect();
+      const bell = NotificationsFixture.findItem(fixture).getBoundingClientRect();
+      NotificationsFixture.findItem(fixture).click();
+      await fixture.whenStable();
+      return list.top >= bell.bottom;
+    };
+
+    const regular = await isBelowAsync();
+    fixture.componentRef.setInput("side", OverlaySide.below);
+    await fixture.whenStable();
+
+    expect([regular, await isBelowAsync()]).toEqual([false, true]);
   });
 
   for (const mode of AppearanceFixture.modes)

@@ -43,6 +43,9 @@ export class OpenWindow implements IQuitPrompt {
   private openPath: string | null = null;
   private readonly isWayland: boolean;
   private readonly commands: CommandRun[] = [];
+  private onQuestion: (question: QuitQuestion | null) => void = () => undefined;
+  private onQuestionShown: () => void = () => undefined;
+  private onPageLeft: () => void = () => undefined;
 
   public readonly window: IMainProcessWindow;
   public readonly key: string;
@@ -85,10 +88,10 @@ export class OpenWindow implements IQuitPrompt {
       if (input.type === Resources.keyDownType && input.key === Resources.escapeKey && this.pageFullScreen.end())
         event.preventDefault();
     });
-    window.webContents.on(Resources.renderProcessGoneEvent, () => this.coordinator.release());
+    window.webContents.on(Resources.renderProcessGoneEvent, () => this.leavePage());
     window.webContents.on(Resources.didStartNavigationEvent, t => {
       if (t.isMainFrame && !t.isSameDocument)
-        this.coordinator.release();
+        this.leavePage();
     });
     window.once(Resources.closedEvent, () => {
       this.painted.resolve(false);
@@ -178,7 +181,19 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   public show(question: QuitQuestion | null): boolean {
-    return this.tell(Resources.quitQuestionChannel, question?.toJson() ?? null);
+    const isTold = this.tell(Resources.quitQuestionChannel, question?.toJson() ?? null);
+    this.onQuestion(isTold ? question : null);
+    return isTold;
+  }
+
+  public followQuestion(onQuestion: (question: QuitQuestion | null) => void, onQuestionShown: () => void, onPageLeft: () => void): void {
+    this.onQuestion = onQuestion;
+    this.onQuestionShown = onQuestionShown;
+    this.onPageLeft = onPageLeft;
+  }
+
+  public markQuestionShown(): void {
+    this.onQuestionShown();
   }
 
   public tellUpdateFailure(reason: string): boolean {
@@ -233,6 +248,11 @@ export class OpenWindow implements IQuitPrompt {
     const contents = this.window.webContents;
     this.log.write(Resources.formatWindowShownUnpainted(milliseconds / Resources.millisecondsPerSecond, contents.isLoading(), contents.isCrashed()));
     this.showNow();
+  }
+
+  private leavePage(): void {
+    this.coordinator.release();
+    this.onPageLeft();
   }
 
   private stopPaintTimer(): void {

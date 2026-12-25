@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 
+import { SettingCondition } from "../enums/setting-condition.js";
 import { SettingLocality } from "../enums/setting-locality.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
@@ -19,7 +20,7 @@ import { SettingType } from "./setting-type.js";
 export class SettingDefinition {
   private static readonly FIELDS: readonly string[] = [
     Resources.nameField, Resources.titleField, Resources.descriptionField, Resources.typeField, Resources.defaultField,
-    Resources.localityField, Resources.scopesField, Resources.pageField, Resources.groupField
+    Resources.localityField, Resources.scopesField, Resources.pageField, Resources.groupField, Resources.shownWithField
   ];
 
   public readonly name: QualifiedName;
@@ -31,6 +32,7 @@ export class SettingDefinition {
   public readonly scopes: readonly QualifiedName[];
   public readonly page: string;
   public readonly group: string;
+  public readonly shownWith: SettingCondition | null;
 
   public constructor(
     name: QualifiedName,
@@ -41,7 +43,8 @@ export class SettingDefinition {
     locality: SettingLocality,
     scopes: readonly QualifiedName[],
     page: string,
-    group: string
+    group: string,
+    shownWith: SettingCondition | null = null
   ) {
     const blank = [[title, Resources.titleField], [description, Resources.descriptionField], [page, Resources.pageField], [group, Resources.groupField]].find(([text]) => String.isNullOrWhitespace(text));
     if (!Object.isUndefined(blank))
@@ -60,6 +63,7 @@ export class SettingDefinition {
     this.scopes = [...scopes];
     this.page = page;
     this.group = group;
+    this.shownWith = shownWith;
   }
 
   public static fromJson(value: unknown, path?: string): SettingDefinition {
@@ -75,7 +79,8 @@ export class SettingDefinition {
       reader.readOneOf(Resources.localityField, Object.values(SettingLocality)),
       reader.readStringArray(Resources.scopesField).map(t => QualifiedName.parse(t, Resources.scopesField)),
       reader.readString(Resources.pageField),
-      reader.readString(Resources.groupField)));
+      reader.readString(Resources.groupField),
+      reader.hasField(Resources.shownWithField) ? reader.readOneOf(Resources.shownWithField, Object.values(SettingCondition)) : null));
   }
 
   public isScopedBy(scope: QualifiedName): boolean {
@@ -92,7 +97,8 @@ export class SettingDefinition {
       [Resources.localityField]: this.locality,
       [Resources.scopesField]: this.scopes.map(t => t.text),
       [Resources.pageField]: this.page,
-      [Resources.groupField]: this.group
+      [Resources.groupField]: this.group,
+      ...Object.isNull(this.shownWith) ? {} : { [Resources.shownWithField]: this.shownWith }
     };
   }
 }

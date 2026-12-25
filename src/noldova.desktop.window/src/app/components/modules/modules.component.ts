@@ -105,7 +105,7 @@ export class ModulesComponent {
   }
 
   protected contributionsOf(module: ModuleStatus): readonly ContributionGroup[] {
-    return ModuleOverview.listContributions(module, (kind, name) => this.titleOf(kind, name));
+    return ModuleOverview.listContributions(module, this.settings.hiddenNames(), (kind, name) => this.titleOf(kind, name));
   }
 
   protected programsOf(module: ModuleStatus): readonly ProgramRow[] {

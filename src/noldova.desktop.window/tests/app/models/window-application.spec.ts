@@ -106,6 +106,21 @@ describe("WindowApplication", () => {
     expect([await read({ about }), await read({})]).toEqual([about, { description: null, website: null, releases: null, licenses: null, logo: null }]);
   });
 
+  it("shows the status bar unless the app leaves it out", async () => {
+    PreloadBridgeFixture.install();
+    const shown: boolean[] = [];
+    for (const inputs of [{}, { statusBar: true }, { statusBar: false }]) {
+      const host = document.body.appendChild(document.createElement("nol-window"));
+      const application = await WindowApplication.startAsync({ productName, windowParts: [], menus: {}, gallery: null, ...inputs });
+      await application.whenStable();
+      shown.push(!Object.isNull(host.querySelector("nol-status-bar")));
+      application.destroy();
+      host.remove();
+    }
+
+    expect(shown).toEqual([true, true, false]);
+  });
+
   it("gives the layout the app's places for its views and its collapsed docks, and none when it gives none", async () => {
     PreloadBridgeFixture.install();
     const layout = { views: { "git.view": { side: "Left", group: 0, order: 20 } }, collapsedDocks: ["Bottom"] };

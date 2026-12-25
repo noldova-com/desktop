@@ -8,7 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import type { RmOptions } from "node:fs";
-import { access, appendFile, lstat, mkdir, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { access, appendFile, link, lstat, mkdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { devNull } from "node:os";
 import path from "node:path";
@@ -17,8 +17,12 @@ import { Writable } from "node:stream";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { FailureCode, FileGrant } from "@noldova/desktop.protocol";
-import { ClientClosure, ClientClosures, FileGrantTable, FileIdentity, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import {
+  ClientClosure, ClientClosures, DataDirectory, FileGrantTable, FileIdentity, MethodFailureException, ModuleDatabase, RequestContext
+} from "@noldova/desktop.runtime";
 
+import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
+import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -87,6 +91,49 @@ export class FileGrantTableTests {
         `${FailureCode.Conflict}: Window 3 holds 256 live file grants, the most it may, so no other file is granted until a part redeems or discards one.`,
         `${full.failure.code}: ${full.message}`);
       Assert.areEqual(258, table.count);
+    });
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public keepsSqlitesLockWhenThePersonPicksADatabaseTheRuntimeHasOpen(): Promise<void> {
+    return FileGrantTableTests.runAsync(async (table, folder) => {
+      const directory = new DataDirectory(folder);
+      const file = directory.locateModuleDatabase("notes");
+      using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+      database.run("INSERT INTO notes (title) VALUES (?)", "Kept");
+      table.issue(1, await FileGrantTableTests.grantAsync(file));
+
+      const before = DatabaseLockFixture.read(file);
+      const answer = await table.redeemAsync("notes", FileGrantTableTests.GRANT, FileGrantTableTests.request())
+        .then(t => t.closeAsync()).then(() => "read", (error: unknown) => error instanceof MethodFailureException ? error.failure.code : String(error));
+
+      Assert.areEqual(`held, ${FailureCode.InvalidParams}, held`, `${before}, ${answer}, ${DatabaseLockFixture.read(file)}`);
+    });
+  }
+
+  @TestMethod
+  public refusesTheAppsOwnDatabasesByAnyNameAndReadsTheOtherFilesBesideThem(): Promise<void> {
+    return FileGrantTableTests.runAsync(async (table, folder) => {
+      const directory = new DataDirectory(folder);
+      const database = directory.locateModuleDatabase("notes");
+      const linked = path.join(folder, "linked.txt");
+      await mkdir(path.dirname(database), { recursive: true });
+      await writeFile(database, "kept");
+      await link(database, linked);
+      const other = await FileGrantTableTests.writeAsync(path.dirname(database), "picture.txt", "seen");
+      const refusals: string[] = [];
+      for (const file of [database, linked]) {
+        table.issue(1, await FileGrantTableTests.grantAsync(file));
+        refusals.push(await FileGrantTableTests.refusalAsync(table.redeemAsync("notes", FileGrantTableTests.GRANT, FileGrantTableTests.request())));
+      }
+      table.issue(1, await FileGrantTableTests.grantAsync(other));
+      await using read = await table.redeemAsync("notes", FileGrantTableTests.GRANT, FileGrantTableTests.request());
+
+      const refused = `${FailureCode.InvalidParams}: The file is one of the app's own databases, so it is not read.`;
+      Assert.areEqual([refused, refused].join("|"), refusals.join("|"));
+      Assert.areEqual("seen", await read.handle.readFile("utf8"));
+      Assert.areEqual(0, table.count);
     });
   }
 
@@ -434,7 +481,7 @@ export class FileGrantTableTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const staged = path.join(folder.path, "staged");
     await mkdir(staged);
-    const table = new FileGrantTable(staged, closures, now, removeAsync);
+    const table = new FileGrantTable(new DataDirectory(folder.path), closures, now, removeAsync);
     try {
       await test(table, folder.path, staged);
     }

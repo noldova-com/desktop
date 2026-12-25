@@ -16,7 +16,7 @@ export class SettingCheckService {
   private readonly checks: WritableSignal<ReadonlyMap<string, (value: string) => string | null>> = signal(new Map());
 
   public isChecked(setting: string): boolean {
-    return this.settings.definitions().some(t => t.name.text === setting && t.type.isChecked);
+    return this.settings.knownDefinitions().some(t => t.name.text === setting && t.type.isChecked);
   }
 
   public provide(setting: string, check: (value: string) => string | null): () => void {

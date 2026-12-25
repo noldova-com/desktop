@@ -41,7 +41,9 @@ export class QuitService {
       this.dialog?.close();
       this.dialog = null;
     }
-    else if (Object.isNull(this.dialog))
+    else if (Object.isNull(this.dialog)) {
       this.dialog = this.dialogs.open(QuitDialogComponent, Resources.waitFocusSelector);
+      this.bridge.notifyQuitShown();
+    }
   }
 }
