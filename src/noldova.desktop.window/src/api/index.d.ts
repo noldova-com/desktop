@@ -4771,6 +4771,13 @@ export declare class CommandContribution {
   public readonly isApplicable: (commandArguments: JsonValue) => boolean;
 
   /**
+   * Whether the command runs only with arguments, which a menu row gives it
+   * and a key can't. Keyboard shortcuts and the search over its rows leave
+   * such a command out, unless the person has given it a key.
+   */
+  public readonly needsArguments: boolean;
+
+  /**
    * Creates the command.
    *
    * @param name The command's name, `<module id>.<name>`.
@@ -4787,6 +4794,9 @@ export declare class CommandContribution {
    * checked when left out or null.
    * @param isApplicable Whether it applies to given arguments; always when
    * left out.
+   * @param needsArguments Whether it runs only with arguments, so Keyboard
+   * shortcuts offers no key for it; false when left out. A command that only
+   * doesn't apply right now leaves it out.
    * @throws ArgumentException synchronously when the name is not
    * `<module id>.<name>`, the title or icon is blank, or the default key is
    * not a valid default key.
@@ -4809,6 +4819,17 @@ export declare class CommandContribution {
    * ```ts
    * import { CommandContribution } from "@noldova/desktop.window";
    *
+   * export const openNote: CommandContribution = new CommandContribution("notes.openNote", "Open note", null, null,
+   *   commandArguments => Promise.resolve(commandArguments),
+   *   commandArguments => commandArguments !== null,
+   *   null,
+   *   commandArguments => commandArguments !== null,
+   *   true);
+   * ```
+   * @example
+   * ```ts
+   * import { CommandContribution } from "@noldova/desktop.window";
+   *
    * export const refresh: CommandContribution = new CommandContribution("notes.refresh", "Refresh notes", null, null, () => Promise.resolve(null));
    * ```
    */
@@ -4820,7 +4841,8 @@ export declare class CommandContribution {
     runAsync: (commandArguments: JsonValue) => Promise<JsonValue>,
     isEnabled?: (commandArguments: JsonValue) => boolean,
     isChecked?: ((commandArguments: JsonValue) => boolean) | null,
-    isApplicable?: (commandArguments: JsonValue) => boolean);
+    isApplicable?: (commandArguments: JsonValue) => boolean,
+    needsArguments?: boolean);
 }
 
 /**

@@ -443,6 +443,25 @@ describe("CommandService", () => {
     expect(service.defaultKeysOf("desktop.toggleLeftDock").length).toBeGreaterThan(0);
   });
 
+  it("lists every command for the shortcuts, also one that doesn't apply, but one that needs arguments only while the person has a key on it", () => {
+    const run = (): Promise<null> => Promise.resolve(null);
+    const never = (): boolean => false;
+    const service = start("linux");
+    const listed = (): readonly string[] => service.shortcutCommands().map(t => t.name).filter(t => t.startsWith("notes."));
+    service.setCommands([
+      new CommandContribution("notes.shareNote", "Share note", null, null, run, never, null, never),
+      new CommandContribution("notes.openNote", "Open note", null, null, run, never, null, never, true)
+    ]);
+    const before = listed();
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "notes.openNote": "F6" }, isSet: true });
+    const bound = listed();
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "notes.openNote": null }, isSet: true });
+
+    expect([before, bound, listed()]).toEqual([["notes.shareNote"], ["notes.shareNote", "notes.openNote"], ["notes.shareNote"]]);
+    expect(service.commands().some(t => t.name === "notes.openNote")).toBe(true);
+    expect(service.shortcutCommands().some(t => t.name === "desktop.openSettings")).toBe(true);
+  });
+
   it("runs a command by name and reports its failure", async () => {
     const service = start("win32");
     service.setCommands([command("notes.newNote", null, new Error("notes.newNote failed"))]);

@@ -20,7 +20,7 @@ export class SettingsRowsService {
   private readonly parts: WindowPartHostService = inject(WindowPartHostService);
 
   public readonly rows: Signal<readonly ISettingsPageRow[]> = computed(() => [
-    ...this.commands.commands().map(t => ({ page: Resources.shortcutsPage, row: new SettingsRow(t.name, t.title, this.commands.keyLabel(t.name)) })),
+    ...this.commands.shortcutCommands().map(t => ({ page: Resources.shortcutsPage, row: new SettingsRow(t.name, t.title, this.commands.keyLabel(t.name)) })),
     ...this.parts.settingsPages().flatMap(t => t.rows.map(u => ({ page: t.title, row: u })))
   ]);
 }

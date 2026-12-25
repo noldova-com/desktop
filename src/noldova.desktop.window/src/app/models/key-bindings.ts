@@ -49,6 +49,10 @@ export class KeyBindings {
     return this.keys.has(command);
   }
 
+  public hasKey(command: string): boolean {
+    return this.list.some(t => t.command === command && !Object.isNull(t.key));
+  }
+
   public isSameAs(other: KeyBindings): boolean {
     return this.keys.size === other.keys.size && [...this.keys].every(([command, key]) => other.keys.has(command) && other.keys.get(command)?.text === key?.text);
   }

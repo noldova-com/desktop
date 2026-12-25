@@ -1196,6 +1196,25 @@ describe("SettingsComponent", () => {
     expect(element().querySelector("[data-command='desktop.closeTab'] .nol-shortcut-marker")?.getAttribute("aria-label")).toBe("Modified");
   });
 
+  it("has no Keyboard shortcuts row for a command that needs arguments, except to remove a key the person gave it", async () => {
+    const always = (): boolean => true;
+    TestBed.inject(CommandService).setCommands([
+      new CommandContribution("clock.tick", "Tick the clock", null, null, () => Promise.resolve(null)),
+      new CommandContribution("clock.openAlarm", "Open alarm", null, null, () => Promise.resolve(null), always, null, always, true)
+    ]);
+    const rows = (): readonly (readonly (string | null | undefined)[])[] => [...element().querySelectorAll("tr[data-command^='clock.']")]
+      .map(t => [t.getAttribute("data-command"), ...[...t.querySelectorAll("td")].slice(2).map(u => u.textContent?.trim())]);
+    render();
+    await page.getByRole("treeitem", { name: "Keyboard shortcuts" }).click();
+    fixture.detectChanges();
+    const before = rows();
+    settings.values.update(t => new Map([...t, ["desktop.keyBindings", { "clock.openAlarm": "F6" }]]));
+    fixture.detectChanges();
+
+    expect(before).toEqual([["clock.tick", "No key", String.empty]]);
+    expect(rows()).toEqual([["clock.tick", "No key", String.empty], ["clock.openAlarm", "F6", expect.stringContaining("Remove")]]);
+  });
+
   it("finds a command by a part of its id found only there, and underlines that part in the id under its title", async () => {
     render();
 

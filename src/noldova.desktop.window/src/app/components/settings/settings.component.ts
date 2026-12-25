@@ -120,7 +120,7 @@ export class SettingsComponent {
     const map = this.commands.shortcuts();
     const bindings = this.commands.bindings();
     const paneKeys = this.paneKeys.keys();
-    return this.commands.commands().map(command => {
+    return this.commands.shortcutCommands().map(command => {
       const collision = map.collisions.find(t => t.refused === command.name);
       const chords = map.keysOf(command.name);
       const key = chords.length === 0 ? null : chords.map(t => t.label(this.bridge.platform)).join(Resources.keyListSeparator);
