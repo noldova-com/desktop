@@ -1095,6 +1095,7 @@ Noldova Desktop then sees to two things, for every app with web views; no module
 - The choice is made once for each profile and start, and it holds for all its views, pop-ups and restored views.
   A key that comes later counts from the next start.
 - In a temporary session, sites know nothing of the person and keep nothing after the start.
+  Their other saved data, such as local storage, is away for that start too, and comes back with the next start that gets the key.
   The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are.
 - `clearSiteDataAsync` and `findStoredSitesAsync` fail with `Unavailable` there, since they'd have to open the kept session.
   Clearing the whole profile empties both sessions, and the next start is a usual one again, also without a key.
