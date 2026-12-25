@@ -146,6 +146,14 @@ describe("ShellCommandsService", () => {
     expect(enabled("desktop.openLinkInApp", { url: "https://example.com/" })).toBe(true);
   });
 
+  it("says of each command that runs only with arguments that it needs them, so Keyboard shortcuts leaves it out", () => {
+    expect(service.commands.filter(t => t.needsArguments).map(t => t.name)).toEqual([
+      "desktop.moveTabToGroup", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.restoreDatabase", "desktop.showInDialog",
+      "desktop.toggleToolbar", "desktop.moveToolbarLeft", "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar", "desktop.toggleView"
+    ]);
+    expect(service.commands.filter(t => t.needsArguments && t.isEnabled(null))).toEqual([]);
+  });
+
   it("offers the shell's tab and layout commands, each with a title and an icon and none with a default key", () => {
     expect(service.commands.map(t => t.name)).toEqual([
       "desktop.closeTab", "desktop.keepTab", "desktop.renameTab", "desktop.closeOtherTabs", "desktop.closeTabsToTheRight", "desktop.closeAllTabs", "desktop.moveTabLeft", "desktop.moveTabRight",

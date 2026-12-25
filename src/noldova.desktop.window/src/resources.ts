@@ -100,6 +100,8 @@ export class Resources {
   public static readonly maximumProgress: number = 100;
   public static readonly idListSeparator: string = " ";
   public static readonly commandAttribute: string = "data-command";
+  public static readonly shortcutRowSelector: string = `tr[${Resources.commandAttribute}]`;
+  public static readonly focusedShortcutRowSelector: string = `${Resources.shortcutRowSelector}:focus-within`;
   public static readonly shortcutKeyClass: string = "nol-shortcut-key";
   public static readonly noSelectionDirection: "none" = "none";
   public static readonly dockingPlateGuides: number = 3;

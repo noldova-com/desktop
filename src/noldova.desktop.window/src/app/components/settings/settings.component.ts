@@ -175,6 +175,7 @@ export class SettingsComponent {
       switched.observe(this.pageList().nativeElement);
       switched.observe(this.pageSelect().nativeElement);
       destroyRef.onDestroy(() => switched.disconnect());
+      effect(() => this.leaveShortcuts(this.matchingShortcuts()), { injector: this.injector });
     });
   }
 
@@ -304,6 +305,12 @@ export class SettingsComponent {
       this.focusPages();
     else
       control.focus();
+  }
+
+  private leaveShortcuts(shown: readonly ShortcutRow[]): void {
+    const row = this.column().nativeElement.querySelector(Resources.focusedShortcutRowSelector);
+    if (shown.length === 0 && !Object.isNull(row))
+      afterNextRender(() => this.focusPages(), { injector: this.injector });
   }
 
   private focusPages(): void {
