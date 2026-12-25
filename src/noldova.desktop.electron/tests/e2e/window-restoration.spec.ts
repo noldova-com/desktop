@@ -17,4 +17,5 @@ test("a start after the app was killed with a window open shows the window, with
 
   await expect(mainProcess.window.locator("nol-window-row")).toBeVisible();
   expect(await mainProcess.application.evaluate(({ systemPreferences }) => systemPreferences.getUserDefault("ApplePersistenceIgnoreState", "boolean"))).toBe(true);
+  await mainProcess.checkpointAsync("window-restoration-after-kills");
 });

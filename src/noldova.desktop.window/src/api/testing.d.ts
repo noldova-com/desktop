@@ -1804,6 +1804,24 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public get isElevated(): boolean;
 
   /**
+   * Stands in for {@link IWindowPartContext.isBrowserApp}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerBrowserApp(fake: FakeWindowPartContext): void {
+   *   fake.answer("isBrowserApp", true);
+   * }
+   * ```
+   */
+  public get isBrowserApp(): boolean;
+
+  /**
    * Stands in for {@link IWindowPartContext.isWindowTranslucent}. Reads the
    * value that {@link Fake.answer} gives.
    *

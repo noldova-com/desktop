@@ -181,6 +181,7 @@ describe("TabContentComponent", () => {
     timeFormats: new FakeTimeFormats().service,
     windowKey: "main",
     isElevated: false,
+    isBrowserApp: false,
     isWindowTranslucent: signal(false),
     requestAsync: () => Promise.resolve(null),
     onEvent: () => () => undefined,

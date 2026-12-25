@@ -42,6 +42,7 @@ export class WindowApplication {
         { provide: BuildTokens.hiddenMenuGroups, useValue: inputs.hiddenMenuGroups ?? [] },
         { provide: BuildTokens.hideMacLayoutButton, useValue: inputs.hideMacLayoutButton ?? false },
         { provide: BuildTokens.statusBar, useValue: inputs.statusBar ?? true },
+        { provide: BuildTokens.isBrowserApp, useValue: inputs.isBrowserApp ?? false },
         { provide: GalleryTokens.component, useValue: inputs.gallery },
         { provide: ClipboardWriter, useExisting: PreloadBridgeService },
         { provide: ModuleSwitchTokens.saver, useExisting: ClosingService },

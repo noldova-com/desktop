@@ -475,6 +475,10 @@ export class MainPackageConfigurationsFixture {
       },
       "deb": {
         "maintainer": "Sample",
+        "recommends": [
+          "libappindicator3-1",
+          "pkexec | policykit-1"
+        ],
         "afterInstall": "<cwd>/sample-app/_build/package/debian-templates/after-install.tpl",
         "afterRemove": "<cwd>/sample-app/_build/package/debian-templates/after-remove.tpl",
         "appArmorProfile": "<cwd>/sample-app/_build/package/debian-templates/apparmor-profile.tpl"
@@ -587,6 +591,10 @@ export class MainPackageConfigurationsFixture {
       },
       "deb": {
         "maintainer": "Sample",
+        "recommends": [
+          "libappindicator3-1",
+          "pkexec | policykit-1"
+        ],
         "afterInstall": "<cwd>/sample-app/_build/package/debian-templates/after-install.tpl",
         "afterRemove": "<cwd>/sample-app/_build/package/debian-templates/after-remove.tpl",
         "appArmorProfile": "<cwd>/sample-app/_build/package/debian-templates/apparmor-profile.tpl"

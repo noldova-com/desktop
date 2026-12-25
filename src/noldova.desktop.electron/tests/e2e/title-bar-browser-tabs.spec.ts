@@ -133,6 +133,7 @@ test.describe("the browser-style document tabs in the window row", () => {
   test("draws equal tabs with the new-tab button after the last, no search field and no Panel actions, and keeps a 6rem drag region before the window's controls @smoke",
     async ({ mainProcess }) => {
       check(await readAsync(mainProcess.window));
+      await mainProcess.checkpointAsync("title-bar-browser-tabs");
     });
 
   test("keeps the equal tabs, the new-tab button after them and the 6rem drag region in a window a small screen opens", async ({ mainProcess }) => {

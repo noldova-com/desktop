@@ -135,6 +135,10 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
     return this.propertyOf("isElevated", this.answers.isElevated);
   }
 
+  public get isBrowserApp(): boolean {
+    return this.propertyOf("isBrowserApp", this.answers.isBrowserApp);
+  }
+
   public get isWindowTranslucent(): Signal<boolean> {
     return this.propertyOf("isWindowTranslucent", this.answers.isWindowTranslucent);
   }

@@ -14,4 +14,5 @@ test.use({ mainProcessDataFiles: { "modules/notes/cancel": String.empty } });
 
 test("a module that aborts its request's signal stops the runtime part's handler, and its request fails as cancelled", async ({ mainProcess }) => {
   await expect(mainProcess.window.locator("nol-status-bar-item[data-nol-item=\"notes.count\"]")).toHaveText("Stopped: Cancelled");
+  await mainProcess.checkpointAsync("module-request-cancelled");
 });

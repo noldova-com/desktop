@@ -382,6 +382,7 @@ export class Resources {
   public static readonly webViewPrivacyField: string = "privacy";
   public static readonly browserField: string = "browser";
   public static readonly popUpsField: string = "popUps";
+  public static readonly fileUploadsField: string = "fileUploads";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly partitionConnectionsField: string = "partitionConnections";
   public static readonly thirdPartyCookiesField: string = "thirdPartyCookies";
@@ -503,7 +504,7 @@ export class Resources {
   public static readonly webViewTimeoutLimit: number = 10000;
   public static readonly notificationActionLimit: number = 2;
   public static readonly indeterminateProgress: "indeterminate" = "indeterminate";
-  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "fileChooser", "authentication", "certificate", "nestedView", "print"];
+  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView", "print"];
   public static readonly webViewMethodPattern: RegExp = /^[A-Z][A-Za-z]*\.[a-z][A-Za-z]*$/;
   public static readonly webViewRefusedMethods: readonly string[] = [
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",

@@ -161,6 +161,15 @@ Noldova Desktop's packages take context's packages and the kit as ranges, as mod
 - A window part's package ships its code compiled by the Angular compiler in partial compilation mode, since the window's build compiles no TypeScript from installed packages.
 - No event, call or limit is particular to a module from a package.
 
+### Code found by its path
+
+- A packaged app holds each package's code in a few files, as [BUILD.md](BUILD.md#packaging) says, so most of a package's code files are gone from it.
+- A file the module starts or reads by its path, such as a worker's, stays at its place when the module's code gives its name as one text, such as `new URL("./filter.worker.js", import.meta.url)`, with or without its extension or a query, or as a template that ends with the extension, such as `./filter.worker${extension}`.
+  A package that puts the name itself together, such as `./${kind}.worker.js`, stays unbundled, which packaging's output says.
+  A path put together in another way, such as from a folder's listing or in `import(file)`, isn't seen: the module names the file in full somewhere in its code.
+- `import.meta.url` and its companions always give the address of the source's own file, so an address beside it, such as an addon's or a JSON file's, stays right.
+- Two files of a module's package share one copy of what both import, and two packages share one copy of a third, as before; no change is needed on the module's side.
+
 ### Files other programs read
 
 - A packaged app keeps a module's code inside its archive, `app.asar`, which only Electron's own file access reads, so a file the module hands another program by its path, such as a script it runs with `osascript`, must be kept outside it.
@@ -518,9 +527,9 @@ A module adds settings only through `settings.json`, whose field `settings` list
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
 | `page`, `group` | Where Settings shows it; General takes a module's settings after Noldova Desktop's own, while Keyboard shortcuts and About take none. |
 
-A setting may also have `shownWith`, what the app must have for the setting to show, whose only value is `"PermissionsModule"`: the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says.
+A setting may also have `shownWith`, what the app must be for the setting to show: `"PermissionsModule"`, the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, or `"NoBrowserModule"`, the app names no `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says, so it isn't a web browser itself.
 
-- In an app without what a setting's `shownWith` asks for, the setting is hidden from the person, such as a switch for tools whose every call that app denies.
+- In an app that isn't what a setting's `shownWith` asks for, the setting is hidden from the person, such as a switch for tools whose every call that app denies, or a choice between the app's browser and the person's in an app that is a browser.
   The runtime decides it from the app's product file, so the setting never shows for a moment while the window starts.
   Settings, its search and the window's search leave it out, and a page left without settings doesn't show.
   Only the person misses it: the setting keeps its value and its default, and the module's parts read it, write it, hear its changes and give it options, checks and notes as for any other.

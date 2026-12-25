@@ -162,6 +162,7 @@ test("an update made ready before Noldova Desktop Sample started offers Restart 
       expect(await readUpdateAsync(page)).toEqual(expect.objectContaining({ kind: "Ready", version: VERSION, reason: null }));
       await expectHelpWithUpdatesAsync(page);
     }
+    await mainProcess.checkpointAsync("update-ready-before-start");
   });
 });
 

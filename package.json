@@ -1,6 +1,6 @@
 {
   "name": "@noldova/desktop",
-  "version": "0.0.78",
+  "version": "0.0.80",
   "description": "A sample app that shows what Noldova Desktop offers to its modules",
   "desktop": {
     "protocolVersion": 1,
@@ -80,6 +80,7 @@
     "@types/semver": "7.8.0",
     "electron": "45.8.2",
     "electron-builder": "26.16.1",
+    "esbuild": "0.28.2",
     "resedit": "3.1.0",
     "typescript": "6.0.3"
   },
@@ -97,6 +98,7 @@
     }
   },
   "allowScripts": {
+    "esbuild": false,
     "msgpackr-extract": false,
     "node-pty": true
   }

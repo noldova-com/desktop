@@ -54,7 +54,7 @@ export class ModuleCatalog {
   public async listBuildAsync(includeFixtures: boolean, excluded: readonly string[], fixtures: readonly string[] = []): Promise<readonly ModuleDeclaration[]> {
     const manifest = await this.readManifestAsync();
     const listed = ModuleCatalog.readList(manifest);
-    ModuleCatalog.checkPermissionsModule(manifest, listed);
+    ModuleCatalog.checkProductModules(manifest, listed);
     const declarations: ModuleDeclaration[] = [];
     for (const { id, packageName } of listed)
       declarations.push(await this.readListedAsync(id, packageName, Object.isNull(packageName) ? null : ModuleCatalog.readPin(manifest, id, packageName), false));
@@ -219,12 +219,14 @@ export class ModuleCatalog {
     }
   }
 
-  private static checkPermissionsModule(manifest: JsonReader, listed: readonly IListedModule[]): void {
+  private static checkProductModules(manifest: JsonReader, listed: readonly IListedModule[]): void {
     const desktop = manifest.readObject(Resources.desktopField);
     const product = desktop.hasField(Resources.productField) ? desktop.readObject(Resources.productField) : JsonReader.fromValue({});
-    const name = product.hasField(Resources.permissionsModuleField) ? product.readValue(Resources.permissionsModuleField) : undefined;
-    if (!Object.isUndefined(name) && !listed.some(t => t.id === name))
-      throw new BuildException(Resources.formatCatalogPermissionsModuleInvalid(name));
+    for (const field of [Resources.permissionsModuleField, Resources.browserModuleField]) {
+      const name = product.hasField(field) ? product.readValue(field) : undefined;
+      if (!Object.isUndefined(name) && !listed.some(t => t.id === name))
+        throw new BuildException(Resources.formatCatalogProductModuleInvalid(field, name));
+    }
   }
 
   private static readEntry(entry: unknown): IListedModule {

@@ -48,12 +48,14 @@ class UpdateControllerFixture {
   public readonly failures: string[] = [];
   public restart: (record: UpdateReadyRecord) => Promise<void> = () => Promise.resolve();
   public time: number = 1_000;
+  public refusal: string | null;
   public readonly controller: UpdateController;
 
   private constructor(folder: string, mustMove: boolean, canRestart: boolean, refusal: string | null) {
     this.folder = folder;
+    this.refusal = refusal;
     this.updater = new FakeUpdater(join(folder, "pending", "Noldova Desktop Sample-linux-x64.AppImage"));
-    this.controller = new UpdateController(this.updater, this.record, this.lock, "1.2.0", mustMove, refusal, t => this.published.push(t), t => {
+    this.controller = new UpdateController(this.updater, this.record, this.lock, "1.2.0", mustMove, () => this.refusal, t => this.published.push(t), t => {
       this.posts.push(t);
       return this.post(t);
     }, t => this.lines.push(t), () => this.time, (delay, run) => {
@@ -275,6 +277,25 @@ export class UpdateControllerTests {
         JSON.stringify(fixture.controller.status.toJson()));
       Assert.areEqual(0, fixture.updater.downloads);
     }, false, true, true, "This copy can't install updates.");
+  }
+
+  @TestMethod
+  public async asksAgainAtEachCheckWhetherThisCopyCanInstallAnUpdate(): Promise<void> {
+    await UpdateControllerFixture.runAsync(async fixture => {
+      fixture.updater.check = () => Promise.resolve("1.3.0");
+      await fixture.controller.startAsync();
+
+      fixture.controller.act("Check");
+      await Condition.waitAsync(() => fixture.controller.status.kind === UpdateStateKind.Failed);
+      const [reason, downloads] = [fixture.controller.status.reason, fixture.updater.downloads];
+      fixture.refusal = null;
+      fixture.controller.act("Check");
+      await Condition.waitAsync(() => fixture.controller.status.kind === UpdateStateKind.Ready);
+
+      Assert.areEqual("This system has no installer.", reason);
+      Assert.areEqual(0, downloads);
+      Assert.areEqual(1, fixture.updater.downloads);
+    }, false, true, true, "This system has no installer.");
   }
 
   @TestMethod

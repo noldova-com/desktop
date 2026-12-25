@@ -1340,7 +1340,8 @@ export declare class DebianHandoff implements IUpdateHandoff {
   /**
    * Creates the handoff.
    *
-   * @param installer The pkexec program that runs the update installer as root, or `null` when the system has none.
+   * @param findInstaller Gives the pkexec program that runs the update installer as root, or `null` when the system has
+   * none; asked each time an update is about to be installed, so a pkexec installed or removed meanwhile counts.
    * @param updateInstaller The package's update installer, as {@link DebianHandoff.findUpdateInstaller} finds it, or
    * `null` when it is missing or someone other than root can change it.
    * @param runAsync Runs a program with its arguments and resolves once it exits successfully, or rejects with why it
@@ -1356,11 +1357,11 @@ export declare class DebianHandoff implements IUpdateHandoff {
    * import { DebianHandoff, UpdateSignatureCheck } from "@noldova/desktop.electron";
    *
    * const check = new UpdateSignatureCheck(ProductInfo.current.linuxUpdateKeys, process.platform, process.arch, console.log, Date.now);
-   * export const handoff: DebianHandoff = new DebianHandoff("/usr/bin/pkexec", DebianHandoff.findUpdateInstaller("/opt/Sample/resources/linux-update-install"),
+   * export const handoff: DebianHandoff = new DebianHandoff(() => "/usr/bin/pkexec", DebianHandoff.findUpdateInstaller("/opt/Sample/resources/linux-update-install"),
    *   (program, args) => promisify(execFile)(program, [...args]), t => check.checkReadyAsync(t));
    * ```
    */
-  public constructor(installer: string | null, updateInstaller: string | null, runAsync: (program: string, programArguments: readonly string[]) => Promise<unknown>,
+  public constructor(findInstaller: () => string | null, updateInstaller: string | null, runAsync: (program: string, programArguments: readonly string[]) => Promise<unknown>,
     verifyAsync: (record: UpdateReadyRecord) => Promise<string | null>);
 
   /**
@@ -12834,8 +12835,8 @@ export declare class UpdateController {
    * @param currentVersion The installed version.
    * @param mustMove Whether Noldova Desktop Sample runs on macOS outside an Applications folder, where a newer version only shows
    * as available.
-   * @param refusal Why this copy can never install an update, such as {@link IUpdateHandoff.refusal}, or `null`. A newer
-   * version, and a ready update from its record, then show as failed with this reason, so nothing is downloaded,
+   * @param readRefusal Gives why this copy can't install an update, such as {@link IUpdateHandoff.refusal}, or `null`;
+   * asked at each check, so a reason that is gone no longer counts. While there is one, a newer version, and a ready update from its record, show as failed with it, so nothing is downloaded,
    * posted or restarted.
    * @param publish Receives each state.
    * @param postReadyAsync Posts `desktop.updateReady` for a version, resolving to whether the runtime took it.
@@ -12852,7 +12853,7 @@ export declare class UpdateController {
    * import { DeviceFileStore, type IUpdateCheckLock, type IUpdater, UpdateController } from "@noldova/desktop.electron";
    *
    * export function create(updater: IUpdater, lock: IUpdateCheckLock): UpdateController {
-   *   return new UpdateController(updater, new DeviceFileStore("/tmp/installation", "update-ready.json"), lock, "1.2.0", false, null, console.log,
+   *   return new UpdateController(updater, new DeviceFileStore("/tmp/installation", "update-ready.json"), lock, "1.2.0", false, () => null, console.log,
    *     () => Promise.resolve(true), console.error, Date.now, (wait, run) => {
    *       const timer = setTimeout(run, wait);
    *       return () => clearTimeout(timer);
@@ -12866,7 +12867,7 @@ export declare class UpdateController {
     lock: IUpdateCheckLock,
     currentVersion: string,
     mustMove: boolean,
-    refusal: string | null,
+    readRefusal: () => string | null,
     publish: (status: UpdateStatus) => void,
     postReadyAsync: (version: string) => Promise<boolean>,
     log: (text: string) => void,

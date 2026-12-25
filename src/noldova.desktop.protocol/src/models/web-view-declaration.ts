@@ -22,7 +22,7 @@ import { WebViewWatchedKey } from "./web-view-watched-key.js";
 
 export class WebViewDeclaration {
   private static readonly FIELDS: readonly string[] = [Resources.methodsField, Resources.eventsField, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField,
-    Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField];
+    Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField];
 
   public readonly methods: readonly WebViewMethod[];
   public readonly events: readonly string[];
@@ -34,11 +34,12 @@ export class WebViewDeclaration {
   public readonly privacy: WebViewPrivacyDeclaration | null;
   public readonly popUps: boolean;
   public readonly browser: WebViewBrowser | null;
+  public readonly fileUploads: boolean;
 
   public constructor(methods: readonly WebViewMethod[] = [], events: readonly string[] = [], keys: readonly WebViewKey[] = [], newWindows: boolean = false,
     loadingKeys: readonly WebViewKey[] = [], watchedKeys: readonly WebViewWatchedKey[] = [],
     filter: WebViewFilterDeclaration | null = null, privacy: WebViewPrivacyDeclaration | null = null, popUps: boolean = false,
-    browser: WebViewBrowser | null = null) {
+    browser: WebViewBrowser | null = null, fileUploads: boolean = false) {
     if (new Set(methods.map(t => t.name)).size !== methods.length)
       throw new ArgumentException(Resources.webViewNamesRepeated, Resources.methodsField);
     if (events.some(t => !Resources.webViewMethodPattern.test(t)))
@@ -62,6 +63,7 @@ export class WebViewDeclaration {
     this.privacy = privacy;
     this.popUps = popUps;
     this.browser = browser;
+    this.fileUploads = fileUploads;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewDeclaration {
@@ -77,7 +79,8 @@ export class WebViewDeclaration {
       reader.hasField(Resources.filterField) ? WebViewFilterDeclaration.fromJson(reader.readValue(Resources.filterField), Resources.formatFieldPath(reader.path, Resources.filterField)) : null,
       reader.hasField(Resources.webViewPrivacyField) ? WebViewPrivacyDeclaration.fromJson(reader.readValue(Resources.webViewPrivacyField), Resources.formatFieldPath(reader.path, Resources.webViewPrivacyField)) : null,
       reader.hasField(Resources.popUpsField) ? reader.readBoolean(Resources.popUpsField) : false,
-      reader.hasField(Resources.browserField) ? WebViewBrowser.fromJson(reader.readValue(Resources.browserField), Resources.formatFieldPath(reader.path, Resources.browserField)) : null));
+      reader.hasField(Resources.browserField) ? WebViewBrowser.fromJson(reader.readValue(Resources.browserField), Resources.formatFieldPath(reader.path, Resources.browserField)) : null,
+      reader.hasField(Resources.fileUploadsField) ? reader.readBoolean(Resources.fileUploadsField) : false));
   }
 
   public allows(method: string, parameters: unknown): boolean {
@@ -108,7 +111,8 @@ export class WebViewDeclaration {
       ...Object.isNull(this.filter) ? {} : { [Resources.filterField]: this.filter.toJson() },
       ...Object.isNull(this.privacy) ? {} : { [Resources.webViewPrivacyField]: this.privacy.toJson() },
       ...this.popUps ? { [Resources.popUpsField]: true } : {},
-      ...Object.isNull(this.browser) ? {} : { [Resources.browserField]: this.browser.toJson() }
+      ...Object.isNull(this.browser) ? {} : { [Resources.browserField]: this.browser.toJson() },
+      ...this.fileUploads ? { [Resources.fileUploadsField]: true } : {}
     };
   }
 

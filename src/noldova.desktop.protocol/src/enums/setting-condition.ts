@@ -7,5 +7,6 @@
  */
 
 export enum SettingCondition {
-  PermissionsModule = "PermissionsModule"
+  PermissionsModule = "PermissionsModule",
+  NoBrowserModule = "NoBrowserModule"
 }

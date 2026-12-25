@@ -24,14 +24,14 @@ import { Resources } from "../resources.js";
 import { UpdateController } from "./update-controller.js";
 
 export class DebianHandoff implements IUpdateHandoff {
-  private readonly installer: string | null;
+  private readonly findInstaller: () => string | null;
   private readonly updateInstaller: string | null;
   private readonly runAsync: (program: string, programArguments: readonly string[]) => Promise<unknown>;
   private readonly verifyAsync: (record: UpdateReadyRecord) => Promise<string | null>;
 
-  public constructor(installer: string | null, updateInstaller: string | null, runAsync: (program: string, programArguments: readonly string[]) => Promise<unknown>,
+  public constructor(findInstaller: () => string | null, updateInstaller: string | null, runAsync: (program: string, programArguments: readonly string[]) => Promise<unknown>,
     verifyAsync: (record: UpdateReadyRecord) => Promise<string | null>) {
-    this.installer = installer;
+    this.findInstaller = findInstaller;
     this.updateInstaller = updateInstaller;
     this.runAsync = runAsync;
     this.verifyAsync = verifyAsync;
@@ -40,7 +40,7 @@ export class DebianHandoff implements IUpdateHandoff {
   public readonly needsAdministrator: boolean = false;
 
   public get refusal(): string | null {
-    if (Object.isNull(this.installer))
+    if (Object.isNull(this.findInstaller()))
       return Resources.debianInstallerMissing;
     return Object.isNull(this.updateInstaller) ? Resources.debianUpdateInstallerMissing : null;
   }
@@ -68,7 +68,8 @@ export class DebianHandoff implements IUpdateHandoff {
   }
 
   public async handOffAsync(record: UpdateReadyRecord): Promise<null> {
-    if (Object.isNull(this.installer))
+    const installer = this.findInstaller();
+    if (Object.isNull(installer))
       throw new DebianInstallerMissingException();
     if (Object.isNull(this.updateInstaller))
       throw new DebianUpdateInstallerMissingException();
@@ -79,7 +80,7 @@ export class DebianHandoff implements IUpdateHandoff {
     if (!Object.isNull(failure))
       throw new UpdateUnsignedAtHandoffException(record.file, failure);
     try {
-      await this.runAsync(this.installer, [this.updateInstaller, record.file, Buffer.from(record.sha512, Resources.base64Encoding).toString(Resources.hexEncoding),
+      await this.runAsync(installer, [this.updateInstaller, record.file, Buffer.from(record.sha512, Resources.base64Encoding).toString(Resources.hexEncoding),
         String(size)]);
     }
     catch (error) {

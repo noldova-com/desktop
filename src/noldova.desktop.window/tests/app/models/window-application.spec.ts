@@ -21,6 +21,7 @@ import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens
 import { ProductName } from "../../../src/app/models/product-name";
 import { WindowApplication } from "../../../src/app/models/window-application";
 import { ClosingService } from "../../../src/app/services/closing.service";
+import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { DomFixture } from "../../fixtures/dom.fixture";
 
@@ -119,6 +120,20 @@ describe("WindowApplication", () => {
     }
 
     expect(shown).toEqual([true, true, false]);
+  });
+
+  it("takes the app for no browser itself unless its build says so", async () => {
+    PreloadBridgeFixture.install();
+    const read: boolean[] = [];
+    for (const inputs of [{}, { isBrowserApp: false }, { isBrowserApp: true }]) {
+      const host = document.body.appendChild(document.createElement("nol-window"));
+      const application = await WindowApplication.startAsync({ productName, windowParts: [], menus: {}, gallery: null, ...inputs });
+      read.push(application.injector.get(WindowPartHostService).isBrowserApp);
+      application.destroy();
+      host.remove();
+    }
+
+    expect(read).toEqual([false, false, true]);
   });
 
   it("gives the layout the app's places for its views and its collapsed docks, and none when it gives none", async () => {

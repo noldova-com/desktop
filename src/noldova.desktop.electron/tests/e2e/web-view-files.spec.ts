@@ -195,6 +195,7 @@ test.describe("files for a web view", () => {
       await expect.poll(() => countRefusalsAsync(mainProcess)).toBeGreaterThan(before);
 
       expect(await readGotAsync(mainProcess, false)).toBe("||");
+      await mainProcess.checkpointAsync("web-view-files-refused");
     }
     finally {
       server.closeAllConnections();
