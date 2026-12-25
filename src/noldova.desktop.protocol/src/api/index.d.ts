@@ -1165,6 +1165,11 @@ export declare enum WebViewFailureKind {
   ShortcutRefused = "ShortcutRefused",
 
   /**
+   * The input would paste, copy or cut.
+   */
+  ClipboardRefused = "ClipboardRefused",
+
+  /**
    * The call's time limit passed.
    */
   TimedOut = "TimedOut",

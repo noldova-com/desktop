@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { WebViewCutAddress, WebViewDownloadPermit, WebViewEventKind, WebViewInjection, WebViewPrivacy, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
-import type { IRuntimePart, IRuntimePartContext, IRuntimeWebViews } from "@noldova/desktop.runtime";
+import type { JsonObject } from "@noldova/context.json";
+import { WebViewCutAddress, WebViewDownloadPermit, WebViewEventKind, WebViewFailureKind, WebViewInjection, WebViewPrivacy, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
+import { type IRuntimePart, type IRuntimePartContext, type IRuntimeWebViews, WebViewFailureException } from "@noldova/desktop.runtime";
 
 import { Resources } from "./resources.js";
 
@@ -116,9 +117,11 @@ export class RuntimePart implements IRuntimePart {
         const key = String(RuntimePart.field(request.payload, Resources.keyField));
         const code = String(RuntimePart.field(request.payload, Resources.codeField));
         const nativeKeyCode = Number(RuntimePart.field(request.payload, Resources.nativeKeyCodeField));
+        const modifiers = Number(RuntimePart.field(request.payload, Resources.modifiersField) ?? 0);
+        const answers: string[] = [];
         for (const type of Resources.keyTypes)
-          await views.relay.sendAsync(RuntimePart.find(views, view), Resources.dispatchKeyEventMethod, { type, key, code, modifiers: 0, nativeVirtualKeyCode: nativeKeyCode }, Resources.captureTimeout);
-        return null;
+          answers.push(await RuntimePart.sendInputAsync(views, RuntimePart.find(views, view), Resources.dispatchKeyEventMethod, { type, key, code, modifiers, nativeVirtualKeyCode: nativeKeyCode }));
+        return answers;
       }
     });
     context.registerMethod(Resources.typeMethod, {
@@ -214,6 +217,18 @@ export class RuntimePart implements IRuntimePart {
     return [`${address}${query.length === 0 || kept === String.empty ? String.empty : `?${kept}`}`, ...fragment].join("#");
   }
 
+  private static async sendInputAsync(views: IRuntimeWebViews, view: string, method: string, params: JsonObject): Promise<string> {
+    try {
+      await views.relay.sendAsync(view, method, params, Resources.captureTimeout);
+      return Resources.takenAnswer;
+    }
+    catch (error) {
+      if (!(error instanceof WebViewFailureException) || error.failure.kind !== WebViewFailureKind.ClipboardRefused)
+        throw error;
+      return error.failure.kind;
+    }
+  }
+
   private static registerFocusMethods(context: IRuntimePartContext): void {
     const views = context.webViews;
     context.registerMethod(Resources.clickMethod, {
@@ -221,9 +236,11 @@ export class RuntimePart implements IRuntimePart {
         const view = RuntimePart.find(views, Number(RuntimePart.field(request.payload, Resources.viewField)));
         const x = Number(RuntimePart.field(request.payload, Resources.xField));
         const y = Number(RuntimePart.field(request.payload, Resources.yField));
+        const button = String(RuntimePart.field(request.payload, Resources.buttonField) ?? Resources.leftButton);
+        const answers: string[] = [];
         for (const type of Resources.mouseTypes)
-          await views.relay.sendAsync(view, Resources.dispatchMouseEventMethod, { type, x, y, button: Resources.leftButton, clickCount: 1 }, Resources.captureTimeout);
-        return null;
+          answers.push(await RuntimePart.sendInputAsync(views, view, Resources.dispatchMouseEventMethod, { type, x, y, button, clickCount: 1 }));
+        return answers;
       }
     });
     context.registerMethod(Resources.moveMethod, {
