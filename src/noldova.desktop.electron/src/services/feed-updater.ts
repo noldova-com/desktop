@@ -94,10 +94,12 @@ export class FeedUpdater implements IUpdater {
     const listener = (info: ProgressInfo): void => onProgress(Math.floor(info.percent));
     const cancellation = new CancellationToken();
     this.cancellation = cancellation;
-    if (this.downloaded !== this.held)
-      this.downloaded = null;
     this.updater.on(Resources.downloadProgressEvent, listener);
     try {
+      if (!Object.isNull(this.held) && await FeedUpdater.isMissingAsync(this.held))
+        this.held = null;
+      if (this.downloaded !== this.held)
+        this.downloaded = null;
       if (!Object.isNull(this.held))
         await this.requireSpaceAsync(version, this.held);
       const [file] = await this.updater.downloadUpdate(cancellation);
@@ -183,6 +185,10 @@ export class FeedUpdater implements IUpdater {
     this.log(Resources.formatDownloadRefused(failure));
     await rm(file, { force: true }).catch((error: unknown) => this.log(Resources.formatUpdateNotDeleted(String(error))));
     throw new UpdateNotSignedException();
+  }
+
+  private static isMissingAsync(file: string): Promise<boolean> {
+    return stat(file).then(() => false, (error: unknown) => ErrorCode.isOneOf(error, [Resources.missingErrorCode]));
   }
 
   private static explain(error: unknown, otherwise: new (options: ExceptionOptions) => UpdateException): UpdateException {

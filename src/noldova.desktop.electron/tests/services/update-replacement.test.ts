@@ -9,7 +9,7 @@
 import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { UpdateFeedUnreachableException, UpdateNoLongerOfferedException, UpdateUnderWayException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -304,6 +304,67 @@ export class UpdateReplacementTests {
       Assert.areEqual(1, fixture.downloads);
       Assert.areEqual("pending/1.3.0", await fixture.listPackagesAsync());
       Assert.areEqual("The ready update's record was removed, since the downloaded file has changed or is gone.", fixture.lines[0]);
+    });
+  }
+
+  @TestMethod
+  public downloadsAgainWhenTheReadyPackageThatWaitsBesideTheDownloadIsGone(): Promise<void> {
+    return UpdateReplacementFixture.runAsync(async fixture => {
+      fixture.offered = "1.4.0";
+      fixture.waitForDownload = () => Promise.reject(new Error("net::ERR_CONNECTION_RESET"));
+      fixture.checkByItself();
+      await fixture.endedAsync();
+      const packages = await fixture.listPackagesAsync();
+      await rm(dirname(fixture.updater.formatHeldPath("1.3.0")), { recursive: true });
+      fixture.waitForDownload = () => Promise.resolve();
+
+      fixture.checkByItself();
+      await fixture.endedAsync(2);
+
+      Assert.areEqual("ready/1.3.0", packages);
+      Assert.areEqual("Ready 1.4.0", fixture.shown);
+      Assert.areEqual("pending/1.4.0", await fixture.listPackagesAsync());
+      Assert.areEqual(2, fixture.downloads);
+    });
+  }
+
+  @TestMethod
+  @TestData(true, 1)
+  @TestData(false, 2)
+  public holdsTheLockWhileItRestartsThoughACheckIsLettingGoOfIt(isDownloading: boolean, releases: number): Promise<void> {
+    return UpdateReplacementFixture.runAsync(async fixture => {
+      const released = Promise.withResolvers<void>();
+      const states: boolean[] = [];
+      let isHeld = false;
+      fixture.lock.acquire = async () => {
+        isHeld = true;
+        await new Promise(resolve => setImmediate(resolve));
+        return true;
+      };
+      fixture.lock.release = async () => {
+        await released.promise;
+        isHeld = false;
+      };
+      fixture.restart = async () => {
+        released.resolve();
+        await released.promise;
+        states.push(isHeld);
+      };
+      if (isDownloading) {
+        fixture.offered = "1.4.0";
+        fixture.waitForDownload = t => new Promise((_, reject) => t.once("cancel", () => reject(new Error("cancelled"))));
+      }
+      fixture.check();
+      await Condition.waitAsync(() => isDownloading ? fixture.downloads === 1 : fixture.lock.releases === 1);
+
+      fixture.controller.act("Restart");
+      if (!isDownloading)
+        released.resolve();
+      await Condition.waitAsync(() => states.length === 1);
+      await fixture.endedAsync(releases);
+
+      Assert.areEqual("true", states.join(","));
+      Assert.areEqual("1.3.0", fixture.restarts.map(t => t.version).join(","));
     });
   }
 

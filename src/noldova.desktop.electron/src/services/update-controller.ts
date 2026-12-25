@@ -51,6 +51,7 @@ export class UpdateController {
   private isStopped: boolean = false;
   private isRestarting: boolean = false;
   private lockHolds: number = 0;
+  private lockTurn: Promise<boolean> = Promise.resolve(false);
   private replacing: Promise<boolean> | undefined;
 
   public constructor(
@@ -172,14 +173,13 @@ export class UpdateController {
   private async tryRestartAsync(ready: UpdateReadyRecord, restartAsync: (record: UpdateReadyRecord) => Promise<void>): Promise<string | null> {
     if (!Object.isNull(this.current.reason))
       this.showReady(ready, this.current.next, this.current.checkedAt, null);
-    if (!Object.isUndefined(this.replacing)) {
+    if (!Object.isUndefined(this.replacing))
       this.updater.cancel();
-      await this.replacing;
-    }
     const isLocked = await this.acquireAsync().catch((error: unknown) => {
       this.log(Resources.formatUpdateRestartNotLocked(String(error)));
       return false;
     });
+    await this.replacing;
     let chosen = ready;
     try {
       chosen = await this.chooseReadyAsync(ready);
@@ -298,17 +298,28 @@ export class UpdateController {
     }
   }
 
-  private async acquireAsync(): Promise<boolean> {
-    const isHeld = await this.lock.tryAcquireAsync();
-    if (isHeld)
-      this.lockHolds++;
-    return isHeld;
+  private acquireAsync(): Promise<boolean> {
+    return this.takeLockTurnAsync(async () => {
+      const isHeld = await this.lock.tryAcquireAsync();
+      if (isHeld)
+        this.lockHolds++;
+      return isHeld;
+    });
   }
 
   private async releaseAsync(): Promise<void> {
-    this.lockHolds--;
-    if (this.lockHolds === 0)
-      await this.lock.releaseAsync().catch((error: unknown) => this.log(Resources.formatUpdateCheckNotReleased(String(error))));
+    await this.takeLockTurnAsync(async () => {
+      this.lockHolds--;
+      if (this.lockHolds === 0)
+        await this.lock.releaseAsync().catch((error: unknown) => this.log(Resources.formatUpdateCheckNotReleased(String(error))));
+      return this.lockHolds > 0;
+    });
+  }
+
+  private takeLockTurnAsync(change: () => Promise<boolean>): Promise<boolean> {
+    const turn = this.lockTurn.then(change);
+    this.lockTurn = turn.catch(() => false);
+    return turn;
   }
 
   private async checkHeldAsync(before: UpdateStatus, isRequested: boolean): Promise<void> {
