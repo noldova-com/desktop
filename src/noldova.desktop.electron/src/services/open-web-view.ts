@@ -988,8 +988,16 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   public async actOnMenuAsync(number: unknown, action: unknown, suggestion: unknown): Promise<boolean> {
+    return await this.askMenuAsync(t => this.menu.actAsync(t, number, action, suggestion));
+  }
+
+  public async leaveMenuAsync(number: unknown): Promise<boolean> {
+    return await this.askMenuAsync(t => this.menu.returnFocusAsync(t, number));
+  }
+
+  private async askMenuAsync(ask: (guest: IWebViewContents) => Promise<boolean>): Promise<boolean> {
     const guest = this.guest;
-    return !Object.isNull(guest) && !guest.isDestroyed() && await this.menu.actAsync(guest, number, action, suggestion);
+    return !Object.isNull(guest) && !guest.isDestroyed() && await ask(guest);
   }
 
   public stepZoom(direction: number): number {

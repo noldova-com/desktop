@@ -4152,9 +4152,11 @@ export class WebViewHostTests {
       await act("2", "Copy"), await act("1", "Inspect"), await act("1", "Copy", "notes"), await act("9", "Copy"), await act(1, "Copy"),
       await act("1", "Copy", "browser", { ...event, senderFrame: null }), await act("1", "Copy", "browser", event, 2), await act("1", "Copy"), await act("1", "Copy")
     ];
+    const left = [await electron.ipcMain.invoke("desktop:webViewMenuLeave", event, "browser", "1", 1), await electron.ipcMain.invoke("desktop:webViewMenuLeave", event, "notes", "1", 1)];
     await setImmediate();
 
     Assert.areEqual("false,false,false,false,false,false,false,true,false", answers.join(","));
+    Assert.areEqual("false,false", left.join(","));
     Assert.areEqual("copy|", `${contents.calls.join(",")}|${other.calls.join(",")}`);
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "ContextMenu", details: { menu: { number: 1, x: 40, y: 60, isKeyboard: false,
       page: "https://example.com/", link: "https://example.com/next", linkText: "Next", selection: "", isEditable: false,
