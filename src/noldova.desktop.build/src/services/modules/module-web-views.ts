@@ -47,9 +47,13 @@ export class ModuleWebViews {
     const popUps = top.has(Resources.popUpsField) ? top.get(Resources.popUpsField) : false;
     if (!Object.isBoolean(popUps))
       throw fail(Resources.webViewPopUpsNotBoolean);
+    const fileUploads = top.has(Resources.fileUploadsField) ? top.get(Resources.fileUploadsField) : false;
+    if (!Object.isBoolean(fileUploads))
+      throw fail(Resources.webViewFileUploadsNotBoolean);
     const windows = {
       ...newWindows ? { newWindows } : {},
       ...popUps ? { popUps } : {},
+      ...fileUploads ? { fileUploads } : {},
       ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readSwitches(top.get(Resources.filterField), Resources.webViewFilterFields, Resources.webViewFilterInvalid, fail) } : {},
       ...top.has(Resources.webViewPrivacyField) ? { privacy: ModuleWebViews.readPrivacy(top.get(Resources.webViewPrivacyField), fail) } : {},
       ...top.has(Resources.browserField) ? { browser: ModuleWebViews.readBrowser(top.get(Resources.browserField), fail) } : {}

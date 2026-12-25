@@ -36,6 +36,20 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public takesFileUploadsOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ fileUploads: true });
+
+    Assert.isTrue(declaration.fileUploads);
+    Assert.isFalse(declaration.popUps);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"fileUploads\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isTrue(new WebViewDeclaration([], [], [], false, [], [], null, null, false, true).fileUploads);
+    Assert.isFalse(WebViewDeclaration.fromJson({ fileUploads: false }).fileUploads);
+    Assert.isFalse(WebViewDeclaration.fromJson({}).fileUploads);
+    Assert.isFalse(new WebViewDeclaration().fileUploads);
+    Assert.areEqual("$.fileUploads", Assert.throws(() => WebViewDeclaration.fromJson({ fileUploads: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public opensPopUpsOnlyWhenItSaysSo(): void {
     const declaration = WebViewDeclaration.fromJson({ popUps: true });
 

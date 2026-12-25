@@ -380,6 +380,7 @@ export class Resources {
   public static readonly webViewPrivacyField: string = "privacy";
   public static readonly browserField: string = "browser";
   public static readonly popUpsField: string = "popUps";
+  public static readonly fileUploadsField: string = "fileUploads";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly partitionConnectionsField: string = "partitionConnections";
   public static readonly thirdPartyCookiesField: string = "thirdPartyCookies";

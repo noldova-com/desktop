@@ -4597,6 +4597,13 @@ export declare class WebViewDeclaration {
   public readonly browser: WebViewBrowser | null;
 
   /**
+   * Whether the person can give the module's pages files, by a page's own
+   * file button or by dropping them on the page; the host refuses both
+   * otherwise.
+   */
+  public readonly fileUploads: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4613,6 +4620,8 @@ export declare class WebViewDeclaration {
    * it; `false` by default.
    * @param browser The browser the module's views present to sites; `null`,
    * for the engine's own user agent, by default.
+   * @param fileUploads Whether the person can give a page files; `false` by
+   * default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -4629,7 +4638,7 @@ export declare class WebViewDeclaration {
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
-    browser?: WebViewBrowser | null);
+    browser?: WebViewBrowser | null, fileUploads?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
