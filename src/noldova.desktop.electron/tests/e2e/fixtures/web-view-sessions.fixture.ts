@@ -68,8 +68,7 @@ export class WebViewSessionsFixture {
 
   public isProtectedAsync(): Promise<boolean> {
     return this.mainProcess.application.evaluate(async ({ safeStorage }) => await safeStorage.isAsyncEncryptionAvailable()
-      && (process.platform !== "linux" || !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())
-        && !(await safeStorage.encryptStringAsync("probe")).toString("latin1").startsWith("v10")));
+      && (process.platform !== "linux" || !(await safeStorage.encryptStringAsync("probe")).toString("latin1").startsWith("v10")));
   }
 
   public async standInAsync(): Promise<void> {
@@ -78,7 +77,6 @@ export class WebViewSessionsFixture {
     await this.mainProcess.prepareStartsAsync(t => t.evaluate(({ safeStorage }) => {
       const mark = "stand-in:";
       safeStorage.isAsyncEncryptionAvailable = () => Promise.resolve(true);
-      safeStorage.getSelectedStorageBackend = () => "gnome_libsecret";
       safeStorage.encryptStringAsync = text => Promise.resolve(Buffer.from(mark + Buffer.from(text).toString("base64")));
       safeStorage.decryptStringAsync = sealed => {
         const text = sealed.toString();

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
@@ -58,6 +58,20 @@ export class ProtectedStorageTests {
 
     Assert.areEqual("true,true", answers.join(","));
     Assert.areEqual(1, host.probes);
+  }
+
+  @TestMethod
+  @TestData("linux", "basic_text", false, true)
+  @TestData("linux", "unknown", false, true)
+  @TestData("linux", "basic_text", true, false)
+  @TestData("linux", "gnome_libsecret", true, false)
+  @TestData("darwin", "unknown", true, true)
+  public async goesByTheKeyTheEngineUsesAndNotByTheBackendsName(platform: string, backend: string, hasFixedKey: boolean, isProtected: boolean): Promise<void> {
+    const host = new FakeSecretStorageHost();
+    host.backend = backend;
+    host.hasFixedKey = hasFixedKey;
+
+    Assert.areEqual(isProtected, await new ProtectedStorage(host, platform).isProtectedAsync());
   }
 
   @TestMethod
