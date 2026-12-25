@@ -4666,6 +4666,13 @@ export interface IWebViewContents {
   setZoomFactor(factor: number): void;
 
   /**
+   * Silences the page, or lets its sound be heard again; the host keeps a page silent until the person has pressed or typed something on its site in the view.
+   *
+   * @param isMuted Whether the page is silent.
+   */
+  setAudioMuted(isMuted: boolean): void;
+
+  /**
    * Starts a search of the page's text, or steps through the matches of the running one; the result comes in `found-in-page` events.
    *
    * @param text The text to find, never empty.

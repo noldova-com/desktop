@@ -756,7 +756,7 @@ export class WebViewHost {
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(open.partition) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log),
       new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)),
-      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t)), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => this.popUps.delete(contents.id), this.log);
+      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), open.sound), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => this.popUps.delete(contents.id), this.log);
     this.popUps.set(contents.id, popUp);
     this.log(Resources.formatWebViewPopUpOpened(open.info.id));
   }

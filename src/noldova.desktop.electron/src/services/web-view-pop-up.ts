@@ -230,10 +230,10 @@ export class WebViewPopUp {
     contents.on(Resources.didFrameNavigateEvent, (_event, url) => this.noteAddress(url));
     contents.on(Resources.didFailLoadEvent, (_event, code, _description, url, isMainFrame) => {
       if (isMainFrame && code !== Resources.webViewAbortedLoadCode && contents.getURL() === url)
-        this.siteUse.forgetDocument();
+        this.siteUse.noteFailure(url);
     });
     contents.on(Resources.didNavigateEvent, (_event, url) => {
-      this.siteUse.noteDocument(url ?? contents.getURL());
+      this.siteUse.noteDocument(contents, url ?? contents.getURL());
       this.privacyGuard.noteNavigation(contents);
       this.window.showOrigin();
     });
