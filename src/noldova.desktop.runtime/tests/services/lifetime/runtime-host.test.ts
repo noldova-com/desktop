@@ -42,6 +42,7 @@ import type { UncheckedBackup } from "../../../src/services/database/unchecked-b
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { HeldBackupCheckFixture } from "../../fixtures/held-backup-check.fixture.js";
@@ -1003,6 +1004,20 @@ export class RuntimeHostTests {
       Assert.areEqual("false|false", `${response.hasFailed}|${answer.hasFailed}`);
       Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
       host.requestStop("test");
+      Assert.areEqual("test", await host.waitForStopAsync());
+    });
+  }
+
+  @TestMethod
+  public takesNoClientFromTheMomentItStopsWithNoneConnected(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(process.pid), RuntimeHostTests.PRESENCE);
+      const endpoint = Endpoint.parse((await fixture.readDiscoveryAsync()).endpoint);
+
+      host.requestStop("test");
+      const refusal = await Assert.throwsAsync(() => RawConnectionFixture.connectAsync(endpoint), Error);
+
+      Assert.isTrue(["ENOENT", "ECONNREFUSED"].includes(String(ErrorCodeFixture.of(refusal))));
       Assert.areEqual("test", await host.waitForStopAsync());
     });
   }
