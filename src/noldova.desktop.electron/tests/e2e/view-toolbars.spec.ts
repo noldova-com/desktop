@@ -147,6 +147,7 @@ test.describe("view toolbar bands", () => {
     await ViewToolbarsFixture.enterBandAsync(window, field);
     await window.keyboard.press("Shift+F10");
     await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(1);
+    await expect(window.locator("nol-view-toolbar-band [aria-expanded=\"true\"]")).toHaveCount(1);
 
     const between = await window.evaluate(() => {
       const press = (): void => {
