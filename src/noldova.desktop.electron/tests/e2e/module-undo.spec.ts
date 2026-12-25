@@ -60,6 +60,7 @@ test.describe("a module's own Undo", () => {
       await expect(summary).toHaveValue(String.empty);
       await edit.click();
       await expect(undo).toHaveAttribute("aria-disabled", "true");
+      await mainProcess.checkpointAsync("module-undo-greyed");
     });
   });
 

@@ -11,7 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { QualifiedName, SettingCondition, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
+import { QualifiedName, SettingCondition, SettingDefinition, SettingKey, SettingLocality, SettingMatch, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import { ProductFileException, ProductInfo, ShellSettings } from "@noldova/desktop.runtime";
 
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
@@ -131,7 +131,7 @@ export class ProductInfoTests {
       await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.restoreAtStart": false } }));
       const product = ProductInfo.read(file);
       const restore = new SettingDefinition(QualifiedName.parse("clock.restoreAtStart"), "Restore clocks", "Restores clocks at start.", SettingType.boolean(), true,
-        SettingLocality.Shared, [], "Clock", "Start");
+        SettingLocality.Shared, [], "Clock", "Start", null, new SettingMatch(QualifiedName.parse("clock.start"), "Own"));
       const other = new SettingDefinition(QualifiedName.parse("clock.bell"), "Bell", "Rings.", SettingType.boolean(), true, SettingLocality.Shared, [], "Clock", "Start");
       const key = new SettingKey(restore.name);
       await using settings = await SettingsFixture.createAsync([restore, other].map(t => product.withAppDefault(t)));

@@ -15,6 +15,7 @@ import { JsonReader } from "@noldova/context.json";
 import { DataDirectory, DiscoveryReader, Endpoint, RuntimeServer } from "@noldova/desktop.runtime";
 
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
+import { CheckpointCheck } from "./fixtures/checkpoint-check.ts";
 import { CleanupSteps } from "./fixtures/cleanup-steps.ts";
 import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
@@ -133,15 +134,63 @@ test.describe("the harness's trace", () => {
 });
 
 test.describe("the workflows' checkpoints", () => {
-  test("every workflow file that opens Noldova Desktop Sample takes a named checkpoint, and each name is taken in one place only", async ({}, testInfo) => {
+  const reasons: ReadonlyMap<string, string> = new Map([
+    ["bluetooth.spec.ts", "It asks what the pages' scripts find, which the window doesn't show."],
+    ["copy-image.spec.ts", "It fills the clipboard, which the window doesn't show."],
+    ["dock-yield.spec.ts", "Its fixture takes the checkpoints."],
+    ["error-output.spec.ts", "It reads made-up output and starts no app."],
+    ["launch-diagnostics.spec.ts", "The starts it makes fail, and it checks the pictures they leave."],
+    ["machine-state.spec.ts", "It lists the machine's programs and starts no app."],
+    ["main-process-answer.spec.ts", "It formats made-up answers and starts no app."],
+    ["main-process-log.spec.ts", "It reads made-up logs and starts no app."],
+    ["off-cursor-placement.spec.ts", "It places a made-up window and starts no app."],
+    ["process-control.spec.ts", "It ends made-up programs and starts no app."],
+    ["responsible-process.spec.ts", "It asks macOS about programs, which the window doesn't show."],
+    ["secrets.spec.ts", "It seals and opens a secret, which the window doesn't show."],
+    ["shared-files.spec.ts", "Its pages load files they don't show."],
+    ["shared-packages.spec.ts", "It reads the installed packages and starts no app."],
+    ["signal-exit.spec.ts", "Its app has ended when it checks."]
+  ]);
+  const take = (name: string): string => `  await mainProcess.checkpointAsync(${JSON.stringify(name)});`;
+
+  test("every spec file takes a named checkpoint or is listed with the reason it takes none, and each name is taken in one place only", async ({}, testInfo) => {
     const folder = path.dirname(testInfo.file);
     const files = (await readdir(folder)).filter(t => t.endsWith(".spec.ts")).sort();
-    const texts = await Promise.all(files.map(async t => [t, await readFile(path.join(folder, t), "utf8")] as const));
-    const workflows = texts.filter(([, text]) => /\{\s*main process\s*\}/.test(text));
-    const names = workflows.flatMap(([, text]) => [...text.matchAll(/checkpointAsync\("([^"]+)"\)/g)].map(t => t[1]));
+    const check = new CheckpointCheck(new Map(await Promise.all(files.map(async t => [t, await readFile(path.join(folder, t), "utf8")] as const))), reasons);
 
-    expect(workflows.filter(([, text]) => !/checkpointAsync\(|captureMainWindowAsync\(/.test(text)).map(([file]) => file)).toEqual([]);
-    expect(names.filter((t, index) => names.indexOf(t) !== index)).toEqual([]);
+    expect(check.findMissing()).toEqual([]);
+    expect(check.findOutdatedReasons()).toEqual([]);
+    expect(check.findRepeatedNames()).toEqual([]);
+  });
+
+  test("a spec file without a checkpoint is found, however it takes the app, unless a reason names it", () => {
+    const check = new CheckpointCheck(new Map([
+      ["alone.spec.ts", "test(\"opens\", async ({ mainProcess }) => {});"],
+      ["with-info.spec.ts", "test(\"opens\", async ({ mainProcess, page }, testInfo) => {});"],
+      ["launched.spec.ts", "const mainProcess = await MainProcessFixture.launchAsync(testInfo);"],
+      ["named.spec.ts", "test(\"opens\", async ({ mainProcess }) => {});"],
+      ["taken.spec.ts", take("taken")]
+    ]), new Map([["named.spec.ts", "It shows nothing."]]));
+
+    expect(check.findMissing()).toEqual(["alone.spec.ts", "with-info.spec.ts", "launched.spec.ts"]);
+    expect(check.findOutdatedReasons()).toEqual([]);
+  });
+
+  test("a reason for a file that takes a checkpoint or is gone is found, so no reason outlives its file, and reading no file at all finds every reason", () => {
+    const given = new Map([["taken.spec.ts", "It shows nothing."], ["gone.spec.ts", "It shows nothing."]]);
+
+    expect(new CheckpointCheck(new Map([["taken.spec.ts", take("taken")]]), given).findOutdatedReasons()).toEqual(["taken.spec.ts", "gone.spec.ts"]);
+    expect(new CheckpointCheck(new Map(), given).findOutdatedReasons()).toEqual(["taken.spec.ts", "gone.spec.ts"]);
+  });
+
+  test("a name taken twice is found once, in one file or in two, also when it's a template's", () => {
+    const template = take("mode").replaceAll("\"", "`").replace("mode", "look-${mode}");
+    const check = new CheckpointCheck(new Map([
+      ["first.spec.ts", [take("shared"), take("own"), template].join("\n")],
+      ["second.spec.ts", [take("shared"), take("shared"), template].join("\n")]
+    ]), new Map());
+
+    expect(check.findRepeatedNames()).toEqual(["shared", "look-${mode}"]);
   });
 
   test("a checkpoint records the appearance settings in effect, the mode the page shows, the zoom, the CSS viewport and the pixel ratio, and one at 200% zoom shows the whole window in 1920 × 1080 pixels", async ({ mainProcess }, testInfo) => {

@@ -112,6 +112,7 @@ test.describe("web view attach", () => {
       expect(mainProcess.acceptFailures(refused)).toHaveLength(1);
       expect(await readGuestsAsync(mainProcess)).toEqual([contentsId]);
       await expect.poll(() => readGuestAsync(mainProcess, contentsId, partition)).toEqual({ url: `${origin}/attached`, title, isInPartition: true });
+      await mainProcess.checkpointAsync("web-view-attached");
     }
     finally {
       await stopServerAsync(server);

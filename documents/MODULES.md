@@ -524,6 +524,10 @@ A setting may also have `shownWith`, what the app must have for the setting to s
   The runtime decides it from the app's product file, so the setting never shows for a moment while the window starts.
   Settings, its search and the window's search leave it out, and a page left without settings doesn't show.
   Only the person misses it: the setting keeps its value and its default, and the module's parts read it, write it, hear its changes and give it options, checks and notes as for any other.
+- A setting may also have `shownWhile`, the option of another setting it shows with, such as `{ "setting": "notes.start", "value": "Chosen" }` for a field that means something only with that option.
+  It names a `Choice` with `options` in the same file, which has no `shownWhile` itself, and one of its options; the build refuses any other.
+  The setting comes and goes in Settings, its search and the window's search as the person chooses, and it keeps its value while it is hidden; the module's parts read it as for any other.
+  It is hidden too while the app hides the setting it names.
 - The build refuses a file whose settings differ from those `module.json` declares, and an action whose command the module doesn't declare.
 - An app may give its own default for any of its modules' settings in its root `package.json`'s `desktop.settingDefaults`, by the setting's name, as [BUILD.md](BUILD.md) says, such as an app that shows a module's work in a part of its own and starts that module's restore setting off.
   That default takes the place of the module's own in that app: a part that reads the setting gets it until the person sets a value, the value the person set wins over it, a reset returns to it, and Settings shows it as the setting's default.

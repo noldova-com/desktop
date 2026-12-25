@@ -4,6 +4,46 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.79
+
+**Settings**
+
+- A module's setting can show only in an app that has a permissions module: `"shownWith": "PermissionsModule"` in `settings.json` (#1249).
+  In any other app it is hidden from the person only; its value and the module's own use of it stay.
+- A module's setting can show only while another of its settings has a certain option: `"shownWhile": { "setting": "notes.heading", "value": "Own" }` (#1269).
+  It comes and goes at once and keeps its value while it is hidden.
+  The new constructor argument of `SettingDefinition` is last and optional.
+
+**The window**
+
+- An app can leave out the left dock's button in the title bar, Back, Forward and Settings beside it, and the status bar, with `titleBarLeftDock`, `titleBarNavigation` and `statusBar` under `desktop.product` (#1260).
+  Without a status bar, the title bar's end shows an update, the bell while a notification is unread, and modules that didn't start.
+  A module's own status bar items show nowhere in such an app.
+- **Keyboard shortcuts** leaves out a command that runs only with arguments, which the command says with `needsArguments` on `CommandContribution` (#1254).
+- The question about running work, before quitting or an update, comes in the system's message box when the window can't show it within 5 seconds, such as behind a page that fills the screen (#1231).
+
+**Web views**
+
+- A module can name the browser its web views present: `"browser": { "name": "SampleBrowser", "version": "1.2.3" }` in `webViews.json` (#1271).
+  Sites then get the user agent form of other Chromium browsers, without the app's or Electron's name.
+  In an app where several modules open web views, pop-ups and shared workers present the browser named last.
+- A view that doesn't take files refuses every file chooser and every dropped file in all of its frames and pop-ups, and the pointer shows that a file can't be dropped (#1257).
+- A view with a `sessionKey` keeps no form text of a page that held a password, card or one-time code field, or that a sent form loaded; it keeps the page's address and title (part of #1226).
+
+**Secrets and files**
+
+- A secret saved on Windows is reported as saved only once the key that opens it is on the disk (#1217).
+  Only in the first seconds of an app's very first start can a save take up to about 10 seconds; the window, other modules and quitting don't wait for it.
+- A file a person picks for a module is refused when it is one of the app's own databases, so the runtime keeps SQLite's lock on it (#866).
+  An app that constructs `FileGrantTable` itself must pass the `DataDirectory` in place of the staged folder's path.
+
+**Building an app**
+
+- Release files are named with only the characters GitHub keeps, so an app whose name has a space can publish: "Sample App" gives `SampleApp-1.2.3-windows-x64.exe` (#54).
+  Names of letters, digits, `.`, `_` and `-` stay as they are, and so does the app's own name.
+  A build refuses an app's name without a letter from A to Z or a digit.
+  An app whose name has a space moves its pin of `package-app.yml` together with `desktop.build`: with the old workflow and the new build, "Check the release files" finds nothing and fails.
+
 ## 0.0.78
 
 **Electron 45**

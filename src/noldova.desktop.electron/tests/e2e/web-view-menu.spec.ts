@@ -49,6 +49,7 @@ test.describe("web view menus", () => {
     expect(await menus.actAsync("Paste")).toBe(true);
     await expect.poll(readField).toBe("size");
     expect(await menus.readMenusAsync()).toHaveLength(5);
+    await mainProcess.checkpointAsync("web-view-menu-pasted");
   });
 
   test("an edit runs only while the menu's own frame has the focus, so nothing changes in the window, in another view or in another site's frame", async ({ mainProcess }) => {
