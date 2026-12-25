@@ -112,7 +112,7 @@ export class WebViewLocalAccess {
       return this.requests.get(request.id) === origin ? origin : null;
     if (request.resourceType === Resources.subFrameResource)
       return this.takesFrame(request) ? origin : null;
-    return request.frame?.origin === origin && (this.page === origin || this.load?.origin === origin) ? origin : null;
+    return request.initiatorOrigin === origin && (this.page === origin || this.load?.origin === origin) ? origin : null;
   }
 
   private judgePage(request: IWebViewRequest, isRedirect: boolean, origin: string | null): string | null {

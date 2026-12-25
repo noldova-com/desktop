@@ -1615,11 +1615,11 @@ export class OpenWebViewTests {
     const harness = await OpenWebViewTests.openRouterAsync();
     const own = new FakeWebViewFrame(1, "http://192.168.1.1");
     const other = new FakeWebViewFrame(2, "https://example.com", own);
-    const part = { id: 2, url: "http://192.168.1.1/a.js", resourceType: "script", ip: "192.168.1.1" };
+    const part = { id: 2, url: "http://192.168.1.1/a.js", resourceType: "script", ip: "192.168.1.1", frame: own };
 
     const parts = [
-      await OpenWebViewTests.allowsAsync(harness.open, { ...part, frame: own }), await harness.open.allowsResponseAsync({ ...part, frame: own }),
-      await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 3, frame: other }), await harness.open.allowsResponseAsync({ ...part, id: 3, frame: other })
+      await OpenWebViewTests.allowsAsync(harness.open, { ...part, initiatorOrigin: "http://192.168.1.1" }), await harness.open.allowsResponseAsync(part),
+      await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 3, initiatorOrigin: "https://example.com" }), await harness.open.allowsResponseAsync({ ...part, id: 3 })
     ];
     const isOwnPrevented = harness.contents.navigateFrame("http://192.168.1.1/next", true, own);
     const isNextAllowed = await OpenWebViewTests.allowsAsync(harness.open, { id: 4, url: "http://192.168.1.1/next", resourceType: "mainFrame" });
@@ -1686,7 +1686,7 @@ export class OpenWebViewTests {
   @TestMethod
   public async forgetsALocalPageOnceTheViewReturnsToItsList(): Promise<void> {
     const harness = await OpenWebViewTests.openRouterAsync();
-    const part = { id: 2, url: "http://192.168.1.1/a.js", resourceType: "script", frame: new FakeWebViewFrame(1, "http://192.168.1.1") };
+    const part = { id: 2, url: "http://192.168.1.1/a.js", resourceType: "script", initiatorOrigin: "http://192.168.1.1" };
 
     harness.open.setAllowedOrigins([]);
     harness.open.setAllowedOrigins([], true);

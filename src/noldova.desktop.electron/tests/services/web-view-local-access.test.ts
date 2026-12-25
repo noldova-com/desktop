@@ -40,25 +40,23 @@ export class WebViewLocalAccessTests {
   @TestMethod
   public opensThePersonsLoadAndItsPageButNoOtherRequest(): void {
     const access = WebViewLocalAccessTests.expecting(WebViewLocalAccessTests.PAGE);
-    const own = new FakeWebViewFrame(1, WebViewLocalAccessTests.ROUTER);
-    const other = new FakeWebViewFrame(1, WebViewLocalAccessTests.SITE);
 
     const pages = [
       access.judge(WebViewLocalAccessTests.page(1, "http://192.168.1.1/reboot"), false),
       access.judge(WebViewLocalAccessTests.page(1, `${WebViewLocalAccessTests.PAGE}#top`), false),
       access.judge(WebViewLocalAccessTests.page(2, WebViewLocalAccessTests.PAGE), false),
-      access.judge(WebViewLocalAccessTests.part(3, "http://192.168.1.1/a.png", other), false)
+      access.judge(WebViewLocalAccessTests.part(3, "http://192.168.1.1/a.png", WebViewLocalAccessTests.SITE), false)
     ];
-    const early = access.judge(WebViewLocalAccessTests.part(4, "http://192.168.1.1/a.css", own), false);
+    const early = access.judge(WebViewLocalAccessTests.part(4, "http://192.168.1.1/a.css", WebViewLocalAccessTests.ROUTER), false);
     access.noteShown(WebViewLocalAccessTests.PAGE);
     const parts = [
-      access.judge(WebViewLocalAccessTests.part(5, "http://192.168.1.1/a.js", own), false),
-      access.judge(WebViewLocalAccessTests.part(6, "ws://192.168.1.1/live", own), false),
-      access.judge(WebViewLocalAccessTests.part(7, "http://192.168.1.1/a.js", other), false),
-      access.judge(WebViewLocalAccessTests.part(8, "http://192.168.1.1/a.js", new FakeWebViewFrame(1, "null")), false),
+      access.judge(WebViewLocalAccessTests.part(5, "http://192.168.1.1/a.js", WebViewLocalAccessTests.ROUTER), false),
+      access.judge(WebViewLocalAccessTests.part(6, "ws://192.168.1.1/live", WebViewLocalAccessTests.ROUTER), false),
+      access.judge(WebViewLocalAccessTests.part(7, "http://192.168.1.1/a.js", WebViewLocalAccessTests.SITE), false),
+      access.judge(WebViewLocalAccessTests.part(8, "http://192.168.1.1/a.js", "null"), false),
       access.judge(WebViewLocalAccessTests.part(9, "http://192.168.1.1/a.js", null), false),
-      access.judge(WebViewLocalAccessTests.part(10, "http://192.168.1.1:8080/a.js", own), false),
-      access.judge(WebViewLocalAccessTests.part(11, "https://example.com/a.js", own), false)
+      access.judge(WebViewLocalAccessTests.part(10, "http://192.168.1.1:8080/a.js", WebViewLocalAccessTests.ROUTER), false),
+      access.judge(WebViewLocalAccessTests.part(11, "https://example.com/a.js", WebViewLocalAccessTests.ROUTER), false)
     ];
 
     Assert.areEqual("null,http://192.168.1.1,null,null", pages.map(String).join(","));
@@ -220,7 +218,8 @@ export class WebViewLocalAccessTests {
     return { id, url, resourceType: "mainFrame" };
   }
 
-  private static part(id: number, url: string, frame: IWebViewFrame | null): IWebViewRequest {
-    return { id, url, resourceType: "image", frame };
+  private static part(id: number, url: string, origin: string | null): IWebViewRequest {
+    const request = { id, url, resourceType: "image", frame: new FakeWebViewFrame(1, WebViewLocalAccessTests.ROUTER) };
+    return Object.isNull(origin) ? request : { ...request, initiatorOrigin: origin };
   }
 }

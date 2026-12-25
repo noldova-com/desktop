@@ -23,7 +23,7 @@ const test = base.extend<{ local: WebViewLocalFixture; browserModule: string | n
   }
 });
 
-const parts = ["/data.txt", "/frame", "/home", "/icon.svg", "/picture.svg", "/script.js", "/socket", "/style.css"];
+const parts = ["/data.txt", "/frame", "/from-worker.txt", "/home", "/icon.svg", "/picture.svg", "/script.js", "/socket", "/style.css", "/worker.js"];
 
 test.describe("a local address in a browser app", () => {
   test("opens with all its parts each time the person opens it, and moves within itself", async ({ local }) => {
@@ -31,7 +31,7 @@ test.describe("a local address in a browser app", () => {
       expect(await local.openForPersonAsync(`${local.routerOrigin}/`)).toEqual({ kind: "Started" });
       await expect(local.view).toHaveText("Router");
       await expect.poll(() => parts.filter(t => !local.readAsked().includes(t)), `The parts missing in round ${round}.`).toEqual([]);
-      console.log(`round ${round}: ${local.takeAsked().join(" ")}`);
+      local.takeAsked();
       expect(await local.openForPersonAsync(`${local.siteOrigin}/`)).toEqual({ kind: "Started" });
       await expect(local.view).toHaveText("Site");
     }
@@ -41,7 +41,19 @@ test.describe("a local address in a browser app", () => {
     await expect(local.view).toHaveText("Next");
   });
 
-  test("stays out of reach of another site's page, which the person's Back still leaves for it", async ({ local, mainProcess }) => {
+  test("gets nothing from the page that is being left for it", async ({ local }) => {
+    for (let round = 0; round < 5; round++) {
+      await local.openForPersonAsync(`${local.siteOrigin}/leave`);
+      await expect(local.view).toHaveText("Site");
+      await local.openForPersonAsync(`${local.routerOrigin}/home`);
+      await expect(local.view).toHaveText("Router");
+      await expect.poll(() => parts.filter(t => !local.readAsked().includes(t)), `The parts missing in round ${round}.`).toEqual([]);
+    }
+
+    expect(local.takeAsked().filter(t => t.startsWith("/leave"))).toEqual([]);
+  });
+
+  test("stays out of reach of another site's page, which the person's Back still leaves for it", async ({ local }) => {
     await local.openForPersonAsync(`${local.routerOrigin}/next`);
     await expect(local.view).toHaveText("Next");
     await local.openForPersonAsync(`${local.siteOrigin}/`);
@@ -73,7 +85,6 @@ test.describe("a local address in a browser app", () => {
     await expect(local.view).toHaveText("Site");
     expect(await local.goBackForPersonAsync()).toEqual({ kind: "Started" });
     await expect(local.view).toHaveText("Next");
-    console.log(mainProcess.failures.join("\n"));
   });
 });
 

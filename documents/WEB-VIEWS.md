@@ -1063,8 +1063,8 @@ A page from the internet still can't reach it.
   Back, Forward and Reload from the window part count too, for the address in the view's history.
   A navigation from the runtime part and a restored session never do.
 - It counts for IP addresses and for `localhost` and the names under it, never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
-- It counts for that one load, and then for the page it shows: the page, and its frames of the same origin, may load from that origin and move within it, until the view shows another site.
-  A frame from another site, a worker's own request, another port of the same host and a pop-up get nothing from it.
+- It counts for that one load, and then for the page it shows: the page, with its frames and workers of the same origin, may load from that origin and move within it, until the view shows another site.
+  The host goes by the origin that sent a request, not by the page the view shows, so a page that is being left gets nothing from it, and neither does a frame from another site, another port of the same host or a pop-up.
 - A redirect stays within the origin; only the person's own load may also go from `http:` to `https:` on the same host, as many routers do.
   A redirect from an internet address to a local one is refused, also when the person typed the first.
 - The view keeps nothing of it in its allowed origins, and it ends when the view returns to its list.

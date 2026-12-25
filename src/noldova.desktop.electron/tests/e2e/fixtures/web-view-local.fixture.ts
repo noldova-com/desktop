@@ -18,7 +18,8 @@ import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 
 export class WebViewLocalFixture implements AsyncDisposable {
-  private static readonly HOST: string = "127.0.0.1";
+  private static readonly ROUTER: string = "127.0.0.1";
+  private static readonly SITE: string = "localhost";
   private static readonly TYPES: ReadonlyMap<string, string> = new Map([["css", "text/css"], ["js", "text/javascript"], ["svg", "image/svg+xml"], ["txt", "text/plain"]]);
 
   private readonly mainProcess: MainProcessFixture;
@@ -38,10 +39,9 @@ export class WebViewLocalFixture implements AsyncDisposable {
 
   public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewLocalFixture> {
     const local = new WebViewLocalFixture(mainProcess);
-    for (const server of [local.router, local.site]) {
-      server.listen(0, WebViewLocalFixture.HOST);
-      await once(server, "listening");
-    }
+    local.router.listen(0, WebViewLocalFixture.ROUTER);
+    local.site.listen(0, WebViewLocalFixture.SITE);
+    await Promise.all([local.router, local.site].map(t => once(t, "listening")));
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
     await CommandSearchFixture.searchAsync(window, "Open the page");
@@ -52,11 +52,11 @@ export class WebViewLocalFixture implements AsyncDisposable {
   }
 
   public get routerOrigin(): string {
-    return WebViewLocalFixture.originOf(this.router);
+    return WebViewLocalFixture.originOf(this.router, WebViewLocalFixture.ROUTER);
   }
 
   public get siteOrigin(): string {
-    return WebViewLocalFixture.originOf(this.site);
+    return WebViewLocalFixture.originOf(this.site, WebViewLocalFixture.SITE);
   }
 
   public get view(): Locator {
@@ -126,16 +126,28 @@ export class WebViewLocalFixture implements AsyncDisposable {
   }
 
   private serveSite(request: IncomingMessage, response: ServerResponse): void {
-    if (request.url === "/to-router")
+    const path = request.url ?? String.empty;
+    if (path === "/to-router")
       response.writeHead(302, { Location: `${this.routerOrigin}/from-redirect` }).end();
     else
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Site</title><body>Site</body>");
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Site</title><body>Site${path.startsWith("/leave") ? this.formatLeaving(path) : String.empty}</body>`);
   }
 
-  private static originOf(server: Server): string {
+  private formatLeaving(path: string): string {
+    const send = `const send = kind => {
+      const url = "${this.routerOrigin}${path}-" + kind;
+      navigator.sendBeacon(url, "x");
+      fetch(url, { method: "POST", mode: "no-cors", keepalive: true, referrerPolicy: "no-referrer" }).catch(() => undefined);
+      new Image().src = url;
+    };`;
+    return `<script>${send} for (const kind of ["beforeunload", "pagehide", "visibilitychange", "unload"]) addEventListener(kind, () => send(kind), true);
+      setInterval(() => send("loop"), 5);</script>${path === "/leave" ? "<iframe src=\"/leave-frame\"></iframe>" : String.empty}`;
+  }
+
+  private static originOf(server: Server, host: string): string {
     const address = server.address();
     if (Object.isNull(address) || Object.isString(address))
       throw new ServerNotListeningException();
-    return `http://${WebViewLocalFixture.HOST}:${address.port}`;
+    return `http://${host}:${address.port}`;
   }
 }

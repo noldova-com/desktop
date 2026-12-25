@@ -5689,6 +5689,12 @@ export interface IWebViewRequest {
   readonly frame?: IWebViewFrame | null;
 
   /**
+   * The origin that sent the request, such as `https://example.com`, or `null` as a text for one without an origin of its own. It stays the
+   * same across redirects, and is left out for a request the browser started itself.
+   */
+  readonly initiatorOrigin?: string;
+
+  /**
    * Its headers, once they are known.
    */
   readonly requestHeaders?: Readonly<Record<string, string>>;
