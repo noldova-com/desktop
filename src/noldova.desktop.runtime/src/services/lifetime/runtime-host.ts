@@ -279,7 +279,7 @@ export class RuntimeHost implements IIdleParticipant {
       () => new Date(), () => this.work.isEmpty);
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
-      this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
+      this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(options.permissionsModule),
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash,
       (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t));
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
@@ -320,7 +320,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.updateEnded = this.events.declare(ShellEvents.updateEnded);
     this.methods.register(ShellMethods.commands, new CommandsMethod(this.commands));
     this.methods.register(ShellMethods.runCommand, new RunCommandMethod(this.commands));
-    this.methods.register(ShellMethods.agentControl, new AgentControl(this.modules.tools, this.commands, this.events));
+    this.methods.register(ShellMethods.agentControl, new AgentControl(this.modules.tools, this.commands, this.events, !Object.isNull(options.permissionsModule)));
     if (!Object.isNull(database))
       this.registerShellFacilities(database);
     else {

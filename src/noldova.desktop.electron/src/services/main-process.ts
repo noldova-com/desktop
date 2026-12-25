@@ -213,7 +213,7 @@ export class MainProcess {
       followHideDock: () => this.followDock()
     });
     this.surface = new AppSurfaceFeed(process.platform, process.processId, (method, payload) => this.runtime.callAsync(method, payload), t => log.write(t));
-    this.surface.receiveStopKey(this.trays.stopKey.boundKey);
+    this.surface.receiveStopKey(this.trays.offeredStopKey);
     const keyBindings = new DeviceSettingFollower(ShellSettings.keyBindings, {}, t => this.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       t => this.followKeyBindings(t), t => log.write(t));
     this.agents = new AgentController(this.runtime, this.trays.stopKey, this.trays.tray, keyBindings, t => log.write(t));
@@ -293,7 +293,8 @@ export class MainProcess {
     createUpdater: (installation: Installation, feed: string, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
     tray: readonly ProductTrayItem[] | null = null,
-    isManyWindows: boolean = false): Promise<void> {
+    isManyWindows: boolean = false,
+    offersAgentControl: boolean = true): Promise<void> {
     const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
@@ -393,6 +394,7 @@ export class MainProcess {
       updater,
       updateLock: createUpdateLock(installation, t => log.write(t)),
       tray,
+      offersAgentControl,
       readDeviceAsync,
       createDeviceFile,
       createPathCommand,
@@ -867,7 +869,7 @@ export class MainProcess {
 
   private followKeyBindings(value: JsonValue): void {
     this.trays.stopKey.receiveBindings(value);
-    this.surface.receiveStopKey(this.trays.stopKey.boundKey);
+    this.surface.receiveStopKey(this.trays.offeredStopKey);
   }
 
   private reopen(): void {

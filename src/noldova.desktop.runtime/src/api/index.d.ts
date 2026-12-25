@@ -12129,6 +12129,13 @@ export declare class RuntimeOptions {
   public readonly settingsSource: DataDirectory | null;
 
   /**
+   * The id of the module that answers permission requests, as the build's `desktop.product.permissionsModule` names it, or
+   * `null` when the app names none: every permission request is then denied, and the runtime offers neither
+   * `desktop.stopAgentControl` nor `desktop.resumeAgentControl`.
+   */
+  public readonly permissionsModule: string | null;
+
+  /**
    * Creates the options.
    *
    * @param dataDirectory The data directory.
@@ -12140,6 +12147,7 @@ export declare class RuntimeOptions {
    * @param installationFolder The folder of the installation the runtime belongs to, whose record it joins and whose launch barrier it checks once it owns the data directory, or `null`. Defaults to `null`.
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
    * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
+   * @param permissionsModule The id of the module that answers permission requests, or `null`. Defaults to `ProductInfo.current.permissionsModule`.
    * @throws {ArgumentException} When the start log's name is not of that form.
    * @example
    * ```ts
@@ -12149,7 +12157,7 @@ export declare class RuntimeOptions {
    * ```
    */
   public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number,
-    settingsSource?: DataDirectory | null);
+    settingsSource?: DataDirectory | null, permissionsModule?: string | null);
 
   /**
    * Reads the options from entry arguments.

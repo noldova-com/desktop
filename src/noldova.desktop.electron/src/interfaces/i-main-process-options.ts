@@ -47,6 +47,7 @@ export interface IMainProcessOptions {
   readonly updater: ICreatedUpdater;
   readonly updateLock: IUpdateCheckLock;
   readonly tray: readonly ProductTrayItem[] | null;
+  readonly offersAgentControl: boolean;
 
   readDeviceAsync(folder: string): Promise<string>;
   createDeviceFile(folder: string, fileName: string): IDeviceFileStore;

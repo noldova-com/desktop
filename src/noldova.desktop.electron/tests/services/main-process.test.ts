@@ -2758,6 +2758,18 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async listsNoStopKeyInAnAppWithoutAgentControl(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const electron = await MainProcessStartFixture.startReadyAsync("win32", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, undefined, undefined, undefined, undefined, false);
+    const window = MainProcessStartFixture.firstWindow(electron);
+
+    electron.ipcMain.send("desktop:appShortcuts", MainProcessStartFixture.trustedEvent("win32", window.id), { shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] });
+    await Condition.waitAsync(() => JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS))?.includes("Mod+B") === true);
+
+    Assert.areEqual(JSON.stringify({ shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] }), JSON.stringify(MainProcessTests.last(connection, MainProcessTests.SHORTCUTS)));
+  }
+
+  @TestMethod
   public async sendsBothListsAgainToTheNextRuntimeConnection(): Promise<void> {
     const first = new FakeRuntimeConnection();
     const second = new FakeRuntimeConnection();

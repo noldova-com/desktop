@@ -9648,6 +9648,9 @@ export declare class MainProcess {
    * @param isManyWindows Whether the app opens more than one window, as the build's `desktop.product.manyWindows` says and
    * `ProductInfo.isManyWindows` reads it; false when left out, and the app then keeps one window, offers no New Window and keeps no
    * `window-list.json`, and launching it again brings that window forward.
+   * @param offersAgentControl Whether the app offers Stop agents and Resume agents, true for an app that names a permissions module,
+   * as `ProductInfo.permissionsModule` reads it; true when left out. When false, the tray menu leaves the `agents` item out, listed or
+   * not, and the main process neither takes the stop key system-wide nor lists it among the app's shortcuts.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
