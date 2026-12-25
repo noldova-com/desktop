@@ -155,14 +155,16 @@ export class WebViewLocalFixture implements AsyncDisposable {
   }
 
   private formatLeaving(path: string): string {
-    const send = `const send = kind => {
-      const url = "${this.routerOrigin}${path}-" + kind;
-      navigator.sendBeacon(url, "x");
-      fetch(url, { method: "POST", mode: "no-cors", keepalive: true, referrerPolicy: "no-referrer" }).catch(() => undefined);
-      new Image().src = url;
-    };`;
+    const send = `const ways = [
+      url => navigator.sendBeacon(url, "x"),
+      url => fetch(url, { method: "POST", mode: "no-cors", keepalive: true, referrerPolicy: "no-referrer" }).catch(() => undefined),
+      url => new Image().src = url
+    ];
+    const address = "${this.routerOrigin}${path}-";
+    const send = kind => ways.forEach(t => t(address + kind));
+    let turn = 0;`;
     return `<script>${send} for (const kind of ["beforeunload", "pagehide", "visibilitychange", "unload"]) addEventListener(kind, () => send(kind), true);
-      setInterval(() => send("loop"), 5);</script>${path === "/leave" ? "<iframe src=\"/leave-frame\"></iframe>" : String.empty}`;
+      setInterval(() => ways[turn++ % ways.length](address + "loop"), 5);</script>${path === "/leave" ? "<iframe src=\"/leave-frame\"></iframe>" : String.empty}`;
   }
 
   private static originOf(server: Server, host: string): string {

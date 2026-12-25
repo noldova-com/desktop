@@ -566,7 +566,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The box says what the profile's folder refuses, found by writing 1 MiB there and removing it: a full disk with the room it needs and has, a used-up quota, a read-only drive, a missing permission, or the system's own reason, each with the folder.
   When the folder takes the write, the process tries the same in the temporary folder on macOS and Linux, where Chromium makes the lock's socket, and names that folder and its reason.
   When both take it, the box says that the system didn't let the app lock the profile, or, when the lock can't be read, that it couldn't be told whether the app is already open.
-- A process without the lock never opens a window and never uses the profile: it moves to an empty profile of its own in the temporary folder before Electron is ready, and removes it at its end, after which Electron, as it exits, may leave the empty folder there.
+- A process without the lock never opens a window and never uses the profile: it moves to an empty profile of its own in the temporary folder before Electron is ready, and removes it at its end.
+  After a box, Electron, as it exits, may still write a few small files there.
   One start moves only once Electron is ready: a packaged app started from a Windows terminal whose own new start failed, and which opens no window or session either.
   The start doesn't wait for the box, since an app that Electron starts by its path, as in development, is ready only once the main process's entry has loaded.
   Two Chromium processes on one profile can damage it, so the box takes the place of the start screen here.
