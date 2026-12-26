@@ -173,6 +173,8 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly unreached: IdleMonitor;
   private readonly launcher: LauncherWatch | null;
   private isReached: boolean = false;
+  private isLeft: boolean = false;
+  private clientCount: number = 0;
   private readonly stopped: PromiseWithResolvers<string> = Promise.withResolvers<string>();
   private readonly declarations: readonly ModuleDeclaration[];
   private readonly platform: string;
@@ -417,14 +419,19 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private stopWithoutLauncher(): void {
-    if (this.isReached && !this.isIdle)
+    this.isLeft = this.isReached && !this.isIdle;
+    if (this.isLeft)
       return;
     this.log.writeLine(this.isReached ? Resources.launcherGoneWhileConnecting : Resources.launcherGone);
     this.requestStop(Resources.stoppedByLauncher);
   }
 
   private clientsChanged(): void {
-    if (this.server.sessionCount > 0 && !this.isReached) {
+    const count = this.server.sessionCount;
+    if (count > this.clientCount)
+      this.isLeft = false;
+    this.clientCount = count;
+    if (count > 0 && !this.isReached) {
       this.isReached = true;
       this.unreached[Symbol.dispose]();
       this.launcher?.reach();
@@ -466,7 +473,9 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private checkIdle(): void {
-    if (this.isReached)
+    if (this.isLeft && this.isIdle)
+      this.stopWithoutLauncher();
+    else if (this.isReached)
       this.idle.check();
     else
       this.unreached.check();

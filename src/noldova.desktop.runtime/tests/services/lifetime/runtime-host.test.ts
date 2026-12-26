@@ -1028,6 +1028,35 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public stopsOnceTheLastClientLeavesWhenItsLauncherWasGoneBeforeButWaitsItsIdleGraceAfterANewClient(hasNewClient: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
+      const listed = Promise.withResolvers<string>();
+      const table = new ProcessTableFixture([() => listed.promise]);
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(exited), new ProcessPresence("linux", table, new WindowsProcessApiFixture()));
+      await WaitFixture.reachAsync("the look for the process", () => table.reads === 1);
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      listed.resolve(String.empty);
+      await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.work, null);
+      const whileConnected = await WaitFixture.isPendingAsync(host.waitForStopAsync());
+
+      if (hasNewClient)
+        (await fixture.handshakeAsync("cli", RuntimeBuild.identity)).connection[Symbol.dispose]();
+      connection[Symbol.dispose]();
+      await WaitFixture.reachAsync("the clients' end", () => host.isIdle);
+
+      Assert.isTrue(whileConnected);
+      if (hasNewClient) {
+        Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
+        host.requestStop("test");
+      }
+      Assert.areEqual(hasNewClient ? "test" : "launcher", await host.waitForStopAsync());
+    });
+  }
+
+  @TestMethod
   public takesNoClientFromTheMomentItStopsWithNoneConnected(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(process.pid), RuntimeHostTests.PRESENCE);
