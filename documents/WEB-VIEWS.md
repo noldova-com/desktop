@@ -274,6 +274,7 @@ A view with nothing to go back or forward to stays where it is.
   - The mouse's back and forward buttons, let go over the page, a frame in it or the pane around it.
   - `Alt+ArrowLeft` and `Alt+ArrowRight` on Windows and Linux, `Mod+BracketLeft` and `Mod+BracketRight` on macOS, while the page or its pane has the focus; a key held down counts once.
   - Windows' own back and forward commands, which some keyboards and mouse programs send, and macOS's swipe between pages.
+  - On macOS, a swipe sideways with two fingers over the page, as below.
 - The pane under the mouse moves, and for a key the pane with the focus.
   With the mouse over no pane that has `history`, a button, a command or a swipe does nothing.
   A pane that shows several views gets the event for the one it shows.
@@ -285,6 +286,14 @@ A view with nothing to go back or forward to stays where it is.
   For two seconds after an agent's press of the same key or button, and when one comes before the page answered, it isn't clear whose press the page answers, so the view stays where it is.
   When the person presses twice before the page answered and it handles the first, the view stays where it is for both.
   A press whose page is left before it answered does nothing, and neither does a button let go on another page than the one it was pressed on.
+- A swipe with two fingers goes one page back or forward once it is 200 pixels long and ends, and a round arrow at the page's side shows before that that it will.
+  Going back under that length takes the arrow away, and the view stays where it is.
+  It counts only when it is mostly sideways, and when nothing under the pointer can scroll further that way as it begins.
+  A page keeps it by calling `preventDefault` for its `wheel` events, or with an `overscroll-behavior-x` other than `auto`.
+  With no page to go to there is no arrow and nothing happens, and neither does it when macOS's own setting for swiping between pages is off.
+  Over a frame of another site the engine doesn't tell when the fingers lift, so there it goes once the scroll slows down; a swipe that rests before the lift does nothing there.
+  For two seconds after an agent's input to the view, no swipe counts.
+  The script only listens and never holds a scroll back.
 - In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.
 - A press that the runtime part sends through the [relay](#the-relay) is never the person's, so it sends no event.
 

@@ -233,7 +233,7 @@ test.describe("a pane that moves through its own history", () => {
     await mainProcess.checkpointAsync("web-view-history-buttons");
   });
 
-  test("goes one page back or forward for a swipe with two fingers on a Mac, unless it comes back or the page scrolls sideways itself", async ({ mainProcess, server }) => {
+  test("goes one page back or forward for a swipe with two fingers on a Mac, unless it comes back, the page scrolls sideways itself or the Mac's setting is off", async ({ mainProcess, server }) => {
     test.skip(!ShellKeysFixture.isMac, "Only macOS has this swipe.");
     await openAsync(mainProcess, server);
 
@@ -255,6 +255,11 @@ test.describe("a pane that moves through its own history", () => {
     await readFramesAsync(mainProcess, "document.body.removeAttribute(\"style\"); scrollTo(0, 0)");
     await expectShownAsync(mainProcess, "Three");
     await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await expectShownAsync(mainProcess, "Two");
+    await expectHearsAsync(mainProcess);
+    await mainProcess.application.evaluate(({ systemPreferences }) => systemPreferences.registerDefaults({ AppleEnableSwipeNavigateWithScrolls: false }));
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await endSwipeAsync(mainProcess);
     await expectShownAsync(mainProcess, "Two");
     await mainProcess.checkpointAsync("web-view-history-swipe");
   });
