@@ -28,6 +28,12 @@ import type { ITrayHost } from "./i-tray-host.js";
 import type { IWebViewEngine } from "./i-web-view-engine.js";
 
 export interface IElectron {
+  readonly browser?: {
+    readonly moduleId: string;
+    listen(receive: (address: string) => void): void;
+    defaultsAsync(ask: boolean): Promise<readonly (boolean | null)[]>;
+  };
+
   readonly app: IApplicationHost;
   readonly ipcMain: IIpcHost;
   readonly session: ISessionHost;

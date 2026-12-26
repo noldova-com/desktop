@@ -258,6 +258,7 @@ export class Resources {
   public static readonly readUpdateChannel: string = "desktop:readUpdate";
   public static readonly updateActionChannel: string = "desktop:updateAction";
   public static readonly notificationOpenedChannel: string = "desktop:notificationOpened";
+  public static readonly browserLinksWaitingChannel: string = "desktop:browserLinksWaiting";
   public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
   public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
   public static readonly quitQuestionChannel: string = "desktop:quitQuestion";
@@ -269,6 +270,8 @@ export class Resources {
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
   public static readonly maximizedChannel: string = "desktop:maximized";
   public static readonly windowActionChannel: string = "desktop:windowAction";
+  public static readonly browserDefaultsChannel: string = "desktop:browserDefaults";
+  public static readonly takeBrowserLinksChannel: string = "desktop:takeBrowserLinks";
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
@@ -1467,6 +1470,7 @@ export class Resources {
     closeHold: Resources.closeHoldChannel,
     setUnsavedText: Resources.setUnsavedTextChannel,
     closeRequest: Resources.closeRequestChannel,
+    browserLinksWaiting: Resources.browserLinksWaitingChannel,
     commandWaiting: Resources.commandWaitingChannel,
     copyDetails: Resources.copyDetailsChannel,
     copyImage: Resources.copyImageChannel,
@@ -1512,6 +1516,8 @@ export class Resources {
     startupAction: Resources.startupActionChannel,
     startupPhase: Resources.startupPhaseChannel,
     startupState: Resources.startupStateChannel,
+    browserDefaults: Resources.browserDefaultsChannel,
+    takeBrowserLinks: Resources.takeBrowserLinksChannel,
     takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
@@ -1637,6 +1643,20 @@ export class Resources {
   public static readonly argumentQuote: string = "\"";
   public static readonly windowAllClosedEvent: "window-all-closed" = "window-all-closed";
   public static readonly activateEvent: "activate" = "activate";
+  public static readonly openUrlEvent: "open-url" = "open-url";
+  public static readonly browserProbeSuffix: string = "://example.invalid/";
+  public static readonly browserHttp: string = "http";
+  public static readonly browserHttps: string = "https";
+  public static readonly browserSettings: string = "ms-settings:defaultapps?registeredAppUser=";
+  public static readonly browserMime: string = "/usr/bin/xdg-mime";
+  public static readonly browserQuery: string = "query";
+  public static readonly browserDefault: string = "default";
+  public static readonly browserHandler: string = "x-scheme-handler/";
+  public static readonly browserDesktopFolder: string = "/usr/share/applications";
+  public static readonly browserLinksFolder: string = "pending-links";
+  public static readonly browserLinkSuffix: string = ".link";
+  public static readonly browserLinkCreate: string = "wx";
+  public static readonly browserLinkFailure: string = "Could not read or save a pending browser link.";
   public static readonly openFileEvent: "open-file" = "open-file";
   public static readonly willQuitEvent: "will-quit" = "will-quit";
   public static readonly beforeQuitEvent: "before-quit" = "before-quit";
@@ -2063,6 +2083,10 @@ export class Resources {
 
   public static get aboutTitle(): string {
     return `About ${Resources.applicationName}`;
+  }
+
+  public static formatBrowserLink(time: number, id: string): string {
+    return `${time}-${id}`;
   }
 
   public static formatStartupStatePhase(kind: string): string {

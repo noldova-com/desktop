@@ -332,6 +332,65 @@ describe("WindowPartHostService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("keeps the newer result when two focus reads finish in reverse order", async () => {
+    const states: (boolean | null)[][] = [];
+    let finish = (): void => undefined;
+    const first = new Promise<unknown>(resolve => {
+      finish = () => resolve([false, false]);
+    });
+    const read = vi.spyOn(bridge, "browserDefaults").mockReturnValueOnce(first);
+    const browser = Object.assign(new WindowPartFixture("browser", log), {
+      defaultBrowserChanged(http: boolean | null, https: boolean | null): void {
+        states.push([http, https]);
+      }
+    });
+    start([source("browser", browser)], [status("browser")]);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    for (const listener of bridge.browserListeners)
+      listener();
+    await vi.waitFor(() => expect(states).toEqual([[true, false]]));
+    finish();
+    await first;
+    await Promise.resolve();
+    expect(states).toEqual([[true, false]]);
+  });
+
+  it("reads the two associations without requesting a change until the browser asks", async () => {
+    const states: (boolean | null)[][] = [];
+    let ask = (): Promise<void> => Promise.resolve();
+    const browser = Object.assign(new WindowPartFixture("browser", log), {
+      defaultBrowserChanged(http: boolean | null, https: boolean | null, request: () => Promise<void>): void {
+        states.push([http, https]);
+        ask = request;
+      }
+    });
+    start([source("browser", browser)], [status("browser")]);
+    await vi.waitFor(() => expect(states).toEqual([[true, false]]));
+    await ask();
+    for (const listener of bridge.browserListeners)
+      listener();
+    await vi.waitFor(() => expect(states).toEqual([[true, false], [true, null], [true, false]]));
+    expect(bridge.browserRequests).toEqual([false, true, false]);
+  });
+
+  it("delivers each system link once to the browser part after startup and on later launches", async () => {
+    const opened: string[] = [];
+    const url = "https://example.test/";
+    const browser = Object.assign(new WindowPartFixture("browser", log), { openBrowserLink: (address: string) => opened.push(address) });
+    const other = Object.assign(new WindowPartFixture("other", log), { openBrowserLink: () => opened.push("wrong") });
+    bridge.browserLinks.push(url);
+    start([source("other", other), source("browser", browser)], [status("other"), status("browser")]);
+    await vi.waitFor(() => expect(opened).toEqual([url]));
+
+    bridge.browserLinks.push(url, "http://localhost/");
+    for (const listener of bridge.browserListeners) {
+      listener();
+      listener();
+    }
+    await vi.waitFor(() => expect(opened).toEqual([url, url, "http://localhost/"]));
+    expect(errors).toEqual([]);
+  });
+
   it("gives the path the window was opened with to the part that registered for it, once its parts have activated and the layout loaded", async () => {
     bridge.openPath = "/home/person/notes";
     const opened: string[] = [];

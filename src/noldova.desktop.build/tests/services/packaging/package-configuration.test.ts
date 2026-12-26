@@ -361,6 +361,35 @@ export class PackageConfigurationTests {
   }
 
   @TestMethod
+  public declaresBothWebSchemesForTheBrowserWithoutChangingTheNewWindowAction(): void {
+    for (const manyWindows of [false, true]) {
+      const product = ProductIdentity.fromManifest(JsonReader.fromValue({
+        desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, browserModule: "browser", manyWindows } }
+      }));
+      const config = (target: PackageTarget): JsonReader => PackageConfigurationTests.read(
+        PackageConfigurationTests.create(target, false, null, true, PackageConfigurationTests.ROOT, product));
+      const mac = config(new PackageTarget("macos", "arm64")).readObject("mac").readObject("extendInfo");
+      const windows = config(new PackageTarget("windows", "x64")).readObject("nsis");
+      const linux = config(new PackageTarget("linux", "x64"));
+
+      Assert.areEqual(JSON.stringify([{ CFBundleURLName: "com.example.sample", CFBundleTypeRole: "Viewer", CFBundleURLSchemes: ["http", "https"] }]),
+        JSON.stringify(mac.readValue("CFBundleURLTypes")));
+      Assert.isTrue(windows.readString("include").endsWith(path.join("assets", "installer", "browser.nsh")));
+      Assert.areEqual("--open-web-link --", linux.readObject("linux").readStringArray("executableArgs").join(" "));
+      for (const format of ["deb", "appImage"]) {
+        const desktop = linux.readObject(format).readObject("desktop");
+        const entry = desktop.readObject("entry");
+        const program = format === "deb" ? '"/opt/Sample App/sample-app"' : "AppRun";
+        Assert.areEqual("x-scheme-handler/http;x-scheme-handler/https;", entry.readString("MimeType"));
+        Assert.isFalse(entry.hasField("Exec"));
+        Assert.areEqual(manyWindows, desktop.hasField("desktopActions"));
+        if (manyWindows)
+          Assert.areEqual(`${program} --new-window`, desktop.readObject("desktopActions").readObject("new-window").readString("Exec"));
+      }
+    }
+  }
+
+  @TestMethod
   public givesAManyWindowsAppsLinuxEntriesANewWindowActionForTheDebianPackageAndTheAppImage(): void {
     const product = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, manyWindows: true } } }));
 

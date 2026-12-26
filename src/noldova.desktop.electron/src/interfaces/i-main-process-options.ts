@@ -11,6 +11,7 @@ import type { DataDirectory, Installation, ProcessPresence, ProductTrayItem, Sta
 import type { MainProcessSettings } from "../models/main-process-settings.js";
 import type { TaskbarIdentity } from "../models/taskbar-identity.js";
 import type { AppIcons } from "../services/app-icons.js";
+import type { BrowserLinks } from "../services/browser-links.js";
 import type { DesktopTheme } from "../services/desktop-theme.js";
 import type { MainProcessLog } from "../services/main-process-log.js";
 import type { PathCommand } from "../services/path-command.js";
@@ -29,6 +30,7 @@ import type { IUpdateCheckLock } from "./i-update-check-lock.js";
 export interface IMainProcessOptions {
   readonly electron: IElectron;
   readonly process: IMainProcessEnvironment;
+  readonly links: BrowserLinks | null;
   readonly argv: readonly string[];
   readonly restartArguments: RestartArguments;
   readonly settings: MainProcessSettings;

@@ -338,6 +338,22 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
+  public onBrowserLinksWaiting(listener: () => void): () => void {
+    return this.bridge.onBrowserLinksWaiting(listener);
+  }
+
+  public async browserDefaultsAsync(moduleId: string, ask: boolean): Promise<readonly [boolean | null, boolean | null] | null> {
+    const answer = await this.bridge.browserDefaults(moduleId, ask);
+    if (!Array.isArray(answer) || answer.length !== 2)
+      return null;
+    return [Object.isBoolean(answer[0]) ? answer[0] : null, Object.isBoolean(answer[1]) ? answer[1] : null];
+  }
+
+  public async takeBrowserLinksAsync(moduleId: string): Promise<readonly string[]> {
+    const links = await this.bridge.takeBrowserLinks(moduleId);
+    return Array.isArray(links) ? links.filter(Object.isString) : [];
+  }
+
   public onCommandWaiting(listener: () => void): () => void {
     return this.bridge.onCommandWaiting(listener);
   }
@@ -768,6 +784,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.replaceMisspelling))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.addToDictionary))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onNotificationOpened))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onBrowserLinksWaiting))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.browserDefaults))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onQuitQuestion))) &&

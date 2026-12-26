@@ -22,8 +22,8 @@ export class PreloadTests {
     Assert.areEqual([
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
-      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
-      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
+      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "browserDefaults", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
@@ -293,6 +293,8 @@ export class PreloadTests {
       PreloadTests.invoke(api["readFullScreen"]),
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
+      PreloadTests.invoke(api["browserDefaults"], "browser", false),
+      PreloadTests.invoke(api["takeBrowserLinks"], "browser"),
       PreloadTests.invoke(api["takeCommand"]),
       PreloadTests.invoke(api["takeOpenPath"], true),
       PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "rules", "tab-1", true),
@@ -349,6 +351,8 @@ export class PreloadTests {
       ["desktop:readFullScreen"],
       ["desktop:readMaximized"],
       ["desktop:windowAction", "Minimize"],
+      ["desktop:browserDefaults", "browser", false],
+      ["desktop:takeBrowserLinks", "browser"],
       ["desktop:takeCommand"],
       ["desktop:takeOpenPath", true],
       ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "rules", "tab-1", true],
@@ -431,6 +435,7 @@ export class PreloadTests {
   @TestData("onMenuCommand", "desktop:menuCommand", 1)
   @TestData("onFieldMenu", "desktop:fieldMenu", 1)
   @TestData("onNotificationOpened", "desktop:notificationOpened", 1)
+  @TestData("onBrowserLinksWaiting", "desktop:browserLinksWaiting", 0)
   @TestData("onCommandWaiting", "desktop:commandWaiting", 0)
   @TestData("onFileDialogOpened", "desktop:fileDialogOpened", 0)
   @TestData("onQuitQuestion", "desktop:quitQuestion", 1)

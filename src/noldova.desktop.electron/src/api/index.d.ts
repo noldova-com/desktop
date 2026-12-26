@@ -8290,6 +8290,13 @@ export interface IUtilityProcessHost {
  * with fakes.
  */
 export interface IElectron {
+  /** Only the declared browser module accepts system links. */
+  readonly browser?: {
+    readonly moduleId: string;
+    listen(receive: (address: string) => void): void;
+    defaultsAsync(ask: boolean): Promise<readonly (boolean | null)[]>;
+  };
+
   /**
    * The application's lifecycle.
    */

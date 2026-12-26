@@ -34,6 +34,7 @@ import type { UpdateReadyRecord } from "./models/update-ready-record.js";
 import { Resources } from "./resources.js";
 import { AppImageHandoff } from "./services/app-image-handoff.js";
 import { AppImageReplacement } from "./services/app-image-replacement.js";
+import { BrowserDefaults } from "./services/browser-defaults.js";
 import { ChildProgramHost } from "./services/child-program-host.js";
 import { DebianHandoff } from "./services/debian-handoff.js";
 import { DebianPackage } from "./services/debian-package.js";
@@ -93,6 +94,18 @@ function createHandoff(installation: Installation, updater: IUpdater, verifyAsyn
 await MainProcess.startAsync(
   {
     app,
+    ...Object.isNull(ProductInfo.current.browserModule) ? {} : {
+      browser: {
+        moduleId: ProductInfo.current.browserModule,
+        defaultsAsync: ask => new BrowserDefaults(process.platform, ProductInfo.current.applicationId, process.execPath, existsSync,
+          args => programs.runAsync(Resources.browserMime, args, process.env), async url => (await app.getApplicationInfoForProtocol(url)).path,
+          url => shell.openExternal(url), scheme => app.isDefaultProtocolClient(scheme), scheme => app.setAsDefaultProtocolClient(scheme)).readAsync(ask),
+        listen: receive => app.on(Resources.openUrlEvent, (event, address) => {
+          event.preventDefault();
+          receive(address);
+        })
+      }
+    },
     ipcMain,
     session,
     protocol,

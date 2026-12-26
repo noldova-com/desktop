@@ -43,6 +43,14 @@ export class IpcRouter {
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
     ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
+    ipc.handle(Resources.browserDefaultsChannel, (event, moduleId, ask) => {
+      const open = this.findTrusted(event);
+      return Object.isNull(open) || !Object.isString(moduleId) || !Object.isBoolean(ask) ? null : owners.browserDefaults(open, moduleId, ask);
+    });
+    ipc.handle(Resources.takeBrowserLinksChannel, (event, moduleId) => {
+      const open = this.findTrusted(event);
+      return Object.isNull(open) || !Object.isString(moduleId) ? [] : owners.takeBrowserLinks(open, moduleId);
+    });
     ipc.handle(Resources.takeOpenPathChannel, (event, hasOpener) => this.takeOpenPath(event, hasOpener));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));

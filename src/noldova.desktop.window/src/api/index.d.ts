@@ -1923,6 +1923,22 @@ export interface IWindowPalette<T> {
  */
 export interface IWindowPart {
   /**
+   * Receives the system associations on startup, on focus and after a choice.
+   * Only the product's browser module receives this callback.
+   * @param http Whether this app handles HTTP by default, or null if unknown.
+   * @param https Whether this app handles HTTPS by default, or null if unknown.
+   * @param askAsync Requests a choice from the system. Call only from a person's button press.
+   */
+  defaultBrowserChanged?(http: boolean | null, https: boolean | null, askAsync: () => Promise<void>): void;
+
+  /**
+   * Opens a system link in a new foreground tab after layout restoration.
+   * Only the product's browser module receives these links.
+   * @param address An HTTP or HTTPS address to handle like a typed address.
+   */
+  openBrowserLink?(address: string): void;
+
+  /**
    * The module's id, which is its folder's name.
    */
   readonly moduleId: string;
