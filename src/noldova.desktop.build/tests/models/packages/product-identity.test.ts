@@ -159,6 +159,21 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public readsTheSizeOfTheWebViewsCacheAndNoneWhenTheAppSaysNothing(): void {
+    const read = [10, 250, 1000].map(webCacheSize => ProductIdentityTests.read({ webCacheSize }).webCacheSize);
+
+    Assert.areEqual(JSON.stringify([10, 250, 1000, null]), JSON.stringify([...read, ProductIdentityTests.read({}).webCacheSize]));
+  }
+
+  @TestMethod
+  public refusesASizeOfTheWebViewsCacheThatIsNoWholeNumberOfMegabytesInItsRange(): void {
+    for (const webCacheSize of ["250", 9, 1001, 99.5, 0, -1, true, null, []]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ webCacheSize }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.webCacheSize must be a whole number of megabytes from 10 to 1000.", refusal.message, JSON.stringify(webCacheSize));
+    }
+  }
+
+  @TestMethod
   public refusesAWindowOpacityValueThatIsNotTrueOrFalse(): void {
     for (const windowOpacity of ["true", 1, 0, null, String.empty, []]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ windowOpacity }), BuildException);

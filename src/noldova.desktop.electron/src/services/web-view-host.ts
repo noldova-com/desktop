@@ -72,6 +72,8 @@ import { Resources } from "../resources.js";
 import type { LocalWindowStateStore } from "./local-window-state-store.js";
 import { OpenWebView } from "./open-web-view.js";
 import type { SiteGate } from "./site-gate.js";
+import { WebViewCacheGuard } from "./web-view-cache-guard.js";
+import { WebViewCacheSign } from "./web-view-cache-sign.js";
 import { WebViewDeveloperTools } from "./web-view-developer-tools.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
@@ -140,7 +142,7 @@ export class WebViewHost {
   private readonly closedContents: Set<number> = new Set();
   private readonly popUps: Map<number, WebViewPopUp> = new Map();
   private readonly storageReaders: Set<IWebViewStorageReader> = new Set();
-  private readonly sessions: Map<string, IWebViewSession> = new Map();
+  private readonly caches: Map<string, WebViewCacheGuard> = new Map();
   private readonly permissionBooks: Map<string, WebViewPermissionBook> = new Map();
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
@@ -462,6 +464,19 @@ export class WebViewHost {
         open.saveSession();
   }
 
+  public settleCaches(then: () => void): void {
+    if (this.caches.size === 0) {
+      then();
+      return;
+    }
+    const limit = new AbortController();
+    const waited = this.engine.waitAsync(Resources.cacheStopLimit, limit.signal).catch(() => undefined);
+    void Promise.race([Promise.allSettled([...this.caches.values()].map(t => t.stopAsync())), waited]).then(() => {
+      limit.abort();
+      then();
+    });
+  }
+
   public releaseFocus(windowId: number, module: unknown, view: unknown): boolean {
     const open = this.find(windowId, module, view);
     open?.releaseFocus();
@@ -705,9 +720,9 @@ export class WebViewHost {
 
   private async clearSitesAsync(module: string, profileKey: string): Promise<boolean> {
     const profile = await this.profiles.readAsync(module, profileKey);
-    const sessions = [...new Set([profile.partition, profile.id])].map(t => this.readSession(t));
+    const caches = [...new Set([profile.partition, profile.id])].map(t => this.readCache(t));
     const isDropped = await this.store.dropProfileAsync(profile.folder, module);
-    const clears = await Promise.all(sessions.map(t => WebViewHost.clearsAsync(() => t.clearStorageDataAsync())));
+    const clears = await Promise.all(caches.map(t => WebViewHost.clearsAsync(() => t.clearDataAsync())));
     return isDropped && !clears.includes(false);
   }
 
@@ -727,16 +742,24 @@ export class WebViewHost {
       const privacy = WebViewPrivacy.fromJson(value.readValue(Resources.privacyField));
       if (!Object.isNull(privacy.script) && !declaration.privacy.script)
         return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
-      this.privacies.set(Resources.formatWebViewPartition(command.module, profileKey), privacy);
+      const id = Resources.formatWebViewPartition(command.module, profileKey);
+      const before = this.privacies.get(id);
+      this.privacies.set(id, privacy);
+      if (!Object.isUndefined(before) && WebViewHost.formatRequestSettings(before) !== WebViewHost.formatRequestSettings(privacy))
+        await Promise.all([...this.caches].filter(([t]) => WebViewProfile.idOf(t) === id).map(([, t]) => t.clearAsync(null)));
       return new WebViewAnswered(command.call);
     }
     const origin = value.readString(Resources.originField);
     if (!WebViewOriginCheck.isSiteOrigin(origin))
       return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
     const profile = await this.profiles.readAsync(command.module, profileKey);
-    return !profile.isTemporary && await WebViewHost.clearsAsync(() => this.readSession(profile.partition).clearSiteDataAsync(origin))
+    return !profile.isTemporary && await WebViewHost.clearsAsync(() => this.readCache(profile.partition).clearSiteAsync(origin))
       ? new WebViewAnswered(command.call)
       : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+  }
+
+  private static formatRequestSettings(privacy: WebViewPrivacy): string {
+    return JSON.stringify({ ...privacy.toJson(), [Resources.scriptField]: null });
   }
 
   private async findStoredSitesAsync(command: WebViewCommand): Promise<WebViewAnswered> {
@@ -819,10 +842,16 @@ export class WebViewHost {
   }
 
   private readSession(partition: string): IWebViewSession {
-    const known = this.sessions.get(partition);
+    return this.readCache(partition).session;
+  }
+
+  private readCache(partition: string): WebViewCacheGuard {
+    const known = this.caches.get(partition);
     if (!Object.isUndefined(known))
       return known;
     const session = this.engine.readSession(partition);
+    const folder = session.locateFolder();
+    const cache = new WebViewCacheGuard(session, this.check, this.log, Object.isNull(folder) ? null : new WebViewCacheSign(folder));
     this.followSpelling(session);
     session.setPermissionRequestHandler((contents, permission, callback, request) => {
       const open = this.findByContents(contents?.id);
@@ -869,8 +898,9 @@ export class WebViewHost {
       else
         void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, session, request)));
-    session.onHeadersReceived((request, callback) => {
+    session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request)).then(callback));
+    session.onHeadersReceived((request, answer) => {
+      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(response));
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
       if (!Object.isNull(popUp))
@@ -882,8 +912,16 @@ export class WebViewHost {
       else
         void open.judgeResponseAsync(request).then(callback);
     });
-    session.onBeforeRedirect(redirect => (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect));
-    session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false) => {
+    session.onResponseStarted(response => {
+      if (cache.refusesStored(response))
+        (this.findPopUp(response.webContentsId) ?? this.findByContents(response.webContentsId))?.contents?.stop();
+    });
+    session.onBeforeRedirect(redirect => {
+      cache.noteRedirect(redirect.id);
+      (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect);
+    });
+    session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false, error = null) => {
+      void cache.endAsync(requestId, error);
       this.workerRequests.endRequest(requestId);
       const views = [...this.views.values()];
       for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
@@ -902,8 +940,8 @@ export class WebViewHost {
       open?.refuse(Resources.downloadRequest);
       void this.downloads.clearRefusedAsync();
     });
-    this.sessions.set(partition, session);
-    return session;
+    this.caches.set(partition, cache);
+    return cache;
   }
 
   private bookOf(module: string, profileKey: string): WebViewPermissionBook {

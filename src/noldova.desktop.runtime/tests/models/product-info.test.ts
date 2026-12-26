@@ -45,6 +45,7 @@ export class ProductInfoTests {
     updateFeed: "https://example.com/feed/",
     permissionsModule: "studio",
     browserModule: "pages",
+    webCacheSize: 250,
     installFolder: "Fixture Works",
     website: "https://fixtureworks.example/studio",
     tray: [
@@ -73,6 +74,7 @@ export class ProductInfoTests {
           product.macosDeviceFolder, product.linuxDeviceFolder, product.dataDirectoryVariable, product.checkoutVariable, product.icons, product.windowsPublisher, product.updateFeed,
           product.permissionsModule, product.browserModule, product.installFolder, product.website, product.version, product.build].join("|"));
       Assert.areEqual("first,second", product.linuxUpdateKeys.join());
+      Assert.areEqual(250, product.webCacheSize);
       Assert.isTrue(product.isManyWindows);
       Assert.isTrue(product.hasWindowOpacity);
       Assert.areEqual(
@@ -92,13 +94,14 @@ export class ProductInfoTests {
       Assert.isNull(unsigned.windowsPublisher);
       await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "linuxUpdateKeys"))));
       Assert.areEqual(0, ProductInfo.read(file).linuxUpdateKeys.length);
-      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "browserModule" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows" && key !== "windowOpacity"))));
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "browserModule" && key !== "webCacheSize" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows" && key !== "windowOpacity"))));
       Assert.isNull(ProductInfo.read(file).tray);
       Assert.isNull(ProductInfo.read(file).permissionsModule);
       Assert.isNull(ProductInfo.read(file).browserModule);
       Assert.isNull(ProductInfo.read(file).localAddressModule);
       Assert.isNull(ProductInfo.read(file).installFolder);
       Assert.isNull(ProductInfo.read(file).website);
+      Assert.areEqual(100, ProductInfo.read(file).webCacheSize);
       Assert.isFalse(ProductInfo.read(file).isManyWindows);
       Assert.isFalse(ProductInfo.read(file).hasWindowOpacity);
     });

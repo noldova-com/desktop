@@ -26,8 +26,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void;
   onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void;
   onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void;
+  onResponseStarted(listener: (response: IWebViewRequest) => void): void;
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
-  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void): void;
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void): void;
   on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
   setUserAgent(userAgent: string): void;
   resolveHostAsync(host: string): Promise<readonly string[]>;
@@ -36,6 +37,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   readIconAsync(url: string, byteLimit: number, signal: AbortSignal): Promise<Uint8Array | null>;
   clearStorageDataAsync(): Promise<void>;
   clearSiteDataAsync(origin: string): Promise<void>;
+  clearAnswersAsync(origin: string | null): Promise<void>;
   openStorageReader?(): IWebViewStorageReader;
   locateFolder(): string | null;
 }

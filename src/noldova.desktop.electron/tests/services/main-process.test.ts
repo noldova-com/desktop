@@ -46,6 +46,7 @@ export class MainProcessTests {
   private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true, quitsAll: true };
   private static readonly WINDOWS: string = "desktop.appWindowsChanged";
   private static readonly QUIT_ANSWER: number = 2;
+  private static readonly CACHE_SWITCHES: readonly string[] = ["appendSwitch enable-features SplitCacheByNetworkIsolationKey", "appendSwitch disk-cache-size 100000000"];
   private static readonly CALL_NAME_RULES: string = "MAP ????????-????-4???-????-????????????.local ~NOTFOUND,MAP ????????-????-4???-????-????????????.local. ~NOTFOUND";
   private static readonly LOOK: string = "org.freedesktop.portal.Settings.Read";
   private static readonly PORTAL: string = "org.freedesktop.portal.Desktop";
@@ -59,7 +60,7 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("win32"));
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
+      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
       JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.windows.length);
   }
@@ -101,7 +102,7 @@ export class MainProcessTests {
     await electron.app.becomeReadyAsync();
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
+      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.app.count("window-all-closed"));
     Assert.areEqual(0, electron.windows.length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Another main process owns this data directory, so this one (1000) quits and asks that one to show its window.").length);
@@ -1098,8 +1099,9 @@ export class MainProcessTests {
     MainProcessStartFixture.firstWindow(electron).destroy();
     electron.app.emit("window-all-closed");
     await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+    electron.app.emit("window-all-closed");
 
-    Assert.areEqual("quit prevented", electron.app.calls.at(-2));
+    Assert.areEqual("quit prevented,quit", electron.app.calls.slice(-2).join(","));
   }
 
   @TestMethod
@@ -1595,31 +1597,32 @@ export class MainProcessTests {
   @TestData("linux", false)
   @TestData("win32", true)
   @TestData("darwin", false)
-  public async namesItsMainProcessFileOnLinuxAndAsksForNoEngineFeature(platform: string, isPackaged: boolean): Promise<void> {
+  public async namesItsMainProcessFileOnLinuxAndAsksOnlyForACacheSplitBySite(platform: string, isPackaged: boolean): Promise<void> {
     const electron = new FakeElectron(true, isPackaged);
     const appId = isPackaged ? "com.noldova.desktop" : MainProcessStartFixture.DEVELOPMENT_APP_ID;
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
 
-    Assert.areEqual(platform === "linux" ? `setDesktopName ${appId}.desktop` : String.empty,
-      electron.app.calls.filter(t => t.startsWith("setDesktopName") || t.startsWith("appendSwitch enable-features")).join(","));
+    Assert.areEqual(platform === "linux" ? `setDesktopName ${appId}.desktop` : String.empty, electron.app.calls.filter(t => t.startsWith("setDesktopName")).join(","));
+    Assert.areEqual("appendSwitch enable-features SplitCacheByNetworkIsolationKey", electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
   }
 
   @TestMethod
-  public async leavesTheFeaturesThePersonEnabledAsTheyAre(): Promise<void> {
+  public async keepsTheFeaturesThePersonEnabledBesideACacheSplitBySite(): Promise<void> {
     const electron = new FakeElectron(true, true);
     electron.app.switches.set("enable-features", "WaylandWindowDecorations,UseOzonePlatform");
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
 
-    Assert.areEqual(String.empty, electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
+    Assert.areEqual("appendSwitch enable-features WaylandWindowDecorations,UseOzonePlatform,SplitCacheByNetworkIsolationKey",
+      electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(","));
   }
 
   @TestMethod
-  @TestData("linux", "", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,DbusSecretPortal")
-  @TestData("linux", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,DbusSecretPortal")
-  @TestData("darwin", "", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns")
-  @TestData("win32", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,WebRtcHideLocalIpsWithMdns")
+  @TestData("linux", "", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,DbusSecretPortal")
+  @TestData("linux", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,DbusSecretPortal")
+  @TestData("darwin", "", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch")
+  @TestData("win32", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch")
   public async letsNoServerAskForReportsLooksForNoLocalDevicesAndAsksForTheKeyringOnlyOnceOnLinux(platform: string, disabled: string, call: string): Promise<void> {
     const electron = new FakeElectron(true, true);
     electron.app.switches.set("disable-features", disabled);
@@ -1627,6 +1630,20 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
 
     Assert.areEqual(call, electron.app.calls.filter(t => t.startsWith("appendSwitch disable-features")).join(","));
+  }
+
+  @TestMethod
+  @TestData(null, "appendSwitch disk-cache-size 250000000")
+  @TestData("1000", "")
+  public async givesTheWebViewsCacheTheProductsSizeUnlessThePersonChoseOne(chosen: string | null, call: string): Promise<void> {
+    const electron = new FakeElectron(true, true);
+    electron.webViews.cacheSize = 250;
+    if (!Object.isNull(chosen))
+      electron.app.switches.set("disk-cache-size", chosen);
+
+    await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
+
+    Assert.areEqual(call, electron.app.calls.filter(t => t.startsWith("appendSwitch disk-cache-size")).join(","));
   }
 
   @TestMethod
@@ -1640,10 +1657,10 @@ export class MainProcessTests {
       return `${electron.app.calls.filter(t => t.startsWith("appendSwitch enable-features")).join(",")}|${process.errors.includes("so it runs without partitioned connections: Error: unreadable")}`;
     };
 
-    Assert.areEqual("appendSwitch enable-features PartitionConnectionsByNetworkIsolationKey|false", await features(true, "win32"));
-    Assert.areEqual("appendSwitch enable-features Own,PartitionConnectionsByNetworkIsolationKey|false",
+    Assert.areEqual("appendSwitch enable-features SplitCacheByNetworkIsolationKey,PartitionConnectionsByNetworkIsolationKey|false", await features(true, "win32"));
+    Assert.areEqual("appendSwitch enable-features Own,SplitCacheByNetworkIsolationKey,PartitionConnectionsByNetworkIsolationKey|false",
       await features(true, "linux", "Own"));
-    Assert.areEqual("|true", await features(new Error("unreadable"), "darwin"));
+    Assert.areEqual("appendSwitch enable-features SplitCacheByNetworkIsolationKey|true", await features(new Error("unreadable"), "darwin"));
   }
 
   @TestMethod

@@ -911,7 +911,7 @@ The main process applies them to every page of the profile's views; no setting c
   The [kept sessions](#a-kept-session) of views that showed the site stay too, with the text of their form fields, until they are dropped as that section says, such as when the profile is cleared or the view closes.
 - `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
   The engine takes it only as the app starts and for the whole app, so it is a declaration and no setting, and one module that declares it is enough.
-- The host already keeps no HTTP cache for a view's profile, and [its WebRTC policy](#the-hosts-defaults) already sends nothing around a proxy, so neither has a setting.
+- [The HTTP cache](#the-http-cache) is each profile's own, and [the host's WebRTC policy](#the-hosts-defaults) already sends nothing around a proxy, so neither has a setting.
 
 The limits:
 
@@ -929,6 +929,21 @@ The limits:
   Until then it has the cookie setting and the signal of the page that loads, and its new frames of the same site can go without its script, but never run another page's.
 - The engine holds each new frame until the host has sent its settings, except a sandboxed `srcdoc` frame without `allow-same-origin`, which starts at once and takes them a moment later, so its first scripts can run without them.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
+
+### The HTTP cache
+
+A profile's sites open faster the second time, since the engine keeps their pictures, scripts and other files, as each site allows, and answers the next request with them.
+
+- Each profile has a cache of its own, in its own folder; a profile that is kept only in memory has its cache there too.
+- Only an answer that passed the host's address check is stored, so the answers of local addresses, and those that came through a proxy, aren't.
+- Each site has its own part, so a page can't tell from a file's speed which other sites the person opened.
+- The app names its size with [`webCacheSize`](BUILD.md), one value for each of its profiles.
+- On Windows the engine starts to keep that size about five and a half minutes after the cache opens.
+  Until then the cache can grow past it, and one that is more than 80 MB over its size is emptied at the next start.
+- Clearing a profile clears its cache too, as does a change, while the app runs, of the privacy settings that apply to requests, and `clearSiteDataAsync` clears what the site stored there.
+- The cache starts empty when the app's last run didn't end with a quit, such as after a crash.
+- The files on the disk aren't encrypted.
+- An app whose own switches turn off the feature that keeps the sites apart has no cache.
 
 ### Sites the person uses
 

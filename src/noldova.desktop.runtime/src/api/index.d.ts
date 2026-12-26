@@ -12845,6 +12845,12 @@ export declare class ProductInfo {
   public readonly browserModule: string | null;
 
   /**
+   * How many megabytes the HTTP cache of each web view profile may take on disk, from `desktop.product.webCacheSize`;
+   * 100 when the app names none.
+   */
+  public readonly webCacheSize: number;
+
+  /**
    * The folder the app installs in, beside the maker's other apps, from `desktop.product.installFolder`,
    * or `null` when the app names none and installs on its own.
    */

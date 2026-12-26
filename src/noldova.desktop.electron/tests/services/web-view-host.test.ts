@@ -7,7 +7,7 @@
  */
 
 import { existsSync, renameSync, rmSync, rmdirSync } from "node:fs";
-import { link, open, readdir, rm, rmdir, stat, statfs, writeFile } from "node:fs/promises";
+import { link, open, readdir, readFile, rm, rmdir, stat, statfs, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -64,7 +64,7 @@ import { UnreadableSessionEngineFixture } from "../fixtures/unreadable-session-e
 import { WebViewBoxRequestFixture } from "../fixtures/web-view-box-request.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 
-class SessionHostHarness {
+class SessionHostHarness implements AsyncDisposable {
   private static readonly PARTITION: string = "persist:browser.workspace-1";
   private static readonly PANE: JsonObject = { name: "browser.pane" };
 
@@ -82,12 +82,13 @@ class SessionHostHarness {
   public readonly temporaryNotes: boolean[] = [];
   public isConnected: boolean = false;
 
-  public constructor(folder: string, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration()) {
+  public constructor(kept: string | null, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration()) {
+    const folder = kept ?? "missing";
     this.profile = join(folder, "browser.workspace-1");
     this.downloads = downloads;
     this.store = new WebViewSessionStore(() => folder, new ProtectedStorage(this.storage, "linux"), t => this.logs.push(t));
     const session = this.engine.readSession(SessionHostHarness.PARTITION);
-    session.folder = this.profile;
+    session.folder = Object.isNull(kept) ? null : this.profile;
     session.addresses.set("example.com", ["93.184.216.34"]);
     this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", declaration]])), "linux",
       (_window, t) => this.shown.push(`${t.view} ${t.kind} ${JSON.stringify(t.details)}`), (t, u, v) => this.presses.push(`${t} ${u.key} ${v}`), () => undefined, () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
@@ -120,6 +121,11 @@ class SessionHostHarness {
 
   public settleAsync(): Promise<void> {
     return new Promise(resolve => this.store.settle(resolve));
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    await this.settleAsync();
+    await new Promise<void>(resolve => this.host.settleCaches(resolve));
   }
 
   public async filesAsync(): Promise<number> {
@@ -1921,8 +1927,8 @@ export class WebViewHostTests {
       await session.requestAsync({ id: 6, url: "http://192.168.1.1/a.png", webContentsId: contentsId, resourceType: "image" }),
       await session.requestAsync({ id: 7, url: "https://example.com/", resourceType: "mainFrame" }),
       await session.requestAsync({ id: 8, url: "https://example.com/", webContentsId: 999, resourceType: "mainFrame" }),
-      session.sendHeaders({ id: 9, url: "https://example.com/sw.js", webContentsId: contentsId, resourceType: "script", requestHeaders: { "Service-Worker": "script" } }),
-      session.sendHeaders({ id: 10, url: "https://example.com/a.js", webContentsId: contentsId, resourceType: "script", requestHeaders: {} })
+      await session.sendHeadersAsync({ id: 9, url: "https://example.com/sw.js", webContentsId: contentsId, resourceType: "script", requestHeaders: { "Service-Worker": "script" } }),
+      await session.sendHeadersAsync({ id: 10, url: "https://example.com/a.js", webContentsId: contentsId, resourceType: "script", requestHeaders: {} })
     ];
 
     Assert.areEqual("true,true,true,false,false,false,false,false,false,true", passes.join(","));
@@ -1956,7 +1962,7 @@ export class WebViewHostTests {
     const forwarded = await session.requestAsync({ ...request, id: 3, url: "https://example.com/data.json" });
     const reached = await session.receiveAsync({ ...answered, url: "https://example.com/data.json", ip: "127.0.0.1" });
     await this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: new WebViewPrivacy(WebViewThirdPartyCookies.Block).toJson() });
-    const sent = session.answerHeaders({ ...request, id: 4, requestHeaders: { Cookie: "a=1" } });
+    const sent = await session.answerHeadersAsync({ ...request, id: 4, requestHeaders: { Cookie: "a=1" } });
     await ask(4);
     const kept = await session.answerResponseAsync({ ...answered, id: 4 });
     session.endRequest(undefined, 4);
@@ -1965,12 +1971,12 @@ export class WebViewHostTests {
     await ask(7);
     first?.show("https://example.net/");
     second?.show("https://example.net/");
-    const left = session.answerHeaders({ ...request, id: 7, requestHeaders: { Cookie: "a=1" } });
+    const left = await session.answerHeadersAsync({ ...request, id: 7, requestHeaders: { Cookie: "a=1" } });
 
     Assert.areEqual(JSON.stringify({ cancel: true }), JSON.stringify(left));
     Assert.areEqual("false,true,true,false,false,false", [disagree, agree, forwarded, reached, ...others].join(","));
     Assert.areEqual(JSON.stringify({ cancel: false }), JSON.stringify(open));
-    Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: {} }), JSON.stringify(sent));
+    Assert.areEqual("false,if-unmodified-since", [sent?.cancel, ...Object.keys(sent?.requestHeaders ?? {})].join(","));
     Assert.areEqual(JSON.stringify({ cancel: false, responseHeaders: { Vary: ["Origin"] } }), JSON.stringify(kept));
     Assert.areEqual(JSON.stringify({ cancel: true }), JSON.stringify(ended));
   }
@@ -3354,7 +3360,7 @@ export class WebViewHostTests {
     const contents = [WebViewHostTests.view(electron, 0).contents, WebViewHostTests.view(electron, 1).contents];
     const sessions = [electron.webViews.session(WebViewHostTests.PARTITION), electron.webViews.session("persist:browser.workspace-2")];
     const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true).toJson();
-    const answer = (index: number, webContentsId: number | undefined): unknown => sessions[index]?.answerHeaders(
+    const answer = async (index: number, webContentsId: number | undefined): Promise<unknown> => sessions[index]?.answerHeadersAsync(
       { id: 1, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, ...Object.isUndefined(webContentsId) ? {} : { webContentsId } });
     const set = (module: string, settings: JsonObject = privacy): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: settings }, module);
     const clear = (module: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://example.com" }, module);
@@ -3373,7 +3379,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(failed["failure"]));
     Assert.areEqual("https://example.com,https://example.com", sessions[0]?.clearedSites.join(","));
     Assert.areEqual(JSON.stringify([{ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }, { cancel: false }, { cancel: false }]),
-      JSON.stringify([answer(0, contents[0]?.id), answer(0, undefined), answer(1, contents[1]?.id)]));
+      JSON.stringify([await answer(0, contents[0]?.id), await answer(0, undefined), await answer(1, contents[1]?.id)]));
     Assert.areEqual(true, contents[0]?.debugger.methods().includes("Network.setCookieControls"));
   }
 
@@ -3976,10 +3982,77 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async waitsForTheRequestsAtTheQuitForALimitedTimeAndNotesACleanEndOnlyWhenAllEnded(hasEnded: boolean): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await harness.openAsync(null);
+      const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+      await session.sendHeadersAsync({ id: 7, url: "https://example.com/a.js", resourceType: "script" });
+      let isSettled = false;
+      harness.host.settleCaches(() => {
+        isSettled = true;
+      });
+      const before = isSettled;
+      if (hasEnded)
+        session.endRequest(undefined, 7);
+      else
+        harness.engine.clock.advance(1000);
+      await Condition.waitAsync(() => isSettled);
+
+      const text = await readFile(join(harness.profile, "noldova-web-view-cache.txt"), "utf8");
+
+      Assert.areEqual(`false,${hasEnded ? "Ended cleanly" : "In use"}`, [before, text].join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async clearsTheProfilesCacheWhenItsPrivacySettingsChangeButNotAsTheyAreFirstSetOrTheirScriptChanges(): Promise<void> {
+    const declaration = new WebViewDeclaration([], [], [], false, [], [], null, new WebViewPrivacyDeclaration(true, false, true));
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration);
+    await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const setAsync = async (profileKey: string, cookies: WebViewThirdPartyCookies, script: string | null = null): Promise<number> => {
+      const privacy = new WebViewPrivacy(cookies, undefined, undefined, undefined, undefined, script).toJson();
+      const answer = await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPrivacy, null, { profileKey, privacy }));
+      Assert.isNull(answer.failure);
+      return session.clearedAnswers.length;
+    };
+
+    const counts = [await setAsync("workspace-1", WebViewThirdPartyCookies.Block), await setAsync("workspace-1", WebViewThirdPartyCookies.Block, "void 0;"),
+      await setAsync("workspace-2", WebViewThirdPartyCookies.Block), await setAsync("workspace-2", WebViewThirdPartyCookies.Allow),
+      await setAsync("workspace-1", WebViewThirdPartyCookies.Allow)];
+
+    Assert.areEqual("0,0,0,0,1|every site", [counts.join(","), session.clearedAnswers.join(",")].join("|"));
+  }
+
+  @TestMethod
+  public async stopsThePageWhoseStoredAnswerCameFromTheNetworkOfThisComputer(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const guest = await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const stored = { id: 7, url: "https://example.com/a.js", resourceType: "script", fromCache: true };
+    const stops = (): number => guest.contents.calls.filter(t => t === "stop").length;
+
+    session.startResponse({ ...stored, webContentsId: guest.contents.id, ip: "203.0.113.7" });
+    const before = stops();
+    session.startResponse({ ...stored, ip: "192.168.1.20" });
+    const withoutPage = stops();
+    session.startResponse({ ...stored, webContentsId: guest.contents.id, ip: "192.168.1.20" });
+
+    Assert.areEqual("0,0,1|every site,every site", [[before, withoutPage, stops()].join(","), session.clearedAnswers.join(",")].join("|"));
+  }
+
+  @TestMethod
   public async restoresTheSessionOfAViewThatAsksForItAfterARestartUntilTheViewsCloseOrProfileClearDropsIt(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const guest = await first.openAsync("tab-1");
       await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
@@ -3988,7 +4061,7 @@ export class WebViewHostTests {
       await first.settleAsync();
       const kept = await first.filesAsync();
 
-      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const restored = await second.openAsync("tab-1");
       await second.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
       const plain = await second.openAsync(null);
@@ -3997,7 +4070,7 @@ export class WebViewHostTests {
       await second.settleAsync();
       const closed = await second.filesAsync();
 
-      const third = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using third = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const last = await third.openAsync("tab-1");
       await third.host.navigateAsync(1, "browser", "1", "https://example.com/b", true);
       last.contents.show("https://example.com/b");
@@ -4028,7 +4101,7 @@ export class WebViewHostTests {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const site = { profileKey: "workspace-1", entries: { hosts: ["example.com"] } };
-      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const guest = await first.openAsync("tab-1");
       await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
@@ -4068,13 +4141,13 @@ export class WebViewHostTests {
   public async opensAViewWithoutTheSiteTakenOutBeforeItsPageLoaded(host: string, call: string): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const guest = await first.openAsync("tab-1");
       await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
       first.host.closeWindow(1);
       await first.settleAsync();
-      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const opened = await second.openAsync("tab-1");
 
       await second.removeAsync({ profileKey: "workspace-1", entries: { hosts: [host] } });
@@ -4093,14 +4166,14 @@ export class WebViewHostTests {
   public async takesOutOfAViewThatIsJustOpeningOnlyWhatTheCallNames(isAll: boolean, call: string): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const guest = await first.openAsync("tab-1");
       await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
       guest.contents.show("https://example.com/b");
       first.host.closeWindow(1);
       await first.settleAsync();
-      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const answer = Promise.withResolvers<boolean>();
       second.storage.answer = answer.promise;
 
@@ -4124,7 +4197,7 @@ export class WebViewHostTests {
   public async saysThatASiteCouldNotBeTakenOutOfTheKeptSessions(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       await FolderCreation.createAsync(join(harness.profile, "noldova-web-view-sessions", "0-folder.session", "inner"));
 
       const answer = await harness.removeAsync({ profileKey: "workspace-1", entries: { addresses: ["https://example.com/"] } });
@@ -4138,7 +4211,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async opensAViewWithACopyOfAnotherOpenViewsHistoryAndNoneOfAViewItDoesntFindOrAfterAClear(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const source = await harness.openAsync(null, undefined, undefined, true);
     await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
     source.contents.show("https://example.com/a");
@@ -4161,7 +4234,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async opensACopyWithoutTheSiteTakenOutOfTheViewItCopies(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const source = await harness.openAsync(null, undefined, undefined, true);
     await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
     source.contents.show("https://example.org/a");
@@ -4178,7 +4251,7 @@ export class WebViewHostTests {
   @TestData(true, "state of https://example.com/a")
   @TestData(false, String.empty)
   public async copiesTheFormTextOfAViewThatKeepsItButNoneOfAPageWithASecret(keepsFormText: boolean, text: string): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const source = await harness.openAsync(null, undefined, undefined, keepsFormText);
     const page = new FakeFormPage(source.contents);
     const showAsync = async (url: string): Promise<void> => {
@@ -4202,7 +4275,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async copiesNoHistoryIntoAnotherProfileOrWindow(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const source = await harness.openAsync(null);
     await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
     source.contents.show("https://example.com/a");
@@ -4224,7 +4297,7 @@ export class WebViewHostTests {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const declaration = new WebViewDeclaration([], [], [], false, [], [], null, new WebViewPrivacyDeclaration(true, false, false, true), false, null, false, [WebViewPermission.Camera]);
-      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
+      await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
       await CookiesFileFixture.writeAsync(join(harness.profile, "Cookies"), ["v11abc"]);
       await FolderCreation.createAsync(join(harness.profile, "noldova-web-view-sessions"));
       await writeFile(join(harness.profile, "noldova-web-view-sessions", "kept.session"), "sealed");
@@ -4270,7 +4343,7 @@ export class WebViewHostTests {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const declaration = new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, [WebViewPermission.Camera]);
-      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
+      await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
       const camera = { origin: "https://example.com", permission: "Camera", setting: "Allow" };
       const isSet = await harness.host.setPermissionAsync("browser", "workspace-1", camera);
       const guest = await harness.openAsync("tab-1");
@@ -4282,7 +4355,7 @@ export class WebViewHostTests {
 
       const cleared = await harness.clearAsync(kinds === "all" ? "workspace-1" : { profileKey: "workspace-1", kinds: kinds.split(",") });
 
-      const later = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
+      await using later = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
       const kept = [harness, later].map(t => t.host.readPermissionsAsync("browser", "workspace-1"));
       Assert.isTrue(isSet);
       Assert.isNull(cleared.failure);
@@ -4300,7 +4373,7 @@ export class WebViewHostTests {
   public async dropsTheSessionsOfPanesTheWindowNoLongerHasOpenAndRefusesAListItCantRead(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const guest = await harness.openAsync("tab-1");
       await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
@@ -4324,7 +4397,8 @@ export class WebViewHostTests {
   public async opensOneOfTwoViewsThatAskForTheSameSessionAtOnce(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const { host } = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const { host } = harness;
 
       const opened = await Promise.all(["tab-1", "tab-1", "tab-2"].map(t => host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, new WebViewHistoryRules(t).toJson())));
 
@@ -4340,7 +4414,7 @@ export class WebViewHostTests {
   public async opensAViewThatKeepsNoSessionWhenItsWindowHasNoKey(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
 
       const opened = await harness.host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, new WebViewHistoryRules("tab-1").toJson());
       harness.host.closeWindow(2);
@@ -4358,14 +4432,14 @@ export class WebViewHostTests {
   public async restoresAndKeepsNothingFromBeforeAClearThatCameWhileTheViewWasOpening(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const guest = await first.openAsync("tab-1");
       await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
       first.host.closeWindow(1);
       await first.settleAsync();
       const kept = await first.filesAsync();
-      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await using second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
       const cleared: Promise<WebViewAnswered>[] = [];
       second.storage.onDecrypt = () => {
         cleared.push(second.clearAsync());
@@ -4394,13 +4468,14 @@ export class WebViewHostTests {
 
     Assert.areEqual("Unavailable", answered.failure?.kind);
     Assert.areEqual(1, harness.engine.readSession(WebViewHostTests.PARTITION).clears);
-    Assert.areEqual(3, harness.logs.length);
+    Assert.areEqual(4, harness.logs.length);
+    Assert.areEqual(1, harness.logs.filter(t => t.startsWith("Whether a profile's cache ended cleanly could not be kept: ")).length);
     Assert.areEqual("read,saved", harness.logs.flatMap(u => /^The permissions of browser's sites could not be (read|saved), /.exec(u)?.[1] ?? []).join(","));
   }
 
   @TestMethod
   public async refusesASessionKeyThatIsntOne(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
 
     const answers = await Promise.all(["", "tab 1", "../tab", "a".repeat(65), 1].map(t => harness.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, { ...new WebViewHistoryRules().toJson(), sessionKey: t })));
 
@@ -4409,7 +4484,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async routesAPopUpsRequestsByItsOwnContentsToItsOwnTabsAllowedSitesSoOneSitesRuleCantReachAnotherSitesPopUp(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const first = await harness.openAsync(null);
     const second = await harness.openAsync(null);
     await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "2", ["https://example.net"]));
@@ -4433,7 +4508,7 @@ export class WebViewHostTests {
     ];
     const received = await session.receiveAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 801, resourceType: "mainFrame", statusCode: 200 });
     session.redirect({ id: 5, url: "https://example.net/a", redirectURL: "https://example.net/b", webContentsId: 802, ip: "93.184.215.14" });
-    const headers = session.sendHeaders({ id: 6, url: "https://example.net/a.js", webContentsId: 802, resourceType: "script", requestHeaders: {} });
+    const headers = await session.sendHeadersAsync({ id: 6, url: "https://example.net/a.js", webContentsId: 802, resourceType: "script", requestHeaders: {} });
     const asked = [session.askPermission(801, "media"), session.askPermission(801, "fullscreen"), session.askDisplayMedia(802), session.download(new FakeWebViewDownloadItem(), 801)];
     fromFirst.close();
     const afterClose = await page(7, "https://example.com/after", 801);
@@ -4448,7 +4523,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async asksTheModulesFilterAboutAPopUpsRequestsAsItsViewsAndTellsItWhichPageShows(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
     const session = harness.engine.readSession(WebViewHostTests.PARTITION);
     const popUp = new FakePopUpWindow(806);
@@ -4486,8 +4561,8 @@ export class WebViewHostTests {
 
   @TestMethod
   public async presentsTheBrowserAModuleNamesAndTheEnginesOwnUserAgentForAModuleThatNamesNone(): Promise<void> {
-    const named = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewDeclaration.fromJson({ browser: { name: "SampleBrowser", version: "1.2.3" } }));
-    const plain = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const named = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewDeclaration.fromJson({ browser: { name: "SampleBrowser", version: "1.2.3" } }));
+    const plain = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const presented: string[] = [];
 
     for (const harness of [named, plain]) {
@@ -4537,7 +4612,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async closesAPopUpRefusedASiteItsViewDoesNotAllowAndTellsTheWindowAloneWhichAndOpensTheNextOne(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     harness.isConnected = true;
     const guest = await harness.openAsync(null);
     const session = harness.engine.readSession(WebViewHostTests.PARTITION);
@@ -4561,7 +4636,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async givesAPopUpsKeysToItsWindowsShortcutsAndBackToItsPageWhenTheAppDoesNotRunThem(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
     const popUp = new FakePopUpWindow(805);
     const key = (key: string): boolean =>
@@ -4581,7 +4656,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async holdsAPopUpsFirstDocumentInTheSessionHookUntilItsPrivacyGuardIsInPlace(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
     const session = harness.engine.readSession(WebViewHostTests.PARTITION);
     await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: new WebViewPrivacy(WebViewThirdPartyCookies.Block).toJson() }));
@@ -4603,7 +4678,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async givesAPopUpItsTabsProfilePrivacyBeforeItsFirstPageAndOnItsRequestsHeaders(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
     const session = harness.engine.readSession(WebViewHostTests.PARTITION);
     const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true).toJson();
@@ -4613,7 +4688,7 @@ export class WebViewHostTests {
     guest.contents.inputInPage("mouseDown");
     guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
     const loaded = await session.requestAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 803, resourceType: "mainFrame" });
-    const answer = session.answerHeaders({ id: 2, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, webContentsId: 803 });
+    const answer = await session.answerHeadersAsync({ id: 2, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, webContentsId: 803 });
 
     Assert.isNull(set.failure);
     Assert.isTrue(loaded);
@@ -4623,7 +4698,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async givesAViewAndItsPopUpTheSameRules(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
     const popUp = new FakePopUpWindow(807);
     const own = ["did-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
@@ -4845,7 +4920,7 @@ export class WebViewHostTests {
   public async letsTheRuntimePartAndTheWindowDecideOnAnOpenViewsDownloads(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-web-view-host-");
     try {
-      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(folder));
+      await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(folder));
       const { host } = harness;
       const guest = await harness.openAsync(null, new WebViewDownloadRules(WebViewDownloads.ToDownloads, false, true));
       const session = harness.engine.readSession(WebViewHostTests.PARTITION);

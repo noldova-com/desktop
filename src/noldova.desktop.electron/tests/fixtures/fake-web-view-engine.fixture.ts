@@ -30,6 +30,7 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public readonly systemAsks: WebViewPermission[] = [];
   public answerSystem: () => Promise<boolean> = () => Promise.resolve(true);
   public time: number = 1000;
+  public cacheSize: number = 100;
   public readonly toolsWindows: FakeDeveloperToolsWindow[] = [];
   public readonly toolsOptions: IDeveloperToolsOptions[] = [];
   public openTools: () => Promise<boolean> = () => Promise.resolve(true);

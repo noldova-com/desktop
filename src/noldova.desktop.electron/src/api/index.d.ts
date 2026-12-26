@@ -4360,7 +4360,12 @@ export interface IWebViewEngine {
   readonly userAgent: string;
 
   /**
-   * Reads a profile's session, persistent and without an HTTP cache, so every response comes from the network.
+   * How many megabytes the HTTP cache of each profile may take on disk, as the app's product says.
+   */
+  readonly cacheSize: number;
+
+  /**
+   * Reads a profile's session, persistent and with an HTTP cache of its own, unless the app's own switches turn off the feature that keeps the cache apart for each site.
    *
    * @param partition The profile's partition, `persist:<module>.<profile key>`, or without `persist:` for a session kept only in memory.
    * @returns The session; reading the same partition again returns the same profile.
@@ -6063,6 +6068,13 @@ export interface IWebViewSession extends ISpellCheckHost {
   onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void;
 
   /**
+   * Listens for a response whose body begins, one from the session's HTTP cache too, which can no longer be cancelled.
+   *
+   * @param listener Receives the request, with the address its response came from when the engine knows it, and whether the response came from the cache.
+   */
+  onResponseStarted(listener: (response: IWebViewRequest) => void): void;
+
+  /**
    * Listens for a response that redirects a request.
    *
    * @param listener Receives the redirect, with the address the response came from when the engine knows it.
@@ -6072,9 +6084,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Reports the end of a request after its redirects, including a cancellation or network error.
    *
-   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed, and whether the engine or a request handler blocked it, as the engine does to a page load it drops for an older page. A session that leaves one of the last two out says it wasn't so.
+   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed, and whether the engine or a request handler blocked it, as the engine does to a page load it drops for an older page. A session that leaves one of these two out says it wasn't so. The last is the engine's name of the error the request ended with, such as `net::ERR_ABORTED`, and null for a request answered in full.
    */
-  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void): void;
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.
@@ -6178,6 +6190,23 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   clearSiteDataAsync(origin: string): Promise<void>;
+
+  /**
+   * Clears the answers the HTTP cache stored for one origin, also those stored under another site's pages, or for every site, and leaves cookies and storage.
+   *
+   * @param origin The origin, such as `https://example.com`; `null` for every site.
+   * @returns A promise that settles once they are cleared.
+   * @throws ProfileNotClearedException asynchronously when the engine can't clear them.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function forgetAnswersAsync(session: IWebViewSession): Promise<void> {
+   *   return session.clearAnswersAsync("https://example.com");
+   * }
+   * ```
+   */
+  clearAnswersAsync(origin: string | null): Promise<void>;
 
   /**
    * Opens a reader of what the sites of the session store, with which the host answers a module's `findStoredSitesAsync`.
@@ -6293,6 +6322,11 @@ export interface IWebViewRequest {
    * The IP address its response came from, once a response has arrived and the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * Whether its response came from the session's HTTP cache, whose `ip` is then the address it was stored from; left out before the response's body begins.
+   */
+  readonly fromCache?: boolean;
 
   /**
    * The response's status, such as `200`; left out before there is one.

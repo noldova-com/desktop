@@ -37,6 +37,7 @@ export class ProductInfo {
   public readonly updateFeed: string | null;
   public readonly permissionsModule: string | null;
   public readonly browserModule: string | null;
+  public readonly webCacheSize: number;
   public readonly installFolder: string | null;
   public readonly website: string | null;
   public readonly tray: readonly ProductTrayItem[] | null;
@@ -64,6 +65,7 @@ export class ProductInfo {
     this.updateFeed = reader.readNullableString(Resources.updateFeedField);
     this.permissionsModule = reader.readOptionalString(Resources.permissionsModuleField) ?? null;
     this.browserModule = reader.readOptionalString(Resources.browserModuleField) ?? null;
+    this.webCacheSize = reader.hasField(Resources.webCacheSizeField) ? reader.readInteger(Resources.webCacheSizeField) : Resources.defaultWebCacheSize;
     this.installFolder = reader.readOptionalString(Resources.installFolderField) ?? null;
     this.website = reader.readOptionalString(Resources.websiteField) ?? null;
     this.tray = reader.hasField(Resources.trayField) ? reader.readObjectArray(Resources.trayField).map(t => ProductTrayItem.fromJson(t.toJson(), t.path)) : null;
