@@ -2866,6 +2866,27 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("linux", "[\"Mod+R\",\"F5\",\"Mod+T\",\"Alt+ArrowLeft\",\"Alt+ArrowRight\"]")
+  @TestData("darwin", "[\"Mod+R\",\"Mod+T\",\"Mod+BracketLeft\",\"Mod+BracketRight\"]")
+  public async tellsTheWindowThatAPaneMovesItsOwnHistoryWithTheKeysForItAndItsPressesOnlyThere(platform: string, keys: string): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ ...WebViewHostTests.KEYS.toJson(), history: true });
+    const [electron, , connection] = await WebViewHostTests.startAsync({ browser: declaration }, platform);
+
+    const answer = JsonReader.fromValue(await WebViewHostTests.openUnattachedAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", platform));
+    const { contents } = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, answer.readString("partition"));
+    await WebViewHostTests.attachAsync(electron, answer.readObject("view").readString("id"), contents.id, "browser", platform);
+    for (const type of ["mouseDown", "mouseUp"])
+      contents.emit("before-mouse-event", {}, { type, button: "back", x: 4, y: 5 });
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press: "back", isTaken: false }) });
+    const pressed = (): readonly unknown[] => WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "History").map(t => WebViewHostTests.details(t));
+    await Condition.waitAsync(() => pressed().length > 0);
+
+    Assert.areEqual(`${keys} true`, `${JSON.stringify(answer.toJson()["keys"])} ${answer.readBoolean("history")}`);
+    Assert.areEqual(JSON.stringify([{ action: "Back" }]), JSON.stringify(pressed()));
+    Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "History"));
+  }
+
+  @TestMethod
   @TestData("linux")
   @TestData("darwin")
   public async givesThePaneItsDeclaredKeyAheadOfAnAppShortcutOnTheSameKeyAndItsLoadingKeyOnlyWhileThePageLoads(platform: string): Promise<void> {

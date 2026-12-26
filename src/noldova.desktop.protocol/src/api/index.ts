@@ -134,6 +134,7 @@ export { WebViewEvent } from "../models/web-view-event.js";
 export { WebViewEvents } from "../models/web-view-events.js";
 export { WebViewFailure } from "../models/web-view-failure.js";
 export { WebViewFilterDeclaration } from "../models/web-view-filter-declaration.js";
+export { WebViewHistoryKeys } from "../models/web-view-history-keys.js";
 export { WebViewInfo } from "../models/web-view-info.js";
 export { WebViewInjection } from "../models/web-view-injection.js";
 export { WebViewKey } from "../models/web-view-key.js";

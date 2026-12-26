@@ -12,4 +12,5 @@ export interface IOpenedWebView {
   readonly view: WebViewInfo;
   readonly partition: string;
   readonly keys: readonly KeyChord[];
+  readonly history: boolean;
 }

@@ -21,6 +21,7 @@
     { "name": "tools", "keys": ["F12"] }
   ],
   "watchedKeys": [{ "name": "pan", "keys": ["Space"] }],
+  "history": true,
   "newWindows": true,
   "popUps": true,
   "permissions": ["Camera", "Microphone", "ClipboardRead"],

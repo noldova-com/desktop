@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList
+  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellMethods, type WebViewAction, WindowClosed, WindowKeyList
 } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
@@ -725,6 +725,11 @@ export class MainProcess {
     window.webContents.on(Resources.beforeMouseEvent, (_event, input) =>
       this.webViews.host.noteWindowPress(contentsId, input, () => window.webContents.executeJavaScript(Resources.pressOrderScript)));
     window.webContents.on(Resources.beforeInputEvent, (_event, input) => this.webViews.host.noteWindowKey(contentsId, input));
+    window.on(Resources.appCommandEvent, (_event, command) => {
+      if (this.options.settings.platform === Resources.windowsPlatform)
+        this.tellHistoryPress(open, contentsId, Resources.historyCommands.get(command));
+    });
+    window.on(Resources.swipeEvent, (_event, direction) => this.tellHistoryPress(open, contentsId, Resources.historySwipes.get(direction)));
     window.webContents.on(Resources.renderProcessGoneEvent, () => {
       const ended = this.windows.endPage(contentsId);
       if (!Object.isNull(ended))
@@ -778,6 +783,18 @@ export class MainProcess {
     open.showUnpaintedWithin(Resources.paintShowLimit);
     void this.placement.prepareAsync(open);
     return open;
+  }
+
+  private tellHistoryPress(open: OpenWindow, contentsId: number, action: WebViewAction | undefined): void {
+    if (Object.isUndefined(action))
+      return;
+    const { x, y } = this.options.electron.screen.getCursorScreenPoint();
+    const bounds = open.window.getContentBounds();
+    this.windows.sendTo(contentsId, Resources.historyPressChannel, {
+      [Resources.actionField]: action,
+      [Resources.xField]: (x - bounds.x) / bounds.width,
+      [Resources.yField]: (y - bounds.y) / bounds.height
+    });
   }
 
   private forward(event: Event): void {
