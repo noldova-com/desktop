@@ -1,0 +1,204 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { once } from "node:events";
+import { createServer } from "node:http";
+
+import "@noldova/context.core";
+
+import { ServerNotListeningException } from "./exceptions/server-not-listening.exception.ts";
+import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
+import { DeveloperToolsFixture } from "./fixtures/developer-tools.fixture.ts";
+import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { WebViewMenuFixture } from "./fixtures/web-view-menu.fixture.ts";
+import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
+
+test.describe("developer tools", () => {
+  const command = "Open the inspecting page";
+
+  test.beforeEach(() => {
+    test.setTimeout(180000);
+  });
+
+  test("Inspect selects the pressed element, in a zoomed page and in a frame of another site too, and the key opens and closes the tools", async (
+    { mainProcess }, testInfo) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const window = mainProcess.window;
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const inspectAsync = async (x: number, y: number): Promise<void> => {
+      await expect(async () => {
+        if (await menus.menu.isVisible())
+          await menus.closeAsync();
+        expect(await menus.showAsync(x, y)).toContain("Inspect");
+      }).toPass({ timeout: 20000 });
+      await menus.menu.getByRole("menuitem", { name: "Inspect", exact: true }).click();
+      await tools.waitUntilOpenAsync();
+    };
+
+    await inspectAsync(200, 12);
+    await expect.poll(() => tools.readSelectionAsync()).toContain("id=\"field\"");
+    expect(await tools.readTitleAsync()).toBe("Developer tools - Menus");
+    await inspectAsync(30, 50);
+    await expect.poll(() => tools.readSelectionAsync()).toContain("/dot.png");
+    expect(await tools.countAsync()).toBe(1);
+
+    const frame = await menus.addFrameAsync(menus.otherOrigin);
+    await expect(async () => {
+      expect((await menus.askAsync(12, 12, true)).readString("frame")).toBe(frame);
+    }).toPass({ timeout: 20000 });
+    await inspectAsync(12, 12);
+    await expect.poll(() => tools.readSelectionAsync()).toContain("id=\"plain\"");
+    await menus.readAsync("document.getElementById(\"added\").remove(); true");
+
+    await tools.pressAsync("F12");
+    await tools.waitUntilClosedAsync();
+    await menus.zoomAsync(1.5);
+    await inspectAsync(300, 18);
+    await expect.poll(() => tools.readSelectionAsync()).toContain("id=\"field\"");
+    await menus.zoomAsync(1);
+    await testInfo.attach("developer-tools", { body: await tools.captureAsync(), contentType: "image/png" });
+
+    await tools.pressInPageAsync("F12");
+    await tools.waitUntilClosedAsync();
+    await tools.pressInPageAsync("F12");
+    await tools.waitUntilOpenAsync();
+    await expect(window.locator("[data-fixture-content=pages-content]")).toHaveAttribute("data-tools", "true");
+    await CommandSearchFixture.searchAsync(window, "Close tab");
+    await window.keyboard.press("Enter");
+    await tools.waitUntilClosedAsync();
+  });
+
+  test("the tools load only themselves and nothing the page may not reach, and a link opened in them is asked for as a page's", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const requests: string[] = [];
+    const port = (): number => {
+      const address = server.address();
+      if (Object.isNull(address) || Object.isString(address))
+        throw new ServerNotListeningException();
+      return address.port;
+    };
+    const server = createServer((request, response) => {
+      requests.push(`${request.headers.host?.split(":")[0]} ${request.url}`);
+      response.writeHead(200, { "Content-Type": "text/html", "Access-Control-Allow-Origin": "*" })
+        .end(request.url !== "/mapped" ? "{}" : `<!doctype html><title>Mapped</title>
+          <script>globalThis.first = 1;\n//# sourceMappingURL=/own.map</script>
+          <script>globalThis.second = 2;\n//# sourceMappingURL=http://localhost:${port()}/other.map</script>`);
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+      const origin = `http://127.0.0.1:${port()}`;
+      const view = mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+      const id = await view.getAttribute("data-view") ?? String.empty;
+      await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", [origin]);
+      await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url: `${origin}/mapped` });
+      await expect(view).toHaveText("Mapped");
+      expect(await tools.openAsync(id)).toBe(true);
+      await tools.waitUntilOpenAsync();
+      await tools.pressAsync("Escape");
+
+      const outside = await tools.readAsync(`Promise.allSettled([
+        fetch("${origin}/fetched"),
+        new Promise((_, fail) => { const image = new Image(); image.onerror = fail; image.src = "${origin}/image"; })
+      ]).then(t => t.map(u => u.status).join())`);
+      await tools.readAsync(`location.href = "${origin}/moved"; window.open("${origin}/opened"); true`);
+      await expect.poll(() => menus.readDetailsAsync("NewWindowRequested")).toHaveLength(1);
+      await tools.readAsync(`InspectorFrontendHost.openInNewTab("${origin}/linked"); true`);
+      await expect.poll(async () => (await menus.readDetailsAsync("NewWindowRequested")).join()).toContain("/linked");
+      await expect.poll(() => requests.includes("127.0.0.1 /own.map"), { timeout: 20000 }).toBe(true);
+
+      expect(outside).toBe("rejected,rejected");
+      expect(await tools.countAsync()).toBe(1);
+      expect(requests.filter(t => /fetched|image|moved/u.test(t) || t.startsWith("localhost"))).toEqual([]);
+    }
+    finally {
+      server.close();
+      server.closeAllConnections();
+    }
+  });
+
+  test("an agent's right click and key open no tools, and with them open its typing reaches the page while the person's focus stays", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const window = mainProcess.window;
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    await menus.readAsync("globalThis.heard = \"\"; addEventListener(\"contextmenu\", () => { heard += \"menu \"; }); "
+      + "addEventListener(\"keydown\", t => { heard += `${t.key} `; }); true");
+
+    await PageBridgeFixture.payloadAsync(window, "pages.click", { view: 0, x: 30, y: 150, button: "right" });
+    await PageBridgeFixture.payloadAsync(window, "pages.press", { view: 0, key: "F12", code: "F12", nativeKeyCode: 0 });
+    await expect.poll(() => menus.readAsync("heard")).toBe("menu F12 ");
+    expect([await tools.countAsync(), await menus.menu.count()]).toEqual([0, 0]);
+
+    expect(await tools.openAsync(id)).toBe(true);
+    await tools.waitUntilOpenAsync();
+    const focused = await mainProcess.application.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL().split(":")[0] ?? null);
+    await PageBridgeFixture.payloadAsync(window, "pages.focus", { view: 0, id: "field" });
+    await menus.readAsync("document.getElementById(\"field\").value = \"\"; true");
+    await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text: "agent" });
+    await expect.poll(() => menus.readAsync("document.getElementById(\"field\").value")).toBe("agent");
+    expect(await PageBridgeFixture.payloadAsync(window, "pages.capture", { view: 0 })).toBeTruthy();
+    expect(await mainProcess.application.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL().split(":")[0] ?? null)).toBe(focused);
+    expect(await tools.countAsync()).toBe(1);
+  });
+
+  test("a page stopped in the tools goes on once their window closes", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const view = mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+    const id = await view.getAttribute("data-view") ?? String.empty;
+    expect(await tools.openAsync(id)).toBe(true);
+    await tools.waitUntilOpenAsync();
+
+    await expect(async () => {
+      await menus.readAsync("setTimeout(() => { debugger; document.title = \"Went on\"; }); true");
+      await expect.poll(() => tools.readTextAsync(), { timeout: 5000 }).toContain("Debugger paused");
+    }).toPass({ timeout: 30000 });
+    expect(await view.textContent()).toBe("Menus");
+    await tools.closeAsync(id);
+
+    await tools.waitUntilClosedAsync();
+    await expect(view).toHaveText("Went on");
+  });
+
+  test("the tools wear the app's colors and fonts in Light and Dark, and have every variable the app sets", async ({ mainProcess }, testInfo) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const window = mainProcess.window;
+    await tools.keepStylesAsync();
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    expect(await menus.readRowsAsync()).toEqual([]);
+    expect(await tools.openAsync(id)).toBe(true);
+    await tools.waitUntilOpenAsync();
+    const panel = "(() => { const probe = document.body.appendChild(document.createElement(\"p\")); "
+      + "probe.style.color = \"var(--nol-panel, var(--sys-color-cdt-base-container))\"; "
+      + "const color = getComputedStyle(probe).color; probe.remove(); return color; })()";
+
+    for (const mode of WindowModeFixture.modes) {
+      await WindowModeFixture.setAsync(window, mode);
+      const shown = await window.evaluate(panel);
+      await expect.poll(() => tools.readAsync(panel)).toBe(shown);
+      expect(await tools.readAsync("matchMedia(\"(prefers-color-scheme: dark)\").matches")).toBe(mode === "Dark");
+      await testInfo.attach(`developer-tools-${mode.toLowerCase()}`, { body: await tools.captureAsync(), contentType: "image/png" });
+    }
+
+    const names = [...(await tools.readStylesAsync()).matchAll(/(--[a-z0-9-]+):/gu)].map(t => t[1]);
+    const missing = await tools.readAsync(`(() => {
+      const own = new Set();
+      const walk = rules => { for (const rule of rules) { for (const name of rule.style ?? []) own.add(name); walk(rule.cssRules ?? []); } };
+      for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets])
+        walk(sheet.cssRules);
+      return ${JSON.stringify(names)}.filter(t => !own.has(t));
+    })()`);
+    expect(names.length).toBeGreaterThan(50);
+    expect(missing).toEqual([]);
+    expect(await tools.readAsync("[...document.fonts].filter(t => t.status === \"loaded\").map(t => t.family).sort()[0] ?? null")).not.toBeNull();
+  });
+});

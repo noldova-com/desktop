@@ -2599,6 +2599,135 @@ export interface IRuntimeConnection {
 }
 
 /**
+ * A font file of the app's window for a web view's developer tools.
+ */
+export interface IDeveloperToolsFace {
+  /**
+   * The font's name.
+   */
+  readonly family: string;
+
+  /**
+   * The weight or range of weights the file holds, such as `100 900`.
+   */
+  readonly weight: string;
+
+  /**
+   * The style the file holds, such as `normal`.
+   */
+  readonly style: string;
+
+  /**
+   * The file's address, which the engine reads only when it is served with the window's page.
+   */
+  readonly address: string;
+}
+
+/**
+ * How a web view's developer tools open.
+ */
+export interface IDeveloperToolsOptions {
+  /**
+   * Where the window opens.
+   */
+  readonly bounds: Rectangle;
+
+  /**
+   * Whether the window opens maximized.
+   */
+  readonly isMaximized: boolean;
+
+  /**
+   * The window's title.
+   */
+  readonly title: string;
+
+  /**
+   * The color the window shows until the tools are drawn, or null for the engine's own.
+   */
+  readonly background: string | null;
+
+  /**
+   * The app's fonts for the tools.
+   */
+  readonly faces: readonly IDeveloperToolsFace[];
+
+  /**
+   * Gets the address of each link the person opens from the tools, which the window never opens itself.
+   */
+  readonly openLink: (address: string) => void;
+}
+
+/**
+ * The window of a web view's developer tools.
+ */
+export interface IDeveloperToolsWindow {
+  /**
+   * Shows the window and gives it the focus.
+   */
+  show(): void;
+
+  /**
+   * Closes the window and ends the tools; nothing happens once it is closed.
+   */
+  close(): void;
+
+  /**
+   * Changes the window's title.
+   *
+   * @param title The title.
+   */
+  setTitle(title: string): void;
+
+  /**
+   * Replaces the styles the tools show with, now and after each load of theirs.
+   *
+   * @param styles The styles.
+   */
+  setStyles(styles: string): void;
+
+  /**
+   * Selects the element at a point of the view's page in the tools.
+   *
+   * @param x The point's horizontal position, as a context menu's parameters give it.
+   * @param y The point's vertical position.
+   */
+  inspect(x: number, y: number): void;
+
+  /**
+   * Reads the window's place and size when it isn't maximized.
+   *
+   * @returns The place and size.
+   */
+  getNormalBounds(): Rectangle;
+
+  /**
+   * Tells whether the window is maximized.
+   *
+   * @returns True while it is.
+   */
+  isMaximized(): boolean;
+
+  /**
+   * Listens to each key pressed in the tools before they get it.
+   *
+   * @param event The event's name.
+   * @param listener Gets the event, which `preventDefault` keeps from the tools, and the key.
+   * @returns The emitter, which nothing reads.
+   */
+  on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
+
+  /**
+   * Listens to the window's closing, while its place can still be read, or to its end.
+   *
+   * @param event The event's name.
+   * @param listener Runs once.
+   * @returns The emitter, which nothing reads.
+   */
+  on(event: "closing" | "closed", listener: () => void): unknown;
+}
+
+/**
  * The displays' work areas, as Electron's `screen` provides them.
  */
 export interface IDisplayHost {
@@ -4297,6 +4426,25 @@ export interface IWebViewEngine {
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
 
   /**
+   * Opens the developer tools of a `<webview>` page in a window of their own, hidden, which loads nothing but the tools.
+   * An engine without it opens none.
+   *
+   * @param contentsId The id of the page's web contents.
+   * @param options How the window opens.
+   * @returns A promise of the window, or null when no live page has that id.
+   * @example
+   * ```ts
+   * import type { IDeveloperToolsOptions, IWebViewEngine } from "@noldova/desktop.electron";
+   *
+   * export async function showTools(engine: IWebViewEngine, contentsId: number, options: IDeveloperToolsOptions): Promise<void> {
+   *   const tools = await engine.openDeveloperToolsAsync?.(contentsId, options);
+   *   tools?.show();
+   * }
+   * ```
+   */
+  openDeveloperToolsAsync?(contentsId: number, options: IDeveloperToolsOptions): Promise<IDeveloperToolsWindow | null>;
+
+  /**
    * Reads a clock that only moves forward, for how long ago a view last had the person's input.
    *
    * @returns The time in milliseconds since a fixed point.
@@ -5127,14 +5275,6 @@ export interface IWebViewContents {
    * @param y The point's vertical position.
    */
   copyImageAt(x: number, y: number): void;
-
-  /**
-   * Opens the developer tools on the element at a point of the page.
-   *
-   * @param x The point's horizontal position, as a context menu's parameters give it.
-   * @param y The point's vertical position.
-   */
-  inspectElement(x: number, y: number): void;
 
   /**
    * Adds styles to the page that it can't override or remove, until it navigates.

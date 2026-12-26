@@ -294,10 +294,6 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push(`copyImageAt ${x} ${y}`);
   }
 
-  public inspectElement(x: number, y: number): void {
-    this.calls.push(`inspectElement ${x} ${y}`);
-  }
-
   public insertUserStylesAsync(styles: string): Promise<void> {
     this.styles.push(styles);
     return Object.isNull(this.stylesFailure) ? Promise.resolve() : Promise.reject(this.stylesFailure);

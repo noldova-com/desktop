@@ -1,0 +1,113 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { expect } from "@playwright/test";
+
+import type { MainProcessFixture } from "./main-process.fixture.ts";
+import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+
+export class DeveloperToolsFixture {
+  private static readonly SCHEME: string = "devtools://";
+  private static readonly ELEMENTS: string =
+    `const all = root => [...root.querySelectorAll("*")].flatMap(t => [t, ...t.shadowRoot === null ? [] : all(t.shadowRoot)]);`;
+
+  private readonly mainProcess: MainProcessFixture;
+
+  public constructor(mainProcess: MainProcessFixture) {
+    this.mainProcess = mainProcess;
+  }
+
+  public async keepStylesAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(({ app }) => {
+      const kept: string[] = [];
+      Reflect.set(globalThis, "keptStyles", kept);
+      app.on("web-contents-created", (_event, contents) => {
+        const insert = contents.insertCSS.bind(contents);
+        contents.insertCSS = (styles, options) => {
+          kept.push(styles);
+          return insert(styles, options);
+        };
+      });
+    });
+  }
+
+  public readStylesAsync(): Promise<string> {
+    return this.mainProcess.application.evaluate(() => String((Reflect.get(globalThis, "keptStyles") as readonly string[]).at(-1)));
+  }
+
+  public countAsync(): Promise<number> {
+    return this.mainProcess.application.evaluate(({ webContents }, scheme) =>
+      webContents.getAllWebContents().filter(t => t.getURL().startsWith(scheme)).length, DeveloperToolsFixture.SCHEME);
+  }
+
+  public readAsync(script: string): Promise<unknown> {
+    return this.mainProcess.application.evaluate(async ({ webContents }, [code, scheme]) => {
+      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
+      return tools === undefined ? null : await tools.executeJavaScript(code) as unknown;
+    }, [script, DeveloperToolsFixture.SCHEME] as const);
+  }
+
+  public async waitUntilOpenAsync(): Promise<void> {
+    await expect.poll(() => this.countAsync(), { timeout: 20000 }).toBe(1);
+    await expect.poll(() => this.findAsync(`all(document).filter(t => t.getAttribute("role") === "tab").length > 3`), { timeout: 60000 }).toBe(true);
+  }
+
+  public async waitUntilClosedAsync(): Promise<void> {
+    await expect.poll(() => this.countAsync()).toBe(0);
+  }
+
+  public readSelectionAsync(): Promise<unknown> {
+    return this.findAsync(`all(document).find(t => t.matches("li.selected") && t.closest("ol.elements-disclosure") !== null)?.textContent ?? ""`);
+  }
+
+  public async readTextAsync(): Promise<string> {
+    return String(await this.findAsync(`all(document).filter(t => t.childElementCount === 0).map(t => t.textContent).join(" ")`));
+  }
+
+  public readTitleAsync(): Promise<string | null> {
+    return this.mainProcess.application.evaluate(({ BrowserWindow }, scheme) =>
+      BrowserWindow.getAllWindows().find(t => t.webContents.getURL().startsWith(scheme))?.getTitle() ?? null, DeveloperToolsFixture.SCHEME);
+  }
+
+  public async pressAsync(key: string): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, [keyCode, scheme]) => {
+      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
+      tools?.sendInputEvent({ type: "keyDown", keyCode });
+      tools?.sendInputEvent({ type: "keyUp", keyCode });
+    }, [key, DeveloperToolsFixture.SCHEME] as const);
+  }
+
+  public async pressInPageAsync(key: string): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, keyCode) => {
+      const [page] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      page?.sendInputEvent({ type: "keyDown", keyCode });
+      page?.sendInputEvent({ type: "keyUp", keyCode });
+    }, key);
+  }
+
+  public openAsync(view: string): Promise<boolean> {
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, id) => t.openDeveloperTools("pages", id), view);
+  }
+
+  public closeAsync(view: string): Promise<boolean> {
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, id) => t.closeDeveloperTools("pages", id), view);
+  }
+
+  public async captureAsync(): Promise<Buffer> {
+    const image = await this.mainProcess.application.evaluate(async ({ webContents }, scheme) => {
+      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
+      return (await tools?.capturePage())?.toPNG().toString("base64") ?? "";
+    }, DeveloperToolsFixture.SCHEME);
+    return Buffer.from(image, "base64");
+  }
+
+  private findAsync(expression: string): Promise<unknown> {
+    return this.readAsync(`(() => { ${DeveloperToolsFixture.ELEMENTS} return ${expression}; })()`);
+  }
+}

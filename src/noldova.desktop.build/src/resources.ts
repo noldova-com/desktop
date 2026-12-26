@@ -129,6 +129,7 @@ export class Resources {
     ["desktop.pageSpelling", ["desktop.page"]],
     ["desktop.pageEditing", ["desktop.page"]],
     ["desktop.pageAddress", ["desktop.page"]],
+    ["desktop.pageInspect", ["desktop.page"]],
     ["desktop.layoutDocks", ["desktop.layoutMenu"]],
     ["desktop.layoutViews", ["desktop.layoutMenu"]],
     ["desktop.layoutReset", ["desktop.layoutMenu"]],

@@ -1,0 +1,217 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+
+import type { DeveloperToolsLook } from "../../src/models/developer-tools-look.js";
+import { LocalWindowStateStore } from "../../src/services/local-window-state-store.js";
+import { WebViewDeveloperTools } from "../../src/services/web-view-developer-tools.js";
+import { DeveloperToolsLookFixture } from "../fixtures/developer-tools-look.fixture.js";
+import type { FakeDeveloperToolsWindow } from "../fixtures/fake-developer-tools-window.fixture.js";
+import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
+import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
+import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+import { FakeWebViewEngine } from "../fixtures/fake-web-view-engine.fixture.js";
+
+class DeveloperToolsHarness {
+  public readonly engine: FakeWebViewEngine = new FakeWebViewEngine();
+  public readonly contents: FakeWebViewContents = new FakeWebViewContents(500);
+  public readonly file: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly links: string[] = [];
+  public readonly reports: boolean[] = [];
+  public readonly logs: string[] = [];
+  public readonly tools: WebViewDeveloperTools;
+  public look: DeveloperToolsLook | null = null;
+
+  public constructor(platform: string = "linux") {
+    this.contents.title = "Plans";
+    this.tools = new WebViewDeveloperTools(this.contents, this.engine, new LocalWindowStateStore(this.file, t => this.logs.push(t)), new FakeDisplayHost(), platform,
+      () => this.look, t => this.links.push(t), t => this.reports.push(t), t => this.logs.push(t));
+  }
+
+  public window(index: number = 0): FakeDeveloperToolsWindow {
+    const window = this.engine.toolsWindows[index];
+    Assert.isDefined(window);
+    return window;
+  }
+}
+
+@TestClass
+export class WebViewDeveloperToolsTests {
+  @TestMethod
+  public async opensAWindowInTheMiddleWithThePagesTitleAndTheAppsLookAndShowsTheSameOneAgain(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    harness.look = DeveloperToolsLookFixture.create();
+
+    const opened = [await harness.tools.openAsync(), await harness.tools.openAsync()];
+    const [options] = harness.engine.toolsOptions;
+    options?.openLink("https://example.com/next");
+
+    Assert.areEqual("true,true", opened.join(","));
+    Assert.areEqual(1, harness.engine.toolsOptions.length);
+    Assert.areEqual(JSON.stringify({ x: 460, y: 170, width: 1000, height: 700 }), JSON.stringify(options?.bounds));
+    Assert.areEqual("false Developer tools - Plans rgb(16, 32, 48) Garden Sans",
+      `${options?.isMaximized} ${options?.title} ${options?.background} ${options?.faces.map(t => t.family).join(",")}`);
+    Assert.areEqual("show,show", harness.window().calls.join(","));
+    Assert.areEqual(harness.look.toStyles(), harness.window().styles);
+    Assert.areEqual("https://example.com/next", harness.links.join(","));
+    Assert.areEqual("true", harness.reports.join(","));
+  }
+
+  @TestMethod
+  public async opensWhereItWasLastAndKeepsItsPlaceAsItCloses(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    harness.file.kept = { x: 300, y: 150, width: 900, height: 600, maximized: true };
+
+    await harness.tools.openAsync();
+    harness.window().bounds = { x: 20, y: 30, width: 200, height: 100 };
+    harness.window().close();
+    await harness.tools.openAsync();
+
+    Assert.areEqual("300,150,900,600", Object.values(harness.engine.toolsOptions[0]?.bounds ?? {}).join(","));
+    Assert.areEqual("true,false", harness.engine.toolsOptions.map(t => t.isMaximized).join(","));
+    Assert.areEqual(JSON.stringify([{ x: 20, y: 30, width: 640, height: 480, maximized: false }]), JSON.stringify(harness.file.writes));
+    Assert.areEqual("true,false,true", harness.reports.join(","));
+  }
+
+  @TestMethod
+  public async selectsAnElementInTheWindowItOpensOrHasOpen(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+
+    const inspected = [await harness.tools.inspectAsync(40, 60), await harness.tools.inspectAsync(1, 2)];
+
+    Assert.areEqual("true,true", inspected.join(","));
+    Assert.areEqual("inspect 40 60,show,inspect 1 2,show", harness.window().calls.join(","));
+  }
+
+  @TestMethod
+  public async opensOneWindowForTwoRequestsAtOnce(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+
+    const opened = await Promise.all([harness.tools.openAsync(), harness.tools.inspectAsync(3, 4)]);
+
+    Assert.areEqual("true,true", opened.join(","));
+    Assert.areEqual("show,inspect 3 4,show", harness.window().calls.join(","));
+    Assert.areEqual("1 true", `${harness.engine.toolsWindows.length} ${harness.reports.join(",")}`);
+  }
+
+  @TestMethod
+  public async followsThePagesTitleAndTheAppsLookWhileItsWindowIsOpen(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    harness.tools.setTitle("Early");
+    harness.tools.applyLook();
+    harness.look = DeveloperToolsLookFixture.create();
+    harness.tools.applyLook();
+    harness.look = null;
+    await harness.tools.openAsync();
+    const before = [harness.window().title, harness.window().styles];
+
+    harness.look = DeveloperToolsLookFixture.create("rgb(1, 2, 3)");
+    harness.tools.applyLook();
+    harness.tools.setTitle(" ");
+
+    Assert.areEqual(JSON.stringify(["Developer tools - Plans", null]), JSON.stringify(before));
+    Assert.areEqual("Developer tools", harness.window().title);
+    Assert.isTrue(harness.window().styles?.includes("rgb(1, 2, 3)") === true);
+  }
+
+  @TestMethod
+  @TestData("linux", "F12", "F12", "", true)
+  @TestData("darwin", "F12", "F12", "", true)
+  @TestData("linux", "I", "KeyI", "control,shift", true)
+  @TestData("win32", "i", "KeyI", "control,alt", true)
+  @TestData("darwin", "i", "KeyI", "meta,alt", true)
+  @TestData("darwin", "I", "KeyI", "control,shift", false)
+  @TestData("linux", "i", "KeyI", "control", false)
+  @TestData("linux", "a", "KeyA", "", false)
+  public async closesOnTheToolsOwnKeysAndLeavesEveryOtherToTheTools(
+    platform: string, key: string, code: string, modifiers: string, closes: boolean): Promise<void> {
+    const harness = new DeveloperToolsHarness(platform);
+    await harness.tools.openAsync();
+    const window = harness.window();
+    const pressed = modifiers.split(",");
+
+    const left = [window.press(key, code, pressed, "keyUp"), window.press(key, code, pressed, "keyDown", true), window.closed];
+    const isTaken = window.press(key, code, pressed);
+
+    Assert.areEqual("false,false,false", left.join(","));
+    Assert.areEqual(`${closes} ${closes}`, `${isTaken} ${window.closed}`);
+  }
+
+  @TestMethod
+  public async closesWithAPageThatCrashedAndOpensAgainForTheNext(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    await harness.tools.openAsync();
+
+    harness.contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+    const isClosed = harness.window().closed;
+    const reopened = await harness.tools.openAsync();
+
+    Assert.areEqual("true true true,false,true", `${isClosed} ${reopened} ${harness.reports.join(",")}`);
+  }
+
+  @TestMethod
+  public async closesWithItsPageAndNeverOpensAgain(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    await harness.tools.openAsync();
+
+    harness.contents.emit("destroyed");
+    const later = [await harness.tools.openAsync(), await harness.tools.inspectAsync(1, 1)];
+
+    Assert.areEqual("true false,false 1", `${harness.window().closed} ${later.join(",")} ${harness.engine.toolsWindows.length}`);
+  }
+
+  @TestMethod
+  public async opensNothingForAPageThatIsGoneOrInAnEngineThatHasNoneOrGivesNone(): Promise<void> {
+    const gone = new DeveloperToolsHarness();
+    gone.contents.destroyed = true;
+    const refusing = new DeveloperToolsHarness();
+    refusing.engine.openTools = () => Promise.resolve(false);
+    const lacking = new DeveloperToolsHarness();
+    Object.defineProperty(lacking.engine, "openDeveloperToolsAsync", { value: undefined });
+
+    const opened = [await gone.tools.openAsync(), await refusing.tools.openAsync(), await lacking.tools.inspectAsync(1, 1)];
+
+    Assert.areEqual("false,false,false", opened.join(","));
+    Assert.areEqual(0, [gone, refusing, lacking].flatMap(t => [...t.reports, ...t.logs]).length);
+  }
+
+  @TestMethod
+  public async logsAWindowThatCantBeOpenedAndOpensTheNext(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    harness.engine.openTools = () => Promise.reject(new Error("no display"));
+
+    const failed = await harness.tools.openAsync();
+    harness.engine.openTools = () => Promise.resolve(true);
+    const opened = await harness.tools.openAsync();
+
+    Assert.areEqual("false,true", [failed, opened].join(","));
+    Assert.areEqual("The developer tools of a web view couldn't be opened: Error: no display", harness.logs.join("|"));
+  }
+
+  @TestMethod
+  public async closesAWindowAskedToCloseWhileItOpened(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    const opening = Promise.withResolvers<boolean>();
+    harness.engine.openTools = () => opening.promise;
+
+    const opened = harness.tools.openAsync();
+    harness.tools.close();
+    opening.resolve(true);
+
+    Assert.areEqual("false close ", `${await opened} ${harness.window().calls.join(",")} ${harness.reports.join(",")}`);
+  }
+
+  @TestMethod
+  public isForItsOwnPageOnly(): void {
+    const harness = new DeveloperToolsHarness();
+
+    Assert.areEqual("true,false", [harness.tools.isFor(harness.contents), harness.tools.isFor(new FakeWebViewContents(501))].join(","));
+  }
+}
