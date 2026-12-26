@@ -47,11 +47,14 @@ export class WebViewFrameTyping {
     this.downs.clear();
   }
 
-  public sendAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal): Promise<unknown> {
-    return this.held === 0 && this.frameSessions.isEmpty ? this.sendToPageAsync(guest, method, params) : this.sendInTurnAsync(guest, method, params, call);
+  public sendAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal, noteSent: () => void): Promise<unknown> {
+    if (this.held > 0 || !this.frameSessions.isEmpty)
+      return this.sendInTurnAsync(guest, method, params, call, noteSent);
+    noteSent();
+    return this.sendToPageAsync(guest, method, params);
   }
 
-  private async sendInTurnAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal): Promise<unknown> {
+  private async sendInTurnAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal, noteSent: () => void): Promise<unknown> {
     const answers = this.answers.signal;
     const ended = AbortSignal.any([call, this.page.signal]);
     const turn = this.turn;
@@ -63,6 +66,8 @@ export class WebViewFrameTyping {
     try {
       await WebViewFrameTyping.untilAsync(turn, ended);
       const session = method === Resources.insertTextMethod ? await this.findAsync(guest, ended) : await this.findForKeyAsync(guest, params, ended);
+      ended.throwIfAborted();
+      noteSent();
       return await WebViewFrameTyping.untilAsync(Object.isNull(session) ? this.sendToPageAsync(guest, method, params)
         : guest.debugger.sendCommand(method, WebViewKeyInput.readFrameInput(method, params), session), answers);
     }
