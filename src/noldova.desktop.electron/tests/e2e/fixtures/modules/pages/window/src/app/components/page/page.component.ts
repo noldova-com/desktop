@@ -34,6 +34,8 @@ export class PageComponent {
   ]);
   private static readonly WAITING: string = "waiting";
   private static readonly KEEPING: string = "keeping";
+  private static readonly COPY: string = "copy";
+  private static keepingView: string | undefined = undefined;
   private static readonly STEPS: readonly string[] = ["next", "previous"];
 
   public readonly instance: InputSignal<string> = input.required<string>();
@@ -144,13 +146,16 @@ export class PageComponent {
       const handle = await this.context.webViews.openAsync(pane, PageComponent.PROFILE_KEY, {
         name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse,
         ...this.instance() === PageComponent.WAITING ? { downloadsWait: true, downloadsNeedPermit: true } : {},
-        ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}` } : {}
+        ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}` } : {},
+        ...this.instance() === PageComponent.COPY && index === 0 && !Object.isUndefined(PageComponent.keepingView) ? { historyOf: PageComponent.keepingView } : {}
       });
       if (this.isClosed) {
         handle.close();
         return;
       }
       this.handles.push(handle);
+      if (this.instance() === PageComponent.KEEPING)
+        PageComponent.keepingView ??= handle.id;
       handle.mount(this.content().nativeElement);
       this.views.update(t => [...t, new ShownView(handle.id)]);
       handle.subscribe(t => this.receive(handle.id, t));

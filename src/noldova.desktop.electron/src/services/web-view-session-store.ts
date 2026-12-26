@@ -63,13 +63,12 @@ export class WebViewSessionStore {
       if (!await this.canProtectAsync() || await this.isUnreadAsync(file))
         return;
       const limited = session.limit();
-      const text = limited.format();
-      const isOver = Buffer.byteLength(text) > Resources.webViewSessionByteLimit;
-      if (isOver)
+      const kept = limited.cut();
+      if (kept !== limited)
         this.log(Resources.formatWebViewSessionCut(key.module, Resources.webViewSessionByteLimit));
       const temporary = `${file}${Resources.temporarySuffix}`;
       await FolderCreation.createAsync(dirname(file));
-      await writeFile(temporary, await this.storage.encryptAsync(isOver ? limited.withActiveOnly().format() : text), { mode: Resources.stagedFileMode });
+      await writeFile(temporary, await this.storage.encryptAsync(kept.format()), { mode: Resources.stagedFileMode });
       await rename(temporary, file);
       await this.trimAsync(key.module);
     });

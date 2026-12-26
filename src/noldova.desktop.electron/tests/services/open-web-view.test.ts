@@ -121,7 +121,7 @@ class OpenWebViewHarness {
   private markLost: () => void = () => undefined;
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
-    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false) {
+    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false, isCopy: boolean = false) {
     this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
@@ -140,7 +140,7 @@ class OpenWebViewHarness {
         this.onInput();
       }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop,
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false,
-      new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
+      new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal), isKept, isCopy),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
       t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal);
@@ -2055,6 +2055,43 @@ export class OpenWebViewTests {
     await bound;
 
     Assert.isFalse(harness.contents.calls.some(t => t.startsWith("restore")));
+  }
+
+  @TestMethod
+  public async opensALocalPageFromACopyOfAnotherViewsHistoryOnlyWhenThePersonAsksForIt(): Promise<void> {
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: OpenWebViewTests.ROUTER, title: "Router", pageState: "saved" }], 0), null);
+    const restored: boolean[] = [];
+    for (const opensLocal of [true, false]) {
+      const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved, undefined, undefined, undefined, true, true);
+      harness.open.setAllowedOrigins([], true);
+
+      const bound = harness.open.bindAsync(harness.contents, true);
+      await harness.open.navigateAsync(OpenWebViewTests.ROUTER, true, undefined, true, false, opensLocal);
+      await bound;
+      restored.push(harness.contents.calls.some(t => t.startsWith("restore")));
+    }
+
+    Assert.areEqual("true,false", restored.join(","));
+  }
+
+  @TestMethod
+  public async copiesTheHistoryAViewStillWaitsToRestoreTheLastOneReadOrNoneWithoutAPage(): Promise<void> {
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
+    const waiting = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved);
+    const harness = await OpenWebViewTests.showAsync();
+
+    const copy = await harness.open.copySessionAsync();
+    harness.contents.historyFailure = new Error("The history is gone.");
+    const failed = await harness.open.copySessionAsync();
+    harness.contents.historyFailure = null;
+    harness.contents.executeJavaScriptInIsolatedWorld = () => Promise.reject(new Error("The page doesn't answer."));
+    const unscrolled = await harness.open.copySessionAsync();
+
+    Assert.areEqual(saved, await waiting.open.copySessionAsync());
+    Assert.isNull(await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).open.copySessionAsync());
+    Assert.areEqual(harness.contents.getURL(), copy?.history.currentUrl);
+    Assert.isNull(failed);
+    Assert.isNull(unscrolled?.scroll ?? null);
   }
 
   @TestMethod

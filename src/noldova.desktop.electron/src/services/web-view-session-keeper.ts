@@ -24,16 +24,17 @@ export class WebViewSessionKeeper {
   private isWaiting: boolean = false;
 
   public readonly saved: WebViewSavedSession | null;
+  public readonly keepsFormText: boolean;
+  public readonly isCopy: boolean;
 
-  public constructor(record: WebViewSessionRecord | null, saved: WebViewSavedSession | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+  public constructor(record: WebViewSessionRecord | null, saved: WebViewSavedSession | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
+    keepsFormText: boolean = !Object.isNull(record), isCopy: boolean = false) {
     this.record = record;
     this.saved = saved;
     this.shown = saved;
     this.waitAsync = waitAsync;
-  }
-
-  public static createIdle(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>): WebViewSessionKeeper {
-    return new WebViewSessionKeeper(null, null, waitAsync);
+    this.keepsFormText = keepsFormText;
+    this.isCopy = isCopy;
   }
 
   public get name(): string | null {
@@ -41,7 +42,7 @@ export class WebViewSessionKeeper {
   }
 
   public noteChange(readAsync: () => Promise<WebViewSavedSession | null>): void {
-    if (Object.isNull(this.record) || this.isWaiting || this.abort.signal.aborted)
+    if (!this.keepsFormText || this.isWaiting || this.abort.signal.aborted)
       return;
     this.isWaiting = true;
     void this.waitAsync(Resources.webViewSessionSaveInterval, this.abort.signal).then(() => true, () => false).then(async isDue => {
@@ -53,6 +54,12 @@ export class WebViewSessionKeeper {
 
   public saveLast(history: WebViewHistory | null): void {
     this.save(Object.isNull(history) ? null : new WebViewSavedSession(history, null));
+  }
+
+  public copy(session: WebViewSavedSession): WebViewSavedSession | null {
+    const known = this.withKnownScroll(session);
+    const rest = (this.keepsFormText ? known : known.withoutStates()).after(this.cleared, this.revisited);
+    return Object.isNull(rest) ? null : rest.limit().cut();
   }
 
   public clear(addresses: readonly string[]): void {
@@ -79,10 +86,12 @@ export class WebViewSessionKeeper {
   }
 
   private save(read: WebViewSavedSession | null): void {
-    if (Object.isNull(this.record) || Object.isNull(read) || this.abort.signal.aborted)
+    if (Object.isNull(read) || this.abort.signal.aborted)
       return;
     const session = this.withKnownScroll(read);
     this.shown = session;
+    if (Object.isNull(this.record))
+      return;
     const kept = session.after(this.cleared, this.revisited);
     const text = Object.isNull(kept) ? String.empty : kept.format();
     if (Object.isNull(kept) || text === this.last)

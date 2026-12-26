@@ -11,7 +11,7 @@ import { Component, ErrorHandler, Injector } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { QualifiedName, WebViewDownloadRules, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownloadRules, WebViewHistoryRules, WebViewPane } from "@noldova/desktop.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { PageMenuComponent } from "../../../../src/app/components/page-menu/page-menu.component";
@@ -119,7 +119,7 @@ describe("PageMenuComponent", () => {
     const live = TestBed.inject(LiveViewService).show(plan, slot, false);
     await vi.waitFor(() => expect(live.isLoaded()).toBe(true));
     TestBed.tick();
-    handle = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"), plan, "workspace-1", null, new WebViewDownloadRules(), null, TestBed.inject(Injector));
+    handle = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"), plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules(), TestBed.inject(Injector));
     handle.guest.tabIndex = 0;
     handle.mount(host);
     handle.show();

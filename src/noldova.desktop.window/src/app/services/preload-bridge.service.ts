@@ -13,7 +13,7 @@ import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction,
-  WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
+  WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, type WebViewHistoryRules, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
   type WebViewPane, type WebViewPermissionAnswer, WebViewSitePermission,
   type WindowAction
 } from "@noldova/desktop.protocol";
@@ -413,8 +413,8 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null,
-    downloads: WebViewDownloadRules, sessionKey: string | null): Promise<IOpenedWebView | null> {
-    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads.toJson(), sessionKey);
+    downloads: WebViewDownloadRules, history: WebViewHistoryRules): Promise<IOpenedWebView | null> {
+    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads.toJson(), history.toJson());
     if (Object.isNull(answer))
       return null;
     const json = JsonReader.fromValue(answer);

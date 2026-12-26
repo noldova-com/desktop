@@ -39,6 +39,14 @@ export class WebViewSavedSession {
       : new WebViewSavedSession(new WebViewHistory(entries.slice(start, start + Resources.webViewSessionEntryLimit), index - start), this.scroll);
   }
 
+  public cut(): WebViewSavedSession {
+    return Buffer.byteLength(this.format()) > Resources.webViewSessionByteLimit ? this.withActiveOnly() : this;
+  }
+
+  public withoutStates(): WebViewSavedSession {
+    return new WebViewSavedSession(new WebViewHistory(this.history.entries.map(t => WebViewSavedSession.withoutState(t)), this.history.index), this.scroll);
+  }
+
   public after(cleared: ReadonlySet<string>, revisited: ReadonlySet<string>): WebViewSavedSession | null {
     const { entries, index, currentUrl } = this.history;
     if (Object.isNull(currentUrl) || cleared.has(currentUrl))

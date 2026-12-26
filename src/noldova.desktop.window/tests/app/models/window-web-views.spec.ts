@@ -22,8 +22,8 @@ describe("WindowWebViews", () => {
   let host: WindowPartContextHostFixture;
 
   function views(): WindowWebViews {
-    return new WindowWebViews("notes", host, (pane, profileKey, name, downloads, sessionKey) => {
-      opens.push(`${pane.name.text} ${profileKey} ${name} ${Object.values(downloads.toJson()).join("/")} ${sessionKey}`);
+    return new WindowWebViews("notes", host, (pane, profileKey, name, downloads, history) => {
+      opens.push(`${pane.name.text} ${profileKey} ${name} ${Object.values(downloads.toJson()).join("/")} ${Object.values(history.toJson()).join("/")}`);
       const handle = new WebViewHandleFixture(`view-${opened.length + 1}`, pane, profileKey);
       opened.push(handle);
       return Promise.resolve(handle);
@@ -41,14 +41,14 @@ describe("WindowWebViews", () => {
     host = new WindowPartContextHostFixture();
   });
 
-  it("opens a web view in the pane with the profile, the name the module gives its pages or none, and its choice for downloads or their refusal and the key of the session it keeps or none, and hands it back", async () => {
+  it("opens a web view in the pane with the profile, the name the module gives its pages or none, and its choice for downloads or their refusal and what it does with the history or nothing, and hands it back", async () => {
     const webViews = views();
     const handle: IWebViewHandle = await webViews.openAsync(list, "workspace-1");
-    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask, downloadsWait: true, downloadsNeedPermit: true, sessionKey: "tab-1" });
+    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask, downloadsWait: true, downloadsNeedPermit: true, sessionKey: "tab-1", keepsFormText: true, historyOf: "7" });
     await webViews.openAsync(list, "workspace-3", {});
 
-    expect(opens).toEqual(["notes.list workspace-1 null Refuse/false/false null", "notes.list workspace-2 Notes' browser Ask/true/true tab-1",
-      "notes.list workspace-3 null Refuse/false/false null"]);
+    expect(opens).toEqual(["notes.list workspace-1 null Refuse/false/false /false/", "notes.list workspace-2 Notes' browser Ask/true/true tab-1/true/7",
+      "notes.list workspace-3 null Refuse/false/false /false/"]);
     expect(handle).toBe(opened[0]);
   });
 

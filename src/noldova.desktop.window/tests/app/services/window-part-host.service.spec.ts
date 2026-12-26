@@ -14,7 +14,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
-  WebViewDownloadRules, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission
+  WebViewDownloadRules, WebViewHistoryRules, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission
 } from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
@@ -2614,7 +2614,7 @@ describe("WindowPartHostService", () => {
       throw new Error("The notes part has no context.");
 
     const refusal = await host.openWebViewAsync(context, "notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"),
-      new DocumentTab("notes.note", "plan"), "workspace-1", null, new WebViewDownloadRules(), null)
+      new DocumentTab("notes.note", "plan"), "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules())
       .catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(WebViewNotOpenedException);
@@ -2659,14 +2659,14 @@ describe("WindowPartHostService", () => {
     if (Object.isNullOrUndefined(context))
       throw new Error("The notes part has no context.");
     const injectors: Injector[] = [];
-    vi.spyOn(TestBed.inject(WebViewService), "openAsync").mockImplementation((_moduleId, _pane, _tab, _profileKey, _name, _downloads, _sessionKey, injector) => {
+    vi.spyOn(TestBed.inject(WebViewService), "openAsync").mockImplementation((_moduleId, _pane, _tab, _profileKey, _name, _downloads, _history, injector) => {
       injectors.push(injector);
       return Promise.reject(new WebViewNotOpenedException());
     });
     const [plan, todo] = [new DocumentTab("notes.note", "plan"), new DocumentTab("notes.note", "todo")];
 
     await host.openWebViewAsync(context, "notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"), plan, "workspace-1", null,
-      new WebViewDownloadRules(), null).catch(() => undefined);
+      new WebViewDownloadRules(), new WebViewHistoryRules()).catch(() => undefined);
     const [injector] = injectors;
     if (Object.isNullOrUndefined(injector))
       throw new Error("The web view got no injector.");

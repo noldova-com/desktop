@@ -5372,6 +5372,74 @@ export declare class WebViewDownloadRules {
 }
 
 /**
+ * What the host does with a view's history, as the window part chose when it opened the view.
+ */
+export declare class WebViewHistoryRules {
+  /**
+   * The key of the session the host keeps for the view across restarts, or null when it keeps none.
+   */
+  public readonly sessionKey: string | null;
+
+  /**
+   * Whether the host watches the view's form fields, so a copy of its history can have their text.
+   */
+  public readonly keepsFormText: boolean;
+
+  /**
+   * The id of the open view whose history the new view starts with a copy of, or null for none.
+   */
+  public readonly historyOf: string | null;
+
+  /**
+   * Creates the rules.
+   *
+   * @param sessionKey The key of the session to keep; none by default.
+   * @param keepsFormText Whether a copy of the history can have the text of form fields; `false` by default.
+   * @param historyOf The id of the view whose history to copy; none by default.
+   *
+   * @example
+   * ```ts
+   * import { WebViewHistoryRules } from "@noldova/desktop.protocol";
+   *
+   * export const rules: WebViewHistoryRules = new WebViewHistoryRules(null, true, "7");
+   * ```
+   */
+  public constructor(sessionKey?: string | null, keepsFormText?: boolean, historyOf?: string | null);
+
+  /**
+   * Reads the rules from their wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The rules.
+   * @throws JsonException synchronously when the value isn't valid rules.
+   *
+   * @example
+   * ```ts
+   * import { WebViewHistoryRules } from "@noldova/desktop.protocol";
+   *
+   * export const rules: WebViewHistoryRules = WebViewHistoryRules.fromJson({ sessionKey: null, keepsFormText: true, historyOf: "7" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewHistoryRules;
+
+  /**
+   * Writes the rules in their wire form.
+   *
+   * @returns Their JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WebViewHistoryRules } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WebViewHistoryRules("tab-1").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One download a web view's page started, as the host reports it in a `Download` event and lists it to the window part.
  */
 export declare class WebViewDownload {

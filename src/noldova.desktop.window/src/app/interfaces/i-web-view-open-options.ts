@@ -14,4 +14,6 @@ export interface IWebViewOpenOptions {
   readonly downloadsWait?: boolean;
   readonly downloadsNeedPermit?: boolean;
   readonly sessionKey?: string;
+  readonly keepsFormText?: boolean;
+  readonly historyOf?: string;
 }
