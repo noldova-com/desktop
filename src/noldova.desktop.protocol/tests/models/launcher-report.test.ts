@@ -46,6 +46,6 @@ export class LauncherReportTests {
   public refusesASequenceThatIsNoWholeNumberFromZeroAndNamesAnInvalidEntry(): void {
     for (const sequence of [-1, 0.5])
       Assert.areEqual("sequence", Assert.throws(() => new LauncherReport([], sequence), ArgumentException).parameterName);
-    Assert.areEqual("$.entries[0].title", Assert.throws(() => LauncherReport.fromJson({ entries: [{ ...LauncherReportTests.ENTRY.toJson(), title: " " }], sequence: 0 }), JsonException).path);
+    Assert.areEqual("$.entries.0.title", Assert.throws(() => LauncherReport.fromJson({ entries: [{ ...LauncherReportTests.ENTRY.toJson(), title: " " }], sequence: 0 }), JsonException).path);
   }
 }
