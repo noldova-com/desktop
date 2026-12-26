@@ -34,6 +34,23 @@ export class UiWorkflowsResources {
     new UiWorkflowBuild(["--test", "--browser-tabs", "--output", "_build/variants/browser-tabs"], ["_build", "variants", "browser-tabs"], UiWorkflowsResources.browserTabsSpec),
     new UiWorkflowBuild(["--test"], ["_build", "window"])
   ];
+  public static readonly shardPattern: RegExp = /^--shard=([1-9]\d*)\/([2-9]|[1-9]\d+)$/;
+  public static readonly specFolder: string = `${UiWorkflowsResources.endToEndProject}/`;
+  public static readonly specSuffix: string = ".spec.ts";
+  public static readonly variantBuildSeconds: number = 20;
+  public static readonly otherSpecSeconds: number = 7;
+  public static readonly specSeconds: ReadonlyMap<string, number> = new Map([
+    ["web-views.spec.ts", 584], ["web-view-forms.spec.ts", 220], ["gallery.spec.ts", 193], ["teardown.spec.ts", 185], ["settings.spec.ts", 123],
+    ["document-groups.spec.ts", 90], ["web-view-cache.spec.ts", 88], ["quit.spec.ts", 87], ["docking.spec.ts", 78], ["web-view-pdf.spec.ts", 62],
+    ["reconnecting.spec.ts", 60], ["web-view-sessions.spec.ts", 59], ["web-view-stuck.spec.ts", 59], ["web-view-boxes.spec.ts", 55],
+    ["web-view-menu.spec.ts", 55], ["developer-tools.spec.ts", 54], ["one-search.spec.ts", 52], ["web-view-print.spec.ts", 44],
+    ["notifications.spec.ts", 42], ["web-view-history.spec.ts", 42], ["harness.spec.ts", 40], ["web-view-removal.spec.ts", 38],
+    ["web-view-downloads.spec.ts", 36], ["web-view-permissions.spec.ts", 35], ["modules-document.spec.ts", 33], ["toolbars.spec.ts", 32],
+    ["dock-yield.spec.ts", 28], ["empty-window.spec.ts", 28], ["virtual-list.spec.ts", 26], ["web-view-sleep.spec.ts", 25],
+    ["window-state.spec.ts", 25], ["menu-bar.spec.ts", 24], ["web-view-uploads.spec.ts", 24], ["window-look.spec.ts", 24],
+    ["web-view-local.spec.ts", 23], ["web-view-sound.spec.ts", 22], ["zoom.spec.ts", 21], ["activity-bar.spec.ts", 20],
+    ["title-bar-browser-tabs.spec.ts", 20], ["view-toolbars.spec.ts", 20]
+  ]);
   public static readonly listArguments: readonly string[] = ["--list", "--reporter=list"];
   public static readonly listTimeout: number = 300000;
   public static readonly notListed: string = "Playwright couldn't list the specs this run takes, as before the packages are first built, so every variant made for one spec builds too.\n";
@@ -43,6 +60,14 @@ export class UiWorkflowsResources {
   public static readonly buildOnlyTimeout: number = 900000;
   public static readonly notCurrent: string = "The builds of the UI workflows are not current, and --require-current forbids building them here, so nothing ran.\n";
   public static readonly building: string = "Building the test build and its variants for the UI workflows...\n";
+
+  public static formatSpecFilter(spec: string): string {
+    return `[\\\\/]${`${UiWorkflowsResources.specFolder}${spec}`.split("/").map(t => RegExp.escape(t)).join("[\\\\/]")}$`;
+  }
+
+  public static formatShard(part: number, count: number, specs: readonly string[]): string {
+    return `Shard ${part} of ${count}, split by measured time, runs ${specs.length} spec files: ${specs.join(", ")}\n`;
+  }
 
   public static formatBuildTimedOut(buildArguments: readonly string[]): string {
     return `The UI workflows' build with ${buildArguments.join(" ")} didn't end within ${UiWorkflowsResources.buildOnlyTimeout / 60000} minutes, so it was stopped and nothing more was built.\n`;
