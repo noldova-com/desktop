@@ -2067,7 +2067,7 @@ export class Resources {
   }
 
   public static formatLauncherUnknown(reason: string): string {
-    return `The runtime can't tell whether the process that started it still runs, so it doesn't stop for that process's end: ${reason}`;
+    return `The runtime can't tell whether the process that started it still runs, so it looks again: ${reason}`;
   }
 
   public static formatUnreached(launchTimeout: number): string {
