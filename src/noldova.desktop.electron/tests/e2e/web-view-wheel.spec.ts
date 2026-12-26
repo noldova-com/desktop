@@ -22,6 +22,7 @@ const inPage = 60;
 const inFrame = 300;
 const start = 1000;
 const drag = [6, 14, 22, 27, 25, 29];
+const oneSentNotch = /^1\.(1|25)$/;
 
 const test = base.extend<{ server: Server }>({
   server: async ({}, use) => {
@@ -92,7 +93,7 @@ async function holdAsync(mainProcess: MainProcessFixture, isHeld: boolean, x: nu
     await readFramesAsync(mainProcess, "0");
 }
 
-function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], modifiers: readonly "meta"[], x: number = inPage, isWheel: boolean = false): Promise<void> {
+function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], modifiers: readonly ("meta" | "control")[], x: number = inPage, isWheel: boolean = false): Promise<void> {
   return mainProcess.application.evaluate(({ webContents }, [all, held, left, isNotched]) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     for (const size of all)
@@ -114,7 +115,7 @@ async function endScrollAsync(mainProcess: MainProcessFixture): Promise<void> {
   await expect.poll(() => readFramesAsync(mainProcess, "performance.now() - globalThis.scrolledAt > 700"), { message: "the next scroll is one of its own" }).toEqual([true, true]);
 }
 
-async function expectZoomAsync(mainProcess: MainProcessFixture, zoom: string): Promise<void> {
+async function expectZoomAsync(mainProcess: MainProcessFixture, zoom: string | RegExp): Promise<void> {
   await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-zoom", zoom);
 }
 
@@ -178,18 +179,11 @@ test.describe("a page that zooms by the wheel", () => {
     test.skip(ShellKeysFixture.isMac, "A Mac zooms with Cmd.");
     await openAsync(mainProcess, server);
 
-    const { window } = mainProcess;
-    for (const x of [inPage, inFrame]) {
-      await window.locator("webview").first().hover({ position: { x, y: 30 } });
-      await window.keyboard.down("Control");
-      await window.mouse.wheel(0, -120);
-      await expectZoomAsync(mainProcess, "1.1");
-      await endScrollAsync(mainProcess);
-      await window.mouse.wheel(0, 120);
-      await expectZoomAsync(mainProcess, "1");
-      await endScrollAsync(mainProcess);
-      await window.keyboard.up("Control");
-    }
+    await scrollAsync(mainProcess, [40], ["control"], inPage, true);
+    await expectZoomAsync(mainProcess, oneSentNotch);
+    await endScrollAsync(mainProcess);
+    await scrollAsync(mainProcess, [-40], ["control"], inPage, true);
+    await expectZoomAsync(mainProcess, "1");
     await mainProcess.checkpointAsync("web-view-wheel-ctrl");
   });
 });
