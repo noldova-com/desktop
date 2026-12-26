@@ -16,7 +16,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules,
+  Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules, WebViewHistoryRules,
   WebViewDownloads, WebViewFailureKind, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
@@ -42,6 +42,7 @@ import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js"
 import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
+import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -96,8 +97,9 @@ class SessionHostHarness {
       new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost());
   }
 
-  public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION): Promise<FakeWebView> {
-    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(), sessionKey);
+  public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
+    keepsFormText: boolean = false, historyOf: string | null = null): Promise<FakeWebView> {
+    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(), new WebViewHistoryRules(sessionKey, keepsFormText, historyOf).toJson());
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
     const guest = this.engine.createGuest(1, partition);
@@ -3055,22 +3057,22 @@ export class WebViewHostTests {
       for (const input of pressed.splice(0))
         prevented.push(contents.prevent("before-input-event", input));
     };
-    const relay = async (params: JsonObject, ...inputs: JsonObject[]): Promise<void> => {
-      pressed.push(...inputs);
+    const relay = async (params: JsonObject, heard: JsonObject): Promise<void> => {
+      pressed.push(heard);
       await this.commandAsync(launcher, connection, WebViewAction.Send, "1", { method: "Input.dispatchKeyEvent", params, timeoutMilliseconds: 1000 });
     };
     const reload = WebViewHostTests.input("r", "KeyR", true, "linux");
 
-    await relay({ type: "keyDown", key: "r", code: "KeyR", modifiers: 2 }, reload, reload);
+    for (const sent of [{ key: "r", code: "KeyR", modifiers: 2 }, { key: "r", modifiers: 2 }, { key: "r", code: "KeyQ", modifiers: 2 }, { key: "R", code: "KeyR", modifiers: 2 }, { key: "r", code: "KeyR", modifiers: 10 }]) {
+      await relay({ type: "keyDown", ...sent }, reload);
+      prevented.push(contents.prevent("before-input-event", reload));
+    }
     await relay({ type: "rawKeyDown", key: "r", modifiers: 2 }, { ...reload, code: "Numpad1" });
-    await relay({ type: "keyDown", key: "r", code: "KeyQ", modifiers: 2 }, reload);
-    await relay({ type: "keyDown", key: "r", code: "KeyR", modifiers: 10 }, reload);
-    await relay({ type: "keyUp", key: "r", code: "KeyR", modifiers: 2 }, reload);
-    await relay({ type: "keyDown", key: "t", code: "KeyT", modifiers: 2 });
+    await relay({ type: "keyUp", key: "r", code: "KeyR", modifiers: 2 }, { ...reload, type: "keyUp" });
     prevented.push(contents.prevent("before-input-event", WebViewHostTests.input("t", "KeyT", true, "linux")));
 
-    Assert.areEqual("false,true,false,true,true,true,true", prevented.join(","));
-    Assert.areEqual(5, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
+    Assert.areEqual("false,true,false,true,false,true,false,true,false,true,false,false,true", prevented.join(","));
+    Assert.areEqual(6, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
   }
 
   @TestMethod
@@ -3150,6 +3152,53 @@ export class WebViewHostTests {
     Assert.areEqual("keyDown r control", passedOn);
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
     Assert.areEqual("false,true", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => String(t["hadRecentInput"])).join(","));
+  }
+
+  @TestMethod
+  public async givesTheRelaysReleaseHeldBehindAPressToThePageWithoutCountingItForALaterPress(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.KEYS });
+    const window = MainProcessStartFixture.firstWindow(electron);
+    electron.ipcMain.send("desktop:webViewShortcuts", MainProcessStartFixture.trustedEvent("linux", window.id), ["Mod+J"]);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const reload = WebViewHostTests.input("r", "KeyR", true, "linux");
+    const prevented: boolean[] = [];
+    contents.onInput = () => prevented.push(contents.prevent("before-input-event", { ...reload, type: "keyUp" }));
+
+    contents.prevent("before-input-event", WebViewHostTests.input("j", "KeyJ", true, "linux"));
+    await this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+      { method: "Input.dispatchKeyEvent", params: { type: "keyUp", key: "r", code: "KeyR", modifiers: 2 }, timeoutMilliseconds: 1000 });
+    contents.inputs.splice(0);
+    WebViewHostTests.answer(electron, "linux", window, 1, true);
+    prevented.push(contents.prevent("before-input-event", reload));
+
+    Assert.areEqual("true,false,true", prevented.join(","));
+    Assert.areEqual("keyUp r", contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+    Assert.areEqual(1, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
+  }
+
+  @TestMethod
+  public async tellsThePaneNothingOfAWatchedKeyTheRelaySends(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ ...WebViewHostTests.KEYS.toJson(), watchedKeys: [{ name: "pan", keys: ["Space"] }] });
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: declaration });
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    contents.onInput = event => contents.prevent("before-input-event", WebViewHostTests.input(" ", "Space", false, "linux", event.type));
+    const send = (type: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+      { method: "Input.dispatchKeyEvent", params: { type, key: " ", code: "Space" }, timeoutMilliseconds: 1000 });
+
+    await send("rawKeyDown");
+    await send("keyUp");
+    contents.prevent("before-input-event", WebViewHostTests.input(" ", "Space", false, "linux"));
+    await send("keyUp");
+    await Condition.waitAsync(() => WebViewHostTests.watched(window).length > 0);
+    const whileHeld = WebViewHostTests.watched(window).join(",");
+    contents.prevent("before-input-event", WebViewHostTests.input(" ", "Space", false, "linux", "keyUp"));
+    await Condition.waitAsync(() => WebViewHostTests.watched(window).length > 1);
+
+    Assert.areEqual("{\"name\":\"pan\",\"isDown\":true}", whileHeld);
+    Assert.areEqual("{\"name\":\"pan\",\"isDown\":true},{\"name\":\"pan\",\"isDown\":false}", WebViewHostTests.watched(window).join(","));
   }
 
   @TestMethod
@@ -3919,7 +3968,7 @@ export class WebViewHostTests {
       const guest = await first.openAsync("tab-1");
       await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
-      const isTwin = Object.isNull(await first.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, "tab-1"));
+      const isTwin = Object.isNull(await first.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, new WebViewHistoryRules("tab-1").toJson()));
       first.host.closeWindow(1);
       await first.settleAsync();
       const kept = await first.filesAsync();
@@ -4073,6 +4122,89 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async opensAViewWithACopyOfAnotherOpenViewsHistoryAndNoneOfAViewItDoesntFindOrAfterAClear(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const source = await harness.openAsync(null, undefined, undefined, true);
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+    source.contents.show("https://example.com/a");
+    source.contents.show("https://example.com/b");
+    const before = source.contents.calls.join("|");
+
+    const copy = await harness.openAsync(null, undefined, undefined, false, "1");
+    await harness.host.navigateAsync(1, "browser", "2", "https://example.com/home", true);
+    const missing = await harness.openAsync(null, undefined, undefined, false, "9");
+    await harness.host.navigateAsync(1, "browser", "3", "https://example.com/home", true);
+    await harness.clearAsync();
+    const cleared = await harness.openAsync(null, undefined, undefined, false, "1");
+    await harness.host.navigateAsync(1, "browser", "4", "https://example.com/home", true);
+
+    Assert.areEqual("restore 1 https://example.com/a  https://example.com/b ", copy.contents.calls[0]);
+    Assert.areEqual("load https://example.com/home", missing.contents.calls[0]);
+    Assert.areEqual("load https://example.com/home", cleared.contents.calls[0]);
+    Assert.areEqual(before, source.contents.calls.join("|"));
+  }
+
+  @TestMethod
+  public async opensACopyWithoutTheSiteTakenOutOfTheViewItCopies(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const source = await harness.openAsync(null, undefined, undefined, true);
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+    source.contents.show("https://example.org/a");
+    source.contents.show("https://example.com/b");
+
+    await harness.removeAsync({ profileKey: "workspace-1", entries: { hosts: ["example.org"] } });
+    const copy = await harness.openAsync(null, undefined, undefined, true, "1");
+    await harness.host.navigateAsync(1, "browser", "2", "https://example.com/home", true);
+
+    Assert.areEqual("restore 0 https://example.com/b ", copy.contents.calls[0]);
+  }
+
+  @TestMethod
+  @TestData(true, "state of https://example.com/a")
+  @TestData(false, String.empty)
+  public async copiesTheFormTextOfAViewThatKeepsItButNoneOfAPageWithASecret(keepsFormText: boolean, text: string): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const source = await harness.openAsync(null, undefined, undefined, keepsFormText);
+    const page = new FakeFormPage(source.contents);
+    const showAsync = async (url: string): Promise<void> => {
+      Assert.isTrue(await harness.engine.readSession(WebViewHostTests.PARTITION).receiveAsync({ id: 1, url, webContentsId: source.contents.id, resourceType: "mainFrame", method: "GET", ip: "93.184.216.34" }));
+      source.contents.show(url);
+    };
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+
+    await showAsync("https://example.com/a");
+    const clean = await harness.openAsync(null, undefined, undefined, false, "1");
+    await harness.host.navigateAsync(1, "browser", "2", "https://example.com/home", true);
+    page.main.loader = "load-2";
+    page.main.state = "Secret";
+    await showAsync("https://example.com/b");
+    const secret = await harness.openAsync(null, undefined, undefined, false, "1");
+    await harness.host.navigateAsync(1, "browser", "3", "https://example.com/home", true);
+
+    Assert.areEqual(`restore 0 https://example.com/a ${text}`, clean.contents.calls[0]);
+    Assert.areEqual(`restore 1 https://example.com/a ${text} https://example.com/b `, secret.contents.calls[0]);
+  }
+
+  @TestMethod
+  public async copiesNoHistoryIntoAnotherProfileOrWindow(): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const source = await harness.openAsync(null);
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+    source.contents.show("https://example.com/a");
+    const rules = new WebViewHistoryRules(null, false, "1").toJson();
+
+    await harness.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-2", null, WebViewHostTests.REFUSING, rules);
+    const other = harness.engine.createGuest(1, "persist:browser.workspace-2");
+    harness.engine.session("persist:browser.workspace-2").addresses.set("example.com", ["93.184.216.34"]);
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "2", ["https://example.com"]));
+    await harness.host.attachAsync(1, "browser", "2", other.contents.id);
+    await harness.host.navigateAsync(1, "browser", "2", "https://example.com/home", true);
+
+    Assert.isFalse(other.contents.calls.some(t => t.startsWith("restore")));
+    Assert.isTrue(other.contents.calls.includes("load https://example.com/home"));
+  }
+
+  @TestMethod
   public async opensTheSitesInATemporarySessionWhileTheirSavedSignInsCantBeRead(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
@@ -4179,7 +4311,7 @@ export class WebViewHostTests {
     try {
       const { host } = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
 
-      const opened = await Promise.all(["tab-1", "tab-1", "tab-2"].map(t => host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, t)));
+      const opened = await Promise.all(["tab-1", "tab-1", "tab-2"].map(t => host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, new WebViewHistoryRules(t).toJson())));
 
       Assert.areEqual(1, opened.slice(0, 2).filter(t => !Object.isNull(t)).length);
       Assert.isNotNull(opened[2]);
@@ -4195,7 +4327,7 @@ export class WebViewHostTests {
     try {
       const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
 
-      const opened = await harness.host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, "tab-1");
+      const opened = await harness.host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, new WebViewHistoryRules("tab-1").toJson());
       harness.host.closeWindow(2);
       await harness.settleAsync();
 
@@ -4255,7 +4387,7 @@ export class WebViewHostTests {
   public async refusesASessionKeyThatIsntOne(): Promise<void> {
     const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
 
-    const answers = await Promise.all(["", "tab 1", "../tab", "a".repeat(65), 1].map(t => harness.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, t)));
+    const answers = await Promise.all(["", "tab 1", "../tab", "a".repeat(65), 1].map(t => harness.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, { ...new WebViewHistoryRules().toJson(), sessionKey: t })));
 
     Assert.areEqual("null,null,null,null,null", answers.map(t => String(t)).join(","));
   }
@@ -4543,7 +4675,7 @@ export class WebViewHostTests {
     const [electron] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");
     const open = (allowInspect: unknown): Promise<unknown> =>
-      Promise.resolve(electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, null, allowInspect));
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, WebViewHostTests.REFUSING, new WebViewHistoryRules().toJson(), allowInspect));
 
     const refused = await open("yes");
     const opened = JsonReader.fromValue(await open(true)).readObject("view").readString("id");
@@ -4587,6 +4719,32 @@ export class WebViewHostTests {
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "DeveloperTools").map(t => [t["view"], t["details"]])));
     Assert.areEqual("https://example.com/next", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => t["address"]).join(","));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "DeveloperTools"));
+  }
+
+  @TestMethod
+  public async listensForAPausedPageOnlyWhileAnAgentsInputRunsAndItsDeveloperToolsAreOpen(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.KEYS });
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION);
+    await WebViewHostTests.attachAsync(electron, opened, guest.contents.id);
+    const readSent = (): string => guest.contents.debugger.methods().filter(t => t.startsWith("Debugger.")).join(",");
+
+    const sendAsync = (): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.Send, opened,
+      { method: "Input.dispatchKeyEvent", params: { type: "rawKeyDown", key: "a", code: "KeyA" }, timeoutMilliseconds: 1000 });
+
+    await sendAsync();
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
+    const before = readSent();
+    await sendAsync();
+    await Condition.waitAsync(() => readSent().includes("disable"));
+    const during = readSent();
+    await electron.ipcMain.invoke("desktop:developerToolsClose", event, "browser", opened);
+    await sendAsync();
+
+    Assert.areEqual(String.empty, before);
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns,Debugger.disable", during);
+    Assert.areEqual(during, readSent());
   }
 
   @TestMethod
@@ -4883,7 +5041,7 @@ export class WebViewHostTests {
 
   private static async openInspectableAsync(electron: FakeElectron): Promise<string> {
     const answer = await electron.ipcMain.invoke("desktop:webViewOpen", MainProcessStartFixture.trustedEvent("linux"), "browser", WebViewHostTests.PANE, "workspace-1", null,
-      WebViewHostTests.REFUSING, null, true);
+      WebViewHostTests.REFUSING, new WebViewHistoryRules().toJson(), true);
     return JsonReader.fromValue(answer).readObject("view").readString("id");
   }
 

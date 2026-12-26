@@ -209,15 +209,15 @@ export class WebViewFrameTypingTests {
   }
 
   private send(type: string, key: string, ended: AbortSignal = new AbortController().signal): Promise<void> {
-    return this.noteAsync(this.typing.sendAsync(this.guest, WebViewFrameTypingTests.KEY, { type, key }, ended));
+    return this.noteAsync(this.typing.sendAsync(this.guest, WebViewFrameTypingTests.KEY, { type, key }, ended, () => undefined));
   }
 
   private sendCoded(type: string, key: string, code: string): Promise<void> {
-    return this.noteAsync(this.typing.sendAsync(this.guest, WebViewFrameTypingTests.KEY, { type, key, code }, new AbortController().signal));
+    return this.noteAsync(this.typing.sendAsync(this.guest, WebViewFrameTypingTests.KEY, { type, key, code }, new AbortController().signal, () => undefined));
   }
 
   private type(text: string, ended: AbortSignal = new AbortController().signal): Promise<void> {
-    return this.noteAsync(this.typing.sendAsync(this.guest, WebViewFrameTypingTests.TEXT, { text }, ended));
+    return this.noteAsync(this.typing.sendAsync(this.guest, WebViewFrameTypingTests.TEXT, { text }, ended, () => undefined));
   }
 
   private noteAsync(sent: Promise<unknown>): Promise<void> {

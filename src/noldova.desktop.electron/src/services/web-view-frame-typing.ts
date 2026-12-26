@@ -19,7 +19,7 @@ import { WebViewKeyInput } from "./web-view-key-input.js";
 export class WebViewFrameTyping {
   private readonly frameSessions: WebViewFrameSessions;
   private readonly isLeaving: () => boolean;
-  private readonly sendToPageAsync: (guest: IWebViewContents, method: string, params: JsonObject) => Promise<unknown>;
+  private readonly sendToPageAsync: (guest: IWebViewContents, method: string, params: JsonObject, noteSent: () => void) => Promise<unknown>;
   private readonly downs: Map<string, string | null> = new Map();
   private page: AbortController = new AbortController();
   private answers: AbortController = new AbortController();
@@ -28,7 +28,7 @@ export class WebViewFrameTyping {
   private held: number = 0;
 
   public constructor(frameSessions: WebViewFrameSessions, isLeaving: () => boolean,
-    sendToPageAsync: (guest: IWebViewContents, method: string, params: JsonObject) => Promise<unknown>) {
+    sendToPageAsync: (guest: IWebViewContents, method: string, params: JsonObject, noteSent: () => void) => Promise<unknown>) {
     this.frameSessions = frameSessions;
     this.isLeaving = isLeaving;
     this.sendToPageAsync = sendToPageAsync;
@@ -47,11 +47,13 @@ export class WebViewFrameTyping {
     this.downs.clear();
   }
 
-  public sendAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal): Promise<unknown> {
-    return this.held === 0 && this.frameSessions.isEmpty ? this.sendToPageAsync(guest, method, params) : this.sendInTurnAsync(guest, method, params, call);
+  public sendAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal, noteSent: () => void): Promise<unknown> {
+    if (this.held > 0 || !this.frameSessions.isEmpty)
+      return this.sendInTurnAsync(guest, method, params, call, noteSent);
+    return this.sendToPageAsync(guest, method, params, noteSent);
   }
 
-  private async sendInTurnAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal): Promise<unknown> {
+  private async sendInTurnAsync(guest: IWebViewContents, method: string, params: JsonObject, call: AbortSignal, noteSent: () => void): Promise<unknown> {
     const answers = this.answers.signal;
     const ended = AbortSignal.any([call, this.page.signal]);
     const turn = this.turn;
@@ -63,8 +65,11 @@ export class WebViewFrameTyping {
     try {
       await WebViewFrameTyping.untilAsync(turn, ended);
       const session = method === Resources.insertTextMethod ? await this.findAsync(guest, ended) : await this.findForKeyAsync(guest, params, ended);
-      return await WebViewFrameTyping.untilAsync(Object.isNull(session) ? this.sendToPageAsync(guest, method, params)
-        : guest.debugger.sendCommand(method, WebViewKeyInput.readFrameInput(method, params), session), answers);
+      ended.throwIfAborted();
+      if (Object.isNull(session))
+        return await WebViewFrameTyping.untilAsync(this.sendToPageAsync(guest, method, params, noteSent), answers);
+      noteSent();
+      return await WebViewFrameTyping.untilAsync(guest.debugger.sendCommand(method, WebViewKeyInput.readFrameInput(method, params), session), answers);
     }
     finally {
       ended.removeEventListener(Resources.abortEvent, release);

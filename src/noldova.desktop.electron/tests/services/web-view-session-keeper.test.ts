@@ -190,7 +190,7 @@ export class WebViewSessionKeeperTests {
   @TestMethod
   public keepsNothingAndHasNoNameWhenTheViewAskedForNone(): void {
     const clock = new FakeClock();
-    const keeper = WebViewSessionKeeper.createIdle((t, signal) => clock.waitAsync(t, signal));
+    const keeper = new WebViewSessionKeeper(null, null, (t, signal) => clock.waitAsync(t, signal));
     let reads = 0;
 
     keeper.noteChange(() => {
@@ -204,6 +204,54 @@ export class WebViewSessionKeeperTests {
     Assert.isNull(keeper.saved);
     Assert.areEqual(0, reads);
     Assert.areEqual(0, clock.waits.length);
+  }
+
+  @TestMethod
+  public async readsTheChangesOfAViewWhoseFormTextIsKeptForACopyAndWritesNothing(): Promise<void> {
+    const clock = new FakeClock();
+    const keeper = new WebViewSessionKeeper(null, null, (t, signal) => clock.waitAsync(t, signal), true);
+    let reads = 0;
+
+    keeper.noteChange(() => {
+      reads += 1;
+      return Promise.resolve(WebViewSessionKeeperTests.session(["a"], new ScrollPosition(0, 40)));
+    });
+    clock.advance(2000);
+    await Condition.waitAsync(() => reads === 1);
+    await setImmediate();
+    const copy = keeper.copy(WebViewSessionKeeperTests.session(["a"]));
+
+    Assert.isNull(keeper.name);
+    Assert.areEqual('{"x":0,"y":40}', JSON.stringify(copy?.scroll));
+  }
+
+  @TestMethod
+  public copiesNoFormTextOfAViewThatDoesntKeepItNothingClearedAndNoMoreThanAKeptSessionHolds(): void {
+    const waitAsync = (): Promise<void> => Promise.resolve();
+    const states = (count: number, state: string): WebViewSavedSession =>
+      new WebViewSavedSession(new WebViewHistory(Array.from({ length: count }, (_, t) => ({ url: `p${t}`, title: `p${t}`, pageState: state })), count - 1), null);
+    const describe = (copy: WebViewSavedSession | null): string => Object.isNull(copy) ? "none" : `${copy.history.entries.length} ${copy.history.index} ${copy.history.entries.at(-1)?.pageState}`;
+    const keeping = new WebViewSessionKeeper(null, null, waitAsync, true);
+    const plain = new WebViewSessionKeeper(null, null, waitAsync);
+
+    const copies = [keeping.copy(states(2, "typed")), plain.copy(states(2, "typed")), keeping.copy(states(80, "typed")), keeping.copy(states(2, "x".repeat(2 ** 20)))];
+    keeping.clear(["p0"]);
+    const rest = keeping.copy(states(2, "typed"));
+    keeping.clear(["p1"]);
+
+    Assert.areEqual("2 1 typed|2 1 undefined|50 49 typed|1 0 undefined|1 0 typed|none", [...copies, rest, keeping.copy(states(2, "typed"))].map(t => describe(t)).join("|"));
+  }
+
+  @TestMethod
+  public copiesNeitherAnEntryNorAStateThatNamesWhatWasTakenOut(): void {
+    const keeper = new WebViewSessionKeeper(null, null, () => Promise.resolve(), true);
+    const state = (text: string): string => Buffer.from(text).toString("base64");
+    const entries = [{ url: "gone", title: "gone", pageState: state("own") }, { url: "a", title: "a", pageState: state("from gone") }, { url: "b", title: "b", pageState: state("own") }];
+
+    keeper.clear(["gone"], [Buffer.from("gone")]);
+    const copy = keeper.copy(new WebViewSavedSession(new WebViewHistory(entries, 2), null));
+
+    Assert.areEqual(`a undefined,b ${state("own")}`, copy?.history.entries.map(t => `${t.url} ${String(t.pageState)}`).join(","));
   }
 
   private static session(urls: readonly string[], scroll: ScrollPosition | null = null): WebViewSavedSession {

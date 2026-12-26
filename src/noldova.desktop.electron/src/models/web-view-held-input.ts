@@ -12,9 +12,11 @@ import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 export class WebViewHeldInput {
   public readonly input: IWebViewInput;
   public readonly kind: HeldInputKind;
+  public readonly noteSent: (() => void) | null;
 
-  public constructor(input: IWebViewInput, kind: HeldInputKind) {
+  public constructor(input: IWebViewInput, kind: HeldInputKind, noteSent: (() => void) | null = null) {
     this.input = input;
     this.kind = kind;
+    this.noteSent = noteSent;
   }
 }

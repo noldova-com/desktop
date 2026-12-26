@@ -132,6 +132,35 @@ export class DeveloperToolsFixture {
       BrowserWindow.getAllWindows().find(t => t.webContents.getURL().startsWith(scheme))?.getTitle() ?? null, DeveloperToolsFixture.SCHEME);
   }
 
+  public async followStopsAsync(): Promise<void> {
+    await this.readAsync(`(() => {
+      const send = DevToolsAPI.dispatchMessage;
+      globalThis.stops = [];
+      DevToolsAPI.dispatchMessage = text => {
+        const { method, params, sessionId } = JSON.parse(text);
+        if (method === "Debugger.paused")
+          stops.push({ sessionId, name: params.callFrames[0].functionName, caller: params.callFrames[1]?.location.scriptId });
+        return send.call(DevToolsAPI, text);
+      };
+    })()`);
+  }
+
+  public async commandAsync(method: string, params: object): Promise<void> {
+    await this.readAsync(`InspectorFrontendHost.sendMessageToBackend(JSON.stringify(
+      { id: 900000 + Math.floor(performance.now()), method: ${JSON.stringify(method)}, params: ${JSON.stringify(params)}, sessionId: stops.at(-1).sessionId }))`);
+  }
+
+  public async stepIntoPastCallerAsync(): Promise<void> {
+    const scriptId = await this.readAsync("stops.findLast(t => t.name === \"own\").caller");
+    await this.commandAsync("Debugger.stepInto", {
+      skipList: [{ scriptId, start: { lineNumber: 0, columnNumber: 0 }, end: { lineNumber: 1, columnNumber: 0 } }]
+    });
+  }
+
+  public readStopsAsync(): Promise<unknown> {
+    return this.readAsync("stops.map(t => t.name).join()");
+  }
+
   public async pressAsync(key: string): Promise<void> {
     await this.mainProcess.application.evaluate(({ webContents }, [keyCode, scheme]) => {
       const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));

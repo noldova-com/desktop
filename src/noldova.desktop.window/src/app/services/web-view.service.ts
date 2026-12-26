@@ -12,8 +12,8 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Si
 import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
-  WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewHistoryKeys, type WebViewNavigation, type WebViewPane,
-  WebViewPermissionAnswer
+  WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewHistoryKeys, type WebViewHistoryRules,
+  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
 import { PageBoxKind } from "../enums/page-box-kind.js";
@@ -150,13 +150,13 @@ export class WebViewService {
     });
   }
 
-  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloadRules, sessionKey: string | null,
+  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloadRules, history: WebViewHistoryRules,
     injector: Injector, allowsDeveloperTools: boolean = false): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
     if (allowsDeveloperTools)
       this.toolsLook.start();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, sessionKey, allowsDeveloperTools);
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, history, allowsDeveloperTools);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id),

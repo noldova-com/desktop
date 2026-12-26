@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, keepsFormText, historyOf, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -201,6 +201,25 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   It stays when the window reloads, when the app quits and when the module's window part ends.
   On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
 
+### A copy of another view's history
+
+A view can open with the history of another open view, as a browser duplicates a tab: with its Back and Forward entries, its place among them, its scroll position and the text of its form fields.
+
+- The window part names the other view with `historyOf`, the `id` of its handle.
+  It has to be a view of the same module, profile and window; any other name copies nothing.
+- The opening navigation, `handle.navigateAsync(url, { isOpening: true })`, then loads the copied page and answers `Started`, as it restores [a kept session](#a-kept-session).
+  The new view loads the page itself, and the other view stays as it is: its page isn't loaded again, and what plays there goes on.
+  The URL loads instead when there is nothing to copy, such as before the other view's first page, or when the copied page may not open.
+  A copied page on this computer or its network opens only when the opening navigation says `opensLocal`.
+- When an agent has controlled the other view, the opening navigation says `keepsAsking` too, since the copy doesn't know it; [Asking the person for a page](#asking-the-person-for-a-page) says what that does.
+- Form text is copied only from a view that opened with `keepsFormText` or a `sessionKey`, and only as far as a kept session would keep it, so a password, a one-time code or a card's details never are.
+  A page that a form's POST loaded is copied with its address alone, so its form isn't sent again.
+- The engine notes what a person types about a second later, so text typed right before the copy can be missing in it.
+- The copy holds what a kept session holds: the 50 entries around the current one, and only the current one's address, title and scroll position when they are over 1 MiB.
+  An entry from before the profile was cleared isn't copied.
+- The copy goes from view to view in the main process's memory.
+  Nothing of it is written, and no window, module or page can read it.
+
 ### Layers over a view
 
 A **layer** draws the part's component over the live page: an element of the window's page laid over the view's element.
@@ -330,7 +349,8 @@ The mouse's side buttons and the system's keys for back and forward are the pane
 - The `Key` event reaches the window part alone, through `handle.subscribe`, since a press belongs to the pane on screen; the runtime's `onViewEvent` never reports one.
 - A stated limit: after a navigation, the engine holds the new page from the screen until its first contentful paint, or for 500 ms when the page paints nothing, such as an empty body, the same hold that keeps a click from a view behind another tab, and a key pressed in that time passes the host's judging but never reaches the page, as in a web browser on the same engine.
   The host leaves the engine's hold on, since turning it off would show a blank view during each navigation; a test that sends keys to a page gives it visible content, or waits for its `first-contentful-paint` entry.
-- Only the person's presses are judged: a key the runtime part sends through the relay goes on to the view's page as sent, even when the module declares it, and never raises `Key`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
+- Only the person's presses are judged: a key the runtime part sends through the relay never counts as theirs, however its `key` and `code` are written.
+  It goes on to the view's page as sent, even when the module declares or watches it, and never raises `Key` or `WatchedKey`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
 ### Closing something open over a page
 
 While a page has the focus, its clicks and keys go to the page alone, so the window part doesn't notice a click or Escape there that should close something of its own, such as a list below its toolbar.
@@ -746,6 +766,16 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   A link the person opens from the tools becomes a [new-window request](#new-windows) of the view, with `hadRecentInput`, `fromPress` and `fromLink`; the host refuses one that is neither `http` nor `https`, and every one of a module that doesn't declare `newWindows`.
 - No agent can open them: the runtime part has no call for it, `Inspect` is only in a menu the person asked for, a key an agent sends is never a declared key, and the calls are refused for a view of another module and one opened without `developerTools`.
   What an agent does in the page while they are open works as before, and leaves the focus in the tools.
+- While the person has paused the page in them, at a breakpoint or a `debugger` statement of the page or of a frame of another site, the page gets no input from an agent.
+  Every call of the `Input` domain fails at once as `PagePaused`, and the ones still running when the page stops end the same way.
+  The message tells the two apart: one refused before it was sent says that nothing was sent, and one already sent says that it may have reached the page, so the agent reads the page again before it repeats anything.
+  A picture and a script work on.
+- The host listens for a pause only while the tools are open and an agent's input runs, so otherwise the tools have the page for themselves: a step passes over what they ignore or skip, and nothing stops while they block all pauses.
+  It asks the page and its frames of other sites a harmless question before each input and again before it answers, since a pause is always reported before that answer; input waits while one of them is busy.
+  A frame that doesn't answer within 2 seconds, such as one that crashed, is left out until it answers.
+  Once a pause is reported, the host stops listening at once, and the next input is told of a pause that still lasts.
+- A stated limit: text whose sending meets a pause that begins just after that question goes into the field, and the page hears nothing of it.
+- A stated limit: when the page pauses in its own handler of an agent's input, such as at a breakpoint in a click handler, it already has that input and finishes it once the person lets it go on.
 - What the person does in them isn't held to the module's `methods` in `webViews.json`: they see and change everything in the page, as in any browser.
   A stated limit: an agent that controls the whole computer, outside the app, can press the same keys and buttons as the person.
 
@@ -1015,7 +1045,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - The host owns focus emulation, so it refuses a module's own `Emulation.setFocusEmulationEnabled`, declared or not, as `NotAllowed` with a message naming that rule, and sends nothing, so a module can't end the host's hold.
   The runtime's `FakeWebViewRelay` refuses it the same way, whatever answer a test gives it.
 - The engine drops key input, the person's and the relay's alike, that a newly loaded page gets before it has drawn its first content, so a module that sends keys right after a navigation first waits for the page to show something, such as its first contentful paint.
-- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, `UnsavedPdf`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
+- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, `UnsavedPdf`, `PagePaused`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
 - The runtime's calls reach the main process over its authenticated connection; while that connection is down, they fail as `Unavailable`.
 - A command the main process fails to carry out is answered as `Unavailable`, and the main process log names the module, the action and the error.
 
@@ -1069,7 +1099,7 @@ The file is an object with thirteen optional fields: `methods`, each `{ "name": 
 | `DOM.getFileInfo` | It reads the path on the person's disk of a file the page holds. |
 | `Input.setIgnoreInputEvents` | It makes the page ignore the person's mouse, keyboard and touch input, so the module's runtime part can lock them out of the page. |
 | `Network.setUserAgentOverride`, `Emulation.setUserAgentOverride`, `Emulation.setNavigatorOverrides`, `Network.setExtraHTTPHeaders` | They change the [browser a site sees](#the-browser-a-site-sees), or add headers to every request, that one's among them. |
-| `Target`, `Browser`, `Fetch` and `Security` | Target reaches other pages and sessions; Browser controls the whole engine, its downloads and its permissions; Fetch rewrites and answers requests past the origin check; Security accepts certificate errors. |
+| `Target`, `Browser`, `Fetch`, `Security` and `Debugger` | Target reaches other pages and sessions; Browser controls the whole engine, its downloads and its permissions; Fetch rewrites and answers requests past the origin check; Security accepts certificate errors; Debugger stops the page, which only the person does, in its [developer tools](#developer-tools). |
 
 - A declared key's `name` is a lowercase letter followed by letters and digits, once in the file; it is what the `Key` event holds.
 - `keys` lists its keys on Windows and Linux, and `macKeys` on macOS where they differ, such as `Mod+BracketLeft` for a key that is `Alt+ArrowLeft` elsewhere; without `macKeys`, `keys` hold on macOS too.
