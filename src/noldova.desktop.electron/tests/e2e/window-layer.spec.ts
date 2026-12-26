@@ -34,7 +34,16 @@ test.describe("the layer for menus above a native view", () => {
     await expect.poll(() => layer.readViewsAsync()).toEqual(["page false", "layer shown true"]);
     await expect(window.locator(menu)).toHaveCount(0);
     await layer.pressAsync("Right");
-    await expect.poll(async () => (await layer.readRowsAsync(menu)).length).toBe(2);
+    await expect.poll(() => layer.readWholeAsync(menu)).toEqual([true, true]);
+    await layer.pressAsync("Escape");
+    await layer.pressAsync("Escape");
+    await expect.poll(() => layer.readRowsAsync(menu)).toEqual([]);
+    await expect.poll(() => layer.readViewsAsync()).toEqual(["page true", "layer hidden false"]);
+
+    await tab.click({ button: "right" });
+    await expect.poll(() => layer.readWholeAsync(menu)).toEqual([true]);
+    await layer.pressAsync("Right");
+    await expect.poll(() => layer.readWholeAsync(menu)).toEqual([true, true]);
     await layer.pressAsync("Escape");
     await layer.pressAsync("Escape");
     await expect.poll(() => layer.readRowsAsync(menu)).toEqual([]);

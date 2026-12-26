@@ -53,6 +53,16 @@ export class WindowLayerFixture {
       [...globalThis.open("", name)?.document.querySelectorAll(rows) ?? []].map(t => t.textContent.trim()), [WindowLayerFixture.NAME, selector] as const);
   }
 
+  public readWholeAsync(selector: string): Promise<readonly boolean[]> {
+    return this.mainProcess.window.evaluate(([name, rows]) => {
+      const layer = globalThis.open("", name);
+      return [...layer?.document.querySelectorAll(rows) ?? []].map(t => {
+        const { left, top, right, bottom } = t.getBoundingClientRect();
+        return layer !== null && left >= 0 && top >= 0 && right <= layer.innerWidth && bottom <= layer.innerHeight;
+      });
+    }, [WindowLayerFixture.NAME, selector] as const);
+  }
+
   public readReachAsync(): Promise<readonly boolean[]> {
     return this.mainProcess.window.evaluate(name => {
       const layer = globalThis.open("", name);
