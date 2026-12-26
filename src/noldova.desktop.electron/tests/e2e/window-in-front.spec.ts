@@ -26,15 +26,15 @@ test.describe("a window part's signal for the app's window in front", () => {
     await sessions.stopAsync();
   });
 
-  const bringToFrontAsync = (mainProcess: MainProcessFixture): Promise<void> => mainProcess.application.evaluate(({ app, BrowserWindow }) => {
+  const bringToFrontAsync = (mainProcess: MainProcessFixture, index: number): Promise<void> => mainProcess.application.evaluate(({ app, BrowserWindow }, t) => {
     app.focus({ steal: true });
-    BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[0]?.focus();
-  });
+    BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[t]?.focus();
+  }, index);
 
   test("goes off as another window comes to the front, on again with its own, and stays on as the focus moves into a web view", async ({ mainProcess }) => {
     const { application, window } = mainProcess;
     const content = window.locator("[data-fixture-content=pages-content]");
-    await bringToFrontAsync(mainProcess);
+    await bringToFrontAsync(mainProcess, 0);
     await expect(content).toHaveAttribute("data-in-front", "true");
 
     await window.keyboard.press("ControlOrMeta+Shift+N");
@@ -42,7 +42,7 @@ test.describe("a window part's signal for the app's window in front", () => {
     await expect(content).toHaveAttribute("data-in-front", "false");
     await mainProcess.checkpointAsync("window-behind-another");
 
-    await bringToFrontAsync(mainProcess);
+    await bringToFrontAsync(mainProcess, 0);
     await expect(content).toHaveAttribute("data-in-front", "true");
 
     const changes = await content.evaluateHandle(element => {
@@ -57,9 +57,9 @@ test.describe("a window part's signal for the app's window in front", () => {
     })).toBe(true);
     await expect.poll(() => sessions.runAsync("document.hasFocus()")).toBe(true);
     expect(await PageBridgeFixture.evaluateAsync(window, t => t.readInFront())).toBe(true);
-    await window.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
 
-    expect(await changes.jsonValue()).toEqual([]);
-    await expect(content).toHaveAttribute("data-in-front", "true");
+    await bringToFrontAsync(mainProcess, 1);
+    await expect(content).toHaveAttribute("data-in-front", "false");
+    expect(await changes.jsonValue()).toEqual(["false"]);
   });
 });

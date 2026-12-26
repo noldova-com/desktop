@@ -155,14 +155,19 @@ export class OpenWindowTests {
   @TestMethod
   public tellsItsPageEachTimeTheWindowComesToTheFrontOrLeavesIt(): void {
     const window = new FakeMainProcessWindow({}, 1);
-    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
+    const states = [open.isInFront];
 
+    window.change("focus");
+    states.push(open.isInFront);
     window.change("blur");
+    states.push(open.isInFront);
     window.change("focus");
     window.isGone = true;
     window.change("blur");
 
-    Assert.areEqual(JSON.stringify([["desktop:inFront", false], ["desktop:inFront", true]]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:inFront")));
+    Assert.areEqual("[false,true,false]", JSON.stringify(states));
+    Assert.areEqual(JSON.stringify([["desktop:inFront", true], ["desktop:inFront", false], ["desktop:inFront", true]]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:inFront")));
   }
 
   @TestMethod

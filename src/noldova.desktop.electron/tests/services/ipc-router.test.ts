@@ -233,17 +233,18 @@ export class IpcRouterTests {
   }
 
   @TestMethod
-  public async readsWhetherItsTrustedWindowIsInFront(): Promise<void> {
+  public async readsWhetherItsTrustedWindowIsInFrontFromItsEventsAlsoWhileAPanelOverItHasTheKeys(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const trusted = MainProcessStartFixture.trustedEvent("linux");
     const window = MainProcessStartFixture.firstWindow(electron);
 
-    window.isFocusedNow = false;
+    window.change("blur");
     const before = electron.ipcMain.invoke("desktop:readInFront", trusted);
-    window.isFocusedNow = true;
-    const after = electron.ipcMain.invoke("desktop:readInFront", trusted);
+    window.change("focus");
+    window.isFocusedNow = false;
+    const underPanel = electron.ipcMain.invoke("desktop:readInFront", trusted);
     const untrusted = electron.ipcMain.invoke("desktop:readInFront", { ...trusted, senderFrame: null });
 
-    Assert.areEqual("[false,true,null]", JSON.stringify([before, after, untrusted]));
+    Assert.areEqual("[false,true,null]", JSON.stringify([before, underPanel, untrusted]));
   }
 }

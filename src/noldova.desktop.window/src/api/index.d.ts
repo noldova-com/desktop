@@ -6403,9 +6403,11 @@ export declare class WindowPartTokens {
    * Whether the app's window the component is in is in front: the one the
    * system gives the person's keys to.
    * @remarks It is false while another window or another app is in front, and
-   * while the window is minimized or hidden. It stays true as the focus moves
-   * between the window and a web view in it, which the page's own `focus` and
-   * `blur` events don't tell apart from another window coming to the front.
+   * while the window is minimized or hidden. On macOS a sheet or a panel of the
+   * app over the window, such as its file dialog, leaves it true. It stays true
+   * as the focus moves between the window and a web view in it, which the
+   * page's own `focus` and `blur` events don't tell apart from another window
+   * coming to the front.
    * A window part injects it anywhere, and its tests provide a signal of
    * their own.
    */

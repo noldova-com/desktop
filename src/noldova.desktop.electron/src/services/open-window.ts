@@ -38,6 +38,7 @@ export class OpenWindow implements IQuitPrompt {
   private hasPagePainted: boolean = false;
   private isSettled: boolean = false;
   private isReady: boolean = false;
+  private isInFrontValue: boolean = false;
   private settleTimer: NodeJS.Timeout | undefined;
   private paintTimer: NodeJS.Timeout | undefined;
   private openPath: string | null = null;
@@ -104,6 +105,10 @@ export class OpenWindow implements IQuitPrompt {
       this.coordinator.release();
       this.updateSaves.release();
     });
+  }
+
+  public get isInFront(): boolean {
+    return this.isInFrontValue;
   }
 
   public get isPagePainted(): boolean {
@@ -226,6 +231,7 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   private tellInFront(isInFront: boolean): void {
+    this.isInFrontValue = isInFront;
     if (!this.window.isDestroyed())
       this.window.webContents.send(Resources.inFrontChannel, isInFront);
   }

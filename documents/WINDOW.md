@@ -168,6 +168,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A settings page, the placeholder of an empty document group and a palette are never the active document, and a layer over a web view is while its view's tab is.
   A module's settings page is shown while the Settings document is, so it reads false with the Settings tab behind another document.
   A third signal, `windowInFront`, is about the app's window and not the page: true while the system gives that window the person's keys, so false while another window or app is in front or this one is minimized or hidden.
+  On macOS a sheet or a panel of the app over the window, such as its file dialog, takes the keys and leaves the signal true, since the window stays the app's main one.
   It comes from the main process, since the page's own `focus` and `blur` events also come as the focus moves between the window and a web view in it.
   A hidden view tells its part it is hidden; when it shows again, it renders what changed and its focus and scroll positions come back.
   A hidden view keeps the position its content has by then, such as one it moved to because its lines wrap differently, also when its tab moves to another group; the positions noted before are written back only where the browser had lost them before the view rendered again.

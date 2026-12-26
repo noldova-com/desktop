@@ -9994,6 +9994,21 @@ export declare class OpenWindow implements IQuitPrompt {
   public tellUpdateFailure(reason: string): boolean;
 
   /**
+   * Whether the window is in front, by the last `focus` or `blur` it sent; false before the first. On macOS it stays true
+   * while a sheet or a panel of the app over the window has the keys.
+   *
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function isInFront(open: OpenWindow): boolean {
+   *   return open.isInFront;
+   * }
+   * ```
+   */
+  public get isInFront(): boolean;
+
+  /**
    * Whether the page has really painted. It stays false for a window shown unpainted when its paint wait ran out.
    *
    * @example
