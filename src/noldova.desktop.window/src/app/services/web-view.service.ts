@@ -238,7 +238,7 @@ export class WebViewService {
     return WebViewService.require(handle.isClosed ? null : await this.bridge.actOnWebViewAsync(handle.moduleId, handle.id, action));
   }
 
-  public async zoomAsync(handle: WebViewHandle, change: string | number | null): Promise<number> {
+  public async zoomAsync(handle: WebViewHandle, change: string | number | JsonObject | null): Promise<number> {
     return WebViewService.require(handle.isClosed ? null : await this.bridge.zoomWebViewAsync(handle.moduleId, handle.id, change));
   }
 

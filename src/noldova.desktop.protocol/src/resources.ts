@@ -476,6 +476,9 @@ export class Resources {
   public static readonly webViewIconLengthLimit: number = 21_870;
   public static readonly webViewZoomMinimum: number = 0.25;
   public static readonly webViewZoomMaximum: number = 5;
+  public static readonly webViewZoomHostsLimit: number = 5000;
+  public static readonly usualField: string = "usual";
+  public static readonly bySiteField: string = "bySite";
   public static readonly webViewCommandMember: string = "webViewCommand";
   public static readonly webViewAnsweredMember: string = "webViewAnswered";
   public static readonly webViewEventsMember: string = "webViewEvents";
@@ -597,6 +600,9 @@ export class Resources {
   public static readonly webViewPermissionsRepeated: string = "The permissions of a web view declaration must differ.";
   public static readonly webViewPermissionUnknown: string = "A web view permission must be Camera, Microphone or ClipboardRead.";
   public static readonly webViewSiteOriginInvalid: string = "A site must be an origin, such as https://example.com.";
+  public static readonly webViewZoomInvalid: string = `A web view's zoom must be from ${Resources.webViewZoomMinimum} to ${Resources.webViewZoomMaximum}.`;
+  public static readonly webViewZoomHostsInvalid: string = `The zooms of hosts must be at most ${Resources.webViewZoomHostsLimit}, each from ${Resources.webViewZoomMinimum} to `
+    + `${Resources.webViewZoomMaximum} for an exact host name, such as example.com.`;
   public static readonly webViewWatchedKeysRepeated: string = `A web view declaration watches at most ${Resources.webViewWatchedKeysLimit} keys, `
     + "names each once apart from its keys and loading keys, and watches no key it also takes.";
   public static readonly webViewKeyChordsInvalid: string = `A declared key has one to ${Resources.webViewKeyChordsLimit} keys on each platform.`;
@@ -638,6 +644,10 @@ export class Resources {
   public static readonly trashCallInvalid: string = "A trash command's call number must be a positive integer.";
   public static readonly trashFolderInvalid: string = "A trash command's folder must not be empty or hold a null character.";
   public static readonly trashNameInvalid: string = "A trash command names one item of its folder, never a path.";
+
+  public static formatHostAddress(host: string): string {
+    return `https://${host}`;
+  }
 
   public static formatNotificationActionsTooMany(maximum: number): string {
     return `A notification has at most ${maximum} actions.`;

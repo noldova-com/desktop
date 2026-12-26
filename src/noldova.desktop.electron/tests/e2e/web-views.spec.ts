@@ -60,6 +60,7 @@ const completeTitleScript = "document.readyState === \"complete\" ? document.tit
 const reboundName = "rebound.invalid";
 const proxiedRequests: string[] = [];
 const heldResponses: ServerResponse[] = [];
+const framesPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><a id=\"l\" style=\"display:block;height:60px\">Frames</a><script>document.getElementById(\"l\").href = new URLSearchParams(location.search).get(\"to\") ?? \"/first\"; let seen = []; let kind = performance.getEntriesByType(\"navigation\")[0].type; const look = () => { seen.push(devicePixelRatio); if (seen.length < 12) requestAnimationFrame(look); else document.title = `${location.hostname} ${kind} ${JSON.stringify(seen)}`; }; requestAnimationFrame(look); addEventListener(\"pageshow\", e => { if (e.persisted) { seen = []; kind = \"back_forward\"; requestAnimationFrame(look); } });</script></body>";
 const accessPage = "<!doctype html><title>Loading</title><p>Access</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Access\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { if (!event.altKey || event.key === \"Alt\") return; keys.push(event.code); if (event.code === \"KeyE\") event.preventDefault(); document.title = [\"Access\", ...keys].join(\" \"); });</script>";
 const keysPage = "<!doctype html><title>Loading</title><p>Keys</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Keys\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { keys.push(event.key); document.title = [\"Keys\", ...keys].join(\" \"); });</script>";
 const clipboardKeys: readonly (readonly [string, string, number])[] = [
@@ -358,6 +359,11 @@ async function pressInFirstViewAsync(mainProcess: MainProcessFixture, keyCode: s
 function readZoomsAsync(mainProcess: MainProcessFixture): Promise<number[]> {
   return mainProcess.application.evaluate(({ webContents }) =>
     webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id).map(t => Math.round(t.getZoomFactor() * 100) / 100));
+}
+
+function goBackInFirstViewAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }) =>
+    webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.navigationHistory.goBack());
 }
 
 function isFirstViewLoadingAsync(mainProcess: MainProcessFixture): Promise<boolean | null> {
@@ -762,6 +768,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
     }
     if (request.url === "/forward") {
       response.writeHead(302, { Location: `http://localhost:${request.socket.localPort}/second` }).end();
+      return;
+    }
+    if (request.url?.startsWith("/frames") === true) {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(framesPage);
       return;
     }
     if (request.url === "/access") {
@@ -2297,6 +2307,72 @@ test.describe("web views", () => {
       await expect(view(window, 0)).toHaveAttribute("data-found", "2 2");
       await pressInFirstViewAsync(mainProcess, "F7", ["shift"]);
       await expect(view(window, 0)).toHaveAttribute("data-found", "0 0", { timeout: 5_000 });
+      await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText(String.empty);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's web view opens each page at its host's zoom from its first frame, and the reset key goes to the usual zoom", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const mod = process.platform === "darwin" ? "meta" : "control";
+    const server = await startServerAsync();
+    try {
+      const port = portOf(server);
+      const origin = `http://${host}:${port}`;
+      const otherSite = `http://localhost:${port}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      const sameSite = `http://a.localhost:${port}`;
+      const itsOtherHost = `http://b.a.localhost:${port}`;
+      await requestAsync(window, "pages.allow", [origin, otherSite, sameSite, itsOtherHost]);
+      const base = await mainProcess.application.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor);
+      const expectFramesAsync = async (site: string, kind: string, factor: number): Promise<void> => {
+        const start = `${new URL(site).hostname} ${kind} `;
+        await expect(view(window, 0)).toHaveText(new RegExp(`^${RegExp.escape(start)}\\[`));
+        const text = await view(window, 0).textContent() ?? String.empty;
+        const seen = (JSON.parse(text.slice(start.length)) as number[]).map(t => Math.round(t / base * 100) / 100);
+        expect(start + seen.join(" ")).toBe(start + Array.from({ length: 12 }, () => factor).join(" "));
+      };
+      const navigateAsync = async (index: number, url: string): Promise<void> => {
+        expect(await requestAsync(window, "pages.navigate", { view: index, url })).toEqual({ kind: "Started", origin: null });
+      };
+      await pressInFirstViewAsync(mainProcess, "F7", [mod]);
+      await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveAttribute("data-layer", "zooms");
+      expect(await readZoomsAsync(mainProcess)).toEqual([1, 1]);
+
+      await navigateAsync(0, `${otherSite}/frames`);
+      await expectFramesAsync(otherSite, "navigate", 1.5);
+      await navigateAsync(1, `${otherSite}/second`);
+      await expect(view(window, 1)).toHaveText("Second page");
+      expect(await readZoomsAsync(mainProcess)).toEqual([1.5, 1.5]);
+      await navigateAsync(0, `${origin}/second`);
+      await expect(view(window, 0)).toHaveText("Second page");
+      for (const [zoomed, usual] of [[otherSite, origin], [sameSite, itsOtherHost]] as const)
+        for (let round = 0; round < 5; round++) {
+          await navigateAsync(0, `${zoomed}/frames?${round}`);
+          await expectFramesAsync(zoomed, "navigate", 1.5);
+          await navigateAsync(0, `${usual}/frames?to=${encodeURIComponent(`${zoomed}/frames?${round}`)}`);
+          await expectFramesAsync(usual, "navigate", 1.25);
+          expect(await clickInFirstViewAsync(mainProcess, 20, 20)).toBe(true);
+          await expectFramesAsync(zoomed, "navigate", 1.5);
+          await goBackInFirstViewAsync(mainProcess);
+          await expectFramesAsync(usual, "back_forward", 1.25);
+        }
+      for (const key of ["0", "num0"]) {
+        await navigateAsync(0, `${origin}/first`);
+        await expect(view(window, 0)).toHaveText("First page");
+        expect(await readZoomsAsync(mainProcess)).toEqual([1.25, 1.5]);
+        await navigateAsync(0, `${otherSite}/second`);
+        await expect(view(window, 0)).toHaveText("Second page");
+        await expect(view(window, 0)).toHaveAttribute("data-zoom", "1.5");
+        await pressInFirstViewAsync(mainProcess, key, [mod]);
+        await expect(view(window, 0)).toHaveAttribute("data-zoom", "1.25");
+      }
       await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText(String.empty);
     }
     finally {

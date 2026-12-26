@@ -9,7 +9,7 @@
 import type { Injector, Type } from "@angular/core";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane, type WebViewPermissionAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IWebViewFindOptions } from "../interfaces/i-web-view-find-options.js";
@@ -139,6 +139,10 @@ export class WebViewHandle implements IOwnedWebView {
     if (!Number.isFinite(factor) || factor <= 0)
       throw new ArgumentException(Resources.webViewZoomInvalid, Resources.factorParameterName);
     return await this.host.zoomAsync(this, factor);
+  }
+
+  public async setZoomsAsync(zooms: WebViewZooms): Promise<void> {
+    await this.host.zoomAsync(this, zooms.toJson());
   }
 
   public zoomInAsync(): Promise<number> {

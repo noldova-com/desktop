@@ -959,7 +959,9 @@ export declare enum WebViewEventKind {
   History = "History",
 
   /**
-   * The view's zoom changed, by the window part's call, the person's keys or the mouse wheel; its details are the `factor`, 1 for 100%. Only the window part gets it.
+   * The view's zoom changed, by the window part's call, the person's keys or the mouse wheel, or because the zooms the window part gave the view
+   * have another one for the host of a page that came; its details are the `factor`, 1 for 100%, and `bySite`, true for that last one and absent
+   * for the others. Only the window part gets it.
    */
   Zoom = "Zoom",
 
@@ -5315,6 +5317,88 @@ export declare class WebViewContextMenu {
    *
    * export function write(menu: WebViewContextMenu): JsonObject {
    *   return menu.toJson();
+   * }
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The zoom a web view's pages open at, and that of each host that has its own.
+ */
+export declare class WebViewZooms {
+  /**
+   * The zoom of a page whose host has none of its own, which the person's reset keys go back to, as a factor, 1 for 100%.
+   */
+  public readonly usual: number;
+
+  /**
+   * The zoom of each host that has its own, by its exact host name; `null` when the view keeps one zoom across its navigations.
+   */
+  public readonly hosts: ReadonlyMap<string, number> | null;
+
+  /**
+   * Creates the zooms.
+   *
+   * @param usual The zoom of a page whose host has none of its own, from 0.25 to 5.
+   * @param hosts The zoom of each host that has its own, at most 5000 of them; `null`, the default, keeps one zoom across the view's navigations.
+   * @throws ArgumentException synchronously for a zoom outside its limits, a text that isn't exactly a host name, or too many hosts.
+   *
+   * @example
+   * ```ts
+   * import { WebViewZooms } from "@noldova/desktop.protocol";
+   *
+   * export const zooms: WebViewZooms = new WebViewZooms(1, new Map([["docs.example.com", 1.25]]));
+   * ```
+   */
+  public constructor(usual: number, hosts?: ReadonlyMap<string, number> | null);
+
+  /**
+   * Reads the zooms from their wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The zooms.
+   * @throws JsonException synchronously when the value isn't valid zooms.
+   *
+   * @example
+   * ```ts
+   * import { WebViewZooms } from "@noldova/desktop.protocol";
+   *
+   * export const zooms: WebViewZooms = WebViewZooms.fromJson({ usual: 1, hosts: { "docs.example.com": 1.25 } });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewZooms;
+
+  /**
+   * Finds the zoom a page of a host opens at.
+   *
+   * @param host The page's host name.
+   * @returns The host's own zoom, or the usual one.
+   *
+   * @example
+   * ```ts
+   * import type { WebViewZooms } from "@noldova/desktop.protocol";
+   *
+   * export function isLarger(zooms: WebViewZooms, host: string): boolean {
+   *   return zooms.zoomOf(host) > zooms.usual;
+   * }
+   * ```
+   */
+  public zoomOf(host: string): number;
+
+  /**
+   * Writes the zooms in their wire form.
+   *
+   * @returns The JSON object, without `hosts` when there are none to follow.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import type { WebViewZooms } from "@noldova/desktop.protocol";
+   *
+   * export function write(zooms: WebViewZooms): JsonObject {
+   *   return zooms.toJson();
    * }
    * ```
    */

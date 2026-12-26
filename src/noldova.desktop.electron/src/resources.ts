@@ -148,6 +148,7 @@ export class Resources {
   public static readonly updateTargetUrlEvent: "update-target-url" = "update-target-url";
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
+  public static readonly bySiteField: string = "bySite";
   public static readonly isControlledField: string = "isControlled";
   public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly fullScreenPermission: string = "fullscreen";
