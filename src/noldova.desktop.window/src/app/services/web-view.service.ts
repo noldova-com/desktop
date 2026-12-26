@@ -146,7 +146,7 @@ export class WebViewService {
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     WebViewService.showFromFirstPage(handle.guest);
     this.focusForPerson(handle);
-    handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
+    handle.guest.addEventListener(Resources.focusInEvent, event => this.noteFocus(handle, event));
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
     this.paneKeys.add(handle.id, handle.moduleId, opened.keys);
@@ -576,10 +576,10 @@ export class WebViewService {
   }
 
   private followPersonFocus(target: EventTarget | null): void {
-    if (!(target instanceof HTMLElement) || this.isGivingBack(target))
+    if (!(target instanceof HTMLElement) || this.automaticFocus.isRunning || this.isGivingBack(target))
       return;
     for (const handle of this.handles.values())
-      if (handle.agentInputs > 0 && Object.isNull(handle.keptFocus) && target !== handle.guest && handle.pageBox?.holds(target) !== true)
+      if (handle.agentInputs > 0 && target !== handle.guest && handle.pageBox?.holds(target) !== true)
         handle.keptFocus = target;
   }
 
@@ -587,11 +587,14 @@ export class WebViewService {
     return [...this.handles.values()].some(t => t.guest === target && t.agentInputs > 0 && !Object.isNull(t.keptFocus));
   }
 
-  private noteFocus(handle: WebViewHandle): void {
-    if (handle.agentInputs === 0)
+  private noteFocus(handle: WebViewHandle, event: Event): void {
+    if (handle.agentInputs === 0) {
       this.releaseFocus(handle);
-    else
-      this.giveFocusBack(handle);
+      return;
+    }
+    this.giveFocusBack(handle);
+    if (this.document.activeElement !== handle.guest)
+      event.stopPropagation();
   }
 
   private giveFocusBack(handle: WebViewHandle): void {

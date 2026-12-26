@@ -1256,6 +1256,31 @@ describe("WorkspaceComponent", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("gives the focus back where the person was before the dock, not to a page that took the focus for a moment while they were in the dock", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const group = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group");
+    const field = group.appendChild(document.createElement("input"));
+    const page = group.appendChild(document.createElement("button"));
+    page.addEventListener("focusin", event => {
+      DomFixture.tabOf(host, files).focus();
+      event.stopPropagation();
+    });
+
+    field.focus();
+    DomFixture.tabOf(host, files).focus();
+    page.focus();
+    const isGivenBack = document.activeElement === DomFixture.tabOf(host, files);
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(isGivenBack).toBe(true);
+    expect(document.activeElement).toBe(field);
+  });
+
   it("gives the focus to the active document, not to a field behind another tab of its group, when the person collapses the dock the focus entered from that field", async () => {
     const registry = LayoutFixture.createRegistry();
     const { files, plan, todo } = LayoutFixture;
