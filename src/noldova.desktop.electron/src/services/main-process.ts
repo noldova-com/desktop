@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellMethods, type WebViewAction, WindowClosed, WindowKeyList
+  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellEvents, ShellMethods, type WebViewAction, WindowClosed, WindowKeyList
 } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
