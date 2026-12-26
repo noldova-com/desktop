@@ -22,6 +22,7 @@ export { StopPolicy } from "../enums/stop-policy.js";
 export { TrashFailureKind } from "../enums/trash-failure-kind.js";
 export { WebViewAction } from "../enums/web-view-action.js";
 export { WebViewDownloadAction } from "../enums/web-view-download-action.js";
+export { WebViewDataKind } from "../enums/web-view-data-kind.js";
 export { WebViewDownloadFailure } from "../enums/web-view-download-failure.js";
 export { WebViewDownloadPermit } from "../enums/web-view-download-permit.js";
 export { WebViewDownloadState } from "../enums/web-view-download-state.js";

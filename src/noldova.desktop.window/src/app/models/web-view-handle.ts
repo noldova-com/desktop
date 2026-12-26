@@ -14,6 +14,7 @@ import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewIn
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IWebViewFindOptions } from "../interfaces/i-web-view-find-options.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
+import type { IWebViewLink } from "../interfaces/i-web-view-link.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
@@ -28,6 +29,7 @@ export class WebViewHandle implements IOwnedWebView {
   private readonly host: WebViewService;
   private readonly listeners: Set<(event: WebViewEvent) => void> = new Set();
   private readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set();
+  private readonly links: Set<(link: IWebViewLink | null) => void> = new Set();
   private isClosedValue: boolean = false;
   private dismissalWatch: number = 0;
 
@@ -70,6 +72,10 @@ export class WebViewHandle implements IOwnedWebView {
 
   public get isClosed(): boolean {
     return this.isClosedValue;
+  }
+
+  public get linkListeners(): readonly ((link: IWebViewLink | null) => void)[] {
+    return [...this.links];
   }
 
   public mount(host: HTMLElement): void {
@@ -179,6 +185,19 @@ export class WebViewHandle implements IOwnedWebView {
     };
   }
 
+  public watchLink(listener: (link: IWebViewLink | null) => void): () => void {
+    if (this.isClosedValue)
+      return () => undefined;
+    const added = (link: IWebViewLink | null): void => listener(link);
+    this.links.add(added);
+    if (this.links.size === 1)
+      this.host.watchLink(this, true);
+    return () => {
+      if (this.links.delete(added) && this.links.size === 0)
+        this.host.watchLink(this, false);
+    };
+  }
+
   public withdraw(): void {
     this.host.withdraw(this);
   }
@@ -208,6 +227,7 @@ export class WebViewHandle implements IOwnedWebView {
     this.isFullScreen = false;
     this.listeners.clear();
     this.dismissals.clear();
+    this.links.clear();
     return true;
   }
 }

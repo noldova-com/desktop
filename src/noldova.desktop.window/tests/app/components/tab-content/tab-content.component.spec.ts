@@ -41,6 +41,7 @@ import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { FakeTimeFormats } from "../../../../src/testing/models/fake-time-formats";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { FakeWindowDialog } from "../../../fixtures/fake-window-dialog.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { ModuleStatusFixture } from "../../../fixtures/module-status.fixture";
@@ -219,6 +220,7 @@ describe("TabContentComponent", () => {
     onPlaceShown: () => () => undefined,
     showInDialogAsync: () => Promise.resolve(),
     openBelowWindowRow: () => null,
+    openDialog: () => new FakeWindowDialog(),
     confirmAsync: () => Promise.resolve(false),
     log: () => undefined,
     noteIcon: () => undefined,

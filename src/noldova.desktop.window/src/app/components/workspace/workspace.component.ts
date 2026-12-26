@@ -104,7 +104,7 @@ export class WorkspaceComponent {
       return;
     const group = WorkspaceComponent.groupOf(target);
     const side = this.sideOf(group);
-    const before = event.relatedTarget instanceof HTMLElement ? new WeakRef(event.relatedTarget) : this.focused;
+    const before = this.focused;
     if (!Object.isUndefined(side) && !Object.isNull(before) && this.sideOf(WorkspaceComponent.groupOf(before.deref())) !== side)
       this.dockEntries.set(side, before);
     this.focused = new WeakRef(target);

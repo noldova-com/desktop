@@ -111,6 +111,7 @@ export class Resources {
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
+  public static readonly webViewLinkChannel: string = "desktop:webViewLink";
   public static readonly webViewBoxChannel: string = "desktop:webViewBox";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
@@ -141,6 +142,7 @@ export class Resources {
   public static readonly zoomChangedEvent: "zoom-changed" = "zoom-changed";
   public static readonly consoleMessageEvent: "console-message" = "console-message";
   public static readonly pageFaviconUpdatedEvent: "page-favicon-updated" = "page-favicon-updated";
+  public static readonly updateTargetUrlEvent: "update-target-url" = "update-target-url";
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
   public static readonly isControlledField: string = "isControlled";
@@ -431,6 +433,7 @@ export class Resources {
   public static readonly originField: string = "origin";
   public static readonly isPopUpField: string = "isPopUp";
   public static readonly originsField: string = "origins";
+  public static readonly kindsField: string = "kinds";
   public static readonly dispositionField: string = "disposition";
   public static readonly refusedPageLimit: number = 64;
   public static readonly refusedPageNameLimit: number = 64;
@@ -774,6 +777,18 @@ export class Resources {
   public static readonly inputRefocusKind: string = "Refocus";
   public static readonly inputTopEdgeKind: string = "TopEdge";
   public static readonly inputDismissedKind: string = "Dismissed";
+  public static readonly inputLinkKind: string = "Link";
+  public static readonly linkField: string = "link";
+  public static readonly linkPointerField: string = "pointer";
+  public static readonly linkAddressInterval: number = 16;
+  public static readonly linkRepeatInterval: number = 100;
+  public static readonly linkAnswerLimit: number = 1000;
+  public static readonly pointedLinksScript: string = "(() => { const found = []; const roots = [document]; for (const root of roots) "
+    + "for (const element of root.querySelectorAll(':hover, :focus-within')) { if (element.shadowRoot !== null) roots.push(element.shadowRoot); "
+    + "if (element.matches(':any-link:is(:hover, :focus-visible)')) found.push([typeof element.href === 'string' ? element.href : URL.parse(element.href?.animVal, element.baseURI)?.href, element.matches(':hover')]); } return found; })()";
+  public static readonly linkAddressLimit: number = 4096;
+  public static readonly linkAddressCut: string = "…";
+  public static readonly linkMovingMethods: readonly string[] = ["DOM.focus", "Runtime.evaluate", "Runtime.callFunctionOn"];
   public static readonly inputSitesHeldKind: string = "SitesHeld";
   public static readonly offersDebianPackageField: string = "offersDebianPackage";
   public static readonly inputSitesLeftKind: string = "SitesLeft";
@@ -1454,7 +1469,7 @@ export class Resources {
   public static readonly waylandPlatform: string = "wayland";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
-  public static readonly webBluetoothFeature: string = "WebBluetooth";
+  public static readonly absentPageFeatures: string = "WebBluetooth,SharedWorker";
   public static readonly windowsIcon: string = "icon-dark.ico";
   public static readonly windowIcon: string = "icon-dark-512.png";
   public static readonly lightWindowsIcon: string = "icon-light.ico";
@@ -1566,6 +1581,7 @@ export class Resources {
     webViewPanes: Resources.webViewPanesChannel,
     webViewBox: Resources.webViewBoxChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
+    webViewLink: Resources.webViewLinkChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,

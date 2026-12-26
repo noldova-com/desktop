@@ -131,6 +131,7 @@ describe("PreloadBridgeService", () => {
     pressWebView: (): void => undefined,
     answerWebViewBox: (): void => undefined,
     watchWebViewDismissal: (): void => undefined,
+    watchWebViewLink: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined,
     writeStartupPhase: (): void => undefined
@@ -231,6 +232,7 @@ describe("PreloadBridgeService", () => {
     ["no pressWebView", { ...complete, pressWebView: null }],
     ["no answerWebViewBox", { ...complete, answerWebViewBox: null }],
     ["no watchWebViewDismissal", { ...complete, watchWebViewDismissal: null }],
+    ["no watchWebViewLink", { ...complete, watchWebViewLink: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
     ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
@@ -1134,6 +1136,23 @@ describe("PreloadBridgeService", () => {
 
     expect(heard).toEqual(["Dismissed 2 Escape", "Press  "]);
     expect(bridge.webViewCalls).toEqual(["dismissal browser 3 2", "dismissal browser 3 null"]);
+  });
+
+  it("passes on the address of the link the person points at in a view, or null, skipping anything else, and starts and ends telling it through the bridge", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: unknown[] = [];
+    const input = { module: "browser", view: "3", kind: "Link" };
+    const address = "https://example.com/a";
+
+    service.onWebViewInput(t => heard.push(t.link));
+    for (const link of [{ address, pointer: { x: 4, y: 5.5 } }, { address, pointer: null }, null, undefined, 1, {}, address, { address }, { address, pointer: { x: 4 } }])
+      bridge.publishWebViewInput({ ...input, link });
+    service.watchWebViewLink("browser", "3", true);
+    service.watchWebViewLink("browser", "3", false);
+
+    expect(heard).toEqual([{ address, pointer: { x: 4, y: 5.5 } }, { address, pointer: null }, null]);
+    expect(bridge.webViewCalls).toEqual(["link browser 3 true", "link browser 3 false"]);
   });
 
   it("reads whether the window is in full screen, counting anything but a yes as no, and passes on each yes or no it reports", async () => {

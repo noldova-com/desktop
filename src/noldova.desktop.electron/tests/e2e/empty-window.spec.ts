@@ -47,7 +47,7 @@ test.describe("the empty window", () => {
       "edit", "expectWebView", "findInWebView", "grantFiles", "holdClose", "installCommand", "isElevated", "isManyWindows", "isTimingStartup", "keepAppearance", "keepSpelling", "keepWebViewPanes", "keepWebViews", "leaveWebViewMenu", "listWebViewDownloads", "logError", "logModule", "navigateWebView", "notifyAppearance", "notifyQuitShown", "notifyReady", "onCloseRequest", "onCommandWaiting", "onEvent", "onFieldMenu", "onFileDialogOpened",
       "onFullScreen", "onHistoryPress", "onMaximized", "onMenuCommand", "onNotificationOpened", "onQuitQuestion", "onStartup", "onTrayAvailable", "onUpdate", "onUpdateFailure", "onUpdateSaveRequest", "onWebViewEvent", "onWebViewInput", "onWebViewShortcut", "openBackupsFolder", "openFile", "openLicenses", "openLink", "openLogFolder", "openWebView",
       "platform", "pressWebView", "processor", "readBuild", "readFullScreen", "readLayout", "readMaximized", "readSpelling", "readStartup", "readTrayAvailable", "readUpdate", "readWebViewPermissions", "releaseWebViewFocus", "replaceMisspelling", "request", "saveFile",
-      "setAppShortcuts", "setMenuBar", "setUnsavedText", "setWebViewDownloads", "setWebViewPermission", "setWebViewShortcuts", "showInFolder", "takeCommand", "takeOpenPath", "watchWebViewDismissal", "windowKey", "writeLayout", "writeStartupPhase", "zoomWebView"
+      "setAppShortcuts", "setMenuBar", "setUnsavedText", "setWebViewDownloads", "setWebViewPermission", "setWebViewShortcuts", "showInFolder", "takeCommand", "takeOpenPath", "watchWebViewDismissal", "watchWebViewLink", "windowKey", "writeLayout", "writeStartupPhase", "zoomWebView"
     ] });
     expect(windowKey).toBe("main");
   });

@@ -24,6 +24,7 @@ import { PageBoxKind } from "../../../src/app/enums/page-box-kind";
 import { WebViewInputKind } from "../../../src/app/enums/web-view-input-kind";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import { WebViewNotOpenedException } from "../../../src/app/exceptions/web-view-not-opened.exception";
+import type { IWebViewLink } from "../../../src/app/interfaces/i-web-view-link";
 import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
@@ -1696,7 +1697,7 @@ describe("WebViewService", () => {
       expect(bridge.webViewCalls).toEqual(["release notes 1", "release notes 1"]);
     });
 
-    it("keeps the person's element read at the first of overlapping inputs and gives the focus back for each move while any is open", async () => {
+    it("gives the focus back to the element the person went to last, for each move while any of overlapping inputs is open", async () => {
       const handle = await focusableAsync();
       const other = document.body.appendChild(document.createElement("button"));
       person.focus();
@@ -1712,8 +1713,44 @@ describe("WebViewService", () => {
       input(handle, WebViewInputKind.End);
       other.remove();
 
-      expect([afterFirst, afterSecond]).toEqual([person, person]);
+      expect([afterFirst, afterSecond]).toEqual([other, other]);
       expect(bridge.webViewCalls).toEqual([]);
+    });
+
+    it("gives the focus back to the person's element, not to one the window focused on its own for a module meanwhile", async () => {
+      const handle = await focusableAsync();
+      const other = document.body.appendChild(document.createElement("button"));
+      person.focus();
+
+      input(handle, WebViewInputKind.Start);
+      TestBed.inject(AutomaticFocusService).run(() => other.focus());
+      const meanwhile = document.activeElement;
+      takeFocus(handle);
+      other.remove();
+
+      expect(meanwhile).toBe(other);
+      expect(document.activeElement).toBe(person);
+      input(handle, WebViewInputKind.End);
+    });
+
+    it("tells nothing around the page of a focus it gave back at once, so nobody takes the page for the person's place, but of one the page keeps", async () => {
+      const handle = await focusableAsync();
+      const heard: (EventTarget | null)[] = [];
+      const hear = (event: Event): number => heard.push(event.target);
+      host.addEventListener("focusin", hear);
+      person.focus();
+
+      input(handle, WebViewInputKind.Start);
+      takeFocus(handle);
+      person.remove();
+      takeFocus(handle);
+      const whileOpen = [...heard];
+      input(handle, WebViewInputKind.End);
+      takeFocus(handle);
+      host.removeEventListener("focusin", hear);
+
+      expect(whileOpen).toEqual([]);
+      expect(heard).toEqual([handle.guest]);
     });
 
     it("leaves the person's focus in the view when they press in the page while an input is open, and releases the page's focus at its end", async () => {
@@ -1853,7 +1890,7 @@ describe("WebViewService", () => {
       const moved = document.activeElement;
       takeFocus(second);
 
-      expect([afterTake, moves]).toEqual([second.guest, 3]);
+      expect([afterTake, moves]).toEqual([second.guest, 2]);
       expect([moved, document.activeElement]).toEqual([first.guest, first.guest]);
     });
 
@@ -1874,20 +1911,21 @@ describe("WebViewService", () => {
       expect([afterFirst, document.activeElement]).toEqual([second.guest, second.guest]);
     });
 
-    it("doesn't take another page's input for the person when both took the focus with nothing focused before", async () => {
+    it("doesn't take another page's input for the person when both took the focus with nothing focused before, until the person goes to one of them", async () => {
       const first = await focusableAsync();
       const second = await focusableAsync();
       first.frame.style.setProperty("visibility", "visible");
       person.blur();
       input(first, WebViewInputKind.Start);
       input(second, WebViewInputKind.Start);
-      first.guest.focus();
 
-      takeFocus(second);
-      const afterSecond = document.activeElement;
       takeFocus(first);
+      takeFocus(second);
+      const afterBoth = document.activeElement;
+      first.guest.focus();
+      takeFocus(second);
 
-      expect([afterSecond, document.activeElement]).toEqual([document.body, first.guest]);
+      expect([afterBoth, document.activeElement]).toEqual([document.body, first.guest]);
     });
 
     it("gives the focus back to the person's element when the window moves it into the page on its own while an input is open, and leaves it there with none open", async () => {
@@ -2062,6 +2100,89 @@ describe("WebViewService", () => {
 
       expect(heard).toEqual([]);
       expect(calls()).toEqual(["dismissal notes 1 1"]);
+    });
+  });
+
+  describe("the link the person points at in a page", () => {
+    function tell(handle: WebViewHandle, link: string | null): void {
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Link, link: Object.isNull(link) ? null : { address: link, pointer: null } });
+    }
+
+    function calls(): string[] {
+      return bridge.webViewCalls.filter(t => t.startsWith("link"));
+    }
+
+    it("tells each listener the address and that it is gone, and asks the main process once for several until the last one ends", async () => {
+      const handle = await openAsync();
+      const heard: string[] = [];
+
+      const releases = ["first", "second"].map(name => handle.watchLink(t => heard.push(`${name} ${String(t?.address)}`)));
+      tell(handle, "https://example.com/a");
+      releases[0]?.();
+      releases[0]?.();
+      tell(handle, null);
+      const whileOne = calls();
+      releases[1]?.();
+      tell(handle, "https://example.com/b");
+      handle.watchLink(t => heard.push(`third ${String(t?.address)}`));
+
+      expect(heard).toEqual(["first https://example.com/a", "second https://example.com/a", "second undefined"]);
+      expect(whileOne).toEqual(["link notes 1 true"]);
+      expect(calls()).toEqual(["link notes 1 true", "link notes 1 false", "link notes 1 true"]);
+    });
+
+    it("tells where in the view the person's mouse is, wherever the view is in its window, and no place when none is known", async () => {
+      const handle = await openAsync();
+      const heard: (IWebViewLink | null)[] = [];
+      vi.spyOn(handle.guest, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 40, 600, 300));
+
+      handle.watchLink(t => heard.push(t));
+      for (const pointer of [{ x: 130, y: 320.5 }, null])
+        bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Link, link: { address: "https://example.com/a", pointer } });
+
+      expect(heard).toEqual([{ address: "https://example.com/a", pointer: { x: 30, y: 280.5 } }, { address: "https://example.com/a", pointer: null }]);
+    });
+
+    it("counts a listener given twice as two", async () => {
+      const handle = await openAsync();
+      const heard: (string | undefined)[] = [];
+      const listener = (link: IWebViewLink | null): void => void heard.push(link?.address);
+
+      handle.watchLink(listener)();
+      const release = handle.watchLink(listener);
+      handle.watchLink(listener);
+      release();
+      tell(handle, "https://example.com/a");
+
+      expect(heard).toEqual(["https://example.com/a"]);
+    });
+
+    it("tells the other listeners when one throws, and reports its error", async () => {
+      const handle = await openAsync();
+      const fault = new Error("The label is gone.");
+      const heard: (string | undefined)[] = [];
+
+      handle.watchLink(() => {
+        throw fault;
+      });
+      handle.watchLink(t => heard.push(t?.address));
+      tell(handle, "https://example.com/a");
+
+      expect([heard, errors]).toEqual([["https://example.com/a"], [fault]]);
+    });
+
+    it("ends without a call as the view closes, and a closed view starts none", async () => {
+      const handle = await openAsync();
+      const heard: (string | undefined)[] = [];
+
+      const release = handle.watchLink(t => heard.push(t?.address));
+      handle.close();
+      release();
+      tell(handle, "https://example.com/a");
+      handle.watchLink(t => heard.push(t?.address))();
+
+      expect(heard).toEqual([]);
+      expect(calls()).toEqual(["link notes 1 true"]);
     });
   });
 });

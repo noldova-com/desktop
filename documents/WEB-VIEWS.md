@@ -34,6 +34,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.endFind()` | Ends the running search and clears its highlights. |
 | `handle.subscribe(listener)` | Reports the view's events, below, and returns a release. |
 | `handle.watchDismissal(listener)` | Waits for the person's next [click or Escape in the page](#closing-something-open-over-a-page), once, and returns a release. |
+| `handle.watchLink(listener)` | Tells [the link the person points at](#the-link-the-person-points-at), and `null` once there is none, and returns a release. |
 | `handle.close()` | Ends the view and its pending calls. |
 
 - Closing the pane, or deactivating the window part, closes its views.
@@ -337,6 +338,25 @@ While a page has the focus, its clicks and keys go to the page alone, so the win
   While a tap gesture the runtime part sent is still on its way, the host can't tell the person's press apart and counts none.
 - The part learns that the person clicked or pressed Escape, not where, and nothing of any other key.
 
+### The link the person points at
+
+`handle.watchLink(listener)` tells the window part the address of the link under the person's mouse, or of the one they reached with the keyboard, such as with Tab, in the page or any of its frames, so the part can show where the link goes.
+The link is an `address` and a `pointer`, the last place of the person's mouse in the view, `x` and `y` in CSS pixels from its top-left corner, or `null` when that isn't known.
+It tells the link again as the mouse moves over it, so what shows the address can keep out of the mouse's way.
+It tells `null` once there is none: the mouse or the focus left the link, or the page went away or crashed.
+
+- The host listens to the page's links only while a part does, sends the newest link at most once every 16 ms, and tells only the view's own window; the link is never logged, saved or sent to the runtime part.
+- An agent's mouse and focus don't count: once the runtime part sends an `Input` call, `DOM.focus`, `Runtime.evaluate` or `Runtime.callFunctionOn`, a new address counts only after the person moves the mouse, turns the wheel or presses something in the page.
+  The engine names a focused link again each time the mouse leaves another one, so after such a call, until the person presses something in the page or the page is another, the host asks the page's frames whether the mouse is over the link before it tells it.
+- The address is the page's own text, as the engine gives it, such as `https://example.com/a`, `mailto:` or `javascript:`; the part shows it as text and never loads it.
+  One longer than 4,096 characters has its middle replaced by `…`.
+- The engine doesn't say which frame a link is in, so when a frame shows another document, the host asks the frames whether the link is still under the mouse or has the focus, and drops it if not.
+- The link under the mouse is gone once the mouse leaves the view for another part of the window, another view or another window, and is told again when the mouse is back over it.
+  A mouse a test moves through the DevTools protocol never leaves a view, so such a test moves it off the link first.
+- The frames answer with the links under the mouse or with the focus and never hear the address; no answer within a second counts as none.
+  An answer from before the person or an agent did something, a frame showed another document or another page took the view's place counts for nothing, and the host asks again.
+- A stated limit: the engine reports a link the page's own script focuses like one the person reached with the keyboard, so that one counts too.
+
 ## The runtime's controls
 
 The runtime part reaches the module's views through `context.webViews`, by the view's id, and never another module's.
@@ -354,13 +374,26 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `setPrivacyAsync(profileKey, privacy)` | Sets the profile's [privacy settings](#privacy), in place of any it had. |
 | `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
 | `findStoredSitesAsync(profileKey, origins)` | Answers which of 1 to 100 sites still store something in the profile, as [Sites the person uses](#sites-the-person-uses) says. |
-| `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), and ends the pending calls of its views. |
+| `clearProfileAsync(profileKey, kinds?)` | Clears the [kinds](#clearing-a-profile) of the profile's data the module names, or all of them. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.
   The main process answers that request only once it has accepted the connection, so a request the runtime sends while the main process still attaches is answered on the new connection.
   A request with no answer after 30 seconds fails as `TimedOut`, the runtime's log names the module, and it isn't asked again until another main process connects.
 - While no main process is connected, every call fails as `Unavailable`; when its connection ends, the calls in flight fail so, and each listed view closes with a `Closed` event.
+
+### Clearing a profile
+
+`clearProfileAsync(profileKey, kinds?)` clears what the module names of these kinds, and all of them when it names none, also a kind a later version adds:
+
+| `WebViewDataKind` | What goes |
+|---|---|
+| `SiteData` | What the sites saved: the cookies, the storage, the cache and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
+| `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. |
+
+- With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
+- With `Permissions` alone, the sites keep what they saved, no call ends and no view raises `ProfileCleared`.
+- A call that can't clear all it was asked for fails as `Unavailable`, and has cleared what it could.
 
 ### Events
 
@@ -726,12 +759,12 @@ A module whose `webViews.json` has `"browser": { "name": "SampleBrowser", "versi
 | `version` | Numbers with dots between them only. |
 
 - Any other name or version stops the build with a sentence that names the field.
-- The request header, `navigator.userAgent` and `navigator.appVersion` say the same in pages, frames, workers, shared workers and [pop-ups](#pop-ups), and so do the requests for WebSockets and for the files a page downloads.
+- The request header, `navigator.userAgent` and `navigator.appVersion` say the same in pages, frames, workers and [pop-ups](#pop-ups), and so do the requests for WebSockets and for the files a page downloads.
 - No page and no call of the module's runtime part changes it, and [webViews.json](#webviewsjson) refuses the methods that would.
   A script the module itself runs in a page can still hide `navigator.userAgent` there, as the page's own can, which changes nothing that is sent.
 - The app's own windows and requests, such as update checks, keep theirs, and so do the views of a module that names no browser.
-- The engine keeps the user agent of pop-ups and of scripts in shared workers once for the whole app.
-  So in an app where several modules open web views and one of them names a browser, the pop-ups and shared workers of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
+- The engine keeps the user agent of pop-ups once for the whole app.
+  So in an app where several modules open web views and one of them names a browser, the pop-ups of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
 
 `navigator.languages` holds the app's language and then the system's preferred ones, in pages, frames and workers alike.
 On Linux, where the system names no language, as with the locale `C.UTF-8`, `C` or `POSIX`, a page gets `en-US` and `en`, as in other Chromium browsers.
@@ -823,7 +856,7 @@ Without it the module is told nothing and the question is refused.
 A [filter's script](#the-filter) runs in a page and its frames of the same origin only.
 A module that has to change what any script of a page reads, such as the readings that tell one browser from another, declares `"script": true` beside `settings` and gives its `WebViewPrivacy` a `script`, at most 1,048,576 characters.
 
-- It runs before the page's own scripts in the page, in its frames of any site, and in the workers these start, except shared ones, so it can't count on `window` or `document`.
+- It runs before the page's own scripts in the page, in its frames of any site, and in the workers these start, so it can't count on `window` or `document`.
   In a worker it must not read `self.location`: the worker has no address yet, and the engine ends the page's whole process.
   `self.origin` and `self.navigator` work there.
 - It runs as the body of a function with one parameter, `pageOrigin`, the origin of the view's page, such as `https://example.com`; the frame's own is `self.origin`.
@@ -843,8 +876,6 @@ A module that has to change what any script of a page reads, such as the reading
 
 What it doesn't reach, or can't change, since the engine works that way:
 
-- A shared worker gets no script: the engine offers one only to whoever controls the whole browser.
-  The host refuses a worker's script that no view's page asked for, so only a shared worker whose code the page holds itself, such as in a `blob:` address, runs at all.
 - A service worker never starts, with or without a script: the host refuses its code.
 - The sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this one.
 - The engine itself stays the same: the order and values of its request headers, how it opens a TLS connection, how long drawing and computing take, and layout, such as a text's width, which shows which fonts are installed.
@@ -903,7 +934,8 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   When the person's focus was in the view when the call started, or the person presses in the page while it runs, the window leaves the focus there and releases the emulation once the call ends.
   The window's own code and a module's window part move the person's focus into the page with `focus()` on the view's element, such as after an address the person entered, an allowed question, a closed dialog or F6; a page or an agent never goes through that call, so the window leaves that focus there too, and a module calls it only for something the person did.
   A focus the window moves on its own for a module, into the view a module shows with `showView` or into the tab that shows once a module closed another, isn't the person's: while a call is open the window gives it back as it does the page's own.
-  Once the person then goes on elsewhere in the window while a call is still open, the window gives the focus back to the element they went to.
+  Once the person goes on elsewhere in the window while a call is still open, the window gives the focus back to the element they went to last.
+  A focus given back at once is never told around the view, so neither the workspace nor the view's tab takes the page for the person's last place.
   The host tells the person's press from the relay's own by counting the presses the relay sends, one for a mouse `mousePressed` and one for each point of a touch `touchStart` that the previous touch event didn't list by its `id`, since the engine raises an event only for a new point, so a press that lands while the relay sends input still counts as the person's for this notice, though not for `hadRecentInput`; during another `Input` call that can press, such as `Input.synthesizeTapGesture`, a press counts as the relay's.
   The window also releases the emulation when the person's own focus enters the view with no call open; the page then really has the focus, so it sees no `blur` then either.
   A new page starts with no emulation, and when a view binds a new page, such as a moved tab's view, the host detaches from the old page, which ends its emulation.
@@ -1066,7 +1098,7 @@ Location stays refused, without a question.
 - The engine takes one answer for a request of the camera and the microphone together, so the host refuses it without a question when the person blocked either.
 - `permissionsAsync`, `setPermissionAsync` and `clearPermissionsAsync` read, set and forget what the person chose for the sites of a profile, so the module can show it and the person can change it.
   A change to `Ask` or `Block` doesn't stop a camera or a microphone a page already uses, and an `AllowOnce` still counts after a change to `Ask`, two stated limits.
-  The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`.
+  The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`, unless the [kinds](#clearing-a-profile) it names leave out `Permissions`.
   A file that makes no sense counts as empty, and one the host can't read at that moment is never written over; both leave a line in the log.
 - On macOS, the system asks the person once itself whether the app may use the camera or the microphone, after the person allowed the page; Windows has a switch for it in its settings.
   When the system says no, the page is refused, and the view raises `RequestRefused` with `systemPermission`, so the module can say where to change it.
@@ -1092,6 +1124,11 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   It also looks up no name that another person's browser made up for a call, a random id that ends in `.local`.
   Every other name goes on as before, except one that looks like such an id: five parts joined by dashes, of at most 8, 4, 4, 4 and 12 characters, the third starting with a 4.
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
+- Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
+  The app turns them off at its start, for its own window's pages too.
+- A page's own workers run, also in a frame of another site.
+  The host refuses the code that a worker loads from an address for a worker of its own, and the code of a worker from a `data:` address, so neither runs.
+  A worker that another worker starts from a `blob:` address runs.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.

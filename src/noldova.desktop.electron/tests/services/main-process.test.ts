@@ -59,7 +59,7 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("win32"));
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
+      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
       JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.windows.length);
   }
@@ -101,7 +101,7 @@ export class MainProcessTests {
     await electron.app.becomeReadyAsync();
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
+      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.app.count("window-all-closed"));
     Assert.areEqual(0, electron.windows.length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Another main process owns this data directory, so this one (1000) quits and asks that one to show its window.").length);
@@ -1663,7 +1663,7 @@ export class MainProcessTests {
   @TestData("linux")
   @TestData("win32")
   @TestData("darwin")
-  public async turnsOffWebBluetoothForEveryPageBeforeReadyKeepingTheFeaturesThePersonTurnedOff(platform: string): Promise<void> {
+  public async turnsOffWebBluetoothAndSharedWorkersForEveryPageBeforeReadyKeepingTheFeaturesThePersonTurnedOff(platform: string): Promise<void> {
     const electron = new FakeElectron(true, true);
     const kept = new FakeElectron(true, true);
     kept.app.switches.set("disable-blink-features", "Notifications");
@@ -1671,8 +1671,8 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
     await MainProcessStartFixture.startAsync(kept, new FakeMainProcessEnvironment(platform));
 
-    Assert.areEqual("appendSwitch disable-blink-features WebBluetooth", electron.app.calls.filter(t => t.startsWith("appendSwitch disable-blink-features")).join(","));
-    Assert.areEqual("appendSwitch disable-blink-features Notifications,WebBluetooth", kept.app.calls.filter(t => t.startsWith("appendSwitch disable-blink-features")).join(","));
+    Assert.areEqual("appendSwitch disable-blink-features WebBluetooth,SharedWorker", electron.app.calls.filter(t => t.startsWith("appendSwitch disable-blink-features")).join(","));
+    Assert.areEqual("appendSwitch disable-blink-features Notifications,WebBluetooth,SharedWorker", kept.app.calls.filter(t => t.startsWith("appendSwitch disable-blink-features")).join(","));
   }
 
   @TestMethod

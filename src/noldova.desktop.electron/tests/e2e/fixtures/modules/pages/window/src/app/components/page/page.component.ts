@@ -48,6 +48,8 @@ export class PageComponent {
   protected readonly choices: WritableSignal<string> = signal(String.empty);
   protected readonly answers: readonly WebViewPermissionAnswer[] = Object.values(WebViewPermissionAnswer);
   protected readonly dismissals: WritableSignal<string> = signal(String.empty);
+  protected readonly links: WritableSignal<string> = signal(String.empty);
+  protected readonly linkPlace: WritableSignal<string> = signal(String.empty);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly content: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("content");
   private readonly handles: IWebViewHandle[] = [];
@@ -69,6 +71,14 @@ export class PageComponent {
 
   protected watch(): void {
     this.handles[0]?.watchDismissal(t => this.dismissals.update(heard => `${heard}${t} `));
+  }
+
+  protected watchLinks(): void {
+    this.handles[0]?.watchLink(t => this.links.update(heard => {
+      const address = t?.address ?? "none";
+      return heard.endsWith(`${address} `) ? heard : `${heard}${address} `;
+    }));
+    this.handles[0]?.watchLink(t => this.linkPlace.set(Object.isNull(t) || Object.isNull(t.pointer) ? String.empty : `${Math.round(t.pointer.x)} ${Math.round(t.pointer.y)}`));
   }
 
   protected act(id: string, action: string): void {

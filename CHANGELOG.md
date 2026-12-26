@@ -4,6 +4,55 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.85
+
+**Web views**
+
+- Web workers that a page starts from a file or a `blob:` address run again (#1428).
+- A page's `alert()`, `confirm()` and `prompt()` wait in a box over that page only, which names the site, so the rest of the window stays usable (#1394).
+  Only the person answers it, so no module may declare `Page.handleJavaScriptDialog` any more.
+- Reload on a page that came from a sent form asks the person first, and sends the form again only after their yes (#1405).
+  `WebViewBoxKind` has the new value `SendAgain`, which an app with its own box must show.
+- Pages follow the look the app shows, light or dark, and change with it without a reload (#1402).
+  `IThemeHost` has the new field `themeSource`, which an app's own test double must add.
+- A public website no longer makes macOS ask whether the app may find devices on your networks (#1411).
+- An app says that a page asked for something it can't use only when the person's own press caused it (#1421).
+  What a page asks for by itself is refused in its console only, so a module's test that expects `RequestRefused` without a press must change.
+- A page that the window or a module's window part focuses for the person keeps the focus, also while the module's own call to it is open, such as after an entered address, an allowed question, a closed dialog or F6 (#1430).
+  An agent's input or a script in a page can't take the focus from a person who just left the page for another part of the window.
+- A key that a module sends to a page is answered once the page has handled it, so what the module reads next is the page after that key (#1426).
+
+**Windows**
+
+- In an app with browser-style document tabs, the pages reach the window's edges, and each page of a split window has its tabs above it in the window row (#1425).
+- `DocumentContribution` has the new `loadWhenNone`, what the window shows while no document is open (#1412).
+  `IWindowPartContext` has the new `hasDocuments` and `closeWindowAsync()`, which an app's own test double must add.
+  "No modules" shows only in an app without modules.
+- On macOS, a window that closed without a document no longer comes back at the next start once the person opened a new one (#1417).
+
+**Settings**
+
+- `desktop.openSettings` with `{ "page": …, "setting": … }` opens Settings at that setting (#1400).
+- One option of a `Choice` setting can show only in some apps, with `shownWith` (#1413).
+  `BrowserModule` is a new condition beside `PermissionsModule` and `NoBrowserModule`.
+- An app can start with its tray icon off, by naming `desktop.trayIcon` in its `desktop.settingDefaults` (#1427).
+  On Windows and Linux such an app ends with its last window.
+- A module that looks for newer versions of the tools it uses declares `"toolUpdates": true` in its `module.json`, and Settings then says that such modules follow the same choice (#1401).
+  An earlier Noldova Desktop's build refuses the field, so the module moves its lowest Noldova Desktop version to this one in the same change.
+- The line a module shows under a setting has a place of its own, and four texts in Settings fit every app (#1401).
+
+**Apps**
+
+- The app goes on looking for a newer version while an update is ready, and the ready one stays installable until the newer one has passed every check (#1403).
+  `IUpdater` has the new members `formatHeldPath`, `holdAsync`, `dropHeldAsync` and `dropPackageAsync`, and `INativeUpdater` has `setFeedURL`, which an app's own test doubles must add.
+- An update goes on when the app's runtime ends before it answers the stop (#1396).
+- On Windows, a folder or file that was replaced by another one is no longer taken for the one before (#1393).
+
+**Packages**
+
+- `release-app.yml` no longer installs the macOS package on a hosted Mac before it publishes (#1398).
+  A caller that sets `installer-runs-on-macos-arm64` or `installer-runs-on-macos-x64` must take it out.
+
 ## 0.0.84
 
 **Web views**
