@@ -120,7 +120,7 @@ export class WebViewCommand {
       return false;
     const count = hosts.length + addresses.length;
     return count > 0 && count <= Resources.webViewKeptEntriesLimit && hosts.every(t => Object.isString(t) && WebViewCommand.isHost(t))
-      && addresses.every(t => Object.isString(t) && t.length <= Resources.webViewAddressLimit && Resources.webViewSitePattern.test(t));
+      && addresses.every(t => Object.isString(t) && t.length <= Resources.webViewAddressLimit && Resources.webViewKeptAddressPattern.test(t));
   }
 
   private static readList(value: object, field: string): unknown {
@@ -128,7 +128,7 @@ export class WebViewCommand {
   }
 
   private static isHost(value: string): boolean {
-    return Resources.webViewSitePrefixes.some(t => WebViewCommand.isOrigin(`${t}${value}`));
+    return Resources.webViewKeptHostPrefixes.some(t => WebViewCommand.isOrigin(`${t}${value}`));
   }
 
   private static isOrigins(value: unknown): boolean {
