@@ -31,9 +31,10 @@ export class WebViewZooms {
   public static fromJson(value: unknown, path?: string): WebViewZooms {
     const reader = JsonReader.fromValue(value, path);
     WireContract.requireKnownFields(reader, WebViewZooms.FIELDS);
+    const hosts = reader.hasField(Resources.hostsField) ? reader.readObject(Resources.hostsField) : null;
     return WireContract.create(reader, () => new WebViewZooms(
       reader.readNumber(Resources.usualField),
-      reader.hasField(Resources.hostsField) ? new Map(Object.entries(reader.readObject(Resources.hostsField).toJson()).map(([host, factor]) => [host, Number(factor)])) : null));
+      Object.isNull(hosts) ? null : new Map(Object.keys(hosts.toJson()).map(t => [t, hosts.readNumber(t)]))));
   }
 
   public zoomOf(host: string): number {

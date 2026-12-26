@@ -72,6 +72,15 @@ export class WebViewZoomsTests {
     Assert.areEqual("$.usual", Assert.throws(() => WebViewZooms.fromJson({ usual: "1" }), JsonException).path);
     Assert.areEqual("$.hosts", Assert.throws(() => WebViewZooms.fromJson({ usual: 1, hosts: [] }), JsonException).path);
     Assert.areEqual("$.extra", Assert.throws(() => WebViewZooms.fromJson({ usual: 1, extra: 1 }), JsonException).path);
-    Assert.throws(() => WebViewZooms.fromJson({ usual: 1, hosts: { "example.com": "wide" } }), JsonException);
+  }
+
+  @TestMethod
+  @TestData("wide")
+  @TestData("1.5")
+  @TestData(true)
+  public refusesAHostsZoomThatIsNotANumber(factor: string | boolean): void {
+    const refused = Assert.throws(() => WebViewZooms.fromJson({ usual: 1, hosts: { example: factor } }), JsonException);
+
+    Assert.areEqual("$.hosts.example", refused.path);
   }
 }

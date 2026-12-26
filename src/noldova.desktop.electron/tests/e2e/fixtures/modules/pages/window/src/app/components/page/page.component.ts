@@ -28,7 +28,7 @@ import { ShownView } from "./shown-view";
 export class PageComponent {
   private static readonly PROFILE_KEY: string = "main";
   private static readonly VIEW_COUNT: number = 2;
-  private static readonly ZOOMS: WebViewZooms = new WebViewZooms(1.25, new Map([["localhost", 1.5]]));
+  private static readonly ZOOMS: WebViewZooms = new WebViewZooms(1.25, new Map([["localhost", 1.5], ["a.localhost", 1.5]]));
   private static readonly SEARCHES: ReadonlyMap<string, string> = new Map([["find", "Second"], ["findLetter", "e"], ["findMissing", "Nowhere"]]);
   private static readonly CHOICES: ReadonlyMap<string, WebViewDownloads> = new Map([
     ["saving", WebViewDownloads.ToDownloads], ["asking", WebViewDownloads.Ask], ["waiting", WebViewDownloads.ToDownloads]
