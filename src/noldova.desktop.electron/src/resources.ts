@@ -1398,6 +1398,8 @@ export class Resources {
   public static readonly secretPortalFeature: string = "DbusSecretPortal";
   public static readonly failureReportsFeature: string = "NetworkErrorLogging";
   public static readonly localNameFeature: string = "WebRtcHideLocalIpsWithMdns";
+  public static readonly hostRulesSwitch: string = "host-resolver-rules";
+  public static readonly callNameRules: string = "MAP ????????-????-4???-????-????????????.local ~NOTFOUND,MAP ????????-????-4???-????-????????????.local. ~NOTFOUND";
   public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";

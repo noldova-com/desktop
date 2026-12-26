@@ -1046,6 +1046,8 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
 - The app starts with the engine's feature `NetworkErrorLogging` off, on every system, so the engine sends no server a report about a failed request.
 - It starts with `WebRtcHideLocalIpsWithMdns` off too, so a page that uses WebRTC doesn't make the engine look for devices on the local network, and macOS doesn't ask the person to allow that.
+  It also looks up no name that another person's browser made up for a call, a random id that ends in `.local`.
+  Every other name goes on as before, except one that looks like such an id: five parts joined by dashes, of at most 8, 4, 4, 4 and 12 characters, the third starting with a 4.
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.

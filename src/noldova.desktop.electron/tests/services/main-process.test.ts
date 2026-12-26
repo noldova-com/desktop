@@ -46,6 +46,7 @@ export class MainProcessTests {
   private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true, quitsAll: true };
   private static readonly WINDOWS: string = "desktop.appWindowsChanged";
   private static readonly QUIT_ANSWER: number = 2;
+  private static readonly CALL_NAME_RULES: string = "MAP ????????-????-4???-????-????????????.local ~NOTFOUND,MAP ????????-????-4???-????-????????????.local. ~NOTFOUND";
   private static readonly SHORTCUTS: string = "desktop.appShortcutsChanged";
   private static readonly MAC_KEYS: readonly JsonObject[] = ["Mod+Q", "Mod+H", "Mod+Alt+H", "Mod+M", "Mod+Shift+W"].map(t => ({ key: t, command: null, isGlobal: false }));
 
@@ -56,7 +57,7 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("win32"));
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
+      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
       JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.windows.length);
   }
@@ -83,7 +84,7 @@ export class MainProcessTests {
     electron.app.isReady = true;
     await started;
 
-    const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-features", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
+    const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-features", "appendSwitch host-resolver-rules", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
     Assert.areEqual(JSON.stringify(beforeReady),
       JSON.stringify(electron.app.calls.map(t => t.split(" ").slice(0, 2).join(" ")).filter(t => beforeReady.includes(t))));
     Assert.areEqual(2, electron.protocol.schemes.length);
@@ -98,7 +99,7 @@ export class MainProcessTests {
     await electron.app.becomeReadyAsync();
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
+      JSON.stringify(["setName Noldova Desktop Sample", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.app.count("window-all-closed"));
     Assert.areEqual(0, electron.windows.length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Another main process owns this data directory, so this one (1000) quits and asks that one to show its window.").length);
@@ -1641,6 +1642,19 @@ export class MainProcessTests {
     Assert.areEqual("appendSwitch enable-features Own,PartitionConnectionsByNetworkIsolationKey|false",
       await features(true, "linux", "Own"));
     Assert.areEqual("|true", await features(new Error("unreadable"), "darwin"));
+  }
+
+  @TestMethod
+  @TestData("", "")
+  @TestData("MAP own.example 127.0.0.1", ",MAP own.example 127.0.0.1")
+  public async looksUpNoNameAnotherPersonsBrowserMadeUpForACallAndKeepsThePersonsOwnRules(rules: string, kept: string): Promise<void> {
+    const electron = new FakeElectron(true, true);
+    electron.app.switches.set("host-resolver-rules", rules);
+
+    await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("darwin"));
+
+    Assert.areEqual(`appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}${kept}`,
+      electron.app.calls.filter(t => t.startsWith("appendSwitch host-resolver-rules")).join(","));
   }
 
   @TestMethod
