@@ -80,6 +80,7 @@ import { WebViewFormGuard } from "./web-view-form-guard.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewFrameTyping } from "./web-view-frame-typing.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewLinkWatch } from "./web-view-link-watch.js";
@@ -1537,7 +1538,7 @@ export class OpenWebView implements IWebViewPressTarget {
     });
     guest.on(Resources.consoleMessageEvent, event => {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
-        this.refuse(Resources.printRequest, event.frame?.origin ?? null);
+        this.refuse(Resources.printRequest, WebViewFrameValues.readOne(() => event.frame?.origin));
     });
     guest.on(Resources.pageFaviconUpdatedEvent, (_event, favicons) => {
       if (this.isBound(guest))

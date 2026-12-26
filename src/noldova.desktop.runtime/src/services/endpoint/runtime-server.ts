@@ -80,6 +80,8 @@ export class RuntimeServer implements IEventSink {
   private updating: Failure | null = null;
   private readonly saved: Set<number> = new Set();
   private readonly settingAnswers: Set<Promise<void>> = new Set();
+  private readonly handshakeWaits: Map<PromiseWithResolvers<void>, readonly ClientSession[]> = new Map();
+  private isEnding: boolean = false;
   private nextConnection: number = 1;
 
   public readonly closures: ClientClosures;
@@ -116,6 +118,10 @@ export class RuntimeServer implements IEventSink {
     return this.sessions.size;
   }
 
+  public get connectingCount(): number {
+    return this.connecting.length;
+  }
+
   public get isChangingSettings(): boolean {
     return this.settingAnswers.size > 0;
   }
@@ -127,6 +133,13 @@ export class RuntimeServer implements IEventSink {
   public countOtherClients(context: RequestContext): number {
     const asker = this.askers.get(context);
     return [...this.sessions].filter(t => t !== asker && t.state === SessionState.Authenticated).length;
+  }
+
+  public handshakesEndedAsync(): Promise<void> {
+    const ended = Promise.withResolvers<void>();
+    this.handshakeWaits.set(ended, this.connecting);
+    this.checkHandshakes();
+    return ended.promise;
   }
 
   public async listenTcpAsync(): Promise<Endpoint> {
@@ -157,6 +170,12 @@ export class RuntimeServer implements IEventSink {
   public admit(): void {
     this.refusal = null;
     for (const session of this.refusals.keys())
+      session.end();
+  }
+
+  public stopAdmitting(): void {
+    this.isEnding = true;
+    for (const session of this.connecting)
       session.end();
   }
 
@@ -215,6 +234,14 @@ export class RuntimeServer implements IEventSink {
       await rm(this.socketPath, { force: true });
   }
 
+  private get connecting(): readonly ClientSession[] {
+    return [...this.sessions].filter(t => RuntimeServer.isConnecting(t));
+  }
+
+  private static isConnecting(session: ClientSession): boolean {
+    return session.state === SessionState.AwaitingHandshake || session.state === SessionState.Verifying;
+  }
+
   private static listenAsync(server: Server, listen: () => void): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       server.once(Resources.errorEvent, reject);
@@ -233,6 +260,20 @@ export class RuntimeServer implements IEventSink {
     catch {
       return Resources.unreadableError;
     }
+  }
+
+  private checkHandshakes(): void {
+    for (const [wait, awaited] of this.handshakeWaits) {
+      if (awaited.some(t => RuntimeServer.isConnecting(t)))
+        continue;
+      this.handshakeWaits.delete(wait);
+      wait.resolve();
+    }
+  }
+
+  private enter(session: ClientSession, state: SessionState, client: string): void {
+    session.enter(state, client);
+    this.checkHandshakes();
   }
 
   private answer(session: ClientSession, response: Response, method: QualifiedName | null = null): void {
@@ -291,7 +332,7 @@ export class RuntimeServer implements IEventSink {
   private handleInvalidFrame(session: ClientSession, error: unknown): void {
     const failure = error instanceof ProtocolException ? new Failure(error.code, error.message) : new Failure(FailureCode.InvalidMessage, Resources.invalidFrame);
     this.answer(session, Response.failure(null, failure));
-    if (failure.code === FailureCode.FrameTooLarge || session.state === SessionState.AwaitingHandshake || session.state === SessionState.Verifying)
+    if (failure.code === FailureCode.FrameTooLarge || RuntimeServer.isConnecting(session))
       session.end();
   }
 
@@ -300,6 +341,7 @@ export class RuntimeServer implements IEventSink {
     this.refusals.delete(session);
     if (this.admitted.delete(session))
       this.closures.report(new ClientClosure(session.connection, null));
+    this.checkHandshakes();
     this.changed();
   }
 
@@ -320,11 +362,15 @@ export class RuntimeServer implements IEventSink {
   }
 
   private accept(socket: Socket): void {
+    if (this.isEnding) {
+      socket.destroy();
+      return;
+    }
     this.mainProcessCheck.accept?.(socket);
     const session = new ClientSession(socket, this.nextConnection++, this.settings.maximumFrameLength, this.listener);
     this.sessions.add(session);
     const timer = setTimeout(() => setImmediate(() => {
-      if (session.state === SessionState.AwaitingHandshake || session.state === SessionState.Verifying)
+      if (RuntimeServer.isConnecting(session))
         session.close();
     }), this.settings.handshakeTimeout);
     socket.once(Resources.closeEvent, () => clearTimeout(timer));
@@ -343,7 +389,7 @@ export class RuntimeServer implements IEventSink {
       return;
     }
     if (!Object.isNull(this.identity.findMismatch(message.identity))) {
-      session.enter(SessionState.OtherBuild, message.client);
+      this.enter(session, SessionState.OtherBuild, message.client);
       this.answer(session, Response.failure(message.id, new Failure(FailureCode.BuildMismatch, Resources.formatBuildMismatchFailure(ProductInfo.current.name), this.handover.toJson())));
       return;
     }
@@ -370,7 +416,7 @@ export class RuntimeServer implements IEventSink {
     if (isMainProcess === false)
       this.diagnostics.write(Resources.formatMainProcessRefused(session.connection));
     this.refusedMainProcesses.add(session);
-    session.enter(SessionState.OtherBuild, handshake.client);
+    this.enter(session, SessionState.OtherBuild, handshake.client);
     this.answer(session, Response.failure(handshake.id, new Failure(FailureCode.Unauthorized, Resources.mainProcessRefused, this.handover.toJson())));
   }
 
@@ -382,12 +428,12 @@ export class RuntimeServer implements IEventSink {
     }
     if (!Object.isNull(this.refusal)) {
       this.refusals.set(session, this.refusal);
-      session.enter(SessionState.Refused, message.client);
+      this.enter(session, SessionState.Refused, message.client);
       this.answer(session, Response.failure(message.id, this.refusal.failure));
       return;
     }
 
-    session.enter(SessionState.Authenticated, message.client);
+    this.enter(session, SessionState.Authenticated, message.client);
     this.admitted.add(session);
     this.answer(session, Response.success(message.id, this.identity.toJson()));
     this.changed();
