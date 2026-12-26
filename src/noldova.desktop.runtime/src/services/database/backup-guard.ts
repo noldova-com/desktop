@@ -8,6 +8,7 @@
 
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
@@ -36,6 +37,19 @@ export class BackupGuard implements Disposable {
       throw BackupGuard.describe(error, BackupGuard.locate(folder));
     }
     return new BackupGuard(connection);
+  }
+
+  public static async holdWhenFreeAsync(folder: string): Promise<BackupGuard> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await BackupGuard.holdAsync(folder, 0);
+      }
+      catch (error) {
+        if (attempt >= Resources.replaceAttempts || !BackupGuard.isBusy(error))
+          throw error;
+      }
+      await delay(Resources.replaceRetryDelay);
+    }
   }
 
   public static async holdAloneAsync(folder: string, waitMilliseconds: number = Resources.backupSweepWaitMilliseconds): Promise<BackupGuard | null> {
