@@ -442,9 +442,9 @@ export class PreloadBridgeService extends ClipboardWriter {
     const view = WebViewInfo.fromJson(json.readObject(Resources.webViewViewField).toJson());
     const partition = json.readString(Resources.webViewPartitionField);
     const keys = json.hasField(Resources.webViewKeysField) ? json.readStringArray(Resources.webViewKeysField).map(t => KeyChord.parse(t)) : [];
-    const history = json.hasField(Resources.webViewHistoryField) && json.readBoolean(Resources.webViewHistoryField);
+    const movesHistory = json.hasField(Resources.webViewHistoryField) && json.readBoolean(Resources.webViewHistoryField);
     if (!String.isNullOrWhitespace(partition))
-      return { view, partition, keys, history };
+      return { view, partition, keys, history: movesHistory };
     this.bridge.closeWebView(moduleId, view.id, true);
     return null;
   }
