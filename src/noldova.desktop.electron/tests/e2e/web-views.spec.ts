@@ -2316,7 +2316,7 @@ test.describe("web views", () => {
       await window.keyboard.press("Enter");
       await expect(view(window, 1)).toHaveAttribute("data-view", /./);
       await requestAsync(window, "pages.allow", [origin, otherSite]);
-      const base = await window.evaluate(() => devicePixelRatio);
+      const base = await mainProcess.application.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor);
       const expectFramesAsync = async (factor: number): Promise<void> => {
         await expect(view(window, 0)).toHaveText(/^\[/);
         const seen = (JSON.parse(await view(window, 0).textContent() ?? "[]") as number[]).map(t => Math.round(t / base * 100) / 100);
