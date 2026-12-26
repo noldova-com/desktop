@@ -137,7 +137,9 @@ export class RuntimeServerTests {
 
       fixture.server.stopAdmitting();
       using late = await fixture.connectAsync();
-      await WaitFixture.reachAsync("the end of both connections", () => connecting.isClosed && late.isClosed);
+      for (const connection of [connecting, late])
+        connection.sendMessages(new Handshake("cli:1", RuntimeServerFixture.IDENTITY, RuntimeServerFixture.TOKEN, "cli"));
+      await WaitFixture.reachAsync("the end or an answer of both connections", () => [connecting, late].every(t => t.isClosed || t.frameCount > 0));
 
       Assert.areEqual("0|0|0|false", `${connecting.frameCount}|${late.frameCount}|${fixture.server.connectingCount}|${client.isClosed}`);
     });

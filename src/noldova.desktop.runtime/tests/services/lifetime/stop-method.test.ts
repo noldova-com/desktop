@@ -9,16 +9,18 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CommandRun, FailureCode, Handshake, QualifiedName, Request, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
+import { CommandRun, FailureCode, Handshake, QualifiedName, Request, ShellEvents, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
 import { Endpoint, RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
+import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -147,30 +149,39 @@ export class StopMethodTests {
   }
 
   @TestMethod
-  public admitsNoClientFromItsDecisionToStopUntilItsEnd(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public admitsNoClientFromItsDecisionToStopUntilItsEnd(isAsked: boolean): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await fixture.startAsync();
       const { connection: leaving } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const { connection: quitting } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+      quitting.sendMessages(new Request("cli:1", ShellMethods.quit, null));
+      await UpdateBarrierFixture.readEventAsync(leaving, ShellEvents.quitting);
       const discovery = await fixture.readDiscoveryAsync();
       const greeting = new Handshake("cli:0", RuntimeBuild.identity, discovery.token, "cli");
       using connecting = await RawConnectionFixture.connectAsync(Endpoint.parse(discovery.endpoint));
       await RuntimeHostFixture.callAsync(leaving, "main:1", ShellMethods.work, null);
       const work = host.work.begin("Indexing the project");
-      const decided = Promise.withResolvers<RawConnectionFixture>();
+      const decided = Promise.withResolvers<RawConnectionFixture | null>();
       work.signal.addEventListener("abort", () => {
-        connecting.sendMessages(greeting);
         RawConnectionFixture.connectAsync(Endpoint.parse(discovery.endpoint)).then(t => {
           t.sendMessages(greeting);
           decided.resolve(t);
-        }, decided.reject);
+        }, () => decided.resolve(null));
       });
 
-      leaving.sendMessages(new Request("main:2", ShellMethods.stop, new StopRequest(StopPolicy.StopWork).toJson()));
+      await yieldTurn();
+      if (isAsked)
+        leaving.sendMessages(new Request("main:2", ShellMethods.stop, new StopRequest(StopPolicy.StopWork).toJson()));
+      else
+        host.requestStop("test");
+      connecting.sendMessages(greeting);
       using late = await decided.promise;
-      await WaitFixture.reachAsync("the end of both connections", () => connecting.isClosed && late.isClosed);
+      await WaitFixture.reachAsync("the end of both connections", () => connecting.isClosed && (Object.isNull(late) || late.isClosed));
 
-      Assert.areEqual("0|0", `${connecting.frameCount}|${late.frameCount}`);
-      Assert.areEqual("request", await host.waitForStopAsync());
+      Assert.areEqual("0|0", `${connecting.frameCount}|${Object.isNull(late) ? 0 : late.frameCount}`);
+      Assert.areEqual(isAsked ? "request" : "test", await host.waitForStopAsync());
     });
   }
 }

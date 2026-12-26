@@ -1061,6 +1061,7 @@ export class RuntimeHostTests {
 
       const client = hasClient ? await fixture.handshakeAsync("main", RuntimeBuild.identity) : null;
       work[Symbol.dispose]();
+      using later = host.work.begin("Reading the project");
 
       Assert.areEqual("false|true", whileWorking);
       if (hasClient) {
@@ -1069,6 +1070,7 @@ export class RuntimeHostTests {
         host.requestStop("test");
       }
       Assert.areEqual(hasClient ? "test" : "unreached", await host.waitForStopAsync());
+      Assert.isTrue(later.signal.aborted);
       listed.resolve(String.empty);
     });
   }
