@@ -547,7 +547,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("0,0", same);
     Assert.areEqual(isLate ? "1,1" : "0,1", [first, second].join(","));
-    Assert.areEqual("host,host|host,host,new;", [exempt, scripts(begun)].join("|"));
+    Assert.areEqual("host,host,host|host,host,host,new;", [exempt, scripts(begun)].join("|"));
   }
 
   @TestMethod
@@ -1651,7 +1651,7 @@ export class OpenWebViewTests {
   public async listensForAccessKeysInAnIsolatedWorldOnWindowsAndLinuxButNotOnMacOS(): Promise<void> {
     const linux = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const mac = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "darwin").startAsync();
-    const { method, params } = linux.contents.debugger.sent[7] ?? new SentDebuggerCommand(String.empty, {});
+    const { method, params } = linux.contents.debugger.sent[8] ?? new SentDebuggerCommand(String.empty, {});
 
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
