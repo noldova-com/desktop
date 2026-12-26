@@ -8693,6 +8693,37 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true, "true,false")
+  @TestData(false, "false,false")
+  public async countsNoEarlierAnswerOnAKeptPageBehindAnAddressWhenItsOpeningKeepsAsking(opensFirst: boolean, expected: string): Promise<void> {
+    const entries = ["a", "b"].map(u => ({ url: `https://example.com/${u}`, title: u }));
+    const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera"] }), "linux", new WebViewSavedSession(new WebViewHistory(entries, 1), null));
+    const { open } = harness;
+    const contents = OpenWebViewTests.rendererless();
+    const typed = "https://example.com/typed";
+    const counts: boolean[] = [];
+    const show = (url: string, index: number): void => {
+      contents.url = url;
+      contents.index = index;
+      contents.emit("did-navigate", {}, url);
+      counts.push(open.permissions.allows([WebViewPermission.Camera], OpenWebViewTests.PAGE));
+    };
+    contents.origin = "https://example.com";
+    contents.history = [...entries.map(u => u.url), typed];
+    open.setAllowedOrigins(["https://example.com"]);
+    void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+
+    const navigations = [opensFirst, !opensFirst].map(u => u ? open.navigateAsync("https://example.com/home", true, undefined, false, true) : open.navigateAsync(typed, false, undefined, true));
+    await open.bindAsync(contents, true);
+    await Promise.all(navigations);
+    show(typed, 2);
+    show("https://example.com/b", 1);
+
+    Assert.areEqual(`restore 2 https://example.com/a  https://example.com/b  ${typed} `, contents.calls.join(","));
+    Assert.areEqual(expected, counts.join(","));
+  }
+
+  @TestMethod
   public async restoresARefusedSessionForACallOfTheRelayOnceItsPageMayOpen(): Promise<void> {
     const { harness, contents } = await OpenWebViewTests.refuseSavedAsync();
 
