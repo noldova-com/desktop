@@ -13,7 +13,7 @@ import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import {
-  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewHistoryRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewHistoryRules, WebViewNavigationKind, WebViewPane,
+  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewHistoryRules, WebViewNavigationKind, WebViewPane,
   WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
