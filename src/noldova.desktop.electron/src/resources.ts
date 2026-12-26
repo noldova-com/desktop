@@ -530,6 +530,7 @@ export class Resources {
   public static readonly webSocketResource: string = "webSocket";
   public static readonly pingToHeader: string = "ping-to";
   public static readonly cookieHeader: string = "cookie";
+  public static readonly setCookieHeader: string = "set-cookie";
   public static readonly refererHeader: string = "referer";
   public static readonly globalPrivacyControlHeader: string = "Sec-GPC";
   public static readonly globalPrivacyControlOn: string = "1";

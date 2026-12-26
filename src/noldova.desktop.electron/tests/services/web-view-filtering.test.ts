@@ -50,16 +50,17 @@ export class WebViewFilteringTests {
       { id: 7, url: "https://a.example/7", resourceType: "script", frame },
       { id: 8, url: "https://a.example/8", resourceType: "script", frame: moving },
       { id: 9, url: "https://a.example/9", resourceType: "subFrame", frame: new FakeWebViewFrame(5, "https://inner.example", moving) },
-      { id: 10, url: "https://a.example/10", resourceType: "script", frame: gone }
+      { id: 10, url: "https://a.example/10", resourceType: "script", frame: gone },
+      { id: 11, url: "https://a.example/11", resourceType: "xhr", initiatorOrigin: "https://worker.example" }
     ];
     this.caller.blocked.add("https://a.example/3");
-    const pages = new Map([2, 3, 4, 5, 8, 9, 10].map(t => [t, WebViewFilteringTests.PAGE] as const)).set(6, String.empty);
+    const pages = new Map([2, 3, 4, 5, 8, 9, 10, 11].map(t => [t, WebViewFilteringTests.PAGE] as const)).set(6, String.empty);
     const allows: boolean[] = [];
 
     for (const request of requests)
       allows.push(!(await filtering.judgeAsync(request, () => Promise.resolve(pages.get(request.id) ?? null), t => Promise.resolve(t !== moving))).cancel);
 
-    Assert.areEqual("true,true,false,true,true,true,true,true,true,true", allows.join(","));
+    Assert.areEqual("true,true,false,true,true,true,true,true,true,true,true", allows.join(","));
     Assert.areEqual([
       "1 https://a.example/2 SubFrame https://example.com https://example.com",
       "1 https://a.example/3 Script https://example.com https://frame.example",
@@ -69,7 +70,8 @@ export class WebViewFilteringTests {
       "1 https://a.example/7 Script null null",
       "1 https://a.example/8 Script https://example.com null",
       "1 https://a.example/9 SubFrame https://example.com null",
-      "1 https://a.example/10 Script https://example.com null"
+      "1 https://a.example/10 Script https://example.com null",
+      "1 https://a.example/11 Xhr https://example.com https://worker.example"
     ].join("|"), this.caller.requests.map(t => `${t.viewId} ${t.url} ${t.resourceType} ${t.pageOrigin} ${t.frameOrigin}`).join("|"));
   }
 

@@ -46,6 +46,7 @@ export interface IWebViewContents {
   readHistory(): WebViewHistory;
   readFrameId(processId: number, routingId: number): number | null;
   readFrameIds(): readonly number[];
+  readFrameOrigins(): readonly string[];
   restoreHistoryAsync(history: WebViewHistory): Promise<void>;
   goBack(): void;
   goForward(): void;

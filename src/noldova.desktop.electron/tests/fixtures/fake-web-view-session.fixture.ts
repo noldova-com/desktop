@@ -194,6 +194,10 @@ export class FakeWebViewSession implements IWebViewSession {
     });
   }
 
+  public answerResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
+    return new Promise(resolve => this.responseListener?.(request, resolve));
+  }
+
   public sendHeaders(request: IWebViewRequest): boolean {
     return this.answerHeaders(request)?.cancel === false;
   }

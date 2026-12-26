@@ -4864,6 +4864,21 @@ export interface IWebViewContents {
   readFrameIds(): readonly number[];
 
   /**
+   * Reads the origins of the documents the page's frames show now, its main frame's among them.
+   *
+   * @returns The origins, `"null"` for a document without an origin of its own.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function shows(contents: IWebViewContents, origin: string): boolean {
+   *   return contents.readFrameOrigins().includes(origin);
+   * }
+   * ```
+   */
+  readFrameOrigins(): readonly string[];
+
+  /**
    * Reads the page's history with each entry's page state, as Chromium last stored it, for a page that replaces this one to restore.
    *
    * @returns The entries and the current one's index.
