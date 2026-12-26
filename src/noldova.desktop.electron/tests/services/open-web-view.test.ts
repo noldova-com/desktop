@@ -1184,7 +1184,7 @@ export class OpenWebViewTests {
   @TestData("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 1, y: 1 }] }, true)
   @TestData("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 1, y: 1 }] }, false)
   public async sendsNoClickOrTouchThatWaitedForThePagesFocusWhenThePageWasPaused(method: string, params: JsonObject, goesOnFirst: boolean): Promise<void> {
-    const harness = await OpenWebViewTests.holdFocusAsync();
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const { debugger: target } = harness.contents;
     harness.open.watchPause(true);
     const held = Promise.withResolvers<unknown>();
