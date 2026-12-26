@@ -9762,17 +9762,18 @@ export interface IModuleDatabase {
    * The daily backup with the highest number is the newest daily one, also after the computer's clock was set back, and its time is then
    * compared with those of the backups made before a migration and before an update.
    *
-   * The time is the one in the backup's file name, in whole seconds and rounded down: a backup made at 08:09:10.111 has 08:09:10.000. So a time
-   * at or after `since` proves that the backup was made at or after it, but one made later in the same second as `since` looks older. A module
-   * that needs a backup from after a moment waits until one of a later second is there, as the example does. While older backups are being
-   * removed, it waits up to 2 seconds for that to end.
+   * The time is the one in the backup's file name, in whole seconds and rounded down: a backup made at 08:09:10.111 has 08:09:10.000. While the
+   * computer's clock doesn't go back, a time at or after `since` shows that the backup was made at or after it, but one made later in the same
+   * second as `since` looks older, so a module that needs a backup from after a moment waits until one of a later second is there. After the
+   * clock was set back, an old backup can have a time after `since`: the time alone never proves that a backup holds a particular change.
+   * While older backups are being removed, this waits up to 2 seconds for that to end.
    *
    * @returns A promise of when that backup was made, or null without one, which rejects when the backups can't be read or are still being removed.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
    *
-   * // Stays false for a backup from the same second as `since`, unless that is a whole second: ask again until one of a later second is there.
+   * // Right only while the clock isn't set back. A backup from the same second as `since` can look older: ask again until one of a later second is there.
    * export async function canStartMovingAsync(database: IModuleDatabase, since: Date): Promise<boolean> {
    *   const madeAt = await database.findCheckedBackupAsync?.() ?? null;
    *   return madeAt !== null && madeAt >= since;
