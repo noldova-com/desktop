@@ -265,6 +265,7 @@ test.describe("developer tools", () => {
     }
 
     await expect(async () => {
+      expect(await menus.readAsync(read)).not.toMatch(/lost|late/u);
       await menus.readAsync("heard = \"\"; document.getElementById(\"field\").value = \"\"; true");
       expect(await sendAsync("kept")).toBe(JSON.stringify([["Taken", "Taken"], ["Taken", "Taken"], null]));
       await expect.poll(() => menus.readAsync(read), { timeout: 5000 }).toMatch(/^mousedown keydown .*kept/u);
