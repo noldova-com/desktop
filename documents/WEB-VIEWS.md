@@ -1311,6 +1311,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
+- Web views have no FedCM, so a site uses its usual sign-in.
 - Web views have no service workers: `navigator.serviceWorker` isn't defined, so a site uses its other way instead of waiting for one.
   They may come back with full support.
 - Web views have no `WebTransport`: a page and its workers find it undefined, so a site uses its other way.

@@ -1629,6 +1629,7 @@ export class Resources {
   public static readonly waylandPlatform: string = "wayland";
   public static readonly splitCacheFeature: string = "SplitCacheByNetworkIsolationKey";
   public static readonly looseCacheMatchFeature: string = "HttpCacheNoVarySearch";
+  public static readonly signInFeature: string = "FedCm";
   public static readonly featureDetailPattern: RegExp = /^\*|[<:].*$/gu;
   public static readonly cacheSizeSwitch: string = "disk-cache-size";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";

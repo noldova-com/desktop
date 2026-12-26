@@ -60,7 +60,7 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("win32"));
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
+      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
       JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.windows.length);
   }
@@ -102,7 +102,7 @@ export class MainProcessTests {
     await electron.app.becomeReadyAsync();
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
+      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.app.count("window-all-closed"));
     Assert.areEqual(0, electron.windows.length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Another main process owns this data directory, so this one (1000) quits and asks that one to show its window.").length);
@@ -1619,10 +1619,10 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  @TestData("linux", "", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,DbusSecretPortal")
-  @TestData("linux", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,DbusSecretPortal")
-  @TestData("darwin", "", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch")
-  @TestData("win32", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch")
+  @TestData("linux", "", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm,DbusSecretPortal")
+  @TestData("linux", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm,DbusSecretPortal")
+  @TestData("darwin", "", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm")
+  @TestData("win32", "Own", "appendSwitch disable-features Own,NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm")
   public async letsNoServerAskForReportsLooksForNoLocalDevicesAndAsksForTheKeyringOnlyOnceOnLinux(platform: string, disabled: string, call: string): Promise<void> {
     const electron = new FakeElectron(true, true);
     electron.app.switches.set("disable-features", disabled);
