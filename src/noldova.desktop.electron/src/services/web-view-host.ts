@@ -50,6 +50,8 @@ import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
+import type { IWebViewRequestJudge } from "../interfaces/i-web-view-request-judge.js";
+import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
@@ -82,6 +84,7 @@ import type { WebViewSessionStore } from "./web-view-session-store.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewStoredSites } from "./web-view-stored-sites.js";
 import { WebViewUserAgent } from "./web-view-user-agent.js";
+import { WebViewWorkerRequests } from "./web-view-worker-requests.js";
 
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
@@ -139,6 +142,7 @@ export class WebViewHost {
   private claimed: OpenWebView | null = null;
   private attaching: OpenWebView | null = null;
   private readonly unbound: Map<OpenWebView, number> = new Map();
+  private readonly workerRequests: WebViewWorkerRequests = new WebViewWorkerRequests();
 
   public constructor(
     engine: IWebViewEngine,
@@ -671,12 +675,31 @@ export class WebViewHost {
       && Object.isNumber(request.webContentsId) && [...this.storageReaders].some(t => t.contentsId === request.webContentsId);
   }
 
-  private judgeHeaders(partition: string, request: IWebViewRequest): IWebViewHeadersAnswer {
+  private judgeHeaders(partition: string, session: IWebViewSession, request: IWebViewRequest): IWebViewHeadersAnswer {
     if (request.requestHeaders?.[Resources.serviceWorkerHeader] === Resources.serviceWorkerScript)
       return { cancel: true };
     const privacy = this.privacies.get(WebViewProfile.idOf(partition));
-    const contents = this.findByContents(request.webContentsId)?.contents ?? this.findPopUp(request.webContentsId)?.contents ?? null;
-    return Object.isUndefined(privacy) || Object.isNull(contents) ? { cancel: false } : WebViewPrivacyHeaders.judge(privacy, request, contents.getURL());
+    const own = this.findByContents(request.webContentsId) ?? this.findPopUp(request.webContentsId);
+    const pages = Object.isNull(own) ? this.findWorkerPages(partition, session, request) : [own];
+    if (pages.length === 0 && this.workerRequests.isJudged(request.id))
+      return { cancel: true };
+    return Object.isUndefined(privacy) ? { cancel: false } : WebViewPrivacyHeaders.judgeAll(privacy, request, WebViewHost.readAddresses(pages));
+  }
+
+  private async judgeWorkerResponseAsync(partition: string, session: IWebViewSession, request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
+    const pages = this.findWorkerPages(partition, session, request);
+    const answer = await this.workerRequests.judgeResponseAsync(request, pages);
+    const privacy = this.privacies.get(WebViewProfile.idOf(partition));
+    const responseHeaders = answer.cancel || Object.isUndefined(privacy) ? null : WebViewPrivacyHeaders.withoutSetCookies(privacy, request, WebViewHost.readAddresses(pages));
+    return Object.isNull(responseHeaders) ? answer : { ...answer, responseHeaders };
+  }
+
+  private findWorkerPages(partition: string, session: IWebViewSession, request: IWebViewRequest): readonly IWebViewRequestJudge[] {
+    return WebViewWorkerRequests.findPages(request, [...[...this.views.values()].filter(t => t.partition === partition), ...[...this.popUps.values()].filter(t => t.isIn(session))]);
+  }
+
+  private static readAddresses(pages: readonly IWebViewRequestJudge[]): readonly string[] {
+    return pages.map(({ contents }) => contents?.getURL()).filter(t => !Object.isUndefined(t));
   }
 
   private readSession(partition: string): IWebViewSession {
@@ -723,24 +746,29 @@ export class WebViewHost {
       const open = this.findByContents(request.webContentsId);
       if (Object.isNull(open) && Object.isNumber(request.webContentsId) && !this.closedContents.has(request.webContentsId) && request.resourceType === Resources.mainFrameResource)
         this.log(Resources.formatWebViewPageWithoutView(request.webContentsId, URL.parse(request.url)?.origin ?? Resources.nullOrigin));
-      if (Object.isNull(open))
-        callback({ cancel: !this.allowsIconRequest(partition, request) });
+      if (Object.isNull(open) && this.allowsIconRequest(partition, request))
+        callback({ cancel: false });
+      else if (Object.isNull(open))
+        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(callback);
       else
         void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, request)));
+    session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, session, request)));
     session.onHeadersReceived((request, callback) => {
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
       if (!Object.isNull(popUp))
         void popUp.judgeResponseAsync(request).then(callback);
+      else if (Object.isNull(open) && (this.allowsIconRequest(partition, request) || this.isStoragePage(request)))
+        callback({ cancel: false });
       else if (Object.isNull(open))
-        callback({ cancel: !this.allowsIconRequest(partition, request) && !this.isStoragePage(request) });
+        void this.judgeWorkerResponseAsync(partition, session, request).then(callback);
       else
         void open.judgeResponseAsync(request).then(callback);
     });
-    session.onBeforeRedirect(redirect => (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId))?.noteRedirect(redirect));
+    session.onBeforeRedirect(redirect => (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect));
     session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false) => {
+      this.workerRequests.endRequest(requestId);
       const views = [...this.views.values()];
       for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
         open.noteRequestEnd(requestId, isAborted, isBlocked);

@@ -7,6 +7,7 @@
  */
 
 export type { IAppUpdater } from "../interfaces/i-app-updater.js";
+export type { IBrowserHost } from "../interfaces/i-browser-host.js";
 export type { IApplicationHost } from "../interfaces/i-application-host.js";
 export type { IClipboardHost } from "../interfaces/i-clipboard-host.js";
 export type { ICloseGuard } from "../interfaces/i-close-guard.js";

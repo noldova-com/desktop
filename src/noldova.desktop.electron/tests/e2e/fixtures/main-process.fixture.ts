@@ -290,6 +290,19 @@ export class MainProcessFixture {
     await prepareAsync(this.application);
   }
 
+  public async launchLinkAgainAsync(address: string): Promise<void> {
+    const executable = await readFile(MainProcessFixture.EXECUTABLE_RECORD, "utf8");
+    const result = spawnSync(executable, [
+      MainProcessFixture.APP, `--data-dir=${this.launchDirectory}`, `--device-dir=${this.deviceDirectory}`,
+      ...MainProcessFixture.LAUNCH_ARGUMENTS,
+      ...process.platform === "darwin" ? [MainProcessFixture.MAC_MOCK_KEYCHAIN] : [],
+      ...process.platform === "linux" ? [MainProcessFixture.OPEN_SITES, MainProcessFixture.NO_KEYRING] : [],
+      "--open-web-link", "--", address
+    ], { cwd: this.root, env: { ...process.env, ...this.environment }, timeout: MainProcessFixture.RUNTIME_STOP_TIMEOUT, encoding: "utf8" });
+    if (result.status !== 0)
+      throw result.error ?? new Error(result.stderr);
+  }
+
   public async reopenAsync(startArguments: readonly string[] = []): Promise<void> {
     expect(await this.closeAsync(true)).toBe(0);
     await this.startAsync(startArguments);

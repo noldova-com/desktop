@@ -4879,6 +4879,22 @@ export interface IWebViewContents {
   readFrameIds(): readonly number[];
 
   /**
+   * Reads the origins of the documents the page's frames show now, its main frame's among them.
+   * A frame that crashed, or whose page did, shows none.
+   *
+   * @returns The origins, `"null"` for a document without an origin of its own.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function shows(contents: IWebViewContents, origin: string): boolean {
+   *   return contents.readFrameOrigins().includes(origin);
+   * }
+   * ```
+   */
+  readFrameOrigins(): readonly string[];
+
+  /**
    * Reads the page's history with each entry's page state, as Chromium last stored it, for a page that replaces this one to restore.
    *
    * @returns The entries and the current one's index.
@@ -8366,11 +8382,32 @@ export interface IUtilityProcessHost {
   fork(modulePath: string, args: string[], options: { stdio: "ignore"; serviceName: string; env: NodeJS.ProcessEnv; cwd?: string }): IUtilityProcess;
 }
 
+/** Receives system links and asks the operating system which app handles each web scheme. */
+export interface IBrowserHost {
+  /** The module that receives external links. */
+  readonly moduleId: string;
+  /**
+   * Listens for links sent by the operating system.
+   * @param receive Receives an untrusted address.
+   */
+  listen(receive: (address: string) => void): void;
+  /**
+   * Reads the two associations.
+   * @param ask Whether the person requested a choice.
+   * @param log Records a failure to show the system choice.
+   * @returns The HTTP and HTTPS answers in that order, each null if unknown.
+   */
+  defaultsAsync(ask: boolean, log: (message: string) => void): Promise<readonly (boolean | null)[]>;
+}
+
 /**
  * The parts of Electron's main-process API the main process uses, which the real modules satisfy and package tests replace
  * with fakes.
  */
 export interface IElectron {
+  /** Only the declared browser module accepts system links. */
+  readonly browser?: IBrowserHost;
+
   /**
    * The application's lifecycle.
    */

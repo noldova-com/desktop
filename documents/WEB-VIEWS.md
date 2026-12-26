@@ -166,7 +166,9 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   The main log says which.
   Back and Forward to a restored entry are judged as any other navigation.
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
-  It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
+  It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position.
+  The session of a view whose tab is open stays, however many tabs there are and however long ago it was saved; of those that belong to no open tab, a module keeps the last 200.
+  A pane counts as one tab here: while it is open, it keeps every session saved under its keys, also one whose view was never opened again, since the host can't tell whether the module still needs it.
 - **Passwords and cards are never written.**
   The text of a page's form fields is kept only while Noldova Desktop knows that no document of that page, its frames included, held a secret; otherwise the entry keeps its address, title and scroll position alone.
   - A secret is a field with text in it that is or was a password field, says in its `autocomplete` that it takes a password, a one-time code or a card's details, says in its name, id, label or placeholder that it takes a card number or a security code, masks its text, or holds 13 to 19 digits that pass a card number's check, also over several fields in a row; boxes for one character each count as a code.
@@ -1126,9 +1128,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
-- A page's own workers run, also in a frame of another site.
-  The host refuses the code that a worker loads from an address for a worker of its own, and the code of a worker from a `data:` address, so neither runs.
-  A worker that another worker starts from a `blob:` address runs.
+- A page's own workers run, also in a frame of another site, and so do a worker that another worker starts and a worker from a `data:` address.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
@@ -1169,6 +1169,12 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The module must wait for the restricted call to succeed before an agent acts.
   If the call fails, block the action.
   An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens).
+- The engine names no page for the code of a worker that another worker starts and for a `data:` worker's code, only the origin that asked.
+  Such a request goes out only when a page or pop-up of the profile shows that origin, in itself or in a frame, and every one that does would allow it: its allowed sites, the local network rule and its filter each count, so in a view an agent controls it never gets more than that view's page.
+  The same pages judge its redirects and its response, and it's refused once none of them shows the origin any more.
+  A page or frame that crashed shows no origin.
+  A `data:` worker's code is part of the page, so it needs only such a page, whatever its length, and no filter is asked about it.
+  When one of these pages blocks [third-party cookies](#privacy) for the request's site, the request goes without cookies, and its response sets none.
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   A name that ends in `.local` belongs to the local network, so the host refuses it without looking it up, unless the allowed origins hold its origin.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
@@ -1196,6 +1202,8 @@ A page from the internet still can't reach it.
 - It holds only for the module the app names as its `browserModule` ([BUILD.md](BUILD.md)), in an app that names no `permissionsModule`, so one without agents, and only in a view open to public pages.
   The host checks this itself; in every other app the allowed origins alone decide.
 - The window part says so with `handle.navigateAsync(url, { opensLocal: true })`, for an address the person typed, a bookmark or a history row.
+  For a system link delivered through [`openBrowserLink`](MODULES.md#the-default-browser), use `opensLocal: true` together with `keepsAsking: true` and leave `countsAsPress` off.
+  Another program chose the address, so a saved Allow does not grant access.
   Back, Forward and Reload from the window part count too, for the address in the view's history.
   An address a refused redirect led to never comes into the history, so they don't open it.
   This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.

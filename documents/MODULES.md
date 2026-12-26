@@ -372,6 +372,20 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
 
+## The default browser
+
+Only the window part of the module named by `browserModule` receives these optional calls.
+
+- `defaultBrowserChanged(http, https, askAsync)` reports the two associations after layout restoration and when the window regains focus.
+  Each value is `true` if the app is the default for that scheme, `false` if another app is, or `null` if the system didn't tell us.
+  Call `askAsync()` only when the person asks to make this app the default.
+  Windows opens its Settings page, so use the next reported values to show the choice.
+  Dismissing the chooser leaves the previous choice in force.
+- `openBrowserLink(address)` delivers an untrusted link from another program.
+  Open it in a new foreground tab with `opensLocal: true` and `keepsAsking: true`, leaving `countsAsPress` off.
+  This lets the tab open localhost and local network pages while requiring a fresh decision for permissions such as camera or microphone access, even with a saved Allow.
+  Keep this callback separate from the address field and links clicked inside the app.
+
 ## An update being prepared
 
 - While Noldova Desktop prepares an update, the runtime starts no program, and a runtime part's `startProcessAsync` or `startPseudoTerminalAsync` fails with an `UpdatePreparingException`.

@@ -28,6 +28,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It is never asked about any other scheme, and every link opens in the system's own application while no part is the in-app browser; when it throws or fails to open a link, the link opens in the system's browser, and only the failure's kind, such as `TypeError`, goes to its module's log.
   The main process takes the request only from the window's own page, opens only well-formed `http`, `https` and `mailto` links without credentials, and logs each link it refuses.
   The in-app browser gets a link only when the same `LinkPolicy`, from `@noldova/desktop.protocol`, allows it, and in its normalized form; any other link goes to the main process, which refuses it.
+- A browser app accepts system links only for HTTP and HTTPS, without credentials.
+  It keeps pending addresses in its profile before a second launch hands over to the running app.
+  The last active window's browser module takes them after restoring its layout.
+  On macOS a link opens a window if none is open.
+  A link received while the app is quitting waits for the next start.
+  While the app blocks sites because the sandbox is off, pending links stay in the profile.
 - A web link's menu, which the context's `showLinkMenu` shows at the pointer and a right-click on a link that no part handled shows too, offers "Open in" the product's name while a part is the in-app browser, then "Open in your browser", or "Open in your default browser" in an app that names a `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says; it is the `desktop.link` menu place, with the commands `desktop.openLinkInApp` and `desktop.openLinkInBrowser`, which take the link as `url`.
   Neither command is offered for a link `LinkPolicy` refuses, and each opens the link in its normalized form.
 - Selected text's menu opens on a right click on the selected text, and at the selection with the menu key or Shift+F10; it is the `desktop.selection` menu place and offers Copy and Copy as Markdown.

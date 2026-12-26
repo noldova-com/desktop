@@ -10,6 +10,10 @@ import type { ContentPadding } from "../enums/content-padding.js";
 import type { IWindowPartContext } from "./i-window-part-context.js";
 
 export interface IWindowPart {
+  defaultBrowserChanged?(http: boolean | null, https: boolean | null, askAsync: () => Promise<void>): void;
+
+  openBrowserLink?(address: string): void;
+
   readonly moduleId: string;
   readonly padding?: ContentPadding;
 

@@ -43,6 +43,7 @@ import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-
 import type { IWebViewPointerEvent } from "../../src/interfaces/i-web-view-pointer-event.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-response-answer.js";
+import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakePreventableEvent } from "../fixtures/fake-preventable-event.fixture.js";
@@ -384,6 +385,21 @@ export class OpenWebViewTests {
     contents.emit("console-message", { message, frame: { origin: "https://late.example" } });
 
     Assert.areEqual("https://ads.example,https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
+      .map(t => String(t.details["origin"])).join(","));
+  }
+
+  @TestMethod
+  public async reportsARefusedPrintOfACrashedFrameWithThePagesOrigin(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents } = harness;
+    contents.url = "https://example.com/page";
+
+    contents.emit("console-message", {
+      message: "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.",
+      frame: new CrashedWebViewFrame()
+    });
+
+    Assert.areEqual("https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
       .map(t => String(t.details["origin"])).join(","));
   }
 

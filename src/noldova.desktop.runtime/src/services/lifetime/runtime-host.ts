@@ -173,6 +173,9 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly unreached: IdleMonitor;
   private readonly launcher: LauncherWatch | null;
   private isReached: boolean = false;
+  private isLeft: boolean = false;
+  private isOverdue: boolean = false;
+  private clientCount: number = 0;
   private readonly stopped: PromiseWithResolvers<string> = Promise.withResolvers<string>();
   private readonly declarations: readonly ModuleDeclaration[];
   private readonly platform: string;
@@ -261,7 +264,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.events = new EventRegistry(this.server);
     this.publisher = new DiscoveryPublisher(lock, FolderProtectorFactory.create(platform, new SystemCommand(), environment));
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
-    this.unreached = new IdleMonitor(options.launchTimeoutMilliseconds, new UnreachedStop(() => this.requestStop(Resources.stoppedByUnreached)));
+    this.unreached = new IdleMonitor(options.launchTimeoutMilliseconds, new UnreachedStop(() => this.stopUnreached()));
     this.launcher = Object.isNull(options.startLogName)
       ? null
       : new LauncherWatch(path.join(lock.dataDirectory.logsFolder, `${options.startLogName}${Resources.waitingSuffix}`), presence, Resources.launcherCheckInterval,
@@ -289,7 +292,8 @@ export class RuntimeHost implements IIdleParticipant {
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash,
       (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t));
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
-    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
+    this.methods.register(ShellMethods.stop, new StopMethod(this.work, () => this.server.handshakesEndedAsync(), t => this.server.countOtherClients(t) + this.server.connectingCount - this.quit.countWaiting(t),
+      (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.stopAnswered(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
     this.methods.register(ShellMethods.quitAnswered, new QuitAnsweredMethod(this.quit));
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
@@ -416,16 +420,36 @@ export class RuntimeHost implements IIdleParticipant {
     return this.stopped.promise;
   }
 
+  private stopAnswered(reason: string): void {
+    this.server.stopAdmitting();
+    setImmediate(() => this.requestStop(reason));
+  }
+
+  private stopUnreached(): void {
+    this.isOverdue = true;
+    if (this.work.isEmpty)
+      this.requestStop(Resources.stoppedByUnreached);
+  }
+
   private stopWithoutLauncher(): void {
-    this.log.writeLine(Resources.launcherGone);
+    this.isLeft = !this.isIdle;
+    if (this.isLeft) {
+      this.unreached[Symbol.dispose]();
+      return;
+    }
+    this.log.writeLine(this.isReached ? Resources.launcherGoneWhileConnecting : Resources.launcherGone);
     this.requestStop(Resources.stoppedByLauncher);
   }
 
   private clientsChanged(): void {
-    if (this.server.sessionCount > 0 && !this.isReached) {
+    const count = this.server.sessionCount;
+    if (count > this.clientCount)
+      this.isLeft = false;
+    this.clientCount = count;
+    if (count > 0 && !this.isReached) {
       this.isReached = true;
       this.unreached[Symbol.dispose]();
-      this.launcher?.[Symbol.dispose]();
+      this.launcher?.reach();
     }
     this.checkIdle();
     this.quit.check();
@@ -464,8 +488,12 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private checkIdle(): void {
-    if (this.isReached)
+    if (this.isLeft && this.isIdle)
+      this.stopWithoutLauncher();
+    else if (this.isReached)
       this.idle.check();
+    else if (this.isOverdue)
+      this.stopUnreached();
     else
       this.unreached.check();
   }
@@ -828,6 +856,7 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async stopAsync(): Promise<void> {
     this.isStopping = true;
+    this.server.stopAdmitting();
     this.idle[Symbol.dispose]();
     this.unreached[Symbol.dispose]();
     this.launcher?.[Symbol.dispose]();

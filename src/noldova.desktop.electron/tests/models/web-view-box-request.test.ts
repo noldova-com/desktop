@@ -11,6 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 
 import { WebViewBoxKind } from "../../src/enums/web-view-box-kind.js";
 import { WebViewBoxRequest } from "../../src/models/web-view-box-request.js";
+import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 
 @TestClass
@@ -28,6 +29,14 @@ export class WebViewBoxRequestTests {
   @TestMethod
   public namesNoSiteForAFrameThatIsGone(): void {
     const request = new WebViewBoxRequest(WebViewBoxKind.Message, { dialogType: "alert", messageText: "Saved.", defaultPromptText: String.empty, frame: null }, 1);
+
+    Assert.areEqual("null false", `${request.origin} ${request.isMainFrame}`);
+  }
+
+  @TestMethod
+  public namesNoSiteForAFrameThatCrashed(): void {
+    const request = new WebViewBoxRequest(WebViewBoxKind.Message,
+      { dialogType: "alert", messageText: "Saved.", defaultPromptText: String.empty, frame: new CrashedWebViewFrame() }, 1);
 
     Assert.areEqual("null false", `${request.origin} ${request.isMainFrame}`);
   }

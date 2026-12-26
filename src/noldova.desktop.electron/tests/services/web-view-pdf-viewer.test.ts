@@ -12,6 +12,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { IWebViewFrame } from "../../src/interfaces/i-web-view-frame.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import { WebViewPdfViewer } from "../../src/services/web-view-pdf-viewer.js";
+import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeFrameNavigation } from "../fixtures/fake-frame-navigation.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 
@@ -121,6 +122,20 @@ export class WebViewPdfViewerTests {
       allows(stream, null, this.shown)
     ].join(","));
     Assert.isFalse(allows(stream, this.document, this.shown));
+  }
+
+  @TestMethod
+  public letsNothingInForAFrameThatCrashed(): void {
+    const crashed = new CrashedWebViewFrame();
+    const stream = `${WebViewPdfViewerTests.VIEWER}/7c0ab6e2`;
+    this.answer("mainFrame", { "Content-Type": ["application/pdf"] });
+
+    Assert.areEqual("false,false,false,false", [
+      WebViewPdfViewer.allowsNavigation(new FakeFrameNavigation(stream, false, crashed, this.shown)),
+      WebViewPdfViewer.allowsNavigation(new FakeFrameNavigation(stream, false, new FakeWebViewFrame(10, WebViewPdfViewerTests.SITE, this.shown), crashed)),
+      this.takes(WebViewPdfViewerTests.PAGE, "subFrame", crashed),
+      this.takes(`${WebViewPdfViewerTests.VIEWER}/index.js`, "script", crashed)
+    ].join(","));
   }
 
   private answer(resourceType: string, responseHeaders?: Readonly<Record<string, string[]>>, frame: IWebViewFrame = this.document): void {
