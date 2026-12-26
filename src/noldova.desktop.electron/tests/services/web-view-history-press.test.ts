@@ -21,7 +21,7 @@ export class WebViewHistoryPressTests {
 
   @TestMethod
   public async listensInItsOwnWorldFromAPagesStart(): Promise<void> {
-    await WebViewHistoryPress.hearAsync(this.guest, "a");
+    await WebViewHistoryPress.hearAsync(this.guest, "globalThis.noldovaNoteHistory", "a");
     const [binding, script] = this.guest.debugger.sent;
 
     Assert.areEqual("a Runtime.addBinding,a Page.addScriptToEvaluateOnNewDocument", this.guest.debugger.framed.join(","));

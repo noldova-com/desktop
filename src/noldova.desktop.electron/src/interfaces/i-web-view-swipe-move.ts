@@ -11,4 +11,5 @@ export interface IWebViewSwipeMove {
   readonly down: number;
   readonly at: number;
   readonly isFree: boolean;
+  readonly isNew: boolean;
 }

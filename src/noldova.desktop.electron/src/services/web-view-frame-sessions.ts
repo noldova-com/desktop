@@ -25,18 +25,18 @@ export class WebViewFrameSessions {
   private readonly privacyGuard: WebViewPrivacyGuard;
   private readonly printGuard: WebViewPrintGuard;
   private readonly log: (text: string) => void;
-  private readonly hearsHistory: boolean;
+  private readonly historyScript: string | null;
   private readonly sessions: Set<string> = new Set();
   private readonly pdfViewers: Set<string> = new Set();
   private readonly frames: Map<string, string> = new Map();
   private takesFiles: boolean = false;
 
-  public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void, hearsHistory: boolean = false) {
+  public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void, historyScript: string | null = null) {
     this.view = view;
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.log = log;
-    this.hearsHistory = hearsHistory;
+    this.historyScript = historyScript;
   }
 
   public get isEmpty(): boolean {
@@ -109,7 +109,7 @@ export class WebViewFrameSessions {
 
   private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string, isInPdf: boolean): Promise<void> {
     const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session),
-      ...this.hearsHistory ? [WebViewHistoryPress.hearAsync(guest, session)] : []];
+      ...Object.isNull(this.historyScript) ? [] : [WebViewHistoryPress.hearAsync(guest, this.historyScript, session)]];
     const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page, isInPdf);
     await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);
@@ -152,7 +152,7 @@ export class WebViewFrameSessions {
     if (!Object.isString(id))
       return;
     void WebViewFileRule.refuseDropsOnPageAsync(guest, t => this.noteDrops(t), id, this.takesFiles, session);
-    if (this.hearsHistory)
+    if (!Object.isNull(this.historyScript))
       void WebViewHistoryPress.hearFrameAsync(guest, id, session).catch((error: unknown) => this.noteUnheard(String(error)));
   }
 

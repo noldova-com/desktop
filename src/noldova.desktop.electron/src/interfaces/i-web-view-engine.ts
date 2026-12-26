@@ -21,6 +21,7 @@ export interface IWebViewEngine {
   watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
     claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
+  swipesHistory?(): boolean;
   now(): number;
   waitAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }

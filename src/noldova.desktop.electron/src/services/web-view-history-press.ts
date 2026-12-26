@@ -23,11 +23,11 @@ export class WebViewHistoryPress {
     this.now = now;
   }
 
-  public static hearAsync(guest: IWebViewContents, session?: string): Promise<unknown> {
+  public static hearAsync(guest: IWebViewContents, script: string, session?: string): Promise<unknown> {
     return Promise.all([
       guest.debugger.sendCommand(Resources.addBindingMethod, Resources.historyBindingParams, session),
       guest.debugger.sendCommand(Resources.addScriptMethod,
-        { [Resources.sourceField]: Resources.historyScript, [Resources.worldNameField]: Resources.historyWorld, [Resources.runImmediatelyField]: true }, session)
+        { [Resources.sourceField]: script, [Resources.worldNameField]: Resources.historyWorld, [Resources.runImmediatelyField]: true }, session)
     ]);
   }
 

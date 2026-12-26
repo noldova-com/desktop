@@ -59,7 +59,7 @@ export class WebViewFrameSessionsTests {
 
   @TestMethod
   public async listensForHistoryPressesInAFrameBeforeItRunsWhenItsPaneTakesThem(): Promise<void> {
-    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), "0");
     this.printGuard.start(this.guest);
     sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${WebViewFrameSessionsTests.RUN}`));
@@ -71,7 +71,7 @@ export class WebViewFrameSessionsTests {
 
   @TestMethod
   public async listensForHistoryPressesInEveryDocumentAPageOrAFrameShowsAndLogsOneItCantHearUnlessItHasGone(): Promise<void> {
-    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), "0");
     const show = (id: string, session: string): void =>
       sessions.receive(this.guest, "Page.frameNavigated", { frame: { id, url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, session);
     show("frame-1", String.empty);

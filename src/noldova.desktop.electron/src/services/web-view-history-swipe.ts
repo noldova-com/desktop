@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { WebViewAction } from "@noldova/desktop.protocol";
 
 import type { IWebViewSwipeMove } from "../interfaces/i-web-view-swipe-move.js";
@@ -16,6 +17,8 @@ export class WebViewHistorySwipe {
   private readonly canGo: (action: WebViewAction) => boolean;
   private readonly show: (action: WebViewAction | null) => void;
   private readonly go: (action: WebViewAction) => void;
+  private readonly now: () => number;
+  private frameUntil: number = 0;
   private isOpen: boolean = false;
   private isFree: boolean | null = null;
   private sideways: number = 0;
@@ -25,13 +28,51 @@ export class WebViewHistorySwipe {
   private slowSize: number = 0;
   private shown: WebViewAction | null = null;
 
-  public constructor(canGo: (action: WebViewAction) => boolean, show: (action: WebViewAction | null) => void, go: (action: WebViewAction) => void) {
+  public constructor(canGo: (action: WebViewAction) => boolean, show: (action: WebViewAction | null) => void, go: (action: WebViewAction) => void, now: () => number) {
     this.canGo = canGo;
     this.show = show;
     this.go = go;
+    this.now = now;
   }
 
-  public begin(isAllowed: boolean): void {
+  public static read(method: string, params: unknown): IWebViewSwipeMove | null {
+    if (method !== Resources.bindingCalledEvent)
+      return null;
+    const call = JsonReader.fromValue(params);
+    if (call.readString(Resources.nameField) !== Resources.historyBinding)
+      return null;
+    const report = JsonReader.parse(call.readString(Resources.payloadField));
+    return report.hasField(Resources.sidewaysField) ? {
+      sideways: report.readNumber(Resources.sidewaysField),
+      down: report.readNumber(Resources.downField),
+      at: report.readNumber(Resources.atField),
+      isFree: report.readBoolean(Resources.isFreeField),
+      isNew: report.readBoolean(Resources.isNewField)
+    } : null;
+  }
+
+  public beginInPage(isAllowed: boolean): void {
+    if (!this.isInFrame)
+      this.begin(isAllowed);
+  }
+
+  public endInPage(): void {
+    if (!this.isInFrame)
+      this.end();
+  }
+
+  public moveInFrame(move: IWebViewSwipeMove, isAllowed: boolean): void {
+    this.frameUntil = this.now() + Resources.swipeFrameTime;
+    if (move.isNew)
+      this.begin(isAllowed);
+    this.move(move);
+  }
+
+  private get isInFrame(): boolean {
+    return this.now() < this.frameUntil;
+  }
+
+  private begin(isAllowed: boolean): void {
     this.stop();
     this.isOpen = isAllowed;
     this.isFree = null;
@@ -60,7 +101,7 @@ export class WebViewHistorySwipe {
       this.end();
   }
 
-  public end(): void {
+  private end(): void {
     const action = this.shown;
     this.stop();
     if (!Object.isNull(action))

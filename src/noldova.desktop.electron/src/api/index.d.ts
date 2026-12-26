@@ -4312,6 +4312,22 @@ export interface IWebViewEngine {
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
 
   /**
+   * Reads whether the person's system lets a swipe with two fingers move between pages, as macOS' own setting says.
+   * An engine without it counts as one whose system doesn't.
+   *
+   * @returns Whether such a swipe goes back or forward.
+   * @example
+   * ```ts
+   * import type { IWebViewEngine } from "@noldova/desktop.electron";
+   *
+   * export function maySwipe(engine: IWebViewEngine): boolean {
+   *   return engine.swipesHistory?.() === true;
+   * }
+   * ```
+   */
+  swipesHistory?(): boolean;
+
+  /**
    * Reads a clock that only moves forward, for how long ago a view last had the person's input.
    *
    * @returns The time in milliseconds since a fixed point.

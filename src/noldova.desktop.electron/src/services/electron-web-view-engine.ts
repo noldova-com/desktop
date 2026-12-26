@@ -69,6 +69,10 @@ export class ElectronWebViewEngine implements IWebViewEngine {
     return Promise.resolve(process.platform !== Resources.windowsPlatform || systemPreferences.getMediaAccessStatus(device) !== "denied");
   }
 
+  public swipesHistory(): boolean {
+    return !Resources.swipeSettingOff.includes(systemPreferences.getUserDefault(Resources.swipeSetting, "string"));
+  }
+
   public now(): number {
     return performance.now();
   }
