@@ -1062,7 +1062,8 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
 - A page's own workers run, also in a frame of another site.
-  The host refuses the code of a worker that another worker starts and of a worker from a `data:` address, so neither runs.
+  The host refuses the code that a worker loads from an address for a worker of its own, and the code of a worker from a `data:` address, so neither runs.
+  A worker that another worker starts from a `blob:` address runs.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
