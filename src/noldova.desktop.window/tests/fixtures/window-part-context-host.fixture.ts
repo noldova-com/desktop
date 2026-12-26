@@ -61,6 +61,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public answerQuestion: (isConfirmed: boolean) => void = () => undefined;
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
   public readonly maximizedDock: WritableSignal<DockSide | null> = signal(null);
+  public readonly hasDocuments: WritableSignal<boolean> = signal(false);
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
   public platform: string = "linux";
   public windowKey: string = "main";
@@ -270,6 +271,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public registerInAppBrowser(browser: IInAppBrowser, log: (message: string) => void): () => void {
     this.inAppBrowsers.push(new InAppBrowserEntryFixture(browser, log));
     return () => this.calls.push("unregisterInAppBrowser");
+  }
+
+  public closeWindowAsync(): Promise<void> {
+    this.calls.push("closeWindow");
+    return Promise.resolve();
   }
 
   public showInFolderAsync(path: string): Promise<void> {

@@ -13,7 +13,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   type AgentControlState, type CommandInfo, CommandList, CommandRun, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
-  type WebViewDownloadAction, type WebViewDownloadRules, type WebViewPane, type WebViewSitePermission
+  type WebViewDownloadAction, type WebViewDownloadRules, type WebViewPane, type WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
@@ -168,8 +168,9 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly runtimeStates: WritableSignal<CommandList | null> = signal(null);
   private readonly failuresValue: WritableSignal<readonly ModuleFailure[]> = signal([]);
   private readonly generationValue: WritableSignal<number> = signal(0);
+  private readonly isUnreadValue: WritableSignal<boolean> = signal(false);
   private readonly placeholderValue: WritableSignal<ContributionMatch | null> = signal(null);
-  private readonly placeholderMatches: WeakMap<PlaceholderContribution, ContributionMatch> = new WeakMap();
+  private readonly placeholderMatches: WeakMap<PlaceholderContribution | DocumentContribution, ContributionMatch> = new WeakMap();
   private readonly settingsPagesValue: WritableSignal<readonly SettingsPageEntry[]> = signal([]);
   private readonly searchSourcesValue: WritableSignal<readonly SearchSourceContribution[]> = signal([]);
   private readonly revisionsValue: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
@@ -184,8 +185,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public readonly failures: Signal<readonly ModuleFailure[]> = computed(() => this.failuresValue().filter(t => !t.isTurnedOff));
   public readonly generation: Signal<number> = this.generationValue.asReadonly();
+  public readonly isContentMissing: Signal<boolean> = computed(() => this.isUnreadValue() || this.failures().length > 0);
   public readonly agentControl: Signal<AgentControlState | null> = computed(() => this.injector.get(AgentControlService).state());
   public readonly maximizedDock: Signal<DockSide | null> = computed(() => this.layout.layout().maximizedSide);
+  public readonly hasDocuments: Signal<boolean> = computed(() => this.layout.layout().documentGroups.some(t => t.tabs.some(u => u instanceof DocumentTab)));
   public readonly timeFormats: TimeFormatService = inject(TimeFormatService);
   public readonly isWindowTranslucent: Signal<boolean> = this.translucency.isTranslucent;
   public readonly isBrowserApp: boolean = inject(BuildTokens.isBrowserApp);
@@ -304,6 +307,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public registerInAppBrowser(browser: IInAppBrowser, log: (message: string) => void): () => void {
     return this.links.register(browser, log);
+  }
+
+  public async closeWindowAsync(): Promise<void> {
+    await this.bridge.actOnWindowAsync(WindowAction.Close);
   }
 
   public async showInFolderAsync(path: string): Promise<void> {
@@ -641,7 +648,10 @@ export class WindowPartHostService implements IWindowPartHost {
     ]));
     const ordered = this.moduleOrder.flatMap(t => this.activations.filter(u => u.context.moduleId === t));
     this.bars.set(ordered.flatMap(t => t.context.statusBarItems), ordered.flatMap(t => t.context.topBarActions));
-    this.placeholderValue.set(ordered.flatMap(t => t.context.placeholders.map(u => this.matchPlaceholder(u, t)))[0] ?? null);
+    const registered = ordered.flatMap(t => t.context.placeholders.map(u => this.matchPlaceholder(u, u.loadComponent, t)));
+    const declared = registered.length > 0 ? [] : ordered.flatMap(t => t.context.documents.flatMap(u =>
+      Object.isNull(u.loadWhenNone) ? [] : [{ match: this.matchPlaceholder(u, u.loadWhenNone, t), tabRowPlace: u.tabRowPlace }])).slice(0, 1);
+    this.placeholderValue.set(registered[0] ?? declared[0]?.match ?? null);
     this.searchSourcesValue.set(ordered.flatMap(t => t.context.searchSources));
     this.setSettingsPages(this.moduleOrder.flatMap(t => this.settingsPagesOf(t)));
     const failures = this.findFailures();
@@ -665,7 +675,8 @@ export class WindowPartHostService implements IWindowPartHost {
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.isRenamable).map(u => u.name))),
       widths,
       this.hostLayout.collapsedDocks,
-      new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.showsWorkDot).map(u => u.name)))));
+      new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.showsWorkDot).map(u => u.name))),
+      declared.flatMap(t => t.tabRowPlace ?? [])));
   }
 
   private createPartInjector(context: IWindowPartContext, isActiveDocument: Signal<boolean>): Injector {
@@ -712,6 +723,7 @@ export class WindowPartHostService implements IWindowPartHost {
       if (!await (Object.isNull(report) ? this.activateReportedAsync(connection) : this.switchModulesAsync(report, connection)))
         return;
       this.markStartup(Resources.startupPartsActivated);
+      this.isUnreadValue.set(false);
     }
     catch (error) {
       if (!this.isConnected(connection) || RuntimeDisconnectedException.isIn(error))
@@ -719,6 +731,7 @@ export class WindowPartHostService implements IWindowPartHost {
       this.errors.handleError(error);
       await this.deactivateAsync(this.activations.slice());
       this.setFailures([]);
+      this.isUnreadValue.set(true);
       this.moduleOrder = [];
       this.runtimeCommands = [];
     }
@@ -1125,16 +1138,16 @@ export class WindowPartHostService implements IWindowPartHost {
     return contributions.some(t => t.name === tab.name);
   }
 
-  private matchPlaceholder(placeholder: PlaceholderContribution, activation: WindowPartActivation): ContributionMatch {
+  private matchPlaceholder(placeholder: PlaceholderContribution | DocumentContribution, loadComponent: () => Promise<Type<unknown>>, activation: WindowPartActivation): ContributionMatch {
     const known = this.placeholderMatches.get(placeholder);
     if (!Object.isUndefined(known))
       return known;
-    const match = WindowPartHostService.match(placeholder, activation.context, activation.part.padding);
+    const match = new ContributionMatch(loadComponent, activation.context, placeholder.padding ?? activation.part.padding ?? ContentPadding.Default);
     this.placeholderMatches.set(placeholder, match);
     return match;
   }
 
-  private static match(contribution: ViewContribution | DocumentContribution | PlaceholderContribution, context: WindowPartContext | null, modulePadding?: ContentPadding): ContributionMatch {
+  private static match(contribution: ViewContribution | DocumentContribution, context: WindowPartContext | null, modulePadding?: ContentPadding): ContributionMatch {
     return new ContributionMatch(contribution.loadComponent, context, contribution.padding ?? modulePadding ?? ContentPadding.Default);
   }
 }

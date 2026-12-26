@@ -36,7 +36,8 @@ import { Resources } from "../../../resources.js";
   styleUrl: "./workspace.component.css",
   host: {
     "[attr.inert]": "startup.isReconnecting() ? '' : null",
-    "(focusin)": "remember($event)"
+    "(focusin)": "remember($event)",
+    "(document:focusin)": "rememberRow($event)"
   }
 })
 export class WorkspaceComponent {
@@ -107,6 +108,12 @@ export class WorkspaceComponent {
     this.focusedGroup = group;
   }
 
+  protected rememberRow(event: FocusEvent): void {
+    const bar = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(Resources.windowRowTabsSelector) : null;
+    if (!Object.isNull(bar))
+      this.focusedGroup = Number(bar.dataset[Resources.dropGroupData]);
+  }
+
   private static groupOf(element: HTMLElement | undefined): number | null {
     const group = element?.closest<HTMLElement>(Resources.tabGroupSelector)?.dataset[Resources.tabGroupData];
     return Object.isUndefined(group) ? null : Number(group);
@@ -118,7 +125,7 @@ export class WorkspaceComponent {
   }
 
   protected isEmptyDocuments(frame: GroupFrame): boolean {
-    return frame.group.isDocuments && this.layout.registry().views.length === 0;
+    return frame.group.isDocuments && this.generation() > 0 && this.layout.registry().views.length === 0;
   }
 
   private measure(rootSize: number): LayoutMetrics {

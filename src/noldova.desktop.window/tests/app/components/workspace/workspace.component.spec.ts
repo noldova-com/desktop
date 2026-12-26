@@ -737,6 +737,16 @@ describe("WorkspaceComponent", () => {
     AppearanceFixture.expectPixels(height ?? 0, 600 - margin);
   });
 
+  it("shows no empty-window card before the parts have loaded", async () => {
+    parts.generation.set(0);
+    const fixture = await renderAsync(ViewRegistry.createEmpty());
+    const before = DomFixture.host(fixture).querySelector("nol-empty-window");
+    parts.generation.set(1);
+    await settleAsync(fixture);
+
+    expect([before, Object.isNull(DomFixture.host(fixture).querySelector("nol-empty-window"))]).toEqual([null, false]);
+  });
+
   it("shows a registered placeholder in the documents group while no document is open, where a document's page shows, and the document once one opens", async () => {
     const { plan } = LayoutFixture;
     parts.placeholder.set(new ContributionMatch(() => Promise.resolve(TestShellComponent), null, ContentPadding.Default));
@@ -793,6 +803,26 @@ describe("WorkspaceComponent", () => {
     await settleAsync(fixture);
 
     expect([atStart, returned, document.activeElement]).toEqual([document.body, "first", docked]);
+  });
+
+  it("moves the focus to the placeholder's first field when the last document closes with the focus in its tab in the window row", async () => {
+    const { plan } = LayoutFixture;
+    parts.placeholder.set(new ContributionMatch(() => Promise.resolve(TestFieldsComponent), null, ContentPadding.Default));
+    parts.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestShellComponent), null, ContentPadding.Default));
+    const fixture = await renderAsync(LayoutFixture.createRegistry());
+    const layout = TestBed.inject(LayoutService);
+    layout.openDocument(plan);
+    await settleAsync(fixture);
+    const row = document.createElement("nol-window-row");
+    row.innerHTML = `<div data-drop-tabs data-drop-group="${layout.layout().documents.id}"><button type="button">Plan</button></div>`;
+    document.body.append(row);
+
+    DomFixture.one(row, "button").focus();
+    row.remove();
+    layout.close(plan);
+    await settleAsync(fixture);
+
+    expect(document.activeElement?.className).toBe("first");
   });
 
   it("follows the size of its region", async () => {

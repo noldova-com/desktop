@@ -63,6 +63,12 @@ describe("DocumentContribution", () => {
         .toThrowError("A preferred width is a finite number of rem greater than 0.");
     });
 
+  it("keeps the loader of what shows while no document is open, and none when it declares none", async () => {
+    const page = new DocumentContribution("browser.page", load, undefined, { loadWhenNone: load });
+
+    expect([new DocumentContribution("browser.page", load).loadWhenNone, await page.loadWhenNone?.()]).toEqual([null, NoteDocumentComponent]);
+  });
+
   it("refuses a tab-row place without its module id", () => {
     expect(() => new DocumentContribution("browser.page", load, undefined, { tabRowPlace: "tabRow" })).toThrowError(ArgumentException);
   });
