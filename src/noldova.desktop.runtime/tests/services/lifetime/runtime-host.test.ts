@@ -1009,6 +1009,25 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public stopsWithoutItsIdleGraceWhenTheProcessThatStartedItEndsWhileItIsConnecting(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const listed = Promise.withResolvers<string>();
+      const table = new ProcessTableFixture([() => listed.promise, String.empty], () => 0);
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(process.pid), new ProcessPresence("linux", table, new WindowsProcessApiFixture()));
+      await WaitFixture.reachAsync("the look for the process", () => table.reads === 1);
+      const { connection, response } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      Assert.isFalse(response.hasFailed);
+
+      connection[Symbol.dispose]();
+      await WaitFixture.reachAsync("the client's end", () => host.isIdle);
+      listed.resolve(`${process.pid} 1 ${process.pid} 10:00`);
+
+      Assert.areEqual("launcher", await host.waitForStopAsync());
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("The process that started the runtime ended while it was still connecting, so the runtime stops."));
+    });
+  }
+
+  @TestMethod
   public takesNoClientFromTheMomentItStopsWithNoneConnected(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(process.pid), RuntimeHostTests.PRESENCE);

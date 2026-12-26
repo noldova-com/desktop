@@ -417,7 +417,9 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private stopWithoutLauncher(): void {
-    this.log.writeLine(Resources.launcherGone);
+    if (this.isReached && !this.isIdle)
+      return;
+    this.log.writeLine(this.isReached ? Resources.launcherGoneWhileConnecting : Resources.launcherGone);
     this.requestStop(Resources.stoppedByLauncher);
   }
 
@@ -425,7 +427,7 @@ export class RuntimeHost implements IIdleParticipant {
     if (this.server.sessionCount > 0 && !this.isReached) {
       this.isReached = true;
       this.unreached[Symbol.dispose]();
-      this.launcher?.[Symbol.dispose]();
+      this.launcher?.reach();
     }
     this.checkIdle();
     this.quit.check();

@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -83,7 +83,44 @@ export class LauncherWatchTests {
     const [gone, diagnostics] = await LauncherWatchTests.checkOnceAsync(String(process.pid), LauncherWatchTests.presenceOf(table));
 
     Assert.areEqual("0|1", `${gone}|${table.reads}`);
-    Assert.areEqual("The runtime can't tell whether the process that started it still runs, so it waits its launch timeout for a client: Error: no process list", diagnostics);
+    Assert.areEqual("The runtime can't tell whether the process that started it still runs, so it doesn't stop for that process's end: Error: no process list", diagnostics);
+  }
+
+  @TestMethod
+  public async looksOnAfterAClientConnectedWhileTheRecordIsThere(): Promise<void> {
+    const { STARTED } = LauncherWatchTests;
+    const table = new ProcessTableFixture([STARTED, STARTED, String.empty], () => 0);
+
+    await LauncherWatchTests.untilGoneAsync(table, t => t.reach());
+
+    Assert.areEqual(3, table.reads);
+  }
+
+  @TestMethod
+  public async looksNoMoreOnceAClientConnectedAndTheRecordIsGone(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync("nol-launcher-");
+    const record = path.join(folder.path, "record");
+    await writeFile(record, String(process.pid));
+    const table = new ProcessTableFixture([LauncherWatchTests.STARTED], () => 0);
+    let gone = 0;
+    using watch = new LauncherWatch(record, LauncherWatchTests.presenceOf(table), LauncherWatchTests.PAST_TEST_LIMIT, () => gone++, new TextOutputFixture());
+    await watch.checkAsync();
+
+    watch.reach();
+    await rm(record);
+    await watch.checkAsync();
+
+    Assert.areEqual("0|1", `${gone}|${table.reads}`);
+  }
+
+  @TestMethod
+  public async looksOnWithoutTheRecordWhileNoClientHasConnected(): Promise<void> {
+    const { STARTED } = LauncherWatchTests;
+    const table = new ProcessTableFixture([STARTED, STARTED, String.empty], () => 0);
+
+    await LauncherWatchTests.untilGoneAsync(table, (_watch, t) => rm(t));
+
+    Assert.areEqual(3, table.reads);
   }
 
   @TestMethod
@@ -121,7 +158,7 @@ export class LauncherWatchTests {
     return [gone, diagnostics.text];
   }
 
-  private static async untilGoneAsync(table: ProcessTableFixture): Promise<void> {
+  private static async untilGoneAsync(table: ProcessTableFixture, onLooked?: (watch: LauncherWatch, record: string) => void | Promise<void>): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync("nol-launcher-");
     const record = path.join(folder.path, "record");
     await writeFile(record, String(process.pid));
@@ -130,6 +167,7 @@ export class LauncherWatchTests {
 
     await watch.checkAsync();
     Assert.areEqual(0, gone);
+    await onLooked?.(watch, record);
 
     await WaitFixture.reachAsync("the launcher's end", () => gone > 0);
     Assert.areEqual(1, gone);

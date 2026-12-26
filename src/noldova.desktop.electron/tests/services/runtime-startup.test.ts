@@ -10,7 +10,10 @@ import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BuildIdentity, Event, Failure, FailureCode, PreShellData, QualifiedName, RunningWork, RuntimeHandover, ShellEvents, UpdateSaved } from "@noldova/desktop.protocol";
+import {
+  BuildIdentity, Event, Failure, FailureCode, PreShellData, QualifiedName, Response, RunningWork, RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, StopRequest,
+  UpdateSaved
+} from "@noldova/desktop.protocol";
 import {
   ConnectionClosedException,
   ConnectionRefusedException,
@@ -493,23 +496,51 @@ export class RuntimeStartupTests {
   }
 
   @TestMethod
-  public async closesItsConnectionAndOneThatArrivesAfterClosing(): Promise<void> {
+  public async closesItsConnection(): Promise<void> {
     const launcher = new FakeRuntimeLauncher();
     const startup = this.create(launcher);
 
     await startup.startAsync();
     startup.close();
     launcher.listener?.onDisconnected(null);
-    const lateConnection = new FakeRuntimeConnection();
-    const late = this.create(new FakeRuntimeLauncher(lateConnection));
-    const arriving = late.startAsync();
-    late.close();
-    await arriving;
 
-    Assert.isTrue(launcher.connections[0]?.isClosed === true);
+    Assert.areEqual("true|", `${launcher.connections[0]?.isClosed}|${launcher.connections[0]?.calls.join(",")}`);
     Assert.areEqual(1, launcher.calls.length);
-    Assert.isTrue(lateConnection.isClosed);
-    Assert.areEqual("Connecting", late.current.kind);
+  }
+
+  @TestMethod
+  public async stopsAnIdleRuntimeWhoseConnectionArrivesAfterClosingAndClosesItOnceItAnswered(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const answered = Promise.withResolvers<Response>();
+    connection.deferred.set(ShellMethods.stop.text, () => answered.promise);
+
+    const late = await this.closeWhileConnectingAsync(connection);
+    const before = connection.isClosed;
+    answered.resolve(Response.success("r", null));
+    await Condition.waitAsync(() => connection.isClosed);
+
+    Assert.isFalse(before);
+    Assert.areEqual(JSON.stringify([[ShellMethods.stop.text], [new StopRequest(StopPolicy.IfIdle, true, true).toJson()]]), JSON.stringify([connection.calls, connection.payloads]));
+    Assert.areEqual("Connecting|0", `${late.current.kind}|${this.logged.length}`);
+  }
+
+  @TestMethod
+  public async closesALateConnectionAlsoWhenItsRuntimeIsNotStoppedAndSaysWhyUnlessItWorks(): Promise<void> {
+    const working = new FakeRuntimeConnection();
+    working.answers.set(ShellMethods.stop.text, Response.failure("r", new Failure(FailureCode.Conflict, "Work is in progress.")));
+    const refusing = new FakeRuntimeConnection();
+    refusing.answers.set(ShellMethods.stop.text, Response.failure("r", RuntimeStartupTests.INVALID));
+    const lost = new FakeRuntimeConnection();
+    lost.rejection = new Error("the connection was lost");
+
+    for (const connection of [working, refusing, lost]) {
+      await this.closeWhileConnectingAsync(connection);
+      await Condition.waitAsync(() => connection.isClosed);
+    }
+
+    Assert.areEqual(2, this.logged.length);
+    Assert.isTrue(this.logged[0]?.endsWith(": A frame is not a valid message.") === true);
+    Assert.isTrue(this.logged[1]?.endsWith(": Error: the connection was lost") === true);
   }
 
   @TestMethod
@@ -738,6 +769,14 @@ export class RuntimeStartupTests {
     if (this.clock.pending > 0)
       this.clock.advance(this.clock.waits.at(-1) ?? 0);
     await setImmediate();
+  }
+
+  private async closeWhileConnectingAsync(connection: FakeRuntimeConnection): Promise<RuntimeStartup> {
+    const startup = this.create(new FakeRuntimeLauncher(connection));
+    const arriving = startup.startAsync();
+    startup.close();
+    await arriving;
+    return startup;
   }
 
   private create(
