@@ -109,6 +109,27 @@ export class TrayMenuTemplateTests {
   }
 
   @TestMethod
+  public async listsTheModulesEntriesWhereTheAppPutsThemWithTheirOwnIconsFirst(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync(undefined, TrayMenuTemplateTests.items([{ item: "open" }, { item: "entries", icon: TrayMenuTemplateTests.LIGHT }, { item: "quit" }]));
+
+    fixture.send("launcherEntries", { entries: [TrayFixture.entry("clock.ring", "Ring & wait", TrayMenuTemplateTests.FETCH), TrayFixture.entry("clock.stop", "Stop")], sequence: 1 });
+
+    Assert.areEqual(JSON.stringify(["Open Noldova Desktop Sample", "Ring && wait", "Stop", "Quit Noldova Desktop Sample"]), JSON.stringify(fixture.rows));
+    Assert.areEqual(JSON.stringify(["undefined", TrayMenuTemplateTests.FETCH, TrayMenuTemplateTests.LIGHT, "undefined"]), JSON.stringify(fixture.menu.map(t => String(t.icon))));
+  }
+
+  @TestMethod
+  public async leavesTheEntriesOutOfAMenuWhoseListDoesNotNameThem(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync(undefined, TrayMenuTemplateTests.items([{ item: "open" }, { item: "quit" }]));
+
+    fixture.send("launcherEntries", { entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 1 });
+
+    Assert.areEqual(JSON.stringify(["Open Noldova Desktop Sample", "Quit Noldova Desktop Sample"]), JSON.stringify(fixture.rows));
+  }
+
+  @TestMethod
   public async keepsTheLightIconOnMacOsWhereTheMenuFollowsTheSystem(): Promise<void> {
     const fixture = new TrayFixture("darwin");
 

@@ -1574,9 +1574,9 @@ export class Resources {
   public static readonly productTrayIconField: string = "icon";
   public static readonly productTrayIconDarkField: string = "iconDark";
   public static readonly productTrayIsTemplateField: string = "isTemplate";
-  public static readonly productTrayItems: readonly string[] = ["work", "notifications", "agents", "open", "newWindow", "doNotDisturb", "quit"];
+  public static readonly productTrayItems: readonly string[] = ["work", "notifications", "entries", "agents", "open", "newWindow", "doNotDisturb", "quit"];
   public static readonly productTrayToggleItems: readonly string[] = ["agents", "doNotDisturb"];
-  public static readonly productTrayNotificationsItem: string = "notifications";
+  public static readonly productTrayTitledItems: readonly string[] = ["notifications", "entries"];
   public static readonly productTrayTemplateSuffix: string = "Template";
   public static readonly productTrayIconMediaType: string = "image/png";
   public static readonly productTrayIconEncoding: BufferEncoding = "base64";
@@ -2276,7 +2276,7 @@ export class Resources {
   public static readonly productTrayExpected: string = "a list of the tray menu's items";
   public static readonly productTrayEntryExpected: string = "a built-in item such as { \"item\": \"open\" }, a separator, { \"separator\": true }, "
     + "or a command such as { \"text\": \"Fetch\", \"command\": \"git.fetch\" }";
-  public static readonly productTrayItemExpected: string = "one of work, notifications, agents, open, newWindow, doNotDisturb or quit, listed once";
+  public static readonly productTrayItemExpected: string = "one of work, notifications, entries, agents, open, newWindow, doNotDisturb or quit, listed once";
   public static readonly productTrayNewWindowExpected: string = "an item only of an app whose manyWindows is true";
   public static readonly productTrayNewWindowItem: string = "newWindow";
   public static readonly productTrayAgentsExpected: string = "an item only of an app that names a permissionsModule";
@@ -2284,7 +2284,7 @@ export class Resources {
   public static readonly productTraySeparatorExpected: string = "true, alone in its entry";
   public static readonly productTrayTextExpected: string = "one line of text";
   public static readonly productTrayToggledTextExpected: string = "one line of text, and only on agents or doNotDisturb";
-  public static readonly productTrayNotificationsTextExpected: string = "left out of notifications, whose rows show the posts' titles";
+  public static readonly productTrayTitledTextExpected: string = "left out of notifications and entries, whose rows show their own titles";
   public static readonly productTrayCommandExpected: string = "a module's command, such as git.fetch, and only in an entry without item";
   public static readonly productTrayIconExpected: string = "a PNG file's path from the app's root, such as assets/fetch.png, or a data: URL of a base64 PNG image";
   public static readonly productMissing: string = `The root ${Resources.packageManifestFileName} must declare ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.productField)}.`;

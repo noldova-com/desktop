@@ -13139,8 +13139,8 @@ export declare class ProductInfo {
  */
 export declare class ProductTrayItem {
   /**
-   * The built-in row's name, `work`, `notifications`, `agents`, `open`,
-   * `doNotDisturb` or `quit`, or `null` for a separator or a command's row.
+   * The built-in row's name, `work`, `notifications`, `entries`, `agents`,
+   * `open`, `newWindow`, `doNotDisturb` or `quit`, or `null` for a separator or a command's row.
    */
   public readonly item: string | null;
 

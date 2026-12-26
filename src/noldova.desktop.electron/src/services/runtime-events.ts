@@ -57,6 +57,10 @@ export class RuntimeEvents {
       this.owners.awake.receive(event.payload);
       return;
     }
+    if (event.name.text === ShellEvents.launcherEntries.text) {
+      this.owners.launcher.receive(event.payload);
+      return;
+    }
     const payload = event.name.text === ShellEvents.notifications.text ? this.readStateForDevice(event)
       : event.name.text === ShellEvents.settingsChanged.text ? this.readSettingForDevice(event)
         : event.name.text === ShellEvents.recentCommandsChanged.text ? this.readRecentCommandsForDevice(event) : event.payload;
