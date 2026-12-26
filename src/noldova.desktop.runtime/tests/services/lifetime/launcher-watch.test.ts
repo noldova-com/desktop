@@ -17,6 +17,7 @@ import { Resources } from "../../../src/resources.js";
 import { ProcessPresence } from "../../../src/services/installation/process-presence.js";
 import { LauncherWatch } from "../../../src/services/lifetime/launcher-watch.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { LauncherWatchOutcomeFixture } from "../../fixtures/launcher-watch-outcome.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
@@ -33,9 +34,9 @@ export class LauncherWatchTests {
   public async tellsOnceThatTheRecordedProcessHasEnded(): Promise<void> {
     const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
 
-    const [gone, diagnostics] = await LauncherWatchTests.checkOnceAsync(String(exited), ProcessPresence.create(process.platform));
+    const outcome = await LauncherWatchTests.checkOnceAsync(String(exited), ProcessPresence.create(process.platform));
 
-    Assert.areEqual("1|", `${gone}|${diagnostics}`);
+    Assert.areEqual("1|", outcome.toString());
   }
 
   @TestMethod
@@ -74,7 +75,7 @@ export class LauncherWatchTests {
     const missing = await LauncherWatchTests.checkOnceAsync(null, LauncherWatchTests.presenceOf(table));
     const empty = await LauncherWatchTests.checkOnceAsync(String.empty, LauncherWatchTests.presenceOf(table));
 
-    Assert.areEqual("0,|0,|0", `${missing.join(",")}|${empty.join(",")}|${table.reads}`);
+    Assert.areEqual("0||0||0", `${missing.toString()}|${empty.toString()}|${table.reads}`);
   }
 
   @TestMethod
@@ -92,10 +93,10 @@ export class LauncherWatchTests {
     const failures = Array.from({ length: Resources.launcherFailureLimit }, () => new Error("no process list"));
     const table = new ProcessTableFixture(failures);
 
-    const [gone, diagnostics] = await LauncherWatchTests.untilToldAsync(table);
+    const outcome = await LauncherWatchTests.untilToldAsync(table);
 
-    Assert.areEqual(`0|${Resources.launcherFailureLimit}`, `${gone}|${table.reads}`);
-    Assert.areEqual("The runtime can't tell whether the process that started it still runs, so it doesn't stop for that process's end: Error: no process list", diagnostics);
+    Assert.areEqual(`0|${Resources.launcherFailureLimit}`, `${outcome.gone}|${table.reads}`);
+    Assert.areEqual("The runtime can't tell whether the process that started it still runs, so it doesn't stop for that process's end: Error: no process list", outcome.diagnostics);
   }
 
   @TestMethod
@@ -181,7 +182,7 @@ export class LauncherWatchTests {
     return new ProcessPresence("linux", table, new WindowsProcessApiFixture());
   }
 
-  private static async checkOnceAsync(text: string | null, presence: ProcessPresence): Promise<readonly [number, string]> {
+  private static async checkOnceAsync(text: string | null, presence: ProcessPresence): Promise<LauncherWatchOutcomeFixture> {
     await using folder = await TemporaryFolderFixture.createAsync("nol-launcher-");
     const record = path.join(folder.path, "record");
     if (!Object.isNull(text))
@@ -192,17 +193,17 @@ export class LauncherWatchTests {
 
     await watch.checkAsync();
 
-    return [gone, diagnostics.text];
+    return new LauncherWatchOutcomeFixture(gone, diagnostics.text);
   }
 
   private static async untilGoneAsync(table: ProcessTableFixture, onLooked?: (watch: LauncherWatch, record: string) => void | Promise<void>): Promise<void> {
-    const [gone, diagnostics] = await LauncherWatchTests.untilToldAsync(table, onLooked);
+    const outcome = await LauncherWatchTests.untilToldAsync(table, onLooked);
 
-    Assert.areEqual("1|", `${gone}|${diagnostics}`);
+    Assert.areEqual("1|", outcome.toString());
   }
 
   private static async untilToldAsync(table: ProcessTableFixture, onLooked?: (watch: LauncherWatch, record: string) => void | Promise<void>):
-    Promise<readonly [number, string]> {
+    Promise<LauncherWatchOutcomeFixture> {
     await using folder = await TemporaryFolderFixture.createAsync("nol-launcher-");
     const record = path.join(folder.path, "record");
     await writeFile(record, String(process.pid));
@@ -215,6 +216,6 @@ export class LauncherWatchTests {
     await onLooked?.(watch, record);
 
     await WaitFixture.reachAsync("the launcher's end", () => gone > 0 || diagnostics.text.length > 0);
-    return [gone, diagnostics.text];
+    return new LauncherWatchOutcomeFixture(gone, diagnostics.text);
   }
 }
