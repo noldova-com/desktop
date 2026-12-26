@@ -13,6 +13,7 @@ import path from "node:path";
 import type { AppDetailsOptions, Task } from "electron";
 
 import { ArgumentException } from "@noldova/context.exceptions";
+import type { LauncherEntry } from "@noldova/desktop.protocol";
 
 import { Resources } from "../resources.js";
 
@@ -54,15 +55,24 @@ export class TaskbarIdentity {
   }
 
   public toNewWindowTask(): Task {
+    return this.toTask(Resources.newWindowSwitch, Resources.newWindowTaskTitle, Resources.newWindowTaskDescription, this.iconPath);
+  }
+
+  public toEntryTask(entry: LauncherEntry): Task {
+    const title = entry.title.replace(Resources.trayLabelSpacesPattern, Resources.trayLabelSpace).trim().slice(0, Resources.taskTitleLimit);
+    return this.toTask(`${Resources.launcherEntryArgument}${entry.name.text}`, title, title, entry.iconFile ?? this.iconPath);
+  }
+
+  private toTask(argument: string, title: string, description: string, iconPath: string): Task {
     const end: number = this.relaunchCommand.startsWith(Resources.argumentQuote) ? this.relaunchCommand.indexOf(Resources.argumentQuote, 1) : -1;
     const program: string = end < 0 ? this.relaunchCommand : this.relaunchCommand.slice(1, end);
     const rest: string = end < 0 ? String.empty : this.relaunchCommand.slice(end + 1).trim();
     return {
       program,
-      arguments: [rest, Resources.newWindowSwitch].filter(t => t.length > 0).join(Resources.argumentSeparator),
-      title: Resources.newWindowTaskTitle,
-      description: Resources.newWindowTaskDescription,
-      iconPath: this.iconPath,
+      arguments: [rest, argument].filter(t => t.length > 0).join(Resources.argumentSeparator),
+      title,
+      description,
+      iconPath,
       iconIndex: 0
     };
   }

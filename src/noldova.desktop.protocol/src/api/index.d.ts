@@ -3553,7 +3553,7 @@ export declare class WaitingItem {
 
 /**
  * A row a module adds to the app's own menus outside its windows, such as the
- * tray menu, which runs one of its commands.
+ * tray menu or the jump list on Windows, which runs one of its commands.
  */
 export declare class LauncherEntry {
   /**
@@ -3577,6 +3577,12 @@ export declare class LauncherEntry {
   public readonly image: string | null;
 
   /**
+   * The full path of the `.ico` file that the jump list on Windows shows, or
+   * `null` for the app's own icon.
+   */
+  public readonly iconFile: string | null;
+
+  /**
    * Creates the entry.
    *
    * @param name The entry's name, owned by its module.
@@ -3584,8 +3590,12 @@ export declare class LauncherEntry {
    * @param open The command that choosing the row runs in a window.
    * @param image The row's icon, a PNG as a data URL of at most 21,870
    * characters, which holds 16 KB; `null`, the default, for none.
+   * @param iconFile The full path of the `.ico` file that the jump list on
+   * Windows shows, which Windows reads itself, so it lies outside `app.asar`;
+   * `null`, the default, for the app's own icon.
    * @throws ArgumentException synchronously when the title is null, empty or
-   * whitespace only, or the image isn't such a data URL.
+   * whitespace only, the image isn't such a data URL, or the icon file isn't
+   * such a path.
    *
    * @example
    * ```ts
@@ -3594,7 +3604,7 @@ export declare class LauncherEntry {
    * export const entry: LauncherEntry = new LauncherEntry(QualifiedName.parse("notes.newNote"), "New note", new CommandRun(QualifiedName.parse("notes.create"), null));
    * ```
    */
-  public constructor(name: QualifiedName, title: string, open: CommandRun, image?: string | null);
+  public constructor(name: QualifiedName, title: string, open: CommandRun, image?: string | null, iconFile?: string | null);
 
   /**
    * Reads it from its wire form. Unknown fields are ignored.
@@ -3616,7 +3626,7 @@ export declare class LauncherEntry {
   /**
    * Returns the wire form.
    *
-   * @returns The `name`, `title` and `open` fields, and `image` when it has one.
+   * @returns The `name`, `title` and `open` fields, and `image` and `iconFile` when it has them.
    *
    * @example
    * ```ts

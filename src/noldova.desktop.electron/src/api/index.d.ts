@@ -22,7 +22,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { CommandRun, Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, LauncherEntry, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
@@ -15814,6 +15814,24 @@ export declare class TaskbarIdentity {
    * ```
    */
   public toNewWindowTask(): Task;
+
+  /**
+   * The jump list task that runs a module's entry: the relaunch command's program, with its arguments and `--launcher-entry=` with the entry's name.
+   *
+   * @param entry The entry.
+   * @returns The task, with the entry's title on one line and its icon file, or the taskbar's icon without one.
+   * @example
+   * ```ts
+   * import type { Task } from "electron";
+   * import type { LauncherEntry } from "@noldova/desktop.protocol";
+   * import type { TaskbarIdentity } from "@noldova/desktop.electron";
+   *
+   * export function tasksOf(identity: TaskbarIdentity, entries: readonly LauncherEntry[]): readonly Task[] {
+   *   return entries.map(t => identity.toEntryTask(t));
+   * }
+   * ```
+   */
+  public toEntryTask(entry: LauncherEntry): Task;
 }
 
 /**

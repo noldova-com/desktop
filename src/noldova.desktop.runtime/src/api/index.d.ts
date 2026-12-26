@@ -10531,8 +10531,9 @@ export interface IRuntimePartContext {
 
   /**
    * Sets the entries the module offers where the system starts the app: the
-   * app's tray menu, and on macOS its Dock menu while the app runs. A click
-   * runs the entry's command in a window, opening one when none is open.
+   * app's tray menu, on macOS its Dock menu while the app runs, and on Windows
+   * its jump list, also while it doesn't. A click runs the entry's command in
+   * a window, opening one when none is open.
    *
    * The list replaces the one the module set before, and an empty one takes
    * its entries away, as the part's deactivation does. The app shows the

@@ -33,6 +33,7 @@ export class LauncherEntryTests {
 
     Assert.areEqual("name,title,open", Object.keys(json).join(","));
     Assert.isNull(LauncherEntry.fromJson(json).image);
+    Assert.isNull(LauncherEntry.fromJson(json).iconFile);
   }
 
   @TestMethod
@@ -44,6 +45,16 @@ export class LauncherEntryTests {
     for (const image of ["", "https://notes.example/icon.png", "data:image/svg+xml;base64,AAAA", large])
       Assert.areEqual("image", Assert.throws(() => create("New note", image), ArgumentException).parameterName);
     Assert.areEqual(21_870, create("New note", large.slice(0, -4)).image?.length);
+  }
+
+  @TestMethod
+  public keepsAFullPathOfAnIconFileAndRefusesAnyOther(): void {
+    const create = (iconFile: string): LauncherEntry => new LauncherEntry(LauncherEntryTests.NAME, "New note", LauncherEntryTests.OPEN, null, iconFile);
+
+    for (const iconFile of ["C:\\Apps\\note.ico", "\\\\share\\note.ICO", "/opt/app/note.ico"])
+      Assert.areEqual(iconFile, LauncherEntry.fromJson(create(iconFile).toJson()).iconFile);
+    for (const iconFile of ["", "note.ico", "C:\\Apps\\note.png", "https://notes.example/note.ico"])
+      Assert.areEqual("iconFile", Assert.throws(() => create(iconFile), ArgumentException).parameterName);
   }
 
   @TestMethod
