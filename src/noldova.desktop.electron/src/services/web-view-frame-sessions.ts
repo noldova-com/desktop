@@ -106,10 +106,11 @@ export class WebViewFrameSessions {
   }
 
   private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string, isInPdf: boolean): Promise<void> {
-    const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session)];
-    const needed = Promise.all([WebViewTransportRule.removeAsync(guest, session), WebViewFileRule.refuseChoosersAsync(guest, session)]);
+    const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session),
+      WebViewTransportRule.removeAsync(guest, session)];
+    const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page, isInPdf);
-    await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), needed.then(() => this.resumeAsync(guest, session))]);
+    await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);
   }
 
   private async resumeAsync(guest: IWebViewContents, session: string): Promise<void> {

@@ -356,7 +356,7 @@ export class WebViewPrivacyGuardTests {
   }
 
   @TestMethod
-  public async attachesAPageAndItsFramesToWorkersAlsoWithoutAScriptAndLetsEachWorkerGoAlone(): Promise<void> {
+  public async attachesAPageItsFramesAndWorkersToTheirWorkersAlsoWithoutAScriptAndLetsEachRun(): Promise<void> {
     const guard = this.create();
     const guest = this.createGuest();
 
@@ -369,7 +369,7 @@ export class WebViewPrivacyGuardTests {
 
     const all = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }] };
     Assert.areEqual(JSON.stringify([all, all]), attached);
-    Assert.areEqual("w Runtime.runIfWaitingForDebugger", guest.debugger.framed.join(","));
+    Assert.areEqual("w Target.setAutoAttach,w Runtime.evaluate,w Runtime.runIfWaitingForDebugger", guest.debugger.framed.join(","));
   }
 
   @TestMethod
@@ -412,11 +412,11 @@ export class WebViewPrivacyGuardTests {
 
     Assert.areEqual(JSON.stringify([[source("https://example.com")]]), first);
     Assert.areEqual("[]", same);
-    Assert.areEqual(["Page.enable,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
-      "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
+    Assert.areEqual(["Page.enable,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
+      "Target.setAutoAttach,Runtime.evaluate,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
     Assert.areEqual(JSON.stringify([["script-1"], [source("https://example.net")]]), other);
     Assert.areEqual(JSON.stringify([["script-1"]]), exempt);
-    Assert.areEqual("Runtime.runIfWaitingForDebugger", after);
+    Assert.areEqual("Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", after);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 

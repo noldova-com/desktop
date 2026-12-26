@@ -43,6 +43,6 @@ export class WebViewContentsRules {
     printGuard.start(contents);
     await contents.debugger.sendCommand(Resources.pageEnableMethod, {});
     await privacyGuard.attachAsync(contents);
-    await Promise.all([WebViewTransportRule.removeAsync(contents), WebViewFileRule.refuseChoosersAsync(contents), WebViewFileRule.refuseDropsAsync(contents, noteDrops)]);
+    await Promise.all([WebViewFileRule.refuseChoosersAsync(contents), WebViewTransportRule.removeAsync(contents), WebViewFileRule.refuseDropsAsync(contents, noteDrops)]);
   }
 }
