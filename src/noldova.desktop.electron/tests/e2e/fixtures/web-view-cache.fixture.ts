@@ -95,6 +95,27 @@ export class WebViewCacheFixture implements AsyncDisposable {
     await expect(this.view).toHaveText(site);
   }
 
+  public async goAsync(site: string, file: string): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.navigate", { view: 0, url: `${this.originOf(site)}${file}` });
+  }
+
+  public async typeOverRefusedPagesAsync(site: string, file: string): Promise<void> {
+    const window = this.mainProcess.window;
+    await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+    await PageBridgeFixture.payloadAsync(window, "pages.allow", [this.originOf(site)]);
+    const view = await this.view.getAttribute("data-view") ?? String.empty;
+    await PageBridgeFixture.evaluateAsync(window, (t, [id, url]) => t.navigateWebView("pages", id, url, true), [view, `${this.originOf(WebViewCacheFixture.OTHER_SITE)}/page`] as const);
+    await PageBridgeFixture.evaluateAsync(window, (t, [id, url]) => t.navigateWebView("pages", id, url, false, true), [view, `${this.originOf(site)}${file}`] as const);
+  }
+
+  public async expectTitleAsync(title: string): Promise<void> {
+    await expect(this.view).toHaveText(title);
+  }
+
+  public readStoredAsync(file: string): Promise<string> {
+    return this.runAsync(`fetch(${JSON.stringify(file)}, { cache: "only-if-cached", mode: "same-origin" }).then(t => t.text()).catch(() => "failed")`);
+  }
+
   public async openPageAsync(command: string): Promise<void> {
     const window = this.mainProcess.window;
     await CommandSearchFixture.searchAsync(window, command);
@@ -227,7 +248,12 @@ export class WebViewCacheFixture implements AsyncDisposable {
     const time = this.asked.filter(t => t === `GET ${file}`).length;
     const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": file.startsWith("/check") ? "max-age=0" : "max-age=3600", "ETag": "\"one\"", "Accept-Ranges": "bytes" };
     const large = { ...headers, "Content-Length": 2 * WebViewCacheFixture.PART.length };
-    if (file.startsWith("/large"))
+    if (file === "/edition")
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "max-age=0" })
+        .end(`<!doctype html><title>Edition ${time}</title><link rel="icon" href="data:,"><script src="/edition-part"></script>`);
+    else if (file === "/edition-part")
+      response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "max-age=0" }).end(`document.title += " with part ${time}";`);
+    else if (file.startsWith("/large"))
       response.writeHead(200, headers).end(WebViewCacheFixture.PART.repeat(20));
     else if (file.startsWith("/varied"))
       response.writeHead(200, { ...headers, "No-Vary-Search": "params" }).end("varied");

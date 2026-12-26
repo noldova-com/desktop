@@ -898,7 +898,8 @@ export class WebViewHost {
       else
         void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request)).then(callback));
+    session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request),
+      this.findByContents(request.webContentsId)?.asksAnew === true).then(callback));
     session.onHeadersReceived((request, answer) => {
       const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(response));
       const popUp = this.findPopUp(request.webContentsId);
@@ -1102,7 +1103,7 @@ export class WebViewHost {
     const saved = Object.isNull(record) ? null : await record.readAsync();
     const source = Object.isNull(rules.historyOf) ? null : this.find(windowId, info.module, rules.historyOf);
     const copy = Object.isNull(source) || source.info.profileKey !== info.profileKey ? null : await source.copySessionAsync();
-    return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, rules.keepsFormText || !Object.isNull(record), !Object.isNull(copy));
+    return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, rules.keepsFormText || !Object.isNull(record));
   }
 
   private createRecord(windowId: number, info: WebViewInfo, session: IWebViewSession, sessionKey: string | null): WebViewSessionRecord | null {

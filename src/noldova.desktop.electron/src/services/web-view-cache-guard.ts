@@ -44,7 +44,7 @@ export class WebViewCacheGuard {
     return !WebViewCacheGuard.hasFeature(disabledFeatures, Resources.splitCacheFeature) && !WebViewCacheGuard.hasFeature(enabledFeatures, Resources.looseCacheMatchFeature);
   }
 
-  public async sendAsync(request: IWebViewRequest, answer: IWebViewHeadersAnswer): Promise<IWebViewHeadersAnswer> {
+  public async sendAsync(request: IWebViewRequest, answer: IWebViewHeadersAnswer, asksAnew: boolean = false): Promise<IWebViewHeadersAnswer> {
     this.forget(request.id);
     const address = WebViewCacheGuard.addressOf(request.url);
     if (answer.cancel || Object.isNull(address))
@@ -59,7 +59,10 @@ export class WebViewCacheGuard {
       return { cancel: true };
     const goesPastCache = isShared || isElsewhere || this.isUncertain || this.clears.size > 0 || this.cutOff.has(address) || WebViewCacheGuard.asksForPart(request) || WebViewCacheGuard.losesCookies(request, answer);
     use.send(goesPastCache);
-    return goesPastCache ? { ...answer, requestHeaders: WebViewCacheGuard.mark(answer.requestHeaders ?? request.requestHeaders ?? {}) } : answer;
+    if (!goesPastCache && !asksAnew)
+      return answer;
+    const headers = answer.requestHeaders ?? request.requestHeaders ?? {};
+    return { ...answer, requestHeaders: goesPastCache ? WebViewCacheGuard.mark(headers) : WebViewCacheGuard.askAnew(headers) };
   }
 
   public async judgeAsync(request: IWebViewRequest, isAllowed: boolean): Promise<void> {
@@ -189,6 +192,11 @@ export class WebViewCacheGuard {
   private static mark(headers: Readonly<Record<string, string>>): Record<string, string> {
     return WebViewCacheGuard.names(headers).includes(Resources.unmodifiedSinceHeader) ? { ...headers }
       : { ...headers, [Resources.unmodifiedSinceHeader]: new Date(Date.now() + Resources.cacheMarkAhead).toUTCString() };
+  }
+
+  private static askAnew(headers: Readonly<Record<string, string>>): Record<string, string> {
+    const others = Object.entries(headers).filter(([t]) => t.toLowerCase() !== Resources.cacheControlHeader.toLowerCase());
+    return { ...Object.fromEntries(others), [Resources.cacheControlHeader]: Resources.noCache };
   }
 
   private async isElsewhereAsync(url: string): Promise<boolean> {

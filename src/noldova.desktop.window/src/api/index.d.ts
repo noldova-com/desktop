@@ -4834,9 +4834,11 @@ export interface IWebViewOpenOptions {
    * session is kept under the key, {@link IWebViewHandle.navigateAsync} with
    * {@link IWebViewNavigateOptions.isOpening} restores it instead of loading
    * the given URL, which loads when the session's page may not open any more.
-   * A navigation without it loads its own URL and leaves the session
-   * unrestored. The host drops the session when the view or its pane closes or the profile is
-   * cleared; nothing is kept when left out.
+   * A navigation without it loads its own URL. Either URL loads on top of the
+   * session's entries when its navigation counts as a press and the opening
+   * one was made, so Back leads to them, and otherwise in place of the
+   * session. The host drops the session when the view or its pane closes or
+   * the profile is cleared; nothing is kept when left out.
    */
   readonly sessionKey?: string;
 
