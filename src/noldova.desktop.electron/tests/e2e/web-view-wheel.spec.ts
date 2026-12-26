@@ -1,0 +1,160 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { once } from "node:events";
+import { createServer, type Server } from "node:http";
+
+import "@noldova/context.core";
+
+import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
+import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
+import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { ShellKeysFixture } from "./fixtures/shell-keys.fixture.ts";
+
+const host = "127.0.0.1";
+const inPage = 60;
+const inFrame = 300;
+const start = 1000;
+const drag = [6, 14, 22, 27, 25, 29];
+
+const test = base.extend<{ server: Server }>({
+  server: async ({}, use) => {
+    const server = createServer((request, response) => {
+      const frame = request.url === "/frame" ? String.empty
+        : `<iframe src="http://localhost:${request.socket.localPort}/frame" style="position:fixed;left:200px;top:0;width:200px;height:75px;border:0"></iframe>`;
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Long</title><body style="margin:0;height:9000px">${frame}<script>
+  addEventListener("wheel", event => {
+    if (globalThis.isMap)
+      event.preventDefault();
+  }, { passive: false });
+</script>`);
+    });
+    server.listen(0);
+    await once(server, "listening");
+    await use(server);
+    server.closeAllConnections();
+    server.close();
+    await once(server, "close");
+  }
+});
+
+async function openAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
+  const { window } = mainProcess;
+  const address = server.address();
+  if (Object.isNull(address) || Object.isString(address))
+    throw new Error("The server has no port.");
+  const origin = `http://${host}:${address.port}`;
+  await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+  await CommandSearchFixture.searchAsync(window, "Open the page");
+  await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+  await window.keyboard.press("Enter");
+  await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+  await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin, origin.replace(host, "localhost")]);
+  expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/long` })).toEqual({ kind: "Started", origin: null });
+  await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Long");
+  await expect.poll(() => readFramesAsync(mainProcess, `scrollTo(0, ${start}); scrollY`)).toEqual([start, start]);
+}
+
+function readFramesAsync(mainProcess: MainProcessFixture, script: string): Promise<unknown[]> {
+  return mainProcess.application.evaluate(async ({ webContents }, text) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    return await Promise.all((shown?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript(text)));
+  }, script);
+}
+
+async function holdAsync(mainProcess: MainProcessFixture, isHeld: boolean, x: number = inPage): Promise<void> {
+  await mainProcess.application.evaluate(({ webContents }, [isDown, left]) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    shown?.sendInputEvent({ type: "mouseMove", x: left, y: 30 });
+    shown?.sendInputEvent({ type: isDown ? "keyDown" : "keyUp", keyCode: "Meta", modifiers: isDown ? ["meta"] : [] });
+  }, [isHeld, x] as const);
+  for (let round = 0; round < 4; round += 1)
+    await readFramesAsync(mainProcess, "0");
+}
+
+function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], modifiers: readonly ("meta" | "control")[], x: number = inPage, isWheel: boolean = false): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, [all, held, left, isNotched]) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    for (const size of all)
+      shown?.sendInputEvent({ type: "mouseWheel", x: left, y: 30, deltaX: 0, deltaY: size, wheelTicksY: isNotched ? Math.sign(size) : size / 40, hasPreciseScrollingDeltas: !isNotched, canScroll: true, modifiers: [...held] });
+  }, [sizes, modifiers, x, isWheel] as const);
+}
+
+async function endScrollAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await readFramesAsync(mainProcess, "globalThis.scrolledAt = performance.now()");
+  await expect.poll(() => readFramesAsync(mainProcess, "performance.now() - globalThis.scrolledAt > 700"), { message: "the next scroll is one of its own" }).toEqual([true, true]);
+}
+
+async function expectZoomAsync(mainProcess: MainProcessFixture, zoom: string): Promise<void> {
+  await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-zoom", zoom);
+}
+
+test.describe("a page that zooms by the wheel", () => {
+  test("zooms in and out with Cmd and a mouse wheel or two fingers on a Mac, over the page and another site's frame, and doesn't scroll meanwhile", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Other systems zoom with Ctrl.");
+    await openAsync(mainProcess, server);
+
+    for (const x of [inPage, inFrame]) {
+      await holdAsync(mainProcess, true, x);
+      await scrollAsync(mainProcess, [40], ["meta"], x, true);
+      await expectZoomAsync(mainProcess, "1.1");
+      await endScrollAsync(mainProcess);
+      await scrollAsync(mainProcess, drag, ["meta"], x);
+      await expectZoomAsync(mainProcess, "1.25");
+      await endScrollAsync(mainProcess);
+      await scrollAsync(mainProcess, drag.map(t => -t), ["meta"], x);
+      await expectZoomAsync(mainProcess, "1.1");
+      await endScrollAsync(mainProcess);
+      await scrollAsync(mainProcess, [-40], ["meta"], x, true);
+      await expectZoomAsync(mainProcess, "1");
+      expect(await readFramesAsync(mainProcess, "scrollY")).toEqual([start, start]);
+      await holdAsync(mainProcess, false, x);
+      await endScrollAsync(mainProcess);
+    }
+    await mainProcess.checkpointAsync("web-view-wheel-zoom");
+  });
+
+  test("leaves a scroll to the page without Cmd, one that began before Cmd, and one the page takes itself", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Other systems zoom with Ctrl.");
+    await openAsync(mainProcess, server);
+
+    await scrollAsync(mainProcess, drag, []);
+    await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 123, start]);
+    await holdAsync(mainProcess, true);
+    await scrollAsync(mainProcess, drag, ["meta"]);
+    await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 246, start]);
+    await endScrollAsync(mainProcess);
+    await readFramesAsync(mainProcess, "globalThis.isMap = true");
+    await scrollAsync(mainProcess, drag, ["meta"]);
+    await endScrollAsync(mainProcess);
+    await expectZoomAsync(mainProcess, String.empty);
+    await readFramesAsync(mainProcess, "globalThis.isMap = false");
+    await scrollAsync(mainProcess, drag, ["meta"]);
+    await expectZoomAsync(mainProcess, "1.1");
+    await holdAsync(mainProcess, false);
+    await endScrollAsync(mainProcess);
+    const [before] = await readFramesAsync(mainProcess, "scrollY");
+    await scrollAsync(mainProcess, drag, []);
+    await expect.poll(async () => Number(before) - Number((await readFramesAsync(mainProcess, "scrollY"))[0])).toBeGreaterThan(100);
+    await expectZoomAsync(mainProcess, "1.1");
+    await mainProcess.checkpointAsync("web-view-wheel-scroll");
+  });
+
+  test("zooms with Ctrl and the wheel as the engine tells it on Windows and Linux", async ({ mainProcess, server }) => {
+    test.skip(ShellKeysFixture.isMac, "A Mac zooms with Cmd.");
+    await openAsync(mainProcess, server);
+
+    await scrollAsync(mainProcess, [40], ["control"], inPage, true);
+    await expectZoomAsync(mainProcess, "1.1");
+    await endScrollAsync(mainProcess);
+    await scrollAsync(mainProcess, [-40], ["control"], inPage, true);
+    await expectZoomAsync(mainProcess, "1");
+    await mainProcess.checkpointAsync("web-view-wheel-ctrl");
+  });
+});

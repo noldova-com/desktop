@@ -17,6 +17,10 @@ import { Resources } from "../resources.js";
 export class WebViewFrameRoom {
   private readonly frames: Map<string, IWebViewFrameWorld> = new Map();
 
+  public get worlds(): readonly IWebViewFrameWorld[] {
+    return [...this.frames.values()];
+  }
+
   public show(id: string, parent: string | null, session: string): IWebViewFrameWorld {
     const shown: IWebViewFrameWorld = { id, parent, session, context: null };
     this.forget(id);
