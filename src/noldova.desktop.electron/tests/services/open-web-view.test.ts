@@ -8734,10 +8734,12 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  @TestData("", 2)
-  @TestData("https://example.net/typed", 1)
-  public async loadsTheAddressAloneOnlyWhenTheEngineTookNoneOfTheEntries(shown: string, count: number): Promise<void> {
+  @TestData("", 2, false)
+  @TestData("", 2, true)
+  @TestData("https://example.net/typed", 1, false)
+  public async loadsTheAddressAloneOnlyWhenTheEngineTookNoneOfTheEntries(shown: string, count: number, failsAgain: boolean): Promise<void> {
     const { harness, contents } = await OpenWebViewTests.refuseSavedAsync();
+    contents.loadFailure = failsAgain ? new Error("ERR_NAME_NOT_RESOLVED") : null;
     contents.restoreAnswer = () => {
       contents.url = shown;
       return Promise.reject(new Error("ERR_FAILED"));
