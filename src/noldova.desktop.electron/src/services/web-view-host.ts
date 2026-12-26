@@ -647,7 +647,11 @@ export class WebViewHost {
       const privacy = WebViewPrivacy.fromJson(value.readValue(Resources.privacyField));
       if (!Object.isNull(privacy.script) && !declaration.privacy.script)
         return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
-      this.privacies.set(Resources.formatWebViewPartition(command.module, profileKey), privacy);
+      const id = Resources.formatWebViewPartition(command.module, profileKey);
+      const before = this.privacies.get(id);
+      this.privacies.set(id, privacy);
+      if (!Object.isUndefined(before) && WebViewHost.formatRequestSettings(before) !== WebViewHost.formatRequestSettings(privacy))
+        await Promise.all([...this.sessions].filter(([t]) => WebViewProfile.idOf(t) === id).map(([, t]) => this.caches.get(t)?.clearAsync(null)));
       return new WebViewAnswered(command.call);
     }
     const origin = value.readString(Resources.originField);
@@ -657,6 +661,10 @@ export class WebViewHost {
     return !profile.isTemporary && await WebViewHost.clearsAsync(() => this.readSession(profile.partition).clearSiteDataAsync(origin))
       ? new WebViewAnswered(command.call)
       : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+  }
+
+  private static formatRequestSettings(privacy: WebViewPrivacy): string {
+    return JSON.stringify({ ...privacy.toJson(), [Resources.scriptField]: null });
   }
 
   private async findStoredSitesAsync(command: WebViewCommand): Promise<WebViewAnswered> {
@@ -778,6 +786,10 @@ export class WebViewHost {
         void this.judgeWorkerResponseAsync(partition, session, request).then(callback);
       else
         void open.judgeResponseAsync(request).then(callback);
+    });
+    session.onResponseStarted(response => {
+      if (cache.refusesStored(response))
+        (this.findPopUp(response.webContentsId) ?? this.findByContents(response.webContentsId))?.contents?.stop();
     });
     session.onBeforeRedirect(redirect => {
       cache.noteRedirect(redirect.id);

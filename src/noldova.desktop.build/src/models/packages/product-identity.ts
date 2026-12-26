@@ -62,6 +62,7 @@ export class ProductIdentity {
   public readonly hidesMacLayoutButton: boolean;
   public readonly hasStatusBar: boolean;
   public readonly browserModule: string | null;
+  public readonly webCacheSize: number | null;
 
   public constructor(
     name: string,
@@ -89,7 +90,8 @@ export class ProductIdentity {
     hiddenMenuGroups: readonly string[] = [],
     hidesMacLayoutButton: boolean = false,
     hasStatusBar: boolean = true,
-    browserModule: string | null = null) {
+    browserModule: string | null = null,
+    webCacheSize: number | null = null) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -166,6 +168,7 @@ export class ProductIdentity {
     this.hidesMacLayoutButton = hidesMacLayoutButton;
     this.hasStatusBar = hasStatusBar;
     this.browserModule = browserModule;
+    this.webCacheSize = webCacheSize;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -229,7 +232,8 @@ export class ProductIdentity {
       ProductIdentity.readHiddenMenuGroups(product),
       ProductIdentity.readFlag(product, Resources.productHideMacLayoutButtonField, Resources.productHideMacLayoutButtonExpected),
       ProductIdentity.readFlag(product, Resources.productStatusBarField, Resources.productStatusBarExpected, true),
-      ProductIdentity.readModule(product, Resources.productBrowserModuleField));
+      ProductIdentity.readModule(product, Resources.productBrowserModuleField),
+      ProductIdentity.readWebCacheSize(product));
   }
 
   public get updateFeed(): string {
@@ -252,6 +256,15 @@ export class ProductIdentity {
   private static readModule(product: JsonReader, field: string): string | null {
     const name = product.hasField(field) ? product.readValue(field) : null;
     return Object.isString(name) ? name : null;
+  }
+
+  private static readWebCacheSize(product: JsonReader): number | null {
+    if (!product.hasField(Resources.productWebCacheSizeField))
+      return null;
+    const size = product.readValue(Resources.productWebCacheSizeField);
+    const isSize = Object.isNumber(size) && Number.isInteger(size) && size >= Resources.productWebCacheSizeLeast && size <= Resources.productWebCacheSizeMost;
+    ProductIdentity.require(isSize, Resources.productWebCacheSizeField, Resources.productWebCacheSizeExpected);
+    return isSize ? size : null;
   }
 
   private static isRelativeFolder(folder: string): boolean {

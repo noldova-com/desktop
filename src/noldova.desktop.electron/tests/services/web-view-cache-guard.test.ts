@@ -33,6 +33,17 @@ export class WebViewCacheGuardTests {
   private readonly guard: WebViewCacheGuard = new WebViewCacheGuard(this.session, new WebViewOriginCheck(), t => this.logs.push(t), null);
 
   @TestMethod
+  @TestData("SplitCacheByNetworkIsolationKey", "HttpCacheNoVarySearch", true)
+  @TestData("", "", true)
+  @TestData("", "SplitCacheByNetworkIsolationKeyMore", true)
+  @TestData("", "Own,SplitCacheByNetworkIsolationKey", false)
+  @TestData("", "Own, *SplitCacheByNetworkIsolationKey<Trial", false)
+  @TestData("HttpCacheNoVarySearch:a/b", "", false)
+  public keepsACacheOnlyWhileTheAppsOwnSwitchesLeaveItSplitBySiteAndExact(enabled: string, disabled: string, isKept: boolean): void {
+    Assert.areEqual(isKept, WebViewCacheGuard.isKept(enabled, disabled));
+  }
+
+  @TestMethod
   public async leavesARequestToASiteOnTheInternetAsItIs(): Promise<void> {
     const answer: IWebViewHeadersAnswer = { cancel: false };
 
@@ -235,6 +246,22 @@ export class WebViewCacheGuardTests {
     await this.guard.endAsync(3, WebViewCacheGuardTests.ABORTED);
 
     Assert.areEqual("true,true", [isMarked, await this.marksAsync(4)].join(","));
+  }
+
+  @TestMethod
+  @TestData("https://example.com/a.js", true, "127.0.0.1", true)
+  @TestData("https://example.com/a.js", true, "192.168.1.20", true)
+  @TestData("http://192.168.1.20/a.js", true, "192.168.1.20", true)
+  @TestData("", true, "192.168.1.20", true)
+  @TestData("https://example.com/a.js", true, "203.0.113.7", false)
+  @TestData("https://example.com/a.js", true, "", false)
+  @TestData("https://example.com/a.js", true, undefined, false)
+  @TestData("https://example.com/a.js", false, "192.168.1.20", false)
+  public refusesAStoredAnswerThatCameFromElsewhereAndClearsTheWholeCache(url: string, fromCache: boolean, ip: string | undefined, isRefused: boolean): void {
+    const refuses = this.guard.refusesStored({ ...WebViewCacheGuardTests.request(1, url), fromCache, ...Object.isUndefined(ip) ? {} : { ip } });
+
+    Assert.areEqual([isRefused, isRefused ? "every site" : String.empty, isRefused ? 1 : 0].join("|"),
+      [refuses, this.session.clearedAnswers.join(","), this.logs.length].join("|"));
   }
 
   @TestMethod

@@ -3846,6 +3846,43 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async clearsTheProfilesCacheWhenItsPrivacySettingsChangeButNotAsTheyAreFirstSetOrTheirScriptChanges(): Promise<void> {
+    const declaration = new WebViewDeclaration([], [], [], false, [], [], null, new WebViewPrivacyDeclaration(true, false, true));
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration);
+    await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const setAsync = async (profileKey: string, cookies: WebViewThirdPartyCookies, script: string | null = null): Promise<number> => {
+      const privacy = new WebViewPrivacy(cookies, undefined, undefined, undefined, undefined, script).toJson();
+      const answer = await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPrivacy, null, { profileKey, privacy }));
+      Assert.isNull(answer.failure);
+      return session.clearedAnswers.length;
+    };
+
+    const counts = [await setAsync("workspace-1", WebViewThirdPartyCookies.Block), await setAsync("workspace-1", WebViewThirdPartyCookies.Block, "void 0;"),
+      await setAsync("workspace-2", WebViewThirdPartyCookies.Block), await setAsync("workspace-2", WebViewThirdPartyCookies.Allow),
+      await setAsync("workspace-1", WebViewThirdPartyCookies.Allow)];
+
+    Assert.areEqual("0,0,0,0,1|every site", [counts.join(","), session.clearedAnswers.join(",")].join("|"));
+  }
+
+  @TestMethod
+  public async stopsThePageWhoseStoredAnswerCameFromTheNetworkOfThisComputer(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const guest = await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const stored = { id: 7, url: "https://example.com/a.js", resourceType: "script", fromCache: true };
+    const stops = (): number => guest.contents.calls.filter(t => t === "stop").length;
+
+    session.startResponse({ ...stored, webContentsId: guest.contents.id, ip: "203.0.113.7" });
+    const before = stops();
+    session.startResponse({ ...stored, ip: "192.168.1.20" });
+    const withoutPage = stops();
+    session.startResponse({ ...stored, webContentsId: guest.contents.id, ip: "192.168.1.20" });
+
+    Assert.areEqual("0,0,1|every site,every site", [[before, withoutPage, stops()].join(","), session.clearedAnswers.join(",")].join("|"));
+  }
+
+  @TestMethod
   public async restoresTheSessionOfAViewThatAsksForItAfterARestartUntilTheViewsCloseOrProfileClearDropsIt(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {

@@ -66,6 +66,10 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onHeadersReceived((details, callback) => listener(details, callback));
   }
 
+  public onResponseStarted(listener: (response: IWebViewRequest) => void): void {
+    this.profile.webRequest.onResponseStarted(details => listener(details));
+  }
+
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.profile.webRequest.onBeforeRedirect(details => listener(details));
   }

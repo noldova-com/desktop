@@ -148,7 +148,7 @@ await MainProcess.startAsync(
     },
     shortcuts: globalShortcut,
     nativeUpdater: autoUpdater,
-    webViews: new ElectronWebViewEngine(),
+    webViews: new ElectronWebViewEngine(ProductInfo.current.webCacheSize),
     safeStorage,
     powerSaveBlocker,
     createWindow: t => new BrowserWindow(t)

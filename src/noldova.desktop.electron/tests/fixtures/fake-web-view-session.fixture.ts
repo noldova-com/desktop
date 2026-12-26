@@ -22,6 +22,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private requestListener: ((request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void) | null = null;
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void) | null = null;
+  private startedListener: ((response: IWebViewRequest) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
   private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void) | null = null;
   public checkHandler: ((contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean) | null = null;
@@ -93,6 +94,10 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void {
     this.responseListener = listener;
+  }
+
+  public onResponseStarted(listener: (response: IWebViewRequest) => void): void {
+    this.startedListener = listener;
   }
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
@@ -215,6 +220,10 @@ export class FakeWebViewSession implements IWebViewSession {
       else
         this.headersListener(request, resolve);
     });
+  }
+
+  public startResponse(response: IWebViewRequest): void {
+    this.startedListener?.(response);
   }
 
   public redirect(redirect: IWebViewRedirect): void {

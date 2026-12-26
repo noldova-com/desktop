@@ -1,0 +1,212 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { once } from "node:events";
+import { readdir, writeFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import path from "node:path";
+
+import "@noldova/context.core";
+import { expect, type Locator } from "@playwright/test";
+import type { OnHeadersReceivedListenerDetails, OnResponseStartedListenerDetails, HeadersReceivedResponse } from "electron";
+
+import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
+import { CommandSearchFixture } from "./command-search.fixture.ts";
+import type { MainProcessFixture } from "./main-process.fixture.ts";
+import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+
+export class WebViewCacheFixture implements AsyncDisposable {
+  public static readonly ARGUMENTS: readonly string[] = ["--host-resolver-rules=MAP *.test 127.0.0.1"];
+  public static readonly SITE: string = "one.test";
+  public static readonly OTHER_SITE: string = "two.test";
+  public static readonly LOCAL_SITE: string = "127.0.0.1";
+  private static readonly PUBLIC_ADDRESS: string = "203.0.113.7";
+  private static readonly HOST: string = "127.0.0.1";
+  private static readonly PART: string = "x".repeat(100_000);
+
+  private readonly mainProcess: MainProcessFixture;
+  private readonly server: Server;
+  private readonly asked: string[] = [];
+  private readonly held: (() => void)[] = [];
+  private port: number = 0;
+
+  private constructor(mainProcess: MainProcessFixture) {
+    this.mainProcess = mainProcess;
+    this.server = createServer((request, response) => this.serve(request, response));
+  }
+
+  public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewCacheFixture> {
+    const cache = new WebViewCacheFixture(mainProcess);
+    cache.server.listen(0, WebViewCacheFixture.HOST);
+    await once(cache.server, "listening");
+    cache.port = cache.readPort();
+    await cache.countAsPublicAsync();
+    const window = mainProcess.window;
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await window.keyboard.press("Enter");
+    await cache.showAsync(WebViewCacheFixture.SITE);
+    return cache;
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    this.server.closeAllConnections();
+    this.server.close();
+    await once(this.server, "close");
+  }
+
+  public get heldCount(): number {
+    return this.held.length;
+  }
+
+  public takeAsked(): readonly string[] {
+    return this.asked.splice(0);
+  }
+
+  public release(count: number = this.held.length): void {
+    for (const answer of this.held.splice(0, count))
+      answer();
+  }
+
+  public async stopAsync(): Promise<() => Promise<void>> {
+    await this[Symbol.asyncDispose]();
+    return async () => {
+      this.server.listen(this.port, WebViewCacheFixture.HOST);
+      await once(this.server, "listening");
+    };
+  }
+
+  public async restartAsUnfinishedAsync(): Promise<void> {
+    const partitions = path.join(await this.mainProcess.application.evaluate(({ app }) => app.getPath("sessionData")), "Partitions");
+    await this.mainProcess.restartAsync(async () => {
+      const files = (await readdir(partitions, { recursive: true })).filter(t => path.basename(t) === "noldova-web-view-cache.txt");
+      expect(files.length).toBeGreaterThan(0);
+      await Promise.all(files.map(t => writeFile(path.join(partitions, t), "In use")));
+    });
+  }
+
+  public async showAsync(site: string): Promise<void> {
+    const window = this.mainProcess.window;
+    await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+    await PageBridgeFixture.payloadAsync(window, "pages.allow", [WebViewCacheFixture.SITE, WebViewCacheFixture.OTHER_SITE, WebViewCacheFixture.LOCAL_SITE].map(t => this.originOf(t)));
+    await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${this.originOf(site)}/page` });
+    await expect(this.view).toHaveText(site);
+  }
+
+  public async moveAsync(site: string, isLocal: boolean): Promise<void> {
+    await this.mainProcess.application.evaluate((_electron, [name, isMoved]) => {
+      Reflect.set(globalThis, `moved ${name}`, isMoved);
+    }, [site, isLocal] as const);
+  }
+
+  public fetchAsync(file: string, options: Readonly<Record<string, unknown>> = {}, site: string = WebViewCacheFixture.SITE): Promise<string> {
+    return this.runAsync(`fetch(${JSON.stringify(`${this.originOf(site)}${file}`)}, ${JSON.stringify(options)}).then(async t => t.status + " " + (await t.text()).length).catch(() => "failed")`);
+  }
+
+  public async cutOffAsync(file: string): Promise<void> {
+    await this.runAsync(`(async () => { globalThis.cut = new AbortController(); const answer = await fetch(${JSON.stringify(`${this.originOf(WebViewCacheFixture.SITE)}${file}`)}, { signal: cut.signal }); await answer.body.getReader().read(); return "begun"; })()`);
+    await this.runAsync("cut.abort(), \"cut\"");
+  }
+
+  public async giveUpAsync(file: string): Promise<void> {
+    await this.runAsync(`globalThis.cut = new AbortController(); void fetch(${JSON.stringify(file)}, { signal: cut.signal }).catch(() => null); "begun"`);
+    await expect.poll(() => this.heldCount).toBe(1);
+    await this.runAsync("cut.abort(), \"cut\"");
+  }
+
+  public async downloadAsync(file: string): Promise<void> {
+    await this.runAsync(`{ const link = document.createElement("a"); link.href = ${JSON.stringify(file)}; link.download = "file"; document.body.append(link); link.click(); } "begun"`);
+    await expect.poll(() => this.asked).toContain(`GET ${file}`);
+  }
+
+  private get view(): Locator {
+    return this.mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+  }
+
+  private originOf(site: string): string {
+    return `http://${site}:${this.port}`;
+  }
+
+  private readPort(): number {
+    const address = this.server.address();
+    if (Object.isNull(address) || Object.isString(address))
+      throw new ServerNotListeningException();
+    return address.port;
+  }
+
+  private runAsync(script: string): Promise<string> {
+    return this.mainProcess.application.evaluate(({ webContents }, code) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first === undefined ? "no web view" : first.executeJavaScript(code).then(String);
+    }, script);
+  }
+
+  private countAsPublicAsync(): Promise<void> {
+    return this.mainProcess.prepareStartsAsync(t => t.evaluate(({ session }, address) => {
+      const openSession = session.fromPartition.bind(session);
+      const known = new WeakSet<object>();
+      const isPublic = (name: string): boolean => name.endsWith(".test") && Reflect.get(globalThis, `moved ${name}`) !== true;
+      const report = <TDetails extends { readonly url: string }>(details: TDetails, isStored: boolean): TDetails => {
+        if (Reflect.has(details, "ip") && (isStored || isPublic(new URL(details.url).hostname)))
+          Reflect.set(details, "ip", address);
+        return details;
+      };
+      session.fromPartition = (partition, options) => {
+        const profile = openSession(partition, options);
+        if (known.has(profile))
+          return profile;
+        known.add(profile);
+        const lookUpAsync = profile.resolveHost.bind(profile);
+        profile.resolveHost = async (host, how) => host.endsWith(".test") ? { endpoints: [{ address, family: "ipv4" }] } : lookUpAsync(host, how);
+        const requests = profile.webRequest;
+        const onHeaders = requests.onHeadersReceived.bind(requests);
+        const onStarted = requests.onResponseStarted.bind(requests);
+        Reflect.set(requests, "onHeadersReceived", (listener: (details: OnHeadersReceivedListenerDetails, callback: (response: HeadersReceivedResponse) => void) => void) =>
+          onHeaders((details, callback) => listener(report(details, false), callback)));
+        Reflect.set(requests, "onResponseStarted", (listener: (details: OnResponseStartedListenerDetails) => void) =>
+          onStarted(details => listener(report(details, details.fromCache))));
+        return profile;
+      };
+    }, WebViewCacheFixture.PUBLIC_ADDRESS));
+  }
+
+  private serve(request: IncomingMessage, response: ServerResponse): void {
+    const file = request.url ?? String.empty;
+    if (file === "/page") {
+      const name = new URL(`http://${request.headers.host ?? String.empty}`).hostname;
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(`<!doctype html><title>${name}</title><link rel="icon" href="data:,">`);
+      return;
+    }
+    const { range, "if-none-match": tag } = request.headers;
+    this.asked.push([request.method, file, ...Object.isUndefined(range) ? [] : [range], ...Object.isUndefined(tag) ? [] : [tag]].join(" "));
+    const time = this.asked.filter(t => t === `GET ${file}`).length;
+    const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": file.startsWith("/check") ? "max-age=0" : "max-age=3600", "ETag": "\"one\"", "Accept-Ranges": "bytes" };
+    const large = { ...headers, "Content-Length": 2 * WebViewCacheFixture.PART.length };
+    if (file.startsWith("/varied"))
+      response.writeHead(200, { ...headers, "No-Vary-Search": "params" }).end("varied");
+    else if (file.startsWith("/late") && time <= 2)
+      this.held.push(() => response.writeHead(200, headers).end("kept"));
+    else if (file.startsWith("/check") && !Object.isUndefined(tag)) {
+      const answer = (): void => void response.writeHead(304, headers).end();
+      if (file === "/check-late" && this.asked.filter(t => t === `GET ${file} ${tag}`).length === 1)
+        this.held.push(answer);
+      else
+        answer();
+    }
+    else if (file.startsWith("/broken") && time === 1)
+      response.writeHead(200, large).write(WebViewCacheFixture.PART, () => request.socket.destroy());
+    else if (file.startsWith("/held") && request.method === "GET" && Object.isUndefined(tag) && time <= (file === "/held-twice" ? 2 : 1)) {
+      response.writeHead(200, large).write(WebViewCacheFixture.PART);
+      this.held.push(() => response.end(WebViewCacheFixture.PART));
+    }
+    else if (file.startsWith("/held") || file.startsWith("/broken"))
+      response.writeHead(200, large).end(WebViewCacheFixture.PART.repeat(2));
+    else
+      response.writeHead(200, headers).end("kept");
+  }
+}

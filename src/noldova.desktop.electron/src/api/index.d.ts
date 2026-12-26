@@ -4211,7 +4211,12 @@ export interface IWebViewEngine {
   readonly userAgent: string;
 
   /**
-   * Reads a profile's session, persistent and without an HTTP cache, so every response comes from the network.
+   * How many megabytes the HTTP cache of each profile may take on disk, as the app's product says.
+   */
+  readonly cacheSize: number;
+
+  /**
+   * Reads a profile's session, persistent and with an HTTP cache of its own, unless the app's own switches turn off the feature that keeps the cache apart for each site.
    *
    * @param partition The profile's partition, `persist:<module>.<profile key>`, or without `persist:` for a session kept only in memory.
    * @returns The session; reading the same partition again returns the same profile.
@@ -5872,6 +5877,13 @@ export interface IWebViewSession extends ISpellCheckHost {
   onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void;
 
   /**
+   * Listens for a response whose body begins, one from the session's HTTP cache too, which can no longer be cancelled.
+   *
+   * @param listener Receives the request, with the address its response came from when the engine knows it, and whether the response came from the cache.
+   */
+  onResponseStarted(listener: (response: IWebViewRequest) => void): void;
+
+  /**
    * Listens for a response that redirects a request.
    *
    * @param listener Receives the redirect, with the address the response came from when the engine knows it.
@@ -6119,6 +6131,11 @@ export interface IWebViewRequest {
    * The IP address its response came from, once a response has arrived and the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * Whether its response came from the session's HTTP cache, whose `ip` is then the address it was stored from; left out before the response's body begins.
+   */
+  readonly fromCache?: boolean;
 
   /**
    * The response's status, such as `200`; left out before there is one.

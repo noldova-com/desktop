@@ -1455,6 +1455,10 @@ export class Resources {
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
   public static readonly waylandPlatform: string = "wayland";
+  public static readonly splitCacheFeature: string = "SplitCacheByNetworkIsolationKey";
+  public static readonly looseCacheMatchFeature: string = "HttpCacheNoVarySearch";
+  public static readonly featureDetailPattern: RegExp = /^\*|[<:].*$/gu;
+  public static readonly cacheSizeSwitch: string = "disk-cache-size";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly absentPageFeatures: string = "WebBluetooth,SharedWorker";
@@ -2570,6 +2574,10 @@ export class Resources {
 
   public static formatWebViewCacheSignFailed(message: string): string {
     return `Whether a profile's cache ended cleanly could not be kept: ${message}`;
+  }
+
+  public static formatWebViewStoredAnswerRefused(origin: string): string {
+    return `A stored answer of ${origin} came from an address no site may use, so its page stopped loading and the profile's cache is cleared.`;
   }
 
   public static formatWebViewCacheNotCleared(origin: string | null): string {

@@ -464,9 +464,11 @@ export class MainProcess {
 
   private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
     const app = electron.app;
-    if (MainProcess.readPartitioned(process, log))
-      MainProcess.addFeature(app, Resources.enableFeaturesSwitch, Resources.partitionConnectionsFeature);
-    const disabled = Resources.formatFeatureList(Resources.failureReportsFeature, Resources.localNameFeature);
+    MainProcess.addFeature(app, Resources.enableFeaturesSwitch, MainProcess.readPartitioned(process, log)
+      ? Resources.formatFeatureList(Resources.splitCacheFeature, Resources.partitionConnectionsFeature) : Resources.splitCacheFeature);
+    if (!app.commandLine.hasSwitch(Resources.cacheSizeSwitch))
+      app.commandLine.appendSwitch(Resources.cacheSizeSwitch, String(electron.webViews.cacheSize * Resources.bytesPerMegabyte));
+    const disabled = [Resources.failureReportsFeature, Resources.localNameFeature, Resources.looseCacheMatchFeature].reduce((t, u) => Resources.formatFeatureList(t, u));
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
       ? Resources.formatFeatureList(disabled, Resources.secretPortalFeature) : disabled);
     MainProcess.refuseCallNames(app);

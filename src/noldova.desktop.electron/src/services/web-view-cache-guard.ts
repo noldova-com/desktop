@@ -39,6 +39,10 @@ export class WebViewCacheGuard {
     this.ready = Object.isNull(sign) ? Promise.resolve() : this.startAsync(sign);
   }
 
+  public static isKept(enabledFeatures: string, disabledFeatures: string): boolean {
+    return !WebViewCacheGuard.hasFeature(disabledFeatures, Resources.splitCacheFeature) && !WebViewCacheGuard.hasFeature(enabledFeatures, Resources.looseCacheMatchFeature);
+  }
+
   public async sendAsync(request: IWebViewRequest, answer: IWebViewHeadersAnswer): Promise<IWebViewHeadersAnswer> {
     this.forget(request.id);
     const address = WebViewCacheGuard.addressOf(request.url);
@@ -67,6 +71,15 @@ export class WebViewCacheGuard {
       use?.pass();
   }
 
+  public refusesStored(response: IWebViewRequest): boolean {
+    const ip = response.ip ?? String.empty;
+    if (response.fromCache !== true || String.isNullOrWhitespace(ip) || this.check.allowsConnection(response.url, [], ip))
+      return false;
+    this.log(Resources.formatWebViewStoredAnswerRefused(URL.parse(response.url)?.origin ?? Resources.nullOrigin));
+    void this.clearAsync(null);
+    return true;
+  }
+
   public noteRedirect(requestId: number): void {
     this.forget(requestId);
   }
@@ -76,6 +89,12 @@ export class WebViewCacheGuard {
     const ended = this.noteEndAsync(use, error);
     this.forget(requestId);
     await ended;
+  }
+
+  public clearAsync(origin: string | null): Promise<void> {
+    const clear = this.clearAnswersAsync(origin).finally(() => this.clears.delete(clear));
+    this.clears.add(clear);
+    return clear;
   }
 
   public async clearDataAsync(): Promise<void> {
@@ -129,6 +148,10 @@ export class WebViewCacheGuard {
       await this.clearAsync(new URL(use.address).origin);
   }
 
+  private static hasFeature(features: string, feature: string): boolean {
+    return features.split(Resources.featureSeparator).some(t => t.trim().replace(Resources.featureDetailPattern, String.empty) === feature);
+  }
+
   private static addressOf(url: string): string | null {
     const parsed = URL.parse(url);
     if (Object.isNull(parsed) || !Resources.webViewSchemes.includes(parsed.protocol))
@@ -168,12 +191,6 @@ export class WebViewCacheGuard {
 
   private async isProxiedAsync(url: string): Promise<boolean> {
     return await this.session.resolveProxyAsync(url).catch(() => String.empty) !== Resources.directProxy;
-  }
-
-  private clearAsync(origin: string | null): Promise<void> {
-    const clear = this.clearAnswersAsync(origin).finally(() => this.clears.delete(clear));
-    this.clears.add(clear);
-    return clear;
   }
 
   private async clearAnswersAsync(origin: string | null): Promise<void> {

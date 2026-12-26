@@ -20,12 +20,19 @@ import { Resources } from "../resources.js";
 import { ElectronWebViewContents } from "./electron-web-view-contents.js";
 import { ElectronWebViewSession } from "./electron-web-view-session.js";
 import { WebViewAttachGuard } from "./web-view-attach-guard.js";
+import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 
 export class ElectronWebViewEngine implements IWebViewEngine {
   public readonly engineVersion: string = process.versions.chrome;
 
+  public readonly cacheSize: number;
+
   private readonly partitions: WeakMap<Session, string> = new WeakMap();
   private ownUserAgent: string | null = null;
+
+  public constructor(cacheSize: number) {
+    this.cacheSize = cacheSize;
+  }
 
   public get userAgent(): string {
     this.ownUserAgent ??= app.userAgentFallback;
@@ -33,7 +40,9 @@ export class ElectronWebViewEngine implements IWebViewEngine {
   }
 
   public readSession(partition: string): IWebViewSession {
-    const profile = session.fromPartition(partition, { cache: false });
+    const profile = session.fromPartition(partition, {
+      cache: WebViewCacheGuard.isKept(app.commandLine.getSwitchValue(Resources.enableFeaturesSwitch), app.commandLine.getSwitchValue(Resources.disableFeaturesSwitch))
+    });
     this.partitions.set(profile, partition);
     return new ElectronWebViewSession(profile);
   }
