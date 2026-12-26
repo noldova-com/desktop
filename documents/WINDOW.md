@@ -20,7 +20,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - No page has shared workers: the main process turns them off before ready in the same way, with `SharedWorker`, so a module's window part uses a worker of its own.
 - The sandboxed preload loads no file of its own, so the main process hands it, in one `--desktop-preload=` argument, the bridge's name, the limit on pasted bytes, the window's last appearance and each IPC channel's name, all from the electron package's `Resources`; the preload refuses to start without them, and refuses an answer other than `true` or `false` to a question the window asks as yes or no.
 - External content is never rendered as markup that can reach the bridge.
-- The window and its frames never navigate away from its page, and it never opens another window.
+- The window and its frames never navigate away from its page, and it never opens another window; all it can open is its [layer for menus](#menus-above-a-native-view).
 - The window names the app by the product name the app passes in: the app's entry gives `WindowApplication.startAsync` its `desktop.product.name`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
   The page's title, the macOS application menu, the startup, about and quit texts and the window's messages show that name; the Window package carries no name of its own and refuses to start without one.
 - Links open through one path, the context's `openLinkAsync`, which a click on a link that no part handled takes too, with the click's gesture: a plain click, one with Ctrl or Cmd held, or the middle button, the UI kit's `LinkGesture`.
@@ -689,6 +689,25 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It refuses while encryption isn't available and, on Linux, while `safeStorage` would use its own fixed key, and it answers a decrypted value only to the runtime, as [RUNTIME.md](RUNTIME.md#secrets) says.
   A window saves, removes and checks a module's secrets through the runtime, which the main process forwards, and never reads one.
 - The window sends each error it doesn't handle to the main process once, which redacts it and writes at most ten a minute from each window to its log.
+
+## Menus above a native view
+
+A native view that stands over a part of the window, such as docked developer tools, lies above everything the page draws.
+A menu or a list that would open there shows in a layer of its own above that view, with the same look and at the same place.
+A web view needs no layer: it is a part of the page.
+
+- The main process tells the page which parts of the window such views cover, and the page opens the layer the first time one does.
+  A window nothing covers has no layer.
+- The layer is a transparent view with an empty page, `about:blank`, that the window's own page fills.
+  The main process lets the page open only a layer of a known name, each once; it gets no preload and no Node.js, never navigates and opens nothing.
+- The page copies its style sheets, attributes and loaded fonts there, and keeps them the same as they change.
+  Until the layer has them, and when it can't be opened, which is logged, a menu opens in the page as anywhere else.
+- The layer is as large as what is open in it, with room for the shadow, and hidden while nothing is, so the rest of the window stays usable.
+  A press in that room closes the menu, and doesn't reach what lies below.
+- A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
+  While a list under a field is open, the person goes on typing in the page, and a press in the list gives the keyboard back as the button is let go.
+  A window that isn't in front gets it back when the person returns to it, and is never brought to the front for it.
+- The layer closes when the page reloads, crashes or goes, and the page opens a new one when it needs it.
 
 ## Notifications on screen
 

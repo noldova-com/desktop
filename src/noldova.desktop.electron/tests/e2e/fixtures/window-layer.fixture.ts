@@ -1,0 +1,70 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { Rectangle, WebContentsView as ContentsView } from "electron";
+
+import type { MainProcessFixture } from "./main-process.fixture.ts";
+
+export class WindowLayerFixture {
+  private static readonly NAME: string = "desktop-menus";
+  private static readonly CHANNEL: string = "desktop:coveredAreas";
+
+  private readonly mainProcess: MainProcessFixture;
+
+  public constructor(mainProcess: MainProcessFixture) {
+    this.mainProcess = mainProcess;
+  }
+
+  public async coverAsync(area: Rectangle): Promise<void> {
+    await this.mainProcess.application.evaluate(({ BrowserWindow, WebContentsView }, [bounds, channel]) => {
+      const [window] = BrowserWindow.getAllWindows();
+      const view = new WebContentsView();
+      view.setBackgroundColor("#b0c4de");
+      view.setBounds(bounds);
+      window?.contentView.addChildView(view);
+      window?.webContents.send(channel, { areas: [bounds] });
+    }, [area, WindowLayerFixture.CHANNEL] as const);
+  }
+
+  public async uncoverAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(({ BrowserWindow }, channel) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.send(channel, { areas: [] });
+    }, WindowLayerFixture.CHANNEL);
+  }
+
+  public readViewsAsync(): Promise<readonly string[]> {
+    return this.mainProcess.application.evaluate(({ BrowserWindow }) => {
+      const [window] = BrowserWindow.getAllWindows();
+      const layers = window?.contentView.children.slice(1) ?? [];
+      return [`page ${String(window?.webContents.isFocused())}`, ...layers.map(t => {
+        const isFocused = "webContents" in t && (t as ContentsView).webContents.isFocused();
+        return `layer ${t.getVisible() ? "shown" : "hidden"} ${String(isFocused)}`;
+      })];
+    });
+  }
+
+  public readRowsAsync(selector: string): Promise<readonly string[]> {
+    return this.mainProcess.window.evaluate(([name, rows]) =>
+      [...globalThis.open("", name)?.document.querySelectorAll(rows) ?? []].map(t => t.textContent.trim()), [WindowLayerFixture.NAME, selector] as const);
+  }
+
+  public readReachAsync(): Promise<readonly boolean[]> {
+    return this.mainProcess.window.evaluate(name => {
+      const layer = globalThis.open("", name);
+      return ["desktop", "require", "process"].map(t => layer !== null && t in layer);
+    }, WindowLayerFixture.NAME);
+  }
+
+  public async pressAsync(key: string): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, keyCode) => {
+      const focused = webContents.getFocusedWebContents();
+      focused?.sendInputEvent({ type: "keyDown", keyCode });
+      focused?.sendInputEvent({ type: "keyUp", keyCode });
+    }, key);
+  }
+}
