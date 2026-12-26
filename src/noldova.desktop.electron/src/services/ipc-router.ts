@@ -43,6 +43,14 @@ export class IpcRouter {
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
     ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
+    ipc.handle(Resources.browserDefaultsChannel, (event, moduleId, ask) => {
+      const open = this.findTrusted(event);
+      return Object.isNull(open) || !Object.isString(moduleId) || !Object.isBoolean(ask) ? null : owners.browserDefaults(open, moduleId, ask);
+    });
+    ipc.handle(Resources.takeBrowserLinksChannel, (event, moduleId) => {
+      const open = this.findTrusted(event);
+      return Object.isNull(open) || !Object.isString(moduleId) ? [] : owners.takeBrowserLinks(open, moduleId);
+    });
     ipc.handle(Resources.takeOpenPathChannel, (event, hasOpener) => this.takeOpenPath(event, hasOpener));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));
@@ -102,6 +110,9 @@ export class IpcRouter {
     ipc.handle(Resources.webViewMenuActChannel, (event, module, view, number, action, suggestion) =>
       this.onWebView(event, false, t => views.actOnMenuAsync(t, module, view, number, action, suggestion)));
     ipc.handle(Resources.webViewMenuLeaveChannel, (event, module, view, number) => this.onWebView(event, false, t => views.leaveMenuAsync(t, module, view, number)));
+    ipc.handle(Resources.developerToolsOpenChannel, (event, module, view) => this.onWebView(event, false, t => views.openDeveloperToolsAsync(t, module, view)));
+    ipc.handle(Resources.developerToolsCloseChannel, (event, module, view) => this.onWebView(event, false, t => views.closeDeveloperTools(t, module, view)));
+    ipc.on(Resources.developerToolsLookChannel, (event, look) => this.onWebView(event, false, t => views.setDeveloperToolsLook(t, look)));
     ipc.handle(Resources.webViewZoomChannel, (event, module, view, change) => this.onWebView(event, null, t => views.zoom(t, module, view, change)));
     ipc.handle(Resources.webViewFindChannel, (event, module, view, request) => this.onWebView(event, null, t => views.findAsync(t, module, view, request)));
     ipc.handle(Resources.webViewDownloadsChannel, (event, module) => this.onWebView(event, null, t => downloads.list(t, module)));

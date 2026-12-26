@@ -42,6 +42,8 @@ export class CommandLineStartTests {
   public readsTheArgumentsAfterTheFirstCommandLineFlagOnly(): void {
     Assert.isNull(CommandLineStart.readArguments(["/opt/Sample/sample", "--no-sandbox", "status"]));
     Assert.isNull(CommandLineStart.readArguments(["/opt/Sample/sample", "--command-line=status"]));
+    Assert.isNull(CommandLineStart.readArguments(["sample", "--open-web-link", "--", "--command-line", "status"]));
+    Assert.areEqual("--open-web-link", CommandLineStart.readArguments(["sample", "--command-line", "--open-web-link"])?.join());
     Assert.areEqual(JSON.stringify([]), JSON.stringify(CommandLineStart.readArguments(["/opt/Sample/sample", "--command-line"])));
     Assert.areEqual(JSON.stringify(["status", "--json"]), JSON.stringify(CommandLineStart.readArguments(["/tmp/.mount_Sample/sample", "--no-sandbox", "--command-line", "status", "--json"])));
     Assert.areEqual(JSON.stringify(["echo", "--command-line"]), JSON.stringify(CommandLineStart.readArguments(["electron", "main.js", "--command-line", "echo", "--command-line"])));

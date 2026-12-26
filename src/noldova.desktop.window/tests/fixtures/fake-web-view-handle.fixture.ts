@@ -42,6 +42,10 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
   public readonly findNextAsync: IWebViewHandle["findNextAsync"] = (...args) => this.respondAsync("findNextAsync", args, this.answers.findNextAsync);
   public readonly findPreviousAsync: IWebViewHandle["findPreviousAsync"] = (...args) => this.respondAsync("findPreviousAsync", args, this.answers.findPreviousAsync);
   public readonly endFind: IWebViewHandle["endFind"] = (...args) => this.tell("endFind", args, this.answers.endFind);
+  public readonly openDeveloperToolsAsync: IWebViewHandle["openDeveloperToolsAsync"] =
+    (...args) => this.respondAsync("openDeveloperToolsAsync", args, this.answers.openDeveloperToolsAsync);
+  public readonly closeDeveloperToolsAsync: IWebViewHandle["closeDeveloperToolsAsync"] =
+    (...args) => this.respondAsync("closeDeveloperToolsAsync", args, this.answers.closeDeveloperToolsAsync);
   public readonly subscribe: IWebViewHandle["subscribe"] = listener => this.listen("subscribe", [listener], this.listeners, listener);
   public readonly watchDismissal: IWebViewHandle["watchDismissal"] = listener => this.listen("watchDismissal", [listener], this.dismissals, listener);
   public readonly watchLink: IWebViewHandle["watchLink"] = listener => this.listen("watchLink", [listener], this.links, listener);
@@ -65,6 +69,10 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
 
   public get isFullScreen(): boolean {
     return this.propertyOf("isFullScreen", this.answers.isFullScreen);
+  }
+
+  public get hasDeveloperTools(): boolean {
+    return this.propertyOf("hasDeveloperTools", this.answers.hasDeveloperTools);
   }
 
   public openLayerAsync<T>(load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>> {

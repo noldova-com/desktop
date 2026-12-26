@@ -29,6 +29,7 @@ import {
   DataDirectory,
   type IMethodHandler,
   type IProcessStarter,
+  type IRuntimeClientListener,
   LaunchLimitReachedException,
   LaunchSettings,
   LaunchSpaceException,
@@ -392,6 +393,36 @@ export class RuntimeLauncherTests {
     Assert.areEqual(
       "The runtime the launcher started exited without a reason, and no other one holds the data directory, so the launcher starts one once more.\n", logged.join(String.empty));
     Assert.areEqual(String.empty, (await readdir(fake.dataDirectory.logsFolder)).join(","));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsTheRecordOfItsStartOnlyWhileItsCallerLeavesTheConnection(isLeaving: boolean): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    fake.release();
+    const asked = Promise.withResolvers<void>();
+    let isGiven = false;
+    let isAskedEarly = false;
+    const listener: IRuntimeClientListener = {
+      isLeaving: () => {
+        isAskedEarly = !isGiven;
+        asked.resolve();
+        return isLeaving;
+      },
+      onEvent: () => undefined,
+      onDisconnected: () => undefined
+    };
+    const countAsync = async (): Promise<number> => (await readdir(fake.dataDirectory.logsFolder)).filter(t => t.endsWith(".waiting")).length;
+
+    const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, new RejoiningStarterFixture(fake)).attachAsync("main", listener);
+    isGiven = true;
+    client.close();
+    await asked.promise;
+    const isRemoved = await WaitFixture.untilAsync(async () => await countAsync() === 0, isLeaving ? 100 : 5000);
+
+    Assert.isFalse(isAskedEarly);
+    Assert.areEqual(!isLeaving, isRemoved);
   }
 
   @TestMethod

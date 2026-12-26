@@ -43,6 +43,7 @@ import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-
 import type { IWebViewPointerEvent } from "../../src/interfaces/i-web-view-pointer-event.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-response-answer.js";
+import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakePreventableEvent } from "../fixtures/fake-preventable-event.fixture.js";
@@ -145,7 +146,7 @@ class OpenWebViewHarness {
           this.dismissals.push(JSON.stringify(details["dismissal"]));
         this.onInput();
       }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => Object.isUndefined(this.windowTop) ? undefined : new WebViewPoint(20, this.windowTop),
-      new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false,
+      new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), null,
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
@@ -377,6 +378,21 @@ export class OpenWebViewTests {
     contents.emit("console-message", { message, frame: { origin: "https://late.example" } });
 
     Assert.areEqual("https://ads.example,https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
+      .map(t => String(t.details["origin"])).join(","));
+  }
+
+  @TestMethod
+  public async reportsARefusedPrintOfACrashedFrameWithThePagesOrigin(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents } = harness;
+    contents.url = "https://example.com/page";
+
+    contents.emit("console-message", {
+      message: "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.",
+      frame: new CrashedWebViewFrame()
+    });
+
+    Assert.areEqual("https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
       .map(t => String(t.details["origin"])).join(","));
   }
 
@@ -3588,6 +3604,24 @@ export class OpenWebViewTests {
     Assert.isTrue(fresh.calls.some(t => t.startsWith("restore ")));
     Assert.areEqual(0, beforeDocument);
     Assert.areEqual("keyDown k,keyDown a,char a", fresh.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+  }
+
+  @TestMethod
+  public async asksForTheLinkThePersonOpensInTheDeveloperToolsAsForAPagesOwnAndRefusesAnyOtherKindOfAddress(): Promise<void> {
+    const refusing = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const asking = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+
+    refusing.open.askNewWindow("https://example.com/new");
+    asking.open.askNewWindow("https://example.com/new");
+    asking.open.askNewWindow("file:///home/ada/notes.html");
+    asking.open.askNewWindow("not an address");
+    asking.open.askNewWindow(`https://example.com/${"a".repeat(40000)}`);
+
+    Assert.areEqual("RequestRefused {\"request\":\"newWindow\",\"origin\":\"null\"}", refusing.describe());
+    Assert.areEqual([
+      "NewWindowRequested {\"address\":\"https://example.com/new\",\"hadRecentInput\":true,\"origin\":null,\"fromPress\":true,\"fromLink\":true}",
+      "RequestRefused {\"request\":\"newWindow\",\"origin\":\"null\"}"
+    ].join("|"), asking.describe());
   }
 
   @TestMethod

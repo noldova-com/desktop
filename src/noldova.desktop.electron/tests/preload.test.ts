@@ -16,15 +16,35 @@ import { FakeStorage } from "./fixtures/fake-storage.fixture.js";
 @TestClass
 export class PreloadTests {
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async asksForTheBrowserOnlyWithAnActivePress(active: boolean): Promise<void> {
+    const electron = FakePreloadElectron.load();
+    const api = electron.api("desktop");
+    const original = Object.getOwnPropertyDescriptor(navigator, "userActivation");
+    try {
+      Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive: active } });
+      await PreloadTests.invoke(api["browserDefaults"], "browser", true);
+      Assert.areEqual(JSON.stringify(["desktop:browserDefaults", "browser", active]), JSON.stringify(electron.invoked.at(-1)));
+    }
+    finally {
+      if (Object.isUndefined(original))
+        Reflect.deleteProperty(navigator, "userActivation");
+      else
+        Object.defineProperty(navigator, "userActivation", original);
+    }
+  }
+
+  @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
-      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
-      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
-      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
+      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "browserDefaults", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "setDeveloperToolsLook", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -183,6 +203,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["setMenuBar"], "menus");
     PreloadTests.invoke(api["closeWebView"], "browser", "1", true);
     PreloadTests.invoke(api["keepWebViewPanes"], [{ name: "browser.pane" }]);
+    PreloadTests.invoke(api["setDeveloperToolsLook"], { font: "serif" });
     PreloadTests.invoke(api["setWebViewShortcuts"], ["Mod+K"]);
     PreloadTests.invoke(api["setAppShortcuts"], "shortcuts");
     PreloadTests.invoke(api["answerWebViewShortcut"], 3, false);
@@ -204,6 +225,7 @@ export class PreloadTests {
       ["desktop:menuBar", "menus"],
       ["desktop:webViewClose", "browser", "1", true],
       ["desktop:webViewPanes", [{ name: "browser.pane" }]],
+      ["desktop:developerToolsLook", { font: "serif" }],
       ["desktop:webViewShortcuts", ["Mod+K"]],
       ["desktop:appShortcuts", "shortcuts"],
       ["desktop:webViewShortcutAnswer", 3, false],
@@ -295,6 +317,8 @@ export class PreloadTests {
       PreloadTests.invoke(api["readFullScreen"]),
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
+      PreloadTests.invoke(api["browserDefaults"], "browser", false),
+      PreloadTests.invoke(api["takeBrowserLinks"], "browser"),
       PreloadTests.invoke(api["takeCommand"]),
       PreloadTests.invoke(api["takeOpenPath"], true),
       PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "rules", "tab-1", true),
@@ -311,6 +335,8 @@ export class PreloadTests {
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
       PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", 3, "ReplaceMisspelling", "world"),
       PreloadTests.invoke(api["leaveWebViewMenu"], "browser", "1", 3),
+      PreloadTests.invoke(api["openDeveloperTools"], "browser", "1"),
+      PreloadTests.invoke(api["closeDeveloperTools"], "browser", "1"),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
       PreloadTests.invoke(api["findInWebView"], "browser", "1", "next")
     ]);
@@ -351,6 +377,8 @@ export class PreloadTests {
       ["desktop:readFullScreen"],
       ["desktop:readMaximized"],
       ["desktop:windowAction", "Minimize"],
+      ["desktop:browserDefaults", "browser", false],
+      ["desktop:takeBrowserLinks", "browser"],
       ["desktop:takeCommand"],
       ["desktop:takeOpenPath", true],
       ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "rules", "tab-1", true],
@@ -367,6 +395,8 @@ export class PreloadTests {
       ["desktop:webViewAct", "browser", "1", "back"],
       ["desktop:webViewMenuAct", "browser", "1", 3, "ReplaceMisspelling", "world"],
       ["desktop:webViewMenuLeave", "browser", "1", 3],
+      ["desktop:developerToolsOpen", "browser", "1"],
+      ["desktop:developerToolsClose", "browser", "1"],
       ["desktop:webViewZoom", "browser", "1", "in"],
       ["desktop:webViewFind", "browser", "1", "next"]
     ]), JSON.stringify(electron.invoked));
@@ -433,6 +463,7 @@ export class PreloadTests {
   @TestData("onMenuCommand", "desktop:menuCommand", 1)
   @TestData("onFieldMenu", "desktop:fieldMenu", 1)
   @TestData("onNotificationOpened", "desktop:notificationOpened", 1)
+  @TestData("onBrowserLinksWaiting", "desktop:browserLinksWaiting", 0)
   @TestData("onCommandWaiting", "desktop:commandWaiting", 0)
   @TestData("onFileDialogOpened", "desktop:fileDialogOpened", 0)
   @TestData("onQuitQuestion", "desktop:quitQuestion", 1)

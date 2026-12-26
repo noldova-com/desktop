@@ -97,6 +97,35 @@ describe("WebViewHandle", () => {
     expect(view.isFullScreen).toBe(false);
   });
 
+  it("has no developer tools once closed", () => {
+    const view = handle();
+    view.hasDeveloperTools = true;
+
+    view.close();
+
+    expect(view.hasDeveloperTools).toBe(false);
+  });
+
+  it("opens and closes its developer tools through the main process, and neither once closed", async () => {
+    const view = handle();
+    bridge.developerToolsAnswer = true;
+
+    const opened = await view.openDeveloperToolsAsync();
+    await view.closeDeveloperToolsAsync();
+    bridge.developerToolsAnswer = false;
+    const refused = await view.openDeveloperToolsAsync();
+    const asked = [...bridge.webViewCalls];
+    bridge.developerToolsAnswer = true;
+    view.close();
+    bridge.webViewCalls.length = 0;
+    const late = await view.openDeveloperToolsAsync();
+    await view.closeDeveloperToolsAsync();
+
+    expect([opened, refused, late]).toEqual([true, false, false]);
+    expect(asked).toEqual(["open-developer-tools notes 1", "close-developer-tools notes 1", "open-developer-tools notes 1"]);
+    expect(bridge.webViewCalls).toEqual([]);
+  });
+
   it("is wanted after a show and not after a hide, and ignores both once closed", () => {
     const view = handle();
 

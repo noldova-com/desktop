@@ -17,6 +17,7 @@ import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-ans
 import { WebViewLoad } from "../models/web-view-load.js";
 import { WebViewStyles } from "../models/web-view-styles.js";
 import { Resources } from "../resources.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 import { WebViewPageScript } from "./web-view-page-script.js";
 
 export class WebViewFiltering {
@@ -118,10 +119,11 @@ export class WebViewFiltering {
   private async describeAsync(request: IWebViewRequest, readPageAsync: () => Promise<string | null>,
     isFrameShownAsync: (frame: IWebViewFrame) => Promise<boolean>): Promise<WebViewRequest> {
     const frame = request.frame ?? null;
-    const source = request.resourceType === Resources.subFrameResource ? frame?.parent ?? null : frame;
+    const source = request.resourceType === Resources.subFrameResource ? WebViewFrameValues.readOne(() => frame?.parent) : frame;
+    const workerOrigin = Object.isUndefined(request.webContentsId) && Object.isNull(source) ? request.initiatorOrigin ?? null : null;
     const [page, isShown] = await Promise.all([readPageAsync(), Object.isNull(source) ? false : isFrameShownAsync(source)]);
     return new WebViewRequest(this.view, request.url, Resources.webViewResourceTypes.get(request.resourceType) ?? WebViewResourceType.Other,
-      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? null : WebViewFiltering.readOrigin(source), this.isPopUp);
+      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? workerOrigin : WebViewFiltering.readOrigin(source), this.isPopUp);
   }
 
   private trackCuts(request: IWebViewRequest): Set<string> | null {
@@ -150,12 +152,7 @@ export class WebViewFiltering {
   }
 
   private static readOrigin(frame: IWebViewFrame | null): string | null {
-    try {
-      const origin = frame?.origin;
-      return Object.isUndefined(origin) || String.isNullOrWhitespace(origin) ? null : origin;
-    }
-    catch {
-      return null;
-    }
+    const origin = WebViewFrameValues.readOne(() => frame?.origin);
+    return Object.isNull(origin) || String.isNullOrWhitespace(origin) ? null : origin;
   }
 }

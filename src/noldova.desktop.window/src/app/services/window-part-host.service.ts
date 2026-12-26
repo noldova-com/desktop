@@ -185,6 +185,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private isTimingStartup: boolean = this.bridge.isTimingStartup;
   private isLayoutLoaded: boolean = false;
   private isActivating: boolean = true;
+  private readonly browserReads: WeakMap<WindowPartActivation, object> = new WeakMap();
   private reloading: Promise<void> = Promise.resolve();
 
   public readonly failures: Signal<readonly ModuleFailure[]> = computed(() => this.failuresValue().filter(t => !t.isTurnedOff));
@@ -204,6 +205,9 @@ export class WindowPartHostService implements IWindowPartHost {
     this.labels.register(ShellDocuments.settings.name, ShellDocuments.settingsLabel);
     this.labels.register(ShellDocuments.modules.name, ShellDocuments.modulesLabel);
     const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(this.bridge.onBrowserLinksWaiting(() => {
+      this.reloading = this.reloading.then(() => this.openBrowserLinksAsync()).catch((error: unknown) => this.errors.handleError(error));
+    }));
     destroyRef.onDestroy(this.bridge.onStartup(t => this.follow(t)));
     destroyRef.onDestroy(this.bridge.onEvent((name, payload) => this.receiveCommands(name, payload)));
     destroyRef.onDestroy(this.bridge.onNamedEvent(ShellEvents.modulesChanged.text, t => this.followModules(t)));
@@ -330,9 +334,9 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloadRules, sessionKey: string | null): Promise<IOwnedWebView> {
+    downloads: WebViewDownloadRules, sessionKey: string | null, allowsDeveloperTools: boolean = false): Promise<IOwnedWebView> {
     const injector = this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active)));
-    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, sessionKey, injector);
+    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, sessionKey, injector, allowsDeveloperTools);
   }
 
   public onWebViewDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void {
@@ -710,6 +714,37 @@ export class WindowPartHostService implements IWindowPartHost {
     this.isReady = state.isReady;
   }
 
+  private async openBrowserLinksAsync(): Promise<void> {
+    if (!this.isReady || !this.isLayoutLoaded)
+      return;
+    for (const activation of this.activations) {
+      const { context, part } = activation;
+      if (!Object.isUndefined(part.defaultBrowserChanged))
+        void this.refreshBrowserAsync(activation, false).catch((error: unknown) => this.errors.handleError(error));
+      if (Object.isUndefined(part.openBrowserLink))
+        continue;
+      const links = await this.bridge.takeBrowserLinksAsync(context.moduleId);
+      for (const link of links) {
+        try {
+          part.openBrowserLink(link);
+        }
+        catch (error) {
+          this.errors.handleError(error);
+        }
+      }
+    }
+  }
+
+  private async refreshBrowserAsync(activation: WindowPartActivation, ask: boolean): Promise<void> {
+    if (!this.activations.includes(activation))
+      return;
+    const read = {};
+    this.browserReads.set(activation, read);
+    const state = await this.bridge.browserDefaultsAsync(activation.context.moduleId, ask);
+    if (!Object.isNull(state) && this.browserReads.get(activation) === read && this.activations.includes(activation))
+      activation.part.defaultBrowserChanged?.(state.http, state.https, () => this.refreshBrowserAsync(activation, true));
+  }
+
   private followModules(payload: JsonValue): void {
     const connection = this.connection;
     this.reloading = this.reloading.then(() => this.reloadAsync(connection, ModuleStatusList.fromJson(payload))).catch((error: unknown) => this.errors.handleError(error));
@@ -767,6 +802,7 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.replayPending(openAtStart);
     await this.openPaths.takeAsync();
+    await this.openBrowserLinksAsync();
     this.waitingCommands.start();
     this.markStartup(Resources.startupLayoutRestored);
     this.isTimingStartup = false;

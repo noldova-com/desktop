@@ -38,8 +38,10 @@ import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewLink } from "../interfaces/i-web-view-link.js";
 import type { IWebViewPoint } from "../interfaces/i-web-view-point.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
+import { BrowserAssociations } from "../models/browser-associations.js";
 import { BuildInfo } from "../models/build-info.js";
 import { ClipboardImage } from "../models/clipboard-image.js";
+import type { DeveloperToolsLook } from "../models/developer-tools-look.js";
 import { FieldMenuRequest } from "../models/field-menu-request.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import { JsonValueCheck } from "../models/json-value-check.js";
@@ -340,6 +342,22 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
+  public onBrowserLinksWaiting(listener: () => void): () => void {
+    return this.bridge.onBrowserLinksWaiting(listener);
+  }
+
+  public async browserDefaultsAsync(moduleId: string, ask: boolean): Promise<BrowserAssociations | null> {
+    const answer = await this.bridge.browserDefaults(moduleId, ask);
+    if (!Array.isArray(answer) || answer.length !== 2)
+      return null;
+    return new BrowserAssociations(Object.isBoolean(answer[0]) ? answer[0] : null, Object.isBoolean(answer[1]) ? answer[1] : null);
+  }
+
+  public async takeBrowserLinksAsync(moduleId: string): Promise<readonly string[]> {
+    const links = await this.bridge.takeBrowserLinks(moduleId);
+    return Array.isArray(links) ? links.filter(Object.isString) : [];
+  }
+
   public onCommandWaiting(listener: () => void): () => void {
     return this.bridge.onCommandWaiting(listener);
   }
@@ -415,8 +433,8 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null,
-    downloads: WebViewDownloadRules, sessionKey: string | null): Promise<IOpenedWebView | null> {
-    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads.toJson(), sessionKey);
+    downloads: WebViewDownloadRules, sessionKey: string | null, allowsDeveloperTools: boolean = false): Promise<IOpenedWebView | null> {
+    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads.toJson(), sessionKey, allowsDeveloperTools);
     if (Object.isNull(answer))
       return null;
     const json = JsonReader.fromValue(answer);
@@ -485,6 +503,18 @@ export class PreloadBridgeService extends ClipboardWriter {
   public async actOnWebViewAsync(moduleId: string, view: string, action: WebViewAction): Promise<WebViewNavigation | null> {
     const answer = await this.bridge.actOnWebView(moduleId, view, action);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
+  }
+
+  public openDeveloperToolsAsync(moduleId: string, view: string): Promise<boolean> {
+    return this.bridge.openDeveloperTools(moduleId, view);
+  }
+
+  public closeDeveloperToolsAsync(moduleId: string, view: string): Promise<boolean> {
+    return this.bridge.closeDeveloperTools(moduleId, view);
+  }
+
+  public setDeveloperToolsLook(look: DeveloperToolsLook): void {
+    this.bridge.setDeveloperToolsLook(look.toJson());
   }
 
   public async zoomWebViewAsync(moduleId: string, view: string, change: string | number | JsonObject | null): Promise<number | null> {
@@ -785,6 +815,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.replaceMisspelling))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.addToDictionary))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onNotificationOpened))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onBrowserLinksWaiting))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.browserDefaults))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onQuitQuestion))) &&
@@ -811,6 +844,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebViewMenu))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.leaveWebViewMenu))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openDeveloperTools))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeDeveloperTools))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setDeveloperToolsLook))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.zoomWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.findInWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeWebView))) &&

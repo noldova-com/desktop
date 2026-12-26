@@ -304,7 +304,11 @@ export class PackageConfigurationTests {
     const readReasons = (product: ProductIdentity, permissions: readonly string[]): string => {
       const mac = PackageConfigurationTests.read(new PackageConfiguration(root.path, product, "1.2.3", new PackageTarget("macos", "arm64"), path.join(root.path, "stage"),
         path.join(root.path, "out"), path.join(root.path, "electron"), "44.5.1", true, null, true, PackageConfigurationTests.METADATA, permissions)).readObject("mac");
-      return mac.hasField("extendInfo") ? JSON.stringify(mac.readValue("extendInfo")) : String.empty;
+      if (!mac.hasField("extendInfo"))
+        return String.empty;
+      const info = mac.readObject("extendInfo");
+      Assert.areEqual(!Object.isNull(product.browserModule), info.hasField("CFBundleURLTypes"));
+      return JSON.stringify(mac.readValue("extendInfo"), (key, value: unknown) => key === "CFBundleURLTypes" ? undefined : value);
     };
 
     Assert.areEqual([
@@ -375,6 +379,35 @@ export class PackageConfigurationTests {
       { from: path.join(PackageConfigurationTests.ROOT, "_build", "package", "command", "linux-update-install"), to: "linux-update-install" }]),
       JSON.stringify(json.readObject("linux").readValue("extraResources")));
     Assert.areEqual(JSON.stringify({ homepage: "https://github.com/example/sample-app", license: "MIT" }), JSON.stringify(json.readValue("extraMetadata")));
+  }
+
+  @TestMethod
+  public declaresBothWebSchemesForTheBrowserWithoutChangingTheNewWindowAction(): void {
+    for (const manyWindows of [false, true]) {
+      const product = ProductIdentity.fromManifest(JsonReader.fromValue({
+        desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, browserModule: "browser", manyWindows } }
+      }));
+      const config = (target: PackageTarget): JsonReader => PackageConfigurationTests.read(
+        PackageConfigurationTests.create(target, false, null, true, PackageConfigurationTests.ROOT, product));
+      const mac = config(new PackageTarget("macos", "arm64")).readObject("mac").readObject("extendInfo");
+      const windows = config(new PackageTarget("windows", "x64")).readObject("nsis");
+      const linux = config(new PackageTarget("linux", "x64"));
+
+      Assert.areEqual(JSON.stringify([{ CFBundleURLName: "com.example.sample", CFBundleTypeRole: "Viewer", CFBundleURLSchemes: ["http", "https"] }]),
+        JSON.stringify(mac.readValue("CFBundleURLTypes")));
+      Assert.isTrue(windows.readString("include").endsWith(path.join("assets", "installer", "browser.nsh")));
+      Assert.areEqual("--open-web-link --", linux.readObject("linux").readStringArray("executableArgs").join(" "));
+      for (const format of ["deb", "appImage"]) {
+        const desktop = linux.readObject(format).readObject("desktop");
+        const entry = desktop.readObject("entry");
+        const program = format === "deb" ? '"/opt/Sample App/sample-app"' : "AppRun";
+        Assert.areEqual("x-scheme-handler/http;x-scheme-handler/https;", entry.readString("MimeType"));
+        Assert.isFalse(entry.hasField("Exec"));
+        Assert.areEqual(manyWindows, desktop.hasField("desktopActions"));
+        if (manyWindows)
+          Assert.areEqual(`${program} --new-window`, desktop.readObject("desktopActions").readObject("new-window").readString("Exec"));
+      }
+    }
   }
 
   @TestMethod

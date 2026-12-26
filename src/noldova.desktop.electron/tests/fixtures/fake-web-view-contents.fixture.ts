@@ -46,6 +46,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public processStarts: number = 0;
   public destroyed: boolean = false;
   public frames: readonly number[] = [];
+  public frameOrigins: readonly string[] = [];
   public history: string[] = [];
   public index: number = -1;
   public rtcPolicy: string | null = null;
@@ -136,6 +137,10 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public readFrameIds(): readonly number[] {
     return this.frames;
+  }
+
+  public readFrameOrigins(): readonly string[] {
+    return [URL.parse(this.url)?.origin ?? "null", ...this.frameOrigins];
   }
 
   public readHistory(): WebViewHistory {
@@ -299,10 +304,6 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public copyImageAt(x: number, y: number): void {
     this.calls.push(`copyImageAt ${x} ${y}`);
-  }
-
-  public inspectElement(x: number, y: number): void {
-    this.calls.push(`inspectElement ${x} ${y}`);
   }
 
   public insertUserStylesAsync(styles: string): Promise<void> {

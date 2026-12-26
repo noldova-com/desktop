@@ -129,6 +129,7 @@ export class Resources {
     ["desktop.pageSpelling", ["desktop.page"]],
     ["desktop.pageEditing", ["desktop.page"]],
     ["desktop.pageAddress", ["desktop.page"]],
+    ["desktop.pageInspect", ["desktop.page"]],
     ["desktop.layoutDocks", ["desktop.layoutMenu"]],
     ["desktop.layoutViews", ["desktop.layoutMenu"]],
     ["desktop.layoutReset", ["desktop.layoutMenu"]],
@@ -170,6 +171,11 @@ export class Resources {
   public static readonly linuxIconFile: string = "icon-dark-512.png";
   public static readonly commandFolder: string = "bin";
   public static readonly windowsCommandExtension: string = ".cmd";
+  public static readonly browserInstallerSegments: readonly string[] = ["assets", "installer", "browser.nsh"];
+  public static readonly browserSchemes: readonly string[] = ["http", "https"];
+  public static readonly browserRole: string = "Viewer";
+  public static readonly browserMimeTypes: string = "x-scheme-handler/http;x-scheme-handler/https;";
+  public static readonly browserArguments: readonly string[] = ["--open-web-link", "--"];
   public static readonly installerIncludeSegments: readonly string[] = ["assets", "installer", "installer.nsh"];
   public static readonly entitlementsSegments: readonly string[] = ["assets", "macos", "entitlements.plist"];
   public static readonly fontLicensesSegments: readonly string[] = ["assets", "licenses", "fonts"];

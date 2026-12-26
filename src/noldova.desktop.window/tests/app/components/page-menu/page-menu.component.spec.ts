@@ -185,7 +185,7 @@ describe("PageMenuComponent", () => {
 
   const picture = { media: "Image", mediaAddress: "https://example.com/dot.png" };
   const cases: readonly (readonly [string, JsonObject, readonly string[]])[] = [
-    ["a link", { link: "https://example.com/next", actions: ["SelectAll", "Inspect"] }, ["Copy link address"]],
+    ["a link", { link: "https://example.com/next", actions: ["SelectAll", "Inspect"] }, ["Copy link address", "Inspect"]],
     ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["SelectAll", "CopyImage"] }, ["Copy link address", "Copy picture", "Copy picture address"]],
     ["a picture with no address of its own", { media: "Image", mediaAddress: "data:image/png;base64,aaaa", actions: ["CopyImage"] }, ["Copy picture"]],
     ["a drawing", { media: "Canvas", actions: ["CopyImage"] }, ["Copy picture"]],
@@ -196,6 +196,7 @@ describe("PageMenuComponent", () => {
     ["a video", { media: "Video", mediaAddress: "https://example.com/film.mp4", actions: ["PlayMedia", "MuteMedia", "LoopMedia", "HideMediaControls"] }, ["Play", "Mute", "Loop", "Hide controls", "Copy video address"]],
     ["a sound", { media: "Audio", mediaAddress: "https://example.com/tone.wav", actions: ["PauseMedia", "UnmuteMedia", "StopLoopingMedia", "ShowMediaControls"] }, ["Pause", "Unmute", "Stop looping", "Show controls", "Copy sound address"]],
     ["the plain page", { actions: ["SelectAll"] }, ["Copy page address"]],
+    ["the plain page of a view with developer tools", { actions: ["SelectAll", "Inspect"] }, ["Copy page address", "Inspect"]],
     ["a link no app opens", { link: "javascript:void 0" }, []]
   ];
   for (const [name, asks, expected] of cases)
@@ -231,7 +232,8 @@ describe("PageMenuComponent", () => {
     ["a field with a misspelled word", { isEditable: true, word: "wrold", suggestions: ["world"], selection: "wrold", actions: ["Cut", "Copy", "Paste", "SelectAll", "ReplaceMisspelling", "AddToDictionary"] },
       ["world", "Add to dictionary", line, "Cut", "Copy", "Paste", "Select all", "Find"]],
     ["a video", { media: "Video", mediaAddress: "https://example.com/film.mp4", actions: ["PlayMedia"] }, ["Play", "Copy video address"]],
-    ["the plain page", {}, ["Reload", "Copy page address"]]
+    ["the plain page", {}, ["Reload", "Copy page address"]],
+    ["the plain page of a view with developer tools", { actions: ["Inspect"] }, ["Reload", "Copy page address", line, "Inspect"]]
   ];
   for (const [name, asks, expected] of parted)
     it(`draws a line on ${name} only between two different things, never between Desktop's rows and the module's`, async () => {

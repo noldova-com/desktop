@@ -81,6 +81,7 @@ import { WebViewFormGuard } from "./web-view-form-guard.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewFrameTyping } from "./web-view-frame-typing.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewLinkWatch } from "./web-view-link-watch.js";
@@ -276,7 +277,7 @@ export class OpenWebView implements IWebViewPressTarget {
     log: (text: string) => void,
     readWindowPlace: () => WebViewPoint | undefined,
     filtering: WebViewFiltering,
-    allowsInspect: boolean,
+    inspectAsync: ((x: number, y: number) => Promise<boolean>) | null,
     keeper: WebViewSessionKeeper,
     privacyGuard: WebViewPrivacyGuard,
     printGuard: WebViewPrintGuard,
@@ -345,7 +346,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.leaveFullScreen();
       this.input(Resources.boxKind, { [Resources.boxField]: t.toJson() });
     }, t => this.input(Resources.boxEndedKind, { [Resources.idField]: t }), t => this.refuse(Resources.boxRequest, t), waitAsync, now);
-    this.menu = new WebViewMenu(session, allowsInspect, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind));
+    this.menu = new WebViewMenu(session, inspectAsync, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind));
     this.refusals = new WebViewRefusals(waitAsync, (request, origin) => this.reportRefusal(request, origin));
     this.quietRefusals = new WebViewRefusals(waitAsync, name => this.tellConsole(Resources.formatPermissionRefusedScript(name)));
     this.favicon = new WebViewFavicon(session, check, () => [...this.policy.origins, ...this.local.pageOrigins], waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
@@ -1129,6 +1130,18 @@ export class OpenWebView implements IWebViewPressTarget {
     return !Object.isNull(guest) && !guest.isDestroyed() && await ask(guest);
   }
 
+  public askNewWindow(url: string): void {
+    if (!Resources.webViewSchemes.includes(URL.parse(url)?.protocol ?? String.empty) || !this.takesWindowRequest(url, this.now()))
+      return this.refuse(Resources.newWindowRequest);
+    this.emit(WebViewEventKind.NewWindowRequested, {
+      [Resources.addressField]: url,
+      [Resources.hadRecentInputField]: true,
+      [Resources.originField]: null,
+      [Resources.fromPressField]: true,
+      [Resources.fromLinkField]: true
+    });
+  }
+
   public stepZoom(direction: number): number {
     const steps = Resources.webViewZoomSteps;
     return this.setZoom(direction > 0
@@ -1548,7 +1561,7 @@ export class OpenWebView implements IWebViewPressTarget {
     });
     guest.on(Resources.consoleMessageEvent, event => {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
-        this.refuse(Resources.printRequest, event.frame?.origin ?? null);
+        this.refuse(Resources.printRequest, WebViewFrameValues.readOne(() => event.frame?.origin));
     });
     guest.on(Resources.pageFaviconUpdatedEvent, (_event, favicons) => {
       if (this.isBound(guest))
@@ -2293,10 +2306,8 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private askForWindow(guest: IWebViewContents, details: IWindowOpenDetails): void {
     const now = this.now();
-    this.windowRequests = this.windowRequests.filter(t => now - t < Resources.newWindowRequestMilliseconds);
-    if (!this.declaration.newWindows || this.windowRequests.length >= Resources.newWindowRequestLimit || details.url.length > Resources.webViewAddressLimit)
+    if (!this.takesWindowRequest(details.url, now))
       return this.refuse(Resources.newWindowRequest);
-    this.windowRequests = [...this.windowRequests, now];
     const origin = URL.parse(details.referrer.url)?.origin ?? Resources.nullOrigin;
     const request: JsonObject = {
       [Resources.addressField]: details.url,
@@ -2306,6 +2317,14 @@ export class OpenWebView implements IWebViewPressTarget {
       [Resources.fromPressField]: this.takePress(now)
     };
     this.answerInOrder(guest, this.readLink(guest, details.url), isFromLink => this.emit(WebViewEventKind.NewWindowRequested, { ...request, [Resources.fromLinkField]: isFromLink }));
+  }
+
+  private takesWindowRequest(url: string, now: number): boolean {
+    this.windowRequests = this.windowRequests.filter(t => now - t < Resources.newWindowRequestMilliseconds);
+    if (!this.declaration.newWindows || this.windowRequests.length >= Resources.newWindowRequestLimit || url.length > Resources.webViewAddressLimit)
+      return false;
+    this.windowRequests = [...this.windowRequests, now];
+    return true;
   }
 
   private takesPopUp(details: IWindowOpenDetails): boolean {
