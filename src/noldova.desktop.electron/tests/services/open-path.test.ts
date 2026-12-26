@@ -236,6 +236,20 @@ export class OpenPathTests {
   }
 
   @TestMethod
+  public async deliversALinkLeftAtQuitBeforeTheLinkThatStartsTheApp(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const pending = resolve(profile.path, "pending-links");
+    await mkdir(pending);
+    const earlier = "https://example.test/earlier";
+    const launch = "https://example.test/launch";
+    await writeFile(resolve(pending, "1000000000000-earlier.link"), earlier);
+    const links = new BrowserLinks(profile.path, () => Assert.isTrue(false));
+    Assert.isTrue(links.keep(launch, true));
+    Assert.areEqual(JSON.stringify([{ address: earlier, isStartup: false }, { address: launch, isStartup: true }]), JSON.stringify(links.take()));
+    Assert.areEqual(0, links.take().length);
+  }
+
+  @TestMethod
   public async givesEachPublishedLinkOnceToTheLastBrowserWindowOnly(): Promise<void> {
     await using profile = await TemporaryFolderFixture.createAsync();
     const url = "http://localhost:9000/";

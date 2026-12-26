@@ -34,12 +34,13 @@ export class BrowserLinks {
       return false;
     try {
       mkdirSync(this.folder, { recursive: true, mode: 0o700 });
-      const temporary = join(this.folder, Resources.formatBrowserLink(Date.now(), randomUUID()));
+      const first = isStartup && Object.isNull(this.startupFile);
+      const temporary = join(this.folder, Resources.formatBrowserLink(Date.now(), first, randomUUID()));
       writeFileSync(temporary, url, { flag: Resources.browserLinkCreate, mode: 0o600 });
       const file = temporary + Resources.browserLinkSuffix;
       renameSync(temporary, file);
-      if (isStartup)
-        this.startupFile ??= file;
+      if (first)
+        this.startupFile = file;
       return true;
     }
     catch {
@@ -63,12 +64,8 @@ export class BrowserLinks {
         unlinkSync(file);
         return value;
       });
-      if (Object.isNull(address))
-        continue;
-      if (file === this.startupFile)
-        links.unshift({ address, isStartup: true });
-      else
-        links.push({ address, isStartup: false });
+      if (!Object.isNull(address))
+        links.push({ address, isStartup: file === this.startupFile });
     }
     return links;
   }

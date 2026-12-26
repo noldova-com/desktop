@@ -385,10 +385,10 @@ Only the window part of the module named by `browserModule` receives these optio
   Dismissing the chooser leaves the previous choice in force.
 - `openBrowserLink(address, isStartup?)` delivers an untrusted link from another program.
   Only the first link that started the app has `isStartup` set to true, including a link macOS sends before the app is ready.
-  A browser can use it in place of an unused startup tab.
-  Later links open separately, including links from a second launch.
-  Open it in a new foreground tab with `opensLocal: true` and `keepsAsking: true`, leaving `countsAsPress` off.
+  Open each link in a new foreground tab, except that the first launch link can take the place of an unused startup tab.
+  In both cases set `opensLocal: true` and `keepsAsking: true` and leave `countsAsPress` off.
   This lets the tab open localhost and local network pages while requiring a fresh decision for permissions such as camera or microphone access, even with a saved Allow.
+  Later links open separately, including links from a second launch.
   Keep this callback separate from the address field and links clicked inside the app.
 
 ## An update being prepared

@@ -2315,8 +2315,8 @@ export class Resources {
     return `Could not ask the system to choose the default browser: ${reason}`;
   }
 
-  public static formatBrowserLink(time: number, id: string): string {
-    return `${time}-${id}`;
+  public static formatBrowserLink(time: number, first: boolean, id: string): string {
+    return `${time}-${first ? 0 : 1}-${id}`;
   }
 
   public static formatStartupStatePhase(kind: string): string {
