@@ -77,6 +77,8 @@ export class OpenWindow implements IQuitPrompt {
     });
     window.on(Resources.maximizeEvent, () => window.webContents.send(Resources.maximizedChannel, true));
     window.on(Resources.unmaximizeEvent, () => window.webContents.send(Resources.maximizedChannel, false));
+    window.on(Resources.focusEvent, () => this.tellInFront(true));
+    window.on(Resources.blurEvent, () => this.tellInFront(false));
     window.on(Resources.closeEvent, event => {
       this.pageFullScreen.end();
       if (this.canClose)
@@ -221,6 +223,11 @@ export class OpenWindow implements IQuitPrompt {
       return;
     this.canClose = true;
     this.window.close();
+  }
+
+  private tellInFront(isInFront: boolean): void {
+    if (!this.window.isDestroyed())
+      this.window.webContents.send(Resources.inFrontChannel, isInFront);
   }
 
   private tell(channel: string, value: JsonValue): boolean {

@@ -41,6 +41,7 @@ export class IpcRouter {
     ipc.handle(Resources.readTrayAvailableChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.trayHosts.isAvailable);
     ipc.handle(Resources.readFullScreenChannel, event => this.findTrusted(event)?.window.isFullScreen() ?? null);
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
+    ipc.handle(Resources.readInFrontChannel, event => this.findTrusted(event)?.window.isFocused() ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
     ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
     ipc.handle(Resources.browserDefaultsChannel, (event, moduleId, ask) => {

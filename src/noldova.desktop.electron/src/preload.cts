@@ -151,6 +151,8 @@ class Preload {
       onFullScreen: (listener: (isFullScreen: boolean) => void): (() => void) => this.listen("fullScreen", listener),
       readMaximized: (): Promise<unknown> => this.invokeAsync("readMaximized"),
       onMaximized: (listener: (isMaximized: boolean) => void): (() => void) => this.listen("maximized", listener),
+      readInFront: (): Promise<unknown> => this.invokeAsync("readInFront"),
+      onInFront: (listener: (isInFront: boolean) => void): (() => void) => this.listen("inFront", listener),
       actOnWindow: (action: string): Promise<unknown> => this.invokeAsync("windowAction", action),
       browserDefaults: (moduleId: string, ask: boolean): Promise<unknown> =>
         this.invokeAsync("browserDefaults", moduleId, ask === true && navigator.userActivation.isActive),

@@ -153,6 +153,19 @@ export class OpenWindowTests {
   }
 
   @TestMethod
+  public tellsItsPageEachTimeTheWindowComesToTheFrontOrLeavesIt(): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
+
+    window.change("blur");
+    window.change("focus");
+    window.isGone = true;
+    window.change("blur");
+
+    Assert.areEqual(JSON.stringify([["desktop:inFront", false], ["desktop:inFront", true]]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:inFront")));
+  }
+
+  @TestMethod
   public async staysOpenWithoutAskingItsPageToSaveWhileTheGuardKeepsIt(): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
     const guard = new FakeCloseGuard();

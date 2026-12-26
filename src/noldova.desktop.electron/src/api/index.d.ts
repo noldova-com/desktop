@@ -7942,6 +7942,15 @@ export interface IMainProcessWindow {
   on(event: "focus", listener: () => void): unknown;
 
   /**
+   * Listens for the window losing the focus.
+   *
+   * @param event The event's name.
+   * @param listener Called each time the window loses the focus.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "blur", listener: () => void): unknown;
+
+  /**
    * Listens for the window's page setting its title.
    *
    * @param event The event's name.

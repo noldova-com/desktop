@@ -281,6 +281,8 @@ export class Resources {
   public static readonly fullScreenChannel: string = "desktop:fullScreen";
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
   public static readonly maximizedChannel: string = "desktop:maximized";
+  public static readonly readInFrontChannel: string = "desktop:readInFront";
+  public static readonly inFrontChannel: string = "desktop:inFront";
   public static readonly windowActionChannel: string = "desktop:windowAction";
   public static readonly browserDefaultsChannel: string = "desktop:browserDefaults";
   public static readonly takeBrowserLinksChannel: string = "desktop:takeBrowserLinks";
@@ -1561,6 +1563,7 @@ export class Resources {
     installCommand: Resources.installCommandChannel,
     keepAppearance: Resources.keepAppearanceChannel,
     maximized: Resources.maximizedChannel,
+    inFront: Resources.inFrontChannel,
     menuBar: Resources.menuBarChannel,
     menuCommand: Resources.menuCommandChannel,
     moduleLog: Resources.moduleLogChannel,
@@ -1578,6 +1581,7 @@ export class Resources {
     readFullScreen: Resources.readFullScreenChannel,
     readLayout: Resources.readLayoutChannel,
     readMaximized: Resources.readMaximizedChannel,
+    readInFront: Resources.readInFrontChannel,
     readSpelling: Resources.readSpellingChannel,
     readStartup: Resources.readStartupChannel,
     readTrayAvailable: Resources.readTrayAvailableChannel,

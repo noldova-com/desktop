@@ -30,6 +30,7 @@ export interface IPreloadChannels {
   readonly windowStorageKept: string;
   readonly fullScreen: string;
   readonly grantFiles: string;
+  readonly inFront: string;
   readonly installCommand: string;
   readonly keepAppearance: string;
   readonly maximized: string;
@@ -48,6 +49,7 @@ export interface IPreloadChannels {
   readonly quitShown: string;
   readonly readBuild: string;
   readonly readFullScreen: string;
+  readonly readInFront: string;
   readonly readLayout: string;
   readonly readMaximized: string;
   readonly readSpelling: string;

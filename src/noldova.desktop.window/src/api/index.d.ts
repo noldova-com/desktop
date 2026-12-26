@@ -6398,6 +6398,18 @@ export declare class WindowPartTokens {
    * a web view's layer is while the tab its view is in is the active document.
    */
   public static readonly activeDocument: InjectionToken<Signal<boolean>>;
+
+  /**
+   * Whether the app's window the component is in is in front: the one the
+   * system gives the person's keys to.
+   * @remarks It is false while another window or another app is in front, and
+   * while the window is minimized or hidden. It stays true as the focus moves
+   * between the window and a web view in it, which the page's own `focus` and
+   * `blur` events don't tell apart from another window coming to the front.
+   * A window part injects it anywhere, and its tests provide a signal of
+   * their own.
+   */
+  public static readonly windowInFront: InjectionToken<Signal<boolean>>;
 }
 
 /**

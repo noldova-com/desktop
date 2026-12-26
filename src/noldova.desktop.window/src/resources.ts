@@ -31,6 +31,7 @@ export class Resources {
   public static readonly shownToken: string = "Whether the page a tab shows is in view";
   public static readonly toolbarBandPageToken: string = "The toolbar band of the page a tab shows";
   public static readonly activeDocumentToken: string = "Whether the page a tab shows is the window's active document";
+  public static readonly windowInFrontToken: string = "Whether the app's window is in front";
   public static readonly windowPartSourcesToken: string = "The build's window parts";
   public static readonly documentsGroupId: number = 0;
   public static readonly layoutFormatVersion: number = 2;

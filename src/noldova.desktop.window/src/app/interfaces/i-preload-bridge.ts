@@ -79,6 +79,8 @@ export interface IPreloadBridge {
   onFullScreen(listener: (isFullScreen: unknown) => void): () => void;
   readMaximized(): Promise<unknown>;
   onMaximized(listener: (isMaximized: unknown) => void): () => void;
+  readInFront(): Promise<unknown>;
+  onInFront(listener: (isInFront: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
   takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;

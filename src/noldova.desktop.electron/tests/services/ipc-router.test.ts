@@ -231,4 +231,19 @@ export class IpcRouterTests {
 
     Assert.areEqual("[false,true,null]", JSON.stringify([before, after, untrusted]));
   }
+
+  @TestMethod
+  public async readsWhetherItsTrustedWindowIsInFront(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    const window = MainProcessStartFixture.firstWindow(electron);
+
+    window.isFocusedNow = false;
+    const before = electron.ipcMain.invoke("desktop:readInFront", trusted);
+    window.isFocusedNow = true;
+    const after = electron.ipcMain.invoke("desktop:readInFront", trusted);
+    const untrusted = electron.ipcMain.invoke("desktop:readInFront", { ...trusted, senderFrame: null });
+
+    Assert.areEqual("[false,true,null]", JSON.stringify([before, after, untrusted]));
+  }
 }
