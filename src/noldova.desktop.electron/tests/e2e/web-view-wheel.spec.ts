@@ -31,6 +31,7 @@ const test = base.extend<{ server: Server }>({
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Long</title><body style="margin:0;height:9000px">${frame}<script>
   addEventListener("mousemove", () => globalThis.hears = true);
   addEventListener("wheel", event => {
+    globalThis.bound += event.cancelable ? 0 : 1;
     if (globalThis.isMap)
       event.preventDefault();
   }, { passive: false });
@@ -99,16 +100,18 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
   }, [sizes, modifiers, x, isWheel] as const);
 }
 
-function scrollIntoCmdAsync(mainProcess: MainProcessFixture): Promise<void> {
-  return mainProcess.application.evaluate(async ({ webContents }) => {
+function scrollIntoCmdAsync(mainProcess: MainProcessFixture, distance: number): Promise<number> {
+  return mainProcess.application.evaluate(async ({ webContents }, down) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    for (let turn = 0; turn < 40; turn += 1) {
-      if (turn === 10)
-        shown?.sendInputEvent({ type: "keyDown", keyCode: "Meta", modifiers: ["meta"] });
-      shown?.sendInputEvent({ type: "mouseWheel", x: 60, y: 30, deltaX: 0, deltaY: 10, wheelTicksY: 0.25, hasPreciseScrollingDeltas: true, canScroll: true, modifiers: turn < 10 ? [] : ["meta"] });
-      await shown?.executeJavaScript("new Promise(requestAnimationFrame)");
-    }
-  });
+    if (shown === undefined)
+      return 0;
+    const start = Number(await shown.executeJavaScript("globalThis.bound = 0; scrollY"));
+    const scroll = shown.debugger.sendCommand("Input.synthesizeScrollGesture", { x: 60, y: 30, yDistance: down, speed: 400, gestureSourceType: "mouse" });
+    while (Number(await shown.executeJavaScript("new Promise(requestAnimationFrame).then(() => scrollY)")) > start - down / 4);
+    shown.sendInputEvent({ type: "keyDown", keyCode: "Meta", modifiers: ["meta"] });
+    await scroll;
+    return Number(await shown.executeJavaScript("globalThis.bound"));
+  }, distance);
 }
 
 async function endScrollAsync(mainProcess: MainProcessFixture): Promise<void> {
@@ -152,7 +155,7 @@ test.describe("a page that zooms by the wheel", () => {
     await scrollAsync(mainProcess, drag, []);
     await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 123, start]);
     await endScrollAsync(mainProcess);
-    await scrollIntoCmdAsync(mainProcess);
+    expect(await scrollIntoCmdAsync(mainProcess, 400), "the page can't stop a scroll that goes on").toBeGreaterThan(5);
     await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 123 - 400, start]);
     await endScrollAsync(mainProcess);
     await readFramesAsync(mainProcess, "globalThis.isMap = true");
