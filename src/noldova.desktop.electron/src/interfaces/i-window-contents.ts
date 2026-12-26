@@ -14,6 +14,7 @@ import type { IPreventableEvent } from "./i-preventable-event.js";
 import type { IWebViewInput } from "./i-web-view-input.js";
 import type { IWebViewInputEvent } from "./i-web-view-input-event.js";
 import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
+import type { IWindowLayerRequest } from "./i-window-layer-request.js";
 import type { IWindowNavigation } from "./i-window-navigation.js";
 import type { IWindowSession } from "./i-window-session.js";
 
@@ -31,7 +32,7 @@ export interface IWindowContents {
   on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;
   on(event: "input-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
   on(event: "context-menu", listener: (event: unknown, params: IContextMenuParams) => void): unknown;
-  setWindowOpenHandler(handler: () => WindowOpenHandlerResponse): void;
+  setWindowOpenHandler(handler: (request: IWindowLayerRequest) => WindowOpenHandlerResponse): void;
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
   send(channel: string, ...values: unknown[]): void;
   isLoading(): boolean;

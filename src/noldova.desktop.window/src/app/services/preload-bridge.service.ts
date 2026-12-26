@@ -530,6 +530,21 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.setDeveloperToolsLook(look.toJson());
   }
 
+  public placeLayer(name: string, place: JsonObject | null): void {
+    this.bridge.placeLayer(name, place);
+  }
+
+  public onCoveredAreas(listener: (areas: readonly DOMRectReadOnly[]) => void): () => void {
+    return this.bridge.onCoveredAreas(t => {
+      const areas = JsonReader.fromValue(t).readObjectArray(Resources.areasField);
+      listener(areas.map(u => {
+        const x = u.readNumber(Resources.xField);
+        const y = u.readNumber(Resources.yField);
+        return new DOMRectReadOnly(x, y, u.readNumber(Resources.widthField), u.readNumber(Resources.heightField));
+      }));
+    });
+  }
+
   public async zoomWebViewAsync(moduleId: string, view: string, change: string | number | JsonObject | null): Promise<number | null> {
     const factor = await this.bridge.zoomWebView(moduleId, view, change);
     return Object.isNumber(factor) && Number.isFinite(factor) ? factor : null;
@@ -890,6 +905,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openDeveloperTools))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeDeveloperTools))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setDeveloperToolsLook))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.placeLayer))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCoveredAreas))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.zoomWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.findInWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeWebView))) &&

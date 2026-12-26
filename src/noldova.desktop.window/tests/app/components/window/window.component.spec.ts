@@ -162,6 +162,18 @@ describe("WindowComponent", () => {
         expect([page.classList.contains("nol-window-faded"), page.style.getPropertyValue("--nol-window-opacity"), page.style.getPropertyValue("--nol-window-faded")]).toEqual([false, "", ""]);
       });
 
+  it("hears from its start which parts of it something covers, before any menu has opened", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+
+    bridge.cover({ x: 300, y: 40, width: 200, height: 400 });
+
+    expect(opened.mock.calls).toEqual([["about:blank", "desktop-menus"]]);
+    opened.mockRestore();
+  });
+
   it("draws its first frame faded, and reports it so, at the window opacity the device kept with its appearance, before the settings load", async () => {
     const bridge = PreloadBridgeFixture.install();
     bridge.appearance = {

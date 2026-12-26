@@ -42,6 +42,7 @@ import { DailyCheckMark } from "./services/daily-check-mark.js";
 import { DeviceFileStore } from "./services/device-file-store.js";
 import { DeviceIdentity } from "./services/device-identity.js";
 import { ElectronWebViewEngine } from "./services/electron-web-view-engine.js";
+import { ElectronWindowLayer } from "./services/electron-window-layer.js";
 import { FeedRequestGuard } from "./services/feed-request-guard.js";
 import { FeedSession } from "./services/feed-session.js";
 import { FeedUpdater } from "./services/feed-updater.js";
@@ -151,7 +152,8 @@ await MainProcess.startAsync(
     webViews: new ElectronWebViewEngine(ProductInfo.current.webCacheSize),
     safeStorage,
     powerSaveBlocker,
-    createWindow: t => new BrowserWindow(t)
+    createWindow: t => new BrowserWindow(t),
+    createLayer: t => new ElectronWindowLayer(t.id)
   },
   {
     argv: process.argv,

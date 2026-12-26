@@ -1,0 +1,203 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+
+import type { JsonObject } from "@noldova/context.json";
+
+import { OverlayLayerService } from "../../../src/app/services/overlay-layer.service";
+import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
+
+describe("OverlayLayerService", () => {
+  const area: JsonObject = { x: 300, y: 40, width: 200, height: 400 };
+  let bridge: PreloadBridgeFixture;
+  let frame: HTMLIFrameElement;
+  let layer: Document;
+  let added: Element[];
+
+  beforeEach(() => {
+    bridge = PreloadBridgeFixture.install();
+    frame = document.createElement("iframe");
+    document.body.append(frame);
+    const opened = frame.contentWindow;
+    if (opened === null)
+      throw new Error("The frame has no window.");
+    layer = opened.document;
+    vi.spyOn(window, "open").mockReturnValue(opened);
+    added = [];
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    frame.remove();
+    added.forEach(t => t.remove());
+    document.documentElement.removeAttribute("data-layer-test");
+    PreloadBridgeFixture.remove();
+    vi.restoreAllMocks();
+  });
+
+  function addStyle(text: string): HTMLStyleElement {
+    const style = document.createElement("style");
+    style.textContent = text;
+    added.push(style);
+    document.head.append(style);
+    return style;
+  }
+
+  async function coverAsync(): Promise<OverlayLayerService> {
+    const service = TestBed.inject(OverlayLayerService);
+    bridge.cover(area);
+    await vi.waitFor(() => {
+      const hold = service.show(new DOMRectReadOnly(0, 0, 1, 1), false);
+      expect(hold).not.toBeNull();
+      hold?.close();
+    });
+    await Promise.resolve();
+    bridge.layerPlaces.splice(0);
+    return service;
+  }
+
+  it("opens the layer once, as something first covers the page, and shows nothing in it before its styles and fonts are there", async () => {
+    const service = TestBed.inject(OverlayLayerService);
+    bridge.cover();
+    const before = [vi.mocked(window.open).mock.calls.length, service.areas().length];
+    const beforeCovered = service.show(new DOMRectReadOnly(300, 40, 100, 100), true);
+
+    bridge.cover(area);
+    const atOnce = service.show(new DOMRectReadOnly(300, 40, 100, 100), true);
+    bridge.cover();
+    bridge.cover(area, area);
+
+    expect(before).toEqual([0, 0]);
+    expect([beforeCovered, atOnce]).toEqual([null, null]);
+    expect(vi.mocked(window.open).mock.calls).toEqual([["about:blank", "desktop-menus"]]);
+    expect(service.areas().map(t => [t.x, t.y, t.width, t.height])).toEqual([[300, 40, 200, 400], [300, 40, 200, 400]]);
+    await vi.waitFor(() => expect(service.show(new DOMRectReadOnly(300, 40, 100, 100), true)).not.toBeNull());
+  });
+
+  it("leaves menus in the page and logs it once when the layer can't be opened", () => {
+    vi.mocked(window.open).mockReturnValue(null);
+    const service = TestBed.inject(OverlayLayerService);
+
+    bridge.cover(area);
+    bridge.cover(area);
+
+    expect(service.show(new DOMRectReadOnly(300, 40, 100, 100), true)).toBeNull();
+    expect(bridge.errorsLogged).toEqual([[null, "The layer \"desktop-menus\" above the page couldn't be opened, so menus and lists stay in the page."]]);
+  });
+
+  it("makes the layer as large as everything open in it with its shadow, tells the place once after the step, and hides it after the last", async () => {
+    const service = await coverAsync();
+
+    const menu = service.show(new DOMRectReadOnly(100.5, 60, 100, 80), true);
+    const list = service.show(new DOMRectReadOnly(180, 100, 60.2, 100), false);
+    const inStep = bridge.layerPlaces.length;
+    await Promise.resolve();
+    const open = { left: menu?.root.style.left, top: menu?.root.style.top, width: menu?.root.style.width, height: menu?.root.style.height };
+    list?.move(new DOMRectReadOnly(180, 100, 60.2, 100));
+    await Promise.resolve();
+    menu?.close();
+    await Promise.resolve();
+    list?.close();
+    await Promise.resolve();
+
+    expect(inStep).toBe(0);
+    expect(menu?.root).toBe(list?.root);
+    expect(open).toEqual({ left: "-76px", top: "-36px", width: `${window.innerWidth}px`, height: `${window.innerHeight}px` });
+    expect(bridge.layerPlaces).toEqual([
+      ["desktop-menus", { x: 76, y: 36, width: 189, height: 188, hasKeyboard: true }],
+      ["desktop-menus", { x: 156, y: 76, width: 109, height: 148, hasKeyboard: false }],
+      ["desktop-menus", null]
+    ]);
+  });
+
+  it("keeps the layer in the window and follows the window's size until the window closes", async () => {
+    const service = await coverAsync();
+    const { innerWidth, innerHeight } = window;
+
+    const hold = service.show(new DOMRectReadOnly(-10, -10, innerWidth + 50, innerHeight + 50), true);
+    await Promise.resolve();
+    if (hold !== null)
+      hold.root.style.width = "1px";
+    window.dispatchEvent(new Event("resize"));
+    const followed = hold?.root.style.width;
+    TestBed.resetTestingModule();
+    if (hold !== null)
+      hold.root.style.width = "1px";
+    window.dispatchEvent(new Event("resize"));
+
+    expect(bridge.layerPlaces).toEqual([["desktop-menus", { x: 0, y: 0, width: innerWidth, height: innerHeight, hasKeyboard: true }]]);
+    expect([followed, hold?.root.style.width]).toEqual([`${innerWidth}px`, "1px"]);
+  });
+
+  it("gives the layer the page's styles in their order, also those added, changed and removed later, and the page's attributes over a clear ground", async () => {
+    const first = addStyle(".layer-test { color: rgb(1, 2, 3); }");
+    document.documentElement.setAttribute("data-layer-test", "light");
+    const service = await coverAsync();
+    const probe = layer.createElement("div");
+    probe.className = "layer-test";
+    layer.body.append(probe);
+    const colorOf = (): string | undefined => layer.defaultView?.getComputedStyle(probe).color;
+    const seen = [colorOf(), layer.documentElement.getAttribute("data-layer-test")];
+
+    addStyle(".layer-test { color: rgb(4, 5, 6); }");
+    service.show(new DOMRectReadOnly(0, 0, 10, 10), true);
+    seen.push(colorOf());
+    first.textContent = ".layer-test { color: rgb(7, 8, 9) !important; }";
+    document.documentElement.setAttribute("data-layer-test", "dark");
+    await vi.waitFor(() => expect(colorOf()).toBe("rgb(7, 8, 9)"));
+    seen.push(layer.documentElement.getAttribute("data-layer-test"));
+    const early = document.createElement("style");
+    added.push(early);
+    document.head.prepend(early);
+    first.remove();
+    document.documentElement.removeAttribute("data-layer-test");
+    await vi.waitFor(() => expect(colorOf()).toBe("rgb(4, 5, 6)"));
+
+    expect(seen).toEqual(["rgb(1, 2, 3)", "light", "rgb(4, 5, 6)", "dark"]);
+    expect(layer.documentElement.hasAttribute("data-layer-test")).toBe(false);
+    expect(layer.head.childElementCount).toBe(document.head.querySelectorAll("style, link[rel=stylesheet]").length);
+    expect(layer.defaultView?.getComputedStyle(layer.body).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("waits for a linked style sheet, with its whole address, before it shows anything", async () => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.setAttribute("href", "data:text/css,.layer-linked{color:rgb(1,1,1)}");
+    added.push(link);
+    document.head.append(link);
+
+    await coverAsync();
+
+    const copies = [...layer.querySelectorAll("link")].filter(t => t.href === link.href);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]?.sheet).not.toBeNull();
+  });
+
+  it("loads in the layer the fonts the page has loaded, now and later, and no other", async () => {
+    addStyle("@font-face { font-family: \"Layer Used\"; src: local(\"Layer Used\"); } @font-face { font-family: \"Layer Unused\"; src: local(\"Layer Unused\"); }");
+    const faces = [...document.fonts].filter(t => t.family.includes("Layer"));
+    const [used] = faces;
+    if (used === undefined)
+      throw new Error("The page has no such font.");
+    vi.spyOn(used, "status", "get").mockReturnValue("loaded");
+    const loads = vi.spyOn(FontFace.prototype, "load");
+    const opened = frame.contentWindow;
+    const layerLoads = opened === null ? null : vi.spyOn(Reflect.get(opened, "FontFace").prototype, "load").mockResolvedValue(used);
+
+    await coverAsync();
+    const loaded = (): unknown[] => layerLoads?.mock.contexts.map(t => Reflect.get(Object(t), "family")).filter(t => String(t).includes("Layer")) ?? [];
+    const first = loaded();
+    document.fonts.dispatchEvent(new Event("loadingdone"));
+    const again = loaded();
+
+    expect(new Set(first)).toEqual(new Set([used.family]));
+    expect(again).toEqual([...first, used.family]);
+    expect(loads).not.toHaveBeenCalled();
+  });
+});

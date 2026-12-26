@@ -183,6 +183,8 @@ class Preload {
       openDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsOpen", moduleId, view),
       closeDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsClose", moduleId, view),
       setDeveloperToolsLook: (look: unknown): void => this.send("developerToolsLook", look),
+      placeLayer: (name: string, place: unknown): void => this.send("layerPlace", name, place),
+      onCoveredAreas: (listener: (areas: unknown) => void): (() => void) => this.listen("coveredAreas", listener),
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),
       closeWebView: (moduleId: string, view: string, keepsSession?: boolean): void => this.send("webViewClose", moduleId, view, keepsSession),

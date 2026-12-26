@@ -27,6 +27,7 @@ import type { IShortcutHost } from "./i-shortcut-host.js";
 import type { IThemeHost } from "./i-theme-host.js";
 import type { ITrayHost } from "./i-tray-host.js";
 import type { IWebViewEngine } from "./i-web-view-engine.js";
+import type { IWindowLayer } from "./i-window-layer.js";
 
 export interface IElectron {
   readonly browser?: IBrowserHost;
@@ -50,4 +51,5 @@ export interface IElectron {
   readonly powerSaveBlocker: IPowerSaveHost;
 
   createWindow(options: BrowserWindowConstructorOptions): IMainProcessWindow;
+  createLayer(window: IMainProcessWindow): IWindowLayer;
 }

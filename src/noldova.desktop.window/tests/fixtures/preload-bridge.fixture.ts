@@ -28,6 +28,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly updateSaveListeners: Set<(requestId: string) => void> = new Set();
   private readonly trayListeners: Set<(isAvailable: unknown) => void> = new Set();
   private readonly fullScreenListeners: Set<(isFullScreen: unknown) => void> = new Set();
+  private readonly coveredListeners: Set<(areas: unknown) => void> = new Set();
   private readonly maximizedListeners: Set<(isMaximized: unknown) => void> = new Set();
   private readonly inFrontListeners: Set<(isInFront: unknown) => void> = new Set();
   private readonly webViewListeners: Set<(event: unknown) => void> = new Set();
@@ -140,6 +141,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public webViewAnswer: unknown = { kind: "Started" };
   public developerToolsAnswer: boolean = true;
   public readonly developerToolsLooks: JsonObject[] = [];
+  public readonly layerPlaces: (readonly [string, JsonObject | null])[] = [];
   public webViewZoom: unknown = 1;
   public webViewFound: Promise<unknown> = Promise.resolve({ matches: 0, active: 0 });
 
@@ -636,6 +638,20 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public setDeveloperToolsLook(look: JsonObject): void {
     this.developerToolsLooks.push(look);
+  }
+
+  public placeLayer(name: string, place: JsonObject | null): void {
+    this.layerPlaces.push([name, place]);
+  }
+
+  public onCoveredAreas(listener: (areas: unknown) => void): () => void {
+    this.coveredListeners.add(listener);
+    return () => this.coveredListeners.delete(listener);
+  }
+
+  public cover(...areas: readonly JsonObject[]): void {
+    for (const listener of this.coveredListeners)
+      listener({ areas });
   }
 
   public zoomWebView(moduleId: string, view: string, change: string | number | JsonObject | null): Promise<unknown> {

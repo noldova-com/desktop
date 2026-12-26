@@ -127,6 +127,8 @@ export class Resources {
   public static readonly developerToolsOpenChannel: string = "desktop:developerToolsOpen";
   public static readonly developerToolsCloseChannel: string = "desktop:developerToolsClose";
   public static readonly developerToolsLookChannel: string = "desktop:developerToolsLook";
+  public static readonly layerPlaceChannel: string = "desktop:layerPlace";
+  public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
   public static readonly webViewZoomMinimum: number = 0.25;
@@ -1697,6 +1699,8 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     developerToolsClose: Resources.developerToolsCloseChannel,
     developerToolsLook: Resources.developerToolsLookChannel,
+    layerPlace: Resources.layerPlaceChannel,
+    coveredAreas: Resources.coveredAreasChannel,
     developerToolsOpen: Resources.developerToolsOpenChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
@@ -1750,6 +1754,17 @@ export class Resources {
   public static readonly clearBackground: string = "#00000000";
   public static readonly denyWindowOpen: "deny" = "deny";
   public static readonly allowWindowOpen: "allow" = "allow";
+  public static readonly layerNames: readonly string[] = ["desktop-menus", "desktop-notices"];
+  public static readonly layerPreferences: Readonly<WebPreferences> = {
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    nodeIntegrationInSubFrames: false,
+    nodeIntegrationInWorker: false,
+    webviewTag: false,
+    webSecurity: true,
+    navigateOnDragDrop: false
+  };
   public static readonly popUpPreferences: Readonly<WebPreferences> = {
     sandbox: true,
     contextIsolation: true,
@@ -2145,6 +2160,7 @@ export class Resources {
   public static readonly yField: string = "y";
   public static readonly widthField: string = "width";
   public static readonly heightField: string = "height";
+  public static readonly hasKeyboardField: string = "hasKeyboard";
   public static readonly maximizedField: string = "maximized";
   public static readonly invalidWindowState: string = "The saved window state is not valid.";
   public static readonly positionPairMessage: string = "A window position has both coordinates or neither.";
@@ -3303,6 +3319,10 @@ export class Resources {
 
   public static formatDeveloperToolsNotOpened(failure: string): string {
     return `The developer tools of a web view couldn't be opened: ${failure}`;
+  }
+
+  public static formatLayerPlaceInvalid(windowId: number, failure: string): string {
+    return `Window ${windowId}'s place for a layer couldn't be read: ${failure}`;
   }
 
   public static formatDeveloperToolsLookInvalid(windowId: number, failure: string): string {
