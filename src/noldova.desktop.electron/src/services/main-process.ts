@@ -434,8 +434,10 @@ export class MainProcess {
     const app = electron.app;
     if (MainProcess.readPartitioned(process, log))
       MainProcess.addFeature(app, Resources.enableFeaturesSwitch, Resources.partitionConnectionsFeature);
+    const disabled = Resources.formatFeatureList(Resources.failureReportsFeature, Resources.localNameFeature);
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
-      ? Resources.formatFeatureList(Resources.failureReportsFeature, Resources.secretPortalFeature) : Resources.failureReportsFeature);
+      ? Resources.formatFeatureList(disabled, Resources.secretPortalFeature) : disabled);
+    MainProcess.refuseCallNames(app);
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
       return false;
@@ -960,6 +962,11 @@ export class MainProcess {
       log.write(Resources.formatUpdaterNotCreated(String(error)));
       return { setup: null, status: new UpdateStatus(UpdateStateKind.Failed, null, null, null, Resources.updaterNotCreated, false) };
     }
+  }
+
+  private static refuseCallNames(app: IApplicationHost): void {
+    const rules = app.commandLine.getSwitchValue(Resources.hostRulesSwitch);
+    app.commandLine.appendSwitch(Resources.hostRulesSwitch, rules.length === 0 ? Resources.callNameRules : Resources.formatFeatureList(Resources.callNameRules, rules));
   }
 
   private static refuseBluetooth(app: IApplicationHost): void {

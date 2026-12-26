@@ -151,6 +151,8 @@ export class WebViewFavicon {
   }
 
   private async fetchAsync(fetch: FaviconFetch, host: string, sameOrigin: boolean, allowed: readonly string[], signal: AbortSignal): Promise<Uint8Array | null> {
+    if (!this.check.allowsLookup(fetch.url, allowed))
+      return null;
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host);
     const address = addresses[0];
     if (signal.aborted || Object.isUndefined(address) || !addresses.every(t => this.check.allowsConnection(fetch.url, allowed, t)))

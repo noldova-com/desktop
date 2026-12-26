@@ -90,6 +90,7 @@ export class WindowFactoryTests {
     Assert.isFalse(contents.navigateFrame(`${windowUrl}#settings`));
     Assert.isFalse(contents.navigate("will-attach-webview"));
     Assert.areEqual(JSON.stringify({ action: "deny" }), JSON.stringify(contents.openWindow()));
+    Assert.areEqual("disable_non_proxied_udp", contents.rtcPolicies.join(","));
   }
 
   @TestMethod

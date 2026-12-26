@@ -416,6 +416,20 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("mainFrame")
+  @TestData("subFrame")
+  @TestData("image")
+  public async refusesANameOfTheLocalNetworkWithoutLookingItUp(resourceType: "mainFrame" | "subFrame" | "image"): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.session.addresses.set("printer.local", ["93.184.215.14"]);
+    harness.open.setAllowedOrigins([], true);
+
+    const allows = await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "https://printer.local/", webContentsId: 7, resourceType });
+
+    Assert.areEqual("false,", `${allows},${harness.session.lookedUp.join(",")}`);
+  }
+
+  @TestMethod
   public async appliesThePrivacySettingsAgainToTheOpenPageWhenTheProtocolAttachesAgain(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const { contents, open } = harness;

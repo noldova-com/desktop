@@ -188,6 +188,8 @@ export class WebViewPopUp {
     const parsed = new URL(url);
     if (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol))
       return true;
+    if (!this.check.allowsLookup(url, policy.origins))
+      return false;
     const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
     if (addresses.length === 0 && !Object.isNull(policy.permission)

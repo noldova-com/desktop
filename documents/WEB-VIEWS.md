@@ -1056,6 +1056,10 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
 - The app starts with the engine's feature `NetworkErrorLogging` off, on every system, so the engine sends no server a report about a failed request.
+- It starts with `WebRtcHideLocalIpsWithMdns` off too, so a page that uses WebRTC doesn't make the engine look for devices on the local network, and macOS doesn't ask the person to allow that.
+  It also looks up no name that another person's browser made up for a call, a random id that ends in `.local`.
+  Every other name goes on as before, except one that looks like such an id: five parts joined by dashes, of at most 8, 4, 4, 4 and 12 characters, the third starting with a 4.
+  The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
@@ -1097,6 +1101,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   If the call fails, block the action.
   An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens).
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
+  A name that ends in `.local` belongs to the local network, so the host refuses it without looking it up, unless the allowed origins hold its origin.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
 - Every response of the profile, including redirects and same-origin icons, is judged again by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads any of it; a refused page or frame shows the not-allowed page, as at the start.
   A known limit: the engine looks a name up again when it connects, and nothing judges that address before the request is sent.

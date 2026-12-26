@@ -170,6 +170,17 @@ export class WebViewPopUpTests {
   }
 
   @TestMethod
+  public async refusesANameOfTheLocalNetworkWithoutLookingItUp(): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.session.addresses.set("printer.local", ["93.184.215.16"]);
+    harness.policy = new WebViewNavigationPolicy(["https://example.com"], Symbol());
+
+    const answer = await harness.start().judgeRequestAsync({ id: 1, url: "https://printer.local/image.png", webContentsId: 21, resourceType: "image" });
+
+    Assert.areEqual("true,", `${answer.cancel},${harness.session.lookedUp.join(",")}`);
+  }
+
+  @TestMethod
   @TestData("https://example.net/sign-in?code=secret", "https://example.net")
   @TestData("http://example.com/", "http://example.com")
   @TestData("https://10.0.0.5:8443/", "https://10.0.0.5:8443")

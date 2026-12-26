@@ -115,6 +115,12 @@ export class WebViewOriginCheck {
       || (allowPublicNavigation && !this.localOrigins.has(parsed.origin)));
   }
 
+  public allowsLookup(url: string, allowed: readonly string[]): boolean {
+    const parsed = URL.parse(url);
+    return !Object.isNull(parsed) && (!WebViewOriginCheck.plainHost(parsed.hostname).endsWith(Resources.webViewLocalNameSuffix)
+      || WebViewOriginCheck.matches(WebViewOriginCheck.originOf(parsed), allowed));
+  }
+
   public allowsConnection(url: string, allowed: readonly string[], address: string | null): boolean {
     const parsed = URL.parse(url);
     if (Object.isNull(parsed) || Object.isNull(address) || isIP(WebViewOriginCheck.plainHost(address)) === 0)
