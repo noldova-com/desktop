@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CommandContribution, DockSide, DocumentContribution, type IWindowPart, type IWindowPartContext, ViewContribution } from "@noldova/desktop.window";
+import { CommandContribution, DockSide, DocumentContribution, type IWindowPart, type IWindowPartContext, MenuRowContribution, ViewContribution } from "@noldova/desktop.window";
 
 export class PagesWindowPart implements IWindowPart {
   private linkCount: number = 0;
@@ -73,6 +73,15 @@ export class PagesWindowPart implements IWindowPart {
       context.updateDocument("pages.page", "1", { title: "Mark allowed" });
       return null;
     }));
+    context.registerCommand(new CommandContribution("pages.find", "Find on the page", null, null, async () => {
+      const field = document.createElement("input");
+      field.id = "pages-find";
+      document.body.append(field);
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      field.focus();
+      return null;
+    }));
+    context.provideMenuGroup("pages.pageFind", t => String(t["page"]).endsWith("/find") ? [new MenuRowContribution("pages.find", {})] : []);
   }
 
   public async reconnectAsync(): Promise<boolean> {

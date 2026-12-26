@@ -435,7 +435,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `icon`, the Material Symbols glyph its rows show;
   - `recentAsync(signal)`, which resolves to its recent items, the most recent first;
   - `searchAsync(query, signal)`, which resolves to a `SearchAnswer`: its matches, the best first, `total`, how many it found, which may be more than it lists, and `isCapped`, whether it stopped counting at that total, false unless it says so.
-- A `SearchResult` has an `id` unique within its source, a `title`, a `titleMatch`, the matched range of the title as a `TextRange` of `start` and `length` or null, a `detail` and its `detailMatch`, a `keyLabel` or null, and `openAsync()`, which the palette calls after it closes.
+- A `SearchResult` has an `id` unique within its source, a `title`, a `titleMatch`, the matched range of the title as a `TextRange` of `start` and `length` or null, a `detail` and its `detailMatch`, a `keyLabel` or null, and `openAsync()`, which the palette calls after it closes and the focus is back where it was, also in a web view's page, as [WEB-VIEWS.md](WEB-VIEWS.md#a-views-context-menu) says.
 - Start a query with a space to send modules the text exactly as typed, including any trailing spaces.
   Otherwise the window trims the query.
   A blank query shows recent items.

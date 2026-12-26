@@ -37,9 +37,16 @@ export class PlaceMenuComponent {
   public readonly context = input<JsonObject>({});
   public readonly owner = input<string | null>(null);
   public readonly pressedArguments = input<((shown: JsonObject) => JsonObject) | null>(null);
+  public readonly runPressed = input<((run: () => void) => void) | null>(null);
   public readonly menu: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("placeMenu");
 
   protected run(row: CommandRow): void {
-    this.commands.runAsync(row.command, { ...row.commandArguments, ...this.pressedArguments()?.(row.commandArguments) }).catch((error: unknown) => this.errors.handleError(error));
+    const commandArguments = { ...row.commandArguments, ...this.pressedArguments()?.(row.commandArguments) };
+    const run = (): void => void this.commands.runAsync(row.command, commandArguments).catch((error: unknown) => this.errors.handleError(error));
+    const runPressed = this.runPressed();
+    if (Object.isNull(runPressed))
+      run();
+    else
+      runPressed(run);
   }
 }

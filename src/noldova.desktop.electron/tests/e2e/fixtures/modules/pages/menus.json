@@ -1,0 +1,11 @@
+{
+  "places": [],
+  "groups": [
+    {
+      "name": "pages.pageFind",
+      "place": "desktop.page",
+      "before": "desktop.pageAddress",
+      "dynamic": true
+    }
+  ]
+}

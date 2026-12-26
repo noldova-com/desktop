@@ -16,6 +16,7 @@ import { MenuSection } from "../../models/menu-section.js";
 import type { PageMenu } from "../../models/page-menu.js";
 import { MenuService } from "../../services/menu.service.js";
 import { PageMenuService } from "../../services/page-menu.service.js";
+import { WebViewFocusService } from "../../services/web-view-focus.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { Resources } from "../../../resources.js";
 
@@ -32,7 +33,9 @@ export class PageMenuComponent {
   private readonly trigger: Signal<ContextMenuTriggerDirective> = viewChild.required(ContextMenuTriggerDirective);
   private readonly pages: PageMenuService = inject(PageMenuService);
   private readonly menus: MenuService = inject(MenuService);
+  private readonly focus: WebViewFocusService = inject(WebViewFocusService);
   private readonly document: Document = inject(DOCUMENT);
+  private isRowPressed: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly owner: Signal<string | null> = computed(() => this.pages.shown()?.handle.moduleId ?? null);
@@ -58,6 +61,15 @@ export class PageMenuComponent {
     return Object.isNull(shown) ? {} : { [Resources.menuNumberArgument]: shown.menu.number };
   };
 
+  protected readonly runPressed = (run: () => void): void => {
+    const shown = this.pages.shown();
+    this.isRowPressed = true;
+    queueMicrotask(() => this.focus.runSettled(() => {
+      run();
+      this.leave(shown);
+    }));
+  };
+
   protected closeWithoutFocus(): void {
     if (!this.document.hasFocus())
       this.trigger().close();
@@ -74,6 +86,7 @@ export class PageMenuComponent {
     else
       trigger.openAtPointer(new MouseEvent(Resources.contextMenuEvent, { clientX: x, clientY: y, button: Resources.secondaryButton }), shown.handle.guest);
     this.pages.noteOpen(shown.handle);
+    this.isRowPressed = false;
     let isPagePressed = false;
     const release = shown.handle.watchDismissal(() => {
       isPagePressed = true;
@@ -83,8 +96,13 @@ export class PageMenuComponent {
       closing.unsubscribe();
       this.pages.noteOpen(null);
       release();
-      if (!isPagePressed && shown.menu.isEditable)
-        queueMicrotask(() => void this.pages.leaveAsync(shown));
+      if (!isPagePressed && !this.isRowPressed)
+        this.leave(shown);
     });
+  }
+
+  private leave(shown: PageMenu | null): void {
+    if (shown?.menu.isEditable === true)
+      queueMicrotask(() => void this.pages.leaveAsync(shown));
   }
 }

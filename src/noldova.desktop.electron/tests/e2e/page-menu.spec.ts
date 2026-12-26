@@ -113,6 +113,40 @@ test.describe("page menus", () => {
     }
   });
 
+  for (const place of ["page's menu", "menu of a field in the page", "command list"])
+    test(`a command of the ${place} that focuses a field of the window keeps the focus there, however late the main process gets to it`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const field = window.locator("#pages-find");
+      await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+      await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/find` });
+      await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Find");
+
+      for (const time of [0, 0, 0, 300]) {
+        const row = place === "command list" ? "[data-item='desktop.commands/pages.find']" : "nol-menu [data-command='pages.find']";
+        if (place === "command list") {
+          await menus.clickAsync(100, 50, "left");
+          await expect.poll(() => menus.readFocusAsync()).toBe(`${menus.origin}/find`);
+          await menus.openCommandsAsync();
+          await expect(window.getByRole("combobox", { name: /^Search / })).toBeFocused();
+          await window.keyboard.press("End");
+          await window.keyboard.type("Find on the page");
+          await expect(window.locator(row)).toBeVisible();
+        }
+        else if (place === "page's menu")
+          expect(await menus.showAsync(100, 50)).toEqual(["Find on the page", "Copy page address"]);
+        else
+          expect(await menus.showAsync(200, 52)).toEqual(expect.arrayContaining(["Find on the page", "Paste"]));
+        await menus.pressWhileBusyAsync(row, time);
+        await expect(field).toBeFocused();
+        await expect.poll(() => menus.readFocusAsync()).toBeNull();
+        await expect(field).toBeFocused();
+        await window.keyboard.type("roses");
+
+        expect([time, await field.inputValue()]).toEqual([time, "roses"]);
+        await field.evaluate(t => t.remove());
+      }
+    });
+
   test("an agent's right click opens no menu, and an open one closes once an agent takes the page", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await using menus = await WebViewMenuFixture.openAsync(mainProcess);
