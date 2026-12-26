@@ -123,9 +123,9 @@ export class WebViewSessionsFixture {
     await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.navigate", { view: 0, url: `${this.origin}/${page}` });
   }
 
-  public async openAsync(page: string): Promise<void> {
+  public async openAsync(page: string, opensLocal: boolean = false): Promise<void> {
     const view = await this.title.getAttribute("data-view") ?? String.empty;
-    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, url]) => t.navigateWebView("pages", id, url, true), [view, `${this.origin}/${page}`] as const);
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, url, isLocal]) => t.navigateWebView("pages", id, url, true, false, false, isLocal), [view, `${this.origin}/${page}`, opensLocal] as const);
   }
 
   public async copyAsync(): Promise<void> {

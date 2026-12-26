@@ -163,7 +163,10 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A load the runtime part asks for, or the page itself, never ends anything, and without a load nothing is asked or ended.
   A newer load, a stop, closing the view and the runtime part [taking control](#a-controlled-view-keeps-painting) of it end the asking too.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
-  When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
+  When the page may not open any more, the asked URL loads instead, and the session is used up.
+  When the asked URL may not open either, the call is answered `Refused`, nothing loads and the session stays with the view: the next opening navigation, or a call of the relay's `sendAsync`, is judged anew, so a module that asks the person first gets the page back with its Back and Forward entries once it has allowed it.
+  Any other address that may open loads instead of the session, as above.
+  When the engine can't restore the entries, the kept page's address loads without them.
   The main log says which.
   Back and Forward to a restored entry are judged as any other navigation.
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
@@ -216,7 +219,7 @@ A view can open with the history of another open view, as a browser duplicates a
   A page that a form's POST loaded is copied with its address alone, so its form isn't sent again.
 - The engine notes what a person types about a second later, so text typed right before the copy can be missing in it.
 - The copy holds what a kept session holds: the 50 entries around the current one, and only the current one's address, title and scroll position when they are over 1 MiB.
-  An entry from before the profile was cleared isn't copied.
+  An entry from before the profile was cleared isn't copied, nor is one taken out of the kept sessions, or the state of another entry that names it.
 - The copy goes from view to view in the main process's memory.
   Nothing of it is written, and no window, module or page can read it.
 
@@ -1297,7 +1300,8 @@ A page from the internet still can't reach it.
   Back, Forward and Reload from the window part count too, for the address in the view's history.
   An address a refused redirect led to never comes into the history, so they don't open it.
   This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.
-  A navigation from the runtime part and a restored session never do, so a kept session whose page is a local one isn't restored.
+  A navigation from the runtime part never does, and a restored session does in one case only: when the opening navigation has `opensLocal` and names exactly the address of the kept page.
+  That page would load anyway then, so it comes back with its Back and Forward entries; Back and Forward to another local address among them are judged as in any view.
 - It counts for IP addresses and for `localhost` and the names under it, never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
 - It counts for that one load, and then for the page it shows: the page, with its frames and workers of the same origin, may load from that origin and move within it, until the view shows another site.
   The host goes by the origin that sent a request, not by the page the view shows, so a page that is being left gets nothing from it, and neither does a frame from another site, another port of the same host or a pop-up.
