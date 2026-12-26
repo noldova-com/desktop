@@ -531,7 +531,7 @@ The load can still fail, and the event gives no permission to any destination al
 
 `NavigationRefused` also holds `isUnreachable`, always `true`, when the view may open the address's site, but its name wasn't found or leads to this computer or its network, so a module can say why the site didn't open.
 The `Refused` answer to a load, a move through the history or a reload carries it by the same rule.
-A refusal without it had another reason, such as an address outside the view's allowed origins.
+A refusal without it had another reason, such as an address outside the view's allowed origins, also when they changed before the event went out, or a name that ends in `.local`, which the host doesn't look up unless they hold its origin.
 
 ### A frame's refused navigation
 

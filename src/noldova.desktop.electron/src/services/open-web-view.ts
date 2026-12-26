@@ -981,7 +981,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (this.guest !== guest || !allows) {
       this.endRequest(request.id);
       if (this.guest === guest)
-        this.refuseLoad(request, isRedirect, this.admits(request, policy, local));
+        this.refuseLoad(request, isRedirect, () => this.mayReach(request.url, policy, local));
       return { cancel: true };
     }
     if (isPage) {
@@ -1047,7 +1047,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.pagePolicies.delete(request.id);
       this.answering.delete(request.id);
       if (this.guest === guest)
-        this.refuseLoad(request, isRedirect, isCurrent());
+        this.refuseLoad(request, isRedirect, () => isCurrent() && this.mayLookUp(request.url, this.policy, local));
       return false;
     }
     if (!Object.isNull(guest))
@@ -2300,7 +2300,15 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private answerRefusal(url: string, policy: WebViewNavigationPolicy, reaches: boolean): JsonObject {
-    return new WebViewNavigation(WebViewNavigationKind.Refused, OpenWebView.originOf(url), !reaches && this.permits(url, policy)).toJson();
+    return new WebViewNavigation(WebViewNavigationKind.Refused, OpenWebView.originOf(url), !reaches && this.mayReach(url, policy, this.local.offers(url, policy))).toJson();
+  }
+
+  private mayReach(url: string, policy: WebViewNavigationPolicy, local: string | null): boolean {
+    return this.permits(url, policy, local) && this.mayLookUp(url, policy, local);
+  }
+
+  private mayLookUp(url: string, policy: WebViewNavigationPolicy, local: string | null): boolean {
+    return [policy, this.policy].every(t => this.check.allowsLookup(url, [...t.origins, ...WebViewLocalAccess.listed(local)]));
   }
 
   private async connectsAsync(url: string, policy: WebViewNavigationPolicy, isDocument: boolean, local: string | null): Promise<boolean> {
@@ -2325,10 +2333,12 @@ export class OpenWebView implements IWebViewPressTarget {
       this.focus.noteRefused(this.guest, requestId);
   }
 
-  private refuseLoad(request: IWebViewRequest, isRedirect: boolean, isUnreachable: boolean): void {
+  private refuseLoad(request: IWebViewRequest, isRedirect: boolean, mayReach: () => boolean): void {
     this.endRefusedLoad(request.id);
-    if (request.resourceType === Resources.mainFrameResource)
-      this.answerInOrder(this.guest, null, () => this.emitRefusedNavigation(request.url, isRedirect, false, isUnreachable));
+    if (request.resourceType === Resources.mainFrameResource) {
+      const isUnreachable = mayReach();
+      this.answerInOrder(this.guest, null, () => this.emitRefusedNavigation(request.url, isRedirect, false, isUnreachable && mayReach()));
+    }
     if (request.resourceType === Resources.subFrameResource)
       this.refuseFrame(request.frame ?? null, request.url, isRedirect, null);
   }

@@ -481,6 +481,27 @@ export class OpenWebViewTests {
     const allows = await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "https://printer.local/", webContentsId: 7, resourceType });
 
     Assert.areEqual("false,", `${allows},${harness.session.lookedUp.join(",")}`);
+    Assert.areEqual(resourceType === "mainFrame" ? "NavigationRefused {\"address\":\"https://printer.local/\",\"origin\":\"https://printer.local\",\"isRedirect\":false,\"fromPress\":false}" : String.empty,
+      harness.describe().split("|").filter(t => t.startsWith("NavigationRefused ")).join("|"));
+  }
+
+  @TestMethod
+  public async answersNoLoadReloadOrStepBackToANameItDoesNotLookUpAsUnreachable(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.contents.url = "https://printer.local/b";
+    harness.contents.history = ["https://printer.local/a", "https://printer.local/b"];
+    harness.contents.index = 1;
+
+    const answers = [
+      await harness.open.navigateAsync("https://printer.local/"),
+      await harness.open.actAsync(WebViewAction.Reload),
+      await harness.open.actAsync(WebViewAction.Back)
+    ];
+
+    const refused = { kind: "Refused", origin: "https://printer.local" };
+    Assert.areEqual(JSON.stringify([refused, refused, refused]), JSON.stringify(answers));
+    Assert.areEqual(String.empty, harness.session.lookedUp.join(","));
   }
 
   @TestMethod
@@ -6234,6 +6255,38 @@ export class OpenWebViewTests {
       "NavigationRefused {\"address\":\"https://other.example.net/link\",\"origin\":\"https://other.example.net\",\"isRedirect\":false,\"fromPress\":true}",
       "NavigationRefused {\"address\":\"https://other.example.net/fetched\",\"origin\":\"https://other.example.net\",\"isRedirect\":false,\"fromPress\":false}"
     ].join("|"), harness.describe());
+  }
+
+  @TestMethod
+  public async saysASiteIsUnreachableOnlyWhileTheViewStillAllowsItOnceItsWaitingRefusalGoesOut(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins(["https://a.example.com", "https://b.example.com", "https://c.example.com"]);
+    harness.session.addresses.set("a.example.com", ["127.0.0.1"]);
+    harness.session.addresses.set("b.example.com", ["93.184.215.14"]);
+    harness.session.addresses.set("c.example.com", ["127.0.0.1"]);
+    const record = Promise.withResolvers<unknown>();
+    harness.contents.onLink = () => record.promise;
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.navigateFrame("https://other.example.net/link", true);
+    const asked = { id: 2, url: "https://b.example.com/", resourceType: "mainFrame" };
+    const allows = [
+      await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "https://a.example.com/", resourceType: "mainFrame" }),
+      await OpenWebViewTests.allowsAsync(harness.open, asked),
+      await harness.open.allowsResponseAsync({ ...asked, ip: "127.0.0.1" }),
+      await OpenWebViewTests.allowsAsync(harness.open, { id: 3, url: "https://c.example.com/", resourceType: "mainFrame" })
+    ];
+    harness.open.setAllowedOrigins(["https://c.example.com"]);
+    record.resolve(true);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("false,true,false,false", allows.join(","));
+    Assert.areEqual([
+      "NavigationRefused {\"address\":\"https://other.example.net/link\",\"origin\":\"https://other.example.net\",\"isRedirect\":false,\"fromPress\":true}",
+      "NavigationRefused {\"address\":\"https://a.example.com/\",\"origin\":\"https://a.example.com\",\"isRedirect\":false,\"fromPress\":false}",
+      "NavigationRefused {\"address\":\"https://b.example.com/\",\"origin\":\"https://b.example.com\",\"isRedirect\":false,\"fromPress\":false}",
+      "NavigationRefused {\"address\":\"https://c.example.com/\",\"origin\":\"https://c.example.com\",\"isRedirect\":false,\"fromPress\":false,\"isUnreachable\":true}"
+    ].join("|"), harness.describe().split("|").filter(t => t.startsWith("NavigationRefused ")).join("|"));
   }
 
   @TestMethod
