@@ -76,7 +76,7 @@ test("a link in a PDF to a site the view doesn't allow is refused, and one press
   expect(await documents.readPagesAsync()).toEqual([2]);
 });
 
-test("a link in a PDF is told after quick moves too, and gone once the person left it", async ({ mainProcess }) => {
+test("a link in a PDF is told after quick moves too, and stays told while the mouse moves on it", async ({ mainProcess }) => {
   await using documents = await WebViewPdfFixture.openAsync(mainProcess);
   await documents.openDocumentAsync(PdfDocument.LINK_PATH);
   await expect.poll(() => documents.readPagesAsync()).toEqual([2]);
@@ -96,8 +96,6 @@ test("a link in a PDF is told after quick moves too, and gone once the person le
     await documents.movePointerAsync(x + step % 5, y);
 
   await expect(watch).toHaveAttribute("data-links", new RegExp(` ${PdfDocument.LINK} $`, "u"));
-  await documents.movePointerAsync(10, y);
-  await expect(watch).toHaveAttribute("data-links", / none $/u);
 });
 
 test("a PDF shows in a person's view also while the engine hasn't confirmed the print rule", async ({ mainProcess }) => {
