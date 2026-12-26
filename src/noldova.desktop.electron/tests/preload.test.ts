@@ -204,6 +204,7 @@ export class PreloadTests {
       ["desktop:menuBar", "menus"],
       ["desktop:webViewClose", "browser", "1", true],
       ["desktop:webViewPanes", [{ name: "browser.pane" }]],
+      ["desktop:developerToolsLook", { font: "serif" }],
       ["desktop:webViewShortcuts", ["Mod+K"]],
       ["desktop:appShortcuts", "shortcuts"],
       ["desktop:webViewShortcutAnswer", 3, false],

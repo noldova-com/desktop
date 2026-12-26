@@ -4256,7 +4256,7 @@ export class WebViewHostTests {
     const [electron, , connection] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.NEW_WINDOWS });
     const event = MainProcessStartFixture.trustedEvent("linux");
     const window = MainProcessStartFixture.firstWindow(electron);
-    const ask = (channel: string, module: unknown, view: unknown, sender: unknown = event): Promise<unknown> =>
+    const ask = (channel: string, module: unknown, view: unknown, sender: typeof event = event): Promise<unknown> =>
       Promise.resolve(electron.ipcMain.invoke(channel, sender, module, view));
     await WebViewHostTests.openAsync(electron);
     const opened = await WebViewHostTests.openInspectableAsync(electron);

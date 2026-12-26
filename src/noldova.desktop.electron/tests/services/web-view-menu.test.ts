@@ -370,7 +370,11 @@ export class WebViewMenuTests {
       contents.focusedFrame = new FakeWebViewMenuFrame(1, 3);
       contents.onIsolated = () => Promise.resolve(true);
       const session = new FakeWebViewSession();
-      const menu = new WebViewMenu(session, () => Promise.resolve(true), WebViewMenuTests.neverAsync);
+      let inspections = 0;
+      const menu = new WebViewMenu(session, () => {
+        inspections += 1;
+        return Promise.resolve(true);
+      }, WebViewMenuTests.neverAsync);
       const page = new FakeWebViewMenuFrame(1, 1);
       const outer = new FakeWebViewMenuFrame(1, 2, page);
       const inner = new FakeWebViewMenuFrame(1, 3, outer);
@@ -387,7 +391,7 @@ export class WebViewMenuTests {
         ran.push(await menu.actAsync(contents, shown.number, action, undefined));
       }
 
-      answers.push(`${ran.filter(t => t).length} ${contents.calls.length + contents.isolated.length + session.spellCalls.length}`);
+      answers.push(`${ran.filter(t => t).length} ${contents.calls.length + contents.isolated.length + session.spellCalls.length + inspections}`);
     }
 
     Assert.areEqual("4 4|0 0|0 0|0 0|0 0|0 0|0 0", answers.join("|"));
