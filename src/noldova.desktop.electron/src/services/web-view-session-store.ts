@@ -10,6 +10,7 @@ import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises
 import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
+import { Exception } from "@noldova/context.exceptions";
 import type { WebViewPane } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
@@ -89,10 +90,11 @@ export class WebViewSessionStore {
     return this.run(module, async () => {
       const folder = join(profileFolder, Resources.webViewSessionsFolder);
       const names = await WebViewSessionStore.namesIn(folder);
-      const canRead = names.length > 0 && await this.canProtectAsync();
-      const failures: unknown[] = [];
-      for (const name of names)
-        await this.removeFromAsync(join(folder, name), canRead && !name.endsWith(Resources.temporarySuffix), removal).catch((error: unknown) => failures.push(error));
+      const halves = names.filter(t => t.endsWith(Resources.temporarySuffix));
+      const isLocked = halves.length < names.length && !await this.canProtectAsync();
+      const failures: unknown[] = isLocked ? [new Exception(Resources.webViewSessionsLocked)] : [];
+      for (const name of isLocked ? halves : names)
+        await this.removeFromAsync(join(folder, name), !halves.includes(name), removal).catch((error: unknown) => failures.push(error));
       if (failures.length > 0)
         throw failures[0];
     });

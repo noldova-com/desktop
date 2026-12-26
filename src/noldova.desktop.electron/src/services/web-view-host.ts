@@ -54,6 +54,7 @@ import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.rea
 import { ShortcutPress } from "../models/shortcut-press.js";
 import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
+import { WebViewOpening } from "../models/web-view-opening.js";
 import type { WebViewPoint } from "../models/web-view-point.js";
 import { WebViewProfile } from "../models/web-view-profile.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
@@ -131,6 +132,7 @@ export class WebViewHost {
   private readonly pressOrders: Map<number, WebViewPressOrder> = new Map();
   private readonly windowCloses: Map<number, number> = new Map();
   private readonly profileClears: Map<string, number> = new Map();
+  private readonly openings: Set<WebViewOpening> = new Set();
   private readonly shortcutPresses: Map<string, ShortcutPress> = new Map();
   private readonly backlog: WebViewEventBacklog = new WebViewEventBacklog(Resources.webViewBacklogLimit);
   private nextId: number = 0;
@@ -220,9 +222,12 @@ export class WebViewHost {
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
     const clears = this.clearsOf(profile.id);
     const permissions = this.bookOf(owner, key);
+    const opening = new WebViewOpening(profile.id);
+    this.openings.add(opening);
     if (declaration.permissions.length > 0)
       await permissions.loadAsync();
     const keeper = Object.isNull(sessionKey) ? WebViewSessionKeeper.createIdle(waitAsync) : await this.createKeeperAsync(windowId, info, session, sessionKey, waitAsync);
+    this.openings.delete(opening);
     if (!this.hasRoom(windowId, info, closes, sessionKey))
       return null;
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
@@ -235,6 +240,8 @@ export class WebViewHost {
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule);
     if (this.clearsOf(profile.id) !== clears)
       WebViewHost.clearView(open, WebViewHost.DATA_KINDS);
+    for (const removal of opening.removals)
+      open.removeKept(removal);
     this.views.set(info.id, open);
     open.downloads.open(rules, () => this.downloads.cancelWaiting(info.id));
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -593,7 +600,9 @@ export class WebViewHost {
     const profileKey = reader?.readString(Resources.profileKeyField) ?? String(command.value);
     const removal = Object.isNull(reader) ? null : WebViewSessionRemoval.fromJson(reader.readValue(Resources.entriesField));
     const { folder } = await this.profiles.readAsync(command.module, profileKey);
-    this.noteClear(command.module, profileKey);
+    const id = Resources.formatWebViewPartition(command.module, profileKey);
+    for (const opening of [...this.openings].filter(t => t.profileId === id))
+      opening.removals.push(removal);
     for (const open of this.viewsOf(command.module, profileKey))
       open.removeKept(removal);
     const isRemoved = await (Object.isNull(removal) ? this.store.dropProfileAsync(folder, command.module) : this.store.removeAsync(folder, command.module, removal));

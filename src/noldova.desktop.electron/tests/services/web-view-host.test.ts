@@ -3882,6 +3882,39 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(false, "restore 0 https://example.com/b ")
+  @TestData(true, "load https://example.com/home")
+  public async takesOutOfAViewThatIsJustOpeningOnlyWhatTheCallNames(isAll: boolean, call: string): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await first.openAsync("tab-1");
+      await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      guest.contents.show("https://example.com/b");
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const answer = Promise.withResolvers<boolean>();
+      second.storage.answer = answer.promise;
+
+      const opening = second.openAsync("tab-1");
+      await Condition.waitAsync(() => second.storage.asks > 0);
+      const removing = second.removeAsync(isAll ? "workspace-1" : { profileKey: "workspace-1", entries: { addresses: ["https://example.com/a"] } });
+      await setImmediate();
+      answer.resolve(true);
+      const opened = await opening;
+      await removing;
+      await second.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
+
+      Assert.areEqual(call, opened.contents.calls[0]);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
   public async saysThatASiteCouldNotBeTakenOutOfTheKeptSessions(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {

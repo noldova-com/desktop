@@ -13,7 +13,8 @@ import type { NavigationEntry } from "electron";
 import { Resources } from "../resources.js";
 import { ScrollPosition } from "./scroll-position.js";
 import { WebViewHistory } from "./web-view-history.js";
-import { WebViewSessionRemoval } from "./web-view-session-removal.js";
+import type { WebViewSessionRemoval } from "./web-view-session-removal.js";
+import { WebViewStateSearch } from "./web-view-state-search.js";
 
 export class WebViewSavedSession {
   public readonly history: WebViewHistory;
@@ -42,14 +43,16 @@ export class WebViewSavedSession {
 
   public without(removal: WebViewSessionRemoval): WebViewSavedSession | null {
     const covered = this.history.entries.map(t => t.url).filter(t => removal.covers(t));
-    return this.after(new Set(covered), new Set(), removal.marks);
+    return this.after(new Set(covered), new Set(), new WebViewStateSearch(removal.marks));
   }
 
-  public after(cleared: ReadonlySet<string>, revisited: ReadonlySet<string>, marks: readonly Buffer[] = []): WebViewSavedSession | null {
+  public after(cleared: ReadonlySet<string>, revisited: ReadonlySet<string>, search: WebViewStateSearch = new WebViewStateSearch()): WebViewSavedSession | null {
     const { entries, index, currentUrl } = this.history;
     if (Object.isNull(currentUrl) || cleared.has(currentUrl))
       return null;
-    const rest = entries.filter(t => !cleared.has(t.url)).map(t => revisited.has(t.url) || WebViewSavedSession.holds(t, marks) ? WebViewSavedSession.withoutState(t) : t);
+    const left = entries.filter(t => !cleared.has(t.url));
+    const naming = search.find(left.flatMap(t => t.pageState ?? []));
+    const rest = left.map(t => revisited.has(t.url) || naming.has(t.pageState ?? String.empty) ? WebViewSavedSession.withoutState(t) : t);
     const earlier = entries.slice(0, index).filter(t => !cleared.has(t.url));
     return new WebViewSavedSession(new WebViewHistory(rest, earlier.length), this.scroll);
   }
@@ -75,13 +78,6 @@ export class WebViewSavedSession {
 
   private static withoutState(entry: NavigationEntry): NavigationEntry {
     return { url: entry.url, title: entry.title };
-  }
-
-  private static holds(entry: NavigationEntry, marks: readonly Buffer[]): boolean {
-    if (marks.length === 0 || Object.isUndefined(entry.pageState))
-      return false;
-    const state = WebViewSessionRemoval.withoutCase(Buffer.from(entry.pageState, Resources.base64Encoding));
-    return marks.some(t => state.includes(t));
   }
 
   private static readEntry(reader: JsonReader): NavigationEntry {

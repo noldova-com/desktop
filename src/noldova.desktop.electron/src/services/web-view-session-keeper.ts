@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import type { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
+import { WebViewStateSearch } from "../models/web-view-state-search.js";
 import { Resources } from "../resources.js";
 import type { WebViewSessionRecord } from "./web-view-session-record.js";
 
@@ -17,9 +18,9 @@ export class WebViewSessionKeeper {
   private readonly record: WebViewSessionRecord | null;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly abort: AbortController = new AbortController();
+  private readonly search: WebViewStateSearch = new WebViewStateSearch();
   private cleared: ReadonlySet<string> = new Set();
   private revisited: ReadonlySet<string> = new Set();
-  private marks: readonly Buffer[] = [];
   private bars: readonly ((address: string) => boolean)[] = [];
   private last: string = String.empty;
   private shown: WebViewSavedSession | null;
@@ -59,7 +60,7 @@ export class WebViewSessionKeeper {
 
   public clear(addresses: readonly string[], marks: readonly Buffer[] = [], bars: (address: string) => boolean = () => true): void {
     this.bars = [...this.bars, bars];
-    this.marks = [...this.marks, ...marks.filter(t => !this.marks.some(u => u.equals(t)))];
+    this.search.add(marks);
     this.bar(addresses);
     this.last = String.empty;
   }
@@ -97,7 +98,7 @@ export class WebViewSessionKeeper {
       return;
     const session = this.withKnownScroll(read);
     this.shown = session;
-    const kept = session.after(this.cleared, this.revisited, this.marks);
+    const kept = session.after(this.cleared, this.revisited, this.search);
     const text = Object.isNull(kept) ? String.empty : kept.format();
     if (Object.isNull(kept) || text === this.last)
       return;

@@ -367,15 +367,19 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 `entries` names `hosts`, each as `URL.host` gives it, and `addresses`, 1 to 100 of them together; without it, every kept session of the profile goes.
 
 - A host stands for that site alone, not for its subdomains. An address stands for one page, whatever comes after its `#`.
-- It covers every session of the profile: of open views, also in other windows, and of tabs whose view hasn't opened since the start.
+- It covers every session of the profile: of open views, also in other windows, of a view that is just opening, and of tabs whose view hasn't opened since the start.
 - Each entry of such a page goes with its form text, also one that stands only in Back or Forward. The other entries stay.
 - A page's state can also name other pages, such as the one the person came from or one in a frame.
   So each other entry whose state holds a name that was taken out keeps only its address and title, without its form text. A state is searched for the name's text, in capitals or not, so one that only holds a longer name loses its text too.
-- When the page the view would come back to is taken out, the whole session goes. The same holds for a file that can't be read just then, such as while the keyring doesn't answer.
+- When the page the view would come back to is taken out, the whole session goes. The same holds for a file that can't be read although the system's secret storage answers.
+- While the secret storage doesn't answer, or the system has none, no kept session can be looked into: they all stay as they are and the call fails as `Unavailable`. Without `entries` it takes them all out even then.
 - The open view itself changes nothing: it shows its page, and Back and Forward still go to the pages.
   It writes none of them back, until it loads such a page once more; that page is then kept with its address and title.
   A move within the page that was open, such as by `history.pushState`, is no such load, so an address of a removed site it goes to isn't kept either.
 - The call answers once the files hold nothing of the pages. When one of them can be neither changed nor removed, the others are done all the same, the call fails as `Unavailable` and the main log says why.
+- Desktop doesn't remember what a call names. A normal quit waits until the files are done; a crash or a power cut can end a call before that.
+  So a module that must be sure notes what it takes out before it calls, removes the note once every call for it has answered, and keeps it when one fails as `Unavailable`.
+  At its next start it repeats the call for each note, and waits for the answers before it opens a view with a `sessionKey`: a view could otherwise come back to a page that was taken out.
 - The profile's other data stays, no pending call ends and no view raises `ProfileCleared`.
 
 ### Clearing a profile

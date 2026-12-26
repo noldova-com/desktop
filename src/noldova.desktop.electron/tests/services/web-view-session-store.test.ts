@@ -350,15 +350,24 @@ export class WebViewSessionStoreTests {
   }
 
   @TestMethod
-  public async dropsEverySessionOfAProfileItCantLookIntoWhenASiteIsTakenOut(): Promise<void> {
+  public async keepsTheSessionsItCantLookIntoYetWhenASiteIsTakenOutAndSaysSo(): Promise<void> {
     await WebViewSessionStoreTests.runAsync(async harness => {
-      await harness.create().writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://kept.example/"));
+      const main = harness.profile("main");
+      const key = WebViewSessionStoreTests.key();
+      const removal = WebViewSessionRemoval.fromJson({ hosts: ["gone.example"] });
+      await harness.create().writeAsync(main, key, WebViewSessionStoreTests.session("https://gone.example/"));
+      await writeFile(join(main, "noldova-web-view-sessions", `${key.fileName}.tmp`), "sealed:half");
       harness.storage.isAvailable = false;
 
-      const isRemoved = await harness.create().removeAsync(harness.profile("main"), "browser", WebViewSessionRemoval.fromJson({ hosts: ["gone.example"] }));
+      const isRemoved = await harness.create().removeAsync(main, "browser", removal);
+      const left = (await harness.filesAsync()).join(",");
+      harness.storage.isAvailable = true;
+      const isRemovedLater = await harness.create().removeAsync(main, "browser", removal);
 
-      Assert.isTrue(isRemoved);
+      Assert.areEqual("false,true", `${isRemoved},${isRemovedLater}`);
+      Assert.areEqual(key.fileName, left);
       Assert.areEqual(0, (await harness.filesAsync()).length);
+      Assert.isTrue(harness.logs.at(-1)?.endsWith("The system's secret storage opens none of the kept sessions now.") === true, harness.logs.join("|"));
     });
   }
 
