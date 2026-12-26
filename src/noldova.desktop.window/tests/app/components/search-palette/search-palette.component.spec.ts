@@ -34,6 +34,7 @@ describe("SearchPaletteComponent", () => {
   let errors: unknown[];
   let request: SearchRequest;
   let bridge: PreloadBridgeFixture;
+  let view: HTMLElement | null;
 
   const result = (id: string, title: string, openAsync: () => Promise<void> = () => {
     opened.push(id);
@@ -54,6 +55,7 @@ describe("SearchPaletteComponent", () => {
     closes = 0;
     errors = [];
     request = SearchRequest.plain;
+    view = null;
     TestBed.configureTestingModule({
       providers: [
         { provide: SearchService, useValue: { placeholder: signal("Search chats, messages and commands"), createSession: () => new SearchSession([chats, failing, commands], "desktop.commands", () => undefined) } },
@@ -66,6 +68,7 @@ describe("SearchPaletteComponent", () => {
   });
 
   afterEach(() => {
+    view?.remove();
     PreloadBridgeFixture.remove();
     AppearanceFixture.reset();
   });
@@ -235,7 +238,7 @@ describe("SearchPaletteComponent", () => {
       answer = resolve;
     });
     const fixture = await renderAsync();
-    const view = document.body.appendChild(document.createElement("webview"));
+    view = document.body.appendChild(document.createElement("webview"));
     view.tabIndex = 0;
     await typeAsync(fixture, "term");
 
@@ -245,7 +248,6 @@ describe("SearchPaletteComponent", () => {
     const early = [closes, [...opened]];
     answer(true);
     await vi.waitFor(() => expect(opened).toHaveLength(1));
-    view.remove();
 
     expect([early, opened]).toEqual([[1, []], ["desktop.1"]]);
   });
