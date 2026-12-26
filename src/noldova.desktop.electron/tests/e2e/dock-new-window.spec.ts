@@ -36,6 +36,7 @@ test.describe("the Dock icon after the last window closed without a document", (
     await closeNotesAsync(mainProcess.window);
     await mainProcess.reopenAsync();
     await expectWithoutNotesAsync(mainProcess.window);
+    await mainProcess.checkpointAsync("window-without-its-notes");
     await mainProcess.closeWindowsBesideAsync([]);
 
     const returned = mainProcess.application.waitForEvent("window");
