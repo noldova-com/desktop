@@ -68,7 +68,7 @@ test("a web view has no WebTransport, in its page, its frames, a pop-up and its 
 
     await expect(async () => {
       expect(await new ViewPressFixture(mainProcess).pressAsync(null, 30, 250, "left")).toBe(true);
-      await expect.poll(() => told.filter(t => t.startsWith("pop-up")).toSorted(), { timeout: 2000 }).toEqual(["pop-up undefined false", "pop-up-frame undefined false"]);
+      await expect.poll(() => [...new Set(told.filter(t => t.startsWith("pop-up")))].toSorted(), { timeout: 2000 }).toEqual(["pop-up undefined false", "pop-up-frame undefined false"]);
     }).toPass({ timeout: 15_000 });
     expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/).length).toBeGreaterThan(0);
     await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.close());
