@@ -100,17 +100,10 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
   }, [sizes, modifiers, x, isWheel] as const);
 }
 
-function scrollIntoCmdAsync(mainProcess: MainProcessFixture, distance: number): Promise<number> {
-  return mainProcess.application.evaluate(async ({ webContents }, down) => {
+function beginScrollAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, down) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    if (shown === undefined)
-      return 0;
-    const start = Number(await shown.executeJavaScript("globalThis.bound = 0; scrollY"));
-    const scroll = shown.debugger.sendCommand("Input.synthesizeScrollGesture", { x: 60, y: 30, yDistance: down, speed: 400, gestureSourceType: "mouse" });
-    while (Number(await shown.executeJavaScript("new Promise(requestAnimationFrame).then(() => scrollY)")) > start - down / 4);
-    shown.sendInputEvent({ type: "keyDown", keyCode: "Meta", modifiers: ["meta"] });
-    await scroll;
-    return Number(await shown.executeJavaScript("globalThis.bound"));
+    void shown?.debugger.sendCommand("Input.synthesizeScrollGesture", { x: 60, y: 30, yDistance: down, speed: 200, gestureSourceType: "mouse" }).catch(() => undefined);
   }, distance);
 }
 
@@ -155,8 +148,13 @@ test.describe("a page that zooms by the wheel", () => {
     await scrollAsync(mainProcess, drag, []);
     await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 123, start]);
     await endScrollAsync(mainProcess);
-    expect(await scrollIntoCmdAsync(mainProcess, 400), "the page can't stop a scroll that goes on").toBeGreaterThan(5);
-    await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 123 - 400, start]);
+    await readFramesAsync(mainProcess, "globalThis.bound = 0");
+    await beginScrollAsync(mainProcess, 600);
+    await expect.poll(async () => Number((await readFramesAsync(mainProcess, "scrollY"))[0]), { message: "the scroll begins" }).toBeLessThan(start - 123);
+    await holdAsync(mainProcess, true);
+    await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 123 - 600, start]);
+    expect((await readFramesAsync(mainProcess, "globalThis.bound"))[0], "the page can't stop a scroll that goes on").toBeGreaterThan(5);
+    await expectZoomAsync(mainProcess, String.empty);
     await endScrollAsync(mainProcess);
     await readFramesAsync(mainProcess, "globalThis.isMap = true");
     await scrollAsync(mainProcess, drag, ["meta"]);
