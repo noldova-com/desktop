@@ -365,6 +365,8 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly worldNameField: string = "worldName";
   public static readonly runImmediatelyField: string = "runImmediately";
+  public static readonly noTransportScript: string = "delete globalThis.WebTransport;";
+  public static readonly noWorkerTransportScript: string = "Object.defineProperty(globalThis, \"WebTransport\", { value: undefined, writable: false, enumerable: false, configurable: false });";
   public static readonly accessKeyWorld: string = "noldova.accessKeys";
   public static readonly historyField: string = "history";
   public static readonly actionField: string = "action";
