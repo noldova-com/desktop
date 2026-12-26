@@ -29,6 +29,7 @@ const test = base.extend<{ server: Server }>({
       const frame = request.url === "/frame" ? String.empty
         : `<iframe src="http://localhost:${request.socket.localPort}/frame" style="position:fixed;left:200px;top:0;width:200px;height:75px;border:0"></iframe>`;
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Long</title><body style="margin:0;height:9000px">${frame}<script>
+  addEventListener("mousemove", () => globalThis.hears = true);
   addEventListener("wheel", event => {
     if (globalThis.isMap)
       event.preventDefault();
@@ -59,6 +60,14 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
   expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/long` })).toEqual({ kind: "Started", origin: null });
   await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Long");
   await expect.poll(() => readFramesAsync(mainProcess, `scrollTo(0, ${start}); scrollY`)).toEqual([start, start]);
+  await expect.poll(async () => {
+    await mainProcess.application.evaluate(({ webContents }, places) => {
+      const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      for (const x of places)
+        shown?.sendInputEvent({ type: "mouseMove", x, y: 30 });
+    }, [inPage, inFrame]);
+    return await readFramesAsync(mainProcess, "globalThis.hears === true");
+  }, { message: "the page and its frame take input, which the engine drops until they painted" }).toEqual([true, true]);
 }
 
 function readFramesAsync(mainProcess: MainProcessFixture, script: string): Promise<unknown[]> {

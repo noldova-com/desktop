@@ -4060,7 +4060,7 @@ export class OpenWebViewTests {
   @TestData("linux", "mouseMove", "", "")
   @TestData("win32", "mouseWheel", "", "")
   public async zoomsByTheWheelWithCmdOnlyOnAMacAndOnlyWhereTheMouseIs(platform: string, input: string, other: string, expected: string): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, platform).startAsync();
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, platform).startAsync();
     const { contents } = harness;
     await OpenWebViewTests.showFramesAsync(harness);
     if (other === "an agent's input")
@@ -4075,8 +4075,8 @@ export class OpenWebViewTests {
       contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
     harness.events.length = 0;
     const isHeard = contents.debugger.sent.some(t => String(Reflect.get(t.params, "expression")).endsWith("noldovaHoldWheel(true);"));
-    for (const [down, notches] of isHeard ? [[-40, 1], [40, -1]] : [])
-      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches, ratio: harness.open.zoom, isNew: true }) });
+    for (const [down = 0, notches = 0] of isHeard ? [[-40, 1], [40, -1]] : [])
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches: notches / harness.open.zoom, ratio: harness.open.zoom, isNew: true }) });
     contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down: 7, notches: -0.2, ratio: 1, isNew: true }) });
 
     Assert.areEqual(expected, harness.describe());
