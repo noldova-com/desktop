@@ -392,6 +392,59 @@ export class WebViewSessionStoreTests {
     return Object.isNull(session) ? "none" : `${session.history.entries.map(t => t.url).join(" ")} ${session.history.index}`;
   }
 
+  @TestMethod
+  public async keepsASleepingViewsSessionInItsFileOrOnceInMemoryWhereNothingMayBeWritten(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const key = WebViewSessionStoreTests.key();
+      const store = harness.create();
+
+      await store.writeAsleepAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/kept"));
+      const files = (await harness.filesAsync()).length;
+      const kept = [await store.readAsync(harness.profile("main"), key), await store.readAsync(harness.profile("main"), key)];
+      harness.storage.hasFixedKey = true;
+      const other = WebViewSessionStoreTests.key("tab-2");
+      await store.writeAsleepAsync(harness.profile("main"), other, WebViewSessionStoreTests.session("https://example.com/held"));
+      const held = [await store.readAsync(harness.profile("main"), other), await store.readAsync(harness.profile("main"), other)];
+
+      Assert.areEqual("1,1", [files, (await harness.filesAsync()).length].join(","));
+      Assert.areEqual("https://example.com/kept,https://example.com/kept", kept.map(t => String(t?.history.currentUrl)).join(","));
+      Assert.areEqual("https://example.com/held,undefined", held.map(t => String(t?.history.currentUrl)).join(","));
+    });
+  }
+
+  @TestMethod
+  @TestData("site", "undefined,https://example.org/b,https://example.com/a")
+  @TestData("profile", "undefined,undefined,https://example.com/a")
+  @TestData("view", "undefined,https://example.org/b,https://example.com/a")
+  @TestData("pane", "undefined,undefined,undefined")
+  @TestData("window", "undefined,undefined,undefined")
+  public async takesWhatThePersonRemovesOutOfTheSessionsItHoldsInMemory(way: string, expected: string): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.hasFixedKey = true;
+      const store = harness.create();
+      const [first, second] = [WebViewSessionStoreTests.key("tab-1"), WebViewSessionStoreTests.key("tab-2")];
+      const [main, other] = [harness.profile("main"), harness.profile("other")];
+      await store.writeAsleepAsync(main, first, WebViewSessionStoreTests.session("https://example.com/a"));
+      await store.writeAsleepAsync(main, second, new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A" }, { url: "https://example.org/b", title: "B" }], 1), null));
+      await store.writeAsleepAsync(other, first, WebViewSessionStoreTests.session("https://example.com/a"));
+
+      if (way === "site")
+        await store.removeAsync(main, "browser", new WebViewSessionRemoval(["example.com"], []));
+      else if (way === "profile")
+        await store.dropProfileAsync(main, "browser");
+      else if (way === "view")
+        store.drop(main, first);
+      else if (way === "pane")
+        store.keepPanes("main", []);
+      else
+        store.dropWindow("main");
+      const read = [await store.readAsync(main, first), await store.readAsync(main, second), await store.readAsync(other, first)];
+
+      Assert.areEqual(expected, read.map(t => String(t?.history.currentUrl)).join(","));
+      Assert.areEqual(way === "site" ? 1 : 0, read[1]?.history.entries.filter(t => t.url === "https://example.org/b").length === 1 && read[1].history.entries.length === 1 ? 1 : 0);
+    });
+  }
+
   private static settleAsync(store: WebViewSessionStore): Promise<void> {
     return new Promise(resolve => store.settle(resolve));
   }

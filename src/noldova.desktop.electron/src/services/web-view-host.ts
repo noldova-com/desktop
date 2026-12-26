@@ -31,6 +31,7 @@ import {
   WebViewPrivacy,
   WebViewSitePermission,
   WebViewHistoryKeys,
+  WebViewSleepAnswer,
   WebViewZooms,
   type IKeyStroke,
   type WebViewCommand,
@@ -284,6 +285,8 @@ export class WebViewHost {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open) || !Number.isSafeInteger(contentsId))
       return null;
+    if (open.isAsleep)
+      return { [Resources.isAttachedField]: true };
     const guest = this.engine.findGuest(Number(contentsId));
     if (Object.isNull(guest) || guest.hostId !== windowId || guest.partition !== open.partition || this.isBoundElsewhere(open, guest.contents.id))
       return null;
@@ -435,6 +438,20 @@ export class WebViewHost {
       open.dropSession();
     this.end(open);
     return true;
+  }
+
+  public async sleepAsync(windowId: number, module: unknown, view: unknown, isOnlyAsked: unknown): Promise<string | null> {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open))
+      return null;
+    if (this.downloads.isWaiting(open.info.id))
+      return WebViewSleepAnswer.Question;
+    const answer = isOnlyAsked === true ? await open.findAwakeReasonAsync() ?? WebViewSleepAnswer.Asleep : await open.sleepAsync();
+    if (this.find(windowId, module, view) !== open)
+      return null;
+    if (answer === WebViewSleepAnswer.Asleep && isOnlyAsked !== true)
+      this.end(open);
+    return answer;
   }
 
   public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean {

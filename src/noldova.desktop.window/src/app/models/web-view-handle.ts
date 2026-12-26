@@ -9,7 +9,7 @@
 import type { Injector, Type } from "@angular/core";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane, type WebViewPermissionAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane, type WebViewPermissionAnswer, type WebViewSleepAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IWebViewFindOptions } from "../interfaces/i-web-view-find-options.js";
@@ -210,6 +210,14 @@ export class WebViewHandle implements IOwnedWebView {
       if (this.links.delete(added) && this.links.size === 0)
         this.host.watchLink(this, false);
     };
+  }
+
+  public sleepAsync(): Promise<WebViewSleepAnswer> {
+    return this.host.sleepAsync(this);
+  }
+
+  public findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null> {
+    return this.host.findAwakeReasonAsync(this);
   }
 
   public withdraw(): void {

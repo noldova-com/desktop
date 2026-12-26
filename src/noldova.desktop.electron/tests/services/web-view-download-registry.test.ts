@@ -560,11 +560,14 @@ export class WebViewDownloadRegistryTests {
       downloads.start(new FakeWebViewDownloadItem(), WebViewDownloads.ToDownloads, true);
       downloads.start(new FakeWebViewDownloadItem(), WebViewDownloads.ToDownloads, true, "2");
 
+      const isAsking = [downloads.registry.isWaiting("1"), downloads.registry.isWaiting("3")].join(",");
       downloads.registry.cancelWaiting("1");
+      const isAskingLater = downloads.registry.isWaiting("1");
       const states = downloads.list().map(t => t["state"]).join(",");
       downloads.registry.closeWindow(1);
       await Condition.waitAsync(async () => (await readdir(folder)).length === 0);
 
+      Assert.areEqual("true,false,false", [isAsking, isAskingLater].join(","));
       Assert.areEqual("Progressing,Cancelled,Waiting", states);
       Assert.areEqual("1:1,1:0", downloads.running.join(","));
       Assert.areEqual(0, downloads.list().length);

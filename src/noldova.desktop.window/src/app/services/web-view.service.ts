@@ -13,7 +13,7 @@ import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
   WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewHistoryKeys, type WebViewHistoryRules,
-  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer
+  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer
 } from "@noldova/desktop.protocol";
 
 import { PageBoxKind } from "../enums/page-box-kind.js";
@@ -268,6 +268,21 @@ export class WebViewService {
 
   public watchLink(handle: WebViewHandle, isWatched: boolean): void {
     this.bridge.watchWebViewLink(handle.moduleId, handle.id, isWatched);
+  }
+
+  public sleepAsync(handle: WebViewHandle): Promise<WebViewSleepAnswer> {
+    return this.askToSleepAsync(handle, false);
+  }
+
+  public async findAwakeReasonAsync(handle: WebViewHandle): Promise<WebViewSleepAnswer | null> {
+    const answer = await this.askToSleepAsync(handle, true);
+    return answer === WebViewSleepAnswer.Asleep ? null : answer;
+  }
+
+  private async askToSleepAsync(handle: WebViewHandle, isOnlyAsked: boolean): Promise<WebViewSleepAnswer> {
+    if (!handle.isClosed && handle.isShown)
+      return WebViewSleepAnswer.Shown;
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.sleepWebViewAsync(handle.moduleId, handle.id, isOnlyAsked));
   }
 
   public close(handle: WebViewHandle): void {

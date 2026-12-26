@@ -20,6 +20,7 @@ import {
   WebViewHistoryKeys,
   WebViewNavigation,
   WebViewNavigationKind,
+  WebViewSleepAnswer,
   WebViewZooms,
   type IKeyStroke,
   type WebViewDeclaration,
@@ -177,6 +178,8 @@ export class OpenWebView implements IWebViewPressTarget {
   private pressRelays: number = 0;
   private readonly popUpAddresses: WebViewPopUpAddresses = new WebViewPopUpAddresses();
   private popUp: IPopUpWindow | null = null;
+  private readonly sending: Set<number> = new Set();
+  private settleClose: ((hasEnded: boolean) => void) | null = null;
   private popUpBoxes: WebViewPopUpBoxes | null = null;
   private lastLinkPress: number | undefined;
   private pressedLink: string | null = null;
@@ -252,6 +255,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private historyButton: string | null = null;
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
+  private isAsleepValue: boolean = false;
   private isControlled: boolean = false;
   private isControlAsked: boolean = false;
   private controlled: Promise<boolean> = Promise.resolve(true);
@@ -385,6 +389,10 @@ export class OpenWebView implements IWebViewPressTarget {
     return this.guest?.id ?? null;
   }
 
+  public get isAsleep(): boolean {
+    return this.isAsleepValue;
+  }
+
   public get isRestorable(): boolean {
     return !Object.isNull(this.kept) && !this.isClosed;
   }
@@ -464,6 +472,79 @@ export class OpenWebView implements IWebViewPressTarget {
     this.keeper.drop();
   }
 
+  public async sleepAsync(): Promise<WebViewSleepAnswer> {
+    const guest = this.guest;
+    const uses = this.countUses();
+    const reason = await this.findAwakeReasonAsync();
+    if (!Object.isNull(reason) || Object.isNull(guest))
+      return reason ?? WebViewSleepAnswer.NoPage;
+    const session = await this.readSessionAsync();
+    const late = this.findAwakeReason();
+    if (!Object.isNull(late))
+      return late;
+    if (Object.isNull(session) || this.countUses() !== uses || !this.isBound(guest))
+      return WebViewSleepAnswer.Unclear;
+    if (!await this.endPageAsync(guest))
+      return WebViewSleepAnswer.RefusesToClose;
+    this.isAsleepValue = true;
+    await this.keeper.sleepAsync(session);
+    return WebViewSleepAnswer.Asleep;
+  }
+
+  public async findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null> {
+    const guest = this.guest;
+    const reason = this.findAwakeReason();
+    if (!Object.isNull(reason) || Object.isNull(guest))
+      return reason;
+    return await this.findUnsentAsync(guest) ?? this.findAwakeReason();
+  }
+
+  private findAwakeReason(): WebViewSleepAnswer | null {
+    const guest = this.guest;
+    if (Object.isNull(this.keeper.name))
+      return WebViewSleepAnswer.NoSession;
+    if (Object.isNull(guest) || guest.isDestroyed() || !this.isReady || Object.isUndefined(this.committedUrl) || this.isNavigating || guest.isLoading() || !Object.isNull(this.settleClose))
+      return WebViewSleepAnswer.NoPage;
+    if (guest.isCurrentlyAudible())
+      return WebViewSleepAnswer.Sound;
+    if (this.permissions.holdsDevices)
+      return WebViewSleepAnswer.DevicesInUse;
+    if (this.sending.size > 0)
+      return WebViewSleepAnswer.Sending;
+    if (!Object.isNull(this.popUp))
+      return WebViewSleepAnswer.PopUp;
+    if (this.boxes.isOpen || this.permissions.isAsking)
+      return WebViewSleepAnswer.Question;
+    return guest.isDevToolsOpened() ? WebViewSleepAnswer.DeveloperTools : null;
+  }
+
+  private async findUnsentAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
+    if (this.frameSessions.holdsPdf && !Object.isNull(await this.readPdfRefusalAsync(guest)))
+      return WebViewSleepAnswer.UnsavedPdf;
+    return this.formGuard.findUnsentAsync(guest);
+  }
+
+  private countUses(): string {
+    return [this.navigationCount, this.documentCount, this.inputCount].join();
+  }
+
+  private endPageAsync(guest: IWebViewContents): Promise<boolean> {
+    return new Promise(resolve => {
+      this.settleClose = resolve;
+      void guest.closeUnlessRefusedAsync().catch(() => false).then(hasLeft => {
+        if (!hasLeft && this.settleClose === resolve)
+          this.endClose(false);
+      });
+    });
+  }
+
+  private endClose(hasEnded: boolean): boolean {
+    const settle = this.settleClose;
+    this.settleClose = null;
+    settle?.(hasEnded);
+    return !Object.isNull(settle);
+  }
+
   public async bindAsync(guest: IWebViewContents, isPristine: boolean = false): Promise<boolean> {
     const previous = this.guest;
     if (this.isClosed)
@@ -473,6 +554,8 @@ export class OpenWebView implements IWebViewPressTarget {
     this.boxes.end();
     this.boxes.stay();
     if (!Object.isNull(previous)) {
+      this.endClose(false);
+      this.sending.clear();
       this.permissions.leave();
       this.setFullScreen(false);
       this.favicon.close();
@@ -988,6 +1071,8 @@ export class OpenWebView implements IWebViewPressTarget {
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
     const guest = this.guest;
+    if (!Object.isUndefined(request.method) && !Resources.methodsWithoutBody.includes(request.method))
+      this.sending.add(request.id);
     const isRedirect = this.redirects.has(request.id);
     if (this.pdfViewer.takesRequest(request, isRedirect)) {
       if (Object.isNullOrUndefined(request.frame?.parent?.parent))
@@ -1034,6 +1119,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   public async judgeResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
+    this.sending.delete(request.id);
     if (WebViewPdfViewer.isOwnRequest(request))
       return { cancel: false };
     this.pdfViewer.noteResponse(request);
@@ -1214,6 +1300,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private endRequest(requestId: number): void {
+    this.sending.delete(requestId);
     this.pagePolicies.delete(requestId);
     this.redirects.delete(requestId);
     this.local.endRequest(requestId);
@@ -1364,6 +1451,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.siteHold?.resolve();
     this.closePopUp();
     this.keeper.stop();
+    this.endClose(false);
     this.refusals.close();
     this.quietRefusals.close();
     this.asked.resolve(this.policy);
@@ -1527,7 +1615,7 @@ export class OpenWebView implements IWebViewPressTarget {
         this.boxes.end();
     });
     guest.on(Resources.willPreventUnloadEvent, () => {
-      if (!this.isBound(guest))
+      if (!this.isBound(guest) || this.endClose(false))
         return;
       this.isFormSentAgain = false;
       this.stayBoxes();
@@ -1761,6 +1849,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.favicon.close();
     this.filtering.endRequests();
     this.guest = null;
+    this.sending.clear();
     guest.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.siteUse.forgetDocument();
     this.refusals.forgetHeld();
@@ -1775,6 +1864,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.endFind();
     this.end(WebViewFailureKind.Unavailable);
     this.releaseCalls();
+    this.endClose(true);
   }
 
   private enterFullScreen(guest: IWebViewContents): void {

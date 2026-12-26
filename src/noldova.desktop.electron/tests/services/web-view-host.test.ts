@@ -4120,6 +4120,90 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(true, 1)
+  @TestData(false, 0)
+  public async putsAViewToSleepAndBringsItBackWhereItWasAlsoWhereTheSystemProtectsNoSecrets(isProtected: boolean, files: number): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      harness.storage.hasFixedKey = !isProtected;
+      const guest = await harness.openAsync("tab-1");
+      const page = new FakeFormPage(guest.contents);
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      page.main.isUnsent = true;
+
+      const awake = await harness.host.sleepAsync(1, "browser", "1", false);
+      const said = [await harness.host.sleepAsync(1, "browser", "1", true)];
+      page.main.isUnsent = false;
+      said.push(await harness.host.sleepAsync(1, "browser", "1", true));
+      const isLeft = !guest.contents.destroyed && !guest.contents.calls.includes("close");
+      const others = [await harness.host.sleepAsync(2, "browser", "1", false), await harness.host.sleepAsync(1, "notes", "1", false), await harness.host.sleepAsync(1, "browser", "9", false)];
+      const asleep = await harness.host.sleepAsync(1, "browser", "1", false);
+      const kept = await harness.filesAsync();
+      const woken = await harness.openAsync("tab-1");
+      await harness.host.navigateAsync(1, "browser", "2", "https://example.com/home", true);
+
+      Assert.areEqual("TypedText,Asleep,true", [...said, isLeft].join(","));
+      Assert.areEqual("TypedText,null,null,null,Asleep", [awake, ...others.map(t => String(t)), asleep].join(","));
+      Assert.areEqual("true,1", [guest.contents.destroyed, harness.shown.filter(t => t.startsWith("1 Closed")).length].join(","));
+      Assert.areEqual(files, kept);
+      Assert.isTrue(woken.contents.calls[0]?.startsWith("restore 0 https://example.com/a ") === true, woken.contents.calls[0]);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async keepsAViewWhoseWindowAsksForItsPageAgainWhileItsSessionIsWritten(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await harness.openAsync("tab-1");
+      new FakeFormPage(guest.contents);
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      const asked = Promise.withResolvers<JsonObject | null>();
+      guest.contents.onClose = () => {
+        guest.contents.endPage();
+        asked.resolve(setImmediate().then(() => harness.host.attachAsync(1, "browser", "1", guest.contents.id)));
+      };
+
+      const answer = await harness.host.sleepAsync(1, "browser", "1", false);
+
+      Assert.areEqual('{"isAttached":true}', JSON.stringify(await asked.promise));
+      Assert.areEqual("Asleep", answer);
+      Assert.areEqual(1, await harness.filesAsync());
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async answersNothingForAViewThatClosesWhileItIsAskedToSleep(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await harness.openAsync("tab-1");
+      new FakeFormPage(guest.contents);
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      guest.contents.onClose = () => harness.host.close(1, "browser", "1");
+
+      const answer = await harness.host.sleepAsync(1, "browser", "1", false);
+      await harness.settleAsync();
+
+      Assert.isNull(answer);
+      Assert.areEqual(0, await harness.filesAsync());
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
   public async takesASiteOrEverythingOutOfTheKeptSessionsOfAProfileAndAnOpenViewWritesNothingOfItBack(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {

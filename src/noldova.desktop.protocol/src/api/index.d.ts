@@ -581,6 +581,81 @@ export declare enum WebViewPermissionAnswer {
 }
 
 /**
+ * What a web view answers when its module asks it to sleep: that it sleeps, or the first reason found to stay awake.
+ */
+export declare enum WebViewSleepAnswer {
+  /**
+   * The page has ended and the view is closed; opening it again with the same `sessionKey` brings it back.
+   */
+  Asleep = "Asleep",
+
+  /**
+   * The view shows in a window.
+   */
+  Shown = "Shown",
+
+  /**
+   * The view was opened without a `sessionKey`, so nothing could bring it back.
+   */
+  NoSession = "NoSession",
+
+  /**
+   * The view has no page yet, or the page or a part of it still loads.
+   */
+  NoPage = "NoPage",
+
+  /**
+   * The page plays sound.
+   */
+  Sound = "Sound",
+
+  /**
+   * The page was allowed to use the camera or the microphone.
+   */
+  DevicesInUse = "DevicesInUse",
+
+  /**
+   * The page still sends something, such as an upload.
+   */
+  Sending = "Sending",
+
+  /**
+   * A pop-up of the page is open.
+   */
+  PopUp = "PopUp",
+
+  /**
+   * A question of the page waits for the person, such as a box, a permission or where to save a download.
+   */
+  Question = "Question",
+
+  /**
+   * The page's developer tools are open.
+   */
+  DeveloperTools = "DeveloperTools",
+
+  /**
+   * The person changed a PDF and hasn't saved it.
+   */
+  UnsavedPdf = "UnsavedPdf",
+
+  /**
+   * A field or an editable area of the page holds text that was typed there, or a file field a chosen file.
+   */
+  TypedText = "TypedText",
+
+  /**
+   * The page asks before it closes. The person saw no question.
+   */
+  RefusesToClose = "RefusesToClose",
+
+  /**
+   * The page changed, was used or didn't answer in time while it was checked.
+   */
+  Unclear = "Unclear"
+}
+
+/**
  * What a module can clear of a profile by itself.
  */
 export declare enum WebViewDataKind {

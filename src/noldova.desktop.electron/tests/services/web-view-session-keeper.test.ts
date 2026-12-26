@@ -207,6 +207,26 @@ export class WebViewSessionKeeperTests {
   }
 
   @TestMethod
+  public async keepsTheSessionOfAViewThatSleepsWithoutWhatWasTakenOutAndSavesNothingAfterwards(): Promise<void> {
+    const sleeping = new KeeperHarness();
+    const emptied = new KeeperHarness();
+    const closed = new KeeperHarness();
+    sleeping.keeper.clear(["a"]);
+    emptied.keeper.clear(["a"]);
+
+    await sleeping.keeper.sleepAsync(WebViewSessionKeeperTests.session(["a", "b"], new ScrollPosition(0, 9)));
+    sleeping.keeper.saveLast(WebViewSessionKeeperTests.session(["b", "c"]).history);
+    await emptied.keeper.sleepAsync(WebViewSessionKeeperTests.session(["a"]));
+    closed.keeper.drop();
+    await closed.keeper.sleepAsync(WebViewSessionKeeperTests.session(["a"]));
+    await new WebViewSessionKeeper(null, null, () => Promise.resolve()).sleepAsync(WebViewSessionKeeperTests.session(["a"]));
+
+    Assert.areEqual("b", sleeping.record.asleep.flatMap(t => t.history.entries.map(u => u.url)).join(","));
+    Assert.areEqual(9, sleeping.record.asleep[0]?.scroll?.y);
+    Assert.areEqual("0,0,1,0,1", [sleeping.record.writes.length, emptied.record.asleep.length, emptied.record.drops, closed.record.asleep.length, closed.record.drops].join(","));
+  }
+
+  @TestMethod
   public async readsTheChangesOfAViewWhoseFormTextIsKeptForACopyAndWritesNothing(): Promise<void> {
     const clock = new FakeClock();
     const keeper = new WebViewSessionKeeper(null, null, (t, signal) => clock.waitAsync(t, signal), true);

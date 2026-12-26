@@ -22,15 +22,15 @@ describe("DocumentLook", () => {
   it("shows nothing of its own until it is given a part", () => {
     const look = DocumentLook.none;
 
-    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip]).toEqual([null, null, null, null, null]);
+    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed]).toEqual([null, null, null, null, null, null]);
   });
 
   it("takes each part it is given and keeps the others", () => {
     const look = DocumentLook.none.updated({ image: favicon, imageGlyph: "public" })
       .updated({ status: { glyph: "error", description: "Can't reach this page", tone: DocumentTone.Failed }, marker: { glyph: "subdirectory_arrow_right", label: "Opened from Plans" } })
-      .updated({ tooltip: "Plans, in Garden" }).updated({});
+      .updated({ tooltip: "Plans, in Garden" }).updated({ dimmed: "asleep" }).updated({});
 
-    expect([look.image, look.imageGlyph, look.tooltip]).toEqual([favicon, "public", "Plans, in Garden"]);
+    expect([look.image, look.imageGlyph, look.tooltip, look.dimmed]).toEqual([favicon, "public", "Plans, in Garden", "asleep"]);
     expect(look.status).toEqual(new TabStatus("error", "Can't reach this page", TabTone.Failed));
     expect(look.marker).toEqual(new TabMarker("subdirectory_arrow_right", "Opened from Plans", TabMarkerTone.Accent, TabMarkerPlacement.Start));
   });
@@ -51,10 +51,10 @@ describe("DocumentLook", () => {
 
   it("removes each part given as null", () => {
     const look = DocumentLook.none.updated({ image: favicon, imageGlyph: "public", status: { glyph: "error", description: "Gone" }, marker: { glyph: "link", label: "From" } })
-      .updated({ tooltip: "Plans, in Garden" })
-      .updated({ image: null, imageGlyph: null, status: null, marker: null, tooltip: null });
+      .updated({ tooltip: "Plans, in Garden", dimmed: "asleep" })
+      .updated({ image: null, imageGlyph: null, status: null, marker: null, tooltip: null, dimmed: null });
 
-    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip]).toEqual([null, null, null, null, null]);
+    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed]).toEqual([null, null, null, null, null, null]);
   });
 
   it("gives each tone its tab tone, and a status without one the neutral tone", () => {
@@ -74,7 +74,7 @@ describe("DocumentLook", () => {
     expect([look.imageGlyph, look.status, look.marker]).toEqual([null, null, null]);
   });
 
-  it("refuses a blank glyph, status, marker or tooltip", () => {
+  it("refuses a blank glyph, status, marker, tooltip or reason a tab is dimmed", () => {
     expect(() => DocumentLook.none.updated({ imageGlyph: " " })).toThrowError(ArgumentException);
     expect(() => DocumentLook.none.updated({ status: { glyph: String.empty, description: "Gone" } })).toThrowError(ArgumentException);
     expect(() => DocumentLook.none.updated({ status: { glyph: "error", description: " " } })).toThrowError(ArgumentException);
@@ -82,6 +82,7 @@ describe("DocumentLook", () => {
     expect(() => DocumentLook.none.updated({ marker: { glyph: "link", label: String.empty } })).toThrowError(ArgumentException);
     expect(() => DocumentLook.none.updated({ marker: { glyph: null, label: " " } })).toThrowError(ArgumentException);
     expect(() => DocumentLook.none.updated({ tooltip: " " })).toThrowError(ArgumentException);
+    expect(() => DocumentLook.none.updated({ dimmed: " " })).toThrowError(ArgumentException);
   });
 
   it("ignores the underline an older module still gives, even a blank one", () => {
@@ -92,7 +93,7 @@ describe("DocumentLook", () => {
   });
 
   it("tells whether a change names any part", () => {
-    expect([DocumentLook.changes({}), DocumentLook.changes({ marker: null }), DocumentLook.changes({ image: favicon }), DocumentLook.changes({ tooltip: "Plans" })])
-      .toEqual([false, true, true, true]);
+    expect([DocumentLook.changes({}), DocumentLook.changes({ marker: null }), DocumentLook.changes({ image: favicon }), DocumentLook.changes({ tooltip: "Plans" }), DocumentLook.changes({ dimmed: null })])
+      .toEqual([false, true, true, true, true]);
   });
 });

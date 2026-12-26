@@ -63,6 +63,10 @@ export class WebViewPermissionGate {
     return this.hasDevices;
   }
 
+  public get isAsking(): boolean {
+    return this.questions.size > 0;
+  }
+
   public allows(permissions: readonly WebViewPermission[], request: IWebViewPermissionRequest): boolean {
     const origin = this.originOf(permissions, request);
     return !Object.isNull(origin) && permissions.every(t => this.isAllowed(origin, t));

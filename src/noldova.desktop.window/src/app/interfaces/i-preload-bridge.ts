@@ -105,6 +105,7 @@ export interface IPreloadBridge {
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;
   closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
   checkWebViewPage(moduleId: string, view: string, isLast: boolean): Promise<unknown>;
+  sleepWebView(moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown>;
   keepWebViewPanes(panes: readonly JsonObject[]): void;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;

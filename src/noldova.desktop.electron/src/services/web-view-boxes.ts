@@ -49,6 +49,10 @@ export class WebViewBoxes {
     return this.isLeaving;
   }
 
+  public get isOpen(): boolean {
+    return !Object.isNull(this.open);
+  }
+
   public get mayStillLeave(): boolean {
     return this.load === WebViewBoxLoad.FrameEnded;
   }

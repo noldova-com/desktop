@@ -49,6 +49,8 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
   public readonly subscribe: IWebViewHandle["subscribe"] = listener => this.listen("subscribe", [listener], this.listeners, listener);
   public readonly watchDismissal: IWebViewHandle["watchDismissal"] = listener => this.listen("watchDismissal", [listener], this.dismissals, listener);
   public readonly watchLink: IWebViewHandle["watchLink"] = listener => this.listen("watchLink", [listener], this.links, listener);
+  public readonly sleepAsync: IWebViewHandle["sleepAsync"] = (...args) => this.respondAsync("sleepAsync", args, this.answers.sleepAsync);
+  public readonly findAwakeReasonAsync: IWebViewHandle["findAwakeReasonAsync"] = (...args) => this.respondAsync("findAwakeReasonAsync", args, this.answers.findAwakeReasonAsync);
   public readonly close: IWebViewHandle["close"] = (...args) => this.tell("close", args, this.answers.close);
 
   public get id(): string {

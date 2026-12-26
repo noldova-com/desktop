@@ -45,6 +45,10 @@ export class FakeWebViewContents implements IWebViewContents {
   public isProcessShared: boolean = false;
   public processStarts: number = 0;
   public destroyed: boolean = false;
+  public isAudible: boolean = false;
+  public hasTools: boolean = false;
+  public onClose: () => void = () => this.endPage();
+  public leaving: () => Promise<boolean> = () => Promise.resolve(true);
   public frames: readonly number[] = [];
   public frameOrigins: readonly string[] = [];
   public history: string[] = [];
@@ -117,6 +121,25 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public isDestroyed(): boolean {
     return this.destroyed;
+  }
+
+  public isCurrentlyAudible(): boolean {
+    return this.isAudible;
+  }
+
+  public isDevToolsOpened(): boolean {
+    return this.hasTools;
+  }
+
+  public closeUnlessRefusedAsync(): Promise<boolean> {
+    this.calls.push("close");
+    this.onClose();
+    return this.leaving();
+  }
+
+  public endPage(): void {
+    this.destroyed = true;
+    this.emit("destroyed");
   }
 
   public canGoBack(): boolean {

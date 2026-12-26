@@ -18,6 +18,7 @@ export interface IDocumentOptions {
   readonly status?: IDocumentStatus;
   readonly marker?: IDocumentMarker;
   readonly tooltip?: string;
+  readonly dimmed?: string;
   readonly underline?: string;
   readonly after?: string;
   readonly activate?: boolean;

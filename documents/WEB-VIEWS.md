@@ -37,6 +37,8 @@ The window part reaches its views through `context.webViews`.
 | `handle.subscribe(listener)` | Reports the view's events, below, and returns a release. |
 | `handle.watchDismissal(listener)` | Waits for the person's next [click or Escape in the page](#closing-something-open-over-a-page), once, and returns a release. |
 | `handle.watchLink(listener)` | Tells [the link the person points at](#the-link-the-person-points-at), and `null` once there is none, and returns a release. |
+| `handle.sleepAsync()` | Ends the page of a view that isn't in use and [keeps its session](#a-sleeping-view), or tells why the view stays awake. |
+| `handle.findAwakeReasonAsync()` | Tells what speaks against [sleep](#a-sleeping-view), or `null`, and changes nothing. |
 | `handle.close()` | Ends the view and its pending calls. |
 
 - Closing the pane, or deactivating the window part, closes its views.
@@ -206,6 +208,42 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
   It stays when the window reloads, when the app quits and when the module's window part ends.
   On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
+
+### A sleeping view
+
+`handle.sleepAsync()` ends the page of a view that nobody uses, to give back its memory, and keeps its session.
+Which views sleep, and when, is the module's decision; the main process decides whether the page may end.
+
+- The answer `Asleep` means the page is gone and the view is closed: the module gets its `Closed` event first.
+  To wake it, the module opens a view with the same `sessionKey` and calls the opening navigation, as after a restart; the page loads again, with its Back and Forward entries and its scroll position.
+  What only the page's scripts held is lost, and so is the text of a page that held [a password or a card](#a-kept-session).
+- Any other answer says why the view stays awake, the first reason found:
+
+| Answer | The view stays awake because |
+|---|---|
+| `Shown` | It shows in a window. |
+| `NoSession` | It was opened without a `sessionKey`, or its profile or window can't keep a session. |
+| `NoPage` | It has no page yet, or the page or a frame of it still loads. |
+| `Sound` | The page plays sound. |
+| `DevicesInUse` | The page was allowed to use the camera or the microphone. |
+| `Sending` | A request that sends something, such as an upload, has no answer yet. |
+| `PopUp` | A pop-up of the page is open. |
+| `Question` | A box, a permission question, or a download's question where to save it waits for the person. |
+| `DeveloperTools` | The page's developer tools are open. |
+| `UnsavedPdf` | The person changed a PDF and hasn't saved it, or the PDF didn't answer within 2 seconds. |
+| `TypedText` | A field or an editable area holds typed text, or a file field a chosen file. |
+| `RefusesToClose` | The person has used the page, and it asks before it closes, with `beforeunload`. The person sees no question. The engine hears no refusal from a page whose `sandbox` rule allows no dialogs, so such a page falls asleep. |
+| `Unclear` | A frame didn't answer within a second, or the page was used or changed while it was checked. |
+
+- `handle.findAwakeReasonAsync()` finds the same reasons without ending anything, such as to show a menu row as unavailable.
+  It can't ask the page with `beforeunload`, which the page would notice, so `sleepAsync()` may still answer `RefusesToClose`.
+- The page is asked with `beforeunload` last, once nothing else speaks against it, so a page that refuses has run that handler and is otherwise untouched.
+- Typed text counts until its field is empty, has its first value again or is gone, since the host can't tell whether a page's script has sent it.
+  The page's own script world tells the main process only whether there is such text, never the text.
+  What a page draws itself without a field or an editable area, such as on a canvas, isn't seen.
+- The session of a sleeping view is a kept one: taking pages out, clearing the profile, and closing the pane or its window reach it as any other.
+- Where the system protects no secrets, or a file can't be written, the session stays in memory instead, for one opening, and ends with the app.
+  Nothing is then written, and taking pages out reaches the memory even when the call fails for the files.
 
 ### A copy of another view's history
 

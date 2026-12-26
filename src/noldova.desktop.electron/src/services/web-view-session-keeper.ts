@@ -57,6 +57,17 @@ export class WebViewSessionKeeper {
     this.save(Object.isNull(history) ? null : new WebViewSavedSession(history, null));
   }
 
+  public async sleepAsync(read: WebViewSavedSession): Promise<void> {
+    if (Object.isNull(this.record) || this.abort.signal.aborted)
+      return;
+    const kept = this.withKnownScroll(read).after(this.cleared, this.revisited, this.search);
+    this.stop();
+    if (Object.isNull(kept))
+      this.record.drop();
+    else
+      await this.record.writeAsleepAsync(kept);
+  }
+
   public copy(session: WebViewSavedSession): WebViewSavedSession | null {
     const known = this.withKnownScroll(session);
     const rest = (this.keepsFormText ? known : known.withoutStates()).after(this.cleared, this.revisited, this.search);

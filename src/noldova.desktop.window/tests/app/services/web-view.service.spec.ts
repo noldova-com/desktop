@@ -640,6 +640,40 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("set-downloads"))).toEqual(["set-downloads notes 1 Ask", "set-downloads notes 1 Ask"]);
   });
 
+  it("asks the main process to put a view that isn't shown to sleep, and rejects once the view is closed or the main process no longer knows it", async () => {
+    const handle = await openAsync();
+    const sleepAsync = (): Promise<unknown> => handle.sleepAsync().catch((error: unknown) => error);
+
+    const asleep = await sleepAsync();
+    handle.isShown = true;
+    const shown = await sleepAsync();
+    handle.isShown = false;
+    bridge.webViewSleep = Promise.resolve(null);
+    const unknown = await sleepAsync();
+    handle.close();
+    const closed = await sleepAsync();
+
+    expect([asleep, shown, unknown instanceof WebViewClosedException, closed instanceof WebViewClosedException]).toEqual(["Asleep", "Shown", true, true]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("sleep"))).toEqual(["sleep notes 1 false", "sleep notes 1 false"]);
+  });
+
+  it("finds why a view would stay awake, or that nothing speaks against its sleep, without putting it to sleep", async () => {
+    const handle = await openAsync();
+    const findAsync = (): Promise<unknown> => handle.findAwakeReasonAsync().catch((error: unknown) => error);
+
+    const none = await findAsync();
+    bridge.webViewSleep = Promise.resolve("TypedText");
+    const typed = await findAsync();
+    handle.isShown = true;
+    const shown = await findAsync();
+    const isOpen = !handle.isClosed;
+    handle.close();
+    const closed = await findAsync();
+
+    expect([none, typed, shown, isOpen, closed instanceof WebViewClosedException]).toEqual([null, "TypedText", "Shown", true, true]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("sleep"))).toEqual(["sleep notes 1 true", "sleep notes 1 true"]);
+  });
+
   it("answers a page's question, but none once the view is closed or the question is gone", async () => {
     const handle = await openAsync();
 
