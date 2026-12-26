@@ -2344,9 +2344,15 @@ test.describe("web views", () => {
         await navigateAsync(0, `${otherSite}/first`);
         await expect(view(window, 0)).toHaveText("First page");
       }
-      await expect(view(window, 0)).toHaveAttribute("data-zoom", "1.5");
-      await pressInFirstViewAsync(mainProcess, "0", [mod]);
-      await expect(view(window, 0)).toHaveAttribute("data-zoom", "1.25");
+      for (const key of ["0", "num0"]) {
+        await navigateAsync(0, `${origin}/first`);
+        await expect.poll(() => readZoomsAsync(mainProcess)).toEqual([1.25, 1.5]);
+        await navigateAsync(0, `${otherSite}/second`);
+        await expect(view(window, 0)).toHaveText("Second page");
+        await expect(view(window, 0)).toHaveAttribute("data-zoom", "1.5");
+        await pressInFirstViewAsync(mainProcess, key, [mod]);
+        await expect(view(window, 0)).toHaveAttribute("data-zoom", "1.25");
+      }
       await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText(String.empty);
     }
     finally {
