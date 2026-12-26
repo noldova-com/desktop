@@ -915,7 +915,7 @@ export class ModuleContextTests {
       await Assert.throwsAsync(() => late.webViews.relay.sendAsync("1", "Page.reload", {}, 2_000), ModuleDeactivatedException)
     ];
 
-    Assert.areEqual("notes,notes,notes,notes,notes,notes,notes,notes", refused.map(t => t.moduleId).join(","));
+    Assert.areEqual("notes,notes,notes,notes,notes,notes,notes,notes,notes", refused.map(t => t.moduleId).join(","));
     Assert.areEqual(sent, sink.sent.length);
   }
 

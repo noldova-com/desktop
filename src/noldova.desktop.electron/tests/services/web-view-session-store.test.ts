@@ -234,11 +234,13 @@ export class WebViewSessionStoreTests {
     await WebViewSessionStoreTests.runAsync(async harness => {
       const store = harness.create();
       const [open, notes] = [WebViewSessionStoreTests.key("open"), WebViewSessionStoreTests.key("tab-1", "gone", "notes.page")];
-      const oldest = [WebViewSessionStoreTests.key("oldest", "gone"), WebViewSessionStoreTests.tab("closed")];
-      store.keepWindows(["main", "gone"]);
+      const oldest = [WebViewSessionStoreTests.key("oldest", "gone"), WebViewSessionStoreTests.key("oldest", "dropped"), WebViewSessionStoreTests.tab("closed")];
+      store.keepWindows(["main", "gone", "dropped"]);
       store.keepPanes("main", [open.pane]);
       store.keepPanes("gone", [notes.pane, WebViewSessionStoreTests.key("oldest", "gone").pane]);
-      store.keepWindows(["main"]);
+      store.keepPanes("dropped", [WebViewSessionStoreTests.key("oldest", "dropped").pane]);
+      store.keepWindows(["main", "dropped"]);
+      store.dropWindow("dropped");
       for (const key of [open, notes, ...oldest]) {
         await store.writeAsync(harness.profile("old"), key, WebViewSessionStoreTests.session("https://example.com/"));
         await utimes(join(harness.profile("old"), "noldova-web-view-sessions", key.fileName), 1, 1);
