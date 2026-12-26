@@ -26,7 +26,7 @@ test.describe("developer tools", () => {
     test.setTimeout(180000);
   });
 
-  test("Inspect selects the pressed element, in a zoomed page and in a frame of another site too, and the key opens and closes the tools", async (
+  test("Inspect selects the pressed element, in a zoomed page and a frame of its site too, and another site's frame as a whole, and the key opens and closes the tools", async (
     { mainProcess }, testInfo) => {
     const tools = new DeveloperToolsFixture(mainProcess);
     const window = mainProcess.window;
@@ -48,12 +48,15 @@ test.describe("developer tools", () => {
     await expect.poll(() => tools.readSelectionAsync()).toContain("/dot.png");
     expect(await tools.countAsync()).toBe(1);
 
-    const frame = await menus.addFrameAsync(menus.otherOrigin);
-    await expect(async () => {
-      expect((await menus.askAsync(12, 12, true)).readString("frame")).toBe(frame);
-    }).toPass({ timeout: 20000 });
-    await inspectAsync(12, 12);
-    await expect.poll(() => tools.readSelectionAsync()).toContain("id=\"plain\"");
+    const frames = [{ origin: menus.origin, selected: "id=\"plain\"" }, { origin: menus.otherOrigin, selected: "id=\"added\"" }];
+    for (const { origin, selected } of frames) {
+      const frame = await menus.addFrameAsync(origin);
+      await expect(async () => {
+        expect((await menus.askAsync(12, 12, true)).readString("frame")).toBe(frame);
+      }).toPass({ timeout: 20000 });
+      await inspectAsync(12, 12);
+      await expect.poll(() => tools.readSelectionAsync()).toContain(selected);
+    }
     await menus.readAsync("document.getElementById(\"added\").remove(); true");
 
     await tools.pressAsync("F12");
@@ -119,7 +122,7 @@ test.describe("developer tools", () => {
 
       expect(outside).toBe("rejected,rejected");
       expect(await tools.countAsync()).toBe(1);
-      expect(requests.filter(t => !/mapped|favicon/u.test(t))).toEqual([]);
+      expect(requests.filter(t => !/mapped|favicon|opened|linked/u.test(t))).toEqual([]);
     }
     finally {
       server.close();

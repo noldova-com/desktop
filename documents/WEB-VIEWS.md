@@ -627,7 +627,8 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
 
 A view opened with `developerTools: true` lets the person open Chromium's developer tools on its page, in a window of their own.
 
-- `Inspect` in the page's menu opens them and selects the element under the menu, in a frame and in a zoomed page too.
+- `Inspect` in the page's menu opens them and selects the element under the menu, in a zoomed page and in a frame of the page's origin too.
+  In a frame of another site it selects the frame, and the tools' own element picker selects inside it.
   A module that wants a key for them declares it in its [webViews.json](#webviewsjson), such as `{ "name": "tools", "keys": ["F12"] }`, and calls `openDeveloperToolsAsync` or `closeDeveloperToolsAsync` when it gets that key.
   F12, Ctrl+Shift+I or Ctrl+Alt+I, on macOS F12, Command+Shift+I or Command+Option+I, pressed in the tools closes them.
 - A view has one such window; opening it again brings it to the front.
