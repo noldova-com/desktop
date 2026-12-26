@@ -15,18 +15,21 @@ import { WebViewNavigation, WebViewNavigationKind } from "@noldova/desktop.proto
 export class WebViewNavigationTests {
   @TestMethod
   public pinsItsWireFormForEveryKind(): void {
-    Assert.areEqual("{\"kind\":\"Started\"}|{\"kind\":\"NoHistory\"}|{\"kind\":\"Refused\",\"origin\":\"https://example.net\"}", [
+    Assert.areEqual("{\"kind\":\"Started\"}|{\"kind\":\"NoHistory\"}|{\"kind\":\"Refused\",\"origin\":\"https://example.net\"}|"
+      + "{\"kind\":\"Refused\",\"origin\":\"https://example.net\",\"isUnreachable\":true}", [
       WebViewNavigation.fromJson({ kind: "Started" }), new WebViewNavigation(WebViewNavigationKind.NoHistory),
-      WebViewNavigation.fromJson({ kind: "Refused", origin: "https://example.net" })
+      WebViewNavigation.fromJson({ kind: "Refused", origin: "https://example.net", isUnreachable: false }),
+      WebViewNavigation.fromJson({ kind: "Refused", origin: "https://example.net", isUnreachable: true })
     ].map(t => JSON.stringify(t.toJson())).join("|"));
     Assert.areEqual("Started,Refused,NoHistory", Object.values(WebViewNavigationKind).join(","));
   }
 
   @TestMethod
-  public carriesAnOriginOnlyForARefusal(): void {
+  public carriesAnOriginAndAnUnreachableSiteOnlyForARefusal(): void {
     Assert.throws(() => new WebViewNavigation(WebViewNavigationKind.Refused), ArgumentException);
     Assert.throws(() => new WebViewNavigation(WebViewNavigationKind.Started, "https://example.net"), ArgumentException);
     Assert.areEqual("$.origin", Assert.throws(() => WebViewNavigation.fromJson({ kind: "NoHistory", origin: "https://example.net" }), JsonException).path);
+    Assert.areEqual("$.isUnreachable", Assert.throws(() => WebViewNavigation.fromJson({ kind: "Started", isUnreachable: true }), JsonException).path);
     Assert.areEqual("$.kind", Assert.throws(() => WebViewNavigation.fromJson({ kind: "loaded" }), JsonException).path);
   }
 }

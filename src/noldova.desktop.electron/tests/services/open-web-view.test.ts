@@ -481,6 +481,27 @@ export class OpenWebViewTests {
     const allows = await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "https://printer.local/", webContentsId: 7, resourceType });
 
     Assert.areEqual("false,", `${allows},${harness.session.lookedUp.join(",")}`);
+    Assert.areEqual(resourceType === "mainFrame" ? "NavigationRefused {\"address\":\"https://printer.local/\",\"origin\":\"https://printer.local\",\"isRedirect\":false,\"fromPress\":false}" : String.empty,
+      harness.describe().split("|").filter(t => t.startsWith("NavigationRefused ")).join("|"));
+  }
+
+  @TestMethod
+  public async answersNoLoadReloadOrStepBackToANameItDoesNotLookUpAsUnreachable(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.contents.url = "https://printer.local/b";
+    harness.contents.history = ["https://printer.local/a", "https://printer.local/b"];
+    harness.contents.index = 1;
+
+    const answers = [
+      await harness.open.navigateAsync("https://printer.local/"),
+      await harness.open.actAsync(WebViewAction.Reload),
+      await harness.open.actAsync(WebViewAction.Back)
+    ];
+
+    const refused = { kind: "Refused", origin: "https://printer.local" };
+    Assert.areEqual(JSON.stringify([refused, refused, refused]), JSON.stringify(answers));
+    Assert.areEqual(String.empty, harness.session.lookedUp.join(","));
   }
 
   @TestMethod
@@ -2500,8 +2521,12 @@ export class OpenWebViewTests {
     harness.open.setAllowedOrigins(["https://example.org"]);
     navigations.push(await harness.open.navigateAsync("https://example.org/"));
 
-    Assert.areEqual(JSON.stringify([{ kind: "Started" }, { kind: "Refused", origin: "https://other.example.net" }, { kind: "Started" }, { kind: "Refused", origin: "https://example.org" }]),
-      JSON.stringify(navigations));
+    Assert.areEqual(JSON.stringify([
+      { kind: "Started" },
+      { kind: "Refused", origin: "https://other.example.net" },
+      { kind: "Started" },
+      { kind: "Refused", origin: "https://example.org", isUnreachable: true }
+    ]), JSON.stringify(navigations));
     Assert.areEqual("load https://example.com/page,load about:blank", harness.contents.calls.join(","));
   }
 
@@ -6233,6 +6258,38 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async saysASiteIsUnreachableOnlyWhileTheViewStillAllowsItOnceItsWaitingRefusalGoesOut(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins(["https://a.example.com", "https://b.example.com", "https://c.example.com"]);
+    harness.session.addresses.set("a.example.com", ["127.0.0.1"]);
+    harness.session.addresses.set("b.example.com", ["93.184.215.14"]);
+    harness.session.addresses.set("c.example.com", ["127.0.0.1"]);
+    const record = Promise.withResolvers<unknown>();
+    harness.contents.onLink = () => record.promise;
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.navigateFrame("https://other.example.net/link", true);
+    const asked = { id: 2, url: "https://b.example.com/", resourceType: "mainFrame" };
+    const allows = [
+      await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "https://a.example.com/", resourceType: "mainFrame" }),
+      await OpenWebViewTests.allowsAsync(harness.open, asked),
+      await harness.open.allowsResponseAsync({ ...asked, ip: "127.0.0.1" }),
+      await OpenWebViewTests.allowsAsync(harness.open, { id: 3, url: "https://c.example.com/", resourceType: "mainFrame" })
+    ];
+    harness.open.setAllowedOrigins(["https://c.example.com"]);
+    record.resolve(true);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("false,true,false,false", allows.join(","));
+    Assert.areEqual([
+      "NavigationRefused {\"address\":\"https://other.example.net/link\",\"origin\":\"https://other.example.net\",\"isRedirect\":false,\"fromPress\":true}",
+      "NavigationRefused {\"address\":\"https://a.example.com/\",\"origin\":\"https://a.example.com\",\"isRedirect\":false,\"fromPress\":false}",
+      "NavigationRefused {\"address\":\"https://b.example.com/\",\"origin\":\"https://b.example.com\",\"isRedirect\":false,\"fromPress\":false}",
+      "NavigationRefused {\"address\":\"https://c.example.com/\",\"origin\":\"https://c.example.com\",\"isRedirect\":false,\"fromPress\":false,\"isUnreachable\":true}"
+    ].join("|"), harness.describe().split("|").filter(t => t.startsWith("NavigationRefused ")).join("|"));
+  }
+
+  @TestMethod
   public async usesThePressOnAPageNavigationAllowedOrRefusedButNotOnAFramesSoOnlyAWindowAfterAFrameGetsIt(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
@@ -6489,7 +6546,30 @@ export class OpenWebViewTests {
     Assert.areEqual("true,false,false,true", [allowed, outside, redirected, publicRedirect].join(","));
     Assert.areEqual([
       "NavigationRefused {\"address\":\"https://other.example.net/\",\"origin\":\"https://other.example.net\",\"isRedirect\":false,\"fromPress\":false}",
-      "NavigationRefused {\"address\":\"https://example.com/next\",\"origin\":\"https://example.com\",\"isRedirect\":true,\"fromPress\":false}"
+      "NavigationRefused {\"address\":\"https://example.com/next\",\"origin\":\"https://example.com\",\"isRedirect\":true,\"fromPress\":false,\"isUnreachable\":true}"
+    ].join("|"), harness.describe());
+  }
+
+  @TestMethod
+  public async saysThatAnAllowedSiteIsUnreachableAndNotThatOneOutsideItsOriginsIs(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["192.168.1.20"]);
+    harness.session.addresses.set("other.example.net", ["192.168.1.20"]);
+    const site = { id: 1, url: "https://example.com/", resourceType: "mainFrame" };
+
+    const allowed = await OpenWebViewTests.allowsAsync(harness.open, site);
+    const outside = await OpenWebViewTests.allowsAsync(harness.open, { ...site, id: 2, url: "https://other.example.net/" });
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    const isAsked = await OpenWebViewTests.allowsAsync(harness.open, { ...site, id: 3 });
+    harness.open.setAllowedOrigins(["https://other.example.net"]);
+    const isAnswered = await harness.open.allowsResponseAsync({ ...site, id: 3, ip: "93.184.216.34" });
+
+    Assert.areEqual("false,false,true,false", [allowed, outside, isAsked, isAnswered].join(","));
+    Assert.areEqual([
+      "NavigationRefused {\"address\":\"https://example.com/\",\"origin\":\"https://example.com\",\"isRedirect\":false,\"fromPress\":false,\"isUnreachable\":true}",
+      "NavigationRefused {\"address\":\"https://other.example.net/\",\"origin\":\"https://other.example.net\",\"isRedirect\":false,\"fromPress\":false}",
+      "NavigationRefused {\"address\":\"https://example.com/\",\"origin\":\"https://example.com\",\"isRedirect\":false,\"fromPress\":false}"
     ].join("|"), harness.describe());
   }
 
