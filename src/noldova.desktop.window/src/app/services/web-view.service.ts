@@ -47,7 +47,6 @@ import { PaneKeysService } from "./pane-keys.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
 import { ToolbarDragService } from "./toolbar-drag.service.js";
-import { WebViewFocusService } from "./web-view-focus.service.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
@@ -67,7 +66,6 @@ export class WebViewService {
   private readonly downloadListeners: Map<string, Set<(download: WebViewDownload) => void>> = new Map();
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
-  private readonly viewFocus: WebViewFocusService = inject(WebViewFocusService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
@@ -145,10 +143,10 @@ export class WebViewService {
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     WebViewService.showFromFirstPage(handle.guest);
+    WebViewService.focusForPerson(handle);
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
-    this.viewFocus.add(handle);
     this.paneKeys.add(handle.id, handle.moduleId, opened.keys);
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
@@ -188,11 +186,6 @@ export class WebViewService {
     this.applyPane(handle);
   }
 
-  public focus(handle: WebViewHandle): void {
-    handle.keptFocus = null;
-    handle.guest.focus({ preventScroll: true });
-  }
-
   public async openLayerAsync<T>(handle: WebViewHandle, load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>> {
     const component = await load();
     handle.layer?.close();
@@ -212,7 +205,7 @@ export class WebViewService {
 
   public async answerPermissionAsync(handle: WebViewHandle, question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
     if (!handle.isClosed && (answer === WebViewPermissionAnswer.AllowOnce || answer === WebViewPermissionAnswer.Allow))
-      this.focus(handle);
+      handle.guest.focus({ preventScroll: true });
     return !handle.isClosed && await this.bridge.answerWebViewPermissionAsync(handle.moduleId, handle.id, question, answer);
   }
 
@@ -279,6 +272,15 @@ export class WebViewService {
     guest.setAttribute(Resources.webViewPopupsAttribute, String.empty);
     guest.setAttribute(Resources.webViewPreferencesAttribute, `${Resources.webViewMarker}${view}`);
     return guest;
+  }
+
+  private static focusForPerson(handle: WebViewHandle): void {
+    const { guest } = handle;
+    const focus = guest.focus.bind(guest);
+    guest.focus = (options): void => {
+      handle.keptFocus = null;
+      focus(options);
+    };
   }
 
   private static showFromFirstPage(guest: IWebViewGuest): void {
@@ -498,7 +500,7 @@ export class WebViewService {
     const hadFocus = box.hasFocus;
     box.layer.close();
     if (hadFocus && handle.isShown)
-      handle.guest.focus({ preventScroll: true });
+      this.returnFocus(handle);
   }
 
   private hidePageBox(handle: WebViewHandle): void {
@@ -533,7 +535,14 @@ export class WebViewService {
     if (this.document.activeElement !== handle.guest)
       return;
     handle.guest.blur();
-    handle.guest.focus({ preventScroll: true });
+    this.returnFocus(handle);
+  }
+
+  private returnFocus(handle: WebViewHandle): void {
+    if (Object.isNull(handle.keptFocus))
+      handle.guest.focus({ preventScroll: true });
+    else
+      this.giveFocusBack(handle);
   }
 
   private release(event: MouseEvent): void {
@@ -564,12 +573,15 @@ export class WebViewService {
   }
 
   private followPersonFocus(target: EventTarget | null): void {
-    if (!(target instanceof HTMLElement))
+    if (!(target instanceof HTMLElement) || this.isGivingBack(target))
       return;
     for (const handle of this.handles.values())
-      if (handle.agentInputs > 0 && Object.isNull(handle.keptFocus) && target !== handle.guest
-        && handle.pageBox?.holds(target) !== true && !this.pageMenus.isOpenOn(handle))
+      if (handle.agentInputs > 0 && Object.isNull(handle.keptFocus) && target !== handle.guest && handle.pageBox?.holds(target) !== true)
         handle.keptFocus = target;
+  }
+
+  private isGivingBack(target: HTMLElement): boolean {
+    return [...this.handles.values()].some(t => t.guest === target && t.agentInputs > 0 && !Object.isNull(t.keptFocus));
   }
 
   private noteFocus(handle: WebViewHandle): void {

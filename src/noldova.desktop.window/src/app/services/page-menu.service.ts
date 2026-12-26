@@ -64,7 +64,7 @@ export class PageMenuService {
     const menu = this.take(commandArguments);
     if (Object.isNull(menu) || !menu.offers(action))
       return;
-    menu.handle.focus();
+    menu.handle.guest.focus({ preventScroll: true });
     const suggestion = JsonReader.fromValue(commandArguments).readOptionalString(Resources.textArgument);
     await this.bridge.actOnWebViewMenuAsync(menu.handle.moduleId, menu.handle.id, menu.menu.number, action, suggestion);
   }

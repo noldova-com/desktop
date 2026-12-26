@@ -1398,23 +1398,6 @@ export interface IWebViewHandle {
   hide(): void;
 
   /**
-   * Gives the view's page the window's focus for the person, such as after an address they entered, so their next key goes to it. The focus
-   * stays there also while one of the module's own calls to the page is open, unlike one an agent's input or a script in the page takes, which
-   * the window gives back. Call it only for something the person did. Nothing happens once the view is closed.
-   *
-   * @example
-   * ```ts
-   * import type { IWebViewHandle } from "@noldova/desktop.window";
-   *
-   * export function enterPage(view: IWebViewHandle): void {
-   *   view.show();
-   *   view.focus();
-   * }
-   * ```
-   */
-  focus(): void;
-
-  /**
    * Shows the part's component over the live view: the page keeps drawing and taking every click, key and scroll, and the layer's
    * elements are the window's markup, which the page can't read, style or reach. The component is created with the part's
    * {@link WindowPartTokens} and lies in the window's page, above the view's element, so it takes the window's style sheets, theme,
