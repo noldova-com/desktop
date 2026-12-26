@@ -17,32 +17,36 @@ import type { WorkTracker } from "../work/work-tracker.js";
 
 export class StopMethod implements IMethodHandler {
   private readonly work: WorkTracker;
+  private readonly connectedAsync: () => Promise<void>;
   private readonly countOthers: (context: RequestContext) => number;
   private readonly accept: (context: RequestContext, request: StopRequest) => void;
   private readonly stop: (reason: string) => void;
 
-  public constructor(work: WorkTracker, countOthers: (context: RequestContext) => number, accept: (context: RequestContext, request: StopRequest) => void, stop: (reason: string) => void) {
+  public constructor(work: WorkTracker, connectedAsync: () => Promise<void>, countOthers: (context: RequestContext) => number,
+    accept: (context: RequestContext, request: StopRequest) => void, stop: (reason: string) => void) {
     this.work = work;
+    this.connectedAsync = connectedAsync;
     this.countOthers = countOthers;
     this.accept = accept;
     this.stop = stop;
   }
 
-  public handleAsync(context: RequestContext): Promise<JsonValue> {
+  public async handleAsync(context: RequestContext): Promise<JsonValue> {
     const request = StopRequest.fromJson(context.payload);
     if (request.keepsWhileShared) {
+      await this.connectedAsync();
       const others = this.countOthers(context);
       if (others > 0) {
         this.accept(context, request);
-        return Promise.resolve(new KeptRuntime(others).toJson());
+        return new KeptRuntime(others).toJson();
       }
     }
     if (request.policy === StopPolicy.IfIdle && !this.work.isEmpty)
-      return Promise.reject(new MethodFailureException(new Failure(FailureCode.Conflict, Resources.workInProgress, new RunningWork(this.work.descriptions).toJson())));
+      throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.workInProgress, new RunningWork(this.work.descriptions).toJson()));
 
     this.accept(context, request);
     this.work.cancelAll();
     setImmediate(() => this.stop(Resources.stoppedByRequest));
-    return Promise.resolve(null);
+    return null;
   }
 }

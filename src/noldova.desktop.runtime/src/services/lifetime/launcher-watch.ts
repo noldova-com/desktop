@@ -62,6 +62,14 @@ export class LauncherWatch implements Disposable {
   }
 
   private async isGoneAsync(): Promise<boolean | null> {
+    const isGone = await this.lookAsync();
+    if (isGone !== true)
+      return isGone;
+    const hasRecord = await FilePresence.existsAsync(this.record);
+    return hasRecord || !this.isReached ? true : null;
+  }
+
+  private async lookAsync(): Promise<boolean | null> {
     const text = await FilePresence.unlessMissingAsync(readFile(this.record, Resources.utf8Encoding));
     if (Object.isNull(text) && this.isReached)
       return null;

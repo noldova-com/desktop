@@ -1009,6 +1009,39 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public finishesItsWorkPastItsLaunchTimeoutWhenItsLauncherIsGoneBeforeAnyClientConnected(hasClient: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const launchTimeout = 500;
+      const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
+      const listed = Promise.withResolvers<string>();
+      const table = new ProcessTableFixture([() => listed.promise]);
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(exited), new ProcessPresence("linux", table, new WindowsProcessApiFixture()), launchTimeout);
+      const work = host.work.begin("Indexing the project");
+      listed.resolve(String.empty);
+      const pastTimeout = new IdleParticipantFixture();
+      const passed = pastTimeout.waitForIdleAsync();
+      using timeout = new IdleMonitor(launchTimeout, pastTimeout);
+      timeout.check();
+      await passed;
+      const whileWorking = await WaitFixture.isPendingAsync(host.waitForStopAsync());
+
+      const client = hasClient ? await fixture.handshakeAsync("main", RuntimeBuild.identity) : null;
+      work[Symbol.dispose]();
+      client?.connection[Symbol.dispose]();
+      await WaitFixture.reachAsync("the work's end", () => host.isIdle);
+
+      Assert.isTrue(whileWorking);
+      if (hasClient) {
+        Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
+        host.requestStop("test");
+      }
+      Assert.areEqual(hasClient ? "test" : "launcher", await host.waitForStopAsync());
+    });
+  }
+
+  @TestMethod
   public stopsWithoutItsIdleGraceWhenTheProcessThatStartedItEndsWhileItIsConnecting(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const listed = Promise.withResolvers<string>();
@@ -1915,11 +1948,12 @@ export class RuntimeHostTests {
     return path.join(fixture.dataDirectory.logsFolder, `copy-${RuntimeHostTests.START_LOG.slice("start-".length)}`);
   }
 
-  private static async startForLauncherAsync(fixture: RuntimeHostFixture, launcher: string, presence: ProcessPresence): Promise<RuntimeHost> {
+  private static async startForLauncherAsync(fixture: RuntimeHostFixture, launcher: string, presence: ProcessPresence,
+    launchTimeout: number = RuntimeHostTests.LAUNCH_PAST_TEST_LIMIT): Promise<RuntimeHost> {
     const startLog = path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG);
     await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
     await writeFile(startLog, String.empty);
     await writeFile(`${startLog}.waiting`, launcher);
-    return await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, presence, RuntimeHostTests.START_LOG, RuntimeHostTests.LAUNCH_PAST_TEST_LIMIT);
+    return await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, presence, RuntimeHostTests.START_LOG, launchTimeout);
   }
 }

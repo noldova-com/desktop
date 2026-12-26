@@ -42,6 +42,7 @@ import {
 
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
+import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class RuntimeServerTests {
@@ -87,6 +88,26 @@ export class RuntimeServerTests {
       Assert.areEqual(FailureCode.BuildMismatch, other.failure?.code);
       Assert.areEqual(2, counted.payload);
       Assert.areEqual(3, fixture.server.countOtherClients(new RequestContext("main", null, new AbortController().signal, 1)));
+    });
+  }
+
+  @TestMethod
+  public waitsForEachOpenHandshakeWhicheverWayItEnds(): Promise<void> {
+    return RuntimeServerFixture.runAsync(undefined, async fixture => {
+      const { mainProcess } = ShellClients;
+      const { IDENTITY, OTHER_IDENTITY } = RuntimeServerFixture;
+
+      await fixture.server.handshakesEndedAsync();
+      const authenticated = await RuntimeServerTests.waitForHandshakeAsync(fixture, "cli", IDENTITY);
+      const verified = await RuntimeServerTests.waitForHandshakeAsync(fixture, mainProcess, IDENTITY);
+      const otherBuild = await RuntimeServerTests.waitForHandshakeAsync(fixture, "cli", OTHER_IDENTITY);
+      fixture.checkMainProcessAsync = () => Promise.resolve(false);
+      const notMain = await RuntimeServerTests.waitForHandshakeAsync(fixture, mainProcess, IDENTITY);
+      fixture.server.refuse(new Refusal(new Failure(FailureCode.PreShellData, "Move it aside."), ShellMethods.moveAside));
+      const refused = await RuntimeServerTests.waitForHandshakeAsync(fixture, "cli", IDENTITY);
+      const left = await RuntimeServerTests.waitForHandshakeAsync(fixture, null, IDENTITY);
+
+      Assert.areEqual("true|true|true|true|true|true", [authenticated, verified, otherBuild, notMain, refused, left].join("|"));
     });
   }
 
@@ -898,5 +919,19 @@ export class RuntimeServerTests {
   private static async runInFolderAsync(test: (folder: string) => Promise<void>): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-srv-");
     await test(folder.path);
+  }
+
+  private static async waitForHandshakeAsync(fixture: RuntimeServerFixture, client: string | null, identity: BuildIdentity): Promise<boolean> {
+    const sessions = fixture.server.sessionCount;
+    const connection = await fixture.connectAsync();
+    await fixture.waitUntilAsync(() => fixture.server.sessionCount > sessions);
+    const ended = fixture.server.handshakesEndedAsync();
+    const isOpen = await WaitFixture.isPendingAsync(ended);
+    if (Object.isNull(client))
+      connection[Symbol.dispose]();
+    else
+      connection.sendMessages(new Handshake(`${client}:0`, identity, RuntimeServerFixture.TOKEN, client));
+    await ended;
+    return isOpen;
   }
 }

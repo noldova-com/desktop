@@ -11,13 +11,15 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRun, FailureCode, QualifiedName, Request, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
-import { RuntimeBuild } from "@noldova/desktop.runtime";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { CommandRun, FailureCode, Handshake, QualifiedName, Request, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
+import { Endpoint, RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
+import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
+import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class StopMethodTests {
@@ -85,6 +87,39 @@ export class StopMethodTests {
       Assert.areEqual("{\"keptFor\":1}", JSON.stringify(kept.payload));
       Assert.areEqual("[\"Ticking\"]", JSON.stringify(descriptions));
       Assert.areEqual("null", JSON.stringify(responses.get("main:4")?.payload));
+    });
+  }
+
+  @TestMethod
+  @TestData(false, false, "null|undefined")
+  @TestData(true, false, "{\"keptFor\":1}|undefined")
+  @TestData(false, true, "undefined|Conflict")
+  public answersAClientThatLeavesOnlyOnceAnotherFinishedConnectingAndLooksForClientsAndWorkThen(connects: boolean, works: boolean, expected: string): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const { connection: leaving } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const discovery = await fixture.readDiscoveryAsync();
+      using arriving = await RawConnectionFixture.connectAsync(Endpoint.parse(discovery.endpoint));
+      await RuntimeHostFixture.callAsync(leaving, "main:1", ShellMethods.work, null);
+
+      leaving.sendMessages(new Request("main:2", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true, true).toJson()), new Request("main:3", ShellMethods.awake, null));
+      const first = await leaving.readResponseAsync();
+      const isRunning = await WaitFixture.isPendingAsync(host.waitForStopAsync());
+      using work = works ? host.work.begin("Indexing the project") : null;
+      if (connects)
+        arriving.sendMessages(new Handshake("cli:0", RuntimeBuild.identity, discovery.token, "cli"));
+      else
+        arriving[Symbol.dispose]();
+      const answer = await leaving.readAnswerAsync("main:2");
+
+      Assert.areEqual("main:3|true", `${first.id}|${isRunning}`);
+      Assert.areEqual(works, !Object.isNull(work) && !work.signal.aborted);
+      Assert.areEqual(expected, `${JSON.stringify(answer.payload)}|${answer.failure?.code}`);
+      if (connects || works) {
+        Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
+        host.requestStop("test");
+      }
+      Assert.areEqual(connects || works ? "test" : "request", await host.waitForStopAsync());
     });
   }
 }

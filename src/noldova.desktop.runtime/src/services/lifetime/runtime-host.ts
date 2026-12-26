@@ -291,7 +291,7 @@ export class RuntimeHost implements IIdleParticipant {
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash,
       (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t));
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
-    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
+    this.methods.register(ShellMethods.stop, new StopMethod(this.work, () => this.server.handshakesEndedAsync(), t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
     this.methods.register(ShellMethods.quitAnswered, new QuitAnsweredMethod(this.quit));
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
@@ -419,9 +419,11 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private stopWithoutLauncher(): void {
-    this.isLeft = this.isReached && !this.isIdle;
-    if (this.isLeft)
+    this.isLeft = !this.isIdle;
+    if (this.isLeft) {
+      this.unreached[Symbol.dispose]();
       return;
+    }
     this.log.writeLine(this.isReached ? Resources.launcherGoneWhileConnecting : Resources.launcherGone);
     this.requestStop(Resources.stoppedByLauncher);
   }

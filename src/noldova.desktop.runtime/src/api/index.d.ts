@@ -14688,6 +14688,24 @@ export declare class RuntimeServer implements IEventSink {
   public countOtherClients(context: RequestContext): number;
 
   /**
+   * Waits until no connection is between its opening and the answer to its handshake, so {@link RuntimeServer.countOtherClients}
+   * misses no client that is just connecting. A connection that never completes its handshake is closed after the server's
+   * handshake timeout and holds nothing up from then on.
+   *
+   * @returns A promise that resolves once no handshake is open, at once when none is.
+   * @example
+   * ```ts
+   * import type { RequestContext, RuntimeServer } from "@noldova/desktop.runtime";
+   *
+   * export async function isSharedAsync(server: RuntimeServer, context: RequestContext): Promise<boolean> {
+   *   await server.handshakesEndedAsync();
+   *   return server.countOtherClients(context) > 0;
+   * }
+   * ```
+   */
+  public handshakesEndedAsync(): Promise<void>;
+
+  /**
    * Listens on a loopback port the system assigns.
    *
    * @returns A promise of the endpoint.
