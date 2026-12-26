@@ -163,8 +163,12 @@ export class WebViewDownloadRegistry {
     }
   }
 
+  public isWaiting(view: string): boolean {
+    return this.waitingOf(view).length > 0;
+  }
+
   public cancelWaiting(view: string): void {
-    for (const entry of [...this.entries.values()].filter(t => t.view === view && t.download.state === WebViewDownloadState.Waiting))
+    for (const entry of this.waitingOf(view))
       entry.cancel();
   }
 
@@ -184,6 +188,10 @@ export class WebViewDownloadRegistry {
         this.log(Resources.formatWebViewDownloadFolderLeft(String(error)));
       }
     this.stores.clear();
+  }
+
+  private waitingOf(view: string): readonly WebViewDownloadEntry[] {
+    return [...this.entries.values()].filter(t => t.view === view && t.download.state === WebViewDownloadState.Waiting);
   }
 
   private async followAsync(entry: WebViewDownloadEntry): Promise<void> {

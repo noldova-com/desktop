@@ -12,6 +12,7 @@ import { expect } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+import { PdfDocument } from "./pdf-document.ts";
 import { ViewPressFixture } from "./view-press.fixture.ts";
 import { WebViewSessionsFixture } from "./web-view-sessions.fixture.ts";
 
@@ -24,6 +25,7 @@ export class WebViewFormsFixture {
   private static readonly NOTE: string = '<input id="note" name="note">';
   private static readonly PAGES: ReadonlyMap<string, string> = new Map([
     ["plain", ""],
+    ["asks", "<script>addEventListener('beforeunload', event => event.preventDefault());</script>"],
     ["login", '<form><input id="secret" name="p" type="password"></form>'],
     ["shown", '<input id="secret" name="p" type="password"><script>isReady = false; setTimeout(() => { secret.type = "text"; isReady = true; }, 100);</script>'],
     ["replaced", '<input id="secret" name="p" type="password"><script>setTimeout(() => { secret.outerHTML = secret.outerHTML.replace("password", "text"); }, 3000);</script>'],
@@ -79,9 +81,13 @@ export class WebViewFormsFixture {
   }
 
   public async pressInShadowAsync(selector: string): Promise<void> {
+    await this.pressAsync(`document.getElementById("host").shadowRoot.querySelector(${JSON.stringify(selector)})`);
+  }
+
+  public async pressAsync(element: string): Promise<void> {
     await expect.poll(() => this.sessions.runAsync("performance.getEntriesByName('first-paint').length > 0"), "The engine drops a press before the page's first paint.").toBe(true);
     const [x, y] = await this.sessions.runAsync<readonly [number, number]>(
-      `(() => { const box = document.getElementById("host").shadowRoot.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]; })()`);
+      `(() => { const box = ${element}.getBoundingClientRect(); return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]; })()`);
     expect(await new ViewPressFixture(this.mainProcess).pressAsync(null, x, y, "left")).toBe(true);
   }
 
@@ -163,13 +169,21 @@ export class WebViewFormsFixture {
     else if (url.pathname.startsWith("/form/"))
       this.answer(response, url.pathname.slice("/form/".length));
     else
-      return false;
+      return WebViewFormsFixture.answerPdf(response, url.pathname);
     return true;
+  }
+
+  private static answerPdf(response: ServerResponse, address: string): boolean {
+    const document = PdfDocument.find(address);
+    if (!Object.isNull(document))
+      response.writeHead(200, { "Content-Type": "application/pdf" }).end(document);
+    return !Object.isNull(document);
   }
 
   private answer(response: ServerResponse, page: string): void {
     const body = (WebViewFormsFixture.PAGES.get(page) ?? String.empty).replace("OTHER", this.sessions.otherOrigin);
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "sandbox allow-scripts allow-same-origin allow-forms" })
+    const dialogs = page === "asks" ? " allow-modals" : String.empty;
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": `sandbox allow-scripts allow-same-origin allow-forms${dialogs}` })
       .end(`<!doctype html><title>${page}</title><body>${WebViewFormsFixture.NOTE}${body}`);
   }
 }

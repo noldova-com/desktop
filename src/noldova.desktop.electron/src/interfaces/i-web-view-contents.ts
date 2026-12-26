@@ -40,6 +40,9 @@ export interface IWebViewContents {
   isLoading(): boolean;
   isLoadingMainFrame(): boolean;
   isDestroyed(): boolean;
+  isCurrentlyAudible(): boolean;
+  isDevToolsOpened(): boolean;
+  closeUnlessRefusedAsync(): Promise<boolean>;
   canGoBack(): boolean;
   canGoForward(): boolean;
   readHistoryEntry(offset: number): string | null;

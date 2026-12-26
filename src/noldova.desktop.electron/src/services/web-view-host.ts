@@ -31,6 +31,7 @@ import {
   WebViewPrivacy,
   WebViewSitePermission,
   WebViewHistoryKeys,
+  WebViewSleepAnswer,
   WebViewZooms,
   type IKeyStroke,
   type WebViewCommand,
@@ -284,6 +285,8 @@ export class WebViewHost {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open) || !Number.isSafeInteger(contentsId))
       return null;
+    if (open.isAsleep)
+      return { [Resources.isAttachedField]: true };
     const guest = this.engine.findGuest(Number(contentsId));
     if (Object.isNull(guest) || guest.hostId !== windowId || guest.partition !== open.partition || this.isBoundElsewhere(open, guest.contents.id))
       return null;
@@ -437,6 +440,19 @@ export class WebViewHost {
     return true;
   }
 
+  public async sleepAsync(windowId: number, module: unknown, view: unknown, isOnlyAsked: unknown): Promise<string | null> {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open))
+      return null;
+    const asks = (): boolean => this.downloads.isWaiting(open.info.id);
+    const answer = isOnlyAsked === true ? await open.findAwakeReasonAsync(asks) ?? WebViewSleepAnswer.Asleep : await open.sleepAsync(asks);
+    if (this.find(windowId, module, view) !== open)
+      return null;
+    if (answer === WebViewSleepAnswer.Asleep && isOnlyAsked !== true)
+      this.end(open);
+    return answer;
+  }
+
   public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open) || !Object.isNull(open.contents) || this.unbound.has(open))
@@ -532,6 +548,14 @@ export class WebViewHost {
     if (Object.isNull(open) || !Object.isBoolean(isWatched))
       return false;
     open.watchLink(isWatched);
+    return true;
+  }
+
+  public setShown(windowId: number, module: unknown, view: unknown, isShown: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || !Object.isBoolean(isShown))
+      return false;
+    open.isShown = isShown;
     return true;
   }
 

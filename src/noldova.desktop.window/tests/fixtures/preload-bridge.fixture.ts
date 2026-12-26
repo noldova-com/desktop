@@ -123,6 +123,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly webViewCalls: string[] = [];
   public readonly webViewPanes: string[] = [];
   public readonly webViewPageChecks: string[] = [];
+  public readonly webViewsShown: string[] = [];
   public readonly webViewKeys: (readonly string[])[] = [];
   public readonly shortcutAnswers: (readonly [unknown, boolean])[] = [];
   public readonly appShortcuts: JsonObject[] = [];
@@ -137,6 +138,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isHistoryDeclared: boolean = false;
   public webViewAttached: Promise<unknown> = Promise.resolve({ isAttached: true });
   public webViewWithoutPage: Promise<unknown> = Promise.resolve(true);
+  public webViewSleep: Promise<unknown> = Promise.resolve("Asleep");
   public webViewAnswer: unknown = { kind: "Started" };
   public developerToolsAnswer: boolean = true;
   public readonly developerToolsLooks: JsonObject[] = [];
@@ -657,6 +659,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return this.webViewWithoutPage;
   }
 
+  public sleepWebView(moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown> {
+    this.webViewCalls.push(`sleep ${moduleId} ${view} ${isOnlyAsked}`);
+    return this.webViewSleep;
+  }
+
   public keepWebViewPanes(panes: readonly JsonObject[]): void {
     this.webViewPanes.push(JSON.stringify(panes));
   }
@@ -741,6 +748,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public watchWebViewLink(moduleId: string, view: string, isWatched: boolean): void {
     this.webViewCalls.push(`link ${moduleId} ${view} ${String(isWatched)}`);
+  }
+
+  public setWebViewShown(moduleId: string, view: string, isShown: boolean): void {
+    this.webViewsShown.push(`${moduleId} ${view} ${String(isShown)}`);
   }
 
   public logModule(moduleId: string, message: string): void {

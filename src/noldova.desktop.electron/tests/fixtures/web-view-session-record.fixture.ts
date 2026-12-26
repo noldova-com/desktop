@@ -17,6 +17,7 @@ import { FakeSecretStorageHost } from "./fake-secret-storage-host.fixture.js";
 
 export class WebViewSessionRecordFixture extends WebViewSessionRecord {
   public readonly writes: WebViewSavedSession[] = [];
+  public readonly asleep: WebViewSavedSession[] = [];
   public drops: number = 0;
 
   public constructor() {
@@ -31,6 +32,11 @@ export class WebViewSessionRecordFixture extends WebViewSessionRecord {
 
   public override write(session: WebViewSavedSession): void {
     this.writes.push(session);
+  }
+
+  public override writeAsleepAsync(session: WebViewSavedSession): Promise<void> {
+    this.asleep.push(session);
+    return Promise.resolve();
   }
 
   public override drop(): void {

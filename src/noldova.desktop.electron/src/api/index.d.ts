@@ -4991,6 +4991,38 @@ export interface IWebViewContents {
   isDestroyed(): boolean;
 
   /**
+   * Whether the page plays sound now.
+   *
+   * @returns True while it plays.
+   */
+  isCurrentlyAudible(): boolean;
+
+  /**
+   * Whether the page's developer tools are open.
+   *
+   * @returns True while they are open.
+   */
+  isDevToolsOpened(): boolean;
+
+  /**
+   * Ends the page, after its `beforeunload` has run in every frame, without a question to the person. It asks by leaving for `about:blank`,
+   * since the engine's own close of an embedded page ends one that refuses too. A page that refuses to be left stays and raises
+   * `will-prevent-unload`; otherwise `destroyed` follows.
+   *
+   * @returns False when the page stays, true when it ends.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export async function endAsync(contents: IWebViewContents): Promise<string> {
+   *   return await contents.closeUnlessRefusedAsync() ? "ended" : "stays";
+   * }
+   * ```
+   */
+  closeUnlessRefusedAsync(): Promise<boolean>;
+
+  /**
    * Whether the history has an entry before the current one.
    *
    * @returns True when it has.

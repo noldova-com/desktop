@@ -8,7 +8,7 @@
 
 import type { EventEmitter } from "node:events";
 
-import { type NavigationHistory, type WebContents, webContents } from "electron";
+import { type Event, type NavigationHistory, type WebContents, type WebContentsDidStartNavigationEventParams, webContents } from "electron";
 
 import type { IFindInPageOptions } from "../interfaces/i-find-in-page-options.js";
 import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
@@ -71,6 +71,34 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public isDestroyed(): boolean {
     return this.page.isDestroyed();
+  }
+
+  public isCurrentlyAudible(): boolean {
+    return this.page.isCurrentlyAudible();
+  }
+
+  public isDevToolsOpened(): boolean {
+    return this.page.isDevToolsOpened();
+  }
+
+  public async closeUnlessRefusedAsync(): Promise<boolean> {
+    const left = Promise.withResolvers<boolean>();
+    let isLeaving: boolean | null = null;
+    const leave = (details: Event<WebContentsDidStartNavigationEventParams>): void => {
+      if (!details.isMainFrame || details.isSameDocument)
+        return;
+      isLeaving ??= details.url === Resources.blankPage;
+      setImmediate(() => left.resolve(isLeaving === true));
+    };
+    this.page.on(Resources.didStartNavigationEvent, leave);
+    this.page.loadURL(Resources.blankPage).then(() => left.resolve(isLeaving === true), () => left.resolve(isLeaving === true));
+    const hasLeft = await left.promise;
+    if (this.page.isDestroyed())
+      return true;
+    this.page.removeListener(Resources.didStartNavigationEvent, leave);
+    if (hasLeft)
+      this.page.close();
+    return hasLeft;
   }
 
   public canGoBack(): boolean {

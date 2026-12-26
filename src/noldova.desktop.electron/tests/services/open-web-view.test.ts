@@ -9215,6 +9215,137 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("loading", "NoPage")
+  @TestData("sound", "Sound")
+  @TestData("camera", "DevicesInUse")
+  @TestData("upload", "Sending")
+  @TestData("pop-up", "PopUp")
+  @TestData("box", "Question")
+  @TestData("question", "Question")
+  @TestData("tools", "DeveloperTools")
+  @TestData("typed", "TypedText")
+  @TestData("shown", "Shown")
+  @TestData("shown meanwhile", "Shown")
+  @TestData("shown while its session is read meanwhile", "Shown")
+  @TestData("sound meanwhile", "Sound")
+  @TestData("page meanwhile", "Unclear")
+  @TestData("refuses", "RefusesToClose")
+  @TestData("refuses by staying", "RefusesToClose")
+  @TestData("refuses by a failure", "RefusesToClose")
+  public async leavesAPageInUseAwakeAndSaysWhy(way: string, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(WebViewDeclaration.fromJson({ popUps: true, permissions: ["Camera"] }), true);
+    const { contents, open } = harness;
+    const page = new FakeFormPage(contents);
+    await OpenWebViewTests.keepBusyAsync(harness, page, way);
+    const isLasting = !way.startsWith("refuses") && !way.endsWith("meanwhile");
+
+    const answer = await open.sleepAsync();
+    const isAsked = contents.calls.includes("close");
+    const reason = isLasting ? await open.findAwakeReasonAsync() : expected;
+
+    Assert.areEqual([expected, expected].join(","), [answer, reason].join(","));
+    Assert.areEqual(way.startsWith("refuses"), isAsked);
+    Assert.areEqual("false,0", [contents.destroyed, harness.record.asleep.length].join(","));
+  }
+
+  @TestMethod
+  public async leavesAViewAwakeThatNothingCouldBringBackOrThatHasNoPage(): Promise<void> {
+    const plain = await OpenWebViewTests.showAsync();
+    const empty = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, true).startAsync();
+    const unbound = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, true);
+
+    const answers = [await plain.open.sleepAsync(), await empty.open.sleepAsync(), await unbound.open.sleepAsync()];
+
+    Assert.areEqual("NoSession,NoPage,NoPage", answers.join(","));
+  }
+
+  @TestMethod
+  public async leavesAPdfAwakeThatThePersonChanged(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    contents.debugger.replies.set("Runtime.evaluate", params => Promise.resolve({ result: JSON.stringify(params).includes("noldovaIsUnsaved") ? { value: true } : {} }));
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("UnsavedPdf", await open.sleepAsync());
+    Assert.isFalse(contents.destroyed);
+  }
+
+  @TestMethod
+  @TestData(true, "Asleep")
+  @TestData(false, "TypedText")
+  public async leavesTheViewersOwnFieldsOutForAPdfNobodyChangedButNotForAPageThatHoldsOne(isPage: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const page = new FakeFormPage(contents);
+    page.main.isUnsent = true;
+    const answerAsync = contents.debugger.replies.get("Runtime.evaluate");
+    contents.debugger.replies.set("Runtime.evaluate", (params, session) =>
+      JSON.stringify(params).includes("noldovaIsUnsaved") ? Promise.resolve({ result: { value: false } }) : answerAsync?.(params, session) ?? Promise.resolve({}));
+    if (isPage) {
+      const document = new FakeWebViewFrame(1, "https://example.com");
+      await open.judgeResponseAsync({
+        id: 1, url: "https://example.com/a.pdf", resourceType: "mainFrame", frame: document, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
+      });
+      contents.show("https://example.com/a.pdf");
+      const viewer: IWebViewRequest = {
+        id: 2, url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document)
+      };
+      await open.judgeRequestAsync(viewer);
+      await open.judgeResponseAsync({ ...viewer, statusCode: 200 });
+    }
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(expected, await open.sleepAsync());
+  }
+
+  @TestMethod
+  public async endsThePageOfAViewThatSleepsAndKeepsItsSessionAlsoAfterItRefusedOnceAndAnUploadEnded(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const page = new FakeFormPage(contents);
+    const upload: IWebViewRequest = { id: 9, url: "https://example.com/upload", resourceType: "xhr", method: "POST" };
+    await OpenWebViewTests.keepBusyAsync(harness, page, "refuses");
+    const refused = await open.sleepAsync();
+    contents.onClose = () => contents.endPage();
+    contents.leaving = () => Promise.resolve(true);
+    await open.judgeRequestAsync(upload);
+    const sending = await open.sleepAsync();
+    await open.judgeResponseAsync({ ...upload, statusCode: 200 });
+    await open.judgeRequestAsync({ ...upload, id: 10, url: "https://example.com/news", method: "GET" });
+
+    const answer = await open.sleepAsync();
+
+    Assert.areEqual("RefusesToClose,Sending,Asleep", [refused, sending, answer].join(","));
+    Assert.isTrue(contents.destroyed);
+    Assert.areEqual("https://example.com/a", harness.record.asleep.map(t => t.history.currentUrl).join(","));
+  }
+
+  @TestMethod
+  @TestData("closed")
+  @TestData("moved")
+  public async keepsNoSleepingSessionOfAViewThatClosesOrMovesWhileItsPageIsAsked(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    new FakeFormPage(contents);
+    contents.onClose = () => undefined;
+
+    const asked = open.sleepAsync();
+    await Condition.waitAsync(() => contents.calls.includes("close"));
+    const again = await open.sleepAsync();
+    if (way === "closed")
+      open.close();
+    else
+      await open.bindAsync(new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents);
+
+    Assert.areEqual("NoPage,RefusesToClose", [again, await asked].join(","));
+    Assert.areEqual(0, harness.record.asleep.length);
+  }
+
+  @TestMethod
   public async savesAgainLaterWhenThePageChangedWhileItsFormsWereRead(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const page = new FakeFormPage(harness.contents);
@@ -9407,6 +9538,76 @@ export class OpenWebViewTests {
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     harness.contents.show("https://example.com/a");
     return harness;
+  }
+
+  private static async keepBusyAsync(harness: OpenWebViewHarness, page: FakeFormPage, way: string): Promise<void> {
+    const { contents, open } = harness;
+    const site: IWebViewPermissionRequest = { requestingUrl: "https://example.com/a", isMainFrame: true };
+    switch (way) {
+      case "loading":
+        contents.loading = true;
+        break;
+      case "sound":
+        contents.isAudible = true;
+        break;
+      case "camera":
+        void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+        await open.permissions.requestAsync([WebViewPermission.Camera], site);
+        break;
+      case "question":
+        void open.permissions.requestAsync([WebViewPermission.Camera], site);
+        break;
+      case "upload":
+        await open.judgeRequestAsync({ id: 9, url: "https://example.com/upload", resourceType: "xhr", method: "POST" });
+        break;
+      case "pop-up":
+        harness.time += 100;
+        contents.inputInPage("mouseDown");
+        contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(new FakePopUpWindow(41));
+        break;
+      case "box":
+        harness.askBox();
+        break;
+      case "tools":
+        contents.hasTools = true;
+        break;
+      case "typed":
+        page.main.isUnsent = true;
+        break;
+      case "shown":
+        open.isShown = true;
+        break;
+      case "shown meanwhile":
+        page.onRead = () => {
+          open.isShown = true;
+        };
+        break;
+      case "shown while its session is read meanwhile":
+        contents.debugger.replies.set("Page.getLayoutMetrics", () => {
+          open.isShown = true;
+          return Promise.resolve({});
+        });
+        break;
+      case "sound meanwhile":
+        page.onRead = () => {
+          contents.isAudible = true;
+        };
+        break;
+      case "page meanwhile":
+        page.onRead = () => {
+          page.onRead = () => undefined;
+          contents.show("https://example.com/b");
+        };
+        break;
+      case "refuses by staying":
+      case "refuses by a failure":
+        contents.onClose = () => undefined;
+        contents.leaving = () => way === "refuses by staying" ? Promise.resolve(false) : Promise.reject(new Error("The page is gone."));
+        break;
+      default:
+        contents.onClose = () => contents.emit("will-prevent-unload");
+        contents.leaving = () => Promise.resolve(false);
+    }
   }
 
   private static describeStates(session: WebViewSavedSession | null): string {

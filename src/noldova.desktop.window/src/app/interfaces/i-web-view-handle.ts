@@ -7,7 +7,7 @@
  */
 
 import type { Type } from "@angular/core";
-import type { WebViewDownloads, WebViewEvent, WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewZooms } from "@noldova/desktop.protocol";
+import type { WebViewDownloads, WebViewEvent, WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer, WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IWebViewFindOptions } from "./i-web-view-find-options.js";
@@ -51,5 +51,7 @@ export interface IWebViewHandle {
   subscribe(listener: (event: WebViewEvent) => void): () => void;
   watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;
   watchLink(listener: (link: IWebViewLink | null) => void): () => void;
+  sleepAsync(): Promise<WebViewSleepAnswer>;
+  findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null>;
   close(): void;
 }

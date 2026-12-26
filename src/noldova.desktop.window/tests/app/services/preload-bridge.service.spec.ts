@@ -125,6 +125,7 @@ describe("PreloadBridgeService", () => {
     findInWebView: (): Promise<unknown> => Promise.resolve(null),
     closeWebView: (): void => undefined,
     checkWebViewPage: (): Promise<unknown> => Promise.resolve(false),
+    sleepWebView: (): Promise<unknown> => Promise.resolve(null),
     keepWebViewPanes: (): void => undefined,
     keepWebViews: (): unknown => true,
     expectWebView: (): unknown => true,
@@ -140,6 +141,7 @@ describe("PreloadBridgeService", () => {
     answerWebViewBox: (): void => undefined,
     watchWebViewDismissal: (): void => undefined,
     watchWebViewLink: (): void => undefined,
+    setWebViewShown: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined,
     writeStartupPhase: (): void => undefined
@@ -234,6 +236,7 @@ describe("PreloadBridgeService", () => {
     ["no findInWebView", { ...complete, findInWebView: null }],
     ["no closeWebView", { ...complete, closeWebView: null }],
     ["no checkWebViewPage", { ...complete, checkWebViewPage: null }],
+    ["no sleepWebView", { ...complete, sleepWebView: null }],
     ["no keepWebViewPanes", { ...complete, keepWebViewPanes: null }],
     ["no keepWebViews", { ...complete, keepWebViews: null }],
     ["no expectWebView", { ...complete, expectWebView: null }],
@@ -249,6 +252,7 @@ describe("PreloadBridgeService", () => {
     ["no answerWebViewBox", { ...complete, answerWebViewBox: null }],
     ["no watchWebViewDismissal", { ...complete, watchWebViewDismissal: null }],
     ["no watchWebViewLink", { ...complete, watchWebViewLink: null }],
+    ["no setWebViewShown", { ...complete, setWebViewShown: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
     ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
@@ -979,6 +983,19 @@ describe("PreloadBridgeService", () => {
     expect(bridge.webViewCalls.slice(0, 2)).toEqual(["zoom notes 1 in", "zoom notes 1 in"]);
     expect(bridge.webViewCalls.slice(4, 5)).toEqual(["find notes 1 {\"text\":\"plan\",\"matchCase\":true}"]);
     expect(bridge.webViewCalls.at(-1)).toBe("find notes 1 \"next\"");
+  });
+
+  it("reads only an answer it knows when a web view is asked to sleep", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const answers: unknown[] = [];
+
+    for (const answer of ["Asleep", "TypedText", "Gone", null, 1]) {
+      bridge.webViewSleep = Promise.resolve(answer);
+      answers.push(await service.sleepWebViewAsync("notes", "1", false));
+    }
+
+    expect(answers).toEqual(["Asleep", "TypedText", null, null, null]);
   });
 
   it("gives the main process the window's keys with their commands as an app shortcut list", () => {
