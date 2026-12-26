@@ -267,6 +267,25 @@ describe("TabFocusService", () => {
 
       expect([keyed, pressed, moved, lost, late]).toEqual([elements[1], elements[1], elements[0], document.body, elements[1]]);
     });
+
+    it("still moves the focus into a view that shows later once the tab gets the focus again, as when the person comes back to the window, and moves none while the document had no focused element", () => {
+      view.style.visibility = "hidden";
+      showTab();
+      elements[1]?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      view.style.visibility = "";
+      focus.enterView(plan, view);
+      const again = document.activeElement;
+      view.style.visibility = "hidden";
+      elements[0]?.focus();
+      focus.focusPage(plan);
+      const active = vi.spyOn(document, "activeElement", "get").mockReturnValue(null);
+      TestBed.tick();
+      active.mockRestore();
+      view.style.visibility = "";
+      focus.enterView(plan, view);
+
+      expect([again, document.activeElement]).toEqual([view, elements[1]]);
+    });
   });
 
   it("marks only the focus it moves for a module as automatic, into the page of the tab that shows once a module closed another and into content a module asked for", () => {
