@@ -52,6 +52,10 @@ export class PagesWindowPart implements IWindowPart {
       context.openDocument("pages.page", "keeping", "Keeping page");
       return null;
     }));
+    context.registerCommand(new CommandContribution("pages.copyKeeping", "Copy the keeping page", null, null, async () => {
+      context.openDocument("pages.page", "copy", "Copied page");
+      return null;
+    }));
     context.registerCommand(new CommandContribution("pages.openInspecting", "Open the inspecting page", null, null, async () => {
       context.openDocument("pages.page", "inspecting", "Inspecting page");
       return null;

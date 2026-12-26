@@ -12,8 +12,8 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Si
 import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
-  WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewHistoryKeys, type WebViewNavigation, type WebViewPane,
-  WebViewPermissionAnswer
+  WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewHistoryKeys, type WebViewHistoryRules,
+  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
 import { PageBoxKind } from "../enums/page-box-kind.js";
@@ -31,6 +31,7 @@ import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
 import { KeyringNoticeComponent } from "../components/keyring-notice/keyring-notice.component.js";
 import { PageBoxComponent } from "../components/page-box/page-box.component.js";
 import { SitesNoticeComponent } from "../components/sites-notice/sites-notice.component.js";
+import { SwipeArrowComponent } from "../components/swipe-arrow/swipe-arrow.component.js";
 import { EditTarget } from "../models/edit-target.js";
 import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
@@ -149,13 +150,13 @@ export class WebViewService {
     });
   }
 
-  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloadRules, sessionKey: string | null,
+  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloadRules, history: WebViewHistoryRules,
     injector: Injector, allowsDeveloperTools: boolean = false): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
     if (allowsDeveloperTools)
       this.toolsLook.start();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, sessionKey, allowsDeveloperTools);
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, history, allowsDeveloperTools);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id),
@@ -407,6 +408,10 @@ export class WebViewService {
       this.showPageBox(handle, input.box);
       return;
     }
+    if (!Object.isUndefined(input.action)) {
+      this.showSwipeArrow(handle, input.action);
+      return;
+    }
     if (input.kind === WebViewInputKind.BoxEnded) {
       if (handle.pageBox?.id === input.id)
         this.closePageBox(handle);
@@ -485,6 +490,17 @@ export class WebViewService {
     handle.keyringNotice = notice;
     WebViewService.style(handle.frame, Resources.webViewLineFrameStyle);
     WebViewService.style(handle.guest, Resources.webViewLineGuestStyle);
+  }
+
+  private showSwipeArrow(handle: WebViewHandle, action: WebViewAction | null): void {
+    handle.swipeArrow?.close();
+    if (Object.isNull(action) || !handle.isShown)
+      return;
+    const arrow = new WebViewLayer(handle.frame, SwipeArrowComponent, handle.injector, this.application, () => {
+      handle.swipeArrow = null;
+    });
+    arrow.componentRef.setInput(nameof<SwipeArrowComponent>(t => t.action), action);
+    handle.swipeArrow = arrow;
   }
 
   private showPageBox(handle: WebViewHandle, box: PageBox): void {
@@ -773,6 +789,7 @@ export class WebViewService {
     if (!isShown) {
       this.leaveFullScreen(handle);
       this.hidePageBox(handle);
+      handle.swipeArrow?.close();
     }
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
@@ -827,6 +844,7 @@ export class WebViewService {
     handle.sitesNotice?.close();
     handle.keyringNotice?.close();
     handle.pageBox?.layer.close();
+    handle.swipeArrow?.close();
     handle.frame.remove();
     if (handle.isControlled)
       this.paint(handle.tab);

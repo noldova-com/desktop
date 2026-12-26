@@ -437,6 +437,9 @@ export class Resources {
   public static readonly canResumeField: string = "canResume";
   public static readonly choiceField: string = "choice";
   public static readonly waitsWithoutPressField: string = "waitsWithoutPress";
+  public static readonly sessionKeyField: string = "sessionKey";
+  public static readonly keepsFormTextField: string = "keepsFormText";
+  public static readonly historyOfField: string = "historyOf";
   public static readonly needsPermitField: string = "needsPermit";
   public static readonly runningField: string = "running";
   public static readonly isLoadingField: string = "isLoading";
@@ -528,7 +531,7 @@ export class Resources {
     "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents", "Network.setUserAgentOverride", "Emulation.setUserAgentOverride",
     "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders"
   ];
-  public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
+  public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security", "Debugger"];
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
   public static readonly webViewKeysLimit: number = 32;

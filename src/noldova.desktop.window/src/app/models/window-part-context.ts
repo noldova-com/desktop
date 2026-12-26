@@ -13,7 +13,7 @@ import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import {
   type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloadRules,
-  type WebViewPane
+  type WebViewHistoryRules, type WebViewPane
 } from "@noldova/desktop.protocol";
 
 import { AccentEdgeReach } from "../enums/accent-edge-reach.js";
@@ -135,8 +135,8 @@ export class WindowPartContext implements IWindowPartContext {
     this.source = source;
     this.host = host;
     this.webViews = new WindowWebViews(this.moduleId, this.host,
-      (pane, profileKey, name, downloads, sessionKey, allowsDeveloperTools) =>
-        untracked(() => this.openWebViewAsync(pane, profileKey, name, downloads, sessionKey, allowsDeveloperTools)));
+      (pane, profileKey, name, downloads, history, allowsDeveloperTools) =>
+        untracked(() => this.openWebViewAsync(pane, profileKey, name, downloads, history, allowsDeveloperTools)));
     this.secrets = new WindowSecrets(source.moduleId, (method, payload) => untracked(() => host.requestAsync(method, payload)));
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
@@ -1163,9 +1163,9 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloadRules,
-    sessionKey: string | null, allowsDeveloperTools: boolean): Promise<IOwnedWebView> {
+    history: WebViewHistoryRules, allowsDeveloperTools: boolean): Promise<IOwnedWebView> {
     const tab = this.findOwnTab(pane.name.text, pane.instance ?? undefined);
-    return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name, downloads, sessionKey, allowsDeveloperTools);
+    return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name, downloads, history, allowsDeveloperTools);
   }
 
   private markTab(name: string, instance: string | undefined, tabs: Map<string, Set<object>>, show: (tabKey: string, isMarked: boolean) => void): () => void {

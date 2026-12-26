@@ -727,6 +727,8 @@ export class MainProcess {
     window.webContents.on(Resources.beforeMouseEvent, (_event, input) =>
       this.webViews.host.noteWindowPress(contentsId, input, () => window.webContents.executeJavaScript(Resources.pressOrderScript)));
     window.webContents.on(Resources.beforeInputEvent, (_event, input) => this.webViews.host.noteWindowKey(contentsId, input));
+    if (this.options.settings.platform === Resources.macPlatform)
+      window.webContents.on(Resources.inputEvent, (_event, input) => this.webViews.host.noteWindowScroll(contentsId, input.type));
     window.on(Resources.appCommandEvent, (_event, command) => {
       if (this.options.settings.platform === Resources.windowsPlatform)
         this.tellHistoryPress(open, contentsId, Resources.historyCommands.get(command));

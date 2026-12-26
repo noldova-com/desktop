@@ -556,7 +556,7 @@ export class WebViewPrivacyGuardTests {
       await prepared;
       const method = type === "worker" ? "Runtime.evaluate" : WebViewPrivacyGuardTests.ADD;
       const isSent = guest.debugger.framed.splice(0).includes(`s ${method}`);
-      const rules = [Resources.fileDropScript, Resources.noTransportScript, Resources.noWorkerTransportScript];
+      const rules = [Resources.fileDropScript, Resources.absentInPageScript, Resources.absentInWorkerScript];
       const sent = guest.debugger.sent.slice(from).filter(t => t.method === method
         && !rules.some(rule => [Reflect.get(t.params, "source"), Reflect.get(t.params, "expression")].includes(rule))).at(-1);
       return isSent && sent !== undefined ? String(Reflect.get(sent.params, type === "worker" ? "expression" : "source")) : "none";

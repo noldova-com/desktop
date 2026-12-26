@@ -13,7 +13,7 @@ import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, WebViewAction,
-  WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
+  WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, type WebViewHistoryRules, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
   type WebViewPane, type WebViewPermissionAnswer, WebViewSitePermission,
   type WindowAction
 } from "@noldova/desktop.protocol";
@@ -434,17 +434,17 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null,
-    downloads: WebViewDownloadRules, sessionKey: string | null, allowsDeveloperTools: boolean = false): Promise<IOpenedWebView | null> {
-    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads.toJson(), sessionKey, allowsDeveloperTools);
+    downloads: WebViewDownloadRules, history: WebViewHistoryRules, allowsDeveloperTools: boolean = false): Promise<IOpenedWebView | null> {
+    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads.toJson(), history.toJson(), allowsDeveloperTools);
     if (Object.isNull(answer))
       return null;
     const json = JsonReader.fromValue(answer);
     const view = WebViewInfo.fromJson(json.readObject(Resources.webViewViewField).toJson());
     const partition = json.readString(Resources.webViewPartitionField);
     const keys = json.hasField(Resources.webViewKeysField) ? json.readStringArray(Resources.webViewKeysField).map(t => KeyChord.parse(t)) : [];
-    const history = json.hasField(Resources.webViewHistoryField) && json.readBoolean(Resources.webViewHistoryField);
+    const movesHistory = json.hasField(Resources.webViewHistoryField) && json.readBoolean(Resources.webViewHistoryField);
     if (!String.isNullOrWhitespace(partition))
-      return { view, partition, keys, history };
+      return { view, partition, keys, history: movesHistory };
     this.bridge.closeWebView(moduleId, view.id, true);
     return null;
   }
@@ -722,12 +722,18 @@ export class PreloadBridgeService extends ClipboardWriter {
         ...kind === WebViewInputKind.Link ? { link: PreloadBridgeService.readWebViewLink(json.readNullableObject(nameof<IWebViewInput>(t => t.link))) } : {},
         ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: json.readBoolean(nameof<IWebViewInput>(t => t.offersDebianPackage)) } : {},
         ...kind === WebViewInputKind.Box ? { box: PageBox.fromJson(json.readObject(nameof<IWebViewInput>(t => t.box))) } : {},
-        ...kind === WebViewInputKind.BoxEnded ? { id: json.readInteger(nameof<IWebViewInput>(t => t.id)) } : {}
+        ...kind === WebViewInputKind.BoxEnded ? { id: json.readInteger(nameof<IWebViewInput>(t => t.id)) } : {},
+        ...kind === WebViewInputKind.Swipe ? { action: PreloadBridgeService.readSwipe(json) } : {}
       };
     }
     catch {
       return null;
     }
+  }
+
+  private static readSwipe(json: JsonReader): WebViewAction | null {
+    const field = nameof<IWebViewInput>(t => t.action);
+    return Object.isNull(json.readNullableString(field)) ? null : json.readOneOf(field, [WebViewAction.Back, WebViewAction.Forward]);
   }
 
   private static readWebViewLink(json: JsonReader | null): IWebViewLink | null {

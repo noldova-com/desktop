@@ -4,6 +4,21 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.87
+
+**Web views**
+
+- A module whose `webViews.json` has `"history": true` moves its pane through its web views' own history: the mouse's back and forward buttons, the system's keys and commands for them and macOS's swipe between pages reach its window part as one `History` event for each press (#1434).
+  Without it nothing changes.
+- A view opened with `developerTools: true` lets the person open developer tools on its page, in a window of their own with the app's look (#1464).
+  An app's own test double of `IWebViewHandle` must add `openDeveloperToolsAsync`, `closeDeveloperToolsAsync` and `hasDeveloperTools`.
+- `removeKeptEntriesAsync(profileKey, { hosts, addresses })` in a module's runtime part takes single sites and pages out of the sessions kept for its web views, so what a person removes from their history is gone there too (#1462).
+- Web views have no `WebTransport`: it isn't defined, so a site uses its other way (#1469).
+
+**Building an app**
+
+- `package-smoke` checks a Windows app that starts with its tray icon off to its end with its last window, instead of waiting for a notification that never comes (#1475).
+
 ## 0.0.86
 
 **Web views**

@@ -81,6 +81,10 @@ export class ElectronWebViewEngine implements IWebViewEngine {
     return Promise.resolve(process.platform !== Resources.windowsPlatform || systemPreferences.getMediaAccessStatus(device) !== "denied");
   }
 
+  public swipesHistory(): boolean {
+    return !Resources.swipeSettingOff.includes(systemPreferences.getUserDefault(Resources.swipeSetting, "string"));
+  }
+
   public async openDeveloperToolsAsync(contentsId: number, options: IDeveloperToolsOptions): Promise<IDeveloperToolsWindow | null> {
     const guest = webContents.fromId(contentsId);
     return Object.isUndefined(guest) || guest.isDestroyed() ? null : await ElectronDeveloperToolsWindow.openAsync(guest, options);

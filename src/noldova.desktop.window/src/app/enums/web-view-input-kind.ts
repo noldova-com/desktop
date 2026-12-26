@@ -22,5 +22,6 @@ export enum WebViewInputKind {
   SignInsUnread = "SignInsUnread",
   KeychainRefused = "KeychainRefused",
   Box = "Box",
-  BoxEnded = "BoxEnded"
+  BoxEnded = "BoxEnded",
+  Swipe = "Swipe"
 }

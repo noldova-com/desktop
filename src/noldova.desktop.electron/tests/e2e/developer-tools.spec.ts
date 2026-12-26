@@ -142,6 +142,9 @@ test.describe("developer tools", () => {
     await PageBridgeFixture.payloadAsync(window, "pages.click", { view: 0, x: 30, y: 150, button: "right" });
     await PageBridgeFixture.payloadAsync(window, "pages.press", { view: 0, key: "F12", code: "F12", nativeKeyCode: 0 });
     await expect.poll(() => menus.readAsync("heard")).toBe("menu F12 ");
+    for (const pair of [{ key: "F12", code: "KeyA" }, { key: "f12", code: "F12" }, { key: "f12", code: "KeyA" }])
+      await PageBridgeFixture.payloadAsync(window, "pages.press", { view: 0, ...pair, nativeKeyCode: 0 });
+    await expect.poll(() => menus.readAsync("heard")).toBe("menu F12 F12 F12 F12 ");
     expect([await tools.countAsync(), await menus.menu.count()]).toEqual([0, 0]);
 
     expect(await tools.openAsync(id)).toBe(true);
@@ -223,6 +226,81 @@ test.describe("developer tools", () => {
 
     await tools.waitUntilClosedAsync();
     await expect(view).toHaveText("Went on");
+  });
+
+  test("a page paused in the tools, or in a frame of another site, takes no input from an agent, then or later, and still gives its picture", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const window = mainProcess.window;
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    const read = "`${heard} ${document.getElementById(\"field\").value}`";
+    const sendAsync = async (text: string): Promise<string> => JSON.stringify([
+      await PageBridgeFixture.payloadAsync(window, "pages.click", { view: 0, x: 170, y: 12 }),
+      await PageBridgeFixture.payloadAsync(window, "pages.press", { view: 0, key: "x", code: "KeyX", nativeKeyCode: 0 }),
+      await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text })
+    ]);
+    const paused = JSON.stringify([["PagePaused", "PagePaused"], ["PagePaused", "PagePaused"], "PagePaused"]);
+    const frame = await menus.addFrameAsync(menus.otherOrigin);
+    await menus.readAsync("globalThis.heard = \"\"; const field = document.getElementById(\"field\"); field.value = \"\"; field.focus(); "
+      + "for (const name of [\"mousedown\", \"keydown\"]) addEventListener(name, () => { heard += `${name} `; }, true); true");
+    expect(await tools.openAsync(id)).toBe(true);
+    await tools.waitUntilOpenAsync();
+
+    for (const place of [null, frame]) {
+      await expect(async () => {
+        await menus.readAsync("setTimeout(() => { debugger; }); true", place);
+        await expect.poll(() => tools.readTextAsync(), { timeout: 5000 }).toContain("Debugger paused");
+      }).toPass({ timeout: 30000 });
+      await expect.poll(() => sendAsync("lost")).toBe(paused);
+      expect(await PageBridgeFixture.payloadAsync(window, "pages.capture", 0)).toBeGreaterThan(0);
+      await tools.pressAsync("F8");
+      await expect.poll(() => menus.readAsync("1", place)).toBe(1);
+      expect(await menus.readAsync(read)).toBe(" ");
+
+      await menus.readAsync("setTimeout(() => { const end = performance.now() + 1000; while (performance.now() < end); debugger; }); true", place);
+      expect(await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text: "late" })).toBe("PagePaused");
+      await tools.pressAsync("F8");
+      await expect.poll(() => menus.readAsync("1", place)).toBe(1);
+      expect(await menus.readAsync(read)).toBe(" ");
+    }
+
+    await expect.poll(() => sendAsync("kept")).toBe(JSON.stringify([["Taken", "Taken"], ["Taken", "Taken"], null]));
+    await expect.poll(() => menus.readAsync(read)).toMatch(/^mousedown keydown .*kept/u);
+  });
+
+  test("a step in the tools passes over what they ignore or skip, and nothing stops while they block all pauses", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const id = await mainProcess.window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    await menus.readAsync("globalThis.library = (0, eval)(\"({ run: function run(call) { return call(); } })\\n//# sourceURL=ignored-library.js\"); true");
+    expect(await tools.openAsync(id)).toBe(true);
+    await tools.waitUntilOpenAsync();
+    await tools.followStopsAsync();
+
+    await expect(async () => {
+      await menus.readAsync("setTimeout(function start() { debugger; library.run(function own() { return 1; }); }); true");
+      await expect.poll(() => tools.readStopsAsync(), { timeout: 5000 }).toContain("start");
+    }).toPass({ timeout: 30000 });
+    await tools.commandAsync("Debugger.setBlackboxPatterns", { patterns: ["ignored-library"] });
+    await tools.commandAsync("Debugger.stepOver", {});
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start");
+    await tools.commandAsync("Debugger.stepInto", {});
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own");
+
+    await tools.commandAsync("Debugger.setBlackboxPatterns", { patterns: [] });
+    await tools.commandAsync("Debugger.resume", {});
+    await menus.readAsync("setTimeout(function start() { debugger; library.run(function own() { return 1; }); }); true");
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own,start");
+    await tools.commandAsync("Debugger.stepOver", {});
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own,start,start");
+    await tools.stepIntoPastCallerAsync();
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own,start,start,own");
+
+    await tools.commandAsync("Debugger.setSkipAllPauses", { skip: true });
+    await tools.commandAsync("Debugger.resume", {});
+    await menus.readAsync("setTimeout(() => { debugger; globalThis.wentOn = true; }); true");
+    await expect.poll(() => menus.readAsync("globalThis.wentOn === true")).toBe(true);
+    expect(await tools.readStopsAsync()).toBe("start,start,own,start,start,own");
   });
 
   test("the tools wear the app's colors and fonts in Light and Dark, and have every variable the app sets", async ({ mainProcess }, testInfo) => {
