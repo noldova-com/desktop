@@ -822,7 +822,8 @@ export declare enum WebViewEventKind {
   LoadFailed = "LoadFailed",
 
   /**
-   * The origin check refused a navigation of the view's main frame; its details are the `address`, its `origin`, `isRedirect` and `fromPress`.
+   * The origin check refused a navigation of the view's main frame; its details are the `address`, its `origin`, `isRedirect`, `fromPress` and, only for an address the
+   * view may open whose name wasn't found or leads to this computer or its network, `isUnreachable`, `true`.
    * `fromPress` is `true` only for the navigation that is a link's own activation by the person's press: their click on an `a[href]` or `area[href]`
    * in the main frame, whose default the page didn't prevent, to that link's address, within 5 seconds of their own press, read from the same
    * record as `NewWindowRequested.fromLink`; a script's navigation, even right after the person's click on something else, a form, a second
@@ -5112,7 +5113,7 @@ export declare class WebViewInfo {
 
 /**
  * How a view answered a load, a move through its history, a reload or a stop, as the window bridge and the runtime's
- * controls return it; a refusal carries the origin the check refused, and no other answer does.
+ * controls return it; a refusal carries the origin the check refused and says whether only its name was the reason, and no other answer does.
  */
 export declare class WebViewNavigation {
   /**
@@ -5126,11 +5127,18 @@ export declare class WebViewNavigation {
   public readonly origin: string | null;
 
   /**
+   * Whether the view may open the refused site, but its name wasn't found or leads to this computer or its network, as `isUnreachable` of a
+   * `NavigationRefused` event says; an answer without it reads as `false`.
+   */
+  public readonly isUnreachable: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param kind The kind.
    * @param origin The refused origin, for a refusal only; `null` by default.
-   * @throws ArgumentException synchronously when a refusal lacks its origin, or another kind has one.
+   * @param isUnreachable Whether the view may open the site and only its name was the reason, for a refusal only; `false` by default.
+   * @throws ArgumentException synchronously when a refusal lacks its origin, or another kind has one or is unreachable.
    *
    * @example
    * ```ts
@@ -5139,7 +5147,7 @@ export declare class WebViewNavigation {
    * export const answer: WebViewNavigation = new WebViewNavigation(WebViewNavigationKind.Refused, "https://example.net");
    * ```
    */
-  public constructor(kind: WebViewNavigationKind, origin?: string | null);
+  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean);
 
   /**
    * Reads an answer from its wire form.
