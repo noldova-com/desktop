@@ -594,7 +594,7 @@ export class Resources {
   public static readonly cacheStopLimit: number = 1000;
   public static readonly cacheMarkAhead: number = 365 * 24 * 60 * 60 * 1000;
   public static readonly unreachedRequestErrors: ReadonlySet<string> = new Set(["net::ERR_NAME_NOT_RESOLVED", "net::ERR_INTERNET_DISCONNECTED",
-    "net::ERR_CONNECTION_REFUSED", "net::ERR_ADDRESS_UNREACHABLE", "net::ERR_CONNECTION_TIMED_OUT"]);
+    "net::ERR_CONNECTION_REFUSED", "net::ERR_ADDRESS_UNREACHABLE", "net::ERR_CONNECTION_TIMED_OUT", "net::ERR_CACHE_MISS"]);
   public static readonly emptyPage: string = "data:text/html,";
   public static readonly storageReaderClosedMessage: string = "The storage reader is closed.";
   public static readonly dottedHostPattern: RegExp = /\.(?::\d+)?\/?$/;

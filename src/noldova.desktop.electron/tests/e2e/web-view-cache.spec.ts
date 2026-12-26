@@ -150,6 +150,16 @@ test.describe("the HTTP cache of web views", () => {
     expect(cache.takeAsked()).toEqual(["GET /check", "GET /check \"one\""]);
   });
 
+  test("keeps a site's files when a page asks for one only if it is kept, and it isn't", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+    await cache.fetchAsync("/file");
+
+    expect(await cache.fetchAsync("/check", { cache: "only-if-cached", mode: "same-origin" })).toBe("failed");
+
+    expect([await cache.fetchAsync("/file"), await cache.fetchAsync("/check")]).toEqual(["200 4", "200 4"]);
+    expect(cache.takeAsked()).toEqual(["GET /file", "GET /check"]);
+  });
+
   test("asks for the whole file after a cut-off one, whatever else a page asked of it in between", async ({ mainProcess }) => {
     await using cache = await WebViewCacheFixture.openAsync(mainProcess);
 

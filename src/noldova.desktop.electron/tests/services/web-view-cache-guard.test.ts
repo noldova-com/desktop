@@ -184,6 +184,7 @@ export class WebViewCacheGuardTests {
   @TestData("net::ERR_CONNECTION_REFUSED", false)
   @TestData("net::ERR_ADDRESS_UNREACHABLE", false)
   @TestData("net::ERR_CONNECTION_TIMED_OUT", false)
+  @TestData("net::ERR_CACHE_MISS", false)
   public async clearsTheOriginOfARequestThatEndsWithoutAnAnswerUnlessItReachedNoSite(error: string, isCleared: boolean): Promise<void> {
     await this.marksAsync(1);
 
