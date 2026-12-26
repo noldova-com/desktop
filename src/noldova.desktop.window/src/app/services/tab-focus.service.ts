@@ -120,7 +120,8 @@ export class TabFocusService {
 
   public viewOf(tab: Tab): HTMLElement | null {
     const content = [...this.document.querySelectorAll<HTMLElement>(Resources.tabContentSelector)].find(t => t.dataset[Resources.tabContentData] === tab.key);
-    return [...content?.querySelectorAll<HTMLElement>(Resources.webViewGuestSelector) ?? []].find(t => t.checkVisibility({ visibilityProperty: true })) ?? null;
+    return [...content?.querySelectorAll<HTMLElement>(Resources.webViewGuestSelector) ?? []]
+      .find(t => t.checkVisibility({ visibilityProperty: true }) && Object.isNull(t.closest(Resources.behindWebViewSelector))) ?? null;
   }
 
   private askContent(tab: Tab, isForModule: boolean): void {

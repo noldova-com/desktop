@@ -123,7 +123,7 @@ export class WebViewService {
     this.document.addEventListener(Resources.focusInEvent, follow, true);
     const { defaultView } = this.document;
     const tell = (): void => this.tellFocus();
-    defaultView?.addEventListener(Resources.blurEvent, tell);
+    defaultView?.addEventListener(Resources.windowBlurEvent, tell);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
@@ -131,7 +131,7 @@ export class WebViewService {
       root.removeEventListener(Resources.mouseUpEvent, releaseHistory);
       root.removeEventListener(Resources.keyDownEvent, pressHistory);
       this.document.removeEventListener(Resources.focusInEvent, follow, true);
-      defaultView?.removeEventListener(Resources.blurEvent, tell);
+      defaultView?.removeEventListener(Resources.windowBlurEvent, tell);
     });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
@@ -744,8 +744,10 @@ export class WebViewService {
       return;
     if (kept !== this.document.body && kept.isConnected)
       kept.focus({ preventScroll: true });
-    else
+    else {
       handle.guest.blur();
+      this.lastEntered = null;
+    }
   }
 
   private releaseFocus(handle: WebViewHandle): void {
@@ -849,7 +851,9 @@ export class WebViewService {
       handle.frame.style.removeProperty(Resources.visibilityProperty);
     else
       handle.frame.style.setProperty(Resources.visibilityProperty, Resources.hiddenVisibility);
-    if (!handle.isShown && handle.isControlled)
+    const isBehind = !handle.isShown && handle.isControlled;
+    handle.frame.classList.toggle(Resources.behindWebViewClass, isBehind);
+    if (isBehind)
       handle.frame.style.setProperty(Resources.zIndexProperty, Resources.behindZIndex);
     else
       handle.frame.style.removeProperty(Resources.zIndexProperty);

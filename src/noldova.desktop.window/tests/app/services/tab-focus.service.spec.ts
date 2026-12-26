@@ -205,6 +205,27 @@ describe("TabFocusService", () => {
       expect([first, hidden, document.activeElement]).toEqual([view, elements[1], field]);
     });
 
+    it("takes the view the page shows and not a hidden one that keeps painting for an agent, also when that one had the focus last", () => {
+      const frame = document.createElement("div");
+      frame.className = "nol-web-view nol-web-view-behind";
+      const hidden = frame.appendChild(document.createElement("div"));
+      hidden.className = "nol-web-view-guest";
+      hidden.tabIndex = -1;
+      content.prepend(frame);
+      showTab();
+      const first = document.activeElement;
+      focus.notePage(plan, content, hidden);
+      showTab();
+      const last = document.activeElement;
+      view.remove();
+      showTab();
+      const alone = document.activeElement;
+      frame.className = "nol-web-view";
+      showTab();
+
+      expect([first, last, alone, document.activeElement]).toEqual([view, view, elements[1], hidden]);
+    });
+
     it("moves the focus on from the tab into a view that shows later, for a module only as an automatic focus, and leaves another tab's view alone", () => {
       const automatic = TestBed.inject(AutomaticFocusService);
       const moves: boolean[] = [];
