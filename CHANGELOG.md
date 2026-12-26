@@ -8,7 +8,7 @@ Each version's section is written by the pull request that changes the version, 
 
 **Web views**
 
-- A typed address loads again while another tab's page, or a frame in it, has crashed (#1461).
+- A typed address loads again while another tab's page, or a frame in it, has crashed, and a page with a crashed frame no longer ends the app (#1461).
 - Web workers from a `data:` address and workers that a worker starts run, and can load what their page may load (#1447).
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way (#1437).
 - `handle.watchLink(listener)` tells a window part the address of the link the person points at or reached with the keyboard in a web view, also in its frames, with the mouse's place, so the part can show where the link goes (#1438).
