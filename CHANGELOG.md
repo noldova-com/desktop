@@ -37,6 +37,7 @@ Each version's section is written by the pull request that changes the version, 
 **Runtime**
 
 - A module can add a function of its own to its database with `addFunction(name, action)`, which its statements then call like SQLite's (#1487).
+- The runtime still notices that the app that started it has gone after a check for it failed once (#1498).
 
 **Building an app**
 
