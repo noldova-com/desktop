@@ -1660,7 +1660,7 @@ export class Resources {
       "--sys-color-state-hover-on-subtle", "--sys-color-state-hover-on-prominent", "--sys-color-state-focus-highlight"
     ]],
     ["text", ["--sys-color-on-base", "--sys-color-on-surface", "--sys-color-on-tonal-container"]],
-    ["text-muted", ["--sys-color-on-surface-secondary", "--sys-color-on-surface-subtle", "--sys-color-on-surface-variant"]],
+    ["text-muted", ["--sys-color-on-surface-secondary", "--sys-color-on-surface-subtle"]],
     ["accent", ["--sys-color-primary", "--sys-color-primary-bright", "--sys-color-state-focus-ring"]],
     ["border", ["--sys-color-divider", "--sys-color-divider-prominent", "--sys-color-neutral-outline", "--sys-color-outline"]],
     ["code-keyword", ["--sys-color-token-tag", "--sys-color-token-keyword", "--sys-color-token-atom"]],

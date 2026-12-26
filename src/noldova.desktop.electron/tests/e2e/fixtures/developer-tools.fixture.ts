@@ -63,12 +63,24 @@ export class DeveloperToolsFixture {
   }
 
   public readSelectionAsync(): Promise<unknown> {
-    return this.findAsync(`all(document).find(t => t.matches("li.selected") && t.closest("ol.elements-disclosure") !== null)?.textContent ?? ""`);
+    return this.findAsync(`all(document).find(t => t.matches("li.selected") && t.getRootNode().host?.localName === "devtools-tree")
+      ?.textContent.replaceAll("\\u200b", "") ?? ""`);
   }
 
   public async readTextAsync(): Promise<string> {
     return String(await this.findAsync(`all(document).filter(t => t.localName !== "style")
       .flatMap(t => [...t.childNodes].filter(u => u.nodeType === Node.TEXT_NODE)).map(t => t.data.trim()).join(" ")`));
+  }
+
+  public async keepRefusalsAsync(): Promise<void> {
+    await this.readAsync(`(() => {
+      const send = DevToolsAPI.dispatchMessage;
+      globalThis.refusals = 0;
+      DevToolsAPI.dispatchMessage = text => {
+        refusals += String(text).includes("load nothing from the network") ? 1 : 0;
+        return send.call(DevToolsAPI, text);
+      };
+    })()`);
   }
 
   public async followModeAsync(): Promise<void> {

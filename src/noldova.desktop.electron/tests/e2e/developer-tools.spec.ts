@@ -86,7 +86,7 @@ test.describe("developer tools", () => {
     const server = createServer((request, response) => {
       requests.push(`${request.headers.host?.split(":")[0]} ${request.url}`);
       response.writeHead(200, { "Content-Type": "text/html", "Access-Control-Allow-Origin": "*" })
-        .end(request.url !== "/mapped" ? "{}" : `<!doctype html><title>Mapped</title>
+        .end(!request.url?.startsWith("/mapped") ? "{}" : `<!doctype html><title>Mapped</title>
           <script>globalThis.first = 1;\n//# sourceMappingURL=/own.map</script>
           <script>globalThis.second = 2;\n//# sourceMappingURL=http://localhost:${port()}/other.map</script>`);
     });
@@ -113,7 +113,9 @@ test.describe("developer tools", () => {
       await tools.readAsync(`InspectorFrontendHost.openInNewTab("${origin}/linked"); true`);
       await expect.poll(async () => (await menus.readDetailsAsync("NewWindowRequested")).join()).toContain("/linked");
       expect(await tools.readAsync(`new Promise(t => InspectorFrontendHost.loadNetworkResource("${origin}/host.map", "", 1, t)).then(t => t.statusCode)`)).toBe(403);
-      await expect.poll(() => tools.readTextAsync(), { timeout: 20000 }).toContain("/other.map");
+      await tools.keepRefusalsAsync();
+      await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url: `${origin}/mapped?again` });
+      await expect.poll(() => tools.readAsync("refusals"), { timeout: 20000 }).toBeGreaterThan(1);
 
       expect(outside).toBe("rejected,rejected");
       expect(await tools.countAsync()).toBe(1);
@@ -159,10 +161,10 @@ test.describe("developer tools", () => {
     await tools.waitUntilOpenAsync();
 
     await expect(async () => {
-      await menus.readAsync("setTimeout(() => { debugger; document.title = \"Went on\"; }); true");
+      await menus.readAsync("document.title = \"Menus\"; setTimeout(() => { debugger; document.title = \"Went on\"; }); true");
       await expect.poll(() => tools.readTextAsync(), { timeout: 5000 }).toContain("Debugger paused");
     }).toPass({ timeout: 30000 });
-    expect(await view.textContent()).toBe("Menus");
+    await expect(view).toHaveText("Menus");
     await tools.closeAsync(id);
 
     await tools.waitUntilClosedAsync();
