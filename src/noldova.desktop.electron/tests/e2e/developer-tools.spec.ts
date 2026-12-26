@@ -234,11 +234,12 @@ test.describe("developer tools", () => {
     await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
     const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
     const read = "`${heard} ${document.getElementById(\"field\").value}`";
-    const sendAsync = async (text: string): Promise<readonly unknown[]> => [
+    const sendAsync = async (text: string): Promise<string> => JSON.stringify([
       await PageBridgeFixture.payloadAsync(window, "pages.click", { view: 0, x: 170, y: 12 }),
       await PageBridgeFixture.payloadAsync(window, "pages.press", { view: 0, key: "x", code: "KeyX", nativeKeyCode: 0 }),
       await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text })
-    ];
+    ]);
+    const paused = JSON.stringify([["PagePaused", "PagePaused"], ["PagePaused", "PagePaused"], "PagePaused"]);
     const frame = await menus.addFrameAsync(menus.otherOrigin);
     await menus.readAsync("globalThis.heard = \"\"; const field = document.getElementById(\"field\"); field.value = \"\"; field.focus(); "
       + "for (const name of [\"mousedown\", \"keydown\"]) addEventListener(name, () => { heard += `${name} `; }, true); true");
@@ -250,7 +251,7 @@ test.describe("developer tools", () => {
         await menus.readAsync("setTimeout(() => { debugger; }); true", place);
         await expect.poll(() => tools.readTextAsync(), { timeout: 5000 }).toContain("Debugger paused");
       }).toPass({ timeout: 30000 });
-      await expect.poll(() => sendAsync("lost")).toEqual(["PagePaused", "PagePaused", "PagePaused"]);
+      await expect.poll(() => sendAsync("lost")).toBe(paused);
       expect(await PageBridgeFixture.payloadAsync(window, "pages.capture", 0)).toBeGreaterThan(0);
       await tools.pressAsync("F8");
       await expect.poll(() => menus.readAsync("1", place)).toBe(1);
@@ -263,7 +264,7 @@ test.describe("developer tools", () => {
       expect(await menus.readAsync(read)).toBe(" ");
     }
 
-    await expect.poll(() => sendAsync("kept")).toEqual(["Taken", "Taken", "Taken"]);
+    await expect.poll(() => sendAsync("kept")).toBe(JSON.stringify([["Taken", "Taken"], ["Taken", "Taken"], null]));
     await expect.poll(() => menus.readAsync(read)).toMatch(/^mousedown keydown .*kept/u);
   });
 

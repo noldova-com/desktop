@@ -128,8 +128,8 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async request => {
         const view = Number(RuntimePart.field(request.payload, Resources.viewField));
         const text = String(RuntimePart.field(request.payload, Resources.textField));
-        await views.relay.sendAsync(RuntimePart.find(views, view), Resources.insertTextMethod, { text }, Resources.captureTimeout);
-        return null;
+        const answer = await RuntimePart.sendInputAsync(views, RuntimePart.find(views, view), Resources.insertTextMethod, { text });
+        return answer === Resources.takenAnswer ? null : answer;
       }
     });
     RuntimePart.registerFocusMethods(context);
