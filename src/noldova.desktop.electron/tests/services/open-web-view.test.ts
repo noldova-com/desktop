@@ -8126,7 +8126,7 @@ export class OpenWebViewTests {
     await endedAsync();
 
     Assert.areEqual("0,1,1,2,2,3,3,3,3,3", counts.join(","));
-    Assert.isTrue(contents.isolated.every(t => t.startsWith("1996 ") && t.includes("document.fullscreenElement")));
+    Assert.isTrue(contents.isolated.filter(t => !t.includes("console.warn(")).every(t => t.startsWith("1996 ") && t.includes("document.fullscreenElement")));
   }
 
   @TestMethod

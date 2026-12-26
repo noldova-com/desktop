@@ -1119,13 +1119,13 @@ export class OpenWebView implements IWebViewPressTarget {
   public async takesCopyAsync(request: IWebViewPermissionRequest): Promise<boolean> {
     const isTaken = await this.isAskedByPressAsync(request);
     if (!isTaken)
-      this.refuseQuietly(Resources.copyPermission, request);
+      this.refuseQuietly(Resources.copyPermission);
     return isTaken;
   }
 
   public async refusePermissionAsync(name: string, request: IWebViewPermissionRequest): Promise<void> {
     if (Resources.quietPermissions.includes(name) || !await this.isAskedByPressAsync(request))
-      this.refuseQuietly(name, request);
+      this.refuseQuietly(name);
     else if (!this.isClosed)
       this.refuse(Resources.permissionRequest);
   }
@@ -2833,9 +2833,9 @@ export class OpenWebView implements IWebViewPressTarget {
       this.refuse(reason);
   }
 
-  private refuseQuietly(name: string, request: IWebViewPermissionRequest): void {
+  private refuseQuietly(name: string): void {
     if (!this.isClosed)
-      this.quietRefusals.note(name, OpenWebView.originOf(request.requestingUrl), this.pressCount + this.navigationCount);
+      this.quietRefusals.note(name, String.empty, this.pressCount + this.navigationCount);
   }
 
   private tellConsole(script: string): void {

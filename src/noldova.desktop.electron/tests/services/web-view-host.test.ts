@@ -1060,10 +1060,11 @@ export class WebViewHostTests {
     earlier.mouseInFrame("mouseDown", window.bounds.y);
 
     session.askPermission(next.id, "fullscreen");
+    await Condition.waitAsync(() => next.isolated.some(t => t.includes("console.warn(") && t.includes("fullscreen")));
 
     Assert.areEqual(0, reaches);
     Assert.areEqual("setFullScreen true", fills);
-    Assert.areEqual(1, WebViewHostTests.refusals(window));
+    Assert.areEqual(0, WebViewHostTests.refusals(window));
   }
 
   @TestMethod

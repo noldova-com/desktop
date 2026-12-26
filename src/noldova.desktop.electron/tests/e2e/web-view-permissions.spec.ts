@@ -314,27 +314,26 @@ test.describe("what a page may use", () => {
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError");
   });
 
-  test("what a page asks for by itself, or on an agent's click, only its console tells, and the person hears of what they pressed for, but never of lasting storage", async ({ mainProcess, server }) => {
+  test("the person hears of what they pressed for, but never of lasting storage, and only its console tells what a page asks for by itself or on an agent's click", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
     await listenAsync(mainProcess);
 
-    expect(await askInPageAsync(mainProcess, "Notification.requestPermission()")).toBe("denied");
-    expect(await askInPageAsync(mainProcess, "navigator.storage.persist().then(String)")).toBe("false");
-    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["notifications", "persistent-storage"]);
-    await askInPageAsync(mainProcess, "void addEventListener('click', () => Notification.requestPermission().then(t => got.push(t)), { once: true })");
-    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.click", { view: 0, x: blank, y: 15 });
-    await expect.poll(() => readGotAsync(mainProcess)).toBe("denied");
-    expect(await countRefusalsAsync(mainProcess)).toBe(0);
-    await loadAsync(mainProcess, `${originOf(server)}/again`);
     await askInPageAsync(mainProcess, "void addEventListener('click', () => navigator.storage.persist().then(t => got.push(String(t))), { once: true })");
     await pressAsync(mainProcess, blank);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("false");
-    await expect.poll(async () => (await readConsoleAsync(mainProcess)).filter(t => t === "persistent-storage").length).toBe(2);
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage"]);
     expect(await countRefusalsAsync(mainProcess)).toBe(0);
     await askInPageAsync(mainProcess, "void addEventListener('click', () => Notification.requestPermission().then(t => got.push(t)), { once: true })");
     await pressAsync(mainProcess, blank);
-
     await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
+    await loadAsync(mainProcess, `${originOf(server)}/again`);
+    expect(await askInPageAsync(mainProcess, "Notification.requestPermission()")).toBe("denied");
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage", "notifications"]);
+    await askInPageAsync(mainProcess, "void addEventListener('click', () => navigator.wakeLock.request('screen').catch(t => got.push(t.name)), { once: true })");
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.click", { view: 0, x: blank, y: 15 });
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage", "notifications", "screen-wake-lock"]);
+
+    expect(await countRefusalsAsync(mainProcess)).toBe(1);
   });
 
   test("a yes of the person doesn't stand above a no of macOS or Windows", async ({ mainProcess, server }) => {
