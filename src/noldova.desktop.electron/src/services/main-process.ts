@@ -517,7 +517,7 @@ export class MainProcess {
       });
     app.on(Resources.beforeQuitEvent, (event: IPreventableEvent) => this.beforeQuit(event));
     app.on(Resources.windowAllClosedEvent, () => {
-      if (!this.keepsRunningWithoutWindows())
+      if (!this.phase.isExiting && !this.keepsRunningWithoutWindows())
         app.quit();
     });
     if (this.options.settings.platform === Resources.linuxPlatform) {
@@ -888,7 +888,7 @@ export class MainProcess {
     this.webViews.sessions.settle(() => {
       for (const open of this.windows.all)
         open.closeNow();
-      this.options.electron.app.quit();
+      this.webViews.host.settleCaches(() => this.options.electron.app.quit());
     });
   }
 
@@ -931,10 +931,10 @@ export class MainProcess {
     this.startup.close();
     this.webViews.host.saveSessions();
     this.release();
-    this.webViews.sessions.settle(() => {
+    this.webViews.sessions.settle(() => this.webViews.host.settleCaches(() => {
       this.options.log.flush();
       void this.options.log.closeAsync().then(() => this.options.electron.app.exit(Resources.quitExitCode));
-    });
+    }));
   }
 
   private release(): void {

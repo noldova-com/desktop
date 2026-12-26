@@ -171,8 +171,8 @@ export class FakeWebViewSession implements IWebViewSession {
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
   }
 
-  public clearAnswersAsync(origin: string): Promise<void> {
-    this.clearedAnswers.push(origin);
+  public clearAnswersAsync(origin: string | null): Promise<void> {
+    this.clearedAnswers.push(origin ?? "every site");
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
   }
 

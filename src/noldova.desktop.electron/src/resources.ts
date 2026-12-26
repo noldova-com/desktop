@@ -552,6 +552,11 @@ export class Resources {
   public static readonly answerDataTypes: readonly ["cache"] = ["cache"];
   public static readonly rangeHeader: string = "range";
   public static readonly unmodifiedSinceHeader: string = "if-unmodified-since";
+  public static readonly webViewCacheFile: string = "noldova-web-view-cache.txt";
+  public static readonly replaceFileFlag: string = "w";
+  public static readonly cacheInUse: string = "In use";
+  public static readonly cacheEndedCleanly: string = "Ended cleanly";
+  public static readonly cacheStopLimit: number = 1000;
   public static readonly cacheMarkAhead: number = 365 * 24 * 60 * 60 * 1000;
   public static readonly unreachedRequestErrors: ReadonlySet<string> = new Set(["net::ERR_NAME_NOT_RESOLVED", "net::ERR_INTERNET_DISCONNECTED",
     "net::ERR_CONNECTION_REFUSED", "net::ERR_ADDRESS_UNREACHABLE", "net::ERR_CONNECTION_TIMED_OUT"]);
@@ -2563,8 +2568,12 @@ export class Resources {
     return `The permissions of ${module}'s sites could not be saved, so the next start reads the earlier ones: ${error}`;
   }
 
-  public static formatWebViewCacheNotCleared(origin: string): string {
-    return `The stored answers of ${origin} could not be cleared, so the profile's requests go past the cache from now on.`;
+  public static formatWebViewCacheSignFailed(message: string): string {
+    return `Whether a profile's cache ended cleanly could not be kept: ${message}`;
+  }
+
+  public static formatWebViewCacheNotCleared(origin: string | null): string {
+    return `The stored answers of ${origin ?? "every site"} could not be cleared, so the profile's requests go past the cache from now on.`;
   }
 
   public static formatWebViewSystemNotAsked(permission: string, error: string): string {

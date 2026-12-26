@@ -1098,8 +1098,9 @@ export class MainProcessTests {
     MainProcessStartFixture.firstWindow(electron).destroy();
     electron.app.emit("window-all-closed");
     await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+    electron.app.emit("window-all-closed");
 
-    Assert.areEqual("quit prevented", electron.app.calls.at(-2));
+    Assert.areEqual("quit prevented,quit", electron.app.calls.slice(-2).join(","));
   }
 
   @TestMethod

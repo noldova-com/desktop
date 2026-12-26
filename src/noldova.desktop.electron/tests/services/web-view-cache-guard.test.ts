@@ -6,13 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import type { IWebViewHeadersAnswer } from "../../src/interfaces/i-web-view-headers-answer.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import { WebViewCacheGuard } from "../../src/services/web-view-cache-guard.js";
+import { WebViewCacheSign } from "../../src/services/web-view-cache-sign.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
 
@@ -25,7 +30,7 @@ export class WebViewCacheGuardTests {
 
   private readonly session: FakeWebViewSession = new FakeWebViewSession();
   private readonly logs: string[] = [];
-  private readonly guard: WebViewCacheGuard = new WebViewCacheGuard(this.session, new WebViewOriginCheck(), t => this.logs.push(t));
+  private readonly guard: WebViewCacheGuard = new WebViewCacheGuard(this.session, new WebViewOriginCheck(), t => this.logs.push(t), null);
 
   @TestMethod
   public async leavesARequestToASiteOnTheInternetAsItIs(): Promise<void> {
@@ -258,12 +263,136 @@ export class WebViewCacheGuardTests {
     await Assert.throwsAsync(() => this.guard.judgeAsync(WebViewCacheGuardTests.request(1), false), RangeError);
   }
 
+  @TestMethod
+  public async clearsEveryStoredAnswerBeforeTheFirstRequestUnlessTheLastRunEndedCleanly(): Promise<void> {
+    await WebViewCacheGuardTests.runAsync(async folder => {
+      const clears: string[] = [];
+      for (const ends of [true, false, true]) {
+        const session = new FakeWebViewSession();
+        const guard = this.guardOf(session, folder);
+        await guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+        clears.push(session.clearedAnswers.join(","));
+        await guard.endAsync(1, null);
+        if (ends)
+          await guard.stopAsync();
+      }
+
+      Assert.areEqual("every site||every site", clears.join("|"));
+      Assert.areEqual(String.empty, this.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async letsEveryRequestGoPastTheCacheWhenItsSignCanNotBeKept(): Promise<void> {
+    await WebViewCacheGuardTests.runAsync(async folder => {
+      const file = join(folder, "file");
+      await writeFile(file, String.empty);
+      const guard = this.guardOf(this.session, file);
+
+      const answer = await guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+      await guard.endAsync(1, null);
+      await guard.stopAsync();
+
+      Assert.isTrue(WebViewCacheGuardTests.isMarked(answer));
+      Assert.areEqual(1, this.logs.length);
+      Assert.isTrue(this.logs.join().startsWith("Whether a profile's cache ended cleanly could not be kept: "));
+    });
+  }
+
+  @TestMethod
+  public async logsASignThatCanNotBeWrittenAtTheEnd(): Promise<void> {
+    await WebViewCacheGuardTests.runAsync(async folder => {
+      const profile = join(folder, "profile");
+      const guard = this.guardOf(this.session, profile);
+      await guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+      await guard.endAsync(1, null);
+      await rm(profile, { recursive: true });
+
+      await guard.stopAsync();
+
+      Assert.areEqual(1, this.logs.length);
+    });
+  }
+
+  @TestMethod
+  public async endsOnlyOnceItsRequestsEndedAndTheCutOffOnesAreCleared(): Promise<void> {
+    await this.marksAsync(1);
+    await this.passAsync(1);
+    let isStopped = false;
+    const stopped = this.guard.stopAsync().then(() => {
+      isStopped = true;
+    });
+    const late = await this.guard.sendAsync(WebViewCacheGuardTests.request(2), { cancel: false });
+    const before = [isStopped, late.cancel, this.session.clearedAnswers.length].join(",");
+
+    await this.guard.endAsync(1, WebViewCacheGuardTests.ABORTED);
+    await stopped;
+
+    Assert.areEqual("false,true,0|https://example.com", `${before}|${this.session.clearedAnswers.join(",")}`);
+  }
+
+  @TestMethod
+  public async cancelsARequestThatStillWaitsForItsLookupWhenTheAppQuits(): Promise<void> {
+    const lookup = Promise.withResolvers<readonly string[]>();
+    this.session.lookups.set("example.com", lookup.promise);
+    const sent = this.guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+    const stopped = this.guard.stopAsync();
+
+    lookup.resolve([WebViewCacheGuardTests.PUBLIC]);
+    const answer = await sent;
+    await this.guard.endAsync(1, WebViewCacheGuardTests.ABORTED);
+    await stopped;
+
+    Assert.areEqual("true,0", [answer.cancel, this.session.clearedAnswers.length].join(","));
+  }
+
+  @TestMethod
+  public async givesNoSignOfACleanEndWhenAnAnswerCanNotBeCleared(): Promise<void> {
+    await WebViewCacheGuardTests.runAsync(async folder => {
+      const session = new FakeWebViewSession();
+      const guard = this.guardOf(session, folder);
+      await guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+      session.clearFailure = new ProfileNotClearedException();
+      await guard.endAsync(1, WebViewCacheGuardTests.ABORTED);
+      await guard.stopAsync();
+
+      await this.guardOf(this.session, folder).sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+
+      Assert.areEqual("every site", this.session.clearedAnswers.join(","));
+    });
+  }
+
+  @TestMethod
+  public async forgetsTheCutOffAddressesOnceTheProfileIsCleared(): Promise<void> {
+    await this.marksAsync(1);
+    await this.passAsync(1);
+    await this.guard.endAsync(1, WebViewCacheGuardTests.ABORTED);
+
+    await this.guard.clearDataAsync();
+
+    Assert.areEqual("1,false", [this.session.clears, await this.marksAsync(2)].join(","));
+  }
+
+  private guardOf(session: FakeWebViewSession, folder: string): WebViewCacheGuard {
+    return new WebViewCacheGuard(session, new WebViewOriginCheck(), t => this.logs.push(t), new WebViewCacheSign(folder));
+  }
+
   private async marksAsync(id: number, url: string = WebViewCacheGuardTests.URL): Promise<boolean> {
     return WebViewCacheGuardTests.isMarked(await this.guard.sendAsync(WebViewCacheGuardTests.request(id, url), { cancel: false }));
   }
 
   private passAsync(id: number): Promise<void> {
     return this.guard.judgeAsync({ ...WebViewCacheGuardTests.request(id), ip: WebViewCacheGuardTests.PUBLIC }, true);
+  }
+
+  private static async runAsync(run: (folder: string) => Promise<void>): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      await run(folder);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   }
 
   private static request(id: number, url: string = WebViewCacheGuardTests.URL): IWebViewRequest {

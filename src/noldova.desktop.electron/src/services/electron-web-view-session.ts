@@ -150,8 +150,17 @@ export class ElectronWebViewSession implements IWebViewSession {
     return this.clearOriginAsync(origin, Resources.siteDataTypes);
   }
 
-  public clearAnswersAsync(origin: string): Promise<void> {
-    return this.clearOriginAsync(origin, Resources.answerDataTypes);
+  public async clearAnswersAsync(origin: string | null): Promise<void> {
+    if (!Object.isNull(origin)) {
+      await this.clearOriginAsync(origin, Resources.answerDataTypes);
+      return;
+    }
+    try {
+      await this.profile.clearCache();
+    }
+    catch (error) {
+      throw new ProfileNotClearedException(new ExceptionOptions(error));
+    }
   }
 
   public openStorageReader(): IWebViewStorageReader {

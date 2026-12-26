@@ -15,31 +15,43 @@ import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { WebViewCacheUse } from "../models/web-view-cache-use.js";
 import { Resources } from "../resources.js";
+import type { WebViewCacheSign } from "./web-view-cache-sign.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewCacheGuard {
   private readonly session: IWebViewSession;
   private readonly check: WebViewOriginCheck;
   private readonly log: (text: string) => void;
+  private readonly sign: WebViewCacheSign | null;
+  private readonly ready: Promise<void>;
+  private readonly quiet: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly running: Map<number, WebViewCacheUse> = new Map();
   private readonly cutOff: Set<string> = new Set();
+  private readonly clears: Set<Promise<void>> = new Set();
   private isUncertain: boolean = false;
+  private isStopping: boolean = false;
 
-  public constructor(session: IWebViewSession, check: WebViewOriginCheck, log: (text: string) => void) {
+  public constructor(session: IWebViewSession, check: WebViewOriginCheck, log: (text: string) => void, sign: WebViewCacheSign | null) {
     this.session = session;
     this.check = check;
     this.log = log;
+    this.sign = sign;
+    this.ready = Object.isNull(sign) ? Promise.resolve() : this.startAsync(sign);
   }
 
   public async sendAsync(request: IWebViewRequest, answer: IWebViewHeadersAnswer): Promise<IWebViewHeadersAnswer> {
-    this.running.delete(request.id);
+    this.forget(request.id);
     const address = WebViewCacheGuard.addressOf(request.url);
     if (answer.cancel || Object.isNull(address))
       return answer;
+    if (this.isStopping)
+      return { cancel: true };
     const isShared = [...this.running.values()].some(t => t.address === address);
     const use = new WebViewCacheUse(address);
     this.running.set(request.id, use);
-    const isElsewhere = await this.isElsewhereAsync(request.url);
+    const [isElsewhere] = await Promise.all([this.isElsewhereAsync(request.url), this.ready]);
+    if (this.isStopping)
+      return { cancel: true };
     const goesPastCache = isShared || isElsewhere || this.isUncertain || this.cutOff.has(address) || WebViewCacheGuard.asksForPart(request) || WebViewCacheGuard.losesCookies(request, answer);
     use.send(goesPastCache);
     return goesPastCache ? { ...answer, requestHeaders: WebViewCacheGuard.mark(answer.requestHeaders ?? request.requestHeaders ?? {}) } : answer;
@@ -50,18 +62,62 @@ export class WebViewCacheGuard {
     use?.answer();
     const address = WebViewCacheGuard.addressOf(request.url);
     if (!Object.isNull(address) && (!isAllowed || (use?.goesPastCache !== true && await this.cameFromElsewhereAsync(request))))
-      await this.clearAsync(address);
+      await this.clearAsync(new URL(address).origin);
     if (isAllowed)
       use?.pass();
   }
 
   public noteRedirect(requestId: number): void {
-    this.running.delete(requestId);
+    this.forget(requestId);
   }
 
   public async endAsync(requestId: number, error: string | null): Promise<void> {
     const use = this.running.get(requestId);
+    const ended = this.noteEndAsync(use, error);
+    this.forget(requestId);
+    await ended;
+  }
+
+  public async clearDataAsync(): Promise<void> {
+    const cleared = [...this.cutOff];
+    await this.session.clearStorageDataAsync();
+    for (const file of cleared)
+      this.cutOff.delete(file);
+  }
+
+  public async stopAsync(): Promise<void> {
+    this.isStopping = true;
+    this.settle();
+    await Promise.all([this.ready, this.quiet.promise]);
+    await Promise.all(this.clears);
+    for (const origin of new Set([...this.cutOff].map(t => new URL(t).origin)))
+      await this.clearAsync(origin);
+    if (!Object.isNull(this.sign) && !this.isUncertain)
+      await this.sign.writeAsync().catch((error: unknown) => this.log(Resources.formatWebViewCacheSignFailed(String(error))));
+  }
+
+  private async startAsync(sign: WebViewCacheSign): Promise<void> {
+    try {
+      if (!await sign.takeAsync())
+        await this.clearAsync(null);
+    }
+    catch (error) {
+      this.isUncertain = true;
+      this.log(Resources.formatWebViewCacheSignFailed(String(error)));
+    }
+  }
+
+  private forget(requestId: number): void {
     this.running.delete(requestId);
+    this.settle();
+  }
+
+  private settle(): void {
+    if (this.isStopping && this.running.size === 0)
+      this.quiet.resolve();
+  }
+
+  private async noteEndAsync(use: WebViewCacheUse | undefined, error: string | null): Promise<void> {
     if (Object.isUndefined(use) || Object.isNull(error) || !use.wasSent)
       return;
     if (use.hasPassed) {
@@ -70,7 +126,7 @@ export class WebViewCacheGuard {
       return;
     }
     if (use.hasAnswer || !Resources.unreachedRequestErrors.has(error))
-      await this.clearAsync(use.address);
+      await this.clearAsync(new URL(use.address).origin);
   }
 
   private static addressOf(url: string): string | null {
@@ -114,8 +170,13 @@ export class WebViewCacheGuard {
     return await this.session.resolveProxyAsync(url).catch(() => String.empty) !== Resources.directProxy;
   }
 
-  private async clearAsync(address: string): Promise<void> {
-    const origin = new URL(address).origin;
+  private clearAsync(origin: string | null): Promise<void> {
+    const clear = this.clearAnswersAsync(origin).finally(() => this.clears.delete(clear));
+    this.clears.add(clear);
+    return clear;
+  }
+
+  private async clearAnswersAsync(origin: string | null): Promise<void> {
     const cleared = [...this.cutOff].filter(t => new URL(t).origin === origin);
     try {
       await this.session.clearAnswersAsync(origin);

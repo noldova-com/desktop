@@ -5989,9 +5989,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   clearSiteDataAsync(origin: string): Promise<void>;
 
   /**
-   * Clears the answers the HTTP cache stored for one origin, also those stored under another site's pages, and leaves its cookies and storage.
+   * Clears the answers the HTTP cache stored for one origin, also those stored under another site's pages, or for every site, and leaves cookies and storage.
    *
-   * @param origin The origin, such as `https://example.com`.
+   * @param origin The origin, such as `https://example.com`; `null` for every site.
    * @returns A promise that settles once they are cleared.
    * @throws ProfileNotClearedException asynchronously when the engine can't clear them.
    * @example
@@ -6003,7 +6003,7 @@ export interface IWebViewSession extends ISpellCheckHost {
    * }
    * ```
    */
-  clearAnswersAsync(origin: string): Promise<void>;
+  clearAnswersAsync(origin: string | null): Promise<void>;
 
   /**
    * Opens a reader of what the sites of the session store, with which the host answers a module's `findStoredSitesAsync`.
