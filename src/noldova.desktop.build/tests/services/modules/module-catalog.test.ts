@@ -809,6 +809,22 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  @TestData("Agents", "{\"permissionsModule\":\"notes\"}", "{}")
+  @TestData("Browser", "{\"browserModule\":\"notes\"}", "{}")
+  @TestData("Links", "{}", "{\"browserModule\":\"notes\"}")
+  public async takesAnOptionThatShowsOnlyInSomeAppsAsTheDefaultOfAnAppThatShowsIt(value: string, shown: string, other: string): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "notes.close": value }, JSON.parse(shown));
+    await using hidden = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "notes.close": value }, JSON.parse(other));
+
+    const modules = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(hidden.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual("notes", modules.map(t => t.id).join());
+    Assert.areEqual("The root package.json's desktop.settingDefaults.notes.close is an option in src/modules/notes/settings.json "
+      + "whose shownWith this app doesn't meet.", error.message);
+  }
+
+  @TestMethod
   public acceptsAPermissionsModuleThatDesktopModulesLists(): Promise<void> {
     return ModuleCatalogTests.productRunAsync({ permissionsModule: "sample", name: String.empty }, ModuleCatalogTests.INVALID_NAME);
   }
@@ -1345,15 +1361,25 @@ export class ModuleCatalogTests {
     return document.readObjectArray("modules").map(t => t.toJson());
   }
 
-  private static async createSettingDefaultsTreeAsync(defaults: Readonly<Record<string, unknown>>): Promise<SourceTreeFixture> {
+  private static async createSettingDefaultsTreeAsync(
+    defaults: Readonly<Record<string, unknown>>,
+    product: Readonly<Record<string, unknown>> = {}
+  ): Promise<SourceTreeFixture> {
     const setting = { title: "Restore", description: "Used by the tests.", locality: "Shared", scopes: [], page: "General", group: "Notes" };
+    const options = [
+      { value: "Keep", title: "Keep it" },
+      { value: "Agents", title: "Ask the agents", shownWith: "PermissionsModule" },
+      { value: "Browser", title: "Close the window", shownWith: "BrowserModule" },
+      { value: "Links", title: "Open the links", shownWith: "NoBrowserModule" }
+    ];
     return SourceTreeFixture.createAsync({
-      "package.json": JSON.stringify({ desktop: { modules: ["notes"], settingDefaults: defaults } }),
-      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { settings: ["notes.restore", "notes.width"] } }),
+      "package.json": JSON.stringify({ desktop: { modules: ["notes"], settingDefaults: defaults, product } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { settings: ["notes.restore", "notes.width", "notes.close"] } }),
       "src/modules/notes/settings.json": JSON.stringify({
         settings: [
           { name: "notes.restore", ...setting, type: { kind: "Boolean" }, default: true },
-          { name: "notes.width", ...setting, type: { kind: "Number", minimum: 40, maximum: 60, step: 10 }, default: 50 }
+          { name: "notes.width", ...setting, type: { kind: "Number", minimum: 40, maximum: 60, step: 10 }, default: 50 },
+          { name: "notes.close", ...setting, type: { kind: "Choice", options }, default: "Keep" }
         ]
       })
     });

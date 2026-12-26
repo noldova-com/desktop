@@ -1083,10 +1083,11 @@ export class RuntimeLauncherTests {
     const starter = new RejoiningStarterFixture(fake);
     const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(100, 1_000), RuntimeServerFixture.IDENTITY, starter);
     const texts: string[] = [];
+    const early = [String.empty, "0 s", "1 s", "2 s"];
     const listener = Object.assign(new ClientListenerFixture(), {
       onStartProgress: (text: string, elapsed: string) => {
         texts.push(text);
-        if (elapsed.startsWith("3 "))
+        if (!early.includes(elapsed))
           restored.resolve();
       }
     });

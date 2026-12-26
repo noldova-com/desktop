@@ -107,9 +107,14 @@
   margin: 0;
 }
 
-.nol-about-detail {
+.nol-about-detail,
+.nol-about-below {
   color: var(--nol-text-muted);
   overflow-wrap: anywhere;
+}
+
+.nol-about-below {
+  margin: 0;
 }
 
 .nol-about-progress {

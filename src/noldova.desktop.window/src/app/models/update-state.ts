@@ -22,18 +22,24 @@ export class UpdateState {
   public readonly checkedAt: number | null;
   public readonly reason: string | null;
   public readonly mustMove: boolean;
+  public readonly next: UpdateState | null;
 
-  public constructor(kind: UpdateStateKind, version: string | null, progress: number | null, checkedAt: number | null, reason: string | null, mustMove: boolean) {
+  public constructor(kind: UpdateStateKind, version: string | null, progress: number | null, checkedAt: number | null, reason: string | null, mustMove: boolean,
+    next: UpdateState | null = null) {
     this.kind = kind;
     this.version = version;
     this.progress = progress;
     this.checkedAt = checkedAt;
     this.reason = reason;
     this.mustMove = mustMove;
+    this.next = next;
   }
 
   public static fromJson(value: unknown): UpdateState {
-    const json = JsonReader.fromValue(value);
+    return UpdateState.read(JsonReader.fromValue(value));
+  }
+
+  private static read(json: JsonReader): UpdateState {
     const kind = json.readString(Resources.kindField);
     const known = Object.values(UpdateStateKind).find(t => t === kind);
     if (Object.isUndefined(known))
@@ -47,11 +53,12 @@ export class UpdateState {
     const mustMove = json.readBoolean(Resources.mustMoveField);
     if (mustMove !== (known === UpdateStateKind.Available) && known !== UpdateStateKind.Failed)
       throw new JsonException(Resources.formatInvalidUpdateMove(ProductName.current), Resources.formatJsonPath(json.path, Resources.mustMoveField));
-    return new UpdateState(known, version, progress, json.readNullableInteger(Resources.checkedAtField), json.readNullableString(Resources.reasonField), mustMove);
+    return new UpdateState(known, version, progress, json.readNullableInteger(Resources.checkedAtField), json.readNullableString(Resources.reasonField), mustMove,
+      json.hasField(Resources.nextField) ? UpdateState.read(json.readObject(Resources.nextField)) : null);
   }
 
   public get canCheck(): boolean {
-    return [UpdateStateKind.UpToDate, UpdateStateKind.Available, UpdateStateKind.Failed].includes(this.kind);
+    return Object.isNull(this.next) && [UpdateStateKind.UpToDate, UpdateStateKind.Available, UpdateStateKind.Ready, UpdateStateKind.Failed].includes(this.kind);
   }
 
   public get canRestart(): boolean {

@@ -37,7 +37,7 @@ async function listenAsync(name: string, reached: string[]): Promise<Server> {
 
 function formatCandidate(name: string, server: Server): string {
   const address = server.address();
-  if (Object.isNull(address) || typeof address === "string")
+  if (Object.isNull(address) || Object.isString(address))
     throw new ServerNotListeningException();
   return `candidate:1 1 tcp 2113937151 ${name} ${address.port} typ host tcptype passive`;
 }

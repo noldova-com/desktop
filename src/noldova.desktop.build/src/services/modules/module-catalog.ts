@@ -215,18 +215,33 @@ export class ModuleCatalog {
   }
 
   private static checkSettingDefaults(manifest: JsonReader, declarations: readonly ModuleDeclaration[]): void {
+    const met = ModuleCatalog.metConditions(manifest);
     for (const [name, value] of RootManifest.readSettingDefaults(manifest)) {
       const owner = declarations.find(t => t.declaresSetting(name));
       if (Object.isUndefined(owner))
         throw new BuildException(Resources.formatCatalogSettingDefaultUnknown(name));
-      if (!owner.acceptsSetting(name, value))
+      if (!owner.acceptsSetting(name, value, Resources.settingConditions))
         throw new BuildException(Resources.formatCatalogSettingDefaultRefused(name, owner.settingsFile));
+      if (!owner.acceptsSetting(name, value, met))
+        throw new BuildException(Resources.formatCatalogSettingDefaultHidden(name, owner.settingsFile));
     }
   }
 
-  private static checkProductModules(manifest: JsonReader, listed: readonly IListedModule[]): void {
+  private static metConditions(manifest: JsonReader): readonly string[] {
+    const product = ModuleCatalog.readProduct(manifest);
+    return [
+      ...product.hasField(Resources.permissionsModuleField) ? [Resources.permissionsModuleCondition] : [],
+      product.hasField(Resources.browserModuleField) ? Resources.browserModuleCondition : Resources.noBrowserModuleCondition
+    ];
+  }
+
+  private static readProduct(manifest: JsonReader): JsonReader {
     const desktop = manifest.readObject(Resources.desktopField);
-    const product = desktop.hasField(Resources.productField) ? desktop.readObject(Resources.productField) : JsonReader.fromValue({});
+    return desktop.hasField(Resources.productField) ? desktop.readObject(Resources.productField) : JsonReader.fromValue({});
+  }
+
+  private static checkProductModules(manifest: JsonReader, listed: readonly IListedModule[]): void {
+    const product = ModuleCatalog.readProduct(manifest);
     for (const field of [Resources.permissionsModuleField, Resources.browserModuleField]) {
       const name = product.hasField(field) ? product.readValue(field) : undefined;
       if (!Object.isUndefined(name) && !listed.some(t => t.id === name))

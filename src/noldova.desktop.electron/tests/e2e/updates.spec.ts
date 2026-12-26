@@ -19,6 +19,7 @@ import { CleanupSteps } from "./fixtures/cleanup-steps.ts";
 import { ClockWorkFixture } from "./fixtures/clock-work.fixture.ts";
 import { HelpMenuFixture } from "./fixtures/help-menu.fixture.ts";
 import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
+import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { PageBridgeFixture, type IUpdateState } from "./fixtures/page-bridge.fixture.ts";
 import { ReadyUpdateFixture } from "./fixtures/ready-update.fixture.ts";
 import { SettingsFixture } from "./fixtures/settings.fixture.ts";
@@ -30,6 +31,8 @@ interface IReadyUpdate {
 }
 
 const VERSION = "999.0.0";
+const NEWER_VERSION = "999.0.1";
+const NOT_SIGNED = "Checking for a newer update failed. The update isn't signed by the publisher.";
 const SENT_HEADERS: readonly string[] = ["user-agent", "accept", "range", "cache-control", "host", "connection", "accept-encoding"];
 const NOT_AN_APP_IMAGE = "This copy of Noldova Desktop Sample doesn't run from an AppImage, so it can't install the update.";
 
@@ -189,6 +192,55 @@ test("each request for the update information names the product, its version, pl
   }, { isReady: false, isAppImage: true });
 });
 
+test("while an update is ready, Check for updates downloads a newer one beside it, and the ready one stays offered when the newer one isn't the publisher's", async ({}, testInfo) => {
+  test.skip(process.platform !== "win32", "The development app on macOS and Linux can't install an update, so it never offers one as ready.");
+  await withReadyUpdateAsync(testInfo, async ({ feed, launchAsync }) => {
+    const delivery = await feed.publishHeldAsync(NEWER_VERSION, Buffer.alloc(100_000, "n"));
+    const mainProcess = await launchAsync();
+    const page = mainProcess.window;
+    const about = await openAboutAsync(page);
+    const status = about.locator(".nol-about-status");
+    const below = about.locator(".nol-about-below");
+    const restart = about.getByRole("button", { name: "Restart to update" });
+    const check = about.getByRole("button", { name: "Check for updates" });
+    const takeAsync = async (name: string): Promise<void> => {
+      for (const scheme of ["light", "dark"] as const) {
+        await MediaFixture.emulateAsync(page, { colorScheme: scheme });
+        await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(scheme);
+        await mainProcess.checkpointAsync(`${name}-${scheme}`);
+      }
+    };
+    await expect(status).toContainText(VERSION);
+    await expect(restart).toBeVisible();
+    const places = [await restart.boundingBox(), await check.boundingBox()];
+    await takeAsync("update-ready");
+
+    await check.click();
+    await expect.poll(() => delivery.isAsked).toBe(true);
+    await expect.poll(async () => {
+      delivery.send(10_000);
+      return below.textContent();
+    }).toMatch(/999\.0\.1.*\d+%/);
+    await expect(status).toContainText(VERSION);
+    await expect(restart).toBeVisible();
+    await expect(page.locator(".nol-update-item")).toHaveText(/Restart to update$/);
+    await expect(check).toBeDisabled();
+    const line = await below.locator("span").first().boundingBox();
+    expect([await restart.boundingBox(), await check.boundingBox()]).toEqual(places);
+    await takeAsync("update-newer-downloading");
+
+    delivery.finish();
+    await expect(below).toHaveText(NOT_SIGNED);
+    expect(await readUpdateAsync(page)).toEqual(expect.objectContaining({ kind: "Ready", version: VERSION, reason: NOT_SIGNED }));
+    expect([await restart.boundingBox(), await check.boundingBox()]).toEqual(places);
+    const refused = await below.locator("span").first().boundingBox();
+    expect([refused?.x, refused?.y]).toEqual([line?.x, line?.y]);
+    await takeAsync("update-newer-refused");
+    const logged = mainProcess.acceptFailures(/^main: \S+ The (update's (publisher|signature) check failed|downloaded update was refused|update failed)/);
+    expect(logged).toHaveLength(3);
+  });
+});
+
 test("Restart to update asks first while work runs, changes nothing when the person cancels, and stops the work when they choose to", async ({}, testInfo) => {
   test.skip(process.platform === "linux", "The development app on Linux fails before it offers the restart; the first workflow covers it.");
   test.skip(process.platform === "darwin", "The development app on macOS runs outside Applications, where a ready update only shows as available; the first workflow covers it.");
@@ -250,7 +302,7 @@ test("Restart to update stops Noldova Desktop Sample in every data directory of 
       expect((await readdir(path.join(launched.dataDirectory, "backups"))).filter(t => /^desktop-before-update-\d{8}T\d{6}Z\.sqlite$/.test(t))).toHaveLength(1);
     await expectNewRuntimeAsync(mainProcess, runtime);
     await closeFailureAsync(mainProcess.window, update.reason ?? String.empty);
-    await expect(about.locator(".nol-about-detail")).toHaveText(update.reason ?? String.empty);
+    await expect(about.locator(".nol-about-below")).toHaveText(update.reason ?? String.empty);
     await expect(about.getByRole("button", { name: "Restart to update" })).toBeVisible();
     expect(await mainProcess.isVisibleAsync()).toBe(true);
     await acceptHandoffFailureAsync(mainProcess, update.reason ?? String.empty);

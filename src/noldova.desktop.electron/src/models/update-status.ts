@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 
 import { UpdateStateKind } from "../enums/update-state-kind.js";
@@ -20,18 +21,21 @@ export class UpdateStatus {
   public readonly checkedAt: number | null;
   public readonly reason: string | null;
   public readonly mustMove: boolean;
+  public readonly next: UpdateStatus | null;
 
-  public constructor(kind: UpdateStateKind, version: string | null, progress: number | null, checkedAt: number | null, reason: string | null, mustMove: boolean) {
+  public constructor(kind: UpdateStateKind, version: string | null, progress: number | null, checkedAt: number | null, reason: string | null, mustMove: boolean,
+    next: UpdateStatus | null = null) {
     this.kind = kind;
     this.version = version;
     this.progress = progress;
     this.checkedAt = checkedAt;
     this.reason = reason;
     this.mustMove = mustMove;
+    this.next = next;
   }
 
   public get isBusy(): boolean {
-    return [UpdateStateKind.Checking, UpdateStateKind.Downloading, UpdateStateKind.Ready].includes(this.kind);
+    return !Object.isNull(this.next) || [UpdateStateKind.Checking, UpdateStateKind.Downloading].includes(this.kind);
   }
 
   public toJson(): JsonObject {
@@ -41,7 +45,8 @@ export class UpdateStatus {
       [Resources.updateProgressField]: this.progress,
       [Resources.updateCheckedAtField]: this.checkedAt,
       [Resources.updateReasonField]: this.reason,
-      [Resources.updateMustMoveField]: this.mustMove
+      [Resources.updateMustMoveField]: this.mustMove,
+      ...Object.isNull(this.next) ? {} : { [Resources.updateNextField]: this.next.toJson() }
     };
   }
 }

@@ -16,8 +16,9 @@ import { Resources } from "../resources.js";
 export class AppIcons {
   private readonly folder: string;
   private readonly platform: string;
-  private readonly theme: IThemeHost;
   private readonly files: ReadonlySet<string>;
+
+  public readonly theme: IThemeHost;
 
   public constructor(folder: string, platform: string, theme: IThemeHost, files: ReadonlySet<string>) {
     this.folder = folder;

@@ -53,7 +53,7 @@ export class ModuleDeclaration {
   public readonly noldovaDesktop: VersionRange | null;
   public readonly isFixture: boolean;
   public readonly modulesPrefix: string;
-  private readonly settingChecks: ReadonlyMap<string, (candidate: unknown) => boolean>;
+  private readonly settingChecks: ReadonlyMap<string, (candidate: unknown, conditions: readonly string[]) => boolean>;
 
   private constructor(
     folder: string,
@@ -234,8 +234,8 @@ export class ModuleDeclaration {
     return this.settingChecks.has(name);
   }
 
-  public acceptsSetting(name: string, value: unknown): boolean {
-    return this.settingChecks.get(name)?.(value) === true;
+  public acceptsSetting(name: string, value: unknown, conditions: readonly string[]): boolean {
+    return this.settingChecks.get(name)?.(value, conditions) === true;
   }
 
   public toJson(): IModuleDeclarationJson {

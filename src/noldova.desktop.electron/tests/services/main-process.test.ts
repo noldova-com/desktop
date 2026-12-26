@@ -47,6 +47,8 @@ export class MainProcessTests {
   private static readonly WINDOWS: string = "desktop.appWindowsChanged";
   private static readonly QUIT_ANSWER: number = 2;
   private static readonly CALL_NAME_RULES: string = "MAP ????????-????-4???-????-????????????.local ~NOTFOUND,MAP ????????-????-4???-????-????????????.local. ~NOTFOUND";
+  private static readonly LOOK: string = "org.freedesktop.portal.Settings.Read";
+  private static readonly PORTAL: string = "org.freedesktop.portal.Desktop";
   private static readonly SHORTCUTS: string = "desktop.appShortcutsChanged";
   private static readonly MAC_KEYS: readonly JsonObject[] = ["Mod+Q", "Mod+H", "Mod+Alt+H", "Mod+M", "Mod+Shift+W"].map(t => ({ key: t, command: null, isGlobal: false }));
 
@@ -2663,6 +2665,25 @@ export class MainProcessTests {
     finally {
       await rm(data, { recursive: true, force: true });
     }
+  }
+
+  @TestMethod
+  public async asksTheLinuxDesktopForItsLookAgainWhenItsMonitorEndsAndStopsTheRestWhenItQuits(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    process.programs.answers = (_, programArguments) => Promise.resolve(programArguments.includes(MainProcessTests.LOOK) ? "(<<uint32 1>>,)\n" : "(<false>,)\n");
+    const files = new FakeDeviceFiles();
+    files.appearance.kept = { "desktop.mode": "Light" };
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, process, files);
+    const asked = (): number => process.programs.runs.filter(t => t.programArguments.includes(MainProcessTests.LOOK)).length;
+    await Condition.waitAsync(() => asked() === 1);
+
+    process.programs.exit(process.programs.starts.findIndex(t => t.programArguments.includes(MainProcessTests.PORTAL)));
+    await Condition.waitAsync(() => asked() === 2);
+    electron.app.emit("will-quit");
+
+    Assert.areEqual("light", electron.theme.themeSource);
+    Assert.areEqual(2, process.programs.starts.length);
+    Assert.areEqual(1, process.programs.stops);
   }
 
   @TestMethod

@@ -1058,6 +1058,9 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
   A drag that starts in the same frame of the page is the page's own and goes through, also when it carries a picture as a file, and so does a picture the person pastes.
   The host refuses every drop it can, but an app shouldn't count on this refusal as a protection.
+- A page is told the look the app shows, light or dark, as `prefers-color-scheme`: the one the person chose in Settings, or the computer's while the app follows it.
+  A change reaches the open pages at once, without a reload, and an app that starts tells its first page the look it last showed.
+  The engine has one such look for the whole app, so its own menus, and on macOS the system's dialogs and the window's frame, take it too.
 - A page plays no sound before the person has pressed or typed something on its site in the view, as in an ordinary browser; a video without sound still starts by itself.
   The engine refuses such a sound, as `NotAllowedError`, until the page has had a press or a key.
   An agent's click counts as one for the engine, so the host also keeps the page silent until the person's own: then a page may believe it plays, but nothing is heard.

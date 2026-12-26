@@ -130,7 +130,7 @@ export class WindowFactory {
   }
 
   private followTheme(window: IMainProcessWindow): void {
-    const theme = this.electron.theme;
+    const theme = this.icons.theme;
     const update = (): void => window.setIcon(this.icons.themedWindow);
     theme.on(Resources.themeUpdatedEvent, update);
     window.once(Resources.closedEvent, () => theme.off(Resources.themeUpdatedEvent, update));

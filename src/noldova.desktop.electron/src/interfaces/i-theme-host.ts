@@ -7,6 +7,7 @@
  */
 
 export interface IThemeHost {
+  themeSource: "system" | "light" | "dark";
   readonly shouldUseDarkColors: boolean;
   readonly shouldUseDarkColorsForSystemIntegratedUI: boolean;
 
