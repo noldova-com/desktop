@@ -50,12 +50,14 @@ function writePage(own: string, other: string, kept: string): string {
   return `<!doctype html><title>Workers</title><p>Workers</p><script>
   globalThis.told = [];
   const hear = worker => worker.onmessage = ({ data }) => globalThis.told.push(data);
-  hear(new Worker("data:text/javascript," + encodeURIComponent(${JSON.stringify(writeWorker("data", own, other, kept))})));
+  hear(new Worker("data:text/javascript," + encodeURIComponent(${JSON.stringify(writeWorker("data", own, other, kept))} + "\\n//" + "x".repeat(40000))));
   hear(new Worker("/outer"));
-</script>`;
+  hear(new Worker("/outer-listed"));
+</script><iframe src="${other}/frame"></iframe>`;
 }
 
-test("the filter lists, the address rules and the privacy settings hold for what nested and data: workers load, with their scripts and sockets", async ({ mainProcess }) => {
+test("the filter lists, the address rules and the privacy settings hold for nested and data: workers and what they load, their own scripts and sockets included, beside a page that crashed", async ({ mainProcess }) => {
+  await mainProcess.stopTracingAsync();
   const window = mainProcess.window;
   const seen: string[] = [];
   const homes: string[] = [];
@@ -82,12 +84,16 @@ test("the filter lists, the address rules and the privacy settings hold for what
     const texts = new Map([
       ["/page", writePage(own, other, kept)],
       ["/outer", "const inner = new Worker(\"/worker\"); inner.onmessage = event => postMessage(event.data);"],
-      ["/worker", writeWorker("inner", own, other, kept)]
+      ["/worker", writeWorker("inner", own, other, kept)],
+      ["/outer-listed", "const inner = new Worker(\"/ads/worker?script\"); inner.onmessage = event => postMessage(event.data); inner.onerror = () => postMessage(\"script blocked\");"],
+      ["/ads/worker", "postMessage(\"script ran\");"],
+      ["/frame", "<!doctype html><title>Frame</title><script>new Worker(\"/outer-cookie\");</script>"],
+      ["/outer-cookie", "new Worker(\"/cookie?script\");"]
     ]);
-    if (!texts.has(place))
+    if (!texts.has(place) || place === "/ads/worker")
       note(request);
     const cookies = place === "/cookie" || place === "/home" ? { "Set-Cookie": `${place === "/home" ? "own" : name}=1; SameSite=None; Secure` } : {};
-    response.writeHead(200, { "Content-Type": place === "/page" || place === "/home" ? "text/html" : "text/javascript", "Cache-Control": "no-store", ...cookies }).end(texts.get(place) ?? String.empty);
+    response.writeHead(200, { "Content-Type": ["/page", "/home", "/frame", "/crashed"].includes(place) ? "text/html" : "text/javascript", "Cache-Control": "no-store", ...cookies }).end(texts.get(place) ?? String.empty);
   }).on("upgrade", (request: IncomingMessage) => {
     note(request);
     request.destroy();
@@ -119,9 +125,19 @@ test("the filter lists, the address rules and the privacy settings hold for what
       await openAsync(url);
       const readAsync = (): Promise<unknown> => mainProcess.application.evaluate(({ webContents }, address): Promise<unknown> | undefined =>
         webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === address)?.executeJavaScript("globalThis.told?.toSorted()"), url);
-      await expect.poll(readAsync, { message: "each worker says what it could load", timeout: 15_000 }).toHaveLength(names.length);
+      await expect.poll(readAsync, { message: "each worker says what it could load", timeout: 15_000 }).toHaveLength(names.length + 1);
+      await expect.poll(() => seen.filter(t => t.startsWith("/cookie?script"))).toHaveLength(1);
       return [await readAsync(), seen.toSorted()];
     };
+
+    expect(await requestAsync("pages.navigate", { view: 1, url: `${own}/crashed` })).toEqual({ kind: "Started", origin: null });
+    const crashAsync = (): Promise<boolean> => mainProcess.application.evaluate(({ webContents }, url) => {
+      const page = webContents.getAllWebContents().find(t => t.getURL() === url && !t.isLoading());
+      page?.forcefullyCrashRenderer();
+      return page !== undefined;
+    }, `${own}/crashed`);
+    await expect.poll(crashAsync).toBe(true);
+    await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-event", "Crashed");
 
     await openHomeAsync();
     await requestAsync("pages.privacy", { thirdPartyCookies: "Block", globalPrivacyControl: true });
@@ -137,14 +153,14 @@ test("the filter lists, the address rules and the privacy settings hold for what
     const list = (places: readonly string[], format: (place: string) => string): readonly string[] =>
       places.flatMap(place => names.map(name => `${place}?${name} ${format(place)}`)).toSorted();
     expect(guarded).toEqual([
-      names.map(t => `${t} brought blocked loads blocked loads`),
-      list(["/part.js", "/wanted", "/cookie", "/socket"], () => "- 1")
+      [...names.map(t => `${t} brought blocked loads blocked loads`), "script blocked"],
+      [...list(["/part.js", "/wanted", "/cookie", "/socket"], () => "- 1"), "/cookie?script - 1"].toSorted()
     ]);
     expect(open).toEqual([
-      names.map(t => `${t} brought brought loads loads loads`),
-      list(["/ads/part.js", "/ads/socket", "/ads/unwanted", "/cookie", "/part.js", "/socket", "/wanted"], t => t === "/cookie" || t === "/socket" ? "cookie -" : "- -")
+      [...names.map(t => `${t} brought brought loads loads loads`), "script ran"],
+      [...list(["/ads/part.js", "/ads/socket", "/ads/unwanted", "/cookie", "/part.js", "/socket", "/wanted"], t => t === "/cookie" || t === "/socket" ? "cookie -" : "- -"), "/ads/worker?script - -", "/cookie?script cookie -"].toSorted()
     ]);
-    expect(homes, "only the open round's workers set another site's cookies").toEqual([String.empty, "own=1", [...names.map(t => `${t}=1`), "own=1"].toSorted().join(" ")]);
+    expect(homes, "only the open round's workers set another site's cookies").toEqual([String.empty, "own=1", [...names.map(t => `${t}=1`), "own=1", "script=1"].toSorted().join(" ")]);
     expect(reached).toEqual([]);
   }
   finally {

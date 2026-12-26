@@ -1109,6 +1109,8 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 - The engine names no page for the code of a worker that another worker starts and for a `data:` worker's code, only the origin that asked.
   Such a request goes out only when a page or pop-up of the profile shows that origin, in itself or in a frame, and every one that does would allow it: its allowed sites, the local network rule and its filter each count, so in a view an agent controls it never gets more than that view's page.
   The same pages judge its redirects and its response, and it's refused once none of them shows the origin any more.
+  A page or frame that crashed shows no origin.
+  A `data:` worker's code is part of the page, so it needs only such a page, whatever its length, and no filter is asked about it.
   When one of these pages blocks [third-party cookies](#privacy) for the request's site, the request goes without cookies, and its response sets none.
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   A name that ends in `.local` belongs to the local network, so the host refuses it without looking it up, unless the allowed origins hold its origin.

@@ -1946,7 +1946,12 @@ export class WebViewHostTests {
     session.endRequest(undefined, 4);
     const ended = await session.answerResponseAsync({ ...answered, id: 4 });
     const others = [await ask(5, "https://example.net"), await ask(6, "https://nowhere.example")];
+    await ask(7);
+    first?.show("https://example.net/");
+    second?.show("https://example.net/");
+    const left = session.answerHeaders({ ...request, id: 7, requestHeaders: { Cookie: "a=1" } });
 
+    Assert.areEqual(JSON.stringify({ cancel: true }), JSON.stringify(left));
     Assert.areEqual("false,true,true,false,false,false", [disagree, agree, forwarded, reached, ...others].join(","));
     Assert.areEqual(JSON.stringify({ cancel: false }), JSON.stringify(open));
     Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: {} }), JSON.stringify(sent));

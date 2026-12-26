@@ -634,6 +634,8 @@ export class WebViewHost {
     const privacy = this.privacies.get(WebViewProfile.idOf(partition));
     const own = this.findByContents(request.webContentsId) ?? this.findPopUp(request.webContentsId);
     const pages = Object.isNull(own) ? this.findWorkerPages(partition, session, request) : [own];
+    if (pages.length === 0 && this.workerRequests.isJudged(request.id))
+      return { cancel: true };
     return Object.isUndefined(privacy) ? { cancel: false } : WebViewPrivacyHeaders.judgeAll(privacy, request, WebViewHost.readAddresses(pages));
   }
 
@@ -650,7 +652,7 @@ export class WebViewHost {
   }
 
   private static readAddresses(pages: readonly IWebViewRequestJudge[]): readonly string[] {
-    return pages.flatMap(({ contents }) => Object.isNull(contents) ? [] : [contents.getURL()]);
+    return pages.map(({ contents }) => contents?.getURL()).filter(t => !Object.isUndefined(t));
   }
 
   private readSession(partition: string): IWebViewSession {

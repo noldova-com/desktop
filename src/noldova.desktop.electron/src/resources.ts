@@ -297,7 +297,8 @@ export class Resources {
   public static readonly imageCopyUntrusted: string = "An image was not copied: the request did not come from the window's own page.";
   public static readonly webViewAddressLimit: number = 32768;
   public static readonly webViewSchemes: readonly string[] = ["http:", "https:"];
-  public static readonly webViewSubresourceSchemes: readonly string[] = ["data:", "blob:"];
+  public static readonly dataScheme: string = "data:";
+  public static readonly webViewSubresourceSchemes: readonly string[] = [Resources.dataScheme, "blob:"];
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
   public static readonly webViewLoopbackName: string = "localhost";
   public static readonly webViewLoopbackSuffix: string = ".localhost";

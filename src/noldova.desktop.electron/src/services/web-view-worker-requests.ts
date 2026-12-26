@@ -27,6 +27,8 @@ export class WebViewWorkerRequests {
 
   public async judgeRequestAsync(request: IWebViewRequest, pages: readonly IWebViewRequestJudge[]): Promise<IWebViewRequestAnswer> {
     this.judges.set(request.id, pages);
+    if (request.url.startsWith(Resources.dataScheme))
+      return { cancel: pages.length === 0 };
     const answers = await Promise.all(pages.map(t => t.judgeRequestAsync(request)));
     if (answers.length === 0 || answers.some(t => t.cancel))
       return { cancel: true };
@@ -37,6 +39,10 @@ export class WebViewWorkerRequests {
     const judges = (this.judges.get(request.id) ?? []).filter(t => pages.includes(t));
     const answers = await Promise.all(judges.map(t => t.judgeResponseAsync(request)));
     return { cancel: answers.length === 0 || answers.some(t => t.cancel) };
+  }
+
+  public isJudged(requestId: number): boolean {
+    return this.judges.has(requestId);
   }
 
   public noteRedirect(redirect: IWebViewRedirect): void {

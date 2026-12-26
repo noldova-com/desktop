@@ -63,6 +63,22 @@ export class WebViewWorkerRequestsTests {
   }
 
   @TestMethod
+  @TestData(0, true)
+  @TestData(1, false)
+  public async letsTheCodeOfADataWorkerThroughWithoutAskingAPageThatShowsTheOrigin(count: number, isRefused: boolean): Promise<void> {
+    const requests = new WebViewWorkerRequests();
+    const pages = Array.from({ length: count }, () => new FakeWebViewRequestJudge({ cancel: true }));
+
+    const before = requests.isJudged(1);
+    const answer = await requests.judgeRequestAsync({ ...WebViewWorkerRequestsTests.REQUEST, url: `data:text/javascript,${"a".repeat(40_000)}` }, pages);
+    const judged = requests.isJudged(1);
+    requests.endRequest(1);
+
+    Assert.areEqual(isRefused, answer.cancel);
+    Assert.areEqual("false,true,false", [before, judged, requests.isJudged(1)].join(","));
+  }
+
+  @TestMethod
   public async letsOnlyThePagesThatJudgedTheRequestAndStillShowItsOriginJudgeTheResponse(): Promise<void> {
     const requests = new WebViewWorkerRequests();
     const [first, second, late] = [new FakeWebViewRequestJudge(), new FakeWebViewRequestJudge(), new FakeWebViewRequestJudge()];

@@ -4865,6 +4865,7 @@ export interface IWebViewContents {
 
   /**
    * Reads the origins of the documents the page's frames show now, its main frame's among them.
+   * A frame that crashed, or whose page did, shows none.
    *
    * @returns The origins, `"null"` for a document without an origin of its own.
    * @example
