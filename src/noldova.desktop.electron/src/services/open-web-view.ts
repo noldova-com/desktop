@@ -309,7 +309,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.platform = platform;
     this.waitAsync = waitAsync;
     this.historyPress = new WebViewHistoryPress(waitAsync, now);
-    this.historySwipe = new WebViewHistorySwipe(t => this.canStep(t), t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), now);
+    this.historySwipe = new WebViewHistorySwipe(t => this.canStep(t), t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), waitAsync, now);
     this.historyScript = OpenWebView.historyScriptOf(declaration.history, platform === Resources.macPlatform);
     this.swipesHistory = swipesHistory;
     this.now = now;

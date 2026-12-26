@@ -373,6 +373,7 @@ export class Resources {
   public static readonly swipeDrift: number = 20;
   public static readonly swipeSlowTime: number = 150;
   public static readonly swipeFrameTime: number = 500;
+  public static readonly swipeEndTime: number = 100;
   public static readonly sidewaysField: string = "sideways";
   public static readonly downField: string = "down";
   public static readonly atField: string = "at";

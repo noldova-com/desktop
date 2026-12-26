@@ -17,7 +17,9 @@ export class WebViewHistorySwipe {
   private readonly canGo: (action: WebViewAction) => boolean;
   private readonly show: (action: WebViewAction | null) => void;
   private readonly go: (action: WebViewAction) => void;
+  private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly now: () => number;
+  private ending: AbortController | null = null;
   private frameUntil: number = 0;
   private isOpen: boolean = false;
   private isFree: boolean | null = null;
@@ -28,10 +30,12 @@ export class WebViewHistorySwipe {
   private slowSize: number = 0;
   private shown: WebViewAction | null = null;
 
-  public constructor(canGo: (action: WebViewAction) => boolean, show: (action: WebViewAction | null) => void, go: (action: WebViewAction) => void, now: () => number) {
+  public constructor(canGo: (action: WebViewAction) => boolean, show: (action: WebViewAction | null) => void, go: (action: WebViewAction) => void,
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
     this.canGo = canGo;
     this.show = show;
     this.go = go;
+    this.waitAsync = waitAsync;
     this.now = now;
   }
 
@@ -52,13 +56,21 @@ export class WebViewHistorySwipe {
   }
 
   public beginInPage(isAllowed: boolean): void {
-    if (!this.isInFrame)
+    if (this.isInFrame)
+      return;
+    if (Object.isNull(this.ending))
       this.begin(isAllowed);
+    else
+      this.stay();
   }
 
   public endInPage(): void {
-    if (!this.isInFrame)
-      this.end();
+    if (this.isInFrame || !this.isOpen)
+      return;
+    this.stay();
+    const ending = new AbortController();
+    this.ending = ending;
+    void this.waitAsync(Resources.swipeEndTime, ending.signal).then(() => this.end(), () => undefined);
   }
 
   public moveInFrame(move: IWebViewSwipeMove, isAllowed: boolean): void {
@@ -109,8 +121,14 @@ export class WebViewHistorySwipe {
   }
 
   public stop(): void {
+    this.stay();
     this.isOpen = false;
     this.tell(null);
+  }
+
+  private stay(): void {
+    this.ending?.abort();
+    this.ending = null;
   }
 
   private findAction(): WebViewAction | null {

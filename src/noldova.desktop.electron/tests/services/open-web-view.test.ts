@@ -1978,6 +1978,8 @@ export class OpenWebViewTests {
       await OpenWebViewTests.drainAsync();
     }
     OpenWebViewTests.scroll(harness, "End");
+    harness.waits.elapse(100);
+    await OpenWebViewTests.drainAsync();
 
     Assert.areEqual(action === String.empty ? String.empty : `History {"action":"${action}"}`, harness.describe());
     Assert.areEqual(action === String.empty ? String.empty : `${action},null`, harness.swipes.join(","));
@@ -1998,6 +2000,8 @@ export class OpenWebViewTests {
     OpenWebViewTests.scroll(harness, "Begin");
     OpenWebViewTests.swipe(harness, -300, 0, true);
     OpenWebViewTests.scroll(harness, "End");
+    harness.waits.elapse(100);
+    await OpenWebViewTests.drainAsync();
 
     Assert.areEqual("|", `${harness.describe()}|${harness.swipes.join(",")}`);
   }
