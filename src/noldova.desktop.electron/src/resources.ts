@@ -1111,6 +1111,7 @@ export class Resources {
   const edited = new WeakSet();
   const names = new Set();
   const typed = new Set();
+  const sealed = new WeakSet();
   const isLate = body?.hasChildNodes() === true;
   let state = body?.hasChildNodes() ? "Unknown" : "Clean";
   const tell = () => {

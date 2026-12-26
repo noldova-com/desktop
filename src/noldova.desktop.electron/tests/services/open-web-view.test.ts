@@ -9226,6 +9226,7 @@ export class OpenWebViewTests {
   @TestData("typed", "TypedText")
   @TestData("shown", "Shown")
   @TestData("shown meanwhile", "Shown")
+  @TestData("shown while its session is read meanwhile", "Shown")
   @TestData("sound meanwhile", "Sound")
   @TestData("page meanwhile", "Unclear")
   @TestData("refuses", "RefusesToClose")
@@ -9580,6 +9581,12 @@ export class OpenWebViewTests {
         page.onRead = () => {
           open.isShown = true;
         };
+        break;
+      case "shown while its session is read meanwhile":
+        contents.debugger.replies.set("Page.getLayoutMetrics", () => {
+          open.isShown = true;
+          return Promise.resolve({});
+        });
         break;
       case "sound meanwhile":
         page.onRead = () => {

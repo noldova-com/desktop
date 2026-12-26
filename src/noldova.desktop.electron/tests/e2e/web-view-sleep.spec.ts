@@ -116,22 +116,33 @@ test.describe("a sleeping web view", () => {
     await expect.poll(() => sleepAsync(mainProcess)).toBe("Asleep");
   });
 
-  test("a page that is on its way to another address when it is asked to leave stays awake and gets there", async ({ mainProcess }) => {
-    await forms.showAsync("plain");
-    await mainProcess.application.evaluate(({ webContents }, address) => {
+  test("a page that the module sends to another address while it is asked to leave stays awake and gets there", async ({ mainProcess }) => {
+    await forms.showAsync("asks");
+    await mainProcess.application.evaluate(({ webContents }) => {
       const [view] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       if (view === undefined)
         throw new Error("The window has no web view.");
       const loadAsync = view.loadURL.bind(view);
+      const next = Promise.withResolvers<void>();
       view.loadURL = async (url, options) => {
-        const loads = [loadAsync(url, options)];
-        if (url === "about:blank")
-          loads.push(loadAsync(address));
-        await Promise.all(loads);
+        if (url === "about:blank") {
+          Reflect.set(globalThis, "isAskedToLeave", true);
+          await next.promise;
+          await loadAsync(url, options);
+        }
+        else {
+          next.resolve();
+          await Promise.resolve();
+          await loadAsync(url, options);
+        }
       };
-    }, `${forms.sessions.origin}/third`);
+    });
 
-    expect(await sleepAsync(mainProcess)).toBe("RefusesToClose");
+    const answer = sleepAsync(mainProcess);
+    await expect.poll(() => mainProcess.application.evaluate(() => Reflect.get(globalThis, "isAskedToLeave"))).toBe(true);
+    await forms.sessions.navigateAsync("third");
+
+    expect(await answer).toBe("RefusesToClose");
     await expect(forms.sessions.title).toHaveText("Third");
   });
 

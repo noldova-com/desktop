@@ -477,13 +477,13 @@ export class OpenWebView implements IWebViewPressTarget {
     const guest = this.guest;
     const uses = this.countUses();
     const reason = await this.findAwakeReasonAsync(asks);
-    if (!Object.isNull(reason) || Object.isNull(guest))
-      return reason ?? WebViewSleepAnswer.NoPage;
+    if (!Object.isNull(reason))
+      return reason;
     const session = await this.readSessionAsync();
     const late = this.findAwakeReason(asks);
     if (!Object.isNull(late))
       return late;
-    if (Object.isNull(session) || this.countUses() !== uses || !this.isBound(guest))
+    if (Object.isNull(guest) || Object.isNull(session) || this.countUses() !== uses || !this.isBound(guest))
       return WebViewSleepAnswer.Unclear;
     if (!await this.endPageAsync(guest))
       return WebViewSleepAnswer.RefusesToClose;

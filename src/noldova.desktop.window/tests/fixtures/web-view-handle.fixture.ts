@@ -7,7 +7,7 @@
  */
 
 import type { Type } from "@angular/core";
-import { type WebViewDownloads, type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane, type WebViewPermissionAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
+import { type WebViewDownloads, type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane, type WebViewPermissionAnswer, WebViewSleepAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../../src/app/enums/web-view-dismissal";
 import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
@@ -147,6 +147,16 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public watchLink(listener: (link: IWebViewLink | null) => void): () => void {
     this.links.add(listener);
     return () => this.links.delete(listener);
+  }
+
+  public sleepAsync(): Promise<WebViewSleepAnswer> {
+    this.calls.push("sleep");
+    return Promise.resolve(WebViewSleepAnswer.Asleep);
+  }
+
+  public findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null> {
+    this.calls.push("find awake reason");
+    return Promise.resolve(null);
   }
 
   public withdraw(): void {

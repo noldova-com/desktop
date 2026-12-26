@@ -83,15 +83,15 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public async closeUnlessRefusedAsync(): Promise<boolean> {
     const left = Promise.withResolvers<boolean>();
-    let isLeaving = false;
+    let isLeaving: boolean | null = null;
     const leave = (details: Event<WebContentsDidStartNavigationEventParams>): void => {
       if (!details.isMainFrame || details.isSameDocument)
         return;
-      isLeaving = details.url === Resources.blankPage;
-      setImmediate(() => left.resolve(isLeaving));
+      isLeaving ??= details.url === Resources.blankPage;
+      setImmediate(() => left.resolve(isLeaving === true));
     };
     this.page.on(Resources.didStartNavigationEvent, leave);
-    this.page.loadURL(Resources.blankPage).then(() => left.resolve(isLeaving), () => left.resolve(isLeaving));
+    this.page.loadURL(Resources.blankPage).then(() => left.resolve(isLeaving === true), () => left.resolve(isLeaving === true));
     const hasLeft = await left.promise;
     if (this.page.isDestroyed())
       return true;
