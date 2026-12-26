@@ -38,10 +38,10 @@ export class WebViewSessionRemovalTests {
   }
 
   @TestMethod
-  @TestData("no address")
+  @TestData("https://[")
   @TestData("https://example.com/")
   public coversNoPageForANameThatIsNoAddress(address: string): void {
-    Assert.isFalse(WebViewSessionRemoval.fromJson({ addresses: ["no address"] }).covers(address));
+    Assert.isFalse(WebViewSessionRemoval.fromJson({ addresses: ["https://["] }).covers(address));
   }
 
   @TestMethod
