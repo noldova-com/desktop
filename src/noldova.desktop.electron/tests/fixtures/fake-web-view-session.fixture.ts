@@ -23,7 +23,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
-  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void) | null = null;
+  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void) | null = null;
   public checkHandler: ((contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly userAgents: string[] = [];
@@ -99,8 +99,8 @@ export class FakeWebViewSession implements IWebViewSession {
     this.redirectListener = listener;
   }
 
-  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean): void {
-    this.endedListener?.(webContentsId, requestId, isAborted, isBlocked);
+  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null): void {
+    this.endedListener?.(webContentsId, requestId, isAborted, isBlocked, error);
   }
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {
@@ -204,14 +204,17 @@ export class FakeWebViewSession implements IWebViewSession {
     return new Promise(resolve => this.responseListener?.(request, resolve));
   }
 
-  public sendHeaders(request: IWebViewRequest): boolean {
-    return this.answerHeaders(request)?.cancel === false;
+  public async sendHeadersAsync(request: IWebViewRequest): Promise<boolean> {
+    return (await this.answerHeadersAsync(request))?.cancel === false;
   }
 
-  public answerHeaders(request: IWebViewRequest): IWebViewHeadersAnswer | null {
-    const answers: IWebViewHeadersAnswer[] = [];
-    this.headersListener?.(request, t => answers.push(t));
-    return answers[0] ?? null;
+  public answerHeadersAsync(request: IWebViewRequest): Promise<IWebViewHeadersAnswer | null> {
+    return new Promise(resolve => {
+      if (Object.isNull(this.headersListener))
+        resolve(null);
+      else
+        this.headersListener(request, resolve);
+    });
   }
 
   public redirect(redirect: IWebViewRedirect): void {

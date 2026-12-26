@@ -1905,8 +1905,8 @@ export class WebViewHostTests {
       await session.requestAsync({ id: 6, url: "http://192.168.1.1/a.png", webContentsId: contentsId, resourceType: "image" }),
       await session.requestAsync({ id: 7, url: "https://example.com/", resourceType: "mainFrame" }),
       await session.requestAsync({ id: 8, url: "https://example.com/", webContentsId: 999, resourceType: "mainFrame" }),
-      session.sendHeaders({ id: 9, url: "https://example.com/sw.js", webContentsId: contentsId, resourceType: "script", requestHeaders: { "Service-Worker": "script" } }),
-      session.sendHeaders({ id: 10, url: "https://example.com/a.js", webContentsId: contentsId, resourceType: "script", requestHeaders: {} })
+      await session.sendHeadersAsync({ id: 9, url: "https://example.com/sw.js", webContentsId: contentsId, resourceType: "script", requestHeaders: { "Service-Worker": "script" } }),
+      await session.sendHeadersAsync({ id: 10, url: "https://example.com/a.js", webContentsId: contentsId, resourceType: "script", requestHeaders: {} })
     ];
 
     Assert.areEqual("true,true,true,false,false,false,false,false,false,true", passes.join(","));
@@ -1940,7 +1940,7 @@ export class WebViewHostTests {
     const forwarded = await session.requestAsync({ ...request, id: 3, url: "https://example.com/data.json" });
     const reached = await session.receiveAsync({ ...answered, url: "https://example.com/data.json", ip: "127.0.0.1" });
     await this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: new WebViewPrivacy(WebViewThirdPartyCookies.Block).toJson() });
-    const sent = session.answerHeaders({ ...request, id: 4, requestHeaders: { Cookie: "a=1" } });
+    const sent = await session.answerHeadersAsync({ ...request, id: 4, requestHeaders: { Cookie: "a=1" } });
     await ask(4);
     const kept = await session.answerResponseAsync({ ...answered, id: 4 });
     session.endRequest(undefined, 4);
@@ -1949,12 +1949,12 @@ export class WebViewHostTests {
     await ask(7);
     first?.show("https://example.net/");
     second?.show("https://example.net/");
-    const left = session.answerHeaders({ ...request, id: 7, requestHeaders: { Cookie: "a=1" } });
+    const left = await session.answerHeadersAsync({ ...request, id: 7, requestHeaders: { Cookie: "a=1" } });
 
     Assert.areEqual(JSON.stringify({ cancel: true }), JSON.stringify(left));
     Assert.areEqual("false,true,true,false,false,false", [disagree, agree, forwarded, reached, ...others].join(","));
     Assert.areEqual(JSON.stringify({ cancel: false }), JSON.stringify(open));
-    Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: {} }), JSON.stringify(sent));
+    Assert.areEqual("false,if-unmodified-since", [sent?.cancel, ...Object.keys(sent?.requestHeaders ?? {})].join(","));
     Assert.areEqual(JSON.stringify({ cancel: false, responseHeaders: { Vary: ["Origin"] } }), JSON.stringify(kept));
     Assert.areEqual(JSON.stringify({ cancel: true }), JSON.stringify(ended));
   }
@@ -3210,7 +3210,7 @@ export class WebViewHostTests {
     const contents = [WebViewHostTests.view(electron, 0).contents, WebViewHostTests.view(electron, 1).contents];
     const sessions = [electron.webViews.session(WebViewHostTests.PARTITION), electron.webViews.session("persist:browser.workspace-2")];
     const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true).toJson();
-    const answer = (index: number, webContentsId: number | undefined): unknown => sessions[index]?.answerHeaders(
+    const answer = async (index: number, webContentsId: number | undefined): Promise<unknown> => sessions[index]?.answerHeadersAsync(
       { id: 1, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, ...Object.isUndefined(webContentsId) ? {} : { webContentsId } });
     const set = (module: string, settings: JsonObject = privacy): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: settings }, module);
     const clear = (module: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://example.com" }, module);
@@ -3229,7 +3229,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(failed["failure"]));
     Assert.areEqual("https://example.com,https://example.com", sessions[0]?.clearedSites.join(","));
     Assert.areEqual(JSON.stringify([{ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }, { cancel: false }, { cancel: false }]),
-      JSON.stringify([answer(0, contents[0]?.id), answer(0, undefined), answer(1, contents[1]?.id)]));
+      JSON.stringify([await answer(0, contents[0]?.id), await answer(0, undefined), await answer(1, contents[1]?.id)]));
     Assert.areEqual(true, contents[0]?.debugger.methods().includes("Network.setCookieControls"));
   }
 
@@ -4076,7 +4076,7 @@ export class WebViewHostTests {
     ];
     const received = await session.receiveAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 801, resourceType: "mainFrame", statusCode: 200 });
     session.redirect({ id: 5, url: "https://example.net/a", redirectURL: "https://example.net/b", webContentsId: 802, ip: "93.184.215.14" });
-    const headers = session.sendHeaders({ id: 6, url: "https://example.net/a.js", webContentsId: 802, resourceType: "script", requestHeaders: {} });
+    const headers = await session.sendHeadersAsync({ id: 6, url: "https://example.net/a.js", webContentsId: 802, resourceType: "script", requestHeaders: {} });
     const asked = [session.askPermission(801, "media"), session.askPermission(801, "fullscreen"), session.askDisplayMedia(802), session.download(new FakeWebViewDownloadItem(), 801)];
     fromFirst.close();
     const afterClose = await page(7, "https://example.com/after", 801);
@@ -4256,7 +4256,7 @@ export class WebViewHostTests {
     guest.contents.inputInPage("mouseDown");
     guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
     const loaded = await session.requestAsync({ id: 1, url: "https://example.com/sign-in", webContentsId: 803, resourceType: "mainFrame" });
-    const answer = session.answerHeaders({ id: 2, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, webContentsId: 803 });
+    const answer = await session.answerHeadersAsync({ id: 2, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, webContentsId: 803 });
 
     Assert.isNull(set.failure);
     Assert.isTrue(loaded);

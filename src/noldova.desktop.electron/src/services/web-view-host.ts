@@ -64,6 +64,7 @@ import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { OpenWebView } from "./open-web-view.js";
 import type { SiteGate } from "./site-gate.js";
+import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
@@ -700,6 +701,7 @@ export class WebViewHost {
     if (!Object.isUndefined(known))
       return known;
     const session = this.engine.readSession(partition);
+    const cache = new WebViewCacheGuard(session, this.check, this.log);
     this.followSpelling(session);
     session.setPermissionRequestHandler((contents, permission, callback, request) => {
       const open = this.findByContents(contents?.id);
@@ -746,8 +748,9 @@ export class WebViewHost {
       else
         void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, session, request)));
-    session.onHeadersReceived((request, callback) => {
+    session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request)).then(callback));
+    session.onHeadersReceived((request, answer) => {
+      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(response));
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
       if (!Object.isNull(popUp))
@@ -759,8 +762,12 @@ export class WebViewHost {
       else
         void open.judgeResponseAsync(request).then(callback);
     });
-    session.onBeforeRedirect(redirect => (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect));
-    session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false) => {
+    session.onBeforeRedirect(redirect => {
+      cache.noteRedirect(redirect.id);
+      (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect);
+    });
+    session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false, error = null) => {
+      void cache.endAsync(requestId, error);
       this.workerRequests.endRequest(requestId);
       const views = [...this.views.values()];
       for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
