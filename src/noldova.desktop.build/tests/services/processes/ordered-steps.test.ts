@@ -15,18 +15,21 @@ import { OrderedSteps } from "../../../src/services/processes/ordered-steps.js";
 export class OrderedStepsTests {
   @TestMethod
   public async runsNoMoreThanTheLimitAtOnceAndFinishesInOrderAsync(): Promise<void> {
-    const finished: number[] = [];
+    const finished: string[] = [];
+    const last = Promise.withResolvers<undefined>();
     let running = 0;
     let most = 0;
 
-    await OrderedSteps.runAsync([40, 1, 20, 1, 1], 2, async t => {
+    await OrderedSteps.runAsync(["waits for the last", "second", "third", "last"], 2, async t => {
       running++;
       most = Math.max(most, running);
-      await new Promise(resolve => setTimeout(resolve, t));
+      if (t === "last")
+        last.resolve(undefined);
+      await (t === "waits for the last" ? last.promise : Promise.resolve());
       running--;
     }, t => finished.push(t));
 
-    Assert.areEqual("40 1 20 1 1", finished.join(" "));
+    Assert.areEqual("waits for the last|second|third|last", finished.join("|"));
     Assert.areEqual(2, most);
   }
 
