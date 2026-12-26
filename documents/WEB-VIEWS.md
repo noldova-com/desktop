@@ -700,12 +700,12 @@ A module whose `webViews.json` has `"browser": { "name": "SampleBrowser", "versi
 | `version` | Numbers with dots between them only. |
 
 - Any other name or version stops the build with a sentence that names the field.
-- The request header, `navigator.userAgent` and `navigator.appVersion` say the same in pages, frames, workers, shared workers and [pop-ups](#pop-ups), and so do the requests for WebSockets and for the files a page downloads.
+- The request header, `navigator.userAgent` and `navigator.appVersion` say the same in pages, frames, workers and [pop-ups](#pop-ups), and so do the requests for WebSockets and for the files a page downloads.
 - No page and no call of the module's runtime part changes it, and [webViews.json](#webviewsjson) refuses the methods that would.
   A script the module itself runs in a page can still hide `navigator.userAgent` there, as the page's own can, which changes nothing that is sent.
 - The app's own windows and requests, such as update checks, keep theirs, and so do the views of a module that names no browser.
-- The engine keeps the user agent of pop-ups and of scripts in shared workers once for the whole app.
-  So in an app where several modules open web views and one of them names a browser, the pop-ups and shared workers of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
+- The engine keeps the user agent of pop-ups once for the whole app.
+  So in an app where several modules open web views and one of them names a browser, the pop-ups of all of them present the browser named by the module that last opened a view; everything else keeps to its own module's.
 
 `navigator.languages` holds the app's language and then the system's preferred ones, in pages, frames and workers alike.
 On Linux, where the system names no language, as with the locale `C.UTF-8`, `C` or `POSIX`, a page gets `en-US` and `en`, as in other Chromium browsers.
@@ -797,7 +797,7 @@ Without it the module is told nothing and the question is refused.
 A [filter's script](#the-filter) runs in a page and its frames of the same origin only.
 A module that has to change what any script of a page reads, such as the readings that tell one browser from another, declares `"script": true` beside `settings` and gives its `WebViewPrivacy` a `script`, at most 1,048,576 characters.
 
-- It runs before the page's own scripts in the page, in its frames of any site, and in the workers these start, except shared ones, so it can't count on `window` or `document`.
+- It runs before the page's own scripts in the page, in its frames of any site, and in the workers these start, so it can't count on `window` or `document`.
   In a worker it must not read `self.location`: the worker has no address yet, and the engine ends the page's whole process.
   `self.origin` and `self.navigator` work there.
 - It runs as the body of a function with one parameter, `pageOrigin`, the origin of the view's page, such as `https://example.com`; the frame's own is `self.origin`.
@@ -817,8 +817,6 @@ A module that has to change what any script of a page reads, such as the reading
 
 What it doesn't reach, or can't change, since the engine works that way:
 
-- A shared worker gets no script: the engine offers one only to whoever controls the whole browser.
-  The host refuses a worker's script that no view's page asked for, so only a shared worker whose code the page holds itself, such as in a `blob:` address, runs at all.
 - A service worker never starts, with or without a script: the host refuses its code.
 - The sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this one.
 - The engine itself stays the same: the order and values of its request headers, how it opens a TLS connection, how long drawing and computing take, and layout, such as a text's width, which shows which fonts are installed.
@@ -1061,6 +1059,10 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   It also looks up no name that another person's browser made up for a call, a random id that ends in `.local`.
   Every other name goes on as before, except one that looks like such an id: five parts joined by dashes, of at most 8, 4, 4, 4 and 12 characters, the third starting with a 4.
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
+- Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
+  The app turns them off at its start, for its own window's pages too.
+- A page's own workers run, also in a frame of another site.
+  The host refuses the code of a worker that another worker starts and of a worker from a `data:` address, so neither runs.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.

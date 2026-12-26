@@ -4877,7 +4877,7 @@ test.describe("web views", () => {
     expect(seen).toEqual(["undefined", "true", "undefined", "true"]);
   });
 
-  test("a profile's script runs before a page's own scripts in the page, its frames of any site and their workers but a shared one, runs once in each, is told the page's origin, hides its own names, and stays out of an exempt site with everything in it, also after a redirect or a change of the settings, while another page loads and after a navigation that shows no page", async ({ mainProcess }) => {
+  test("a profile's script runs before a page's own scripts in the page, its frames of any site and their workers, runs once in each, is told the page's origin, hides its own names, and stays out of an exempt site with everything in it, also after a redirect or a change of the settings, while another page loads and after a navigation that shows no page", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await using server = await MarkedServerFixture.startAsync();
     const [first, second, exempt] = [server.originOf("a"), server.originOf("b"), server.originOf("c")];
@@ -4894,7 +4894,7 @@ test.describe("web views", () => {
     });
     const script = "const hidden = (self.markedRuns ?? 0) + 1; self.markedRuns = hidden; self.markedPage = pageOrigin + hidden;";
     await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"], script });
-    const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "sharedWorker", "textFrame", "worker"];
+    const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "textFrame", "worker"];
     const added = ["nestedWorker", "otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
     const navigateAsync = async (url: string): Promise<void> => {
       server.clear();
@@ -4934,17 +4934,17 @@ test.describe("web views", () => {
     const all = (names: readonly string[], value: string): Record<string, string> => Object.fromEntries(names.map(t => [t, value]));
     const without = " undefined undefined";
 
-    expect(await showAsync(first, "moved?name=b")).toEqual({ ...all(places, `${second}1 undefined undefined`), sharedWorker: without });
+    expect(await showAsync(first, "moved?name=b")).toEqual(all(places, `${second}1 undefined undefined`));
     expect(await showAsync(first, "moved?name=c")).toEqual(all(places, without));
-    expect(await showAsync(first, "moved?name=b&last=a")).toEqual({ ...all(places, `${first}1 undefined undefined`), sharedWorker: without });
-    expect(await showAsync(first)).toEqual({ ...all(places, `${first}1 undefined undefined`), sharedWorker: without });
+    expect(await showAsync(first, "moved?name=b&last=a")).toEqual(all(places, `${first}1 undefined undefined`));
+    expect(await showAsync(first)).toEqual(all(places, `${first}1 undefined undefined`));
     expect(await addAfterAsync(exempt, "file")).toEqual(all([...added, ...stayed], `${first}1 undefined undefined`));
     await navigateAsync(`${exempt}/marked-held`);
     await readAsync(["held"]);
     expect(await addAsync(added)).toMatchObject(all(held, `${first}1 undefined undefined`));
     expect(await showAsync(exempt)).toEqual(all(places, without));
     expect(await addAfterAsync(first, "empty")).toEqual(all([...added, ...stayed], without));
-    expect(await showAsync(second)).toEqual({ ...all(places, `${second}1 undefined undefined`), sharedWorker: without });
+    expect(await showAsync(second)).toEqual(all(places, `${second}1 undefined undefined`));
     await requestAsync(window, "pages.privacy", { exemptSites: ["b.localhost"], script });
     expect(await showAsync(second)).toEqual(all(places, without));
     await navigateAsync(`${first}/marked-held`);
@@ -4952,14 +4952,14 @@ test.describe("web views", () => {
     await requestAsync(window, "pages.privacy", { exemptSites: ["a.localhost"], script });
     expect(await showAsync(first)).toEqual(all(places, without));
     await requestAsync(window, "pages.privacy", { script });
-    expect(await showAsync(first)).toEqual({ ...all(places, `${first}1 undefined undefined`), sharedWorker: without });
+    expect(await showAsync(first)).toEqual(all(places, `${first}1 undefined undefined`));
     await requestAsync(window, "pages.privacy", { script: script.replace("pageOrigin +", "\"new \" + pageOrigin +") });
-    expect(await showAsync(first)).toEqual({ ...all(places, `new ${first}1 undefined undefined`), sharedWorker: without });
+    expect(await showAsync(first)).toEqual(all(places, `new ${first}1 undefined undefined`));
     await navigateAsync(`${first}/marked-paused`);
     await readAsync(["paused"]);
     await requestAsync(window, "pages.privacy", { exemptSites: ["a.localhost"], script });
     server.release("a");
-    expect(await readAsync(places)).toEqual({ ...all(places, `new ${first}1 undefined undefined`), sharedWorker: without });
+    expect(await readAsync(places)).toEqual(all(places, `new ${first}1 undefined undefined`));
     expect(await showAsync(first)).toEqual(all(places, without));
     expect(await mainProcess.application.evaluate(() => Reflect.get(globalThis, "renewedSessions") as number)).toBe(0);
   });

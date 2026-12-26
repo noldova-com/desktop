@@ -128,9 +128,7 @@ export class WebViewBrowserNameFixture implements AsyncDisposable {
     return "<body style=\"margin:0\"><div id=\"open\" style=\"width:200px;height:100px\">Open</div><a id=\"file\" href=\"/file\">File</a>"
       + `<iframe src="/frame"></iframe><iframe src="http://localhost:${this.port}/other-frame"></iframe>`
       + "<script>document.getElementById(\"open\").addEventListener(\"mousedown\", () => { globalThis.popUp = window.open(\"/pop-up\", \"named\", \"width=300,height=200\"); });"
-      + `new Worker("/worker"); new WebSocket("ws://${WebViewBrowserNameFixture.HOST}:${this.port}/socket");`
-      + "const shared = new SharedWorker(URL.createObjectURL(new Blob([\"onconnect = event => event.ports[0].postMessage(navigator.userAgent)\"]))).port;"
-      + `shared.onmessage = event => { void fetch("${WebViewBrowserNameFixture.TOLD_PATH}shared-worker", { method: "POST", body: event.data }); };</script></body>`;
+      + `new Worker("/worker"); new WebSocket("ws://${WebViewBrowserNameFixture.HOST}:${this.port}/socket");</script></body>`;
   }
 
   private static formatTelling(path: string): string {
