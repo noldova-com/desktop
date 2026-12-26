@@ -1558,7 +1558,7 @@ describe("WebViewService", () => {
       expect(bridge.webViewCalls).toEqual(["release notes 1", "release notes 1"]);
     });
 
-    it("keeps the person's element read at the first of overlapping inputs and gives the focus back for each move while any is open", async () => {
+    it("gives the focus back to the element the person went to last, for each move while any of overlapping inputs is open", async () => {
       const handle = await focusableAsync();
       const other = document.body.appendChild(document.createElement("button"));
       person.focus();
@@ -1574,8 +1574,44 @@ describe("WebViewService", () => {
       input(handle, WebViewInputKind.End);
       other.remove();
 
-      expect([afterFirst, afterSecond]).toEqual([person, person]);
+      expect([afterFirst, afterSecond]).toEqual([other, other]);
       expect(bridge.webViewCalls).toEqual([]);
+    });
+
+    it("gives the focus back to the person's element, not to one the window focused on its own for a module meanwhile", async () => {
+      const handle = await focusableAsync();
+      const other = document.body.appendChild(document.createElement("button"));
+      person.focus();
+
+      input(handle, WebViewInputKind.Start);
+      TestBed.inject(AutomaticFocusService).run(() => other.focus());
+      const meanwhile = document.activeElement;
+      takeFocus(handle);
+      other.remove();
+
+      expect(meanwhile).toBe(other);
+      expect(document.activeElement).toBe(person);
+      input(handle, WebViewInputKind.End);
+    });
+
+    it("tells nothing around the page of a focus it gave back at once, so nobody takes the page for the person's place, but of one the page keeps", async () => {
+      const handle = await focusableAsync();
+      const heard: (EventTarget | null)[] = [];
+      const hear = (event: Event): number => heard.push(event.target);
+      host.addEventListener("focusin", hear);
+      person.focus();
+
+      input(handle, WebViewInputKind.Start);
+      takeFocus(handle);
+      person.remove();
+      takeFocus(handle);
+      const whileOpen = [...heard];
+      input(handle, WebViewInputKind.End);
+      takeFocus(handle);
+      host.removeEventListener("focusin", hear);
+
+      expect(whileOpen).toEqual([]);
+      expect(heard).toEqual([handle.guest]);
     });
 
     it("leaves the person's focus in the view when they press in the page while an input is open, and releases the page's focus at its end", async () => {
@@ -1715,7 +1751,7 @@ describe("WebViewService", () => {
       const moved = document.activeElement;
       takeFocus(second);
 
-      expect([afterTake, moves]).toEqual([second.guest, 3]);
+      expect([afterTake, moves]).toEqual([second.guest, 2]);
       expect([moved, document.activeElement]).toEqual([first.guest, first.guest]);
     });
 
@@ -1736,20 +1772,21 @@ describe("WebViewService", () => {
       expect([afterFirst, document.activeElement]).toEqual([second.guest, second.guest]);
     });
 
-    it("doesn't take another page's input for the person when both took the focus with nothing focused before", async () => {
+    it("doesn't take another page's input for the person when both took the focus with nothing focused before, until the person goes to one of them", async () => {
       const first = await focusableAsync();
       const second = await focusableAsync();
       first.frame.style.setProperty("visibility", "visible");
       person.blur();
       input(first, WebViewInputKind.Start);
       input(second, WebViewInputKind.Start);
-      first.guest.focus();
 
-      takeFocus(second);
-      const afterSecond = document.activeElement;
       takeFocus(first);
+      takeFocus(second);
+      const afterBoth = document.activeElement;
+      first.guest.focus();
+      takeFocus(second);
 
-      expect([afterSecond, document.activeElement]).toEqual([document.body, first.guest]);
+      expect([afterBoth, document.activeElement]).toEqual([document.body, first.guest]);
     });
 
     it("gives the focus back to the person's element when the window moves it into the page on its own while an input is open, and leaves it there with none open", async () => {
