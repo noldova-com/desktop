@@ -60,6 +60,9 @@ test.describe("web view sessions", () => {
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.type", { view: 0, text: "half a thought" });
     await sessions.runAsync<null>("window.isSame = true, scrollTo(0, 900), null");
     await expect.poll(async () => (await sessions.readStateAsync()).scroll).toBe(900);
+    await expect.poll(() => mainProcess.application.evaluate(({ webContents }) =>
+      Buffer.from(webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.navigationHistory.getAllEntries().at(-1)?.pageState ?? "", "base64")
+        .includes(Buffer.from("half a thought", "utf16le")))).toBe(true);
 
     await sessions.copyAsync();
 

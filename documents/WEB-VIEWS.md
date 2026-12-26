@@ -207,6 +207,7 @@ A view can open with the history of another open view, as a browser duplicates a
   The URL loads instead when there is nothing to copy, such as before the other view's first page, or when the copied page may not open.
   A copied page on this computer or its network opens only when the opening navigation says `opensLocal`.
 - Form text is copied only from a view that opened with `keepsFormText` or a `sessionKey`, and only as far as a kept session would keep it, so a password, a one-time code or a card's details never are.
+- The engine notes what a person types about a second later, so text typed right before the copy can be missing in it.
   A page that a form's POST loaded is copied with its address alone, so its form isn't sent again.
 - The copy holds what a kept session holds: the 50 entries around the current one, and only the current one's address, title and scroll position when they are over 1 MiB.
   An entry from before the profile was cleared isn't copied.
