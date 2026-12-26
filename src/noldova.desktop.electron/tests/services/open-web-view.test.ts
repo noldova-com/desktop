@@ -4241,6 +4241,28 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async sendsNoFormWhileTheNameOfANewerAddressIsLookedUp(): Promise<void> {
+    const harness = await OpenWebViewTests.openFormPageAsync();
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.contents.onAsk = () => Promise.withResolvers<unknown>().promise;
+    await harness.open.actAsync(WebViewAction.Reload, undefined, true);
+    await OpenWebViewTests.answerSendAgainAsync(harness, 1, WebViewBoxOutcome.Accepted);
+    harness.contents.loading = true;
+    harness.session.lookups.set("example.com", lookup.promise);
+
+    const asked = harness.open.navigateAsync("https://example.com/next", false, undefined, true);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    const early = harness.contents.calls.join(",");
+    lookup.resolve(["93.184.216.34"]);
+    await asked;
+
+    Assert.areEqual("reload", early);
+    Assert.areEqual(0, OpenWebViewTests.countReloads(harness));
+    Assert.areEqual("reload,load https://example.com/next", harness.contents.calls.join(","));
+  }
+
+  @TestMethod
   public async keepsTheProcessOfAStuckPageThatStillLoadsWhileItAsksToSendItsFormAgain(): Promise<void> {
     const harness = await OpenWebViewTests.openFormPageAsync();
     const url = "https://example.com/sent";

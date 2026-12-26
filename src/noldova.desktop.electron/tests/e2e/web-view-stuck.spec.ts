@@ -133,9 +133,8 @@ test("the form of a page that is stuck while it loads isn't sent again when the 
   await stuck.sendFormAsync(0, "/spin");
   expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
   await stuck.expectQuestionAsync();
-  await stuck.sendAgainAsync();
 
-  expect(await stuck.actAsync(0, "Stop")).toEqual({ kind: "Started" });
+  await stuck.sendAgainAndStopAsync(0);
   await expect.poll(() => mainProcess.acceptFailures(endedScript).length).toBe(1);
   await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");
 

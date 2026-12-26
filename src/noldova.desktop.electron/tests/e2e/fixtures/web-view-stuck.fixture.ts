@@ -103,7 +103,7 @@ export class WebViewStuckFixture implements AsyncDisposable {
       [String(view), url] as const);
   }
 
-  public async actAsync(index: number, action: "Back" | "Reload" | "Stop"): Promise<unknown> {
+  public async actAsync(index: number, action: "Back" | "Reload"): Promise<unknown> {
     const view = await this.view(index).getAttribute("data-view");
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, name]) => bridge.actOnWebView("pages", id, name),
       [String(view), action] as const);
@@ -140,6 +140,17 @@ export class WebViewStuckFixture implements AsyncDisposable {
       if (await button.count() > 0)
         await button.click({ timeout: 1000 });
       expect(await this.box.count()).toBe(0);
+    }).toPass({ timeout: 10_000 });
+  }
+
+  public async sendAgainAndStopAsync(index: number): Promise<void> {
+    const view = await this.view(index).getAttribute("data-view");
+    await expect(async () => {
+      const answer = await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, id) => {
+        document.querySelector<HTMLElement>(".nol-page-box-cover [data-nol-page-box=Accept]")?.click();
+        return document.querySelector(".nol-page-box-cover") === null ? bridge.actOnWebView("pages", id, "Stop") : null;
+      }, String(view));
+      expect(answer).toEqual({ kind: "Started" });
     }).toPass({ timeout: 10_000 });
   }
 

@@ -758,7 +758,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const leaves = await leaving;
     if (this.leaveCount !== asks || this.navigationCount !== navigations)
       return;
-    if (!leaves || !isStillShown())
+    if (!leaves || this.lookupCount > 0 || !isStillShown())
       return this.endUnstartedLoad(guest);
     this.navigationCount += 1;
     this.startLoad(guest, false, () => {
