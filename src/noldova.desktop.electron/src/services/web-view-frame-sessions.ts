@@ -14,6 +14,7 @@ import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permiss
 import type { IWebViewSwipeMove } from "../interfaces/i-web-view-swipe-move.js";
 import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
+import { WebViewAbsentRule } from "./web-view-absent-rule.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
 import { WebViewFocusedFrame } from "./web-view-focused-frame.js";
 import { WebViewFrameRoom } from "./web-view-frame-room.js";
@@ -21,7 +22,6 @@ import { WebViewHistoryPress } from "./web-view-history-press.js";
 import { WebViewPressRule } from "./web-view-press-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
-import { WebViewTransportRule } from "./web-view-transport-rule.js";
 
 export class WebViewFrameSessions {
   private readonly view: string;
@@ -123,7 +123,7 @@ export class WebViewFrameSessions {
 
   private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string, isInPdf: boolean): Promise<void> {
     const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session),
-      WebViewTransportRule.removeAsync(guest, session), ...Object.isNull(this.historyScript) ? [] : [WebViewHistoryPress.hearAsync(guest, this.historyScript, session)]];
+      WebViewAbsentRule.removeAsync(guest, session), ...Object.isNull(this.historyScript) ? [] : [WebViewHistoryPress.hearAsync(guest, this.historyScript, session)]];
     const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page, isInPdf);
     await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);

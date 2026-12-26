@@ -17,7 +17,7 @@ import "@noldova/context.core";
 import { expect, test } from "@playwright/test";
 
 const driver: string = `
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, webContents } = require("electron");
 const { setTimeout: pause } = require("node:timers/promises");
 const { WORKERS_ADDRESS: address, WORKERS_FRAMES: frames } = process.env;
 const untilAsync = async (step, read) => {
@@ -55,6 +55,8 @@ app.whenReady().then(async () => {
     const answer = await run(\`desktop.request("pages.navigate", \${JSON.stringify({ view: 0, url: address + "/page" })})\`);
     return answer.kind === "Response" && answer.payload?.kind === "Started" && answer;
   });
+  const view = await untilAsync("loaded", () => webContents.getAllWebContents().find(t => t.getURL() === address + "/page" && !t.isLoading()));
+  await view.executeJavaScriptInIsolatedWorld(77, [{ code: 'navigator.serviceWorker.register("/service").then(() => "service runs", () => "service refused").then(t => fetch("/said", { method: "POST", body: "host " + t })).then(() => true)' }]);
   process.stdout.write(\`STARTED \${JSON.stringify(started)}\n\`);
 }).catch(error => process.stdout.write(\`FAILED \${error.stack}\n\`));
 process.stdin.once("data", () => app.quit());
@@ -89,7 +91,7 @@ function writePage(place: string, own: string, other: string, frame: string): st
   hear("held", new Worker(hold(${JSON.stringify(write(own, other))})));
   hear("data", new Worker("data:text/javascript," + encodeURIComponent(${JSON.stringify(write(own, other))})));
   hear("inner", new Worker("/outer"));
-  navigator.serviceWorker.register("/service").then(() => say("service runs"), () => say("service refused"));
+  say("serviceWorker" in navigator ? "service workers" : "no service workers");
 </script>`;
 }
 
@@ -140,9 +142,9 @@ test("a page's workers run in the page and in a frame of another site, also when
   try {
     await expect.poll(() => output, { message: "the app opens the page", timeout: 60_000 }).toMatch(/^(?:STARTED|FAILED) /m);
     const told = ["data", "file", "held", "inner", "module"].map(t => `${t} loads blocked same name`);
-    const expected = [...told, "itself loads blocked", "service refused"];
+    const expected = [...told, "itself loads blocked", "no service workers"];
     await expect.poll(() => said.toSorted(), { message: "each worker says what it could load", timeout: 15_000 })
-      .toEqual(["page", "frame"].flatMap(place => expected.map(t => `${place} ${t}`)).toSorted());
+      .toEqual(["page", "frame"].flatMap(place => expected.map(t => `${place} ${t}`)).concat("host service refused").toSorted());
     expect(reached).toEqual([]);
   }
   catch (error) {

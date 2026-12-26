@@ -16,16 +16,18 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { ViewPressFixture } from "./fixtures/view-press.fixture.ts";
 
-test("a web view has no WebTransport, in its page, its frames, a pop-up and its workers, while a plain window has it", async ({ mainProcess }) => {
+test("a web view has no WebTransport and no service workers, in its page, its frames, a pop-up and its workers, while a plain window has both", async ({ mainProcess }) => {
   const window = mainProcess.window;
   const told: string[] = [];
   const server = createServer((request, response) => {
     const own = `http://${request.headers.host ?? String.empty}`;
     const tell = (name: string, value: string): string => `void fetch("${own}/told", { method: "POST", mode: "no-cors", body: "${name} " + ${value} });`;
-    const inPage = (name: string): string => tell(name, "typeof WebTransport + \" \" + (\"WebTransport\" in globalThis)");
-    const inWorker = (name: string): string => tell(name, "typeof WebTransport");
+    const kinds = (place: string): string => `[typeof ${place}.WebTransport, typeof ${place}.navigator.serviceWorker,
+      ...["WebTransport", "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration"].filter(t => t in ${place}), "serviceWorker" in ${place}.navigator].join(" ")`;
+    const inPage = (name: string): string => tell(name, kinds("globalThis"));
+    const inWorker = (name: string): string => tell(name, "typeof WebTransport + \" \" + (\"serviceWorker\" in navigator)");
     const hold = (code: string): string => `new Worker(URL.createObjectURL(new Blob([${JSON.stringify(code)}], { type: "text/javascript" })));`;
-    const empty = (name: string): string => `{ const frame = document.createElement("iframe"); document.body.append(frame); ${tell(name, "typeof frame.contentWindow.WebTransport + \" \" + (\"WebTransport\" in frame.contentWindow)")} }`;
+    const empty = (name: string): string => `{ const frame = document.createElement("iframe"); document.body.append(frame); ${tell(name, kinds("frame.contentWindow"))} }`;
     const texts = new Map([
       ["/page", `${inPage("page")} ${empty("empty-frame")}
         { const frame = document.createElement("iframe"); frame.srcdoc = "<script>" + ${JSON.stringify(inPage("written-frame"))} + "</" + "script>"; document.body.append(frame); }
@@ -44,7 +46,7 @@ test("a web view has no WebTransport, in its page, its frames, a pop-up and its 
         told.push(body);
       const isWorker = path.endsWith("-worker");
       response.writeHead(200, { "Content-Type": isWorker ? "text/javascript" : "text/html" })
-        .end(isWorker ? texts.get(path) ?? inWorker(path.slice(1)) : `<!doctype html><title>Transport</title><body style="margin:0;height:100vh"><script>${texts.get(path) ?? String.empty}</script>`);
+        .end(isWorker ? texts.get(path) ?? inWorker(path.slice(1)) : `<!doctype html><title>Absent</title><body style="margin:0;height:100vh"><script>${texts.get(path) ?? String.empty}</script>`);
     });
   });
   server.listen(0);
@@ -62,13 +64,13 @@ test("a web view has no WebTransport, in its page, its frames, a pop-up and its 
     await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin, `http://localhost:${address.port}`]);
     expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/page` })).toEqual({ kind: "Started", origin: null });
     await expect.poll(() => told.toSorted()).toEqual([
-      ...["empty-frame", "other-frame", "page", "written-frame"].map(t => `${t} undefined false`),
-      ...["data-worker", "file-worker", "frame-worker", "held-worker", "inner-worker", "module-worker", "nested-worker"].map(t => `${t} undefined`)
+      ...["empty-frame", "other-frame", "page", "written-frame"].map(t => `${t} undefined undefined false`),
+      ...["data-worker", "file-worker", "frame-worker", "held-worker", "inner-worker", "module-worker", "nested-worker"].map(t => `${t} undefined false`)
     ].toSorted());
 
     await expect(async () => {
       expect(await new ViewPressFixture(mainProcess).pressAsync(null, 30, 250, "left")).toBe(true);
-      await expect.poll(() => [...new Set(told.filter(t => t.startsWith("pop-up")))].toSorted(), { timeout: 2000 }).toEqual(["pop-up undefined false", "pop-up-frame undefined false"]);
+      await expect.poll(() => [...new Set(told.filter(t => t.startsWith("pop-up")))].toSorted(), { timeout: 2000 }).toEqual(["pop-up undefined undefined false", "pop-up-frame undefined undefined false"]);
     }).toPass({ timeout: 15_000 });
     expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/).length).toBeGreaterThan(0);
     await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.close());
@@ -77,11 +79,11 @@ test("a web view has no WebTransport, in its page, its frames, a pop-up and its 
     expect(await mainProcess.application.evaluate(async ({ BrowserWindow }, url) => {
       const other = new BrowserWindow({ show: false, webPreferences: { partition: "in-memory" } });
       await other.loadURL(url);
-      const kind = await other.webContents.executeJavaScript("typeof WebTransport");
+      const kind = await other.webContents.executeJavaScript("[typeof WebTransport, typeof navigator.serviceWorker, typeof ServiceWorkerContainer].join(\" \")");
       other.destroy();
       return String(kind);
-    }, `${origin}/plain`)).toBe("function");
-    await mainProcess.checkpointAsync("web-transport");
+    }, `${origin}/plain`)).toBe("function object function");
+    await mainProcess.checkpointAsync("web-view-absent");
   }
   finally {
     server.closeAllConnections();
