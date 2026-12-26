@@ -99,6 +99,18 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
   }, [sizes, modifiers, x, isWheel] as const);
 }
 
+function scrollIntoCmdAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    for (let turn = 0; turn < 40; turn += 1) {
+      if (turn === 10)
+        shown?.sendInputEvent({ type: "keyDown", keyCode: "Meta", modifiers: ["meta"] });
+      shown?.sendInputEvent({ type: "mouseWheel", x: 60, y: 30, deltaX: 0, deltaY: 10, wheelTicksY: 0.25, hasPreciseScrollingDeltas: true, canScroll: true, modifiers: turn < 10 ? [] : ["meta"] });
+      await shown?.executeJavaScript("new Promise(requestAnimationFrame)");
+    }
+  });
+}
+
 async function endScrollAsync(mainProcess: MainProcessFixture): Promise<void> {
   await readFramesAsync(mainProcess, "globalThis.scrolledAt = performance.now()");
   await expect.poll(() => readFramesAsync(mainProcess, "performance.now() - globalThis.scrolledAt > 700"), { message: "the next scroll is one of its own" }).toEqual([true, true]);
@@ -139,9 +151,9 @@ test.describe("a page that zooms by the wheel", () => {
 
     await scrollAsync(mainProcess, drag, []);
     await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 123, start]);
-    await holdAsync(mainProcess, true);
-    await scrollAsync(mainProcess, drag, ["meta"]);
-    await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 246, start]);
+    await endScrollAsync(mainProcess);
+    await scrollIntoCmdAsync(mainProcess);
+    await expect.poll(() => readFramesAsync(mainProcess, "scrollY")).toEqual([start - 123 - 400, start]);
     await endScrollAsync(mainProcess);
     await readFramesAsync(mainProcess, "globalThis.isMap = true");
     await scrollAsync(mainProcess, drag, ["meta"]);
