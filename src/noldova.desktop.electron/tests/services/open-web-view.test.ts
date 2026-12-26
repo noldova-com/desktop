@@ -374,11 +374,25 @@ export class OpenWebViewTests {
     contents.emit("console-message", { message: "printed", frame: { origin: "https://example.com" } });
     contents.emit("console-message", { message, frame: { origin: "https://ads.example" } });
     contents.emit("console-message", { message, frame: null });
-    contents.emit("console-message", { message, frame: new CrashedWebViewFrame() });
     await open.bindAsync(new FakeWebViewContents(8));
     contents.emit("console-message", { message, frame: { origin: "https://late.example" } });
 
-    Assert.areEqual("https://ads.example,https://example.com,https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
+    Assert.areEqual("https://ads.example,https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
+      .map(t => String(t.details["origin"])).join(","));
+  }
+
+  @TestMethod
+  public async reportsARefusedPrintOfACrashedFrameWithThePagesOrigin(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents } = harness;
+    contents.url = "https://example.com/page";
+
+    contents.emit("console-message", {
+      message: "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.",
+      frame: new CrashedWebViewFrame()
+    });
+
+    Assert.areEqual("https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
       .map(t => String(t.details["origin"])).join(","));
   }
 
