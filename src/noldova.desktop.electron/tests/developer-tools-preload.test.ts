@@ -26,6 +26,23 @@ export class DeveloperToolsPreloadTests {
   }
 
   @TestMethod
+  public async refusesEachLoadTheToolsAskForAndPassesEverythingElseOn(): Promise<void> {
+    const preload = new DeveloperToolsPreloadFixture();
+    const command = (id: number, method: string, more: Readonly<Record<string, string>> = {}): string =>
+      JSON.stringify({ id, method: "dispatchProtocolMessage", params: [JSON.stringify({ id: id * 10, method, params: { url: "https://example.com/app.js.map" }, ...more })] });
+    const passed = [JSON.stringify({ id: 1, method: "bringToFront" }), JSON.stringify({ id: 2, method: "setPreference", params: ["loadNetworkResource", "true"] }),
+      command(3, "Page.reload"), command(4, "Runtime.evaluate", { expression: "loadNetworkResource()" })];
+
+    preload.load([], [...passed, JSON.stringify({ id: 5, method: "loadNetworkResource", params: ["https://example.com/app.js.map", "", 1] }),
+      command(6, "Network.loadNetworkResource"), command(7, "Network.loadNetworkResource", { sessionId: "frame" })]);
+    await Promise.resolve();
+
+    const error = { code: -32000, message: "The developer tools load nothing from the network." };
+    Assert.areEqual(passed.join("\n"), preload.sent.join("\n"));
+    Assert.areEqual(["5 {\"statusCode\":403}", JSON.stringify({ id: 60, error }), JSON.stringify({ id: 70, sessionId: "frame", error })].join("\n"), preload.answers.join("\n"));
+  }
+
+  @TestMethod
   public addsNothingForAnAnswerThatIsNoListOrAnEntryThatIsNoFont(): void {
     const font = { family: "Garden Sans", weight: "400", style: "normal", bytes: new Uint8Array([1]) };
     const answers: readonly unknown[] = [null, "fonts", [null, "font", {}, { family: "Garden" },

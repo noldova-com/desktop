@@ -12,14 +12,16 @@ import path from "node:path";
 import "@noldova/context.core";
 
 export class DeveloperToolsPreloadFixture {
-  private static readonly GLOBALS: readonly string[] = ["FontFace", "document"];
+  private static readonly GLOBALS: readonly string[] = ["FontFace", "document", "DevToolsHost", "DevToolsAPI"];
 
   public readonly asked: string[] = [];
   public readonly added: string[] = [];
+  public readonly sent: string[] = [];
+  public readonly answers: string[] = [];
   public loads: number = 0;
 
-  public load(fonts: unknown): void {
-    const { asked, added } = this;
+  public load(fonts: unknown, messages: readonly string[] = []): void {
+    const { asked, added, sent, answers } = this;
     const count = (): Promise<void> => {
       this.loads += 1;
       return Promise.reject(new Error("The font is damaged."));
@@ -35,7 +37,10 @@ export class DeveloperToolsPreloadFixture {
         return count();
       }
     }
-    const values = [FontFaceDouble, { fonts: { add: (face: FontFaceDouble): unknown => added.push(face.text) } }];
+    const values = [FontFaceDouble, { fonts: { add: (face: FontFaceDouble): unknown => added.push(face.text) } }, undefined, {
+      embedderMessageAck: (id: number, answer: unknown): unknown => answers.push(`${id} ${JSON.stringify(answer)}`),
+      dispatchMessage: (text: string): unknown => answers.push(text)
+    }];
     const kept = DeveloperToolsPreloadFixture.GLOBALS.map(t => Object.getOwnPropertyDescriptor(globalThis, t));
     const require = createRequire(import.meta.url);
     const preloadPath = path.join(path.dirname(require.resolve("@noldova/desktop.electron/package.json")), "developer-tools-preload.cjs");
@@ -44,6 +49,7 @@ export class DeveloperToolsPreloadFixture {
     fake.filename = electronPath;
     fake.loaded = true;
     fake.exports = {
+      contextBridge: { executeInMainWorld: ({ func, args }: { readonly func: (...values: unknown[]) => void; readonly args: readonly unknown[] }): void => func(...args) },
       ipcRenderer: {
         sendSync: (channel: string): unknown => {
           asked.push(channel);
@@ -54,8 +60,17 @@ export class DeveloperToolsPreloadFixture {
     require.cache[electronPath] = fake;
     for (const [index, name] of DeveloperToolsPreloadFixture.GLOBALS.entries())
       Object.defineProperty(globalThis, name, { configurable: true, value: values[index] });
+    class HostDouble {
+      public sendMessageToEmbedder(text: string): void {
+        sent.push(text);
+      }
+    }
     try {
       require(preloadPath);
+      Reflect.set(globalThis, "DevToolsHost", new HostDouble());
+      const host: HostDouble = Reflect.get(globalThis, "DevToolsHost");
+      for (const message of messages)
+        host.sendMessageToEmbedder(message);
     }
     finally {
       for (const [index, name] of DeveloperToolsPreloadFixture.GLOBALS.entries()) {

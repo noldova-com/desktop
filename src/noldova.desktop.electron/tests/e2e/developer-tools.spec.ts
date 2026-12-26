@@ -112,11 +112,12 @@ test.describe("developer tools", () => {
       await expect.poll(() => menus.readDetailsAsync("NewWindowRequested")).toHaveLength(1);
       await tools.readAsync(`InspectorFrontendHost.openInNewTab("${origin}/linked"); true`);
       await expect.poll(async () => (await menus.readDetailsAsync("NewWindowRequested")).join()).toContain("/linked");
-      await expect.poll(() => requests.includes("127.0.0.1 /own.map"), { timeout: 20000 }).toBe(true);
+      expect(await tools.readAsync(`new Promise(t => InspectorFrontendHost.loadNetworkResource("${origin}/host.map", "", 1, t)).then(t => t.statusCode)`)).toBe(403);
+      await expect.poll(() => tools.readTextAsync(), { timeout: 20000 }).toContain("/other.map");
 
       expect(outside).toBe("rejected,rejected");
       expect(await tools.countAsync()).toBe(1);
-      expect(requests.filter(t => /fetched|image|moved/u.test(t) || t.startsWith("localhost"))).toEqual([]);
+      expect(requests.filter(t => !/mapped|favicon/u.test(t))).toEqual([]);
     }
     finally {
       server.close();
@@ -144,7 +145,7 @@ test.describe("developer tools", () => {
     await menus.readAsync("document.getElementById(\"field\").value = \"\"; true");
     await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text: "agent" });
     await expect.poll(() => menus.readAsync("document.getElementById(\"field\").value")).toBe("agent");
-    expect(await PageBridgeFixture.payloadAsync(window, "pages.capture", { view: 0 })).toBeTruthy();
+    expect(await PageBridgeFixture.payloadAsync(window, "pages.capture", 0)).toBeGreaterThan(0);
     expect(await mainProcess.application.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL().split(":")[0] ?? null)).toBe(focused);
     expect(await tools.countAsync()).toBe(1);
   });
@@ -177,6 +178,7 @@ test.describe("developer tools", () => {
     expect(await menus.readRowsAsync()).toEqual([]);
     expect(await tools.openAsync(id)).toBe(true);
     await tools.waitUntilOpenAsync();
+    await tools.followModeAsync();
     const panel = "(() => { const probe = document.body.appendChild(document.createElement(\"p\")); "
       + "probe.style.color = \"var(--nol-panel, var(--sys-color-cdt-base-container))\"; "
       + "const color = getComputedStyle(probe).color; probe.remove(); return color; })()";
@@ -185,7 +187,7 @@ test.describe("developer tools", () => {
       await WindowModeFixture.setAsync(window, mode);
       const shown = await window.evaluate(panel);
       await expect.poll(() => tools.readAsync(panel)).toBe(shown);
-      expect(await tools.readAsync("matchMedia(\"(prefers-color-scheme: dark)\").matches")).toBe(mode === "Dark");
+      await expect.poll(() => tools.readAsync("matchMedia(\"(prefers-color-scheme: dark)\").matches")).toBe(mode === "Dark");
       await testInfo.attach(`developer-tools-${mode.toLowerCase()}`, { body: await tools.captureAsync(), contentType: "image/png" });
     }
 

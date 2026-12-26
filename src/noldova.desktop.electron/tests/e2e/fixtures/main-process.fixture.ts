@@ -519,7 +519,7 @@ export class MainProcessFixture {
   public async isCursorInsideAsync(): Promise<boolean> {
     return await this.answerAsync("say whether the cursor is inside the window", this.application.evaluate(({ BrowserWindow, screen }) => {
       const cursor = screen.getCursorScreenPoint();
-      const bounds = BrowserWindow.getAllWindows()[0]?.getBounds();
+      const bounds = BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id)[0]?.getBounds();
       return bounds !== undefined && cursor.x >= bounds.x && cursor.y >= bounds.y && cursor.x < bounds.x + bounds.width && cursor.y < bounds.y + bounds.height;
     }));
   }

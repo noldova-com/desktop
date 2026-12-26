@@ -67,7 +67,14 @@ export class DeveloperToolsFixture {
   }
 
   public async readTextAsync(): Promise<string> {
-    return String(await this.findAsync(`all(document).filter(t => t.childElementCount === 0).map(t => t.textContent).join(" ")`));
+    return String(await this.findAsync(`all(document).filter(t => t.localName !== "style")
+      .flatMap(t => [...t.childNodes].filter(u => u.nodeType === Node.TEXT_NODE)).map(t => t.data.trim()).join(" ")`));
+  }
+
+  public async followModeAsync(): Promise<void> {
+    const page = this.mainProcess.application.windows().find(t => t.url().startsWith(DeveloperToolsFixture.SCHEME));
+    expect(page).toBeDefined();
+    await page?.emulateMedia({ colorScheme: null });
   }
 
   public readTitleAsync(): Promise<string | null> {
