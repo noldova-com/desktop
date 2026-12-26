@@ -217,6 +217,11 @@ export class ModuleCatalog {
   private static checkSettingDefaults(manifest: JsonReader, declarations: readonly ModuleDeclaration[]): void {
     const met = ModuleCatalog.metConditions(manifest);
     for (const [name, value] of RootManifest.readSettingDefaults(manifest)) {
+      if (name === Resources.trayIconSetting) {
+        if (!Object.isBoolean(value))
+          throw new BuildException(Resources.formatCatalogTrayIconDefaultInvalid());
+        continue;
+      }
       const owner = declarations.find(t => t.declaresSetting(name));
       if (Object.isUndefined(owner))
         throw new BuildException(Resources.formatCatalogSettingDefaultUnknown(name));

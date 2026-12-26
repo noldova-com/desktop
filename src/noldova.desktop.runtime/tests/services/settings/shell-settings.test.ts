@@ -6,11 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { JsonReader } from "@noldova/context.json";
 import { QualifiedName, Request, SettingKey, SettingValue, SettingsQuery, SettingsSnapshot, ShellMethods } from "@noldova/desktop.protocol";
 import { ProductInfo, RuntimeBuild, ShellSettings } from "@noldova/desktop.runtime";
 
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 
@@ -106,6 +111,21 @@ export class ShellSettingsTests {
     Assert.areEqual(
       `An icon that shows when work is running or notifications are unread, with a menu to open ${product}, turn on Do not disturb or quit.`,
       trays[2]?.description);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async turnsTheTrayIconOnOrOffByDefaultAsTheAppSaysOnEveryPlatform(isOn: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "product.json");
+    await writeFile(file, JSON.stringify({ ...JsonReader.parse(await readFile(ProductInfo.file, "utf8")).toJson(), settingDefaults: { "desktop.trayIcon": isOn } }));
+    const info = ProductInfo.read(file);
+
+    for (const platform of ["win32", "darwin", "linux"]) {
+      Assert.areEqual(isOn, ShellSettings.isTrayIconOnByDefault(platform, info));
+      Assert.areEqual(isOn, ShellSettings.definitionsFor(platform, info).find(t => t.name.text === ShellSettings.trayIcon.text)?.defaultValue);
+    }
   }
 
   @TestMethod

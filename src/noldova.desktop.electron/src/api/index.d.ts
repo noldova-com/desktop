@@ -10275,6 +10275,8 @@ export declare class MainProcess {
    * @param offersAgentControl Whether the app offers Stop agents and Resume agents, true for an app that names a permissions module,
    * as `ProductInfo.permissionsModule` reads it; true when left out. When false, the tray menu leaves the `agents` item out, listed or
    * not, and the main process neither takes the stop key system-wide nor lists it among the app's shortcuts.
+   * @param isTrayIconOnByDefault Whether the tray icon shows until the main process knows the person's choice, as
+   * `ShellSettings.isTrayIconOnByDefault` says; true except on macOS when left out.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
@@ -10311,7 +10313,8 @@ export declare class MainProcess {
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
     tray?: readonly ProductTrayItem[] | null,
     isManyWindows?: boolean,
-    offersAgentControl?: boolean): Promise<void>;
+    offersAgentControl?: boolean,
+    isTrayIconOnByDefault?: boolean): Promise<void>;
 }
 
 /**

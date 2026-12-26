@@ -796,6 +796,28 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  @TestData("true")
+  @TestData("false")
+  public async takesAnAppsDefaultForTheTrayIcon(value: string): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "desktop.trayIcon": JSON.parse(value) });
+
+    const listed = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual("notes", listed.map(t => t.id).join());
+  }
+
+  @TestMethod
+  public async refusesATrayIconDefaultThatIsNotTrueOrFalseAndADefaultForAnotherOfDesktopsOwnSettings(): Promise<void> {
+    await using text = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "desktop.trayIcon": "off" });
+    await using other = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "desktop.codeSize": 12 });
+
+    const errors = await Promise.all([text, other].map(t => Assert.throwsAsync(() => new ModuleCatalog(t.path).listBuildAsync(false, []), BuildException)));
+
+    Assert.areEqual("The root package.json's desktop.settingDefaults.desktop.trayIcon must be true or false.", errors[0]?.message);
+    Assert.areEqual("The root package.json's desktop.settingDefaults names desktop.codeSize, which no module in desktop.modules declares.", errors[1]?.message);
+  }
+
+  @TestMethod
   @TestData("notes.restore", "\"off\"")
   @TestData("notes.width", "70")
   @TestData("notes.width", "45")

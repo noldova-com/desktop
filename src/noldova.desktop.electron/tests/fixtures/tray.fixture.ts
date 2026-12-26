@@ -63,9 +63,9 @@ export class TrayFixture {
   }
 
   public async startAsync(moduleUrl: string = MainProcessStartFixture.MODULE_URL, tray: readonly ProductTrayItem[] | null = null, isManyWindows: boolean = false,
-    offersAgentControl: boolean = true): Promise<void> {
+    offersAgentControl: boolean = true, isTrayIconOnByDefault: boolean | undefined = undefined): Promise<void> {
     await MainProcessStartFixture.startReadyAsync(this.process.platform, this.launcher, this.electron, new FakeDeviceIdentity(), this.process, this.files, moduleUrl, tray, isManyWindows,
-      offersAgentControl);
+      offersAgentControl, isTrayIconOnByDefault);
     await Condition.waitAsync(() => this.connection.calls.includes("desktop.readSetting") && this.connection.calls.includes("desktop.agentControl"));
     await setImmediate();
   }

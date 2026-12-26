@@ -2047,6 +2047,7 @@ export class Resources {
   public static readonly posixAddonsField: string = "posixAddons";
   public static readonly modulePackagePrefixField: string = "modulePackagePrefix";
   public static readonly settingDefaultsField: string = "settingDefaults";
+  public static readonly trayIconSetting: string = "desktop.trayIcon";
   public static readonly protocolVersionField: string = "protocolVersion";
   public static readonly installedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.manifestOptionalDependenciesField];
   public static readonly stampedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.peerDependenciesField];
@@ -2151,7 +2152,7 @@ export class Resources {
   public static readonly rootVersionPattern: RegExp = /^\d+\.\d+\.\d+(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
   public static readonly rootVersionInvalid: string = "The root package.json must declare a version of the form major.minor.patch, with an optional prerelease such as -rc.1.";
   public static readonly rootProtocolVersionInvalid: string = "The root package.json's desktop.protocolVersion must be a positive whole number.";
-  public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name to its default in this app.`;
+  public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name, or ${Resources.trayIconSetting}, to its default in this app.`;
   public static readonly rootModulesPrefixInvalid: string = "The root package.json's desktop.modulePackagePrefix must be a scope and a slash, then optionally a name ending in - or ., such as @example/ or @example/app.";
   public static readonly productAboutField: string = "about";
   public static readonly productNameField: string = "name";
@@ -4096,6 +4097,10 @@ export class Resources {
 
   public static formatCatalogSettingDefaultUnknown(name: string): string {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} names ${name}, which no module in ${Resources.modulesListSection} declares.`;
+  }
+
+  public static formatCatalogTrayIconDefaultInvalid(): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, Resources.trayIconSetting)} must be true or false.`;
   }
 
   public static formatCatalogSettingDefaultRefused(name: string, file: string): string {
