@@ -90,7 +90,7 @@ export class ShellSettings {
       ...info.hasWindowOpacity ? [ShellSettings.appearance(ShellSettings.windowOpacity, Resources.windowOpacityTitle, Resources.windowOpacityDescription,
         SettingType.number(0, Resources.maximumWindowOpacity, Resources.windowOpacityStep, true), Resources.maximumWindowOpacity, SettingLocality.Device, Resources.themeGroup)] : [],
       new SettingDefinition(ShellSettings.trayIcon, Resources.formatTrayIconTitle(product, platform), Resources.formatTrayIconDescription(product),
-        SettingType.boolean(), platform !== Resources.macPlatform, SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup),
+        SettingType.boolean(), ShellSettings.isTrayIconOnByDefault(platform, info), SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup),
       ...platform === Resources.macPlatform ? [new SettingDefinition(ShellSettings.hideDock, Resources.hideDockTitle, Resources.formatHideDockDescription(product),
         SettingType.boolean(), false, SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup)] : [],
       new SettingDefinition(ShellSettings.keepTerminalsOnQuit, Resources.keepTerminalsOnQuitTitle, Resources.keepTerminalsOnQuitDescription,
@@ -101,6 +101,11 @@ export class ShellSettings {
         hasToolUpdates ? `${Resources.updateChecksDescription} ${Resources.toolUpdatesDescription}` : Resources.updateChecksDescription,
         SettingType.choice(Resources.updateChecksOptions), Resources.defaultUpdateChecks, SettingLocality.Device, [], Resources.aboutPage, Resources.updatesGroup)
     ];
+  }
+
+  public static isTrayIconOnByDefault(platform: string, info: ProductInfo = ProductInfo.current): boolean {
+    const value = info.settingDefaults.get(ShellSettings.trayIcon.text);
+    return Object.isBoolean(value) ? value : platform !== Resources.macPlatform;
   }
 
   private static named(member: string): QualifiedName {

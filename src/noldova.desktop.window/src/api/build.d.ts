@@ -101,7 +101,11 @@ export interface IProductTitleBar {
    * where a marker, such as unsaved, waiting for an answer or a view at work,
    * takes its place until the tab is hovered or focused, keeps the new-tab
    * button after the last tab, keeps an empty drag area after the row's actions
-   * and leaves the search field out of the title bar.
+   * and leaves the search field out of the title bar. In a split window it also
+   * puts the tab row of every document group that touches the title bar there,
+   * above its own page, draws the other document groups' rows the same way, and
+   * takes the pages to the window's left, right and bottom edges, with no margin
+   * and no border there.
    */
   readonly tabStyle?: "panel" | "browser";
 

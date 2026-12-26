@@ -9,5 +9,6 @@
 export enum WebViewBoxKind {
   Message = "Message",
   Confirm = "Confirm",
-  Prompt = "Prompt"
+  Prompt = "Prompt",
+  SendAgain = "SendAgain"
 }

@@ -662,17 +662,14 @@ export class WebViewHost {
         return;
       }
       callback(false);
-      open?.refuse(Resources.permissionRequest);
+      void open?.refusePermissionAsync(permission, request);
     });
     session.setPermissionCheckHandler((contents, permission, request) => {
       const open = this.findByContents(contents?.id);
       return !Object.isNull(open) && (permission === Resources.copyPermission || open.permissions.allows(WebViewPermissionNames.read(permission, request.mediaTypes ?? []), request));
     });
     session.setDevicePermissionHandler(() => false);
-    session.setDisplayMediaRequestHandler((contentsId, refuse) => {
-      refuse();
-      this.findByContents(contentsId)?.refuse(Resources.permissionRequest);
-    });
+    session.setDisplayMediaRequestHandler((_contentsId, refuse) => refuse());
     session.onBeforeRequest((request, callback) => {
       if (this.isStoragePage(request)) {
         callback({ cancel: false });

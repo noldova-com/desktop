@@ -10,6 +10,8 @@ import { Component, type Signal, type TemplateRef, viewChild } from "@angular/co
 import { TestBed } from "@angular/core/testing";
 
 import { BuildTokens } from "../../../src/app/models/build-tokens";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
+import { Bounds } from "../../../src/app/models/layout/bounds";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { WindowRowTabsService } from "../../../src/app/services/window-row-tabs.service";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
@@ -42,10 +44,11 @@ describe("WindowRowTabsService", () => {
   }
 
   it("names no group and keeps no bar when the app leaves the document tabs out", async () => {
-    await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry).openDocument(LayoutFixture.plan));
+    const layout = await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry).openDocument(LayoutFixture.plan));
     const service = TestBed.inject(WindowRowTabsService);
 
-    expect([service.isEnabled, service.groupId(), service.bar()]).toEqual([false, null, null]);
+    expect([service.isEnabled, service.groupId(), service.segments(), service.holds(layout.layout().documents.id)]).toEqual([false, null, [], false]);
+    expect(service.firstEnd()).toBeNull();
   });
 
   it("names the first document group in reading order when the app asks for the document tabs", async () => {
@@ -74,17 +77,47 @@ describe("WindowRowTabsService", () => {
     expect([service.isEnabled, service.isBrowserStyle, service.hasPanelActions]).toEqual([true, false, true]);
   });
 
-  it("keeps the bar shown last and withdraws only that bar", async () => {
+  it("gives each group at the top its place in the browser style, and the first group alone in the panel style", async () => {
+    const opened = Layout.createDefault(registry).openDocument(LayoutFixture.plan).openDocument(LayoutFixture.todo).openDocument(LayoutFixture.settings);
+    const beside = opened.splitGroup(LayoutFixture.todo, opened.documents.id, PanelEdge.Right);
+    const initial = beside.splitGroup(LayoutFixture.settings, beside.documents.id, PanelEdge.Bottom);
+    const read = async (tabStyle: string): Promise<readonly unknown[]> => {
+      TestBed.resetTestingModule();
+      PreloadBridgeFixture.install();
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle } }] });
+      const layout = await LayoutServiceFixture.prepareAsync(registry, initial);
+      const service = TestBed.inject(WindowRowTabsService);
+      const [plan, todo, settings] = [LayoutFixture.plan, LayoutFixture.todo, LayoutFixture.settings].map(t => layout.layout().groupOf(t)?.id ?? -1);
+      const [left, right] = [plan, todo].map(t => layout.geometry().frameOf(t ?? -1)?.bounds);
+      const area = layout.geometry().area;
+      const segments = service.segments().map(t => [
+        t.groupId === plan ? "plan" : "todo", t.start === null ? null : t.start === right?.x, t.end === null ? null : t.end === left?.right
+      ]);
+      return [segments,
+        [plan, todo, settings].map(t => service.holds(t ?? -1)), service.firstEnd() === left?.right,
+        service.edgesOf(area), service.edgesOf(new Bounds(area.x, 1, 1, 1))];
+    };
+
+    expect(await read("browser")).toEqual([
+      [["plan", null, true], ["todo", true, null]], [true, true, false], true,
+      [PanelEdge.Left, PanelEdge.Right, PanelEdge.Bottom], [PanelEdge.Left]
+    ]);
+    expect(await read("panel")).toEqual([[["plan", null, null]], [true, false, false], false, [], []]);
+  });
+
+  it("keeps the bar each group showed last and withdraws only that bar", async () => {
     await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry));
     const service = TestBed.inject(WindowRowTabsService);
     const { first, second } = templates();
 
-    service.show(first());
-    service.show(second());
-    service.withdraw(first());
-    const kept = service.bar();
-    service.withdraw(second());
+    service.show(1, first());
+    service.show(2, first());
+    service.show(1, second());
+    service.withdraw(1, first());
+    const kept = [service.barOf(1), service.barOf(2), service.barOf(3)];
+    service.withdraw(1, second());
 
-    expect([kept, service.bar()]).toEqual([second(), null]);
+    expect(kept).toEqual([second(), first(), null]);
+    expect([service.barOf(1), service.barOf(2)]).toEqual([null, first()]);
   });
 });

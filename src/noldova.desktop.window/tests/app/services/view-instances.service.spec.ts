@@ -267,6 +267,18 @@ describe("ViewInstancesService", () => {
     expect([focus.mock.calls.map(t => t[0]), TestBed.inject(TabFocusService).isContentAsked(panel)]).toEqual([[panel], true]);
   });
 
+  it("asks a view's content to take the focus for the person, or for the module that shows the view", () => {
+    const tabFocus = TestBed.inject(TabFocusService);
+    const [forPerson, forModule] = [vi.spyOn(tabFocus, "focusContent"), vi.spyOn(tabFocus, "focusContentForModule")];
+
+    instances.show(panel);
+    const shown = [forPerson.mock.calls.length, forModule.mock.calls.length];
+    instances.showForModule(files);
+
+    expect(shown).toEqual([1, 0]);
+    expect([forPerson.mock.calls.length, forModule.mock.calls, layout.layout().isOpen(files)]).toEqual([1, [[files]], true]);
+  });
+
   it("shows an open view behind another tab where the person moved it, showing that hidden dock, and moves the focus to its tab and asks its content to take it", () => {
     const focus = vi.spyOn(TestBed.inject(TabFocusService), "focus");
     measure(120, 60);
@@ -530,7 +542,7 @@ describe("ViewInstancesService", () => {
     instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
     instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
     const tabFocus = TestBed.inject(TabFocusService);
-    const focus = [vi.spyOn(tabFocus, "focus"), vi.spyOn(tabFocus, "focusContent"), vi.spyOn(tabFocus, "focusIfLost")];
+    const focus = [vi.spyOn(tabFocus, "focus"), vi.spyOn(tabFocus, "focusContent"), vi.spyOn(tabFocus, "focusIfLostForModule")];
 
     instances.returnFront("terminal.shell", "2");
     const returned = layout.layout().groupOf(first)?.active;
@@ -539,6 +551,16 @@ describe("ViewInstancesService", () => {
 
     expect([returned, layout.layout().groupOf(first)?.active]).toEqual([first, first]);
     expect(focus.map(t => t.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+
+  it("moves a focus lost with an instance its part closes for the module, to the tab that shows next", () => {
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
+    const lost = vi.spyOn(TestBed.inject(TabFocusService), "focusIfLostForModule");
+
+    instances.close("terminal.shell", "2", true);
+
+    expect(lost.mock.calls).toEqual([[first]]);
   });
 
   it("keeps the tab to give back when the part opens its instance again while it is in front", () => {

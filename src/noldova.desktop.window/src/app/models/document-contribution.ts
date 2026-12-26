@@ -22,6 +22,7 @@ export class DocumentContribution {
   public readonly isRenamable: boolean;
   public readonly showsWorkDot: boolean;
   public readonly preferredWidth: number | null;
+  public readonly loadWhenNone: (() => Promise<Type<unknown>>) | null;
 
   public constructor(name: string, loadComponent: () => Promise<Type<unknown>>, padding?: ContentPadding, options: IDocumentContributionOptions = {}) {
     if (!Resources.contributionNamePattern.test(name))
@@ -38,5 +39,6 @@ export class DocumentContribution {
     this.isRenamable = options.isRenamable === true;
     this.showsWorkDot = options.showsWorkDot === true;
     this.preferredWidth = options.preferredWidth ?? null;
+    this.loadWhenNone = options.loadWhenNone ?? null;
   }
 }

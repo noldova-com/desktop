@@ -899,6 +899,18 @@ export interface IDocumentContributionOptions {
    * without the width is in front or the window has room.
    */
   readonly preferredWidth?: number;
+
+  /**
+   * Loads the component the empty document group shows while none of the
+   * window's documents is open, in the place of a
+   * {@link PlaceholderContribution}, such as "No tab is open" with a button
+   * for a new one. A placeholder a part registers wins over it, and the first
+   * document in the modules' order wins over a later one. The document's
+   * {@link tabRowPlace} then shows in the empty group's tab row too. When it
+   * fails to load, the window says that it can't show its content. The
+   * component gets what the placeholder's does, and the focus the same way.
+   */
+  readonly loadWhenNone?: () => Promise<Type<unknown>>;
 }
 
 /**
@@ -1476,6 +1488,9 @@ export interface IWebViewHandle {
 
   /**
    * Loads the view's page again, after the origin check.
+   *
+   * A page that came from a sent form loads only after the person agreed to
+   * send the form's data again; the answer is `Started` while they are asked.
    *
    * @returns A promise of `Started`, or `Refused` with the origin; it rejects
    * once the view is closed.
@@ -2177,6 +2192,25 @@ export interface IWindowPartContext {
    * ```
    */
   readonly maximizedDock: Signal<DockSide | null>;
+
+  /**
+   * Whether any document's tab is open in the window, another module's, the
+   * Settings and the Modules included, but not a view moved into the middle.
+   * It is false until the window has read
+   * its saved tabs, which {@link listOpenDocumentsAsync} waits for, and stays
+   * true while a tab only moves.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function closeWithLastDocumentAsync(context: IWindowPartContext): Promise<void> {
+   *   if (!context.hasDocuments())
+   *     await context.closeWindowAsync();
+   * }
+   * ```
+   */
+  readonly hasDocuments: Signal<boolean>;
 
   /**
    * The name of the app the window part runs in, the app's
@@ -3480,6 +3514,27 @@ export interface IWindowPartContext {
    * ```
    */
   hideViewDock(name: string, instance?: string): void;
+
+  /**
+   * Closes the window the part runs in as its close button does, so text
+   * that isn't saved is asked about first and the person can keep the window
+   * open. What the app does without a window stays the app's own: it quits
+   * after the last one on Windows and Linux, unless it stays in the tray, and
+   * runs on on macOS. After the part is withdrawn, it does nothing.
+   *
+   * @returns A promise that resolves once the window has been asked to
+   * close, not once it is closed.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function closeEmptyWindowAsync(context: IWindowPartContext): Promise<void> {
+   *   if (!context.hasDocuments())
+   *     await context.closeWindowAsync();
+   * }
+   * ```
+   */
+  closeWindowAsync(): Promise<void>;
 
   /**
    * Grows the dock that holds one of the part's view tabs so the tab's
@@ -5070,6 +5125,13 @@ export declare class DocumentContribution {
    * null.
    */
   public readonly preferredWidth: number | null;
+
+  /**
+   * Loads the component the empty document group shows while no document is
+   * open, as {@link IDocumentContributionOptions.loadWhenNone} describes it,
+   * or null.
+   */
+  public readonly loadWhenNone: (() => Promise<Type<unknown>>) | null;
 
   /**
    * Creates the document's contribution.

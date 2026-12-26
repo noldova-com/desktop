@@ -49,8 +49,8 @@ export class MainProcessTray {
     if (process.platform !== Resources.macPlatform)
       icons.theme.on(Resources.themeUpdatedEvent, () => this.tray.followTheme());
     this.hosts = new TrayHostWatcher(process.platform, process.programs, process.env, t => delay(t, undefined, { ref: false }), t => this.refresher.changeHost(t));
-    this.icon = new DeviceSettingFollower(ShellSettings.trayIcon, process.platform !== Resources.macPlatform, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
-      t => this.refresher.followTrayIconSetting(t), t => log.write(t));
+    this.icon = new DeviceSettingFollower(ShellSettings.trayIcon, options.isTrayIconOnByDefault, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
+      t => this.refresher.followTrayIconSetting(t), t => log.write(t), t => this.refresher.rememberTrayIconChoice(t));
     this.hideDock = new DeviceSettingFollower(ShellSettings.hideDock, false, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       () => parts.followHideDock(), t => log.write(t));
     this.refresher = new TrayRefresher(this.tray, process.platform === Resources.macPlatform ? [this.icon, this.hideDock] : [this.icon], parts.deviceState, parts.windows, parts.runtime, parts.device, parts.notifier, t => log.write(t));

@@ -25,7 +25,7 @@ export class WebViewPermissionGate {
   private readonly readState: () => IWebViewPermissionState;
   private readonly wasPressedAsync: (request: IWebViewPermissionRequest) => Promise<boolean>;
   private readonly askSystemAsync: (permission: WebViewPermission) => Promise<boolean>;
-  private readonly refuse: (reason: string) => void;
+  private readonly refuse: (reason: string, permissions: readonly WebViewPermission[], request: IWebViewPermissionRequest) => void;
   private readonly emit: (kind: WebViewEventKind, details: JsonObject) => void;
   private readonly focusAsync: () => Promise<void>;
   private readonly questions: Map<string, WebViewPermissionQuestion> = new Map();
@@ -43,7 +43,7 @@ export class WebViewPermissionGate {
 
   public constructor(declared: readonly WebViewPermission[], book: WebViewPermissionBook, readState: () => IWebViewPermissionState,
     wasPressedAsync: (request: IWebViewPermissionRequest) => Promise<boolean>, askSystemAsync: (permission: WebViewPermission) => Promise<boolean>,
-    refuse: (reason: string) => void, emit: (kind: WebViewEventKind, details: JsonObject) => void,
+    refuse: (reason: string, permissions: readonly WebViewPermission[], request: IWebViewPermissionRequest) => void, emit: (kind: WebViewEventKind, details: JsonObject) => void,
     focusAsync: () => Promise<void>) {
     this.declared = declared;
     this.book = book;
@@ -71,10 +71,10 @@ export class WebViewPermissionGate {
   public async requestAsync(permissions: readonly WebViewPermission[], request: IWebViewPermissionRequest): Promise<boolean> {
     const origin = this.originOf(permissions, request);
     if (Object.isNull(origin))
-      return this.refuseFor(Resources.permissionRequest);
+      return this.refuseFor(Resources.permissionRequest, permissions, request);
     const { isControlled, isPressed, relays } = this.readState();
     if (isControlled)
-      return this.refuseFor(Resources.permissionRequest);
+      return this.refuseFor(Resources.permissionRequest, permissions, request);
     if (permissions.some(t => this.book.find(origin, t) === WebViewPermissionSetting.Block))
       return false;
     const document = this.documents;
@@ -84,7 +84,7 @@ export class WebViewPermissionGate {
     if (document !== this.documents)
       return false;
     if (!isPersons)
-      return this.refuseFor(Resources.permissionRequest);
+      return this.refuseFor(Resources.permissionRequest, permissions, request);
     const undecided = permissions.filter(t => !this.isAllowed(origin, t));
     if (undecided.length > 0 && !await this.askAsync(origin, undecided, isPressed))
       return false;
@@ -92,11 +92,11 @@ export class WebViewPermissionGate {
       await this.focusAsync();
     for (const permission of permissions)
       if (document === this.documents && !await this.askSystemAsync(permission))
-        return this.refuseFor(Resources.systemPermissionRequest);
+        return this.refuseFor(Resources.systemPermissionRequest, permissions, request);
     if (document !== this.documents)
       return false;
     if (controls !== this.controls || (isReading && !this.isPersons(relays)))
-      return this.refuseFor(Resources.permissionRequest);
+      return this.refuseFor(Resources.permissionRequest, permissions, request);
     this.hasDevices ||= !isReading;
     if (undecided.length === 0)
       this.emit(WebViewEventKind.PermissionUsed, { [Resources.originField]: origin, [Resources.permissionsField]: [...permissions] });
@@ -208,8 +208,8 @@ export class WebViewPermissionGate {
     return isKnown && request.isMainFrame && !Object.isUndefined(origin) && WebViewOriginCheck.isSiteOrigin(origin) && this.readState().origin === origin ? origin : null;
   }
 
-  private refuseFor(reason: string): boolean {
-    this.refuse(reason);
+  private refuseFor(reason: string, permissions: readonly WebViewPermission[], request: IWebViewPermissionRequest): boolean {
+    this.refuse(reason, permissions, request);
     return false;
   }
 

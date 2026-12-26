@@ -1180,7 +1180,14 @@ export class Resources {
     Resources.pageField, Resources.groupField
   ];
   public static readonly settingOptionalFields: readonly string[] = [Resources.shownWithField, Resources.shownWhileField];
-  public static readonly settingConditions: readonly string[] = ["PermissionsModule", "NoBrowserModule"];
+  public static readonly permissionsModuleCondition: string = "PermissionsModule";
+  public static readonly noBrowserModuleCondition: string = "NoBrowserModule";
+  public static readonly browserModuleCondition: string = "BrowserModule";
+  public static readonly settingConditions: readonly string[] = [
+    Resources.permissionsModuleCondition,
+    Resources.noBrowserModuleCondition,
+    Resources.browserModuleCondition
+  ];
   public static readonly settingMatchFields: readonly string[] = [Resources.settingField, Resources.valueField];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
@@ -1199,10 +1206,12 @@ export class Resources {
   public static readonly settingSplitField: string = "split";
   public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
-  public static readonly settingChoiceOptionFieldCount: number = 2;
+  public static readonly settingChoiceOptionFields: readonly string[] = [Resources.valueField, Resources.titleField];
   public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.settingOptionalFields.join(" and ")}`;
   public static readonly settingTextsBlank: string = "must have a title, description, page and group that are not blank";
   public static readonly settingDefaultInvalid: string = "must have a default its type accepts";
+  public static readonly settingDefaultConditional: string =
+    `must have a default other than an option with ${Resources.shownWithField}, which not every app shows`;
   public static readonly settingLocalityInvalid: string = `must have the locality ${Resources.settingLocalities.join(" or ")}`;
   public static readonly settingShownWithInvalid: string = `must have no ${Resources.shownWithField} or ${Resources.settingConditions.join(" or ")}`;
   public static readonly settingShownWhileInvalid: string =
@@ -1640,6 +1649,7 @@ export class Resources {
     ["Camera", { NSCameraUsageDescription: "Websites you allow can use your camera." }],
     ["Microphone", { NSMicrophoneUsageDescription: "Websites you allow can use your microphone." }]
   ]);
+  public static readonly macLocalNetworkReason: Readonly<Record<string, string>> = { NSLocalNetworkUsageDescription: "This lets you open pages on your own network, like your router's." };
   public static readonly macDeviceReasonPattern: RegExp = /[ \t]*<key>NS(?:Camera|Microphone)UsageDescription<\/key>\s*<string>[^<]*<\/string>\r?\n?/g;
   public static readonly macDeviceReasonKeys: readonly string[] = ["NSCameraUsageDescription", "NSMicrophoneUsageDescription"];
   public static readonly plistDictionaryEnd: string = "</dict>";
@@ -2039,6 +2049,7 @@ export class Resources {
   public static readonly posixAddonsField: string = "posixAddons";
   public static readonly modulePackagePrefixField: string = "modulePackagePrefix";
   public static readonly settingDefaultsField: string = "settingDefaults";
+  public static readonly trayIconSetting: string = "desktop.trayIcon";
   public static readonly protocolVersionField: string = "protocolVersion";
   public static readonly installedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.manifestOptionalDependenciesField];
   public static readonly stampedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.peerDependenciesField];
@@ -2143,7 +2154,7 @@ export class Resources {
   public static readonly rootVersionPattern: RegExp = /^\d+\.\d+\.\d+(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
   public static readonly rootVersionInvalid: string = "The root package.json must declare a version of the form major.minor.patch, with an optional prerelease such as -rc.1.";
   public static readonly rootProtocolVersionInvalid: string = "The root package.json's desktop.protocolVersion must be a positive whole number.";
-  public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name to its default in this app.`;
+  public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name, or ${Resources.trayIconSetting}, to its default in this app.`;
   public static readonly rootModulesPrefixInvalid: string = "The root package.json's desktop.modulePackagePrefix must be a scope and a slash, then optionally a name ending in - or ., such as @example/ or @example/app.";
   public static readonly productAboutField: string = "about";
   public static readonly productNameField: string = "name";
@@ -4090,8 +4101,17 @@ export class Resources {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} names ${name}, which no module in ${Resources.modulesListSection} declares.`;
   }
 
+  public static formatCatalogTrayIconDefaultInvalid(): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, Resources.trayIconSetting)} must be true or false.`;
+  }
+
   public static formatCatalogSettingDefaultRefused(name: string, file: string): string {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name)} is a value the setting's type in ${file} refuses.`;
+  }
+
+  public static formatCatalogSettingDefaultHidden(name: string, file: string): string {
+    const field = Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name);
+    return `The root ${Resources.packageManifestFileName}'s ${field} is an option in ${file} whose ${Resources.shownWithField} this app doesn't meet.`;
   }
 
   public static formatCatalogProductModuleInvalid(field: string, name: unknown): string {

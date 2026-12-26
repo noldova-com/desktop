@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { SettingOption } from "@noldova/desktop.protocol";
+import { SettingCondition, SettingOption } from "@noldova/desktop.protocol";
 
 @TestClass
 export class SettingOptionTests {
@@ -20,6 +20,19 @@ export class SettingOptionTests {
 
     Assert.areEqual(text, JSON.stringify(new SettingOption("Dark", "Dark").toJson()));
     Assert.areEqual(text, JSON.stringify(SettingOption.fromJson(JsonReader.parse(text).toJson()).toJson()));
+  }
+
+  @TestMethod
+  public keepsWhatItShowsWithAndWhetherTheAppHidesIt(): void {
+    const plain = new SettingOption("Keep", "Keep it");
+    const text = "{\"value\":\"Close\",\"title\":\"Close\",\"shownWith\":\"BrowserModule\",\"hidden\":true}";
+    const hidden = SettingOption.fromJson(JsonReader.parse(text).toJson());
+
+    Assert.areEqual("null false", `${String(plain.shownWith)} ${plain.isHidden}`);
+    Assert.areEqual("BrowserModule true", `${String(hidden.shownWith)} ${hidden.isHidden}`);
+    Assert.areEqual(text, JSON.stringify(new SettingOption("Close", "Close", SettingCondition.BrowserModule, true).toJson()));
+    Assert.areEqual(text.replace(",\"hidden\":true", String.empty), JSON.stringify(new SettingOption("Close", "Close",
+      SettingCondition.BrowserModule).toJson()));
   }
 
   @TestMethod
@@ -39,6 +52,8 @@ export class SettingOptionTests {
   @TestMethod
   @TestData("{\"value\":\"Dark\"}", "$.title")
   @TestData("{\"value\":\"Dark\",\"title\":\"Dark\",\"icon\":\"moon\"}", "$.icon")
+  @TestData("{\"value\":\"Dark\",\"title\":\"Dark\",\"shownWith\":\"Always\"}", "$.shownWith")
+  @TestData("{\"value\":\"Dark\",\"title\":\"Dark\",\"hidden\":1}", "$.hidden")
   public rejectsAWireOptionThatIsNotOne(text: string, path: string): void {
     Assert.areEqual(path, Assert.throws(() => SettingOption.fromJson(JsonReader.parse(text).toJson()), JsonException).path);
   }

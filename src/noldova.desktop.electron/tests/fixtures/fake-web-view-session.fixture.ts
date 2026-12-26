@@ -28,6 +28,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public deviceHandler: (() => boolean) | null = null;
   public readonly userAgents: string[] = [];
   public readonly addresses: Map<string, readonly string[]> = new Map();
+  public readonly lookedUp: string[] = [];
   public readonly lookups: Map<string, Promise<readonly string[]>> = new Map();
   public readonly proxyRequests: string[] = [];
   public readonly proxies: Map<string, string | Error | Promise<string>> = new Map();
@@ -130,6 +131,7 @@ export class FakeWebViewSession implements IWebViewSession {
   }
 
   public resolveHostAsync(host: string): Promise<readonly string[]> {
+    this.lookedUp.push(host);
     const held = this.lookups.get(host);
     if (!Object.isUndefined(held))
       return held;

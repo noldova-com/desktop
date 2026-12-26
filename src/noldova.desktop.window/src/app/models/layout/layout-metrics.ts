@@ -33,15 +33,16 @@ export class LayoutMetrics {
     this.dockSizes = dockSizes;
   }
 
-  public static measure(probe: HTMLElement, rootSize: number): LayoutMetrics {
+  public static measure(probe: HTMLElement, rootSize: number, isEdgeToEdge: boolean): LayoutMetrics {
     const read = (name: string): number => {
       probe.style.width = Resources.formatLookValue(name);
       return probe.getBoundingClientRect().width / rootSize;
     };
     const minimums = Resources.groupMinimumLooks;
     const sizes = Resources.dockSizeLooks;
-    return new LayoutMetrics(read(Resources.panelGapLook), read(Resources.panelMarginLook), read(Resources.dockMinimumLook), read(Resources.dockStripLook),
-      read(Resources.documentMinimumLook), { [SplitAxis.Horizontal]: read(minimums[SplitAxis.Horizontal]), [SplitAxis.Vertical]: read(minimums[SplitAxis.Vertical]) },
+    return new LayoutMetrics(read(Resources.panelGapLook), isEdgeToEdge ? 0 : read(Resources.panelMarginLook), read(Resources.dockMinimumLook),
+      read(Resources.dockStripLook), read(Resources.documentMinimumLook),
+      { [SplitAxis.Horizontal]: read(minimums[SplitAxis.Horizontal]), [SplitAxis.Vertical]: read(minimums[SplitAxis.Vertical]) },
       { [DockSide.Left]: read(sizes[DockSide.Left]), [DockSide.Right]: read(sizes[DockSide.Right]), [DockSide.Bottom]: read(sizes[DockSide.Bottom]) });
   }
 }

@@ -55,6 +55,9 @@ export class Resources {
   public static readonly startupActionChannel: string = "desktop:startupAction";
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
+  public static readonly layoutMiddleField: string = "middle";
+  public static readonly layoutDocksField: string = "docks";
+  public static readonly layoutDocumentField: string = "document";
   public static readonly requestChannel: string = "desktop:request";
   public static readonly cancelRequestChannel: string = "desktop:cancelRequest";
   public static readonly pageChannel: string = "desktop:page";
@@ -144,6 +147,7 @@ export class Resources {
   public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly fullScreenPermission: string = "fullscreen";
   public static readonly copyPermission: string = "clipboard-sanitized-write";
+  public static readonly quietPermissions: readonly string[] = ["persistent-storage"];
   public static readonly clipboardReadPermission: string = "clipboard-read";
   public static readonly mediaPermission: string = "media";
   public static readonly videoMedia: string = "video";
@@ -206,6 +210,8 @@ export class Resources {
   public static readonly contentTypeHeader: string = "Content-Type";
   public static readonly contentLengthHeader: string = "Content-Length";
   public static readonly getMethod: string = "GET";
+  public static readonly postMethod: string = "POST";
+  public static readonly reloadScript: string = "location.reload()";
   public static readonly notFoundStatus: number = 404;
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
   public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
@@ -296,6 +302,7 @@ export class Resources {
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
   public static readonly webViewLoopbackName: string = "localhost";
   public static readonly webViewLoopbackSuffix: string = ".localhost";
+  public static readonly webViewLocalNameSuffix: string = ".local";
   public static readonly webViewWildcardPrefix: string = "*.";
   public static readonly webViewOriginSeparator: string = "//";
   public static readonly webViewHextets: number = 8;
@@ -508,6 +515,7 @@ export class Resources {
   public static readonly keyDownType: "keyDown" = "keyDown";
   public static readonly rawKeyDownType: string = "rawKeyDown";
   public static readonly charType: string = "char";
+  public static readonly silentKey: JsonObject = { type: Resources.charType, isSystemKey: true };
   public static readonly keyUpType: string = "keyUp";
   public static readonly keyModifiers: readonly WebViewKeyModifier[] = [
     new WebViewKeyModifier(Resources.altModifier, "alt"), new WebViewKeyModifier(Resources.ctrlModifier, "control"),
@@ -1437,6 +1445,9 @@ export class Resources {
   public static readonly disableFeaturesSwitch: string = "disable-features";
   public static readonly secretPortalFeature: string = "DbusSecretPortal";
   public static readonly failureReportsFeature: string = "NetworkErrorLogging";
+  public static readonly localNameFeature: string = "WebRtcHideLocalIpsWithMdns";
+  public static readonly hostRulesSwitch: string = "host-resolver-rules";
+  public static readonly callNameRules: string = "MAP ????????-????-4???-????-????????????.local ~NOTFOUND,MAP ????????-????-4???-????-????????????.local. ~NOTFOUND";
   public static readonly noSandboxSwitch: string = "no-sandbox";
   public static readonly openSitesSwitch: string = "open-sites-without-sandbox";
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
@@ -2104,6 +2115,10 @@ export class Resources {
 
   public static get installFolder(): string | null {
     return ProductInfo.current.installFolder;
+  }
+
+  public static formatPermissionRefusedScript(name: string): string {
+    return `console.warn(${JSON.stringify(`"${name}" was refused: a page here can't use it, or only right after the person's own press in the frame that asks.`)})`;
   }
 
   public static formatTakeLinkScript(address: string): string {
@@ -3582,8 +3597,8 @@ export class Resources {
     return `Web view ${view} loads a frame without its settings: ${reason}`;
   }
 
-  public static createAttachment(reachesWorkers: boolean): JsonObject {
-    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) };
+  public static createAttachment(): JsonObject {
+    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, Resources.workerTarget].map(type => ({ type })) };
   }
 
   public static formatPrivacyScript(script: string, page: string): string {
@@ -3616,6 +3631,10 @@ export class Resources {
 
   public static formatWebViewStuckScriptEnded(view: string): string {
     return `Web view ${view} ends its page's running script, since the page didn't respond as the person left it.`;
+  }
+
+  public static formatWebViewFormNotSentAgain(view: string, reason: string): string {
+    return `Web view ${view} couldn't send its page's form again: ${reason}`;
   }
 
   public static formatWebViewLoadDropped(view: string): string {

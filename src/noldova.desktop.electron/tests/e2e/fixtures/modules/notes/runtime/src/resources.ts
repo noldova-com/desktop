@@ -34,6 +34,8 @@ export class Resources {
   public static readonly feedMarker: string = "feed";
   public static readonly boardMarker: string = "board";
   public static readonly wideMarker: string = "wide";
+  public static readonly noDocumentMarker: string = "no-document";
+  public static readonly closeWindowMarker: string = "close-window";
   public static readonly undoMarker: string = "undo";
   public static readonly tabRowMarker: string = "tab-row";
   public static readonly cancelMarker: string = "cancel";

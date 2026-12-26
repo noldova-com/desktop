@@ -125,7 +125,7 @@ export class RootManifestTests {
     const error = await Assert.throwsAsync(() => RootManifest.readSettingDefaultsAsync(folder.path), BuildException);
 
     Assert.areEqual(Resources.rootSettingDefaultsInvalid, error.message);
-    Assert.areEqual("The root package.json's desktop.settingDefaults must be an object that maps a module's setting name to its default in this app.", error.message);
+    Assert.areEqual("The root package.json's desktop.settingDefaults must be an object that maps a module's setting name, or desktop.trayIcon, to its default in this app.", error.message);
   }
 
   @TestMethod

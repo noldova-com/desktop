@@ -19,7 +19,14 @@ export class ShownPageBox {
   }
 
   public get hasFocus(): boolean {
-    const element: HTMLElement = this.layer.componentRef.location.nativeElement;
-    return element.contains(element.ownerDocument.activeElement);
+    return this.holds(this.element.ownerDocument.activeElement);
+  }
+
+  public holds(element: Element | null): boolean {
+    return this.element.contains(element);
+  }
+
+  private get element(): HTMLElement {
+    return this.layer.componentRef.location.nativeElement;
   }
 }

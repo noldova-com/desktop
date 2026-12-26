@@ -2792,7 +2792,7 @@ export interface IFrameNavigation extends IPreventableEvent {
 }
 
 /**
- * What a page asks for with `alert()`, `confirm()` or `prompt()`.
+ * What a box over a page is for: `alert()`, `confirm()` or `prompt()` of the page, or the host's own question.
  */
 export enum WebViewBoxKind {
   /**
@@ -2808,7 +2808,12 @@ export enum WebViewBoxKind {
   /**
    * Asks for a text, as `prompt()` does.
    */
-  Prompt = "Prompt"
+  Prompt = "Prompt",
+
+  /**
+   * The host's own question whether a reload may send the page's form again; no page asks for it.
+   */
+  SendAgain = "SendAgain"
 }
 
 /**
@@ -6361,6 +6366,21 @@ export interface IWindowContents {
    * ```
    */
   setWindowOpenHandler(handler: () => WindowOpenHandlerResponse): void;
+
+  /**
+   * Sets which routes real-time media may take.
+   *
+   * @param policy `disable_non_proxied_udp`, which keeps it to proxied routes.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function keepToProxies(contents: IWindowContents): void {
+   *   contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+   * }
+   * ```
+   */
+  setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
 
   /**
    * Sends a message to the page.
@@ -10288,6 +10308,8 @@ export declare class MainProcess {
    * @param offersAgentControl Whether the app offers Stop agents and Resume agents, true for an app that names a permissions module,
    * as `ProductInfo.permissionsModule` reads it; true when left out. When false, the tray menu leaves the `agents` item out, listed or
    * not, and the main process neither takes the stop key system-wide nor lists it among the app's shortcuts.
+   * @param isTrayIconOnByDefault Whether the tray icon shows until the main process knows the person's choice, as
+   * `ShellSettings.isTrayIconOnByDefault` says; true except on macOS when left out.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
@@ -10324,7 +10346,8 @@ export declare class MainProcess {
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
     tray?: readonly ProductTrayItem[] | null,
     isManyWindows?: boolean,
-    offersAgentControl?: boolean): Promise<void>;
+    offersAgentControl?: boolean,
+    isTrayIconOnByDefault?: boolean): Promise<void>;
 }
 
 /**
@@ -11068,6 +11091,22 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation?: boolean): boolean;
+
+  /**
+   * Judges whether a request's name may be looked up: a name that ends in `.local` belongs to the local network, so it is looked up only
+   * where the allowed origins hold its origin. Every other name may be, and an address that can't be read may not.
+   *
+   * @param url The request's address.
+   * @param allowed The view's allowed origins.
+   * @returns True when the name may be looked up.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isAllowed: boolean = new WebViewOriginCheck().allowsLookup("http://printer.local/", ["https://example.com"]);
+   * ```
+   */
+  public allowsLookup(url: string, allowed: readonly string[]): boolean;
 
   /**
    * Judges the address a request connected to, or its name resolved to: a public address passes, a loopback or private one only for a

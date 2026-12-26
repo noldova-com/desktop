@@ -1014,6 +1014,27 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly hideViewDock: IWindowPartContext["hideViewDock"];
 
   /**
+   * Stands in for {@link IWindowPartContext.closeWindowAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerCloseWindowAsync(fake: FakeWindowPartContext): void {
+   *   fake.answer("closeWindowAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly closeWindowAsync: IWindowPartContext["closeWindowAsync"];
+
+  /**
    * Stands in for {@link IWindowPartContext.growViewDock}. Records each
    * registration, which {@link Fake.activeCallsOf} lists until the disposer it
    * returns runs; it takes no answer.
@@ -1748,6 +1769,25 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public get maximizedDock(): Signal<DockSide | null>;
+
+  /**
+   * Stands in for {@link IWindowPartContext.hasDocuments}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function closeEveryDocument(fake: FakeWindowPartContext): void {
+   *   fake.answer("hasDocuments", signal(false));
+   * }
+   * ```
+   */
+  public get hasDocuments(): Signal<boolean>;
 
   /**
    * Stands in for {@link IWindowPartContext.productName}. Reads the value that

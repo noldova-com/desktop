@@ -46,7 +46,8 @@ export class SettingRowComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly current: Signal<JsonValue> = computed(() => {
     const value = this.value();
-    return Object.isUndefined(value) || (Object.isNull(value) && !this.definition().type.isUnlimited) ? this.definition().defaultValue : value;
+    const type = this.definition().type;
+    return Object.isUndefined(value) || (Object.isNull(value) && !type.isUnlimited) || type.hides(value) ? this.definition().defaultValue : value;
   });
   protected readonly isUnlimited: Signal<boolean> = computed(() => this.definition().type.isUnlimited && Object.isNull(this.current()));
   protected readonly kept: Signal<number | null> = linkedSignal<JsonValue, number | null>({
@@ -82,7 +83,7 @@ export class SettingRowComponent {
     const type = this.definition().type;
     const supplied = this.supplied();
     if (!type.isDynamic)
-      return type.options.map(t => new SelectOption(t.value, t.title));
+      return type.options.filter(t => !t.isHidden).map(t => new SelectOption(t.value, t.title));
     const current = this.asString(this.current());
     if (Object.isNull(supplied))
       return [new SelectOption(current, current.length === 0 ? Resources.emptyOptionValue : current)];

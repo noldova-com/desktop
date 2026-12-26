@@ -12806,8 +12806,8 @@ export declare class ProductInfo {
   public readonly hasWindowOpacity: boolean;
 
   /**
-   * The app's defaults for its modules' settings, by setting name, from `desktop.settingDefaults`;
-   * empty when the app gives none, and each module's own default then holds.
+   * The app's defaults for its modules' settings and for `desktop.trayIcon`, by setting name, from `desktop.settingDefaults`;
+   * empty when the app gives none, and each setting's own default then holds.
    */
   public readonly settingDefaults: ReadonlyMap<string, JsonValue>;
 
@@ -12887,6 +12887,25 @@ export declare class ProductInfo {
   public withAppDefault(definition: SettingDefinition): SettingDefinition;
 
   /**
+   * A module's setting with the options this app hides marked as hidden,
+   * since it lacks what they show with.
+   *
+   * @param definition The setting as its module's `settings.json` defines it.
+   * @returns The same setting with those options marked, or `definition`
+   * itself when the app shows every option of it.
+   * @example
+   * ```ts
+   * import type { SettingDefinition } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export function inThisApp(definitions: readonly SettingDefinition[]): readonly SettingDefinition[] {
+   *   return definitions.map(t => ProductInfo.current.withHiddenOptions(t));
+   * }
+   * ```
+   */
+  public withHiddenOptions(definition: SettingDefinition): SettingDefinition;
+
+  /**
    * The id of the module whose web views may open an address on this computer or its network that the person asks for:
    * {@link ProductInfo.browserModule} in an app without a {@link ProductInfo.permissionsModule}, so without agents, and `null` in any
    * other app.
@@ -12897,7 +12916,7 @@ export declare class ProductInfo {
    * The settings this app hides from the person, since it lacks what they
    * show with: those that show with a permissions module, while
    * {@link ProductInfo.permissionsModule} is `null`, and those that show only
-   * without a browser module, while {@link ProductInfo.browserModule} isn't.
+   * with or only without a browser module, by {@link ProductInfo.browserModule}.
    *
    * @param definitions The settings of the app's modules.
    * @returns The names of the hidden ones.
@@ -15956,7 +15975,7 @@ export declare class ShellSettings {
   /**
    * The shell's setting definitions, in the order Settings shows them. The tray icon's title names the place the
    * platform shows it, the notification area on Windows, the menu bar on macOS and the tray elsewhere, and it is on
-   * by default except on macOS. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as
+   * or off by default as {@link ShellSettings.isTrayIconOnByDefault} says. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as
    * a slider, defaulting to 100, follows the Theme group's other settings only for an app whose product turns on
    * `windowOpacity`. Check for updates says that modules follow the same choice only when one looks for newer tools.
    *
@@ -15973,6 +15992,22 @@ export declare class ShellSettings {
    * ```
    */
   public static definitionsFor(platform: string, info?: ProductInfo, hasToolUpdates?: boolean): readonly SettingDefinition[];
+
+  /**
+   * Whether the tray icon shows until the person chooses: as the app's `desktop.settingDefaults` says for `desktop.trayIcon`,
+   * and in an app that says nothing, everywhere except on macOS.
+   *
+   * @param platform The platform, as `process.platform` names it.
+   * @param info The app's product, {@link ProductInfo.current} by default.
+   * @returns Whether the tray icon is on by default.
+   * @example
+   * ```ts
+   * import { ShellSettings } from "@noldova/desktop.runtime";
+   *
+   * export const isOn: boolean = ShellSettings.isTrayIconOnByDefault(process.platform);
+   * ```
+   */
+  public static isTrayIconOnByDefault(platform: string, info?: ProductInfo): boolean;
 }
 
 /**
@@ -20280,6 +20315,10 @@ export interface IRuntimeWebViews {
 
   /**
    * Moves a view back or forward, or reloads or stops it.
+   *
+   * While an agent controls the view, a reload of a page that came from a sent
+   * form sends nothing and answers `NoHistory`; otherwise the person is asked
+   * first, and the answer is `Started`.
    *
    * @param id The view's id.
    * @param action `Back`, `Forward`, `Reload` or `Stop`.

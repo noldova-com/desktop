@@ -401,7 +401,8 @@ export declare enum SettingKind {
 }
 
 /**
- * What an app must have for a module's setting to show in Settings.
+ * What an app must have for a module's setting, or one option of it, to
+ * show in Settings.
  */
 export declare enum SettingCondition {
   /**
@@ -413,7 +414,12 @@ export declare enum SettingCondition {
    * The app names no browser module in its root `package.json`'s
    * `desktop.product.browserModule`, so it isn't a web browser itself.
    */
-  NoBrowserModule = "NoBrowserModule"
+  NoBrowserModule = "NoBrowserModule",
+  /**
+   * The app names a browser module in its root `package.json`'s
+   * `desktop.product.browserModule`, so it is a web browser itself.
+   */
+  BrowserModule = "BrowserModule"
 }
 
 /**
@@ -7906,12 +7912,29 @@ export declare class SettingOption {
   public readonly title: string;
 
   /**
+   * What the app must have for the option to show in Settings; `null` for
+   * an option that shows in every app.
+   */
+  public readonly shownWith: SettingCondition | null;
+
+  /**
+   * Whether the running app hides the option, since it lacks what
+   * {@link SettingOption.shownWith} asks for. The setting still accepts the
+   * value. The runtime part decides it; a module's `settings.json` can't.
+   */
+  public readonly isHidden: boolean;
+
+  /**
    * Creates the option.
    *
    * @param value The stored value; empty, such as for a "Provider default"
    * option, or not blank.
    * @param title The title people see; not blank, and it may name keys by
    * `{key:<chord>}` tokens, as `KeyText` reads them.
+   * @param shownWith What the app must have for the option to show; `null`
+   * by default.
+   * @param isHidden Whether the running app hides the option; `false` by
+   * default.
    * @throws ArgumentException synchronously when the value is only white
    * space or the title is blank.
    *
@@ -7922,7 +7945,7 @@ export declare class SettingOption {
    * export const option: SettingOption = new SettingOption("Dark", "Dark");
    * ```
    */
-  public constructor(value: string, title: string);
+  public constructor(value: string, title: string, shownWith?: SettingCondition | null, isHidden?: boolean);
 
   /**
    * Reads an option from its wire form.
@@ -7931,8 +7954,8 @@ export declare class SettingOption {
    * @param path The path a failure reports; `$` by default.
    * @returns The option.
    * @throws JsonException synchronously when a field is missing or not a
-   * string, the value is only white space, the title is blank, or another
-   * field is present.
+   * string, the value is only white space, the title is blank, `shownWith`
+   * is no condition, `hidden` is no boolean, or another field is present.
    *
    * @example
    * ```ts
@@ -7946,7 +7969,8 @@ export declare class SettingOption {
   /**
    * Returns the wire form.
    *
-   * @returns The `value` and `title` fields.
+   * @returns The `value` and `title` fields, `shownWith` when the option has
+   * it, and `hidden` when the app hides the option.
    *
    * @example
    * ```ts
@@ -8269,6 +8293,23 @@ export declare class SettingType {
    * ```
    */
   public accepts(value: JsonValue): boolean;
+
+  /**
+   * Whether a value is an option the running app hides, so Settings shows
+   * the setting's default in its place.
+   *
+   * @param value The value.
+   * @returns Whether it is a hidden option's value.
+   *
+   * @example
+   * ```ts
+   * import { SettingCondition, SettingOption, SettingType } from "@noldova/desktop.protocol";
+   *
+   * const close: SettingOption = new SettingOption("Close", "Close the window", SettingCondition.BrowserModule, true);
+   * export const isHidden: boolean = SettingType.choice([new SettingOption("Keep", "Keep it"), close]).hides("Close");
+   * ```
+   */
+  public hides(value: JsonValue): boolean;
 
   /**
    * Returns the wire form.

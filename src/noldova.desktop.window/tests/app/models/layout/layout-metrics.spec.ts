@@ -32,8 +32,8 @@ describe("LayoutMetrics", () => {
     return values.map(t => Math.round(t * 64) / 64);
   }
 
-  function measure(panelSize: number): readonly number[] {
-    return valuesOf(LayoutMetrics.measure(probe, new Typography(panelSize).rootSize));
+  function measure(panelSize: number, isEdgeToEdge: boolean = false): readonly number[] {
+    return valuesOf(LayoutMetrics.measure(probe, new Typography(panelSize).rootSize, isEdgeToEdge));
   }
 
   it("holds the gap, the margin, the minimums, the strip and the dock sizes, and measures nothing by default", () => {
@@ -54,5 +54,11 @@ describe("LayoutMetrics", () => {
     expect(standard).toEqual([0.25, 0.25, 10, 2.75, 13.75, 10, 6.25, 26, 25, 12.5]);
     expect(larger).toEqual(standard);
     expect(fixture).toEqual([0.375, 0.375, 8, 3, 11, 8.5, 5, 20, 18, 12]);
+  });
+
+  it("measures no margin, and the same gap, for an app whose pages touch the window's edges", () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, 13);
+
+    expect(measure(13, true)).toEqual([0.25, 0, 10, 2.75, 13.75, 10, 6.25, 26, 25, 12.5]);
   });
 });

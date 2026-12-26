@@ -29,6 +29,7 @@ export class FakeWindowContents implements IWindowContents {
   public zoomFactor: number = 1;
   public readonly zooms: number[] = [];
   public readonly calls: string[] = [];
+  public readonly rtcPolicies: string[] = [];
   public onSent: ((channel: string, values: readonly unknown[]) => void) | null = null;
   public readonly ran: string[] = [];
   public script: (code: string) => Promise<unknown> = () => Promise.resolve("[]");
@@ -45,6 +46,10 @@ export class FakeWindowContents implements IWindowContents {
 
   public setWindowOpenHandler(handler: () => WindowOpenHandlerResponse): void {
     this.openHandler = handler;
+  }
+
+  public setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void {
+    this.rtcPolicies.push(policy);
   }
 
   public send(channel: string, ...values: unknown[]): void {

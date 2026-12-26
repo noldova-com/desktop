@@ -79,6 +79,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly closeDialog: IWindowPartContext["closeDialog"] = (...args) => this.tell("closeDialog", args, this.answers.closeDialog);
   public readonly showView: IWindowPartContext["showView"] = (...args) => this.tell("showView", args, this.answers.showView);
   public readonly hideViewDock: IWindowPartContext["hideViewDock"] = (...args) => this.tell("hideViewDock", args, this.answers.hideViewDock);
+  public readonly closeWindowAsync: IWindowPartContext["closeWindowAsync"] = (...args) => this.respondAsync("closeWindowAsync", args, this.answers.closeWindowAsync);
   public readonly growViewDock: IWindowPartContext["growViewDock"] = (...args) => this.track("growViewDock", args);
   public readonly requestTranslucentWindow: IWindowPartContext["requestTranslucentWindow"] = (...args) => this.track("requestTranslucentWindow", args);
   public readonly showViewAccentEdge: IWindowPartContext["showViewAccentEdge"] = (...args) => this.track("showViewAccentEdge", args);
@@ -121,6 +122,10 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
 
   public get maximizedDock(): Signal<DockSide | null> {
     return this.propertyOf("maximizedDock", this.answers.maximizedDock);
+  }
+
+  public get hasDocuments(): Signal<boolean> {
+    return this.propertyOf("hasDocuments", this.answers.hasDocuments);
   }
 
   public get productName(): string {

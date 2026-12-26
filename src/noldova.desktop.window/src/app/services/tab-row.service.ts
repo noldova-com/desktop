@@ -33,7 +33,7 @@ export class TabRowService {
     const names = new Set(group.tabs.filter(t => t instanceof ViewTab).map(t => t.name));
     const registry = this.layout.registry();
     const documents = new Set(group.tabs.filter(t => t instanceof DocumentTab).flatMap(t => registry.documentTabRowPlace(t.name) ?? []));
-    const places = new Set([...registry.views.filter(t => names.has(t.name)).flatMap(t => t.tabRowPlace ?? []), ...documents]);
+    const places = new Set([...registry.views.filter(t => names.has(t.name)).flatMap(t => t.tabRowPlace ?? []), ...documents, ...group.isDocuments && group.tabs.length === 0 ? registry.emptyRowPlaces : []]);
     return [...places].flatMap(t => this.menus.resolve(t, TabRowService.contextOf(group, documents.has(t) ? t : null))).flatMap(t => t.rows);
   }
 

@@ -73,6 +73,10 @@ export class WebViewKeyInput {
     return events;
   }
 
+  public static endsStroke(events: readonly IWebViewKeyEvent[]): boolean {
+    return events.some(t => t.type !== "keyDown");
+  }
+
   public static readFrameInput(method: string, params: JsonObject): JsonObject {
     if (method === Resources.insertTextMethod)
       return { [Resources.textField]: WebViewKeyInput.readTyped(params) };

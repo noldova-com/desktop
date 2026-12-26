@@ -95,6 +95,7 @@ export class WindowFactory {
         navigation.preventDefault();
     });
     contents.setWindowOpenHandler(() => ({ action: Resources.denyWindowOpen }));
+    contents.setWebRTCIPHandlingPolicy(Resources.webViewRtcPolicy);
     const address = this.settings.windowUrl;
     this.pages.serveOn(contents.session);
     window.loadURL(address).catch((error: unknown) => {

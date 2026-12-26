@@ -29,6 +29,7 @@ export class FakeWebViewContents implements IWebViewContents {
   private runDialog: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void = () => undefined;
   private cancelDialogs: () => void = () => undefined;
   private begin: () => void = () => undefined;
+  private isReloading: boolean = false;
   public readonly id: number;
   public readonly debugger: FakeWebViewDebugger = new FakeWebViewDebugger();
   public readonly calls: string[] = [];
@@ -39,6 +40,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public origin: string | null = null;
   public title: string = String.empty;
   public loading: boolean = false;
+  public isFormPage: boolean = false;
   public staysOnPage: boolean = false;
   public isProcessShared: boolean = false;
   public processStarts: number = 0;
@@ -103,7 +105,7 @@ export class FakeWebViewContents implements IWebViewContents {
   }
 
   public isLoading(): boolean {
-    return this.loading;
+    return this.loading || this.isReloading;
   }
 
   public isLoadingMainFrame(): boolean {
@@ -160,6 +162,12 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public reload(): void {
     this.calls.push("reload");
+    if (this.isFormPage)
+      return;
+    this.isReloading = true;
+    queueMicrotask(() => {
+      this.isReloading = false;
+    });
   }
 
   public stop(): void {

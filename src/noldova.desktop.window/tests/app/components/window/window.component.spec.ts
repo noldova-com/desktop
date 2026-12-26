@@ -98,6 +98,18 @@ describe("WindowComponent", () => {
       expect(getComputedStyle(DomFixture.one(root, "nol-toasts")).getPropertyValue("--nol-status-bar-height")).toBe(getComputedStyle(root).getPropertyValue("--nol-panel-card-margin"));
     });
 
+  it("ends with the workspace itself in an app with browser-style document tabs and no status bar", async () => {
+    PreloadBridgeFixture.install();
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.statusBar, useValue: false },
+      { provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle: "browser" } }] });
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const root: HTMLElement = DomFixture.host(fixture);
+
+    expect(root.querySelector(".nol-window-foot, nol-status-bar")).toBeNull();
+    AppearanceFixture.expectPixels(DomFixture.one(root, "nol-workspace").getBoundingClientRect().bottom, innerHeight);
+  });
+
   it("clears its own background while the window is translucent, keeping the window's color under the window row only, and keeps the toolbar band and the status bar on the window's color", async () => {
     PreloadBridgeFixture.install();
     const fixture = TestBed.createComponent(WindowComponent);

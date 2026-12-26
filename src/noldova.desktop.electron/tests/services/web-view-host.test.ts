@@ -175,8 +175,7 @@ export class WebViewHostTests {
     const answer = await WebViewHostTests.attachAsync(electron, "1", view.contents.id);
     const permission = session.askPermission(view.contents.id, "media");
     const displayMedia = session.askDisplayMedia(view.contents.id);
-    electron.webViews.clock.advance(1000);
-    await Condition.waitAsync(() => WebViewHostTests.refusals(window) === 2);
+    await Condition.waitAsync(() => view.contents.isolated.some(t => t.includes("was refused")));
 
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
@@ -186,9 +185,7 @@ export class WebViewHostTests {
     Assert.areEqual(String.empty, view.contents.calls.join(","));
     Assert.areEqual("false,true", [permission, displayMedia].join(","));
     Assert.areEqual(JSON.stringify([
-      { module: "browser", view: "1", kind: "Opened", details: { pane: WebViewHostTests.PANE, profileKey: "workspace-1" } },
-      { module: "browser", view: "1", kind: "RequestRefused", details: { request: "permission", origin: "null" } },
-      { module: "browser", view: "1", kind: "RequestRefused", details: { request: "permission", origin: "null" } }
+      { module: "browser", view: "1", kind: "Opened", details: { pane: WebViewHostTests.PANE, profileKey: "workspace-1" } }
     ]), JSON.stringify(WebViewHostTests.windowEvents(window)));
   }
 
@@ -433,6 +430,8 @@ export class WebViewHostTests {
       const unasked = await session.askPermissionAsync(contents.id, "media", request);
 
       Assert.areEqual("false,true", [failed, unasked].join(","));
+      Assert.areEqual("systemPermission", WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "RequestRefused")
+        .map(t => WebViewHostTests.details(t)["request"]).join(","));
     });
   }
 
@@ -1003,14 +1002,15 @@ export class WebViewHostTests {
     await WebViewHostTests.escapedAsync(contents, 3);
 
     Assert.areEqual("true,false,false,true,true,true", asked.join(","));
-    Assert.areEqual("1,1,2,2", unpressed.join(","));
+    Assert.areEqual("1,0,2,0", unpressed.join(","));
     Assert.areEqual(String.empty, unfilled);
     Assert.areEqual("setFullScreen true", entered);
     Assert.areEqual("setFullScreen true|setFullScreen false", WebViewHostTests.screenFills(window));
     Assert.areEqual(3, WebViewHostTests.escapes(contents));
     Assert.areEqual(JSON.stringify([{ isFullScreen: true, origin: "https://example.com" }, { isFullScreen: false, origin: "https://example.com" }]), JSON.stringify(WebViewHostTests.fullScreens(WebViewHostTests.windowEvents(window))));
     await Condition.waitAsync(() => WebViewHostTests.fullScreens(WebViewHostTests.runtimeEvents(connection)).length === 2);
-    Assert.areEqual("permission", String(WebViewHostTests.details(WebViewHostTests.windowEvents(window).find(t => t["kind"] === "RequestRefused"))["request"]));
+    await Condition.waitAsync(() => contents.isolated.some(t => t.includes("was refused")));
+    Assert.areEqual(0, WebViewHostTests.refusals(window));
   }
 
   @TestMethod
@@ -1060,10 +1060,11 @@ export class WebViewHostTests {
     earlier.mouseInFrame("mouseDown", window.bounds.y);
 
     session.askPermission(next.id, "fullscreen");
+    await Condition.waitAsync(() => next.isolated.some(t => t.includes("console.warn(") && t.includes("fullscreen")));
 
     Assert.areEqual(0, reaches);
     Assert.areEqual("setFullScreen true", fills);
-    Assert.areEqual(1, WebViewHostTests.refusals(window));
+    Assert.areEqual(0, WebViewHostTests.refusals(window));
   }
 
   @TestMethod

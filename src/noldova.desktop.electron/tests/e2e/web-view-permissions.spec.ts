@@ -24,6 +24,7 @@ const look = 150;
 const give = 250;
 const read = 350;
 const frameLeft = 400;
+const blank = 450;
 const held = "made-up text from before";
 
 const test = base.extend<{ server: Server }>({
@@ -139,6 +140,26 @@ function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
   });
 }
 
+function readCameraRoutesAsync(mainProcess: MainProcessFixture): Promise<string> {
+  return mainProcess.application.evaluate(async ({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    return String(await first?.mainFrame.executeJavaScript(`(async () => {
+      const [track] = (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks();
+      const connection = new RTCPeerConnection();
+      const found = [track.readyState];
+      const gathered = new Promise(resolve => {
+        connection.onicecandidate = t => t.candidate === null ? resolve() : found.push(t.candidate.candidate);
+      });
+      connection.addTrack(track);
+      await connection.setLocalDescription(await connection.createOffer());
+      await gathered;
+      connection.close();
+      track.stop();
+      return found.filter(t => t.length > 0).join("|");
+    })()`));
+  });
+}
+
 async function pressAsync(mainProcess: MainProcessFixture, x: number): Promise<void> {
   const box = await new ViewPressFixture(mainProcess).findBoxAsync(null);
   if (Object.isNull(box))
@@ -162,6 +183,30 @@ async function chooseAsync(mainProcess: MainProcessFixture, choice: string): Pro
   await field.fill(choice);
   await field.press("Enter");
   await expect(field).toHaveAttribute("data-choices", choice);
+}
+
+function askInPageAsync(mainProcess: MainProcessFixture, code: string): Promise<unknown> {
+  return mainProcess.application.evaluate(async ({ webContents }, asked) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    return await first?.mainFrame.executeJavaScript(asked);
+  }, code);
+}
+
+async function listenAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await mainProcess.application.evaluate(({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const lines: string[] = [];
+    Reflect.set(globalThis, "refusedLines", lines);
+    first?.on("console-message", event => {
+      const name = /^"([^"]+)" was refused: /u.exec(event.message)?.[1];
+      if (name !== undefined)
+        lines.push(name);
+    });
+  });
+}
+
+function readConsoleAsync(mainProcess: MainProcessFixture): Promise<readonly string[]> {
+  return mainProcess.application.evaluate(() => Reflect.get(globalThis, "refusedLines"));
 }
 
 async function countRefusalsAsync(mainProcess: MainProcessFixture): Promise<number> {
@@ -216,6 +261,13 @@ test.describe("what a page may use", () => {
     await expect(questions(mainProcess)).toHaveCount(0);
   });
 
+  test("a page that uses the camera gets no local address in its connection candidates", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    await chooseAsync(mainProcess, `${originOf(server)} Camera Allow`);
+
+    expect(await readCameraRoutesAsync(mainProcess)).toBe("live");
+  });
+
   test("neither a frame of the allowed site nor a page without a site of its own gets the camera", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server, "/framed");
     await chooseAsync(mainProcess, `${originOf(server)} Camera Allow`);
@@ -256,7 +308,7 @@ test.describe("what a page may use", () => {
 
     await pressAsync(mainProcess, ask);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError");
-    await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
+    expect(await countRefusalsAsync(mainProcess)).toBe(0);
     await expect(questions(mainProcess)).toHaveCount(0);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: false });
     await pressAsync(mainProcess, give);
@@ -287,6 +339,28 @@ test.describe("what a page may use", () => {
 
     await pressAsync(mainProcess, ask);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError");
+  });
+
+  test("the person hears of what they pressed for, but never of lasting storage, and only its console tells what a page asks for by itself or on an agent's click", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    await listenAsync(mainProcess);
+
+    await askInPageAsync(mainProcess, "void addEventListener('click', () => navigator.storage.persist().then(t => got.push(String(t))), { once: true })");
+    await pressAsync(mainProcess, blank);
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("false");
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage"]);
+    expect(await countRefusalsAsync(mainProcess)).toBe(0);
+    await askInPageAsync(mainProcess, "void addEventListener('click', () => Notification.requestPermission().then(t => got.push(t)), { once: true })");
+    await pressAsync(mainProcess, blank);
+    await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
+    await loadAsync(mainProcess, `${originOf(server)}/again`);
+    expect(await askInPageAsync(mainProcess, "Notification.requestPermission()")).toBe("denied");
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage", "notifications"]);
+    await askInPageAsync(mainProcess, "void addEventListener('click', () => navigator.wakeLock.request('screen').catch(t => got.push(t.name)), { once: true })");
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.click", { view: 0, x: blank, y: 15 });
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage", "notifications", "screen-wake-lock"]);
+
+    expect(await countRefusalsAsync(mainProcess)).toBe(1);
   });
 
   test("a yes of the person doesn't stand above a no of macOS or Windows", async ({ mainProcess, server }) => {

@@ -89,6 +89,7 @@ import { ModuleStatusService } from "../../../src/app/services/module-status.ser
 import { SettingCheckService } from "../../../src/app/services/setting-check.service";
 import { SettingNoteService } from "../../../src/app/services/setting-note.service";
 import { SettingOptionsService } from "../../../src/app/services/setting-options.service";
+import { TabFocusService } from "../../../src/app/services/tab-focus.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import { TabRenameService } from "../../../src/app/services/tab-rename.service";
@@ -597,6 +598,88 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(loads).toHaveLength(1));
 
     expect(host.placeholder()?.padding).toBe(ContentPadding.Default);
+  });
+
+  it("shows what a document declares for no open document as the placeholder, with its tab-row place, unless a part registers a placeholder", async () => {
+    const nothing = (): Promise<Type<unknown>> => Promise.resolve(PaletteComponent);
+    const document = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load, ContentPadding.None, { tabRowPlace: "clock.tabRow", loadWhenNone: nothing })));
+    const { host, layout, loads } = start([source("clock", document)], [status("clock")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+    const found = host.placeholder();
+    host.refresh();
+
+    expect([found?.context?.moduleId, found?.padding, await found?.loadComponent(), layout.registry().emptyRowPlaces]).toEqual(["clock", ContentPadding.None, PaletteComponent, ["clock.tabRow"]]);
+    expect(host.placeholder()).toBe(found);
+  });
+
+  it("shows what a document declares for no open document in a row without its place when it declares none", async () => {
+    const document = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load, undefined, { loadWhenNone: load })));
+    const { host, layout, loads } = start([source("clock", document)], [status("clock")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+
+    expect([host.placeholder()?.context?.moduleId, layout.registry().emptyRowPlaces]).toEqual(["clock", []]);
+  });
+
+  it("prefers a registered placeholder to what a document declares for no open document", async () => {
+    const document = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load, undefined, { tabRowPlace: "clock.tabRow", loadWhenNone: load })));
+    const { host, layout, loads } = start([source("clock", document), placeholderSource(placeholderPart())], [status("clock"), status("notes")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+
+    expect([host.placeholder()?.context?.moduleId, layout.registry().emptyRowPlaces]).toEqual(["notes", []]);
+  });
+
+  it("shows only the first document's component and tab-row place for no open document, in the modules' order", async () => {
+    const part = (id: string): WindowPartFixture =>
+      new WindowPartFixture(id, log, t => t.registerDocument(new DocumentContribution(`${id}.note`, load, undefined, { tabRowPlace: `${id}.tabRow`, loadWhenNone: load })));
+    const { host, layout, loads } = start([source("notes", part("notes")), source("clock", part("clock"))], [status("clock"), status("notes")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+
+    expect([host.placeholder()?.context?.moduleId, layout.registry().emptyRowPlaces]).toEqual(["clock", ["clock.tabRow"]]);
+  });
+
+  it("counts no view left in the middle as an open document, in the documents' group or beside it, and counts the Settings and the Modules", async () => {
+    const { host, layout, loads } = start([source("notes", notesPart(log))], [status("notes")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+    const note = new DocumentTab("notes.note", "1");
+    const list = new ViewTab("notes.list");
+    const settingsTab = new DocumentTab(ShellDocuments.settings.name);
+    layout.openDocument(note);
+    layout.openView(list);
+    layout.moveTab(list, layout.layout().documents.id, 0, true);
+    const both = host.hasDocuments();
+    layout.close(note);
+    const alone = [layout.layout().documents.tabs.map(t => t.name), host.hasDocuments()];
+    layout.openDocument(settingsTab);
+    const settings = host.hasDocuments();
+    layout.openDocument(note);
+    layout.place(note, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    layout.place(list, new TabDropTarget(layout.layout().groupOf(note)?.id ?? expect.unreachable("The note has no group."), 0));
+    layout.close(settingsTab);
+    layout.close(note);
+    const beside = [layout.layout().documentGroups.flatMap(t => t.tabs.map(u => u.name)), host.hasDocuments()];
+    layout.openDocument(new DocumentTab(ShellDocuments.modules.name));
+
+    expect([both, alone, settings, beside, host.hasDocuments()]).toEqual([true, [["notes.list"], false], true, [["notes.list"], false], true]);
+  });
+
+  it("knows whether a document is open, and asks the main process to close the window", async () => {
+    const { host, layout, loads } = start([source("notes", notesPart(log))], [status("notes")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+    await vi.waitFor(() => expect(host.hasDocuments()).toBe(true));
+    layout.close(new DocumentTab("notes.note", "1"));
+
+    await host.closeWindowAsync();
+
+    expect([host.hasDocuments(), bridge.windowActions]).toEqual([false, ["Close"]]);
+  });
+
+  it("misses its content while a part failed, and not while every part works", async () => {
+    const { host } = start([source("notes", new Error("The notes broke.")), source("clock", clockPart(log))], [status("notes"), status("clock")]);
+    const before = host.isContentMissing();
+    await vi.waitFor(() => expect(host.failures()).toHaveLength(1));
+
+    expect([before, host.isContentMissing()]).toEqual([false, true]);
+    expect(errors).toHaveLength(1);
   });
 
   it("drops the placeholder of a part that fails to activate", async () => {
@@ -1197,12 +1280,13 @@ describe("WindowPartHostService", () => {
 
     host.hideViewDock("terminal", "terminal.panel", null);
     const hidden = layout.layout().dock(DockSide.Bottom).isExpanded;
+    const asked = vi.spyOn(TestBed.inject(TabFocusService), "focusContentForModule");
     host.showView("terminal", "terminal.panel");
     const again = layout.layout().dock(DockSide.Bottom).isExpanded;
     host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
     host.hideViewDock("terminal", "terminal.shell", "1");
 
-    expect([shown, hidden, again]).toEqual([[panel, true], false, true]);
+    expect([shown, hidden, again, asked.mock.calls]).toEqual([[panel, true], false, true, [[panel]]]);
     expect([layout.layout().dock(DockSide.Bottom).isExpanded, layout.layout().isOpen(panel), layout.layout().isOpen(shell), errors]).toEqual([false, true, true, []]);
   });
 
