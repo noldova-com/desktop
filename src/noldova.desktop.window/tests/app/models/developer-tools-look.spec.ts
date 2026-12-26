@@ -41,14 +41,14 @@ describe("DeveloperToolsLook", () => {
 
   it("reads each color as plain red, green, blue and a part shown, whatever way the theme writes it", () => {
     setVariables({
-      panel: "#102030", hover: "rgba(255, 0, 0, 0.25)", text: "color-mix(in srgb, white 50%, black)", accent: "oklch(1 0 0)", border: "color(srgb none 0 0)"
+      panel: "#102030", hover: "rgba(255, 0, 0, 0.2)", text: "color-mix(in srgb, white 50%, black)", accent: "oklch(1 0 0)", border: "color(srgb none 0 0)"
     });
 
     const look = DeveloperToolsLook.read(document);
 
     expect([...look.colors.keys()]).toEqual(Resources.developerToolsColors);
     expect(["panel", "hover", "text", "accent", "border"].map(t => look.colors.get(t))).toEqual([
-      "rgb(16, 32, 48)", "rgba(255, 0, 0, 0.25)", "rgb(128, 128, 128)", "rgb(255, 255, 255)", "rgb(0, 0, 0)"
+      "rgb(16, 32, 48)", "rgba(255, 0, 0, 0.2)", "rgb(128, 128, 128)", "rgb(255, 255, 255)", "rgb(0, 0, 0)"
     ]);
   });
 
