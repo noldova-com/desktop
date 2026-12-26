@@ -41,11 +41,11 @@ describe("a shard of the UI workflows", () => {
     assert.deepEqual(split(2, specs, new Map()), split(2, specs.toReversed(), new Map()));
   });
 
-  it("runs each of the repository's spec files in exactly one of three shards, and each measured file still exists", () => {
+  it("runs each of the repository's spec files in exactly one of five shards, and each measured file still exists", () => {
     const specs = globSync("**/*.spec.ts", { cwd: UiWorkflowsResources.endToEndProject }).map(t => t.split(path.sep).join(path.posix.sep)).sort();
 
-    assert.ok(specs.length > 3);
-    assert.deepEqual(split(3, specs, UiWorkflowsResources.specSeconds, UiWorkflowsResources.builds).flat().toSorted(), specs);
+    assert.ok(specs.length > 5);
+    assert.deepEqual(split(5, specs, UiWorkflowsResources.specSeconds, UiWorkflowsResources.builds).flat().toSorted(), specs);
     assert.deepEqual([...UiWorkflowsResources.specSeconds.keys()].filter(t => !existsSync(path.join(UiWorkflowsResources.endToEndProject, t))), []);
   });
 

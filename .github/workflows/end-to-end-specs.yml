@@ -14,9 +14,9 @@ on:
         type: string
         required: true
       shards:
-        description: How many jobs split the specs on each target, 3, or 1 for a runner kept to one job at a time; any other number leaves the matrix empty, which fails the run
+        description: How many jobs split the specs on each target, 5, or 1 for a runner kept to one job at a time; any other number leaves the matrix empty, which fails the run
         type: number
-        default: 3
+        default: 5
       specs:
         description: The spec files to run, separated by spaces, such as tray-quit.spec.ts; empty runs every spec
         type: string
@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.targets) }}
-        shard: ${{ fromJSON(inputs.shards == 1 && '[1]' || inputs.shards == 3 && '[1, 2, 3]' || '[]') }}
+        shard: ${{ fromJSON(inputs.shards == 1 && '[1]' || inputs.shards == 5 && '[1, 2, 3, 4, 5]' || '[]') }}
     runs-on: ${{ fromJSON(matrix.platform.runner) }}
     timeout-minutes: 120
     permissions:
