@@ -7,7 +7,7 @@
  */
 
 import { NgComponentOutlet } from "@angular/common";
-import { Component, ElementRef, ErrorHandler, Injector, type InputSignal, type ResourceRef, type Signal, computed, inject, input, resource, signal } from "@angular/core";
+import { Component, ElementRef, ErrorHandler, Injector, type InputSignal, type ResourceRef, type Signal, type Type, computed, inject, input, resource, signal } from "@angular/core";
 
 import "@noldova/context.core";
 
@@ -48,10 +48,7 @@ export class PlaceholderContentComponent {
   public readonly isLoaded: Signal<boolean> = computed(() => this.content.hasValue());
 
   private async loadAsync(match: ContributionMatch): Promise<TabContent> {
-    const component = await match.loadComponent().catch((error: unknown) => {
-      this.errors.handleError(Object.isNull(match.context) ? error : new PageNotLoadedException(match.context.moduleId, error));
-      throw error;
-    });
+    const component = await this.loadComponentAsync(match);
     const pagePadding = new ContentPaddingRef();
     const injector = Injector.create({
       providers: [
@@ -63,5 +60,15 @@ export class PlaceholderContentComponent {
       parent: this.injector
     });
     return new TabContent(component, injector, {}, match.padding, pagePadding);
+  }
+
+  private async loadComponentAsync(match: ContributionMatch): Promise<Type<unknown>> {
+    try {
+      return await match.loadComponent();
+    }
+    catch (error) {
+      this.errors.handleError(Object.isNull(match.context) ? error : new PageNotLoadedException(match.context.moduleId, error));
+      throw error;
+    }
   }
 }

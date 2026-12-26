@@ -98,6 +98,15 @@ describe("PlaceholderContentComponent", () => {
     expect(errors.map(t => t instanceof PageNotLoadedException ? [t.moduleId, t.cause instanceof Error ? t.cause.message : null] : t)).toEqual([["notes", "No chunk."]]);
   });
 
+  it("reports a loader that throws before it answers once, with its module, and says that the window can't show its content", async () => {
+    const fixture = await renderAsync(new ContributionMatch(() => {
+      throw new Error("No choice.");
+    }, context, ContentPadding.Default));
+
+    expect(fixture.componentInstance.element.querySelector("nol-empty-window p")?.textContent).toBe("This window can't show its content");
+    expect(errors.map(t => t instanceof PageNotLoadedException ? [t.moduleId, t.cause instanceof Error ? t.cause.message : null] : t)).toEqual([["notes", "No choice."]]);
+  });
+
   it("reports the loader's own error for a placeholder without a module's context", async () => {
     const error = new Error("No chunk.");
     await renderAsync(new ContributionMatch(() => Promise.reject(error), null, ContentPadding.Default));
