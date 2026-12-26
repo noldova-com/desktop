@@ -837,10 +837,30 @@ export class Resources {
   public static readonly linkAnswerLimit: number = 1000;
   public static readonly linkQuickLimit: number = 1000;
   public static readonly linkFrameLimit: number = 100;
-  public static readonly pointedLinksScript: string = `new Promise(resolve => { requestAnimationFrame(resolve); setTimeout(resolve, ${Resources.linkFrameLimit}); })`
-    + ".then(() => { const found = []; const roots = [document]; for (const root of roots) "
-    + "for (const element of root.querySelectorAll(':hover, :focus-within')) { if (element.shadowRoot !== null) roots.push(element.shadowRoot); "
-    + "if (element.matches(':any-link:is(:hover, :focus-visible)')) found.push([typeof element.href === 'string' ? element.href : URL.parse(element.href?.animVal, element.baseURI)?.href, element.matches(':hover')]); } return found; })";
+  public static readonly linkWorld: string = "noldova.links";
+  public static readonly linksField: string = "links";
+  public static readonly isPointedField: string = "isPointed";
+  public static readonly closedShadowRoot: string = "closed";
+  public static readonly findLinksFunction: string = `function () {
+  const links = [];
+  const hosts = [];
+  const roots = [this];
+  for (const root of roots)
+    for (const element of root.querySelectorAll(":hover, :focus-within")) {
+      if (element.shadowRoot !== null)
+        roots.push(element.shadowRoot);
+      else if (/-|^(?:article|aside|blockquote|body|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(element.localName))
+        hosts.push(element);
+      if (element.matches(":any-link:is(:hover, :focus-visible)"))
+        links.push({ address: String(typeof element.href === "string" ? element.href : URL.parse(element.href?.animVal, element.baseURI)?.href), isPointed: element.matches(":hover") });
+      else if (/^(?:embed|object)$/.test(element.localName))
+        links.push({ address: null, isPointed: element.matches(":hover") });
+    }
+  return { links, hosts };
+}`;
+  public static readonly pointedLinksScript: string = `new Promise(resolve => { requestAnimationFrame(resolve); setTimeout(resolve, ${Resources.linkFrameLimit}); }).then(() => (${Resources.findLinksFunction}).call(document))`;
+  public static readonly readLinksFunction: string = "function () { return { links: this.links, hosts: this.hosts.length }; }";
+  public static readonly readLinkHostFunction: string = "function (index) { return this.hosts[index]; }";
   public static readonly linkAddressLimit: number = 4096;
   public static readonly linkAddressCut: string = "…";
   public static readonly linkMovingMethods: readonly string[] = ["DOM.focus", "Runtime.evaluate", "Runtime.callFunctionOn"];

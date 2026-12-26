@@ -14,8 +14,8 @@ import { Resources } from "../resources.js";
 
 export class WebViewLinkWatch {
   private readonly tell: (link: WebViewLink | null) => void;
-  private readonly findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean> | undefined;
-  private readonly reachAsync: (address: string) => Promise<unknown> | undefined;
+  private readonly findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean>;
+  private readonly reachAsync: (address: string) => Promise<unknown>;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly now: () => number;
   private isAgents: boolean = false;
@@ -37,8 +37,8 @@ export class WebViewLinkWatch {
   private naming: number = 0;
   private isWatchedValue: boolean = false;
 
-  public constructor(tell: (link: WebViewLink | null) => void, findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean> | undefined,
-    reachAsync: (address: string) => Promise<unknown> | undefined, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
+  public constructor(tell: (link: WebViewLink | null) => void, findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean>,
+    reachAsync: (address: string) => Promise<unknown>, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
     this.tell = tell;
     this.findAsync = findAsync;
     this.reachAsync = reachAsync;
@@ -212,6 +212,6 @@ export class WebViewLinkWatch {
     const late = this.waitAsync(Resources.linkAnswerLimit, limit.signal).then(() => false, () => false);
     const isThere = await Promise.race([this.findAsync(address, isFocusCounted), late]);
     limit.abort();
-    return isThere === true;
+    return isThere;
   }
 }

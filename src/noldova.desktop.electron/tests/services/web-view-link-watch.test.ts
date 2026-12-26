@@ -373,7 +373,7 @@ export class WebViewLinkWatchTests {
   @TestMethod
   public async tellsTheLinkAgainOnlyOnceThePersonsPointerMovesOverItAndNothingOfAMoveWithoutALink(): Promise<void> {
     const places: string[] = [];
-    const watch = new WebViewLinkWatch(t => places.push(JSON.stringify(t?.toJson(new WebViewPoint(10, 20)) ?? null)), () => Promise.resolve(false), () => undefined, (t, signal) => this.clock.waitAsync(t, signal), () => this.time += this.pause);
+    const watch = new WebViewLinkWatch(t => places.push(JSON.stringify(t?.toJson(new WebViewPoint(10, 20)) ?? null)), () => Promise.resolve(false), () => Promise.resolve(), (t, signal) => this.clock.waitAsync(t, signal), () => this.time += this.pause);
     const moveAsync = (x: number, y: number): Promise<void> => {
       watch.notePerson(new WebViewPoint(x, y));
       return this.elapseAsync();

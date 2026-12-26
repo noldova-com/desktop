@@ -262,8 +262,8 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.onEditableFocused();
   }
 
-  public hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean> {
-    this.linkAsks.push(`${address} ${isFocusCounted}`);
+  public hasLinkAsync(address: string, isFocusCounted: boolean, sessions: readonly string[]): Promise<boolean> {
+    this.linkAsks.push([address, isFocusCounted, ...sessions].join(" "));
     return Promise.resolve(this.pointedLinks.includes(address));
   }
 

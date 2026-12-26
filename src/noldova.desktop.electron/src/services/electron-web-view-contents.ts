@@ -27,6 +27,7 @@ import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
+import { WebViewLinkSearch } from "./web-view-link-search.js";
 
 export class ElectronWebViewContents implements IWebViewContents {
   private readonly page: WebContents;
@@ -231,15 +232,8 @@ export class ElectronWebViewContents implements IWebViewContents {
     return await this.page.focusedFrame?.executeJavaScript(Resources.editableFocusScript) === true;
   }
 
-  public async hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean> {
-    const found = Promise.withResolvers<boolean>();
-    const asked = WebViewFrameValues.read(() => this.page.mainFrame.framesInSubtree, t => t).map(async t => {
-      const links = await t.executeJavaScript(Resources.pointedLinksScript);
-      if (Array.isArray(links) && links.some(u => Array.isArray(u) && u[0] === address && (isFocusCounted || u[1] === true)))
-        found.resolve(true);
-    });
-    void Promise.allSettled(asked).then(() => found.resolve(false));
-    return await found.promise;
+  public hasLinkAsync(address: string, isFocusCounted: boolean, sessions: readonly string[]): Promise<boolean> {
+    return WebViewLinkSearch.findAsync(this.debugger, sessions, address, isFocusCounted);
   }
 
   public insertText(text: string): Promise<void> {

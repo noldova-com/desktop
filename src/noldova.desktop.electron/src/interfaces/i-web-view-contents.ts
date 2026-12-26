@@ -69,7 +69,7 @@ export interface IWebViewContents {
   isKeyboardOnHost(): boolean;
   readFocusedFrame(): IWebViewMenuFrame | null;
   isEditableFocusedAsync(): Promise<boolean>;
-  hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean>;
+  hasLinkAsync(address: string, isFocusCounted: boolean, sessions: readonly string[]): Promise<boolean>;
   insertText(text: string): Promise<void>;
   undo(): void;
   redo(): void;
