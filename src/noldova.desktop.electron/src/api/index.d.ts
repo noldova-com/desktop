@@ -4227,7 +4227,7 @@ export interface IWebViewEngine {
   readSession(partition: string): IWebViewSession;
 
   /**
-   * Sets the user agent of pop-ups and of scripts in shared workers, which the engine keeps once for the whole app and not for each session.
+   * Sets the user agent of pop-ups, which the engine keeps once for the whole app and not for each session.
    * The app's own windows and requests keep theirs.
    *
    * @param userAgent The user agent.

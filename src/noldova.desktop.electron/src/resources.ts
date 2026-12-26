@@ -1426,7 +1426,7 @@ export class Resources {
   public static readonly waylandPlatform: string = "wayland";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
-  public static readonly webBluetoothFeature: string = "WebBluetooth";
+  public static readonly absentPageFeatures: string = "WebBluetooth,SharedWorker";
   public static readonly windowsIcon: string = "icon-dark.ico";
   public static readonly windowIcon: string = "icon-dark-512.png";
   public static readonly lightWindowsIcon: string = "icon-light.ico";

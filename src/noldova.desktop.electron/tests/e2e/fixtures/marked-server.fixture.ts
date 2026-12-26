@@ -118,7 +118,7 @@ export class MarkedServerFixture implements AsyncDisposable {
         addEventListener("message", event => { if (event.data === ${JSON.stringify(this.workerAddressOf(worker))}) startWorker(); else if (event.data === null) { ${tell(`${name}Again`)} } });
         ${this.frameWorker === "started" ? "startWorker();" : String.empty}</script>`
       : `<iframe src="/marked-frame?name=sameFrame"></iframe><iframe src="http://b.localhost:${port}/marked-frame?name=otherFrame"></iframe><iframe srcdoc='${script("textFrame")}'></iframe>
-        <script>new Worker("/marked-worker?name=worker"); new Worker(${held(tell("blobWorker"))}); new SharedWorker(${held(`onconnect = event => event.ports[0].postMessage(${read})`)}).port.onmessage = event => ${tell("sharedWorker", "event.data")}</script>`;
+        <script>new Worker("/marked-worker?name=worker"); new Worker(${held(tell("blobWorker"))});</script>`;
     const policy = kind === "frame" && this.frameWorker === "forbidden" ? { "Content-Security-Policy": "worker-src 'none'" } : {};
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...policy }).end(`<!doctype html><title>Marked</title>${script(kind === "frame" ? name : "page")}${inner}`);
   }

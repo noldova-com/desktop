@@ -16,7 +16,7 @@ test("the pages, frames, workers, sockets, downloads and pop-ups of a module tha
   const engine = await mainProcess.application.evaluate(() => process.versions.chrome);
   const [major] = engine.split(".");
   const named = `Mozilla/5.0 (${systems.get(process.platform) ?? "unknown"}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major ?? "none"}.0.0.0 Safari/537.36 SampleBrowser/1.2.3`;
-  const places = ["page", "frame", "other-frame", "worker", "shared-worker"];
+  const places = ["page", "frame", "other-frame", "worker"];
   await expect.poll(() => places.filter(t => names.readTold(t) === null)).toEqual([]);
 
   await names.visitPopUpAsync();
@@ -25,7 +25,7 @@ test("the pages, frames, workers, sockets, downloads and pop-ups of a module tha
 
   const all = [...places, "pop-up"];
   expect(all.map(t => `${t} ${names.readTold(t) ?? "none"}`)).toEqual(all.map(t => `${t} ${named}`));
-  const requests = [...all.filter(t => t !== "shared-worker").flatMap(t => [`/${t}`, `/told/${t}`]), "/socket", "/file"];
+  const requests = [...all.flatMap(t => [`/${t}`, `/told/${t}`]), "/socket", "/file"];
   expect(requests.map(t => `${t} ${names.readSent(t) ?? "none"}`)).toEqual(requests.map(t => `${t} ${named}`));
   expect(names.brandHints).toHaveLength(1);
   expect(names.brandHints[0]).toContain(`"Chromium";v="${major ?? "none"}"`);
