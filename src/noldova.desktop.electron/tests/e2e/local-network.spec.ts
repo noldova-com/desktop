@@ -9,8 +9,11 @@
 
 import "@noldova/context.core";
 
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
+import { createServer, type Server } from "node:net";
 
+import { ServerNotListeningException } from "./exceptions/server-not-listening.exception.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 
 const DEVICE_PORT = ":14E9 ";
@@ -19,6 +22,24 @@ const CALL_NAME = "0f8fad5b-d9cb-469f-a165-70867728950e.local";
 async function countDevicePortsAsync(): Promise<number> {
   const lists = await Promise.all(["/proc/net/udp", "/proc/net/udp6"].map(t => readFile(t, "utf8")));
   return lists.flatMap(t => t.split("\n")).filter(t => t.includes(DEVICE_PORT)).length;
+}
+
+async function listenAsync(name: string, reached: string[]): Promise<Server> {
+  const server = createServer(socket => {
+    reached.push(name);
+    socket.on("error", () => socket.destroy());
+    socket.resume();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return server;
+}
+
+function formatCandidate(name: string, server: Server): string {
+  const address = server.address();
+  if (Object.isNull(address) || typeof address === "string")
+    throw new ServerNotListeningException();
+  return `candidate:1 1 tcp 2113937151 ${name} ${address.port} typ host tcptype passive`;
 }
 
 test.describe("local network", () => {
@@ -74,22 +95,31 @@ test.describe("a name of the local network", () => {
 
   test("is looked up in a call only when no browser made it up for one", async ({ mainProcess }) => {
     test.skip(process.platform !== "linux", "The lookups are counted on Linux only.");
+    const reached: string[] = [];
+    const madeUp = await listenAsync(CALL_NAME, reached);
+    const box = await listenAsync("box.local", reached);
 
-    await mainProcess.window.evaluate(async names => {
-      const connection = new RTCPeerConnection();
-      const other = new RTCPeerConnection();
-      connection.createDataChannel("data");
-      await connection.setLocalDescription(await connection.createOffer());
-      await other.setRemoteDescription(connection.localDescription ?? { type: "offer" });
-      const answer = await other.createAnswer();
-      await connection.setRemoteDescription(answer);
-      const usernameFragment = /a=ice-ufrag:(\S+)/.exec(answer.sdp ?? "")?.[1] ?? null;
-      for (const [index, name] of names.entries())
-        await connection.addIceCandidate({ candidate: `candidate:${index + 1} 1 tcp 2113937151 ${name} ${5000 + index} typ host tcptype passive`, sdpMLineIndex: 0, usernameFragment });
-      Reflect.set(globalThis, "readFound", async () => [...(await connection.getStats()).values()].filter(t => t.type === "remote-candidate").map(t => t.port).sort());
-    }, [CALL_NAME, "box.local"]);
+    try {
+      await mainProcess.window.evaluate(async candidates => {
+        const connection = new RTCPeerConnection();
+        const other = new RTCPeerConnection();
+        connection.createDataChannel("data");
+        await connection.setLocalDescription(await connection.createOffer());
+        await other.setRemoteDescription(connection.localDescription ?? { type: "offer" });
+        const answer = await other.createAnswer();
+        await connection.setRemoteDescription(answer);
+        const usernameFragment = /a=ice-ufrag:(\S+)/.exec(answer.sdp ?? "")?.[1] ?? null;
+        for (const candidate of candidates)
+          await connection.addIceCandidate({ candidate, sdpMLineIndex: 0, usernameFragment });
+        Reflect.set(globalThis, "kept", connection);
+      }, [formatCandidate(CALL_NAME, madeUp), formatCandidate("box.local", box)]);
 
-    await expect.poll(() => mainProcess.window.evaluate(() => Reflect.get(globalThis, "readFound")())).toContain(5001);
-    expect(await mainProcess.window.evaluate(() => Reflect.get(globalThis, "readFound")())).toEqual([5001]);
+      await expect.poll(() => reached).toContain("box.local");
+      expect(reached).not.toContain(CALL_NAME);
+    }
+    finally {
+      madeUp.close();
+      box.close();
+    }
   });
 });
