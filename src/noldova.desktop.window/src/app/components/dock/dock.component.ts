@@ -27,6 +27,7 @@ import { LayoutService } from "../../services/layout.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
 import { TabDragService } from "../../services/tab-drag.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
+import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 
 @Component({
@@ -42,6 +43,7 @@ import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 export class DockComponent {
   private readonly appearance: AppearanceService = inject(AppearanceService);
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
+  private readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly surface: PanelSurface = PanelSurface.Shell;
@@ -58,6 +60,10 @@ export class DockComponent {
   protected readonly isVertical: Signal<boolean> = computed(() => this.side() !== DockSide.Bottom);
   protected readonly tooltipSide: Signal<OverlaySide> = computed(() => Resources.dockStripTooltipSides[this.side()]);
   protected readonly isRail: Signal<boolean> = computed(() => !Object.isNull(this.layout.geometry().rail(this.side())));
+  protected readonly edges: Signal<string | null> = computed(() => {
+    const strip = this.stripBounds();
+    return Object.isNull(strip) ? null : Resources.formatEdges(this.documentTabs.edgesOf(strip));
+  });
   protected readonly stripBounds: Signal<Bounds | null> = computed(() => this.layout.geometry().rail(this.side()) ?? (this.isCollapsed() ? this.bounds() : null));
   protected readonly stripOrientation: Signal<ToolbarOrientation> = computed(() => this.isVertical() ? ToolbarOrientation.Vertical : ToolbarOrientation.Horizontal);
   protected readonly axis: Signal<string> = computed(() => this.isVertical() ? Resources.verticalOrientation : Resources.horizontalOrientation);

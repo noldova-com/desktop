@@ -22,7 +22,7 @@ LICENSE file in the root directory of this source tree.
 }
 @if (hasStatusBar) {
   <nol-status-bar />
-} @else {
+} @else if (!documentTabs.isBrowserStyle) {
   <div class="nol-window-foot"></div>
 }
 <nol-toasts />

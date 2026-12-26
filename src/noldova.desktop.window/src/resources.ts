@@ -69,6 +69,11 @@ export class Resources {
     [PanelEdge.Bottom]: SplitAxis.Vertical
   };
   public static readonly leadingEdges: readonly PanelEdge[] = [PanelEdge.Left, PanelEdge.Top];
+  public static readonly windowEdges: readonly PanelEdge[] = [PanelEdge.Left, PanelEdge.Right, PanelEdge.Bottom];
+  public static readonly edgeSeparator: string = " ";
+  public static readonly sharedEdgeTolerance: number = 0.01;
+  public static readonly holeExtension: number = 1;
+  public static readonly zeroPixels: string = "0px";
   public static readonly layoutSaveDelay: number = 500;
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly changeEvent: string = "change";
@@ -1674,6 +1679,22 @@ export class Resources {
 
   public static formatPixels(value: number): string {
     return `${value}px`;
+  }
+
+  public static formatEdges(edges: readonly PanelEdge[]): string | null {
+    return edges.length === 0 ? null : edges.join(Resources.edgeSeparator);
+  }
+
+  public static formatSegmentStart(start: number, tabsStart: number): string {
+    return `calc(${start}rem - ${tabsStart}px)`;
+  }
+
+  public static formatSegmentEnd(end: number, tabsStart: number): string {
+    return `calc(100% - ${end}rem + ${tabsStart}px)`;
+  }
+
+  public static formatTabsMinimum(start: number, tabsStart: number): string {
+    return `calc(${start}rem - ${tabsStart}px + var(--nol-window-row-segment-minimum))`;
   }
 
   public static formatShortcutTitle(title: string, key: string): string {

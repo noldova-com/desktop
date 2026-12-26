@@ -289,9 +289,28 @@
 }
 
 .nol-tab-group-browser {
-  --nol-tab-group-browser-start: calc(var(--nol-tab-inset) * 2);
+  --nol-tab-group-browser-start: calc(var(--nol-field-padding) + (var(--nol-toolbar-button) - var(--nol-tab-pill) + var(--nol-icon) - var(--nol-tab-image)) / 2 - var(--nol-tab-inset));
 
   padding-inline-start: var(--nol-tab-group-browser-start);
+}
+
+.nol-tab-group-browser.nol-tab-group-in-window-row {
+  --nol-tab-group-browser-start: var(--nol-window-row-segment-start, calc(var(--nol-tab-inset) * 2));
+}
+
+.nol-tab-group-browser:not(.nol-tab-group-in-window-row) .nol-tab-group-actions {
+  padding-inline-end: calc(var(--nol-content-padding-inline) - (var(--nol-icon-button-target) - var(--nol-icon)) / 2);
+}
+
+.nol-tab-group-browser :is(.nol-tab-group-row-end, .nol-tab-group-actions) {
+  --nol-icon-button-target: max(var(--nol-pointer-target), var(--nol-tab-pill));
+  --nol-icon-button-inset-face: var(--nol-tab-pill);
+  --nol-tab-row-button-radius: var(--nol-row-radius);
+  --nol-toolbar-hover: var(--nol-hover);
+}
+
+.nol-tab-group-browser .nol-tab-group-actions button {
+  --nol-icon-button-face-radius: var(--nol-tab-row-button-radius);
 }
 
 .nol-tab-group-browser .nol-tab-group-scroller {
@@ -325,4 +344,37 @@
   flex-shrink: 0;
   align-items: center;
   min-height: var(--nol-tab-height);
+}
+
+@container nol-window-row-segment (max-width: 5rem) {
+  .nol-tab-group-in-window-row .nol-tab-group-row-end {
+    display: none;
+  }
+}
+
+:host([data-edges~="Left"]) .nol-tab-group-card {
+  border-left-width: 0;
+}
+
+:host([data-edges~="Right"]) .nol-tab-group-card {
+  border-right-width: 0;
+}
+
+:host([data-edges~="Bottom"]) .nol-tab-group-card {
+  border-bottom-width: 0;
+}
+
+:host([data-edges~="Left"]) :is(.nol-tab-group-card, .nol-tab-group-accent) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+:host([data-edges~="Right"]) :is(.nol-tab-group-card, .nol-tab-group-accent) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+:host([data-edges~="Bottom"]) :is(.nol-tab-group-card, .nol-tab-group-accent) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }

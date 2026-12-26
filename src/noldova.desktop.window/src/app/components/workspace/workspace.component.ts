@@ -13,12 +13,14 @@ import { AppearanceService } from "@noldova/ui.components.angular";
 
 import { DockSide } from "../../enums/dock-side.js";
 import type { ContributionMatch } from "../../models/contribution-match.js";
+import type { Bounds } from "../../models/layout/bounds.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import { LayoutMetrics } from "../../models/layout/layout-metrics.js";
 import { LayoutService } from "../../services/layout.service.js";
 import { StartupService } from "../../services/startup.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
+import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { DockComponent } from "../dock/dock.component.js";
 import { DockingGuidesComponent } from "../docking-guides/docking-guides.component.js";
@@ -47,6 +49,7 @@ export class WorkspaceComponent {
   private readonly focusTraps: FocusTrapFactory = inject(FocusTrapFactory);
   private readonly host: WindowPartHostService = inject(WindowPartHostService);
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
+  private readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   private readonly generation: Signal<number> = this.host.generation;
   private readonly placeholderContent: Signal<PlaceholderContentComponent | undefined> = viewChild(PlaceholderContentComponent);
   private focused: WeakRef<HTMLElement> | null = null;
@@ -117,6 +120,10 @@ export class WorkspaceComponent {
     return this.sides.find(t => layout.dock(t).root?.groups.some(u => u.id === group) === true);
   }
 
+  protected holeOf(frame: GroupFrame): Bounds {
+    return frame.bounds.extended(this.documentTabs.edgesOf(frame.bounds), Resources.holeExtension);
+  }
+
   protected isEmptyDocuments(frame: GroupFrame): boolean {
     return frame.group.isDocuments && this.layout.registry().views.length === 0;
   }
@@ -124,7 +131,7 @@ export class WorkspaceComponent {
   private measure(rootSize: number): LayoutMetrics {
     const probe = this.element.ownerDocument.createElement(Resources.lookProbeElement);
     this.element.append(probe);
-    const metrics = LayoutMetrics.measure(probe, rootSize);
+    const metrics = LayoutMetrics.measure(probe, rootSize, this.documentTabs.isBrowserStyle);
     probe.remove();
     return metrics;
   }

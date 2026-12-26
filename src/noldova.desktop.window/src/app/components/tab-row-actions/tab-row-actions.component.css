@@ -11,5 +11,7 @@
 }
 
 button {
+  --nol-icon-button-face-radius: var(--nol-tab-row-button-radius, var(--nol-radius-small));
+
   app-region: no-drag;
 }
