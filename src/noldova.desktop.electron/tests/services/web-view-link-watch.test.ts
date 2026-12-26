@@ -216,6 +216,8 @@ export class WebViewLinkWatchTests {
   @TestData("agent", false)
   @TestData("frame", true)
   @TestData("frame", false)
+  @TestData("document", true)
+  @TestData("document", false)
   @TestData("watch", true)
   @TestData("watch", false)
   @TestData("page", true)
@@ -243,7 +245,8 @@ export class WebViewLinkWatchTests {
     }
     else {
       this.watch.noteDocument(change === "page");
-      this.watch.note(FIRST);
+      if (change !== "document")
+        this.watch.note(FIRST);
     }
     this.hold = null;
     held.resolve();
