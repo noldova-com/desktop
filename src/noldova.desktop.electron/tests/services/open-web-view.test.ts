@@ -4066,17 +4066,17 @@ export class OpenWebViewTests {
     await OpenWebViewTests.showFramesAsync(harness);
     if (other === "an agent's input")
       await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
-    if (other === "an agent's input that a busy page still holds") {
-      contents.debugger.replies.set("Input.dispatchMouseEvent", () => new Promise(() => undefined));
-      void harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000).catch(() => undefined);
-      harness.time += 2000;
-    }
     if (input === "mouseWheel")
       contents.emit("input-event", {}, { type: input });
     else if (input.length > 0)
       contents.prevent("before-mouse-event", { type: input, x: 1, y: 2 });
     contents.prevent("before-input-event", { ...OpenWebViewTests.input("Meta", "MetaLeft", false), meta: true });
     await OpenWebViewTests.drainAsync();
+    if (other === "an agent's input that a busy page still holds") {
+      contents.debugger.replies.set("Input.dispatchMouseEvent", () => new Promise(() => undefined));
+      void harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000).catch(() => undefined);
+      harness.time += 2000;
+    }
     if (other === "a crash")
       contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
     harness.events.length = 0;
