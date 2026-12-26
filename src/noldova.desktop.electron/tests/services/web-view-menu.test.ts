@@ -87,7 +87,7 @@ export class WebViewMenuTests {
 
   @TestMethod
   public offersNothingForAFrameThatCrashed(): void {
-    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
+    const menu = new WebViewMenu(new FakeWebViewSession(), null, WebViewMenuTests.neverAsync);
 
     const shown = menu.show(WebViewMenuParamsFixture.create({ frame: new CrashedWebViewFrame(), isEditable: true }, { canCopy: true, canPaste: true }));
 
