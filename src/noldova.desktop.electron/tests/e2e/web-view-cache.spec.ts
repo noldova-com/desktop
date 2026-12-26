@@ -9,6 +9,7 @@
 import { LockedCookiesFixture } from "./fixtures/locked-cookies.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewCacheFixture } from "./fixtures/web-view-cache.fixture.ts";
+import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
 test.describe("the HTTP cache of web views", () => {
   test.use({ mainProcessArguments: WebViewCacheFixture.ARGUMENTS });
@@ -269,5 +270,41 @@ test.describe("the HTTP cache of web views", () => {
     });
     mainProcess.acceptFailures(/The sites of module "pages" open without their saved sign-ins, which this start can't decrypt\. Nothing they save is kept\./u);
     mainProcess.acceptFailures(/This system protects no secrets, so no web view's session is kept for the next start\./u);
+  });
+});
+
+test.describe("the HTTP cache of web views that keep their session", () => {
+  test.use({ mainProcessArguments: [...WebViewCacheFixture.ARGUMENTS, ...process.platform === "linux" ? ["--password-store=gnome-libsecret"] : []] });
+
+  test("an address a person types on top of the kept pages shows what the site has now, not the stored page or its stored files", async ({ mainProcess }) => {
+    const sessions = await WebViewSessionsFixture.startAsync(mainProcess);
+    try {
+      await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+      if (process.platform === "linux" && !await sessions.isProtectedAsync())
+        await mainProcess.prepareStartsAsync(async t => {
+          await WebViewCacheFixture.countAsPublicAsync(t);
+          await WebViewSessionsFixture.protectAsync(t);
+        });
+      await cache.closePageAsync("Page");
+      await cache.openPageAsync("Open the keeping page");
+      await cache.goAsync(WebViewCacheFixture.SITE, "/edition");
+      await cache.expectTitleAsync("Edition 1 with part 1");
+      await cache.showAsync(WebViewCacheFixture.OTHER_SITE);
+      await expect.poll(() => sessions.listAsync()).toHaveLength(1);
+      await mainProcess.reopenAsync();
+
+      await cache.typeOverRefusedPagesAsync(WebViewCacheFixture.SITE, "/edition");
+
+      await cache.expectTitleAsync("Edition 2 with part 2");
+      expect(await sessions.readPagesAsync(0, ["http://"])).toEqual(["/page", "/edition", "/page", "/edition"]);
+      await cache.goAsync(WebViewCacheFixture.SITE, "/page");
+      await cache.expectTitleAsync(WebViewCacheFixture.SITE);
+      expect(await cache.readStoredAsync("/edition-part")).toBe("document.title += \" with part 2\";");
+      expect(cache.takeAsked()).toEqual(["GET /edition", "GET /edition-part", "GET /edition", "GET /edition-part"]);
+      expect(mainProcess.acceptFailures(/did not restore its kept session, as its page is not one the view may open now\./u)).toHaveLength(1);
+    }
+    finally {
+      await sessions.stopAsync();
+    }
   });
 });

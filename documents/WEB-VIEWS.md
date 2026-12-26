@@ -949,6 +949,8 @@ A profile's sites open faster the second time, since the engine keeps their pict
 - The cache starts empty when the app's last run didn't end with a quit, such as after a crash.
 - The files on the disk aren't encrypted.
 - An app whose own switches turn off the feature that keeps the sites apart has no cache.
+- A page that comes back from the view's history, such as a [kept page](#a-kept-session), can be a stored answer of any age, as in any browser.
+  An address that loads on top of kept pages isn't one of these: until it has loaded, its page and the page's files are asked of the site anew, and the new answers replace the stored ones.
 
 ### Sites the person uses
 

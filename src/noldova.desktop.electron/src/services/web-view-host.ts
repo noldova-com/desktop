@@ -898,7 +898,8 @@ export class WebViewHost {
       else
         void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request)).then(callback));
+    session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request),
+      this.findByContents(request.webContentsId)?.asksAnew === true).then(callback));
     session.onHeadersReceived((request, answer) => {
       const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(response));
       const popUp = this.findPopUp(request.webContentsId);

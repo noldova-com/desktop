@@ -11,7 +11,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from "node:path";
 
 import "@noldova/context.core";
-import { expect, type Locator } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator } from "@playwright/test";
 import type { WebContents } from "electron";
 
 import { CommandSearchFixture } from "./command-search.fixture.ts";
@@ -74,7 +74,11 @@ export class WebViewSessionsFixture {
   public async standInAsync(): Promise<void> {
     if (process.platform !== "linux" || await this.isProtectedAsync())
       return;
-    await this.mainProcess.prepareStartsAsync(t => t.evaluate(({ safeStorage }) => {
+    await this.mainProcess.prepareStartsAsync(WebViewSessionsFixture.protectAsync);
+  }
+
+  public static protectAsync(this: void, application: ElectronApplication): Promise<void> {
+    return application.evaluate(({ safeStorage }) => {
       const mark = "stand-in:";
       safeStorage.isAsyncEncryptionAvailable = () => Promise.resolve(true);
       safeStorage.encryptStringAsync = text => Promise.resolve(Buffer.from(mark + Buffer.from(text).toString("base64")));
@@ -84,7 +88,7 @@ export class WebViewSessionsFixture {
           return Promise.reject(new Error("The stand-in store didn't write this."));
         return Promise.resolve({ result: Buffer.from(text.slice(mark.length), "base64").toString(), shouldReEncrypt: false });
       };
-    }));
+    });
   }
 
   public runAsync<T>(script: string, place: number = 0): Promise<T> {

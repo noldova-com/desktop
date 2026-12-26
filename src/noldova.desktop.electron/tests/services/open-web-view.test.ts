@@ -8870,6 +8870,45 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async asksTheSitesAnewOnlyWhileAnAddressLoadsOnTopOfTheKeptPages(isLeft: boolean): Promise<void> {
+    const { harness, contents } = await OpenWebViewTests.refuseSavedAsync();
+    const loaded = Promise.withResolvers<void>();
+    contents.restoreAnswer = () => loaded.promise;
+    const asks = [harness.open.asksAnew];
+
+    await harness.open.navigateAsync("https://example.net/typed", false, undefined, true);
+    asks.push(harness.open.asksAnew);
+    if (isLeft)
+      await harness.open.navigateAsync("https://example.com/next", false, undefined, true);
+    asks.push(harness.open.asksAnew);
+    loaded.resolve();
+    await OpenWebViewTests.drainAsync();
+    asks.push(harness.open.asksAnew);
+
+    Assert.areEqual(`false,true,${String(!isLeft)},false`, asks.join(","));
+  }
+
+  @TestMethod
+  public async asksNoSiteAnewForTheKeptPageItself(): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const contents = OpenWebViewTests.rendererless();
+    const asks: boolean[] = [];
+    contents.restoreAnswer = () => {
+      asks.push(harness.open.asksAnew);
+      return Promise.resolve();
+    };
+
+    const opening = harness.open.navigateAsync("https://example.com/home", true);
+    await harness.open.bindAsync(contents, true);
+    await opening;
+
+    Assert.areEqual("false", asks.join(","));
+  }
+
+  @TestMethod
   public async loadsAnAddressThePersonAsksForInPlaceOfASessionNoOpeningNavigationAskedFor(): Promise<void> {
     const harness = OpenWebViewTests.saved();
     harness.open.setAllowedOrigins(["https://example.com"]);

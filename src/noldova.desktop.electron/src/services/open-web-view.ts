@@ -214,6 +214,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private isSavedPending: boolean;
   private isSavedRefused: boolean = false;
   private hasOpening: boolean = false;
+  private loadOver: number | null = null;
   private asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
   private siteHold: PromiseWithResolvers<void> | null = null;
   private isStarted: boolean = false;
@@ -394,6 +395,10 @@ export class OpenWebView implements IWebViewPressTarget {
 
   public get sessionKey(): string | null {
     return this.keeper.name;
+  }
+
+  public get asksAnew(): boolean {
+    return this.loadOver === this.navigationCount;
   }
 
   public get isFullScreen(): boolean {
@@ -749,6 +754,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private async loadOverAsync(guest: IWebViewContents, history: WebViewHistory, url: string): Promise<void> {
     const count = this.navigationCount;
     this.restored = history.entries.map(t => t.url);
+    this.loadOver = count;
     try {
       await guest.restoreHistoryAsync(history);
     }
@@ -757,6 +763,10 @@ export class OpenWebView implements IWebViewPressTarget {
         return;
       this.log(Resources.formatWebViewSessionNotBehind(this.info.module, this.info.id, String(error)));
       await guest.loadURL(url).catch(() => undefined);
+    }
+    finally {
+      if (this.loadOver === count)
+        this.loadOver = null;
     }
   }
 
