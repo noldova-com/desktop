@@ -38,10 +38,8 @@ export class WebViewHistoryPress {
     ]);
   }
 
-  public note(press: string): WebViewHistoryAsk {
-    const ask = new WebViewHistoryAsk(press, this.now());
-    this.asks = [...this.asks.slice(1 - Resources.historyPressCount), ask];
-    return ask;
+  public note(press: string): void {
+    this.add(press).settle(false);
   }
 
   public leavePage(): void {
@@ -49,11 +47,10 @@ export class WebViewHistoryPress {
       ask.settle(false);
   }
 
-  public async isForPaneAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], press: string): Promise<boolean> {
-    const ask = this.note(press);
+  public async isForPaneAsync(press: string): Promise<boolean> {
+    const ask = this.add(press);
     const limit = new AbortController();
-    const late = this.waitAsync(Resources.historyPressLimit, limit.signal).catch(() => undefined);
-    void Promise.race([late, this.hearOutAsync(guest, sessions, limit.signal)]).then(() => ask.settle(true));
+    void this.waitAsync(Resources.historyPressLimit, limit.signal).then(() => ask.settle(true), () => undefined);
     const isForPane = await ask.isForPane;
     limit.abort();
     return isForPane;
@@ -67,16 +64,16 @@ export class WebViewHistoryPress {
       return false;
     const report = JsonReader.parse(call.readString(Resources.payloadField));
     const press = report.readString(Resources.pressField);
-    const madeAt = this.now() - report.readNumber(Resources.ageField);
-    const [nearest] = this.asks.filter(t => t.press === press).toSorted((a, b) => Math.abs(a.at - madeAt) - Math.abs(b.at - madeAt));
-    this.asks = this.asks.filter(t => t !== nearest);
-    nearest?.settle(!report.readBoolean(Resources.isTakenField));
+    const earliest = report.readNumber(Resources.madeAtField) - Resources.historyClockSlack;
+    const own = this.asks.find(t => t.press === press && t.at >= earliest && t.at - earliest < Resources.historyPressMemory);
+    this.asks = this.asks.filter(t => t !== own);
+    own?.settle(!report.readBoolean(Resources.isTakenField));
     return true;
   }
 
-  private async hearOutAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], ended: AbortSignal): Promise<void> {
-    await Promise.all(sessions.map(t => guest.debugger.sendCommand(Resources.getFrameTreeMethod, {}, t).catch(() => null)));
-    if (!ended.aborted)
-      await this.waitAsync(Resources.historyQuietTime, ended).catch(() => undefined);
+  private add(press: string): WebViewHistoryAsk {
+    const ask = new WebViewHistoryAsk(press, this.now());
+    this.asks = [...this.asks.filter(t => !t.isSettled || ask.at - t.at < Resources.historyPressMemory), ask];
+    return ask;
   }
 }

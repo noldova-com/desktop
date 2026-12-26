@@ -43,10 +43,6 @@ export class WebViewFrameSessions {
     return this.sessions.size === 0;
   }
 
-  public get pages(): readonly (string | undefined)[] {
-    return [undefined, ...this.sessions];
-  }
-
   public has(session: string): boolean {
     return this.sessions.has(session);
   }
@@ -59,7 +55,7 @@ export class WebViewFrameSessions {
     this.takesFiles = takesFiles;
     if (Object.isNull(guest) || guest.isDestroyed())
       return;
-    for (const session of this.pages)
+    for (const session of [undefined, ...this.sessions])
       void WebViewFileRule.changeDropsAsync(guest, t => this.noteDrops(t), takesFiles, session);
   }
 

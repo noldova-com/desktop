@@ -43,114 +43,155 @@ export class WebViewHistoryPressTests {
   @TestData(true, false)
   @TestData(false, true)
   public async leavesAPressToThePageOnlyWhenItHandledIt(isTaken: boolean, expected: boolean): Promise<void> {
-    const asked = this.askAsync();
+    const asked = this.press.isForPaneAsync("back");
 
-    this.tell(isTaken);
+    this.tell(isTaken, 0);
 
     Assert.areEqual(expected, await asked);
-    await WebViewHistoryPressTests.drainAsync();
     Assert.areEqual(0, this.clock.pending);
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async takesNoAnswerFromAPressNobodyAskedAbout(isTaken: boolean): Promise<void> {
-    this.press.note("back");
-    this.clock.advance(100);
-    const asked = this.askAsync();
-    this.clock.advance(5);
+  @TestData("back", true)
+  @TestData("back", false)
+  @TestData("Alt+ArrowLeft", true)
+  @TestData("Alt+ArrowLeft", false)
+  public async takesNoAnswerFromAPressNobodyAskedAboutHoweverLateItsAnswerComes(press: string, isTaken: boolean): Promise<void> {
+    this.press.note(press);
+    this.clock.advance(80);
+    const asked = this.press.isForPaneAsync(press);
+    this.clock.advance(10);
 
-    this.tell(isTaken, 105);
-    this.tell(!isTaken, 5);
+    this.tell(!isTaken, 0, press);
+    this.clock.advance(400);
+    this.tell(isTaken, 80, press);
 
-    Assert.areEqual(isTaken, await asked);
+    Assert.areEqual(!isTaken, await asked);
   }
 
   @TestMethod
   public async takesNoAnswerFromAnotherKeyOrAPressItNeverSaw(): Promise<void> {
-    const asked = this.askAsync();
+    const asked = this.press.isForPaneAsync("back");
 
     this.tell(true, 0, "forward");
     this.tell(true, 0, "Alt+ArrowLeft");
-    this.tell(false);
-    this.tell(true);
+    this.tell(true, 500);
+    this.tell(false, 0);
+    this.tell(true, 0);
 
     Assert.isTrue(await asked);
   }
 
   @TestMethod
   public async givesEachAnswerToItsOwnPressInWhateverOrderTheFramesTellThem(): Promise<void> {
-    const first = this.askAsync();
-    this.clock.advance(200);
-    const second = this.askAsync();
+    const first = this.press.isForPaneAsync("back");
+    this.clock.advance(80);
+    const second = this.press.isForPaneAsync("back");
+    this.clock.advance(300);
 
-    this.tell(true, 1);
-    this.tell(false, 200);
+    this.tell(true, 80);
+    this.tell(false, 0);
 
     Assert.areEqual("true,false", [await first, await second].join(","));
   }
 
   @TestMethod
+  public async givesEachAnswerToItsOwnPressWhenTheHostHeardThePressesLate(): Promise<void> {
+    this.clock.advance(300);
+    const first = this.press.isForPaneAsync("back");
+    this.clock.advance(1);
+    const second = this.press.isForPaneAsync("back");
+
+    this.tell(true, 0);
+    this.tell(false, 80);
+
+    Assert.areEqual("false,true", [await first, await second].join(","));
+  }
+
+  @TestMethod
+  public async takesAnAnswerWhoseClockIsALittleAhead(): Promise<void> {
+    const asked = this.press.isForPaneAsync("back");
+
+    this.tell(true, 15);
+
+    Assert.isFalse(await asked);
+  }
+
+  @TestMethod
   public async takesNoAnswerThatComesAfterItsPressWasGivenUp(): Promise<void> {
-    this.guest.debugger.replies.set("Page.getFrameTree", () => new Promise(() => undefined));
-    const first = this.askAsync();
+    const first = this.press.isForPaneAsync("back");
     this.clock.advance(1000);
     const given = await first;
-    const second = this.askAsync();
+    const second = this.press.isForPaneAsync("back");
     this.clock.advance(10);
 
-    this.tell(true, 1010);
-    this.tell(false, 10);
+    this.tell(true, 0);
+    this.tell(false, 1000);
 
     Assert.areEqual("true,true", [given, await second].join(","));
   }
 
   @TestMethod
-  public async goesOnSoonWhenEveryFrameAnswersAndNoneHeardThePressAndAfterASecondWhenOneIsBusy(): Promise<void> {
-    const { replies } = this.guest.debugger;
-    replies.set("Page.getFrameTree", (_params, session) => session === "a" ? Promise.reject(new Error("Session with given id not found.")) : Promise.resolve({}));
-    const quiet = this.askAsync();
-    await WebViewHistoryPressTests.drainAsync();
-    this.clock.advance(250);
-    const whenQuiet = await quiet;
-    replies.set("Page.getFrameTree", () => new Promise(() => undefined));
+  public async waitsAWholeSecondForThePagesAnswerAndThenGoesOn(): Promise<void> {
+    const handled = this.press.isForPaneAsync("back");
     const answers: boolean[] = [];
-    const busy = this.askAsync().then(t => answers.push(t));
-    await WebViewHistoryPressTests.drainAsync();
+    const silent = this.press.isForPaneAsync("forward").then(t => answers.push(t));
     this.clock.advance(999);
     await WebViewHistoryPressTests.drainAsync();
+    this.tell(true, 0);
     const early = answers.length;
     this.clock.advance(1);
-    await busy;
+    await silent;
 
-    Assert.areEqual("true 0 true", `${whenQuiet} ${early} ${answers.join(",")}`);
+    Assert.areEqual("false 0 true", `${await handled} ${early} ${answers.join(",")}`);
+    Assert.areEqual(0, this.guest.debugger.sent.length);
   }
 
   @TestMethod
   public async isForNoPaneOnceThePageItWasMeantForIsLeftAndTakesNoAnswerOfThatPageLater(): Promise<void> {
-    const left = this.askAsync();
+    const left = this.press.isForPaneAsync("back");
     this.clock.advance(50);
     this.press.leavePage();
     this.clock.advance(50);
-    const next = this.askAsync();
+    const next = this.press.isForPaneAsync("back");
 
-    this.tell(true, 100);
-    this.tell(false);
+    this.tell(true, 0);
+    this.tell(false, 100);
 
     Assert.areEqual("false,true", [await left, await next].join(","));
   }
 
   @TestMethod
-  public async keepsTheAnswersOfTheNewestPresses(): Promise<void> {
-    for (let count = 0; count < 20; count += 1)
+  public async keepsAPressThatWaitsHoweverManyComeAfterItUntilItsPageIsLeft(): Promise<void> {
+    const left = this.press.isForPaneAsync("back");
+    for (let count = 0; count < 40; count += 1) {
+      this.clock.advance(5);
       this.press.note("back");
+    }
+    this.press.leavePage();
+    this.clock.advance(100);
+    const next = this.press.isForPaneAsync("back");
     this.clock.advance(10);
-    const asked = this.askAsync();
 
-    this.tell(true);
+    this.tell(true, 0);
+    this.tell(false, 300);
 
-    Assert.isFalse(await asked);
+    Assert.areEqual("false,true", [await left, await next].join(","));
+  }
+
+  @TestMethod
+  public async takesNoAnswerAMinuteLateForANewerPressAndNeverForgetsOneThatStillWaits(): Promise<void> {
+    const clock = new FakeClock();
+    const press = new WebViewHistoryPress(() => new Promise(() => undefined), () => clock.now());
+    press.note("forward");
+    const waiting = press.isForPaneAsync("back");
+    clock.advance(60_000);
+    const next = press.isForPaneAsync("forward");
+
+    for (const [name, isTaken, madeAt] of [["forward", false, 0], ["forward", true, 60_000], ["back", false, 0]] as const)
+      press.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press: name, isTaken, madeAt }) });
+
+    Assert.areEqual("true,false", [await waiting, await next].join(","));
   }
 
   @TestMethod
@@ -158,15 +199,11 @@ export class WebViewHistoryPressTests {
   @TestData("Runtime.bindingCalled", "noldovaNoteLink", false)
   @TestData("Page.frameNavigated", "noldovaNoteHistory", false)
   public takesOnlyItsOwnReports(method: string, name: string, expected: boolean): void {
-    Assert.areEqual(expected, this.press.receive(method, { name, payload: JSON.stringify({ press: "back", isTaken: true, age: 0 }) }));
+    Assert.areEqual(expected, this.press.receive(method, { name, payload: JSON.stringify({ press: "back", isTaken: true, madeAt: 0 }) }));
   }
 
-  private tell(isTaken: boolean, age: number = 0, press: string = "back"): void {
-    this.press.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press, isTaken, age }) });
-  }
-
-  private askAsync(): Promise<boolean> {
-    return this.press.isForPaneAsync(this.guest, [undefined, "a"], "back");
+  private tell(isTaken: boolean, madeAt: number, press: string = "back"): void {
+    this.press.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press, isTaken, madeAt }) });
   }
 
   private static async drainAsync(): Promise<void> {

@@ -267,6 +267,7 @@ export class OpenWebView implements IWebViewPressTarget {
     platform: string,
     waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
     now: () => number,
+    readTime: () => number,
     lost: () => void,
     input: (kind: string, details?: JsonObject) => void,
     refusedPage: WebViewRefusedPage,
@@ -297,7 +298,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.pressShortcut = pressShortcut;
     this.platform = platform;
     this.waitAsync = waitAsync;
-    this.historyPress = new WebViewHistoryPress(waitAsync, now);
+    this.historyPress = new WebViewHistoryPress(waitAsync, readTime);
     this.now = now;
     this.downloads = new WebViewDownloadGate(now);
     this.lost = lost;
@@ -2532,7 +2533,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private askHistory(guest: IWebViewContents, press: string, action: WebViewAction): void {
-    void this.historyPress.isForPaneAsync(guest, this.frameSessions.pages, press).then(isForPane => {
+    void this.historyPress.isForPaneAsync(press).then(isForPane => {
       if (isForPane && this.isBound(guest))
         this.emit(WebViewEventKind.History, { [Resources.actionField]: action });
     });
