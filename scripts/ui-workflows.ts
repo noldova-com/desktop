@@ -21,6 +21,7 @@ import { Git } from "../src/noldova.desktop.build/src/services/repository/git.ts
 import { Resources } from "./resources.ts";
 import { RepositoryFiles } from "./structure/repository-files.ts";
 import { UiWorkflowBuild } from "./ui-workflow-build.ts";
+import { UiWorkflowShard } from "./ui-workflow-shard.ts";
 import { UiWorkflowsResources } from "./ui-workflows.resources.ts";
 
 export class UiWorkflows {
@@ -41,7 +42,7 @@ export class UiWorkflows {
   public async runAsync(commandArguments: readonly string[]): Promise<number> {
     const requiresCurrent = commandArguments.includes(UiWorkflowsResources.requireCurrent);
     const isBuildOnly = commandArguments.includes(UiWorkflowsResources.buildOnly);
-    const playwrightArguments = commandArguments.filter(t => t !== UiWorkflowsResources.requireCurrent && t !== UiWorkflowsResources.buildOnly);
+    const playwrightArguments = await this.splitAsync(commandArguments.filter(t => t !== UiWorkflowsResources.requireCurrent && t !== UiWorkflowsResources.buildOnly));
     const listing = isBuildOnly ? null : await this.listAsync(playwrightArguments);
     const builds = UiWorkflowBuild.choose(UiWorkflowsResources.builds, listing, t => existsSync(path.join(this.root, ...t.output)));
     const inputs = await this.hashInputsAsync(builds);
@@ -84,6 +85,20 @@ export class UiWorkflows {
       this.output.write(UiWorkflowsResources.formatBuildTimedOut(build.buildArguments));
       return Resources.failedExitCode;
     }
+  }
+
+  private async splitAsync(playwrightArguments: readonly string[]): Promise<readonly string[]> {
+    const shard = UiWorkflowShard.find(playwrightArguments);
+    if (Object.isNull(shard))
+      return playwrightArguments;
+    const specs = (await this.files.listAsync())
+      .filter(t => t.startsWith(UiWorkflowsResources.specFolder) && t.endsWith(UiWorkflowsResources.specSuffix))
+      .map(t => t.slice(UiWorkflowsResources.specFolder.length));
+    const chosen = shard.choose(specs, UiWorkflowsResources.specSeconds, UiWorkflowsResources.builds);
+    if (chosen.length === 0)
+      return playwrightArguments;
+    this.output.write(UiWorkflowsResources.formatShard(shard.part, shard.count, chosen));
+    return chosen.map(t => UiWorkflowsResources.formatSpecFilter(t));
   }
 
   private async listAsync(playwrightArguments: readonly string[]): Promise<string | null> {
