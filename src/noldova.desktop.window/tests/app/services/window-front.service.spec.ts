@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ErrorHandler } from "@angular/core";
+import { ApplicationRef, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { describe, expect, it } from "vitest";
 
@@ -35,8 +35,7 @@ describe("WindowFrontService", () => {
     const service = TestBed.inject(WindowFrontService);
 
     bridge.changeInFront(false);
-    await bridge.inFront;
-    await new Promise(t => { setTimeout(t); });
+    await TestBed.inject(ApplicationRef).whenStable();
 
     expect(service.isInFront()).toBe(false);
   });
