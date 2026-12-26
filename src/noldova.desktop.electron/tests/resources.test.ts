@@ -18,6 +18,14 @@ import { FakeElectron } from "./fixtures/fake-electron.fixture.js";
 @TestClass
 export class ResourcesTests {
   @TestMethod
+  public sortsTheStartupLinkFirstOnlyWithinTheSameMillisecond(): void {
+    const earlier = Resources.formatBrowserLink(1000, false, "b");
+    const launch = Resources.formatBrowserLink(1001, true, "f");
+    const other = Resources.formatBrowserLink(1001, false, "a");
+    Assert.isTrue(earlier < launch && launch < other);
+  }
+
+  @TestMethod
   public async namesItselfAndItsDevelopmentTaskbarEntryAfterTheProduct(): Promise<void> {
     const product = ProductInfo.current;
     const electron = new FakeElectron();

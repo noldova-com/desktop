@@ -12,7 +12,7 @@ import type { IWindowPartContext } from "./i-window-part-context.js";
 export interface IWindowPart {
   defaultBrowserChanged?(http: boolean | null, https: boolean | null, askAsync: () => Promise<void>): void;
 
-  openBrowserLink?(address: string): void;
+  openBrowserLink?(address: string, isStartup?: boolean): void;
 
   readonly moduleId: string;
   readonly padding?: ContentPadding;

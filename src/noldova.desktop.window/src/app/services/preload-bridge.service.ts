@@ -27,6 +27,7 @@ import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { PreloadBridgeException } from "../exceptions/preload-bridge.exception.js";
 import { RuntimeDisconnectedException } from "../exceptions/runtime-disconnected.exception.js";
 import { RuntimeRequestException } from "../exceptions/runtime-request.exception.js";
+import type { IBrowserLink } from "../interfaces/i-browser-link.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
 import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options.js";
@@ -354,9 +355,11 @@ export class PreloadBridgeService extends ClipboardWriter {
     return new BrowserAssociations(Object.isBoolean(answer[0]) ? answer[0] : null, Object.isBoolean(answer[1]) ? answer[1] : null);
   }
 
-  public async takeBrowserLinksAsync(moduleId: string): Promise<readonly string[]> {
+  public async takeBrowserLinksAsync(moduleId: string): Promise<readonly IBrowserLink[]> {
     const links = await this.bridge.takeBrowserLinks(moduleId);
-    return Array.isArray(links) ? links.filter(Object.isString) : [];
+    return Array.isArray(links) ? links.filter((link: unknown): link is IBrowserLink =>
+      Object.isObject(link) && Object.isString(PreloadBridgeService.memberOf(link, nameof<IBrowserLink>(t => t.address))) &&
+      Object.isBoolean(PreloadBridgeService.memberOf(link, nameof<IBrowserLink>(t => t.isStartup)))) : [];
   }
 
   public onCommandWaiting(listener: () => void): () => void {
