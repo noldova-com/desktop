@@ -72,6 +72,7 @@ test.describe("developer tools", () => {
     await tools.pressInPageAsync("F12");
     await tools.waitUntilOpenAsync();
     await expect(window.locator("[data-fixture-content=pages-content]")).toHaveAttribute("data-tools", "true");
+    await window.locator("nol-tab[data-tab-key^=\"document/pages.\"]").click();
     await CommandSearchFixture.searchAsync(window, "Close tab");
     await window.keyboard.press("Enter");
     await tools.waitUntilClosedAsync();
