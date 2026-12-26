@@ -131,6 +131,12 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.history[this.index + offset] ?? null;
   }
 
+  public removeHistoryEntry(offset: number): void {
+    this.history = this.history.filter((_, place) => place !== this.index + offset);
+    if (offset < 0)
+      this.index -= 1;
+  }
+
   public readFrameId(processId: number, routingId: number): number | null {
     return processId === FakeWebViewContents.PROCESS ? routingId : null;
   }

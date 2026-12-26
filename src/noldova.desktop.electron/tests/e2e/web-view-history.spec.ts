@@ -213,6 +213,22 @@ test.describe("a pane that moves through its own history", () => {
     await mainProcess.checkpointAsync("web-view-history-buttons");
   });
 
+  test("stays at the first page the pane showed, since the empty page a view starts at isn't in its history", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    for (const title of ["Two", "One"]) {
+      await expectHearsAsync(mainProcess);
+      await pressInPageAsync(mainProcess, "back");
+      await expectShownAsync(mainProcess, title);
+    }
+
+    await expectHearsAsync(mainProcess);
+    await pressInPageAsync(mainProcess, "back");
+    await pressInPageAsync(mainProcess, "forward");
+
+    await expectShownAsync(mainProcess, "Two");
+    await mainProcess.checkpointAsync("web-view-history-first");
+  });
+
   test("leaves a press to the page or the frame that handles it", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
     await pressInPageAsync(mainProcess, "back");
