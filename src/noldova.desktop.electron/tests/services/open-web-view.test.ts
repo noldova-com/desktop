@@ -1992,7 +1992,7 @@ export class OpenWebViewTests {
     harness.isSwiping = isSwiping;
     harness.contents.history = ["https://example.com/1", "https://example.com/2"];
     harness.contents.index = hasPages ? 1 : 0;
-    await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2, deltaX: -300, deltaY: 0 }, 1000);
+    await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
     harness.time = time;
 
     OpenWebViewTests.scroll(harness, "Begin");

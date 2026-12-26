@@ -240,7 +240,6 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly historySwipe: WebViewHistorySwipe;
   private readonly historyScript: string | null;
   private readonly swipesHistory: () => boolean;
-  private agentsInputAt: number = -Resources.historyPressMemory;
   private historyButton: string | null = null;
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
@@ -1291,6 +1290,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.relays += 1;
       this.menu.noteAgentInput();
       this.lastRelay = this.now();
+      this.historySwipe.stop();
     }
     if (isInput || Resources.linkMovingMethods.includes(method))
       this.link.noteAgent();
@@ -2539,10 +2539,6 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private sendRelayedAsync(guest: IWebViewContents, method: string, params: JsonObject, ended: AbortSignal): Promise<unknown> {
-    if (method.startsWith(Resources.inputDomainPrefix)) {
-      this.agentsInputAt = this.now();
-      this.historySwipe.stop();
-    }
     if (method === Resources.insertTextMethod || method === Resources.dispatchKeyEventMethod)
       return this.frameTyping.sendAsync(guest, method, params, ended);
     const type = method === Resources.dispatchMouseEventMethod
@@ -2590,7 +2586,7 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private maySwipe(): boolean {
-    return this.declaration.history && this.now() - this.agentsInputAt >= Resources.historyPressMemory && this.swipesHistory();
+    return this.declaration.history && (Object.isUndefined(this.lastRelay) || this.now() - this.lastRelay >= Resources.historyPressMemory) && this.swipesHistory();
   }
 
   private hearSwipe(guest: IWebViewContents, move: IWebViewSwipeMove, session: string): void {

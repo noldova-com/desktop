@@ -149,6 +149,14 @@ function pressInPageAsync(mainProcess: MainProcessFixture, button: Button, x: nu
   }, [button, x, view] as const);
 }
 
+function swipeInPageAsync(mainProcess: MainProcessFixture, amounts: readonly number[], x: number = inPage): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, [left, ...sizes]) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    for (const deltaX of sizes)
+      await shown?.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseWheel", x: left, y: 30, deltaX, deltaY: 0 });
+  }, [x, ...amounts]);
+}
+
 async function pressInWindowAsync(mainProcess: MainProcessFixture, button: Button, place: Locator): Promise<void> {
   const box = await place.boundingBox();
   if (Object.isNull(box))
@@ -211,6 +219,28 @@ test.describe("a pane that moves through its own history", () => {
     await pressInWindowAsync(mainProcess, "back", mainProcess.window.locator("[data-fixture-content=pages-address]"));
     await expectShownAsync(mainProcess, "Two");
     await mainProcess.checkpointAsync("web-view-history-buttons");
+  });
+
+  test("goes one page back or forward for a swipe with two fingers on a Mac, unless it comes back or the page scrolls sideways itself", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS has this swipe.");
+    await openAsync(mainProcess, server);
+
+    await expectHearsAsync(mainProcess);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await expectShownAsync(mainProcess, "Two");
+    await expectHearsAsync(mainProcess);
+    await swipeInPageAsync(mainProcess, [90, 90, 90]);
+    await expectShownAsync(mainProcess, "Three");
+    await expectHearsAsync(mainProcess);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90, 90, 90]);
+    await readFramesAsync(mainProcess, "document.body.style.width = \"4000px\"; scrollTo(1000, 0)");
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await expect.poll(() => readFramesAsync(mainProcess, "scrollX")).toEqual([730, expect.any(Number)]);
+    await readFramesAsync(mainProcess, "document.body.style.width = String(); scrollTo(0, 0)");
+    await expectShownAsync(mainProcess, "Three");
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await expectShownAsync(mainProcess, "Two");
+    await mainProcess.checkpointAsync("web-view-history-swipe");
   });
 
   test("leaves a press to the page or the frame that handles it", async ({ mainProcess, server }) => {
