@@ -71,8 +71,9 @@ LICENSE file in the root directory of this source tree.
 </div>
 @if (documentTabs.isEnabled) {
   <div #tabs class="nol-window-row-tabs" [style.flex-basis]="tabsBasis()" [style.min-width]="tabsMinimum()" (pointerenter)="holdTabs()" (pointerleave)="releaseTabs()">
-    @for (segment of documentTabs.segments(); track segment.groupId) {
-      <div class="nol-window-row-segment" [class.nol-window-row-segment-placed]="segment.start !== null" [style.left]="startOf(segment)" [style.right]="endOf(segment)">
+    @for (segment of documentTabs.segments(); track segment.groupId; let index = $index, count = $count) {
+      @let following = count - index - 1;
+      <div class="nol-window-row-segment" [class.nol-window-row-segment-placed]="segment.start !== null" [style.left]="startOf(segment, following)" [style.right]="endOf(segment, following)">
         <ng-container [ngTemplateOutlet]="documentTabs.barOf(segment.groupId)" />
       </div>
     }

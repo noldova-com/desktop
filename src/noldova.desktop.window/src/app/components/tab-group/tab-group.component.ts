@@ -79,6 +79,7 @@ export class TabGroupComponent {
 
   protected readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
   protected readonly isOverflowing: Signal<boolean> = computed(() => this.scroller()?.isOverflowing() ?? false);
+  protected readonly isCompact: Signal<boolean> = computed(() => this.scroller()?.isCompact() ?? false);
   protected readonly resources: typeof Resources = Resources;
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly besides: OverlaySide = OverlaySide.end;
@@ -163,6 +164,12 @@ export class TabGroupComponent {
 
   protected tabId(index: number): string {
     return `${Resources.tabIdPrefix}${this.group().id}${Resources.tabIdSeparator}${index}`;
+  }
+
+  protected keepFocus(): void {
+    const { tabs, active } = this.group();
+    for (const tab of tabs.filter(t => t.equals(active)))
+      this.tabFocus.focus(tab);
   }
 
   protected choose(tab: Tab): void {

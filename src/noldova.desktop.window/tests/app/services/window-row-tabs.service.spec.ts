@@ -48,7 +48,7 @@ describe("WindowRowTabsService", () => {
     const service = TestBed.inject(WindowRowTabsService);
 
     expect([service.isEnabled, service.groupId(), service.segments(), service.holds(layout.layout().documents.id)]).toEqual([false, null, [], false]);
-    expect([service.firstEnd(), service.lastStart()]).toEqual([null, null]);
+    expect(service.firstEnd()).toBeNull();
   });
 
   it("names the first document group in reading order when the app asks for the document tabs", async () => {
@@ -94,15 +94,15 @@ describe("WindowRowTabsService", () => {
         t.groupId === plan ? "plan" : "todo", t.start === null ? null : t.start === right?.x, t.end === null ? null : t.end === left?.right
       ]);
       return [segments,
-        [plan, todo, settings].map(t => service.holds(t ?? -1)), service.firstEnd() === left?.right, service.lastStart() === right?.x,
+        [plan, todo, settings].map(t => service.holds(t ?? -1)), service.firstEnd() === left?.right,
         service.edgesOf(area), service.edgesOf(new Bounds(area.x, 1, 1, 1))];
     };
 
     expect(await read("browser")).toEqual([
-      [["plan", null, true], ["todo", true, null]], [true, true, false], true, true,
+      [["plan", null, true], ["todo", true, null]], [true, true, false], true,
       [PanelEdge.Left, PanelEdge.Right, PanelEdge.Bottom], [PanelEdge.Left]
     ]);
-    expect(await read("panel")).toEqual([[["plan", null, null]], [true, false, false], false, false, [], []]);
+    expect(await read("panel")).toEqual([[["plan", null, null]], [true, false, false], false, [], []]);
   });
 
   it("keeps the bar each group showed last and withdraws only that bar", async () => {

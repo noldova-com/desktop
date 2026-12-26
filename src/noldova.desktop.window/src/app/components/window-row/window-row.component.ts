@@ -148,8 +148,8 @@ export class WindowRowComponent {
     return Object.isNull(width) ? null : Resources.formatPixels(width);
   });
   protected readonly tabsMinimum: Signal<string | null> = computed(() => {
-    const start = this.documentTabs.lastStart();
-    return Object.isNull(start) ? null : Resources.formatTabsMinimum(start, this.tabsStart());
+    const count = this.documentTabs.segments().length;
+    return count > 1 ? Resources.formatTabsMinimum(count) : null;
   });
   protected readonly searchKey: Signal<string | null> = computed(() => this.commands.keyLabel(Resources.searchCommand));
   protected readonly fieldShift: Signal<string> = computed(() => Resources.formatPixels(this.shiftValue()));
@@ -251,12 +251,12 @@ export class WindowRowComponent {
     this.heldTabsWidth.set(tabs.getBoundingClientRect().width);
   }
 
-  protected startOf(segment: WindowRowSegment): string {
-    return Object.isNull(segment.start) ? Resources.zeroPixels : Resources.formatSegmentStart(segment.start, this.tabsStart());
+  protected startOf(segment: WindowRowSegment, following: number): string {
+    return Object.isNull(segment.start) ? Resources.zeroPixels : Resources.formatSegmentStart(segment.start, this.tabsStart(), following + 1);
   }
 
-  protected endOf(segment: WindowRowSegment): string {
-    return Object.isNull(segment.end) ? Resources.zeroPixels : Resources.formatSegmentEnd(segment.end, this.tabsStart());
+  protected endOf(segment: WindowRowSegment, following: number): string {
+    return Object.isNull(segment.end) ? Resources.zeroPixels : Resources.formatSegmentEnd(segment.end, this.tabsStart(), following);
   }
 
   protected releaseTabs(): void {

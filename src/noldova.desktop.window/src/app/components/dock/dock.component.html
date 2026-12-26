@@ -9,7 +9,7 @@ LICENSE file in the root directory of this source tree.
 @if (isShown()) {
   @if (stripBounds(); as box) {
     @if (dock().root; as root) {
-      <nol-panel-card class="nol-dock-strip" [class.nol-dock-strip-vertical]="isVertical()" [class.nol-dock-strip-rail]="isRail()" [surface]="surface" [attr.data-edges]="edges()"
+      <nol-panel-card class="nol-dock-strip" [class.nol-dock-strip-vertical]="isVertical()" [class.nol-dock-strip-rail]="isRail()" [surface]="surface" [attr.data-edges]="edgesOf(box)"
         [attr.data-drop-group]="root.cornerGroup.id" data-drop-tabs nolToolbar [nolToolbarOrientation]="stripOrientation()" [nolToolbarLabel]="resources.dockStripLabels[side()]"
         [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [style.height.rem]="box.height">
         @for (icons of iconsOf(root); track icons[0]?.group?.id; let first = $first, lastGroup = $last) {

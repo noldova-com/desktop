@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DestroyRef, Directive, ElementRef, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, inject, input, signal } from "@angular/core";
+import { DestroyRef, Directive, ElementRef, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, inject, input, output, signal } from "@angular/core";
 
 import { AppearanceService } from "@noldova/ui.components.angular";
 
@@ -25,6 +25,7 @@ import { Resources } from "../../resources.js";
 export class TabScrollerDirective {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly isOverflowingValue: WritableSignal<boolean> = signal(false);
+  private readonly isCompactValue: WritableSignal<boolean> = signal(false);
   private readonly observer: ResizeObserver;
   private observed: readonly HTMLElement[] = [];
   private measured: readonly unknown[] = [];
@@ -40,7 +41,10 @@ export class TabScrollerDirective {
   public readonly frame = input.required<GroupFrame>({ alias: "nolTabScrollerFrame" });
   public readonly rowCount = input<number>(0, { alias: "nolTabScrollerRows" });
   public readonly shrinks = input<boolean>(false, { alias: "nolTabScrollerShrinks" });
+  public readonly row = input<HTMLElement | null>(null, { alias: "nolTabScrollerRow" });
+  public readonly focusLeaving = output();
   public readonly isOverflowing: Signal<boolean> = this.isOverflowingValue.asReadonly();
+  public readonly isCompact: Signal<boolean> = this.isCompactValue.asReadonly();
 
   public constructor() {
     const appearance = inject(AppearanceService);
@@ -142,9 +146,25 @@ export class TabScrollerDirective {
     const tabsWidth = tabs.reduce((sum, t) => sum + (isShrinking ? TabScrollerDirective.minimumOf(t) : TabScrollerDirective.widthOf(t)), 0);
     this.host.style.setProperty(Resources.tabsWidthProperty, Resources.formatPixels(start + tabsWidth + this.unfoldedWidth));
     const room = this.viewWidth() - start - this.unfoldedWidth + (isShrinking ? this.actionsWidth : 0);
-    const overflows = tabsWidth > room + TabScrollerDirective.TOLERANCE;
+    const isCompact = this.isRowCompact();
+    const overflows = isCompact || tabsWidth > room + TabScrollerDirective.TOLERANCE;
+    if (this.isFocusLeaving(isCompact, overflows))
+      this.focusLeaving.emit();
+    this.isCompactValue.set(isCompact);
     if (overflows !== this.isOverflowingValue())
       this.isOverflowingValue.set(overflows);
+  }
+
+  private isRowCompact(): boolean {
+    const row = this.row();
+    const rem = parseFloat(getComputedStyle(this.host.ownerDocument.documentElement).fontSize);
+    return !Object.isNull(row) && row.getBoundingClientRect().width <= Resources.compactTabRowRem * rem;
+  }
+
+  private isFocusLeaving(isCompact: boolean, overflows: boolean): boolean {
+    const focused = this.host.ownerDocument.activeElement;
+    const isOnList = this.actionBar().contains(focused);
+    return isCompact ? this.row()?.contains(focused) === true && !isOnList : !overflows && this.isOverflowingValue() && isOnList;
   }
 
   private measureActions(): boolean {

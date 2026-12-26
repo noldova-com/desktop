@@ -9,13 +9,16 @@
 import "@noldova/context.core";
 import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
+import { ModuleState, NotificationState } from "@noldova/desktop.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { WindowRowComponent } from "../../../../src/app/components/window-row/window-row.component";
 import { WorkspaceComponent } from "../../../../src/app/components/workspace/workspace.component";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
+import { UpdateStateKind } from "../../../../src/app/enums/update-state-kind";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
@@ -25,16 +28,22 @@ import type { SplitHandle } from "../../../../src/app/models/layout/split-handle
 import type { Tab } from "../../../../src/app/models/layout/tab";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
+import { ModuleFailure } from "../../../../src/app/models/module-failure";
+import { UpdateState } from "../../../../src/app/models/update-state";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
+import { NotificationService } from "../../../../src/app/services/notification.service";
 import { SearchService } from "../../../../src/app/services/search.service";
+import { TabFocusService } from "../../../../src/app/services/tab-focus.service";
+import { UpdateService } from "../../../../src/app/services/update.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { GroundHoleFixture } from "../../../fixtures/ground-hole.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
+import { NotificationsFixture } from "../../../fixtures/notifications.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
 
@@ -85,6 +94,10 @@ describe("The tab rows of a split window with browser-style document tabs", () =
     const beside = opened.splitGroup(todo, opened.documents.id, PanelEdge.Right);
     const right = DomFixture.present(beside.groupOf(todo)).id;
     return beside.splitGroup(lower, right, PanelEdge.Bottom);
+  }
+
+  function withMore(tab: DocumentTab): Layout {
+    return [4, 5, 6].reduce((current, t) => current.openDocument(new DocumentTab("notes.note", `more ${t}`), false, tab), split());
   }
 
   async function renderAsync(
@@ -248,32 +261,112 @@ describe("The tab rows of a split window with browser-style document tabs", () =
   for (const platform of ["win32", "darwin", "linux"])
     for (const isElevated of [false, true])
       it(`keeps the tab list and 2rem of drag region at a narrow last group, ${isElevated ? "elevated" : "not elevated"}, on ${platform}`, async () => {
-        const initial = [4, 5, 6].reduce((current, t) => current.openDocument(new DocumentTab("notes.note", `more ${t}`), false, todo), split());
-        await renderAsync(platform, initial, "browser", isElevated);
+        await renderAsync(platform, withMore(todo), "browser", isElevated);
         const handle = handleBetweenPages();
         layout.resizeSplit(handle, 1000);
         await settleAsync();
         await settleAsync();
         const list = boxOf(DomFixture.one(bar(todo), ".nol-tab-group-overflow"));
         const [middle, row] = [box(".nol-window-row-middle"), box("nol-window-row")];
+        const needsRoom = isElevated && platform === "linux";
 
         AppearanceFixture.expectPixels(boxOf(card(todo)).width, lengthOf("var(--nol-document-min-size)"));
         expect(list.width).toBeGreaterThan(0);
-        expect(list.left).toBeGreaterThanOrEqual(boxOf(card(todo)).left - 0.5);
+        expect(list.left).toBeGreaterThanOrEqual((needsRoom ? boxOf(bar(first)).right : boxOf(card(todo)).left) - 0.5);
         expect(list.right).toBeLessThanOrEqual(middle.left + 0.5);
         AppearanceFixture.expectPixels(middle.width, AppearanceFixture.toPixels(2));
         expect(getComputedStyle(DomFixture.one(host, ".nol-window-row-middle")).getPropertyValue("app-region")).toBe("drag");
         expect(box(".nol-window-row-actions").right).toBeLessThanOrEqual(row.right + 0.5);
       });
 
-  it("leaves out the new-tab button of a group with room for the list of its tabs only", async () => {
-    await renderAsync("win32", [4, 5, 6].reduce((current, t) => current.openDocument(new DocumentTab("notes.note", `more ${t}`), false, todo), split()));
-    const shown = (): boolean => boxOf(DomFixture.one(bar(todo), ".nol-tab-group-row-end")).width > 0;
-    const wide = shown();
-    DomFixture.one(host, ".nol-window-row-actions").style.flex = "0 0 1000px";
-    await settleAsync();
+  for (const [platform, inset] of [["win32", 138], ["darwin", 0], ["linux", 0]] as const)
+    it(`keeps an update, the bell and a failed module whole before the window's controls at a narrow last group, on ${platform}`, async () => {
+      const notifications = new NotificationsFixture();
+      const modules = new WindowPartHostFixture();
+      const update = signal(UpdateState.off);
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: NotificationService, useValue: notifications },
+          { provide: UpdateService, useValue: { state: update } },
+          { provide: WindowPartHostService, useValue: modules }
+        ]
+      });
+      await renderAsync(platform, withMore(todo));
+      const row = DomFixture.one(host, "nol-window-row");
+      if (inset > 0)
+        row.style.paddingRight = `${inset}px`;
+      layout.resizeSplit(handleBetweenPages(), 1000);
+      await settleAsync();
+      const limit = (): number => host.querySelector("nol-window-controls")?.getBoundingClientRect().left ?? boxOf(row).right - inset;
+      const check = (): void => {
+        const list = boxOf(DomFixture.one(bar(todo), ".nol-tab-group-overflow"));
+        const buttons = [...row.querySelectorAll(".nol-window-row-notices button")].map(boxOf);
+        const middle = box(".nol-window-row-middle");
+        expect(buttons.length).toBe(3);
+        for (const [index, button] of buttons.entries()) {
+          expect(button.width).toBeGreaterThanOrEqual(AppearanceFixture.toPixels(1.25));
+          expect(button.left).toBeGreaterThanOrEqual((buttons[index - 1]?.right ?? middle.right) - 0.5);
+          expect(button.right).toBeLessThanOrEqual(limit() + 0.5);
+        }
+        for (const text of row.querySelectorAll(".nol-window-row-notices [data-truncates]"))
+          expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+        expect(middle.width).toBeGreaterThanOrEqual(AppearanceFixture.toPixels(2) - 0.5);
+        expect(list.width).toBeGreaterThanOrEqual(AppearanceFixture.toPixels(1.5) - 0.5);
+        expect(list.right).toBeLessThanOrEqual(middle.left + 0.5);
+        expect(boxOf(bar(first)).right).toBeLessThanOrEqual(boxOf(bar(todo)).left + AppearanceFixture.toPixels(0.25));
+      };
 
-    expect([wide, shown(), boxOf(DomFixture.one(bar(todo), ".nol-tab-group-overflow")).width > 0]).toEqual([true, false, true]);
+      try {
+        await userEvent.hover(DomFixture.one(bar(todo), ".nol-tab-group-overflow"));
+        await settleAsync();
+        update.set(new UpdateState(UpdateStateKind.Ready, "1.3.0", null, null, null, false));
+        notifications.stateValue.set(new NotificationState([NotificationsFixture.createNotification(1, "clock.alarm", "Alarm")], false, [], 0));
+        modules.failures.set([new ModuleFailure("clock", "Clock", ModuleState.Failed, "Its runtime part failed to activate.", ["clock.face"])]);
+        await settleAsync();
+        await settleAsync();
+        check();
+        await userEvent.unhover(document.body);
+        await settleAsync();
+        await settleAsync();
+        check();
+      }
+      finally {
+        await userEvent.unhover(document.body);
+      }
+    });
+
+  it("shows only the list of a group's tabs with room for less than 5rem, hands it the focus and takes it back, and keeps the page named", async () => {
+    await renderAsync("win32");
+    const actions = DomFixture.one(host, ".nol-window-row-actions");
+    const tab = DomFixture.tabOf(host, todo);
+    const isSeen = (element: Element): boolean => element.checkVisibility({ visibilityProperty: true }) && boxOf(element).width > 0;
+    const read = (): readonly unknown[] => {
+      const list = bar(todo).querySelector(".nol-tab-group-overflow");
+      const panel = DomFixture.one(group(todo), "[role=tabpanel]");
+      return [
+        isSeen(tab), isSeen(DomFixture.one(bar(todo), ".nol-tab-row-command")), !Object.isNull(list) && isSeen(list),
+        document.activeElement === tab ? "tab" : document.activeElement === list ? "list" : "none",
+        document.getElementById(panel.getAttribute("aria-labelledby") ?? "none") === tab
+      ];
+    };
+    const resizeAsync = async (width: string): Promise<void> => {
+      actions.style.flex = width;
+      await settleAsync();
+      await settleAsync();
+    };
+    const room = boxOf(bar(todo)).width;
+    tab.focus();
+    const seen = [read()];
+    await resizeAsync(`0 0 ${room - AppearanceFixture.toPixels(4)}px`);
+    seen.push(read());
+    TestBed.inject(TabFocusService).focus(todo);
+    await settleAsync();
+    seen.push(read());
+    await resizeAsync("0 0 0px");
+    seen.push(read());
+
+    const compact = [false, false, true, "list", true];
+    expect(seen).toEqual([[true, true, false, "tab", true], compact, compact, [true, true, false, "tab", true]]);
   });
 
   it("folds the menus into their button when they would take a narrow first group's tabs, and unfolds them once the group is wide again", async () => {

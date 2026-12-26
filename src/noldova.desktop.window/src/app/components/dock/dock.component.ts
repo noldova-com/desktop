@@ -60,10 +60,6 @@ export class DockComponent {
   protected readonly isVertical: Signal<boolean> = computed(() => this.side() !== DockSide.Bottom);
   protected readonly tooltipSide: Signal<OverlaySide> = computed(() => Resources.dockStripTooltipSides[this.side()]);
   protected readonly isRail: Signal<boolean> = computed(() => !Object.isNull(this.layout.geometry().rail(this.side())));
-  protected readonly edges: Signal<string | null> = computed(() => {
-    const strip = this.stripBounds();
-    return Object.isNull(strip) ? null : Resources.formatEdges(this.documentTabs.edgesOf(strip));
-  });
   protected readonly stripBounds: Signal<Bounds | null> = computed(() => this.layout.geometry().rail(this.side()) ?? (this.isCollapsed() ? this.bounds() : null));
   protected readonly stripOrientation: Signal<ToolbarOrientation> = computed(() => this.isVertical() ? ToolbarOrientation.Vertical : ToolbarOrientation.Horizontal);
   protected readonly axis: Signal<string> = computed(() => this.isVertical() ? Resources.verticalOrientation : Resources.horizontalOrientation);
@@ -91,6 +87,10 @@ export class DockComponent {
       const before = Object.isUndefined(previous) ? new TabDropTarget(group.id, index) : new TabDropTarget(previous.id, previous.tabs.length);
       return new DockStripIcon(group, tab, before, new TabDropTarget(group.id, index + 1));
     }));
+  }
+
+  protected edgesOf(strip: Bounds): string | null {
+    return Resources.formatEdges(this.documentTabs.edgesOf(strip));
   }
 
   protected encode(target: TabDropTarget): string {

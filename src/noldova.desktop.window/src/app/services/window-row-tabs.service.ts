@@ -40,7 +40,6 @@ export class WindowRowTabsService {
       : frames.map((t, index) => new WindowRowSegment(t.group.id, index === 0 ? null : t.bounds.x, index === frames.length - 1 ? null : t.bounds.right));
   });
   public readonly firstEnd: Signal<number | null> = computed(() => this.segments().at(0)?.end ?? null);
-  public readonly lastStart: Signal<number | null> = computed(() => this.segments().at(-1)?.start ?? null);
 
   public holds(groupId: number): boolean {
     return this.segments().some(t => t.groupId === groupId);

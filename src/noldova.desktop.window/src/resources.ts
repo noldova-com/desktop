@@ -811,6 +811,9 @@ export class Resources {
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
   public static readonly windowRowTabsMinimumRem: number = 10;
+  public static readonly compactTabRowRem: number = 5;
+  public static readonly tabListButtonSelector: string = ".nol-tab-group-overflow";
+  public static readonly tabRowSelector: string = ".nol-tab-group-tabs";
   public static readonly searchFieldWidthProperty: string = "--nol-window-row-search-width";
   public static readonly titleBarNameMinimumRem: number = 3;
   public static readonly windowControlsLabel: string = "Window controls";
@@ -1685,16 +1688,16 @@ export class Resources {
     return edges.length === 0 ? null : edges.join(Resources.edgeSeparator);
   }
 
-  public static formatSegmentStart(start: number, tabsStart: number): string {
-    return `calc(${start}rem - ${tabsStart}px)`;
+  public static formatSegmentStart(start: number, tabsStart: number, remaining: number): string {
+    return `min(${start}rem - ${tabsStart}px, 100% - ${remaining} * var(--nol-window-row-segment-minimum))`;
   }
 
-  public static formatSegmentEnd(end: number, tabsStart: number): string {
-    return `calc(100% - ${end}rem + ${tabsStart}px)`;
+  public static formatSegmentEnd(end: number, tabsStart: number, following: number): string {
+    return `max(100% - ${end}rem + ${tabsStart}px, ${following} * var(--nol-window-row-segment-minimum))`;
   }
 
-  public static formatTabsMinimum(start: number, tabsStart: number): string {
-    return `calc(${start}rem - ${tabsStart}px + var(--nol-window-row-segment-minimum))`;
+  public static formatTabsMinimum(count: number): string {
+    return `calc(${count} * var(--nol-window-row-segment-minimum))`;
   }
 
   public static formatShortcutTitle(title: string, key: string): string {

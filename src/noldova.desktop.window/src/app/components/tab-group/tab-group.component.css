@@ -346,10 +346,12 @@
   min-height: var(--nol-tab-height);
 }
 
-@container nol-window-row-segment (max-width: 5rem) {
-  .nol-tab-group-in-window-row .nol-tab-group-row-end {
-    display: none;
-  }
+.nol-tab-group-compact .nol-tab-group-scroller {
+  visibility: hidden;
+}
+
+.nol-tab-group-compact > :is(.nol-tab-group-row-end, .nol-tab-group-thumb) {
+  display: none;
 }
 
 :host([data-edges~="Left"]) .nol-tab-group-card {

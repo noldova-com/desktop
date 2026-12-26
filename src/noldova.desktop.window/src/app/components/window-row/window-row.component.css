@@ -234,7 +234,6 @@
   inset-block: 0;
   display: flex;
   overflow: hidden;
-  container: nol-window-row-segment / inline-size;
 }
 
 :host(.nol-window-row-browser-tabs) .nol-window-row-segment-placed {
