@@ -92,7 +92,7 @@ async function holdAsync(mainProcess: MainProcessFixture, isHeld: boolean, x: nu
     await readFramesAsync(mainProcess, "0");
 }
 
-function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], modifiers: readonly ("meta" | "control")[], x: number = inPage, isWheel: boolean = false): Promise<void> {
+function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], modifiers: readonly "meta"[], x: number = inPage, isWheel: boolean = false): Promise<void> {
   return mainProcess.application.evaluate(({ webContents }, [all, held, left, isNotched]) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     for (const size of all)
@@ -100,11 +100,13 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
   }, [sizes, modifiers, x, isWheel] as const);
 }
 
-function beginScrollAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, down) => {
-    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    void shown?.debugger.sendCommand("Input.synthesizeScrollGesture", { x: 60, y: 30, yDistance: down, speed: 200, gestureSourceType: "mouse" }).catch(() => undefined);
-  }, distance);
+async function beginScrollAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
+  const { window } = mainProcess;
+  const place = await window.locator("webview").first().boundingBox();
+  if (Object.isNull(place))
+    throw new Error("The page has no place in the window.");
+  const session = await window.context().newCDPSession(window);
+  void session.send("Input.synthesizeScrollGesture", { x: place.x + inPage, y: place.y + 30, yDistance: distance, speed: 200, gestureSourceType: "mouse" }).catch(() => undefined);
 }
 
 async function endScrollAsync(mainProcess: MainProcessFixture): Promise<void> {
@@ -176,11 +178,18 @@ test.describe("a page that zooms by the wheel", () => {
     test.skip(ShellKeysFixture.isMac, "A Mac zooms with Cmd.");
     await openAsync(mainProcess, server);
 
-    await scrollAsync(mainProcess, [40], ["control"], inPage, true);
-    await expectZoomAsync(mainProcess, "1.1");
-    await endScrollAsync(mainProcess);
-    await scrollAsync(mainProcess, [-40], ["control"], inPage, true);
-    await expectZoomAsync(mainProcess, "1");
+    const { window } = mainProcess;
+    for (const x of [inPage, inFrame]) {
+      await window.locator("webview").first().hover({ position: { x, y: 30 } });
+      await window.keyboard.down("Control");
+      await window.mouse.wheel(0, -120);
+      await expectZoomAsync(mainProcess, "1.1");
+      await endScrollAsync(mainProcess);
+      await window.mouse.wheel(0, 120);
+      await expectZoomAsync(mainProcess, "1");
+      await endScrollAsync(mainProcess);
+      await window.keyboard.up("Control");
+    }
     await mainProcess.checkpointAsync("web-view-wheel-ctrl");
   });
 });
