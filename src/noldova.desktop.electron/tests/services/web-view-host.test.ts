@@ -4266,7 +4266,7 @@ export class WebViewHostTests {
     await WebViewHostTests.attachAsync(electron, opened, guest.contents.id);
     const refused = [await ask("desktop:developerToolsOpen", "browser", "1"), await ask("desktop:developerToolsOpen", "notes", opened),
       await ask("desktop:developerToolsOpen", "browser", "9"), await ask("desktop:developerToolsOpen", "browser", opened, { ...event, senderFrame: null }), await ask("desktop:developerToolsClose", "browser", "9")];
-    const isShown = await ask("desktop:developerToolsOpen", "browser", opened);
+    const isShown = await ask("desktop:developerToolsOpen", "browser", opened) === true && await ask("desktop:developerToolsOpen", "browser", opened) === true;
     const tools = electron.webViews.toolsWindows[0];
     guest.contents.title = "Plans";
     guest.contents.emit("page-title-updated", {}, "Plans");
@@ -4276,7 +4276,7 @@ export class WebViewHostTests {
     await setImmediate();
 
     Assert.areEqual("false false,false,false,false,false true true true", `${unattached} ${refused.join(",")} ${isShown} ${isClosed} ${isClosedAgain}`);
-    Assert.areEqual("1 show,close Developer tools - Plans", `${electron.webViews.toolsWindows.length} ${tools?.calls.join(",")} ${tools?.title}`);
+    Assert.areEqual("1 show,show,close Developer tools - Plans", `${electron.webViews.toolsWindows.length} ${tools?.calls.join(",")} ${tools?.title}`);
     Assert.areEqual(JSON.stringify([[opened, { isOpen: true }], [opened, { isOpen: false }]]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "DeveloperTools").map(t => [t["view"], t["details"]])));
     Assert.areEqual("https://example.com/next", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => t["address"]).join(","));

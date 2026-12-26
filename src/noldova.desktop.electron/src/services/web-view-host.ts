@@ -241,7 +241,7 @@ export class WebViewHost {
       (t, details = {}) => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t, ...details }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log),
-      allowsInspect ? (x, y) => this.toolsOf(open)?.inspectAsync(x, y) ?? Promise.resolve(false) : null, keeper,
+      allowsInspect ? async (x, y) => await this.toolsOf(open)?.inspectAsync(x, y) === true : null, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule);
