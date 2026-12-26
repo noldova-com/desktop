@@ -53,6 +53,29 @@ test.describe("web view sessions", () => {
     await mainProcess.checkpointAsync("web-view-session-back");
   });
 
+  test("a web view opened with another one's history stands at the same place in it, with its scroll position and its form's text, and leaves the other one as it is", async ({ mainProcess }) => {
+    const copy = 2;
+    await sessions.showTwoPagesAsync();
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.focus", { view: 0, id: "note" });
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.type", { view: 0, text: "half a thought" });
+    await sessions.runAsync<null>("window.isSame = true, scrollTo(0, 900), null");
+    await expect.poll(async () => (await sessions.readStateAsync()).scroll).toBe(900);
+    await expect.poll(() => mainProcess.application.evaluate(({ webContents }) =>
+      Buffer.from(webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.navigationHistory.getAllEntries().at(-1)?.pageState ?? "", "base64")
+        .includes(Buffer.from("half a thought", "utf16le")))).toBe(true);
+
+    await sessions.copyAsync();
+
+    const state = { title: "Second", scroll: 900, text: "half a thought" };
+    await expect.poll(() => sessions.readStateAsync(copy)).toEqual(state);
+    expect(await sessions.readPagesAsync(copy)).toEqual(["/first", "/second"]);
+    expect([await sessions.readStateAsync(), await sessions.runAsync<boolean>("window.isSame === true"), await sessions.runAsync<boolean>("window.isSame === true", copy)]).toEqual([state, true, false]);
+    await sessions.runAsync<null>("history.back(), null", copy);
+    await expect.poll(async () => (await sessions.readStateAsync(copy)).title).toBe("First");
+    expect((await sessions.readStateAsync()).title).toBe("Second");
+    mainProcess.acceptFailures(unprotected);
+  });
+
   test("a web view's kept session goes when its document closes and when its profile is cleared, and stays gone after a restart", async ({ mainProcess }) => {
     await sessions.showTwoPagesAsync();
     const count = await sessions.isProtectedAsync() ? 1 : 0;

@@ -330,7 +330,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.stuckPage = new WebViewStuckPage(waitAsync);
     this.frameCommits = new WebViewFrameCommits(waitAsync, hasRequestEnds);
     this.keeper = keeper;
-    this.formGuard = new WebViewFormGuard(info.id, !Object.isNull(keeper.name), keeper.saved, waitAsync, log, () => this.noteSessionChange());
+    this.formGuard = new WebViewFormGuard(info.id, keeper.keepsFormText, keeper.saved, waitAsync, log, () => this.noteSessionChange());
     this.saved = keeper.saved;
     this.isSavedPending = !Object.isNull(keeper.saved);
     this.lastInput = undefined;
@@ -416,6 +416,22 @@ export class OpenWebView implements IWebViewPressTarget {
   public saveSession(): void {
     const history = this.readCommittedHistory();
     this.keeper.saveLast(Object.isNull(history) ? null : this.formGuard.keepJudged(history));
+  }
+
+  public async copySessionAsync(): Promise<WebViewSavedSession | null> {
+    if (this.isSavedPending)
+      return this.saved;
+    const read = await this.readSessionAsync();
+    if (!Object.isNull(read))
+      return this.keeper.copy(read);
+    try {
+      const history = this.readCommittedHistory();
+      return Object.isNull(history) ? null : this.keeper.copy(new WebViewSavedSession(this.formGuard.keepJudged(history), null));
+    }
+    catch (error) {
+      this.log(Resources.formatWebViewSessionNotRead(this.info.module, this.info.id, String(error)));
+      return null;
+    }
   }
 
   public dropSession(): void {
@@ -1936,7 +1952,8 @@ export class OpenWebView implements IWebViewPressTarget {
   private async startSavedAsync(guest: IWebViewContents, count: number): Promise<void> {
     if (!this.sites.isOpen && !this.waiting.some(t => !t.isOpening && t.url === Resources.blankPage))
       await this.holdSiteAsync();
-    const policy = (await this.asked.promise).openingLocal(false);
+    const asked = await this.asked.promise;
+    const policy = this.keeper.isCopy ? asked : asked.openingLocal(false);
     const url = Object.isNull(this.saved) ? null : this.saved.history.currentUrl;
     let address: WebViewNavigationRequest | undefined;
     let allowed: string | null;

@@ -4818,6 +4818,27 @@ export interface IWebViewOpenOptions {
   readonly sessionKey?: string;
 
   /**
+   * Whether the host watches the page's form fields while the view is open, so
+   * a view opened later with {@link IWebViewOpenOptions.historyOf} can have
+   * their text, but never that of a page with a password, a code or a card's
+   * details. A view with a {@link IWebViewOpenOptions.sessionKey} always does;
+   * `false` when left out.
+   */
+  readonly keepsFormText?: boolean;
+
+  /**
+   * The {@link IWebViewHandle.id} of an open view of the module in the same
+   * window and profile, whose history the new view starts with a copy of: its
+   * Back and Forward entries, its place among them, its scroll position and,
+   * when that view keeps it, the text of its form fields.
+   * {@link IWebViewHandle.navigateAsync} with
+   * {@link IWebViewNavigateOptions.isOpening} then loads that page instead of
+   * the given URL, which loads when there is nothing to copy or the page may
+   * not open. The other view stays as it is.
+   */
+  readonly historyOf?: string;
+
+  /**
    * Whether the person may open developer tools on the view's page: the page's
    * menu then offers Inspect, and {@link IWebViewHandle.openDeveloperToolsAsync}
    * opens them. `false` when left out.

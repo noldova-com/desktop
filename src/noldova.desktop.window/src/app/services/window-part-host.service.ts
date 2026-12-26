@@ -13,7 +13,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   type AgentControlState, type CommandInfo, CommandList, CommandRun, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
-  type WebViewDownloadAction, type WebViewDownloadRules, type WebViewPane, type WebViewSitePermission, WindowAction
+  type WebViewDownloadAction, type WebViewDownloadRules, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -334,9 +334,9 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloadRules, sessionKey: string | null, allowsDeveloperTools: boolean = false): Promise<IOwnedWebView> {
+    downloads: WebViewDownloadRules, history: WebViewHistoryRules, allowsDeveloperTools: boolean = false): Promise<IOwnedWebView> {
     const injector = this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active)));
-    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, sessionKey, injector, allowsDeveloperTools);
+    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, history, injector, allowsDeveloperTools);
   }
 
   public onWebViewDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void {
