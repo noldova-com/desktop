@@ -30,5 +30,7 @@ export interface IModuleDatabase {
 
   findRestorableAsync?(): Promise<Date | null>;
 
+  findCheckedBackupAsync?(): Promise<Date | null>;
+
   addFunction?(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void;
 }

@@ -23,6 +23,8 @@ import { FullDisk } from "../files/full-disk.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { StartProgress } from "../lifetime/start-progress.js";
+import type { BackupFileName } from "./backup-file-name.js";
+import { BackupRetention } from "./backup-retention.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { MigratedDatabase } from "./migrated-database.js";
@@ -31,6 +33,7 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
   private static readonly findNoBackupAsync: () => Promise<string | null> = () => Promise.resolve(null);
 
   private findBackupAsync: () => Promise<string | null> = ModuleDatabase.findNoBackupAsync;
+  private listBackupsAsync: () => Promise<readonly BackupFileName[]> = () => Promise.resolve([]);
 
   public static async openAsync(
     directory: DataDirectory,
@@ -59,6 +62,7 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
         progress);
       const database = new ModuleDatabase(connection, applied, t => damage.describe(t));
       database.findBackupAsync = () => damage.isMet ? findBackupAsync() : ModuleDatabase.findNoBackupAsync();
+      database.listBackupsAsync = () => BackupRetention.listOwnCheckedAsync(directory.backupsFolder, moduleId);
       return database;
     }
     catch (error) {
@@ -80,6 +84,10 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
   public async findRestorableAsync(): Promise<Date | null> {
     const madeAt = await this.findBackupAsync();
     return Object.isNull(madeAt) ? null : new Date(madeAt);
+  }
+
+  public async findCheckedBackupAsync(): Promise<Date | null> {
+    return (await this.listBackupsAsync()).at(0)?.moment ?? null;
   }
 
   public addFunction(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void {

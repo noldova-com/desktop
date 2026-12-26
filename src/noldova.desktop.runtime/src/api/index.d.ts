@@ -2553,6 +2553,12 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
   public findRestorableAsync(): Promise<Date | null>;
 
   /**
+   * Finds the newest backup of this database that passed its check, as {@link IModuleDatabase.findCheckedBackupAsync} describes.
+   * @returns A promise of when that backup was made, or null without one.
+   */
+  public findCheckedBackupAsync(): Promise<Date | null>;
+
+  /**
    * Adds a function of the module's own to its statements, as {@link IModuleDatabase.addFunction} describes.
    * @param name The name that statements call it by.
    * @param action The function.
@@ -9725,6 +9731,25 @@ export interface IModuleDatabase {
    * ```
    */
   findRestorableAsync?(): Promise<Date | null>;
+
+  /**
+   * Finds when the newest backup of this database was made that passed its check, whether it was made before a migration, before an update
+   * or by the daily backup. A backup made before a migration may still be unchecked when the module's part activates: the runtime then
+   * checks it while it runs, and this finds it once it passed. A module that is about to change much of what it stores can wait for it.
+   * Every database the runtime opens has it.
+   *
+   * @returns A promise of when that backup was made, or null without one, which rejects when the backups can't be read.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function canStartMovingAsync(database: IModuleDatabase, since: Date): Promise<boolean> {
+   *   const madeAt = await database.findCheckedBackupAsync?.() ?? null;
+   *   return madeAt !== null && madeAt >= since;
+   * }
+   * ```
+   */
+  findCheckedBackupAsync?(): Promise<Date | null>;
 
   /**
    * Adds a function of the module's own, which its statements can then call as they call SQLite's, such as one that
