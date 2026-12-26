@@ -15,7 +15,7 @@ import { WindowLayer } from "./window-layer.js";
 
 @Injectable({ providedIn: "root" })
 export class OverlayLayerService implements IOverlayLayer {
-  private static readonly EVERYWHERE: readonly DOMRectReadOnly[] = [new DOMRectReadOnly(0, 0, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)];
+  private readonly everywhere: readonly DOMRectReadOnly[] = [new DOMRectReadOnly(0, 0, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)];
 
   private readonly menus: WindowLayer;
   private readonly covered: WritableSignal<readonly DOMRectReadOnly[]> = signal<readonly DOMRectReadOnly[]>([]);
@@ -39,6 +39,6 @@ export class OverlayLayerService implements IOverlayLayer {
   private cover(areas: readonly DOMRectReadOnly[]): void {
     if (areas.length > 0)
       this.menus.open();
-    this.covered.set(areas.length > 0 ? OverlayLayerService.EVERYWHERE : areas);
+    this.covered.set(areas.length > 0 ? this.everywhere : areas);
   }
 }
