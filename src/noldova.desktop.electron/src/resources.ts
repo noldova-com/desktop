@@ -55,6 +55,9 @@ export class Resources {
   public static readonly startupActionChannel: string = "desktop:startupAction";
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
+  public static readonly layoutMiddleField: string = "middle";
+  public static readonly layoutDocksField: string = "docks";
+  public static readonly layoutDocumentField: string = "document";
   public static readonly requestChannel: string = "desktop:request";
   public static readonly cancelRequestChannel: string = "desktop:cancelRequest";
   public static readonly pageChannel: string = "desktop:page";
