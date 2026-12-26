@@ -129,9 +129,8 @@ export class WebViewPrivacyGuard {
 
   public async startWorkerAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, isWaiting: boolean): Promise<void> {
     const script = controls.workerScript;
-    const sent: Promise<unknown>[] = [guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(), session)];
-    if (isWaiting)
-      sent.push(WebViewTransportRule.removeFromWorkerAsync(guest, session));
+    const sent: Promise<unknown>[] = [guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(), session),
+      WebViewTransportRule.removeFromWorkerAsync(guest, session)];
     if (!Object.isNull(script) && isWaiting)
       sent.push(guest.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: script, [Resources.silentField]: true }, session).then(t => this.noteEvaluation(t)));
     sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));

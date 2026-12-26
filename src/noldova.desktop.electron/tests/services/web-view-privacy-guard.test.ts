@@ -413,7 +413,7 @@ export class WebViewPrivacyGuardTests {
     Assert.areEqual(JSON.stringify([[source("https://example.com")]]), first);
     Assert.areEqual("[]", same);
     Assert.areEqual(["Page.enable,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
-      "Target.setAutoAttach,Runtime.evaluate,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
+      "Target.setAutoAttach,Runtime.evaluate,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
     Assert.areEqual(JSON.stringify([["script-1"], [source("https://example.net")]]), other);
     Assert.areEqual(JSON.stringify([["script-1"]]), exempt);
     Assert.areEqual("Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", after);
