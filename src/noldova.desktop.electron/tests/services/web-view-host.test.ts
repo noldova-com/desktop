@@ -3883,6 +3883,10 @@ export class WebViewHostTests {
       first.host.saveSessions();
       await first.settleAsync();
       counts.push(await first.filesAsync());
+      guest.contents.showInPage("https://example.com/a?part=2");
+      first.host.saveSessions();
+      await first.settleAsync();
+      counts.push(await first.filesAsync());
       guest.contents.show("https://example.org/b");
       first.host.saveSessions();
       await first.settleAsync();
@@ -3892,7 +3896,7 @@ export class WebViewHostTests {
       await first.settleAsync();
       counts.push(await first.filesAsync());
 
-      Assert.areEqual("1,0,1,0", counts.join(","));
+      Assert.areEqual("1,0,0,1,0", counts.join(","));
       Assert.areEqual("null,null", [removed, cleared].map(t => String(t.failure)).join(","));
       Assert.isFalse(first.told.some(t => t.includes("ProfileCleared")));
     }

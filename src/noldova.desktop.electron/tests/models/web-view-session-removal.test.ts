@@ -38,6 +38,13 @@ export class WebViewSessionRemovalTests {
   }
 
   @TestMethod
+  @TestData("no address")
+  @TestData("https://example.com/")
+  public coversNoPageForANameThatIsNoAddress(address: string): void {
+    Assert.isFalse(WebViewSessionRemoval.fromJson({ addresses: ["no address"] }).covers(address));
+  }
+
+  @TestMethod
   public findsAMarkWhateverItsCase(): void {
     const marks = WebViewSessionRemoval.fromJson({ addresses: ["https://example.com/Path"] }).marks;
     const state = WebViewSessionRemoval.withoutCase(Buffer.from("from HTTPS://Example.com/path"));
