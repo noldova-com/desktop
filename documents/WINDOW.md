@@ -693,11 +693,13 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Menus above a native view
 
 A native view that stands over a part of the window, such as docked developer tools, lies above everything the page draws.
-A menu or a list that would open there shows in a layer of its own above that view, with the same look and at the same place.
+While one does, menus and lists show in a layer of their own above it, with the same look and at the same place.
 A web view needs no layer: it is a part of the page.
 
 - The main process tells the page which parts of the window such views cover, and the page opens the layer the first time one does.
   A window nothing covers has no layer.
+- While any part is covered, every menu and list opens in the layer, also where nothing covers it.
+  So an open menu never moves there because its submenu opens above the view, which would make it flicker.
 - The layer is a transparent view with an empty page, `about:blank`, that the window's own page fills.
   The main process lets the page open only this layer, and only once; it gets no preload and no Node.js, never navigates and opens nothing.
 - The page copies its style sheets, attributes and loaded fonts there, and keeps them the same as they change.

@@ -62,7 +62,7 @@ describe("OverlayLayerService", () => {
     return service;
   }
 
-  it("opens the layer once, as something first covers the page, and shows nothing in it before its styles and fonts are there", async () => {
+  it("opens the layer once, as something first covers the page, takes every menu from then on, and shows nothing in it before its styles and fonts are there", async () => {
     const service = TestBed.inject(OverlayLayerService);
     bridge.cover();
     const before = [vi.mocked(window.open).mock.calls.length, service.areas().length];
@@ -71,12 +71,17 @@ describe("OverlayLayerService", () => {
     bridge.cover(area);
     const atOnce = service.show(new DOMRectReadOnly(300, 40, 100, 100), true);
     bridge.cover();
+    const uncovered = service.areas().length;
     bridge.cover(area, area);
+    const covered = service.areas();
+    bridge.cover(area);
 
     expect(before).toEqual([0, 0]);
     expect([beforeCovered, atOnce]).toEqual([null, null]);
     expect(vi.mocked(window.open).mock.calls).toEqual([["about:blank", "desktop-menus"]]);
-    expect(service.areas().map(t => [t.x, t.y, t.width, t.height])).toEqual([[300, 40, 200, 400], [300, 40, 200, 400]]);
+    expect(uncovered).toBe(0);
+    expect(covered.map(t => [t.left, t.top, t.right, t.bottom])).toEqual([[0, 0, Infinity, Infinity]]);
+    expect(service.areas()).toBe(covered);
     await vi.waitFor(() => expect(service.show(new DOMRectReadOnly(300, 40, 100, 100), true)).not.toBeNull());
   });
 
