@@ -38,6 +38,14 @@ export class WebViewSessionRemovalTests {
   }
 
   @TestMethod
+  public findsAMarkWhateverItsCase(): void {
+    const marks = WebViewSessionRemoval.fromJson({ addresses: ["https://example.com/Path"] }).marks;
+    const state = WebViewSessionRemoval.withoutCase(Buffer.from("from HTTPS://Example.com/path"));
+
+    Assert.areEqual("false,true", marks.map(t => state.includes(t)).join(","));
+  }
+
+  @TestMethod
   public marksEachPageOfAWholeHistoryOnceAndNoneWithoutASite(): void {
     const marks = WebViewSessionRemoval.ofAll(["https://example.com/a", "about:blank", "https://example.com/a", "no address"]).marks;
 

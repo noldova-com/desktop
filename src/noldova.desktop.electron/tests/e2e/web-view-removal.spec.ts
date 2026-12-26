@@ -69,6 +69,23 @@ test.describe("taking pages out of kept web view sessions", () => {
     await expectGoneAsync();
   });
 
+  test("a page that was open while its site was taken out leaves nothing in the file by moving within itself", async ({ mainProcess }) => {
+    const { origin, otherOrigin } = forms.sessions;
+    const gone = new URL(origin).host;
+    await expect.poll(() => forms.sessions.listAsync()).toHaveLength(1);
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.forget", { hosts: [gone] });
+    await forms.sessions.runAsync("history.pushState(null, '', '/moved'), null");
+    await expect.poll(() => forms.sessions.runAsync("location.pathname")).toBe("/moved");
+
+    await followAsync(`${otherOrigin}/form/plain?later`);
+    await expect.poll(() => forms.sessions.listAsync()).toHaveLength(1);
+
+    const file = await forms.readFileAsync();
+    expect(file).toContain("/form/plain?later");
+    expect(file).not.toContain("/moved");
+    expect(file).not.toContain(gone);
+  });
+
   test("the page a view shows, and everything of a profile, take the whole session with them", async ({ mainProcess }) => {
     await expect.poll(() => forms.sessions.listAsync()).toHaveLength(1);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.forget", { addresses: [`${forms.sessions.origin}/second`] });

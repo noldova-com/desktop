@@ -126,6 +126,33 @@ export class WebViewSessionKeeperTests {
   }
 
   @TestMethod
+  public savesNoMoveWithinAPageThatWasOpenDuringTheClearUntilANewPageLoads(): void {
+    const { keeper, record } = new KeeperHarness();
+    const saveMove = (address: string, isNewDocument: boolean): number => {
+      keeper.noteVisit(address, isNewDocument);
+      keeper.saveLast(WebViewSessionKeeperTests.session([address]).history);
+      return record.writes.length;
+    };
+
+    keeper.clear(["gone/a"], [], t => t.startsWith("gone/"));
+    const counts = [saveMove("gone/b", false), saveMove("gone/a", false), saveMove("other", false), saveMove("gone/b", false), saveMove("gone/b", true), saveMove("gone/c", false)];
+
+    Assert.areEqual("0,0,1,1,2,3", counts.join(","));
+    Assert.areEqual("gone/c 0 null", record.lastWrite);
+  }
+
+  @TestMethod
+  public savesNoMoveWithinAPageThatWasOpenWhenEverythingWasCleared(): void {
+    const { keeper, record } = new KeeperHarness();
+
+    keeper.clear(["a"]);
+    keeper.noteVisit("b", false);
+    keeper.saveLast(WebViewSessionKeeperTests.session(["a", "b"]).history);
+
+    Assert.areEqual(0, record.writes.length);
+  }
+
+  @TestMethod
   public async savesNothingAfterItStopsOrItsRecordIsDropped(): Promise<void> {
     const { keeper, record, clock } = new KeeperHarness();
     const reading = Promise.withResolvers<WebViewSavedSession | null>();

@@ -1214,7 +1214,7 @@ export class OpenWebView implements IWebViewPressTarget {
       return;
     }
     this.saved = this.saved?.without(removal) ?? null;
-    this.keeper.clear(held.filter(t => removal.covers(t)), removal.marks);
+    this.keeper.clear(held.filter(t => removal.covers(t)), removal.marks, t => removal.covers(t));
   }
 
   public clearProfile(): void {
@@ -1519,7 +1519,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.noteShown(guest, guest.getURL());
       this.menu.clear();
       this.formGuard.noteDocument(guest.getURL());
-      this.noteCommitted(guest);
+      this.noteCommitted(guest, true);
       this.watchLinks(guest);
       this.endFind();
       this.restoreZoom();
@@ -1560,7 +1560,7 @@ export class OpenWebView implements IWebViewPressTarget {
         this.pressedLink = null;
       this.menu.noteNavigation(processId, routingId);
       this.formGuard.noteAddress(guest.getURL());
-      this.noteCommitted(guest);
+      this.noteCommitted(guest, false);
       this.focus.noteStop(guest);
       if (isMainFrame) {
         if (this.boxes.endsAt(url))
@@ -1712,13 +1712,13 @@ export class OpenWebView implements IWebViewPressTarget {
       release();
   }
 
-  private noteCommitted(guest: IWebViewContents): void {
+  private noteCommitted(guest: IWebViewContents, isNewDocument: boolean): void {
     this.kept = null;
     const url = guest.getURL();
     if (url.length > 0 && url !== Resources.blankPage)
       this.committedUrl = url;
     if (this.restoring !== guest)
-      this.keeper.noteVisit(url);
+      this.keeper.noteVisit(url, isNewDocument);
     this.noteSessionChange();
   }
 

@@ -20,7 +20,7 @@ export class WebViewSessionRemoval {
   public constructor(hosts: readonly string[], addresses: readonly string[]) {
     this.hosts = hosts;
     this.addresses = addresses.map(t => WebViewSessionRemoval.pageOf(t));
-    this.marks = [...this.hosts, ...this.addresses].flatMap(t => [Buffer.from(t, Resources.utf16Encoding), Buffer.from(t)]);
+    this.marks = [...this.hosts, ...this.addresses].flatMap(t => [Buffer.from(t, Resources.utf16Encoding), Buffer.from(t)]).map(t => WebViewSessionRemoval.withoutCase(t));
   }
 
   public static fromJson(value: unknown): WebViewSessionRemoval {
@@ -35,6 +35,10 @@ export class WebViewSessionRemoval {
   public covers(address: string): boolean {
     const host = WebViewSessionRemoval.hostOf(address);
     return !Object.isNull(host) && (this.hosts.includes(host) || this.addresses.includes(WebViewSessionRemoval.pageOf(address)));
+  }
+
+  public static withoutCase(text: Buffer): Buffer {
+    return Buffer.from(text.toString(Resources.latin1Encoding).toLowerCase(), Resources.latin1Encoding);
   }
 
   private static readTexts(reader: JsonReader, field: string): readonly string[] {

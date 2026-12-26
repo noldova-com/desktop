@@ -20,6 +20,7 @@ export class WebViewSessionKeeper {
   private cleared: ReadonlySet<string> = new Set();
   private revisited: ReadonlySet<string> = new Set();
   private marks: readonly Buffer[] = [];
+  private bars: readonly ((address: string) => boolean)[] = [];
   private last: string = String.empty;
   private shown: WebViewSavedSession | null;
   private isWaiting: boolean = false;
@@ -56,14 +57,20 @@ export class WebViewSessionKeeper {
     this.save(Object.isNull(history) ? null : new WebViewSavedSession(history, null));
   }
 
-  public clear(addresses: readonly string[], marks: readonly Buffer[] = []): void {
+  public clear(addresses: readonly string[], marks: readonly Buffer[] = [], bars: (address: string) => boolean = () => true): void {
+    this.bars = [...this.bars, bars];
     this.marks = [...this.marks, ...marks.filter(t => !this.marks.some(u => u.equals(t)))];
-    this.cleared = new Set([...this.cleared, ...addresses]);
-    this.revisited = new Set([...this.revisited].filter(t => !this.cleared.has(t)));
+    this.bar(addresses);
     this.last = String.empty;
   }
 
-  public noteVisit(address: string): void {
+  public noteVisit(address: string, isNewDocument: boolean = true): void {
+    if (isNewDocument)
+      this.bars = [];
+    else if (this.bars.some(t => t(address))) {
+      this.bar([address]);
+      return;
+    }
     if (!this.cleared.has(address))
       return;
     this.cleared = new Set([...this.cleared].filter(t => t !== address));
@@ -78,6 +85,11 @@ export class WebViewSessionKeeper {
     this.stop();
     if (!Object.isNull(this.record))
       this.record.drop();
+  }
+
+  private bar(addresses: readonly string[]): void {
+    this.cleared = new Set([...this.cleared, ...addresses]);
+    this.revisited = new Set([...this.revisited].filter(t => !this.cleared.has(t)));
   }
 
   private save(read: WebViewSavedSession | null): void {

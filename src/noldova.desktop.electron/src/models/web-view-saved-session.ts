@@ -13,7 +13,7 @@ import type { NavigationEntry } from "electron";
 import { Resources } from "../resources.js";
 import { ScrollPosition } from "./scroll-position.js";
 import { WebViewHistory } from "./web-view-history.js";
-import type { WebViewSessionRemoval } from "./web-view-session-removal.js";
+import { WebViewSessionRemoval } from "./web-view-session-removal.js";
 
 export class WebViewSavedSession {
   public readonly history: WebViewHistory;
@@ -78,7 +78,9 @@ export class WebViewSavedSession {
   }
 
   private static holds(entry: NavigationEntry, marks: readonly Buffer[]): boolean {
-    const state = Buffer.from(entry.pageState ?? String.empty, Resources.base64Encoding);
+    if (marks.length === 0 || Object.isUndefined(entry.pageState))
+      return false;
+    const state = WebViewSessionRemoval.withoutCase(Buffer.from(entry.pageState, Resources.base64Encoding));
     return marks.some(t => state.includes(t));
   }
 
