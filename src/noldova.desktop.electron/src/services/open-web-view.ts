@@ -211,6 +211,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private saved: WebViewSavedSession | null;
   private isSavedPending: boolean;
   private isSavedRefused: boolean = false;
+  private hasOpening: boolean = false;
   private asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
   private siteHold: PromiseWithResolvers<void> | null = null;
   private isStarted: boolean = false;
@@ -660,7 +661,9 @@ export class OpenWebView implements IWebViewPressTarget {
     keepsAsking: boolean = false, opensLocal: boolean = false): Promise<JsonObject | null> {
     if (keepsAsking)
       this.permissions.noteControl();
-    if (!isOpening)
+    if (isOpening)
+      this.hasOpening = true;
+    else
       this.askedCount += 1;
     if (!this.sites.isOpen && Resources.webViewSchemes.includes(URL.parse(url)?.protocol ?? String.empty))
       return this.holdSiteAsync().then(() => this.isClosed ? null : OpenWebView.started());
@@ -699,7 +702,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.loadedAsk = ask;
     this.isStarted = true;
     this.isSavedPending = false;
-    const behind = countsAsPress ? this.saved : null;
+    const behind = countsAsPress && this.hasOpening ? this.saved : null;
     this.saved = null;
     this.isCrashed = false;
     this.navigationCount += 1;
@@ -2034,8 +2037,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private async startSavedAsync(guest: IWebViewContents, count: number): Promise<void> {
     if (!this.sites.isOpen && !this.waiting.some(t => !t.isOpening && t.url === Resources.blankPage))
       await this.holdSiteAsync();
-    const asked = await this.asked.promise;
-    const plain = this.keeper.isCopy ? asked : asked.openingLocal(false);
+    const plain = (await this.asked.promise).openingLocal(false);
     const url = Object.isNull(this.saved) ? null : this.saved.history.currentUrl;
     let address: WebViewNavigationRequest | undefined;
     let allowed: string | null;

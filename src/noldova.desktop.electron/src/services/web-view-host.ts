@@ -1053,7 +1053,7 @@ export class WebViewHost {
     const saved = Object.isNull(record) ? null : await record.readAsync();
     const source = Object.isNull(rules.historyOf) ? null : this.find(windowId, info.module, rules.historyOf);
     const copy = Object.isNull(source) || source.info.profileKey !== info.profileKey ? null : await source.copySessionAsync();
-    return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, rules.keepsFormText || !Object.isNull(record), !Object.isNull(copy));
+    return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, rules.keepsFormText || !Object.isNull(record));
   }
 
   private createRecord(windowId: number, info: WebViewInfo, session: IWebViewSession, sessionKey: string | null): WebViewSessionRecord | null {
