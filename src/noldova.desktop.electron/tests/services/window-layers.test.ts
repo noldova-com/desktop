@@ -24,7 +24,7 @@ export class WindowLayersTests {
   private readonly layers: WindowLayers = new WindowLayers(this.electron, this.window, t => this.lines.push(t));
 
   @TestMethod
-  public opensOnlyAnEmptyPageOfAKnownNameAndEachOfThemOnce(): void {
+  public opensOnlyAnEmptyPageOfTheKnownNameAndOnlyOnce(): void {
     const contents = this.window.webContents;
 
     Assert.areEqual(WindowLayersTests.DENIED, JSON.stringify(contents.openWindow()));
@@ -33,8 +33,7 @@ export class WindowLayersTests {
     Assert.areEqual(0, this.electron.layers.length);
     Assert.isTrue(contents.openWindow("about:blank", WindowLayersTests.MENUS) === this.electron.layers[0]?.opening, "the layer says how it opens");
     Assert.areEqual(WindowLayersTests.DENIED, JSON.stringify(contents.openWindow("about:blank", WindowLayersTests.MENUS)));
-    Assert.areEqual("allow", contents.openWindow("about:blank", "desktop-notices")?.action);
-    Assert.areEqual(2, this.electron.layers.length);
+    Assert.areEqual(1, this.electron.layers.length);
   }
 
   @TestMethod
@@ -120,7 +119,7 @@ export class WindowLayersTests {
     const layer = this.openMenus();
 
     this.layers.place(3, null);
-    this.layers.place("desktop-notices", null);
+    this.layers.place("other", null);
     this.layers.place(WindowLayersTests.MENUS, { x: 1 });
 
     Assert.areEqual(0, layer.calls.length);

@@ -1754,7 +1754,7 @@ export class Resources {
   public static readonly clearBackground: string = "#00000000";
   public static readonly denyWindowOpen: "deny" = "deny";
   public static readonly allowWindowOpen: "allow" = "allow";
-  public static readonly layerNames: readonly string[] = ["desktop-menus", "desktop-notices"];
+  public static readonly layerName: string = "desktop-menus";
   public static readonly layerPreferences: Readonly<WebPreferences> = {
     sandbox: true,
     contextIsolation: true,

@@ -699,7 +699,7 @@ A web view needs no layer: it is a part of the page.
 - The main process tells the page which parts of the window such views cover, and the page opens the layer the first time one does.
   A window nothing covers has no layer.
 - The layer is a transparent view with an empty page, `about:blank`, that the window's own page fills.
-  The main process lets the page open only a layer of a known name, each once; it gets no preload and no Node.js, never navigates and opens nothing.
+  The main process lets the page open only this layer, and only once; it gets no preload and no Node.js, never navigates and opens nothing.
 - The page copies its style sheets, attributes and loaded fonts there, and keeps them the same as they change.
   Until the layer has them, and when it can't be opened, which is logged, a menu opens in the page as anywhere else.
 - The layer is as large as what is open in it, with room for the shadow, and hidden while nothing is, so the rest of the window stays usable.

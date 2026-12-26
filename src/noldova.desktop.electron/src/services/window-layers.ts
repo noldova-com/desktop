@@ -79,7 +79,7 @@ export class WindowLayers {
 
   private open(request: IWindowLayerRequest): WindowOpenHandlerResponse {
     const { url, frameName } = request;
-    if (url !== Resources.blankPage || !Resources.layerNames.includes(frameName) || this.layers.has(frameName))
+    if (url !== Resources.blankPage || frameName !== Resources.layerName || this.layers.has(frameName))
       return { action: Resources.denyWindowOpen };
     const layer = this.electron.createLayer(this.window);
     this.layers.set(frameName, layer);
