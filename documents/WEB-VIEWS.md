@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, keepsFormText, historyOf })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, keepsFormText, historyOf })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -207,6 +207,7 @@ A view can open with the history of another open view, as a browser duplicates a
   The new view loads the page itself, and the other view stays as it is: its page isn't loaded again, and what plays there goes on.
   The URL loads instead when there is nothing to copy, such as before the other view's first page, or when the copied page may not open.
   A copied page on this computer or its network opens only when the opening navigation says `opensLocal`.
+- When an agent has controlled the other view, the opening navigation says `keepsAsking` too, since the copy doesn't know it; [Asking the person for a page](#asking-the-person-for-a-page) says what that does.
 - Form text is copied only from a view that opened with `keepsFormText` or a `sessionKey`, and only as far as a kept session would keep it, so a password, a one-time code or a card's details never are.
   A page that a form's POST loaded is copied with its address alone, so its form isn't sent again.
 - The engine notes what a person types about a second later, so text typed right before the copy can be missing in it.

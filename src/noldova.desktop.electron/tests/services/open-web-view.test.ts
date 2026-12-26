@@ -2122,14 +2122,36 @@ export class OpenWebViewTests {
     harness.contents.historyFailure = new Error("The history is gone.");
     const failed = await harness.open.copySessionAsync();
     harness.contents.historyFailure = null;
-    harness.contents.executeJavaScriptInIsolatedWorld = () => Promise.reject(new Error("The page doesn't answer."));
+    harness.contents.debugger.replies.set("Page.getLayoutMetrics", () => Promise.reject(new Error("The page doesn't answer.")));
     const unscrolled = await harness.open.copySessionAsync();
 
     Assert.areEqual(saved, await waiting.open.copySessionAsync());
     Assert.isNull(await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).open.copySessionAsync());
     Assert.areEqual(harness.contents.getURL(), copy?.history.currentUrl);
     Assert.isNull(failed);
-    Assert.isNull(unscrolled?.scroll ?? null);
+    Assert.areEqual(JSON.stringify([harness.contents.getURL(), null]), JSON.stringify([unscrolled?.history.currentUrl, unscrolled?.scroll]));
+  }
+
+  @TestMethod
+  public async copiesOnlyTheFormTextJudgedBeforeWhenThePageChangesWhileItsFormsAreRead(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = new FakeFormPage(harness.contents);
+    const loadAsync = async (url: string, loader: string): Promise<void> => {
+      page.main.loader = loader;
+      Assert.isTrue(await harness.open.allowsResponseAsync({ id: 1, url, resourceType: "mainFrame", method: "GET", ip: "93.184.216.34" }));
+      harness.contents.show(url);
+    };
+
+    await loadAsync("https://example.com/b", "load-2");
+    const read = await harness.open.copySessionAsync();
+    await loadAsync("https://example.com/c", "load-3");
+    page.onRead = () => {
+      page.main.loader = "load-4";
+    };
+    const changed = await harness.open.copySessionAsync();
+
+    Assert.areEqual("https://example.com/a -,https://example.com/b state of https://example.com/b", OpenWebViewTests.describeStates(read));
+    Assert.areEqual("https://example.com/a -,https://example.com/b state of https://example.com/b,https://example.com/c -", OpenWebViewTests.describeStates(changed));
   }
 
   @TestMethod
@@ -8353,6 +8375,10 @@ export class OpenWebViewTests {
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     harness.contents.show("https://example.com/a");
     return harness;
+  }
+
+  private static describeStates(session: WebViewSavedSession | null): string {
+    return Object.isNull(session) ? "none" : session.history.entries.map(t => `${t.url} ${t.pageState ?? "-"}`).join(",");
   }
 
   private static rendererless(id: number = 8): FakeWebViewContents {

@@ -37,6 +37,7 @@ import { Condition } from "../fixtures/condition.fixture.js";
 import { CookiesFileFixture } from "../fixtures/cookies-file.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
+import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -3839,6 +3840,32 @@ export class WebViewHostTests {
     Assert.areEqual("load https://example.com/home", missing.contents.calls[0]);
     Assert.areEqual("load https://example.com/home", cleared.contents.calls[0]);
     Assert.areEqual(before, source.contents.calls.join("|"));
+  }
+
+  @TestMethod
+  @TestData(true, "state of https://example.com/a")
+  @TestData(false, String.empty)
+  public async copiesTheFormTextOfAViewThatKeepsItButNoneOfAPageWithASecret(keepsFormText: boolean, text: string): Promise<void> {
+    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const source = await harness.openAsync(null, undefined, undefined, keepsFormText);
+    const page = new FakeFormPage(source.contents);
+    const showAsync = async (url: string): Promise<void> => {
+      Assert.isTrue(await harness.engine.readSession(WebViewHostTests.PARTITION).receiveAsync({ id: 1, url, webContentsId: source.contents.id, resourceType: "mainFrame", method: "GET", ip: "93.184.216.34" }));
+      source.contents.show(url);
+    };
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+
+    await showAsync("https://example.com/a");
+    const clean = await harness.openAsync(null, undefined, undefined, false, "1");
+    await harness.host.navigateAsync(1, "browser", "2", "https://example.com/home", true);
+    page.main.loader = "load-2";
+    page.main.state = "Secret";
+    await showAsync("https://example.com/b");
+    const secret = await harness.openAsync(null, undefined, undefined, false, "1");
+    await harness.host.navigateAsync(1, "browser", "3", "https://example.com/home", true);
+
+    Assert.areEqual(`restore 0 https://example.com/a ${text}`, clean.contents.calls[0]);
+    Assert.areEqual(`restore 1 https://example.com/a ${text} https://example.com/b `, secret.contents.calls[0]);
   }
 
   @TestMethod
