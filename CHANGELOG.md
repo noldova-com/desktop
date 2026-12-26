@@ -23,6 +23,10 @@ Each version's section is written by the pull request that changes the version, 
 - `IWindowPartContext` has the new `openDialogAsync(load, initialFocus?)`, with which a part's command opens a small dialog of the part's own (#1448).
   An app's own test double must add it.
 
+**Runtime**
+
+- An app that quits right after it opened no longer leaves its runtime running for another 30 seconds (#1446).
+
 **Browser apps**
 
 - An app that names a `browserModule` can be the system's default browser for HTTP and HTTPS links (#1439).
