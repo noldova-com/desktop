@@ -2675,6 +2675,31 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async tellsOnlyTheViewsOwnWindowTheAddressOfALinkAndOnlyWhileThatWindowWatches(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("linux", window.id);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const watch = (event: typeof trusted, module: string, value: unknown): void => electron.ipcMain.send("desktop:webViewLink", event, module, "1", value);
+    const sent = (): readonly unknown[] => window.webContents.sent.filter(t => t[0] === "desktop:webViewInput").map(t => t[1]);
+
+    watch(MainProcessStartFixture.trustedEvent("linux", window.id + 1), "browser", true);
+    watch(trusted, "notes", true);
+    for (const refused of ["true", 1, null, undefined])
+      watch(trusted, "browser", refused);
+    contents.emit("update-target-url", {}, "https://example.com/before");
+    const before = sent().length;
+    watch(trusted, "browser", true);
+    contents.emit("update-target-url", {}, "https://example.com/a");
+    electron.webViews.clock.advance(16);
+    await Condition.waitAsync(() => sent().length === 2);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(JSON.stringify([null, { address: "https://example.com/a", pointer: null }].map(link => ({ module: "browser", view: "1", kind: "Link", link }))), JSON.stringify(sent()));
+  }
+
+  @TestMethod
   public async sendsAPressItsWindowCaughtToTheViewsPageOnlyFromThatWindowAndOnlyWhenWellFormed(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);
@@ -4164,7 +4189,7 @@ export class WebViewHostTests {
     const popUp = new FakePopUpWindow(807);
     const own = ["did-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
       "found-in-page", "context-menu", "enter-html-full-screen", "leave-html-full-screen", "zoom-changed", "did-start-loading", "page-title-updated",
-      "will-prevent-unload"];
+      "will-prevent-unload", "update-target-url"];
 
     guest.contents.inputInPage("mouseDown");
     guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);

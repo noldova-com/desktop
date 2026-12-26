@@ -54,6 +54,7 @@ import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.rea
 import { ShortcutPress } from "../models/shortcut-press.js";
 import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
+import type { WebViewPoint } from "../models/web-view-point.js";
 import { WebViewProfile } from "../models/web-view-profile.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
@@ -104,7 +105,7 @@ export class WebViewHost {
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
   private readonly fillScreen: (windowId: number, isFullScreen: boolean) => void;
-  private readonly readWindowTop: (windowId: number) => number | undefined;
+  private readonly readWindowPlace: (windowId: number) => WebViewPoint | undefined;
   private readonly downloads: WebViewDownloadRegistry;
   private readonly filterCaller: IWebViewFilterCaller;
   private readonly followSpelling: (session: ISpellCheckHost) => void;
@@ -150,7 +151,7 @@ export class WebViewHost {
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
     fillScreen: (windowId: number, isFullScreen: boolean) => void,
-    readWindowTop: (windowId: number) => number | undefined,
+    readWindowPlace: (windowId: number) => WebViewPoint | undefined,
     downloads: WebViewDownloadRegistry,
     filterCaller: IWebViewFilterCaller,
     followSpelling: (session: ISpellCheckHost) => void,
@@ -173,7 +174,7 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     this.fillScreen = fillScreen;
-    this.readWindowTop = readWindowTop;
+    this.readWindowPlace = readWindowPlace;
     this.downloads = downloads;
     this.filterCaller = filterCaller;
     this.followSpelling = followSpelling;
@@ -225,7 +226,7 @@ export class WebViewHost {
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       (t, details = {}) => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t, ...details }),
-      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
+      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowPlace(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
@@ -431,6 +432,14 @@ export class WebViewHost {
     if (Object.isNull(open) || (!Object.isNull(watch) && !Number.isSafeInteger(watch)))
       return false;
     open.watchDismissal(Object.isNull(watch) ? null : Number(watch));
+    return true;
+  }
+
+  public watchLink(windowId: number, module: unknown, view: unknown, isWatched: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || !Object.isBoolean(isWatched))
+      return false;
+    open.watchLink(isWatched);
     return true;
   }
 

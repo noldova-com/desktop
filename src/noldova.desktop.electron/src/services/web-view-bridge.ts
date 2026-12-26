@@ -27,6 +27,7 @@ import {
 import type { IMainProcessEnvironment } from "../interfaces/i-main-process-environment.js";
 import type { IMainProcessOptions } from "../interfaces/i-main-process-options.js";
 import { CaughtFailure } from "../models/caught-failure.js";
+import { WebViewPoint } from "../models/web-view-point.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { FileDialogs } from "./file-dialogs.js";
@@ -85,7 +86,7 @@ export class WebViewBridge {
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
-      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => windows.find(t)?.window.getContentBounds().y, this.downloads,
+      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => WebViewPoint.cornerOf(windows.find(t)?.window.getContentBounds()), this.downloads,
       new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
       this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
       new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),

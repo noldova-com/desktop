@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate as yieldTurn } from "node:timers/promises";
+
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -18,6 +20,7 @@ import {
 import { ScrollPosition } from "../../src/models/scroll-position.js";
 import type { WebViewFileRequest } from "../../src/models/web-view-file-request.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
+import { WebViewPoint } from "../../src/models/web-view-point.js";
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
@@ -97,6 +100,7 @@ class OpenWebViewHarness {
   public readonly shortcuts: string[] = [];
   public readonly inputs: string[] = [];
   public readonly dismissals: string[] = [];
+  public readonly links: string[] = [];
   public readonly boxes: string[] = [];
   public readonly logs: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
@@ -135,10 +139,12 @@ class OpenWebViewHarness {
         this.inputs.push(t);
         if (t === "Box" || t === "BoxEnded")
           this.boxes.push(`${t} ${JSON.stringify(details)}`);
+        else if (t === "Link")
+          this.links.push(OpenWebViewHarness.describeLink(details?.["link"]));
         else if (!Object.isUndefined(details))
           this.dismissals.push(JSON.stringify(details["dismissal"]));
         this.onInput();
-      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop,
+      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => Object.isUndefined(this.windowTop) ? undefined : new WebViewPoint(20, this.windowTop),
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false,
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
@@ -161,6 +167,15 @@ class OpenWebViewHarness {
     Assert.isTrue(await this.open.bindAsync(this.view.contents));
     this.events.length = 0;
     return this;
+  }
+
+  private static describeLink(link: unknown): string {
+    if (Object.isNull(link))
+      return "none";
+    const read = JsonReader.fromValue(link);
+    const pointer = read.readNullableObject("pointer");
+    const place = Object.isNull(pointer) ? String.empty : ` ${pointer.readNumber("x")} ${pointer.readNumber("y")}`;
+    return `${read.readString("address").replace("https://example.com/", String.empty)}${place}`;
   }
 
   public describe(): string {
@@ -7600,6 +7615,13 @@ export class OpenWebViewTests {
     Assert.areEqual(JSON.stringify(["Start", "End", "Start", "Press", "End", "Start", "End", "Start", "Press", "End"]), JSON.stringify(harness.inputs));
   }
 
+  private static async linkAsync(harness: OpenWebViewHarness, name: string | null): Promise<void> {
+    if (!Object.isNull(name))
+      harness.contents.emit("update-target-url", {}, name === String.empty ? name : `https://example.com/${name}`);
+    harness.waits.elapse(16);
+    await yieldTurn();
+  }
+
   private static holdPage(harness: OpenWebViewHarness): HeldPage {
     const held = new HeldPage();
     harness.filterCaller.answered = held.filter.promise;
@@ -8682,6 +8704,184 @@ export class OpenWebViewTests {
     Assert.isFalse(takesRelayedKey);
     Assert.areEqual(0, relayedCount);
     Assert.areEqual(JSON.stringify([{ watch: 1, reason: "Click" }]), `[${harness.dismissals.join(",")}]`);
+  }
+
+  @TestMethod
+  @TestData("mouseMove")
+  @TestData("mouseWheel")
+  @TestData("rawKeyDown")
+  public async tellsItsWindowTheAddressOfThePersonsLinkButNotOfOneTheRuntimePointsAtUntilThePersonActs(type: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const link = (name: string): Promise<void> => OpenWebViewTests.linkAsync(harness, name);
+    harness.open.watchLink(true);
+
+    await link("a");
+    await link(String.empty);
+    const moved = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 1, y: 1 }, 1000);
+    harness.contents.inputInPage("mouseMove");
+    await link("b");
+    await moved;
+    await link("c");
+    const afterMouse = harness.links.join(",");
+    harness.contents.inputInPage(type, "Tab");
+    harness.contents.pointedLinks = ["https://example.com/e"];
+    await link("e");
+    await link(String.empty);
+    await harness.open.sendAsync(2, "DOM.focus", { backendNodeId: 1 }, 1000);
+    await link("d");
+
+    Assert.areEqual("none,a,none", afterMouse);
+    Assert.areEqual("none,a,none,e,none", harness.links.join(","));
+    Assert.isFalse(harness.logs.concat(harness.describe()).some(t => t.includes("https://example.com/")));
+  }
+
+  @TestMethod
+  @TestData("mouseMove", false)
+  @TestData("mouseWheel", false)
+  @TestData("mouseDown", true)
+  @TestData("rawKeyDown", true)
+  public async tellsTheLinkTheRuntimeFocusedOnlyOnceThePersonReachesItAfterAPress(type: string, counts: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    harness.open.watchLink(true);
+
+    await harness.open.sendAsync(1, "DOM.focus", { backendNodeId: 1 }, 1000);
+    await OpenWebViewTests.linkAsync(harness, "a");
+    harness.contents.inputInPage(type, "Tab");
+    harness.contents.pointedLinks = ["https://example.com/b"];
+    await OpenWebViewTests.linkAsync(harness, "b");
+    harness.contents.pointedLinks = [];
+    await OpenWebViewTests.linkAsync(harness, "a");
+
+    Assert.areEqual(counts ? "none,b,a" : "none,b,none", harness.links.join(","));
+    Assert.areEqual(counts ? String.empty : "https://example.com/b false,https://example.com/a false", harness.contents.linkAsks.join(","));
+  }
+
+  @TestMethod
+  public async hearsLinksOnlyWhileItsWindowWatchesButKnowsAnAgentsFocusFromBefore(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const heard = (): number => harness.contents.countListeners("update-target-url");
+    const counts = [heard()];
+    await harness.open.sendAsync(1, "DOM.focus", { backendNodeId: 1 }, 1000);
+    harness.contents.inputInPage("mouseMove");
+
+    harness.open.watchLink(true);
+    counts.push(heard());
+    harness.contents.inputInPage("mouseMove");
+    await OpenWebViewTests.linkAsync(harness, "a");
+    harness.open.watchLink(true);
+    counts.push(heard());
+    harness.open.watchLink(false);
+    counts.push(heard());
+    harness.contents.inputInPage("mouseDown");
+    harness.open.watchLink(true);
+    await OpenWebViewTests.linkAsync(harness, "a");
+    harness.contents.emit("destroyed");
+    counts.push(heard());
+
+    Assert.areEqual("0,1,1,0,0", counts.join(","));
+    Assert.areEqual("none,none,none,a", harness.links.join(","));
+    Assert.areEqual("https://example.com/a false", harness.contents.linkAsks.join(","));
+  }
+
+  @TestMethod
+  @TestData("render-process-gone")
+  @TestData("destroyed")
+  public async tellsItsWindowThatThePersonsLinkIsGoneWithItsPageAndHearsNoneOfAnEarlierPage(end: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.watchLink(true);
+
+    await OpenWebViewTests.linkAsync(harness, "a");
+    harness.contents.emit(end, {}, { reason: "crashed" });
+    await OpenWebViewTests.linkAsync(harness, null);
+    if (end === "destroyed")
+      await OpenWebViewTests.linkAsync(harness, "late");
+
+    Assert.areEqual("none,a,none", harness.links.join(","));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async tellsNoLinkOfAReplacedPageBeforeTheNewOneLoadsAndHearsTheNewOnesWithoutAnOldPlace(isShown: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const next = new FakeWebViewContents(8);
+    harness.windowTop = 30;
+    harness.open.watchLink(true);
+    await harness.open.sendAsync(1, "DOM.focus", { backendNodeId: 1 }, 1000);
+    harness.contents.pointedLinks = ["https://example.com/a"];
+    harness.contents.prevent("before-mouse-event", { type: "mouseMove", x: 1, y: 1, globalX: 121, globalY: 90 });
+    harness.contents.emit("update-target-url", {}, "https://example.com/a");
+    if (isShown)
+      await OpenWebViewTests.linkAsync(harness, null);
+
+    await harness.open.bindAsync(next);
+    await OpenWebViewTests.linkAsync(harness, "old");
+    const atReplacement = harness.links.join(",");
+    next.emit("update-target-url", {}, "https://example.com/b");
+    await OpenWebViewTests.linkAsync(harness, null);
+
+    Assert.areEqual(isShown ? "none,a 101 60,none" : "none", atReplacement);
+    Assert.areEqual(`${atReplacement},b`, harness.links.join(","));
+  }
+
+  @TestMethod
+  public async tellsNoLinkBeforeItsWindowWatchesNorAfterItsWatchOrTheViewEnds(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+
+    await OpenWebViewTests.linkAsync(harness, "early");
+    harness.open.watchLink(true);
+    harness.open.watchLink(false);
+    await OpenWebViewTests.linkAsync(harness, "late");
+    harness.open.watchLink(true);
+    harness.contents.emit("update-target-url", {}, "https://example.com/closing");
+    harness.open.close();
+    await OpenWebViewTests.linkAsync(harness, null);
+
+    Assert.areEqual("none,none", harness.links.join(","));
+  }
+
+  @TestMethod
+  public async tellsWhereInItsWindowThePersonsPointerIsOverALinkButNotWhereTheRuntimesIsAndNoPlaceWithoutTheWindow(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const moveAsync = (globalX: number, globalY: number): Promise<void> => {
+      harness.contents.prevent("before-mouse-event", { type: "mouseMove", x: 1, y: 1, globalX, globalY });
+      return OpenWebViewTests.linkAsync(harness, null);
+    };
+    harness.open.watchLink(true);
+
+    await moveAsync(120, 90);
+    await OpenWebViewTests.linkAsync(harness, "a");
+    harness.windowTop = 30;
+    await moveAsync(121, 90);
+    const relayed = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 1, y: 1 }, 1000);
+    await moveAsync(300, 300);
+    await relayed;
+    harness.contents.inputInPage("rawKeyDown", "Tab");
+    await OpenWebViewTests.linkAsync(harness, "b");
+
+    Assert.areEqual("none,a,a 101 60,b 101 60", harness.links.join(","));
+  }
+
+  @TestMethod
+  public async tellsThatItsLinkIsGoneOnceItsFrameOrThePageShowsAnotherDocumentButNotOnceAnotherFrameDoes(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const navigateAsync = (isMainFrame: boolean): Promise<void> => {
+      harness.contents.emit("did-frame-navigate", {}, "https://example.com/next", 200, "OK", isMainFrame, 1, isMainFrame ? 1 : 2);
+      return OpenWebViewTests.linkAsync(harness, null);
+    };
+    harness.open.watchLink(true);
+
+    await OpenWebViewTests.linkAsync(harness, "framed");
+    harness.contents.pointedLinks = ["https://example.com/framed"];
+    await navigateAsync(false);
+    const afterOther = harness.links.join(",");
+    harness.contents.pointedLinks = [];
+    await navigateAsync(false);
+    await OpenWebViewTests.linkAsync(harness, "a");
+    await navigateAsync(true);
+
+    Assert.areEqual("none,framed", afterOther);
+    Assert.areEqual("none,framed,none,a,none", harness.links.join(","));
   }
 
   @TestMethod
