@@ -116,8 +116,10 @@ test.describe("a sleeping web view", () => {
     await expect.poll(() => sleepAsync(mainProcess)).toBe("Asleep");
   });
 
-  test("a page that the module sends to another address while it is asked to leave stays awake and gets there", async ({ mainProcess }) => {
+  test("a page that asks before it closes stays awake also when its module sends it to another address at that moment", async ({ mainProcess }) => {
     await forms.showAsync("asks");
+    await forms.pressAsync("document.getElementById('note')");
+    await expect.poll(() => forms.sessions.runAsync("navigator.userActivation.hasBeenActive")).toBe(true);
     await mainProcess.application.evaluate(({ webContents }) => {
       const [view] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       if (view === undefined)
@@ -143,7 +145,7 @@ test.describe("a sleeping web view", () => {
     await forms.sessions.navigateAsync("third");
 
     expect(await answer).toBe("RefusesToClose");
-    await expect(forms.sessions.title).toHaveText("Third");
+    expect(await forms.sessions.runAsync("document.title")).toBe("asks");
   });
 
   test("an upload without an answer and a page that asks before it closes keep it awake, without a question to the person", async ({ mainProcess }) => {
