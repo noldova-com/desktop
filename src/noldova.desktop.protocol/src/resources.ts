@@ -176,6 +176,9 @@ export class Resources {
   public static readonly currentSequenceInvalid: string = "The notifications' sequence must be a whole number from 0.";
   public static readonly workCountInvalid: string = "A count of work must be a whole number from 1.";
   public static readonly workSequenceInvalid: string = "The work's sequence must be a whole number from 0.";
+  public static readonly launcherSequenceInvalid: string = "The launcher entries' sequence must be a whole number from 0.";
+  public static readonly launcherImageInvalid: string = "A launcher entry's image must be a PNG as a data URL of at most 21,870 characters.";
+  public static readonly launcherImageLengthLimit: number = 21_870;
   public static readonly blockedPortsSerialInvalid: string = "The blocked ports' serial must be a whole number from 0.";
   public static readonly blockedPortsInvalid: string = "The blocked ports must be a list of distinct whole numbers from 1 to 65535.";
   public static readonly keptForInvalid: string = "The number of other clients a runtime is kept for must be a whole number from 1.";
@@ -288,6 +291,7 @@ export class Resources {
   public static readonly modulesMember: string = "modules";
   public static readonly workMember: string = "work";
   public static readonly awakeMember: string = "awake";
+  public static readonly launcherEntriesMember: string = "launcherEntries";
   public static readonly programsMember: string = "programs";
   public static readonly updateMember: string = "update";
   public static readonly updateSavedMember: string = "updateSaved";
