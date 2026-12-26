@@ -71,6 +71,7 @@ test.describe("developer tools", () => {
     await tools.pressInPageAsync("F12");
     await tools.waitUntilOpenAsync();
     await expect(window.locator("[data-fixture-content=pages-content]")).toHaveAttribute("data-tools", "true");
+    await mainProcess.checkpointAsync("developer-tools-open");
     const tab = window.locator("nol-tab[data-tab-key='document/pages.page/inspecting']");
     await tab.click();
     await tab.locator(".nol-tab-close").click();
@@ -176,6 +177,31 @@ test.describe("developer tools", () => {
     await expect.poll(() => tools.readTextAsync(), { timeout: 20000 }).toContain("Debugger paused");
     await tools.closeAsync(id);
     await tools.waitUntilClosedAsync();
+  });
+
+  test("what a page's tools keep is there when they open again and not in the tools of another page", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const tab = mainProcess.window.locator("nol-tab[data-tab-key='document/pages.page/inspecting']");
+    const kept = "localStorage.getItem(\"kept\")";
+    const showAsync = async (id: string): Promise<unknown> => {
+      expect(await tools.openAsync(id)).toBe(true);
+      await tools.waitUntilOpenAsync();
+      return await tools.readAsync(kept);
+    };
+
+    for (const word of ["first", "second"]) {
+      await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+      expect(await menus.readAsync("document.title")).toBe("Menus");
+      const id = await mainProcess.window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+      expect(await showAsync(id)).toBeNull();
+      await tools.readAsync(`localStorage.setItem("kept", "${word}")`);
+      await tools.closeAsync(id);
+      await tools.waitUntilClosedAsync();
+      expect(await showAsync(id)).toBe(word);
+      await tab.click();
+      await tab.locator(".nol-tab-close").click();
+      await tools.waitUntilClosedAsync();
+    }
   });
 
   test("a page stopped in the tools goes on once their window closes", async ({ mainProcess }) => {

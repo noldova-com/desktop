@@ -28,7 +28,7 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
 
   public constructor(guest: WebContents, options: IDeveloperToolsOptions, fonts: readonly IDeveloperToolsFont[]) {
     this.guest = guest;
-    const profile = session.fromPartition(Resources.developerToolsPartition, { cache: false });
+    const profile = session.fromPartition(`${Resources.developerToolsPartition}-${guest.id}`, { cache: false });
     ElectronDeveloperToolsWindow.guard(profile);
     this.window = new BrowserWindow({
       ...options.bounds,

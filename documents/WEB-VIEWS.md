@@ -672,7 +672,9 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   It stays while the app's window is hidden in the tray.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
-- The window loads nothing but the tools: its session keeps nothing, refuses every address outside them and every permission.
+- The window loads nothing but the tools: its session refuses every address outside them and every permission.
+  Each page's tools have a session of their own in memory, so what the person typed in the console is offered again only in the same page's tools, until the app ends.
+  The engine keeps the tools' settings and the snippets the person saves in the profile of the inspected view, on the disk if that profile is.
   The files the tools would fetch with the page's cookies, past the host's checks, are refused too: a source map in a file of its own isn't read, and one written into the script or style itself is.
   A link the person opens from the tools becomes a [new-window request](#new-windows) of the view, with `hadRecentInput`, `fromPress` and `fromLink`; the host refuses one that is neither `http` nor `https`, and every one of a module that doesn't declare `newWindows`.
 - No agent can open them: the runtime part has no call for it, `Inspect` is only in a menu the person asked for, a key an agent sends is never a declared key, and the calls are refused for a view of another module and one opened without `developerTools`.
