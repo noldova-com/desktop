@@ -2317,9 +2317,9 @@ test.describe("web views", () => {
       await expect(view(window, 1)).toHaveAttribute("data-view", /./);
       await requestAsync(window, "pages.allow", [origin, otherSite]);
       const base = await window.evaluate(() => devicePixelRatio);
-      const expectFramesAsync = async (index: number, factor: number): Promise<void> => {
-        await expect(view(window, index)).toHaveText(/^\[/);
-        const seen = (JSON.parse(await view(window, index).textContent() ?? "[]") as number[]).map(t => Math.round(t / base * 100) / 100);
+      const expectFramesAsync = async (factor: number): Promise<void> => {
+        await expect(view(window, 0)).toHaveText(/^\[/);
+        const seen = (JSON.parse(await view(window, 0).textContent() ?? "[]") as number[]).map(t => Math.round(t / base * 100) / 100);
         expect(seen).toEqual(Array.from({ length: 12 }, () => factor));
       };
       const navigateAsync = async (index: number, url: string): Promise<void> => {
@@ -2331,15 +2331,16 @@ test.describe("web views", () => {
       await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveAttribute("data-layer", "zooms");
       expect(await readZoomsAsync(mainProcess)).toEqual([1, 1]);
 
-      await navigateAsync(1, `${otherSite}/frames`);
-      await expectFramesAsync(1, 1.5);
+      await navigateAsync(1, `${otherSite}/second`);
+      await expect(view(window, 1)).toHaveText("Second page");
+      expect(await readZoomsAsync(mainProcess)).toEqual([1, 1.5]);
       for (let round = 0; round < 5; round++) {
         await navigateAsync(0, `${otherSite}/frames?${round}`);
-        await expectFramesAsync(0, 1.5);
+        await expectFramesAsync(1.5);
         await navigateAsync(0, `${origin}/second`);
         await expect(view(window, 0)).toHaveText("Second page");
         await navigateAsync(0, `${origin}/frames?${round}`);
-        await expectFramesAsync(0, 1.25);
+        await expectFramesAsync(1.25);
         await navigateAsync(0, `${otherSite}/first`);
         await expect(view(window, 0)).toHaveText("First page");
       }
