@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import type { WebViewBoxKind } from "../enums/web-view-box-kind.js";
 import type { IWebViewBoxRequest } from "../interfaces/i-web-view-box-request.js";
 import type { IWebViewDialog } from "../interfaces/i-web-view-dialog.js";
+import { WebViewFrameValues } from "../services/web-view-frame-values.js";
 
 export class WebViewBoxRequest implements IWebViewBoxRequest {
   public readonly kind: WebViewBoxKind;
@@ -23,7 +24,7 @@ export class WebViewBoxRequest implements IWebViewBoxRequest {
     this.kind = kind;
     this.text = dialog.messageText;
     this.preset = dialog.defaultPromptText;
-    this.origin = dialog.frame?.origin ?? null;
+    this.origin = WebViewFrameValues.readOne(() => dialog.frame?.origin);
     this.isMainFrame = dialog.frame?.frameTreeNodeId === mainFrameId;
   }
 }

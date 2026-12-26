@@ -20,6 +20,7 @@ import type { IWindowSession } from "../interfaces/i-window-session.js";
 import { CaughtFailure } from "../models/caught-failure.js";
 import { ErrorCode } from "../models/error-code.js";
 import { Resources } from "../resources.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class SharedFileServer {
   public static readonly scheme: CustomScheme = { scheme: Resources.sharedFileScheme, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } };
@@ -40,7 +41,7 @@ export class SharedFileServer {
     if (session.protocol.isProtocolHandled(Resources.sharedFileScheme))
       return;
     session.webRequest.onBeforeRequest({ urls: [Resources.sharedFileRequestPattern] },
-      (details, callback) => this.screenAsync(details.url, details.webContentsId, details.frame?.origin, callback));
+      (details, callback) => this.screenAsync(details.url, details.webContentsId, WebViewFrameValues.readOne(() => details.frame?.origin) ?? undefined, callback));
     session.protocol.handle(Resources.sharedFileScheme, t => this.serveAsync(t));
   }
 

@@ -1009,6 +1009,121 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public finishesItsWorkPastItsLaunchTimeoutWhenItsLauncherIsGoneBeforeAnyClientConnected(hasClient: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const launchTimeout = 500;
+      const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
+      const listed = Promise.withResolvers<string>();
+      const table = new ProcessTableFixture([() => listed.promise]);
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(exited), new ProcessPresence("linux", table, new WindowsProcessApiFixture()), launchTimeout);
+      const work = host.work.begin("Indexing the project");
+      listed.resolve(String.empty);
+      const pastTimeout = new IdleParticipantFixture();
+      const passed = pastTimeout.waitForIdleAsync();
+      using timeout = new IdleMonitor(launchTimeout, pastTimeout);
+      timeout.check();
+      await passed;
+      const whileWorking = await WaitFixture.isPendingAsync(host.waitForStopAsync());
+
+      const client = hasClient ? await fixture.handshakeAsync("main", RuntimeBuild.identity) : null;
+      work[Symbol.dispose]();
+      client?.connection[Symbol.dispose]();
+      await WaitFixture.reachAsync("the work's end", () => host.isIdle);
+
+      Assert.isTrue(whileWorking);
+      if (hasClient) {
+        Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
+        host.requestStop("test");
+      }
+      Assert.areEqual(hasClient ? "test" : "launcher", await host.waitForStopAsync());
+    });
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public finishesItsWorkPastItsLaunchTimeoutWhileItStillLooksForItsLauncher(hasClient: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const launchTimeout = 500;
+      const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
+      const listed = Promise.withResolvers<string>();
+      const table = new ProcessTableFixture([() => listed.promise]);
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(exited), new ProcessPresence("linux", table, new WindowsProcessApiFixture()), launchTimeout);
+      const work = host.work.begin("Indexing the project");
+      const pastTimeout = new IdleParticipantFixture();
+      const passed = pastTimeout.waitForIdleAsync();
+      using timeout = new IdleMonitor(launchTimeout, pastTimeout);
+      timeout.check();
+      await passed;
+      const whileWorking = `${work.signal.aborted}|${await WaitFixture.isPendingAsync(host.waitForStopAsync())}`;
+
+      const client = hasClient ? await fixture.handshakeAsync("main", RuntimeBuild.identity) : null;
+      work[Symbol.dispose]();
+      using later = host.work.begin("Reading the project");
+
+      Assert.areEqual("false|true", whileWorking);
+      if (hasClient) {
+        Assert.isFalse(client?.response.hasFailed ?? true);
+        Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
+        host.requestStop("test");
+      }
+      Assert.areEqual(hasClient ? "test" : "unreached", await host.waitForStopAsync());
+      Assert.isTrue(later.signal.aborted);
+      listed.resolve(String.empty);
+    });
+  }
+
+  @TestMethod
+  public stopsWithoutItsIdleGraceWhenTheProcessThatStartedItEndsWhileItIsConnecting(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const listed = Promise.withResolvers<string>();
+      const table = new ProcessTableFixture([() => listed.promise, String.empty], () => 0);
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(process.pid), new ProcessPresence("linux", table, new WindowsProcessApiFixture()));
+      await WaitFixture.reachAsync("the look for the process", () => table.reads === 1);
+      const { connection, response } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      Assert.isFalse(response.hasFailed);
+
+      connection[Symbol.dispose]();
+      await WaitFixture.reachAsync("the client's end", () => host.isIdle);
+      listed.resolve(`${process.pid} 1 ${process.pid} 10:00`);
+
+      Assert.areEqual("launcher", await host.waitForStopAsync());
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("The process that started the runtime ended while it was still connecting, so the runtime stops."));
+    });
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public stopsOnceTheLastClientLeavesWhenItsLauncherWasGoneBeforeButWaitsItsIdleGraceAfterANewClient(hasNewClient: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const exited = spawnSync(process.execPath, ["-e", String.empty]).pid;
+      const listed = Promise.withResolvers<string>();
+      const table = new ProcessTableFixture([() => listed.promise]);
+      const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(exited), new ProcessPresence("linux", table, new WindowsProcessApiFixture()));
+      await WaitFixture.reachAsync("the look for the process", () => table.reads === 1);
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      listed.resolve(String.empty);
+      await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.work, null);
+      const whileConnected = await WaitFixture.isPendingAsync(host.waitForStopAsync());
+
+      if (hasNewClient)
+        (await fixture.handshakeAsync("cli", RuntimeBuild.identity)).connection[Symbol.dispose]();
+      connection[Symbol.dispose]();
+      await WaitFixture.reachAsync("the clients' end", () => host.isIdle);
+
+      Assert.isTrue(whileConnected);
+      if (hasNewClient) {
+        Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
+        host.requestStop("test");
+      }
+      Assert.areEqual(hasNewClient ? "test" : "launcher", await host.waitForStopAsync());
+    });
+  }
+
+  @TestMethod
   public takesNoClientFromTheMomentItStopsWithNoneConnected(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await RuntimeHostTests.startForLauncherAsync(fixture, String(process.pid), RuntimeHostTests.PRESENCE);
@@ -1867,11 +1982,12 @@ export class RuntimeHostTests {
     return path.join(fixture.dataDirectory.logsFolder, `copy-${RuntimeHostTests.START_LOG.slice("start-".length)}`);
   }
 
-  private static async startForLauncherAsync(fixture: RuntimeHostFixture, launcher: string, presence: ProcessPresence): Promise<RuntimeHost> {
+  private static async startForLauncherAsync(fixture: RuntimeHostFixture, launcher: string, presence: ProcessPresence,
+    launchTimeout: number = RuntimeHostTests.LAUNCH_PAST_TEST_LIMIT): Promise<RuntimeHost> {
     const startLog = path.join(fixture.dataDirectory.logsFolder, RuntimeHostTests.START_LOG);
     await mkdir(fixture.dataDirectory.logsFolder, { recursive: true });
     await writeFile(startLog, String.empty);
     await writeFile(`${startLog}.waiting`, launcher);
-    return await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, presence, RuntimeHostTests.START_LOG, RuntimeHostTests.LAUNCH_PAST_TEST_LIMIT);
+    return await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, presence, RuntimeHostTests.START_LOG, launchTimeout);
   }
 }

@@ -10861,6 +10861,23 @@ export interface IRuntimeClientListener {
   onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
 
   /**
+   * Asked once, right after a {@link RuntimeLauncher} gave the connection to its caller: whether the caller is closing and
+   * leaves the connection. A runtime that launcher started then stops without its idle grace once the caller's process is
+   * gone and nothing else is connected or working. Without this method, the caller always counts as staying.
+   *
+   * @returns Whether the caller is closing.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
+   *
+   * export function listen(closing: AbortSignal): IRuntimeClientListener {
+   *   return { isLeaving: () => closing.aborted, onEvent: () => undefined, onDisconnected: () => undefined };
+   * }
+   * ```
+   */
+  isLeaving?(): boolean;
+
+  /**
    * Called for each event the runtime publishes to an authenticated connection of the same build.
    *
    * @param event The event.
@@ -14645,6 +14662,11 @@ export declare class RuntimeServer implements IEventSink {
   public get sessionCount(): number;
 
   /**
+   * The number of open connections whose handshake isn't answered yet.
+   */
+  public get connectingCount(): number;
+
+  /**
    * Whether a request that sets or resets a setting is still unanswered, since its answer waits for the save.
    */
   public get isChangingSettings(): boolean;
@@ -14669,6 +14691,42 @@ export declare class RuntimeServer implements IEventSink {
    * ```
    */
   public countOtherClients(context: RequestContext): number;
+
+  /**
+   * Waits until each connection that is now between its opening and the answer to its handshake has got that answer or
+   * closed. A connection that never completes its handshake is closed after the server's handshake timeout, so the wait
+   * never lasts longer. It doesn't wait for a connection that opens meanwhile, which {@link RuntimeServer.connectingCount} counts.
+   *
+   * @returns A promise that resolves once those handshakes have ended, at once when none is open.
+   * @example
+   * ```ts
+   * import type { RequestContext, RuntimeServer } from "@noldova/desktop.runtime";
+   *
+   * export async function isSharedAsync(server: RuntimeServer, context: RequestContext): Promise<boolean> {
+   *   await server.handshakesEndedAsync();
+   *   return server.countOtherClients(context) + server.connectingCount > 0;
+   * }
+   * ```
+   */
+  public handshakesEndedAsync(): Promise<void>;
+
+  /**
+   * Admits no client from now on, for a runtime that has decided to stop: a connection still in its handshake and each
+   * new one is closed without an answer, so its client waits until the data directory is let go and starts a runtime of
+   * its own. Clients that are already connected stay connected.
+   *
+   * @example
+   * ```ts
+   * import type { RuntimeServer } from "@noldova/desktop.runtime";
+   *
+   * export async function endAsync(server: RuntimeServer): Promise<void> {
+   *   server.stopAdmitting();
+   *   await server.settingsAnsweredAsync();
+   *   await server.closeAsync();
+   * }
+   * ```
+   */
+  public stopAdmitting(): void;
 
   /**
    * Listens on a loopback port the system assigns.

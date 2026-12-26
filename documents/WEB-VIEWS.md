@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -32,6 +32,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
 | `handle.findNextAsync()`, `handle.findPreviousAsync()` | Move the running search to its next or previous match, wrapping at the ends; without one they return `{ matches: 0, active: 0, isTimedOut: false, isEnded: false }`. |
 | `handle.endFind()` | Ends the running search and clears its highlights. |
+| `handle.openDeveloperToolsAsync()`, `handle.closeDeveloperToolsAsync()`, `handle.hasDeveloperTools` | Open and close the view's [developer tools](#developer-tools), and tell whether they are open; opening returns whether their window shows. |
 | `handle.subscribe(listener)` | Reports the view's events, below, and returns a release. |
 | `handle.watchDismissal(listener)` | Waits for the person's next [click or Escape in the page](#closing-something-open-over-a-page), once, and returns a release. |
 | `handle.watchLink(listener)` | Tells [the link the person points at](#the-link-the-person-points-at), and `null` once there is none, and returns a release. |
@@ -413,6 +414,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
+| `DeveloperTools` | `isOpen`, as the window of the view's [developer tools](#developer-tools) opens and closes; only the window part gets it. |
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, and `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent; sent when the view binds a page already at an address and whenever any of them changes. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
@@ -658,7 +660,7 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
   - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
   - `CopyImage` for an image or a canvas.
   - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
-  - `Inspect`, which opens the developer tools, only in a view opened to allow it; none is by default.
+  - `Inspect`, which opens the [developer tools](#developer-tools) on the element under the menu, only in a view opened to allow them; none is by default.
 - The host runs an action only when it names the view's last menu by its number and that menu offers it, at that menu's point, for the window and module that hold the view.
   One menu runs one action; a second one, or one for an earlier menu, answers false.
   The number protects against a late or repeated action, not against other code in the same window.
@@ -685,6 +687,30 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
 - `CopyImage` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
 - A link or media address longer than [an address may be](#limits) is left out, and a text is cut at 16,384 characters.
 - A view checks spelling as the window does, with the person's settings and the dictionaries the app ships.
+
+## Developer tools
+
+A view opened with `developerTools: true` lets the person open Chromium's developer tools on its page, in a window of their own.
+
+- `Inspect` in the page's menu opens them and selects the element under the menu, in a zoomed page and in a frame of the page's origin too.
+  In a frame of another site it selects the frame, and the tools' own element picker selects inside it.
+  A module that wants a key for them declares it in its [webViews.json](#webviewsjson), such as `{ "name": "tools", "keys": ["F12"] }`, and calls `openDeveloperToolsAsync` or `closeDeveloperToolsAsync` when it gets that key.
+  F12, Ctrl+Shift+I or Ctrl+Alt+I, on macOS F12, Command+Shift+I or Command+Option+I, pressed in the tools closes them.
+- A view has one such window; opening it again brings it to the front.
+  Its title names the page, it opens where it was last and at that size, and it stays as the page reloads and navigates.
+  It closes with the view, with the app's window, when the page crashes, and when the view takes another page's contents, such as when its tab moves to another group.
+  It stays while the app's window is hidden in the tray.
+- The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
+  The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
+- The window loads nothing but the tools: its session refuses every address outside them and every permission.
+  Each page's tools have a session of their own in memory, so what the person typed in the console is offered again only in the same page's tools, until the app ends.
+  The engine keeps the tools' settings and the snippets the person saves in the profile of the inspected view, on the disk if that profile is.
+  The files the tools would fetch with the page's cookies, past the host's checks, are refused too: a source map in a file of its own isn't read, and one written into the script or style itself is.
+  A link the person opens from the tools becomes a [new-window request](#new-windows) of the view, with `hadRecentInput`, `fromPress` and `fromLink`; the host refuses one that is neither `http` nor `https`, and every one of a module that doesn't declare `newWindows`.
+- No agent can open them: the runtime part has no call for it, `Inspect` is only in a menu the person asked for, a key an agent sends is never a declared key, and the calls are refused for a view of another module and one opened without `developerTools`.
+  What an agent does in the page while they are open works as before, and leaves the focus in the tools.
+- What the person does in them isn't held to the module's `methods` in `webViews.json`: they see and change everything in the page, as in any browser.
+  A stated limit: an agent that controls the whole computer, outside the app, can press the same keys and buttons as the person.
 
 ## The filter
 

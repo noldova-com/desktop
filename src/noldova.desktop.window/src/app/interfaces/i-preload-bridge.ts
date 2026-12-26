@@ -82,7 +82,8 @@ export interface IPreloadBridge {
   actOnWindow(action: string): Promise<unknown>;
   takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
-  openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, sessionKey: string | null): Promise<unknown>;
+  openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, sessionKey: string | null,
+    allowInspect: boolean): Promise<unknown>;
   listWebViewDownloads(moduleId: string): Promise<unknown>;
   actOnWebViewDownload(moduleId: string, download: string, action: string): Promise<boolean>;
   setWebViewDownloads(moduleId: string, view: string, choice: string): Promise<boolean>;
@@ -95,6 +96,9 @@ export interface IPreloadBridge {
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean>;
   leaveWebViewMenu(moduleId: string, view: string, number: number): Promise<boolean>;
+  openDeveloperTools(moduleId: string, view: string): Promise<boolean>;
+  closeDeveloperTools(moduleId: string, view: string): Promise<boolean>;
+  setDeveloperToolsLook(look: JsonObject): void;
   zoomWebView(moduleId: string, view: string, change: string | number | null): Promise<unknown>;
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;
   closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
