@@ -11,14 +11,14 @@ import { createContext, runInContext } from "node:vm";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { WebViewAbsentRule } from "../../src/services/web-view-absent-rule.js";
 import { WebViewContentsRules } from "../../src/services/web-view-contents-rules.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
-import { WebViewTransportRule } from "../../src/services/web-view-transport-rule.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 
 @TestClass
-export class WebViewTransportRuleTests {
+export class WebViewAbsentRuleTests {
   private static readonly ADD: string = "Page.addScriptToEvaluateOnNewDocument";
 
   private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
@@ -27,20 +27,22 @@ export class WebViewTransportRuleTests {
   @TestData("frame-1", "frame-1 Page.addScriptToEvaluateOnNewDocument")
   @TestData(undefined, "")
   public async leavesItOutOfEveryPageOrFrameBeforeItsOwnCode(session: string | undefined, framed: string): Promise<void> {
-    await WebViewTransportRule.removeAsync(this.guest, session);
+    await WebViewAbsentRule.removeAsync(this.guest, session);
 
     const [sent] = this.guest.debugger.sent;
-    const page = createContext({ WebTransport: Object });
+    const page = createContext({ WebTransport: Object, ServiceWorker: Object, ServiceWorkerContainer: Object, ServiceWorkerRegistration: Object });
+    runInContext("class Navigator { get serviceWorker() { return {}; } get language() { return 'en'; } } globalThis.Navigator = Navigator; globalThis.navigator = new Navigator();", page);
     runInContext(String(Reflect.get(sent?.params ?? {}, "source")), page);
-    Assert.areEqual(WebViewTransportRuleTests.ADD, this.guest.debugger.methods().join(","));
+    Assert.areEqual(WebViewAbsentRuleTests.ADD, this.guest.debugger.methods().join(","));
     Assert.areEqual(framed, this.guest.debugger.framed.join(","));
     Assert.isTrue(Reflect.get(sent?.params ?? {}, "runImmediately"));
-    Assert.areEqual("false undefined", runInContext("`${'WebTransport' in globalThis} ${typeof WebTransport}`", page));
+    Assert.areEqual("", runInContext("['WebTransport', 'ServiceWorker', 'ServiceWorkerContainer', 'ServiceWorkerRegistration'].filter(t => t in globalThis).join()", page));
+    Assert.areEqual("false undefined en", runInContext("`${'serviceWorker' in navigator} ${typeof navigator.serviceWorker} ${navigator.language}`", page));
   }
 
   @TestMethod
   public async leavesItUndefinedInAWorkerAlsoWhenTheEngineAddsItLater(): Promise<void> {
-    await WebViewTransportRule.removeFromWorkerAsync(this.guest, "worker-1");
+    await WebViewAbsentRule.removeFromWorkerAsync(this.guest, "worker-1");
 
     const worker = createContext({});
     runInContext(String(Reflect.get(this.guest.debugger.sent[0]?.params ?? {}, "expression")), worker);
@@ -52,7 +54,7 @@ export class WebViewTransportRuleTests {
   @TestMethod
   public async startsNoPageWhenTheEngineRefusesTheScript(): Promise<void> {
     const waitAsync = (): Promise<void> => new Promise(() => undefined);
-    this.guest.debugger.replies.set(WebViewTransportRuleTests.ADD, params => String(Reflect.get(params, "source")).includes("WebTransport")
+    this.guest.debugger.replies.set(WebViewAbsentRuleTests.ADD, params => String(Reflect.get(params, "source")).includes("WebTransport")
       ? Promise.reject(new Error("refused")) : Promise.resolve({ identifier: "1" }));
 
     const starting = WebViewContentsRules.startAsync(this.guest, new WebViewPrintGuard("1", "key-1", waitAsync, () => undefined),

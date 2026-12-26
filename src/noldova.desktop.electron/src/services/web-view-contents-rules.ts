@@ -10,10 +10,10 @@ import "@noldova/context.core";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import { Resources } from "../resources.js";
+import { WebViewAbsentRule } from "./web-view-absent-rule.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
-import { WebViewTransportRule } from "./web-view-transport-rule.js";
 
 export class WebViewContentsRules {
   public static listen(contents: IWebViewContents, refuse: (request: string) => void): void {
@@ -43,6 +43,6 @@ export class WebViewContentsRules {
     printGuard.start(contents);
     await contents.debugger.sendCommand(Resources.pageEnableMethod, {});
     await privacyGuard.attachAsync(contents);
-    await Promise.all([WebViewFileRule.refuseChoosersAsync(contents), WebViewTransportRule.removeAsync(contents), WebViewFileRule.refuseDropsAsync(contents, noteDrops)]);
+    await Promise.all([WebViewFileRule.refuseChoosersAsync(contents), WebViewAbsentRule.removeAsync(contents), WebViewFileRule.refuseDropsAsync(contents, noteDrops)]);
   }
 }
