@@ -8800,6 +8800,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async tellsNoLinkOfAReplacedPageBeforeTheNewOneLoadsAndHearsTheNewOnesWithoutAnOldPlace(isShown: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const next = new FakeWebViewContents(8);
+    harness.windowTop = 30;
+    harness.open.watchLink(true);
+    await harness.open.sendAsync(1, "DOM.focus", { backendNodeId: 1 }, 1000);
+    harness.contents.pointedLinks = ["https://example.com/a"];
+    harness.contents.prevent("before-mouse-event", { type: "mouseMove", x: 1, y: 1, globalX: 121, globalY: 90 });
+    harness.contents.emit("update-target-url", {}, "https://example.com/a");
+    if (isShown)
+      await OpenWebViewTests.linkAsync(harness, null);
+
+    await harness.open.bindAsync(next);
+    await OpenWebViewTests.linkAsync(harness, "old");
+    const atReplacement = harness.links.join(",");
+    next.emit("update-target-url", {}, "https://example.com/b");
+    await OpenWebViewTests.linkAsync(harness, null);
+
+    Assert.areEqual(isShown ? "none,a 101 60,none" : "none", atReplacement);
+    Assert.areEqual(`${atReplacement},b`, harness.links.join(","));
+  }
+
+  @TestMethod
   public async tellsNoLinkBeforeItsWindowWatchesNorAfterItsWatchOrTheViewEnds(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
 

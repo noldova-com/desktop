@@ -210,6 +210,79 @@ export class WebViewLinkWatchTests {
   }
 
   @TestMethod
+  @TestData("mouse", true)
+  @TestData("mouse", false)
+  @TestData("agent", true)
+  @TestData("agent", false)
+  @TestData("frame", true)
+  @TestData("frame", false)
+  @TestData("watch", true)
+  @TestData("watch", false)
+  @TestData("page", true)
+  public async takesNoAnswerFromBeforeAChangeForTheSameAddressAndAsksAgain(change: string, isThere: boolean): Promise<void> {
+    const { FIRST } = WebViewLinkWatchTests;
+    const held = Promise.withResolvers<void>();
+    this.hold = held.promise;
+    this.focused = FIRST;
+    this.pointed = isThere ? String.empty : FIRST;
+    this.watch.follow(true);
+    this.watch.noteAgent();
+    this.watch.notePerson(new WebViewPoint(1, 1));
+    this.watch.note(FIRST);
+    await this.elapseAsync();
+
+    this.pointed = isThere ? FIRST : String.empty;
+    if (change === "mouse")
+      this.watch.notePerson(new WebViewPoint(2, 1));
+    else if (change === "agent")
+      this.watch.noteAgent();
+    else if (change === "watch") {
+      this.watch.follow(false);
+      this.watch.follow(true);
+      this.watch.note(FIRST);
+    }
+    else {
+      this.watch.noteDocument(change === "page");
+      this.watch.note(FIRST);
+    }
+    this.hold = null;
+    held.resolve();
+    await yieldTurn();
+    const atAnswer = this.told.length;
+    await this.elapseAsync();
+    await this.elapseAsync();
+
+    Assert.areEqual(change === "watch" ? 2 : 1, atAnswer);
+    Assert.areEqual(isThere ? FIRST : "null", String(this.told.at(-1)));
+    Assert.areEqual(atAnswer + (isThere ? 1 : 0), this.told.length);
+  }
+
+  @TestMethod
+  public async asksAgainWhenThePointerIsBackWhereItWasBeforeTheAnswerCame(): Promise<void> {
+    const { FIRST } = WebViewLinkWatchTests;
+    const held = Promise.withResolvers<void>();
+    this.focused = FIRST;
+    this.pointed = FIRST;
+    this.watch.follow(true);
+    this.watch.noteAgent();
+    this.watch.notePerson(new WebViewPoint(1, 1));
+    this.watch.note(FIRST);
+    await this.elapseAsync();
+    this.hold = held.promise;
+    this.watch.notePerson(new WebViewPoint(2, 1));
+    await this.elapseAsync();
+
+    this.pointed = String.empty;
+    this.watch.notePerson(new WebViewPoint(1, 1));
+    this.hold = null;
+    held.resolve();
+    await yieldTurn();
+    await this.elapseAsync();
+
+    this.expect([null, FIRST, null]);
+  }
+
+  @TestMethod
   @TestData(true, true)
   @TestData(true, false)
   @TestData(false, true)
@@ -349,9 +422,10 @@ export class WebViewLinkWatchTests {
   }
 
   private async findAsync(address: string, isFocusCounted: boolean): Promise<boolean> {
+    const isThere = this.pointed === address || isFocusCounted && this.focused === address;
     this.asked.push(`${address} ${isFocusCounted}`);
     await this.hold;
-    return this.pointed === address || isFocusCounted && this.focused === address;
+    return isThere;
   }
 
   private expect(told: readonly (string | null)[]): void {

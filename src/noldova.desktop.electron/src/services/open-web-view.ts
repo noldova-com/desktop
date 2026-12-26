@@ -434,6 +434,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.endFind();
       this.end(WebViewFailureKind.Unavailable);
       this.releaseCalls();
+      this.link.leave();
     }
     this.guest?.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.guest = guest;

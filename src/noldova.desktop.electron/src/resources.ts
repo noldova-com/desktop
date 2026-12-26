@@ -757,7 +757,7 @@ export class Resources {
   public static readonly linkAnswerLimit: number = 1000;
   public static readonly pointedLinksScript: string = "(() => { const found = []; const roots = [document]; for (const root of roots) "
     + "for (const element of root.querySelectorAll(':hover, :focus-within')) { if (element.shadowRoot !== null) roots.push(element.shadowRoot); "
-    + "if (element.matches(':any-link:is(:hover, :focus-visible)')) found.push([String(element.href), element.matches(':hover')]); } return found; })()";
+    + "if (element.matches(':any-link:is(:hover, :focus-visible)')) found.push([typeof element.href === 'string' ? element.href : URL.parse(element.href?.animVal, element.baseURI)?.href, element.matches(':hover')]); } return found; })()";
   public static readonly linkAddressLimit: number = 4096;
   public static readonly linkAddressCut: string = "…";
   public static readonly linkMovingMethods: readonly string[] = ["DOM.focus", "Runtime.evaluate", "Runtime.callFunctionOn"];

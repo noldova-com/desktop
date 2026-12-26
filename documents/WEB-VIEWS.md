@@ -329,6 +329,7 @@ It tells `null` once there is none: the mouse or the focus left the link, or the
 - The link under the mouse is gone once the mouse leaves the view for another part of the window, another view or another window, and is told again when the mouse is back over it.
   A mouse a test moves through the DevTools protocol never leaves a view, so such a test moves it off the link first.
 - The frames answer with the links under the mouse or with the focus and never hear the address; no answer within a second counts as none.
+  An answer from before the person or an agent did something, a frame showed another document or another page took the view's place counts for nothing, and the host asks again.
 - A stated limit: the engine reports a link the page's own script focuses like one the person reached with the keyboard, so that one counts too.
 
 ## The runtime's controls
