@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 import type { Tab } from "../models/layout/tab.js";
 import { PageFocus } from "../models/page-focus.js";
+import { PlacedFocus } from "../models/placed-focus.js";
 import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { Resources } from "../../resources.js";
 
@@ -25,6 +26,7 @@ export class TabFocusService {
   private readonly pages: Map<string, PageFocus> = new Map();
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private isContentForModule: boolean = false;
+  private placed: PlacedFocus | null = null;
 
   public readonly content: Signal<string | null> = this.contentValue.asReadonly();
 
@@ -100,6 +102,27 @@ export class TabFocusService {
         this.pages.delete(key);
   }
 
+  public notePlaced(tab: Tab): void {
+    const active = this.document.activeElement;
+    this.placed = Object.isNull(active) ? null : new PlacedFocus(tab.key, active, this.automaticFocus.isRunning, performance.now() + Resources.contentFocusTimeout);
+  }
+
+  public enterView(tab: Tab, view: HTMLElement): void {
+    const placed = this.placed;
+    if (placed?.key !== tab.key || placed.element !== this.document.activeElement || performance.now() > placed.until)
+      return;
+    const enter = (): void => view.focus({ preventScroll: true });
+    if (placed.isAutomatic)
+      this.automaticFocus.run(enter);
+    else
+      enter();
+  }
+
+  public viewOf(tab: Tab): HTMLElement | null {
+    const content = [...this.document.querySelectorAll<HTMLElement>(Resources.tabContentSelector)].find(t => t.dataset[Resources.tabContentData] === tab.key);
+    return [...content?.querySelectorAll<HTMLElement>(Resources.webViewGuestSelector) ?? []].find(t => t.checkVisibility({ visibilityProperty: true })) ?? null;
+  }
+
   private askContent(tab: Tab, isForModule: boolean): void {
     this.drop();
     this.isContentForModule = isForModule;
@@ -114,11 +137,15 @@ export class TabFocusService {
   }
 
   private restorePage(tab: Tab): void {
-    if (this.pages.get(tab.key)?.restore() !== true)
-      this.elementOf(tab)?.focus({ preventScroll: true });
+    if (this.pages.get(tab.key)?.restore() === true)
+      return;
+    (this.viewOf(tab) ?? this.elementOf(tab))?.focus({ preventScroll: true });
+    this.notePlaced(tab);
   }
 
   private notice(event: Event): void {
+    if (event.type !== Resources.focusInEvent || event.target !== this.placed?.element)
+      this.placed = null;
     const key = this.contentValue();
     if (Object.isNull(key))
       return;

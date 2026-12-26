@@ -166,6 +166,88 @@ describe("TabFocusService", () => {
     }
   });
 
+  describe("a tab whose page shows a web view", () => {
+    let content: HTMLElement;
+    let view: HTMLElement;
+    let focus: TabFocusService;
+
+    beforeEach(() => {
+      content = document.body.appendChild(document.createElement("div"));
+      content.dataset["tabContent"] = plan.key;
+      view = content.appendChild(document.createElement("div"));
+      view.className = "nol-web-view-guest";
+      view.tabIndex = -1;
+      focus = TestBed.inject(TabFocusService);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      content.remove();
+    });
+
+    function showTab(): void {
+      elements[0]?.focus();
+      focus.focusPage(plan);
+      TestBed.tick();
+    }
+
+    it("gives the view the focus when nothing in the page had it yet, the element that last had it otherwise, and the tab while the view is hidden", () => {
+      showTab();
+      const first = document.activeElement;
+      view.style.visibility = "hidden";
+      showTab();
+      const hidden = document.activeElement;
+      const field = content.appendChild(document.createElement("input"));
+      view.style.visibility = "";
+      focus.notePage(plan, content, field);
+      showTab();
+
+      expect([first, hidden, document.activeElement]).toEqual([view, elements[1], field]);
+    });
+
+    it("moves the focus on from the tab into a view that shows later, for a module only as an automatic focus, and leaves another tab's view alone", () => {
+      const automatic = TestBed.inject(AutomaticFocusService);
+      const moves: boolean[] = [];
+      view.addEventListener("focusin", () => moves.push(automatic.isRunning));
+      view.style.visibility = "hidden";
+      showTab();
+      view.style.visibility = "";
+      focus.enterView(new ViewTab("notes.list"), view);
+      const other = document.activeElement;
+      focus.enterView(plan, view);
+      const entered = document.activeElement;
+      view.style.visibility = "hidden";
+      view.blur();
+      focus.focusIfLostForModule(plan);
+      TestBed.tick();
+      view.style.visibility = "";
+      focus.enterView(plan, view);
+
+      expect([other, entered, document.activeElement, moves]).toEqual([elements[1], view, view, [false, true]]);
+    });
+
+    it("leaves the focus where it is when the view shows after the person pressed a key or the pointer, moved the focus, or 10 seconds passed", () => {
+      const showLate = (meanwhile: () => void): Element | null => {
+        view.style.visibility = "hidden";
+        showTab();
+        meanwhile();
+        view.style.visibility = "";
+        focus.enterView(plan, view);
+        return document.activeElement;
+      };
+      const keyed = showLate(() => elements[1]?.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true })));
+      const pressed = showLate(() => elements[1]?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+      const moved = showLate(() => elements[0]?.focus());
+      const lost = showLate(() => elements[1]?.blur());
+      const late = showLate(() => {
+        const now = performance.now();
+        vi.spyOn(performance, "now").mockReturnValue(now + 10_001);
+      });
+
+      expect([keyed, pressed, moved, lost, late]).toEqual([elements[1], elements[1], elements[0], document.body, elements[1]]);
+    });
+  });
+
   it("marks only the focus it moves for a module as automatic, into the page of the tab that shows once a module closed another and into content a module asked for", () => {
     const focus = TestBed.inject(TabFocusService);
     const automatic = TestBed.inject(AutomaticFocusService);

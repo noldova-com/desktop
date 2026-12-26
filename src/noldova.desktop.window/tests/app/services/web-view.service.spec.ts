@@ -36,6 +36,7 @@ import { LiveViewService } from "../../../src/app/services/live-view.service";
 import { MenuBarService } from "../../../src/app/services/menu-bar.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { TabDragService } from "../../../src/app/services/tab-drag.service";
+import { TabFocusService } from "../../../src/app/services/tab-focus.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -1838,6 +1839,55 @@ describe("WebViewService", () => {
 
       expect(whileOpen).toEqual([]);
       expect(heard).toEqual([handle.guest]);
+    });
+
+    it("tells around the page that it has the focus when the window only loses its own to it, and not while an input holds the person's place elsewhere until they press in the page", async () => {
+      const handle = await focusableAsync();
+      const heard: (EventTarget | null)[] = [];
+      const hear = (event: Event): number => heard.push(event.target);
+      const hideOwn = (event: Event): void => {
+        if (event.isTrusted)
+          event.stopPropagation();
+      };
+      document.addEventListener("focusin", hideOwn, true);
+      host.addEventListener("focusin", hear);
+      try {
+        person.focus();
+        window.dispatchEvent(new Event("blur"));
+        const elsewhere = heard.length;
+        takeFocus(handle);
+        window.dispatchEvent(new Event("blur"));
+        const pressed = heard.length;
+        person.focus();
+        handle.guest.focus();
+        const moved = heard.length;
+        person.focus();
+        input(handle, WebViewInputKind.Start);
+        takeFocus(handle);
+        window.dispatchEvent(new Event("blur"));
+        const held = heard.length;
+        input(handle, WebViewInputKind.Press);
+
+        expect([elsewhere, pressed, moved, held, heard.length]).toEqual([0, 1, 2, 2, 3]);
+        expect(heard.every(t => t === handle.guest)).toBe(true);
+      }
+      finally {
+        document.removeEventListener("focusin", hideOwn, true);
+        host.removeEventListener("focusin", hear);
+      }
+    });
+
+    it("takes the focus the window put on a tab once it shows", async () => {
+      const handle = await focusableAsync();
+      const focus = TestBed.inject(TabFocusService);
+      handle.hide();
+      person.focus();
+      focus.notePlaced(handle.tab);
+      const before = document.activeElement;
+
+      handle.show();
+
+      expect([before, document.activeElement]).toEqual([person, handle.guest]);
     });
 
     it("leaves the person's focus in the view when they press in the page while an input is open, and releases the page's focus at its end", async () => {

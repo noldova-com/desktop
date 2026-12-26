@@ -188,10 +188,13 @@ export class TabContentComponent {
   private focusInside(): boolean {
     if (!Object.isNull(this.focused) && this.element.contains(this.focused))
       this.focused.focus({ preventScroll: true });
+    if (!this.hasFocus())
+      this.tabFocus.viewOf(this.tab())?.focus({ preventScroll: true });
     if (!this.hasFocus()) {
       const trap = this.focusTraps.create(this.element, true);
       trap.focusFirstTabbableElement({ preventScroll: true });
       trap.destroy();
+      this.tabFocus.notePlaced(this.tab());
     }
     const isInside = this.hasFocus();
     if (isInside)

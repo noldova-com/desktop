@@ -790,6 +790,7 @@ export class Resources {
   public static readonly undoKey: string = "Mod+Z";
   public static readonly menuTitleSeparator: string = " › ";
   public static readonly menuGlyph: IconName = "menu";
+  public static readonly blurEvent: "blur" = "blur";
   public static readonly focusInEvent: "focusin" = "focusin";
   public static readonly focusOutEvent: "focusout" = "focusout";
   public static readonly windowFocusEvent: "focus" = "focus";

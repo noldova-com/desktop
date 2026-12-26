@@ -52,6 +52,7 @@ import { PageMenuService } from "./page-menu.service.js";
 import { PaneKeysService } from "./pane-keys.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
+import { TabFocusService } from "./tab-focus.service.js";
 import { ToolbarDragService } from "./toolbar-drag.service.js";
 import { Resources } from "../../resources.js";
 
@@ -71,6 +72,7 @@ export class WebViewService {
   private readonly handles: Map<string, WebViewHandle> = new Map();
   private readonly downloadListeners: Map<string, Set<(download: WebViewDownload) => void>> = new Map();
   private readonly automaticFocus: AutomaticFocusService = inject(AutomaticFocusService);
+  private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
   private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
@@ -115,6 +117,9 @@ export class WebViewService {
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     const follow = (event: FocusEvent): void => this.followPersonFocus(event.target);
     this.document.addEventListener(Resources.focusInEvent, follow, true);
+    const window = this.document.defaultView;
+    const tell = (): void => this.tellFocus();
+    window?.addEventListener(Resources.blurEvent, tell);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
@@ -122,6 +127,7 @@ export class WebViewService {
       root.removeEventListener(Resources.mouseUpEvent, releaseHistory);
       root.removeEventListener(Resources.keyDownEvent, pressHistory);
       this.document.removeEventListener(Resources.focusInEvent, follow, true);
+      window?.removeEventListener(Resources.blurEvent, tell);
     });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
@@ -193,6 +199,7 @@ export class WebViewService {
       return;
     host.append(handle.frame);
     handle.pageWait.start();
+    this.offerFocus(handle);
   }
 
   public show(handle: WebViewHandle): void {
@@ -330,7 +337,19 @@ export class WebViewService {
       if (!this.automaticFocus.isRunning)
         handle.keptFocus = null;
       focus(options);
+      this.tellFocus();
     };
+  }
+
+  private tellFocus(): void {
+    const handle = [...this.handles.values()].find(t => t.guest === this.document.activeElement);
+    if (!Object.isUndefined(handle) && (handle.agentInputs === 0 || Object.isNull(handle.keptFocus)))
+      handle.guest.dispatchEvent(new FocusEvent(Resources.focusInEvent, { bubbles: true }));
+  }
+
+  private offerFocus(handle: WebViewHandle): void {
+    if (handle.isShown)
+      this.tabFocus.enterView(handle.tab, handle.guest);
   }
 
   private static showFromFirstPage(guest: IWebViewGuest): void {
@@ -469,6 +488,7 @@ export class WebViewService {
       return;
     if (input.kind === WebViewInputKind.Press) {
       handle.keptFocus = null;
+      this.tellFocus();
       return;
     }
     handle.agentInputs -= 1;
@@ -809,6 +829,7 @@ export class WebViewService {
     }
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
+    this.offerFocus(handle);
   }
 
   private showsNoticeAlone(handle: WebViewHandle): boolean {

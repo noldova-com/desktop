@@ -110,6 +110,15 @@ describe("RegionFocusService", () => {
     expect([around, removed, document.activeElement?.id]).toEqual([["address", "page", "notes", "status", "filter"], ["page", "notes", "status", "search"], "tab"]);
   });
 
+  it("keeps a group's own last element while the focus is in its view", () => {
+    fixture.focusOn("inside");
+    fixture.focusOn("tab");
+    fixture.focusOn("page");
+    document.getElementById("page")?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+
+    expect(fixture.walk(-1, 1)).toEqual(["tab"]);
+  });
+
   it("remembers only an element in a region, and only an HTML one", () => {
     const outside = document.body.appendChild(document.createElement("button"));
     outside.focus();
