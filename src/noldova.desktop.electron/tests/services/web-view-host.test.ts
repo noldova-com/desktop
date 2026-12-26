@@ -17,7 +17,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules,
-  WebViewDownloads, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
+  WebViewDownloads, WebViewFailureKind, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
 import { KeyringNoticeKind } from "../../src/enums/keyring-notice-kind.js";
@@ -109,6 +109,10 @@ class SessionHostHarness {
 
   public clearAsync(value: JsonValue = "workspace-1"): Promise<WebViewAnswered> {
     return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, value));
+  }
+
+  public removeAsync(value: JsonValue = "workspace-1"): Promise<WebViewAnswered> {
+    return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.RemoveKeptEntries, null, value));
   }
 
   public settleAsync(): Promise<void> {
@@ -3882,6 +3886,119 @@ export class WebViewHostTests {
       Assert.areEqual("load https://example.com/home", plain.contents.calls[0]);
       Assert.areEqual("load https://example.com/b", last.contents.calls[0]);
       Assert.areEqual(String.empty, [...first.logs, ...second.logs, ...third.logs].join("|"));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async takesASiteOrEverythingOutOfTheKeptSessionsOfAProfileAndAnOpenViewWritesNothingOfItBack(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const site = { profileKey: "workspace-1", entries: { hosts: ["example.com"] } };
+      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await first.openAsync("tab-1");
+      await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      first.host.saveSessions();
+      await first.settleAsync();
+      const counts = [await first.filesAsync()];
+
+      const removed = await first.removeAsync(site);
+      first.host.saveSessions();
+      await first.settleAsync();
+      counts.push(await first.filesAsync());
+      guest.contents.showInPage("https://example.com/a?part=2");
+      first.host.saveSessions();
+      await first.settleAsync();
+      counts.push(await first.filesAsync());
+      guest.contents.show("https://example.org/b");
+      first.host.saveSessions();
+      await first.settleAsync();
+      counts.push(await first.filesAsync());
+      const cleared = await first.removeAsync();
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      counts.push(await first.filesAsync());
+
+      Assert.areEqual("1,0,0,1,0", counts.join(","));
+      Assert.areEqual("null,null", [removed, cleared].map(t => String(t.failure)).join(","));
+      Assert.isFalse(first.told.some(t => t.includes("ProfileCleared")));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  @TestData("example.com", "load https://example.com/home")
+  @TestData("example.org", "restore 0 https://example.com/a ")
+  public async opensAViewWithoutTheSiteTakenOutBeforeItsPageLoaded(host: string, call: string): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await first.openAsync("tab-1");
+      await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const opened = await second.openAsync("tab-1");
+
+      await second.removeAsync({ profileKey: "workspace-1", entries: { hosts: [host] } });
+      await second.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
+
+      Assert.areEqual(call, opened.contents.calls[0]);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  @TestData(false, "restore 0 https://example.com/b ")
+  @TestData(true, "load https://example.com/home")
+  public async takesOutOfAViewThatIsJustOpeningOnlyWhatTheCallNames(isAll: boolean, call: string): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await first.openAsync("tab-1");
+      await first.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      guest.contents.show("https://example.com/b");
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      const second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const answer = Promise.withResolvers<boolean>();
+      second.storage.answer = answer.promise;
+
+      const opening = second.openAsync("tab-1");
+      await Condition.waitAsync(() => second.storage.asks > 0);
+      const removing = second.removeAsync(isAll ? "workspace-1" : { profileKey: "workspace-1", entries: { addresses: ["https://example.com/a"] } });
+      await setImmediate();
+      answer.resolve(true);
+      const opened = await opening;
+      await removing;
+      await second.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
+
+      Assert.areEqual(call, opened.contents.calls[0]);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async saysThatASiteCouldNotBeTakenOutOfTheKeptSessions(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      await FolderCreation.createAsync(join(harness.profile, "noldova-web-view-sessions", "0-folder.session", "inner"));
+
+      const answer = await harness.removeAsync({ profileKey: "workspace-1", entries: { addresses: ["https://example.com/"] } });
+
+      Assert.areEqual(WebViewFailureKind.Unavailable, answer.failure?.kind);
     }
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

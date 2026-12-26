@@ -195,7 +195,8 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A view that opened without its kept session for that reason saves nothing over it, so the next start still finds it.
   On macOS, the app's process still ends only once the person has answered the Keychain's question, since Electron waits for that answer.
   No window, module or page can read one.
-- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
+- A module can also [take single pages out](#taking-pages-out-of-kept-sessions) of the sessions.
+- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then, and the state of a later page that names one of them isn't either.
   A page from before the clear that the view navigates to again is saved from then on, with its address and title and without its page state, which can't be told from the old one.
   When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
   It stays when the window reloads, when the app quits and when the module's window part ends.
@@ -358,12 +359,41 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
 | `findStoredSitesAsync(profileKey, origins)` | Answers which of 1 to 100 sites still store something in the profile, as [Sites the person uses](#sites-the-person-uses) says. |
 | `clearProfileAsync(profileKey, kinds?)` | Clears the [kinds](#clearing-a-profile) of the profile's data the module names, or all of them. |
+| `removeKeptEntriesAsync(profileKey, entries?)` | Takes the pages of the hosts and at the addresses it names, or all pages, out of the profile's [kept sessions](#taking-pages-out-of-kept-sessions). |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.
   The main process answers that request only once it has accepted the connection, so a request the runtime sends while the main process still attaches is answered on the new connection.
   A request with no answer after 30 seconds fails as `TimedOut`, the runtime's log names the module, and it isn't asked again until another main process connects.
 - While no main process is connected, every call fails as `Unavailable`; when its connection ends, the calls in flight fail so, and each listed view closes with a `Closed` event.
+
+### Taking pages out of kept sessions
+
+`removeKeptEntriesAsync(profileKey, entries?)` takes pages out of the [kept sessions](#a-kept-session) of a profile, such as those a person removed from a browser's history.
+`entries` names `hosts`, each as `URL.host` gives it, and `addresses`, 1 to 100 of them together; without it, every kept session of the profile goes.
+
+- A host stands for that site alone, not for its subdomains.
+  An address stands for one page, whatever comes after its `#`.
+- It covers every session of the profile: of open views, also in other windows, of a view that is just opening, and of tabs whose view hasn't opened since the start.
+- Each entry of such a page goes with its form text, also one that stands only in Back or Forward.
+  The other entries stay.
+- A page's state can also name other pages, such as the one the person came from or one in a frame.
+  So each other entry whose state holds a name that was taken out keeps only its address and title, without its form text.
+  A state is searched for the name's text, in capitals or not, so one that only holds a longer name loses its text too.
+- When the page the view would come back to is taken out, the whole session goes.
+  The same holds for a file that can't be read although the system's secret storage answers.
+- While the secret storage doesn't answer, or the system has none, no kept session can be looked into: they all stay as they are and the call fails as `Unavailable`.
+  Without `entries` it takes them all out even then.
+- The open view itself changes nothing: it shows its page, and Back and Forward still go to the pages.
+  It writes none of them back, until it loads such a page once more; that page is then kept with its address and title.
+  A move within the page that was open, such as by `history.pushState`, is no such load, so an address of a removed site it goes to isn't kept either.
+- The call answers once the files hold nothing of the pages.
+  When one of them can be neither changed nor removed, the others are done all the same, the call fails as `Unavailable` and the main log says why.
+- Desktop doesn't remember what a call names.
+  A normal quit waits until the files are done; a crash or a power cut can end a call before that.
+  So a module that must be sure notes what it takes out before it calls, removes the note once every call for it has answered, and keeps it when one fails as `Unavailable`.
+  At its next start it repeats the call for each note, and waits for the answers before it opens a view with a `sessionKey`: a view could otherwise come back to a page that was taken out.
+- The profile's other data stays, no pending call ends and no view raises `ProfileCleared`.
 
 ### Clearing a profile
 

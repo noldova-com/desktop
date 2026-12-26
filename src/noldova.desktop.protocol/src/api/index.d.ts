@@ -785,6 +785,12 @@ export declare enum WebViewAction {
   FindStoredSites = "FindStoredSites",
 
   /**
+   * Takes entries out of the sessions the main process keeps on the disk for a profile's views; it names no view, and its value is a profile key, which takes all of them, or
+   * holds `profileKey` and `entries`, an object of `hosts` and `addresses`, 1 to 100 of them together.
+   */
+  RemoveKeptEntries = "RemoveKeptEntries",
+
+  /**
    * Says whether the view may download files; its value is a `WebViewDownloadPermit`, and the stricter of it and the window part's choice holds.
    */
   SetDownloads = "SetDownloads"
@@ -5757,7 +5763,7 @@ export declare class WebViewFailure {
 /**
  * A runtime part's call on its module's web views, which the runtime sends one main process in `desktop.webViewCommand`
  * and the main process answers by its call number. Each action takes its own value, as `WebViewAction` says, and every
- * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites` names a view.
+ * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `RemoveKeptEntries` names a view.
  */
 export declare class WebViewCommand {
   /**
@@ -5776,7 +5782,7 @@ export declare class WebViewCommand {
   public readonly action: WebViewAction;
 
   /**
-   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
+   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `RemoveKeptEntries`.
    */
   public readonly view: string | null;
 
@@ -5791,11 +5797,11 @@ export declare class WebViewCommand {
    * @param call A positive integer.
    * @param module The module's id.
    * @param action The action.
-   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
+   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `RemoveKeptEntries`.
    * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
    * `setAllowedOrigins`, a profile key for `clearProfile`, which clears every kind, or an object of `profileKey` and `kinds`, at least one {@link WebViewDataKind} and none twice, and for `send` an object of `method`, `params` and
    * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and
-   * `privacy` for `setPrivacy`, of `profileKey` and `origin` for `clearSiteData` and of `profileKey` and 1 to 100 `origins` for `findStoredSites`; `null`, the default, for every other action.
+   * `privacy` for `setPrivacy`, of `profileKey` and `origin` for `clearSiteData` and of `profileKey` and 1 to 100 `origins` for `findStoredSites`; a profile key for `removeKeptEntries`, which takes all of them, or an object of `profileKey` and `entries`, whose `hosts` and `addresses` are 1 to 100 together; `null`, the default, for every other action.
    * @throws ArgumentException synchronously when a field is invalid or the value doesn't fit the action.
    *
    * @example

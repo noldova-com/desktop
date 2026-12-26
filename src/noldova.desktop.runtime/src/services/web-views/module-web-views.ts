@@ -14,6 +14,7 @@ import { ModuleDeactivatedException } from "../../exceptions/module-deactivated.
 import { WebViewFailureException } from "../../exceptions/web-view-failure.exception.js";
 import type { IRuntimeWebViews } from "../../interfaces/i-runtime-web-views.js";
 import type { IWebViewFilter } from "../../interfaces/i-web-view-filter.js";
+import type { IWebViewKeptEntries } from "../../interfaces/i-web-view-kept-entries.js";
 import type { IWebViewRelay } from "../../interfaces/i-web-view-relay.js";
 import { Resources } from "../../resources.js";
 import { ModuleWebViewRelay } from "./module-web-view-relay.js";
@@ -112,6 +113,14 @@ export class ModuleWebViews implements IRuntimeWebViews {
     this.requireActive();
     await this.center.commandAsync(this.moduleId, WebViewAction.ClearProfile, null,
       Object.isUndefined(kinds) ? profileKey : { [Resources.webViewProfileKeyField]: profileKey, [Resources.webViewKindsField]: [...kinds] });
+  }
+
+  public async removeKeptEntriesAsync(profileKey: string, entries?: IWebViewKeptEntries): Promise<void> {
+    this.requireActive();
+    await this.center.commandAsync(this.moduleId, WebViewAction.RemoveKeptEntries, null, Object.isUndefined(entries) ? profileKey : {
+      [Resources.webViewProfileKeyField]: profileKey,
+      [Resources.webViewEntriesField]: { [Resources.webViewHostsField]: [...entries.hosts ?? []], [Resources.webViewAddressesField]: [...entries.addresses ?? []] }
+    });
   }
 
   public onViewEvent(listener: (event: WebViewEvent) => void): () => void {

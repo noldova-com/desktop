@@ -43,7 +43,11 @@ export class WebViewCommandTests {
       [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://[::1]:65535" }],
       [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com", "http://sub.example.com:8080"] }],
       [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: ["https://example.com.", "http://sub.example.com.:8080", "https://example.com"] }],
-      [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: Array.from({ length: 100 }, (_, t) => `https://s${t}.example`) }]
+      [WebViewAction.FindStoredSites, null, { profileKey: "workspace-1", origins: Array.from({ length: 100 }, (_, t) => `https://s${t}.example`) }],
+      [WebViewAction.RemoveKeptEntries, null, "workspace-1"],
+      [WebViewAction.RemoveKeptEntries, null, { profileKey: "workspace-1", entries: { hosts: ["example.com", "localhost:8080", "example.com:443"] } }],
+      [WebViewAction.RemoveKeptEntries, null, { profileKey: "workspace-1", entries: { addresses: ["https://example.com/a?b=c", "http://[::1]:8080/"] } }],
+      [WebViewAction.RemoveKeptEntries, null, { profileKey: "workspace-1", entries: { hosts: Array.from({ length: 99 }, (_, t) => `s${t}.example`), addresses: ["https://example.com/"] } }]
     ];
 
     for (const [action, view, value] of commands) {
@@ -114,7 +118,22 @@ export class WebViewCommandTests {
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://.example.com"] }],
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: ["https://[::1]."] }],
       [WebViewAction.FindStoredSites, { profileKey: "workspace-1", origins: Array.from({ length: 101 }, (_, t) => `https://s${t}.example`) }],
-      [WebViewAction.FindStoredSites, { profileKey: "Not a key", origins: ["https://example.com"] }]
+      [WebViewAction.FindStoredSites, { profileKey: "Not a key", origins: ["https://example.com"] }],
+      [WebViewAction.RemoveKeptEntries, "Not a key"],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1" }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: {} }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: [], addresses: [] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: "example.com" } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: null, addresses: ["https://example.com/"] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: null } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: ["https://example.com"] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: ["Example.com"] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: [7] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: ["example.com/"] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: [7] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: [`https://example.com/${"a".repeat(32768)}`] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: ["example.com"], origins: [] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: Array.from({ length: 101 }, (_, t) => `s${t}.example`) } }]
     ] as const)
       Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", action, null, value), ArgumentException).parameterName);
     Assert.areEqual("view", Assert.throws(() => new WebViewCommand(1, "browser", WebViewAction.Navigate, null, "https://example.com/"), ArgumentException).parameterName);
