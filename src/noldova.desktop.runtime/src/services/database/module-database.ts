@@ -7,7 +7,7 @@
  */
 
 import path from "node:path";
-import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -23,6 +23,7 @@ import { FullDisk } from "../files/full-disk.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { StartProgress } from "../lifetime/start-progress.js";
+import { BackupRetention } from "./backup-retention.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { MigratedDatabase } from "./migrated-database.js";
@@ -30,7 +31,22 @@ import { MigratedDatabase } from "./migrated-database.js";
 export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase {
   private static readonly findNoBackupAsync: () => Promise<string | null> = () => Promise.resolve(null);
 
-  private findBackupAsync: () => Promise<string | null> = ModuleDatabase.findNoBackupAsync;
+  private readonly backupsFolder: string;
+  private readonly moduleId: string;
+  private readonly findBackupAsync: () => Promise<string | null>;
+
+  private constructor(
+    connection: DatabaseSync,
+    appliedMigrations: readonly string[],
+    describe: (error: unknown) => unknown,
+    findBackupAsync: () => Promise<string | null>,
+    backupsFolder: string,
+    moduleId: string) {
+    super(connection, appliedMigrations, describe);
+    this.findBackupAsync = findBackupAsync;
+    this.backupsFolder = backupsFolder;
+    this.moduleId = moduleId;
+  }
 
   public static async openAsync(
     directory: DataDirectory,
@@ -57,9 +73,13 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
         diagnostics,
         made,
         progress);
-      const database = new ModuleDatabase(connection, applied, t => damage.describe(t));
-      database.findBackupAsync = () => damage.isMet ? findBackupAsync() : ModuleDatabase.findNoBackupAsync();
-      return database;
+      return new ModuleDatabase(
+        connection,
+        applied,
+        t => damage.describe(t),
+        () => damage.isMet ? findBackupAsync() : ModuleDatabase.findNoBackupAsync(),
+        directory.backupsFolder,
+        moduleId);
     }
     catch (error) {
       throw await ModuleDatabase.explainSpaceAsync(damage.describe(error), directory, file);
@@ -80,6 +100,10 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
   public async findRestorableAsync(): Promise<Date | null> {
     const madeAt = await this.findBackupAsync();
     return Object.isNull(madeAt) ? null : new Date(madeAt);
+  }
+
+  public findCheckedBackupAsync(): Promise<Date | null> {
+    return BackupRetention.findCheckedMomentAsync(this.backupsFolder, this.moduleId);
   }
 
   public addFunction(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void {

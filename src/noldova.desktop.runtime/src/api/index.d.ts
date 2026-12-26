@@ -1820,6 +1820,25 @@ export declare class BackupGuard implements Disposable {
   public static holdAsync(folder: string, waitMilliseconds?: number): Promise<BackupGuard>;
 
   /**
+   * Holds the guard as {@link BackupGuard.holdAsync} does, but never stops the thread while another holds it alone: it tries again every
+   * 50 milliseconds, for about 2 seconds.
+   *
+   * @param folder The backups folder.
+   * @returns A promise of the held guard, which rejects when the guard is still held alone after that, and when the folder or the guard
+   * file cannot be used; for a damaged guard file it's a {@link RuntimeException} that names the file.
+   * @example
+   * ```ts
+   * import { BackupGuard } from "@noldova/desktop.runtime";
+   *
+   * export async function readWhileKeptAsync(folder: string, readAsync: () => Promise<void>): Promise<void> {
+   *   using guard = await BackupGuard.holdWhenFreeAsync(folder);
+   *   await readAsync();
+   * }
+   * ```
+   */
+  public static holdWhenFreeAsync(folder: string): Promise<BackupGuard>;
+
+  /**
    * Holds the guard alone, creating the folder when missing, once no backup in
    * this or another process holds it. It waits a little, so a guard whose
    * holder just ended is free.
@@ -2500,6 +2519,8 @@ export declare class ShellChange {
  * context, as an {@link IModuleDatabase}.
  */
 export declare class ModuleDatabase extends MigratedDatabase implements IModuleDatabase {
+  private constructor();
+
   /**
    * Opens a module's database, creating its folder and file when missing, and applies its pending migrations as
    * {@link ShellDatabase.openAsync} does; a backup is named after the module.
@@ -2551,6 +2572,12 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @returns A promise of when that backup was made, or null without one.
    */
   public findRestorableAsync(): Promise<Date | null>;
+
+  /**
+   * Finds the newest backup of this database that passed its check, as {@link IModuleDatabase.findCheckedBackupAsync} describes.
+   * @returns A promise of when that backup was made, or null without one.
+   */
+  public findCheckedBackupAsync(): Promise<Date | null>;
 
   /**
    * Adds a function of the module's own to its statements, as {@link IModuleDatabase.addFunction} describes.
@@ -9725,6 +9752,35 @@ export interface IModuleDatabase {
    * ```
    */
   findRestorableAsync?(): Promise<Date | null>;
+
+  /**
+   * Finds when the newest backup of this database was made that passed its check, whether it was made before a migration, before an update
+   * or by the daily backup. A backup made before a migration may still be unchecked when the module's part activates: the runtime then
+   * checks it while it runs, and this finds it once it passed. A module that is about to change much of what it stores can wait for it.
+   * Every database the runtime opens has it.
+   *
+   * The daily backup with the highest number is the newest daily one, also after the computer's clock was set back, and its time is then
+   * compared with those of the backups made before a migration and before an update.
+   *
+   * The time is the one in the backup's file name, in whole seconds and rounded down: a backup made at 08:09:10.111 has 08:09:10.000. While the
+   * computer's clock doesn't go back, a time at or after `since` shows that the backup was made at or after it, but one made later in the same
+   * second as `since` looks older, so a module that needs a backup from after a moment waits until one of a later second is there. After the
+   * clock was set back, an old backup can have a time after `since`: the time alone never proves that a backup holds a particular change.
+   * While older backups are being removed, this waits up to 2 seconds for that to end.
+   *
+   * @returns A promise of when that backup was made, or null without one, which rejects when the backups can't be read or are still being removed.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * // Right only while the clock isn't set back. A backup from the same second as `since` can look older: ask again until one of a later second is there.
+   * export async function canStartMovingAsync(database: IModuleDatabase, since: Date): Promise<boolean> {
+   *   const madeAt = await database.findCheckedBackupAsync?.() ?? null;
+   *   return madeAt !== null && madeAt >= since;
+   * }
+   * ```
+   */
+  findCheckedBackupAsync?(): Promise<Date | null>;
 
   /**
    * Adds a function of the module's own, which its statements can then call as they call SQLite's, such as one that
