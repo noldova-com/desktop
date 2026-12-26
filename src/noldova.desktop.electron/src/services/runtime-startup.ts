@@ -9,7 +9,9 @@
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import { type Event, type Failure, type RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, UpdateSaved } from "@noldova/desktop.protocol";
+import {
+  type Event, type Failure, FailureCode, type RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, StopRequest, UpdateSaved
+} from "@noldova/desktop.protocol";
 import {
   ConnectionException,
   type IRuntimeClientListener,
@@ -132,6 +134,7 @@ export class RuntimeStartup {
 
   private listen(): IRuntimeClientListener {
     const listener: IRuntimeClientListener = {
+      isLeaving: () => this.isClosed,
       onStartProgress: (description, elapsed, cancel) => {
         const waiting = this.state.kind === StartupStateKind.WaitingForWork && description !== String.empty;
         if (!this.isClosed && listener === this.attaching && (this.state.kind === StartupStateKind.Connecting || waiting)) {
@@ -208,7 +211,7 @@ export class RuntimeStartup {
 
   private accept(connection: IRuntimeConnection, listener: IRuntimeClientListener): void {
     if (this.isClosed) {
-      connection.close();
+      void this.leaveAsync(connection);
       return;
     }
     const replaced = this.connectionValue;
@@ -221,6 +224,21 @@ export class RuntimeStartup {
     this.attaching = null;
     for (const event of this.held.splice(0))
       this.receive(event);
+  }
+
+  private async leaveAsync(connection: IRuntimeConnection): Promise<void> {
+    try {
+      const response = await connection.callAsync(ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true, true).toJson());
+      const failure = response.failure;
+      if (!Object.isUndefined(failure) && failure.code !== FailureCode.Conflict)
+        this.log(Resources.formatRuntimeNotStopped(failure.message));
+    }
+    catch (error) {
+      this.log(Resources.formatRuntimeNotStopped(String(error)));
+    }
+    finally {
+      connection.close();
+    }
   }
 
   private async refuseAsync(error: unknown): Promise<void> {
