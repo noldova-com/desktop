@@ -1355,6 +1355,11 @@ export declare enum WebViewFailureKind {
   UnsavedPdf = "UnsavedPdf",
 
   /**
+   * The person has paused the page in its developer tools, so it takes no input until they let it go on.
+   */
+  PagePaused = "PagePaused",
+
+  /**
    * The engine refused the call, with its code and message.
    */
   Protocol = "Protocol"

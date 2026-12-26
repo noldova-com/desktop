@@ -297,6 +297,11 @@ export class OpenWebViewTests {
   });
   private static readonly SITE_USE: WebViewDeclaration = WebViewDeclaration.fromJson({ ...OpenWebViewTests.DECLARATION.toJson(), privacy: { siteUse: true } });
   private static readonly TEXT: WebViewDeclaration = WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }] });
+  private static readonly TYPED_AND_CLICKED: WebViewDeclaration = WebViewDeclaration.fromJson({
+    methods: ["Input.insertText", "Input.dispatchKeyEvent", "Input.dispatchMouseEvent"].map(name => ({
+      name, parameters: Object.fromEntries(["text", "type", "key", "code", "x", "y", "button", "clickCount"].map(t => [t, {}]))
+    }))
+  });
   private static readonly FRAME_KEYS: WebViewDeclaration = WebViewDeclaration.fromJson({
     methods: [
       { name: "Input.dispatchKeyEvent", parameters: { type: {}, key: {}, code: {}, modifiers: {}, windowsVirtualKeyCode: {}, nativeVirtualKeyCode: {} } },
@@ -1059,6 +1064,298 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async refusesTheRelaysInputAtOnceWhileThePersonHasPausedThePageAndSendsNoneOfItLater(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.FRAME_KEYS);
+    const { debugger: target } = harness.contents;
+    harness.open.watchPause(true);
+    target.replies.set("Debugger.enable", () => Promise.resolve().then(() => target.receive("Debugger.paused", {})));
+
+    const refused = await harness.open.sendAsync(1, "Input.insertText", { text: "a" }, 1000);
+    const key = await harness.open.sendAsync(2, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK" }, 1000);
+    target.replies.delete("Debugger.enable");
+    await OpenWebViewTests.drainAsync();
+    const inputs = harness.contents.texts.length + harness.contents.inputs.length;
+    const taken = await harness.open.sendAsync(3, "Input.insertText", { text: "b" }, 1000);
+
+    Assert.areEqual("1 null PagePaused|2 null PagePaused|3 {} none", [refused, key, taken].map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual("The person has paused the page in the developer tools, so nothing was sent. Try again once they let it go on.", refused.failure?.message);
+    Assert.areEqual("0 b", `${inputs} ${harness.contents.texts.join(",")}`);
+  }
+
+  @TestMethod
+  public async endsTheRelaysRunningInputWhenThePersonPausesThePageAndDropsWhatWaitsBehindIt(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.FRAME_KEYS);
+    const { debugger: target } = harness.contents;
+    harness.open.watchPause(true);
+    target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
+    FocusPathFixture.install(target, [{ nodeName: "IFRAME", frameId: "a" }]);
+    const held = Promise.withResolvers<unknown>();
+    target.replies.set("Input.insertText", () => held.promise);
+
+    const answering = [1, 2].map(t => harness.open.sendAsync(t, "Input.insertText", { text: `${t}` }, 1000));
+    await Condition.waitAsync(() => target.framed.includes("frame-1 Input.insertText"));
+    target.receive("Debugger.paused", {}, "frame-1");
+    const answers = await Promise.all(answering);
+    held.resolve({});
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("1 null PagePaused|2 null PagePaused", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.isTrue(answers[0]?.failure?.message?.includes("may already have reached the page") === true);
+    Assert.isTrue(answers[1]?.failure?.message?.includes("nothing was sent") === true);
+    Assert.areEqual(1, target.framed.filter(t => t === "frame-1 Input.insertText").length);
+  }
+
+  @TestMethod
+  @TestData("Input.insertText", { text: "a" })
+  @TestData("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK" })
+  @TestData("Input.dispatchMouseEvent", { type: "mousePressed", x: 1, y: 2, button: "left", clickCount: 1 })
+  public async asksThePageBeforeAndAfterEachInputWhileItsToolsAreOpenAndTellsWhatWasSentBeforeAPause(method: string, params: JsonObject): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.TYPED_AND_CLICKED);
+    const { debugger: target } = harness.contents;
+    harness.open.watchPause(true);
+    const asked: PromiseWithResolvers<unknown>[] = [];
+    target.replies.set("Runtime.evaluate", () => {
+      const question = Promise.withResolvers<unknown>();
+      asked.push(question);
+      return question.promise;
+    });
+    const countSent = (): number => harness.contents.texts.length + harness.contents.inputs.length
+      + target.methods().filter(t => t === "Input.dispatchMouseEvent").length;
+
+    const first = harness.open.sendAsync(1, method, params, 1000);
+    target.receive("Debugger.paused", {});
+    asked[0]?.resolve({});
+    const unsent = await first;
+    await OpenWebViewTests.drainAsync();
+    const before = countSent();
+    const second = harness.open.sendAsync(2, method, params, 1000);
+    asked[1]?.resolve({});
+    await Condition.waitAsync(() => asked.length === 3);
+    const between = countSent();
+    target.receive("Debugger.paused", {});
+    asked[2]?.resolve({});
+    const sent = await second;
+
+    Assert.areEqual("1 null PagePaused|2 null PagePaused", [unsent, sent].map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.isTrue(unsent.failure?.message?.includes("nothing was sent") === true);
+    Assert.isTrue(sent.failure?.message?.includes("may already have reached the page") === true);
+    Assert.areEqual("0 1", `${before} ${between}`);
+  }
+
+  @TestMethod
+  public async refusesInputThatWaitedForThePageToAttachWhileThePersonPausedIt(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.FRAME_KEYS);
+    const { debugger: target } = harness.contents;
+    harness.open.watchPause(true);
+    const enabled = Promise.withResolvers<unknown>();
+    target.replies.set("Page.enable", () => enabled.promise);
+    target.lose();
+
+    const answering = harness.open.sendAsync(1, "Input.insertText", { text: "a" }, 1000);
+    target.replies.set("Debugger.enable", () => Promise.resolve().then(() => target.receive("Debugger.paused", {})));
+    enabled.resolve({});
+
+    Assert.areEqual("1 null PagePaused", OpenWebViewTests.describe(await answering));
+    Assert.areEqual(0, harness.contents.texts.length);
+  }
+
+  @TestMethod
+  public async endsInputThatWaitsForThePageToAttachWhenAFrameIsPausedAndGoesOnInTheMeantime(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.FRAME_KEYS);
+    const { debugger: target } = harness.contents;
+    harness.open.watchPause(true);
+    const enabled = Promise.withResolvers<unknown>();
+    target.replies.set("Page.enable", () => enabled.promise);
+    target.lose();
+
+    const answering = harness.open.sendAsync(1, "Input.insertText", { text: "a" }, 1000);
+    target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
+    target.receive("Debugger.paused", {}, "frame-1");
+    target.receive("Debugger.resumed", {}, "frame-1");
+    enabled.resolve({});
+    const answer = await answering;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("1 null PagePaused", OpenWebViewTests.describe(answer));
+    Assert.isTrue(answer.failure?.message?.includes("nothing was sent") === true);
+    Assert.areEqual(0, harness.contents.texts.length);
+  }
+
+  @TestMethod
+  @TestData("Input.dispatchMouseEvent", { type: "mousePressed", x: 1, y: 1 }, true)
+  @TestData("Input.dispatchMouseEvent", { type: "mousePressed", x: 1, y: 1 }, false)
+  @TestData("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 1, y: 1 }] }, true)
+  @TestData("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 1, y: 1 }] }, false)
+  public async sendsNoClickOrTouchThatWaitedForThePagesFocusWhenThePageWasPaused(method: string, params: JsonObject, goesOnFirst: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const { debugger: target } = harness.contents;
+    harness.open.watchPause(true);
+    const held = Promise.withResolvers<unknown>();
+    target.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => held.promise);
+    target.sent.splice(0);
+
+    const answering = harness.open.sendAsync(2, method, params, 1000);
+    await Condition.waitAsync(() => target.methods().includes(OpenWebViewTests.FOCUS_EMULATION));
+    target.receive("Debugger.paused", {});
+    const answer = await answering;
+    if (goesOnFirst)
+      target.receive("Debugger.resumed", {});
+    held.resolve({});
+    await OpenWebViewTests.drainAsync();
+    target.receive("Debugger.resumed", {});
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("2 null PagePaused", OpenWebViewTests.describe(answer));
+    Assert.isTrue(answer.failure?.message?.includes("nothing was sent") === true);
+    Assert.isFalse(target.methods().includes(method));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async dropsTheRelaysKeyHeldForAShortcutsAnswerWhenThePageIsPausedAndKeepsThePersons(goesOnFirst: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.holdRelayedKeyAsync();
+    const { contents } = harness;
+
+    const answering = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA" }, 1000);
+    await Condition.waitAsync(() => contents.inputs.length > 0);
+    contents.prevent("before-input-event", OpenWebViewTests.input("b", "KeyB", false));
+    await OpenWebViewTests.drainAsync();
+    contents.debugger.receive("Debugger.paused", {});
+    const answer = await answering;
+    contents.inputs.splice(0);
+    if (goesOnFirst)
+      contents.debugger.receive("Debugger.resumed", {});
+    harness.answers.forEach(t => t(false));
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("1 null PagePaused", OpenWebViewTests.describe(answer));
+    Assert.isTrue(answer.failure?.message?.includes("nothing was sent") === true);
+    Assert.areEqual("keyDown k,keyDown b,char b", contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+  }
+
+  @TestMethod
+  public async saysThatAHeldKeyMayHaveReachedThePageOnceItWasSentOnBeforeThePause(): Promise<void> {
+    const harness = await OpenWebViewTests.holdRelayedKeyAsync();
+    const { contents } = harness;
+
+    const answering = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA" }, 1000);
+    await Condition.waitAsync(() => contents.inputs.length > 0);
+    await OpenWebViewTests.drainAsync();
+    contents.inputs.splice(0);
+    contents.debugger.replies.set("Runtime.evaluate", () => new Promise(() => undefined));
+    harness.answers.forEach(t => t(true));
+    await OpenWebViewTests.drainAsync();
+    contents.debugger.receive("Debugger.paused", {});
+    const answer = await answering;
+
+    Assert.areEqual("keyDown a,char a", contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+    Assert.areEqual("1 null PagePaused", OpenWebViewTests.describe(answer));
+    Assert.isTrue(answer.failure?.message?.includes("may already have reached the page") === true);
+  }
+
+  @TestMethod
+  public async dropsTheRelaysKeyThatWaitsWhenItsPageIsReplacedOrTheNextOneIsPausedAndKeepsThePersons(): Promise<void> {
+    const harness = await OpenWebViewTests.holdRelayedKeyAsync();
+    void harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA" }, 1000);
+    await Condition.waitAsync(() => harness.contents.inputs.length > 0);
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("b", "KeyB", false));
+    const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+    const enabled = Promise.withResolvers<unknown>();
+    fresh.debugger.replies.set("Page.enable", () => enabled.promise);
+
+    const binding = harness.open.bindAsync(fresh, true);
+    await Condition.waitAsync(() => fresh.debugger.methods().includes("Page.enable"));
+    harness.answers.forEach(t => t(false));
+    const next = harness.open.sendAsync(2, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "c", code: "KeyC" }, 1000);
+    fresh.debugger.receive("Debugger.paused", {});
+    enabled.resolve({});
+    await binding;
+    await Condition.waitAsync(() => fresh.inputs.length > 0);
+
+    Assert.areEqual("2 null PagePaused", OpenWebViewTests.describe(await next));
+    Assert.areEqual("keyDown k,keyDown b,char b", fresh.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+  }
+
+  @TestMethod
+  public async answersAKeyHeldForAShortcutsAnswerOnlyOnceThePageGotItWhileItsToolsAreOpen(): Promise<void> {
+    const harness = await OpenWebViewTests.holdRelayedKeyAsync();
+    const answered: string[] = [];
+
+    const answering = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA" }, 1000)
+      .then(t => answered.push(OpenWebViewTests.describe(t)));
+    await Condition.waitAsync(() => harness.contents.inputs.length > 0);
+    await OpenWebViewTests.drainAsync();
+    const before = answered.length;
+    harness.answers.forEach(t => t(true));
+    await answering;
+
+    Assert.areEqual("0 1 {} none", `${before} ${answered.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async sendsTheRelaysInputPastAFrameThatNeverAnswersWithTheToolsOpenAndAfterTheyClosed(isRemoved: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.TEXT);
+    const { debugger: target } = harness.contents;
+    target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
+    FocusPathFixture.install(target, []);
+    target.replies.set("Runtime.evaluate", (_, session) => session === "frame-1"
+      ? new Promise(() => undefined) : Promise.resolve({ result: { type: "object" } }));
+    harness.open.watchPause(true);
+    const send = (call: number): Promise<WebViewAnswered> => harness.open.sendAsync(call, "Input.insertText", { text: `${call}` }, 5000);
+
+    const first = send(1);
+    await OpenWebViewTests.drainAsync();
+    const whileAsking = harness.contents.texts.length;
+    if (isRemoved)
+      target.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
+    else
+      harness.waits.elapse(2000);
+    const answers = [await first, await send(2)];
+    harness.open.watchPause(false);
+    answers.push(await send(3));
+
+    Assert.areEqual("1 {} none|2 {} none|3 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual("0 1,2,3", `${whileAsking} ${harness.contents.texts.join(",")}`);
+  }
+
+  @TestMethod
+  public async takesAPictureWithoutListeningForAPauseWhileTheToolsAreOpen(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    harness.open.watchPause(true);
+
+    const taken = await harness.open.sendAsync(1, OpenWebViewTests.SCREENSHOT, { format: "png" }, 2500);
+
+    Assert.areEqual("1 {} none", OpenWebViewTests.describe(taken));
+    Assert.isFalse(harness.contents.debugger.methods().some(t => t.startsWith("Debugger.")));
+  }
+
+  @TestMethod
+  public async listensForAPauseUntilAKeyWhoseCallRanOutOfTimeReachedThePage(): Promise<void> {
+    const harness = await OpenWebViewTests.holdRelayedKeyAsync();
+    const { contents } = harness;
+    const readLast = (): string => contents.debugger.methods().findLast(t => t.startsWith("Debugger.")) ?? String.empty;
+
+    const answering = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA" }, 1000);
+    await Condition.waitAsync(() => contents.inputs.length > 0);
+    harness.waits.elapse(1000);
+    const answer = await answering;
+    await OpenWebViewTests.drainAsync();
+    const whileHeld = readLast();
+    contents.inputs.splice(0);
+    contents.debugger.receive("Debugger.paused", {});
+    await OpenWebViewTests.drainAsync();
+    const afterwards = readLast();
+    harness.answers.forEach(t => t(true));
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("1 null TimedOut", OpenWebViewTests.describe(answer));
+    Assert.areEqual("Debugger.setBlackboxPatterns Debugger.disable 0", `${whileHeld} ${afterwards} ${contents.inputs.length}`);
+  }
+
+  @TestMethod
   public async refusesAShortcutTheRelaySends(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.shortcuts.push("k");
@@ -1741,9 +2038,10 @@ export class OpenWebViewTests {
     prevented.push(await pressAsync("Alt", "AltLeft", { main: report("d", "KeyD") }));
     prevented.push(await pressAsync("w", "KeyW", { main: report("w", "KeyW") }, true));
     reports = { main: report("n", "KeyN") };
-    const relayed = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", modifiers: 1 }, 1000);
-    prevented.push(await OpenWebViewTests.pressAltAsync(harness, "n", "KeyN"));
-    await relayed;
+    const relayed: Promise<boolean>[] = [];
+    harness.contents.onInput = () => void relayed.push(OpenWebViewTests.pressAltAsync(harness, "n", "KeyN"));
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", modifiers: 1 }, 1000);
+    prevented.push(...await Promise.all(relayed));
 
     Assert.areEqual("false,false,false,false,false,false,false,false", prevented.join(","));
     Assert.areEqual("f,d", harness.presses.join(","));
@@ -1938,9 +2236,11 @@ export class OpenWebViewTests {
     await OpenWebViewTests.pressButtonAsync(harness, "mouseUp", "back");
     answer.resolve({});
     await sent;
-    const relayed = harness.open.sendAsync(2, "Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", modifiers: 1 }, 1000);
-    await OpenWebViewTests.pressAltAsync(harness, "ArrowLeft", "ArrowLeft");
-    await relayed;
+    const relayed: Promise<boolean>[] = [];
+    harness.contents.onInput = () => void relayed.push(OpenWebViewTests.pressAltAsync(harness, "ArrowLeft", "ArrowLeft"));
+    await harness.open.sendAsync(2, "Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", modifiers: 1 }, 1000);
+    harness.contents.onInput = () => undefined;
+    await Promise.all(relayed);
     harness.time = 80;
     await OpenWebViewTests.clickButtonAsync(harness, "back");
     await OpenWebViewTests.pressAltAsync(harness, "ArrowLeft", "ArrowLeft");
@@ -8753,6 +9053,19 @@ export class OpenWebViewTests {
     return harness;
   }
 
+  private static async holdRelayedKeyAsync(): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.KEYS).startAsync();
+    harness.open.watchPause(true);
+    harness.shortcuts.push("k");
+    harness.isAnswerHeld = true;
+    harness.contents.onInput = () => {
+      harness.contents.onInput = () => undefined;
+      harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false));
+    };
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    return harness;
+  }
+
   private static clickAsync(harness: OpenWebViewHarness, call: number): Promise<WebViewAnswered> {
     return harness.open.sendAsync(call, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
   }
@@ -8978,6 +9291,8 @@ export class OpenWebViewTests {
   public async tellsItsWindowOfThePersonsFirstPressButOfNoOtherInputAndOfNoneTheRuntimeRelays(type: string): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const relay = (call: number, method: string, params: JsonObject): Promise<WebViewAnswered> => harness.open.sendAsync(call, method, params, 1000);
+    const taken: boolean[] = [];
+    harness.contents.onInput = () => void taken.push(harness.contents.prevent("before-input-event", OpenWebViewTests.input("Escape", "Escape", false)));
     harness.open.watchDismissal(1);
 
     for (const other of ["mouseMove", "mouseUp", "mouseWheel", "rawKeyDown"])
@@ -8988,13 +9303,12 @@ export class OpenWebViewTests {
     ];
     harness.contents.inputInPage("mouseDown");
     harness.contents.inputInPage("touchStart");
-    const takesRelayedKey = harness.contents.prevent("before-input-event", OpenWebViewTests.input("Escape", "Escape", false));
     await Promise.all(relayed);
     const relayedCount = harness.dismissals.length;
     harness.contents.inputInPage(type);
     harness.contents.inputInPage(type);
 
-    Assert.isFalse(takesRelayedKey);
+    Assert.areEqual("false", taken.join(","));
     Assert.areEqual(0, relayedCount);
     Assert.areEqual(JSON.stringify([{ watch: 1, reason: "Click" }]), `[${harness.dismissals.join(",")}]`);
   }

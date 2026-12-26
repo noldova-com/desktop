@@ -757,9 +757,14 @@ export class WebViewHost {
       return known;
     const tools = new WebViewDeveloperTools(contents, this.engine, this.toolsPlace, this.displays, this.platform,
       () => this.looks.get(open.windowId) ?? null, t => open.askNewWindow(t),
-      t => this.report(open, WebViewHost.createEvent(open, WebViewEventKind.DeveloperTools, { [Resources.isOpenField]: t })), this.log);
+      t => this.noteTools(open, t), this.log);
     this.tools.set(open, tools);
     return tools;
+  }
+
+  private noteTools(open: OpenWebView, isOpen: boolean): void {
+    open.watchPause(isOpen);
+    this.report(open, WebViewHost.createEvent(open, WebViewEventKind.DeveloperTools, { [Resources.isOpenField]: isOpen }));
   }
 
   private endToolsOfOther(open: OpenWebView, contents: IWebViewContents): void {

@@ -1284,7 +1284,7 @@ export class Resources {
     "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents", "Network.setUserAgentOverride", "Emulation.setUserAgentOverride",
     "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders"
   ];
-  public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
+  public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security", "Debugger"];
   public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField, Resources.historyField];
   public static readonly webViewBrowserFields: readonly string[] = [Resources.nameField, Resources.versionField];
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;

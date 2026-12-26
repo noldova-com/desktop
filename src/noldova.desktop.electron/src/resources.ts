@@ -611,6 +611,12 @@ export class Resources {
   public static readonly quietNetworkBuffers: JsonObject = { maxTotalBufferSize: 0, maxResourceBufferSize: 0, maxPostDataSize: 0 };
   public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
   public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
+  public static readonly debuggerEnableMethod: string = "Debugger.enable";
+  public static readonly debuggerDisableMethod: string = "Debugger.disable";
+  public static readonly setBreakpointsActiveMethod: string = "Debugger.setBreakpointsActive";
+  public static readonly setBlackboxPatternsMethod: string = "Debugger.setBlackboxPatterns";
+  public static readonly everyScript: object = { patterns: ["."], skipAnonymous: true };
+  public static readonly debuggerPausedEvent: string = "Debugger.paused";
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
   public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
   public static readonly sessionIdField: string = "sessionId";
@@ -679,6 +685,10 @@ export class Resources {
   public static readonly unsavedPdf: string = "This PDF has changes the person hasn't saved. Ask them to save it first. If they already did, ask them to load the page again.";
   public static readonly silentPdf: string = "This PDF didn't answer in time, so it may hold changes the person hasn't saved. Try again, or ask them.";
   public static readonly devicesInUse: string = "This page was allowed to use the camera or microphone. The person has to load it again first.";
+  public static readonly pagePausedUnsent: string = "The person has paused the page in the developer tools, so nothing was sent. Try again once they let it go on.";
+  public static readonly pagePausedSent: string = "The person paused the page in the developer tools. This may already have reached the page, so read the page again before you repeat it.";
+  public static readonly pauseQuestion: string = "1";
+  public static readonly pauseQuestionTimeout: number = 2000;
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
   public static readonly webViewBatchLimit: number = 64;
@@ -3721,6 +3731,10 @@ export class Resources {
 
   public static formatWebViewTakesDrops(view: string, reason: string): string {
     return `Web view ${view} has a page or a frame that takes dropped files, or tells of none it refuses: ${reason}`;
+  }
+
+  public static formatWebViewPauseNotWatched(view: string, reason: string): string {
+    return `Web view ${view} can't tell whether its page is paused in the developer tools: ${reason}`;
   }
 
   public static formatWebViewHistoryNotHeard(view: string, reason: string): string {

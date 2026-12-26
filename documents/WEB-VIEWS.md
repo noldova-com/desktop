@@ -338,7 +338,8 @@ The mouse's side buttons and the system's keys for back and forward are the pane
 - The `Key` event reaches the window part alone, through `handle.subscribe`, since a press belongs to the pane on screen; the runtime's `onViewEvent` never reports one.
 - A stated limit: after a navigation, the engine holds the new page from the screen until its first contentful paint, or for 500 ms when the page paints nothing, such as an empty body, the same hold that keeps a click from a view behind another tab, and a key pressed in that time passes the host's judging but never reaches the page, as in a web browser on the same engine.
   The host leaves the engine's hold on, since turning it off would show a blank view during each navigation; a test that sends keys to a page gives it visible content, or waits for its `first-contentful-paint` entry.
-- Only the person's presses are judged: a key the runtime part sends through the relay goes on to the view's page as sent, even when the module declares it, and never raises `Key`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
+- Only the person's presses are judged: a key the runtime part sends through the relay never counts as theirs, however its `key` and `code` are written.
+  It goes on to the view's page as sent, even when the module declares or watches it, and never raises `Key` or `WatchedKey`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
 ### Closing something open over a page
 
 While a page has the focus, its clicks and keys go to the page alone, so the window part doesn't notice a click or Escape there that should close something of its own, such as a list below its toolbar.
@@ -754,6 +755,16 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   A link the person opens from the tools becomes a [new-window request](#new-windows) of the view, with `hadRecentInput`, `fromPress` and `fromLink`; the host refuses one that is neither `http` nor `https`, and every one of a module that doesn't declare `newWindows`.
 - No agent can open them: the runtime part has no call for it, `Inspect` is only in a menu the person asked for, a key an agent sends is never a declared key, and the calls are refused for a view of another module and one opened without `developerTools`.
   What an agent does in the page while they are open works as before, and leaves the focus in the tools.
+- While the person has paused the page in them, at a breakpoint or a `debugger` statement of the page or of a frame of another site, the page gets no input from an agent.
+  Every call of the `Input` domain fails at once as `PagePaused`, and the ones still running when the page stops end the same way.
+  The message tells the two apart: one refused before it was sent says that nothing was sent, and one already sent says that it may have reached the page, so the agent reads the page again before it repeats anything.
+  A picture and a script work on.
+- The host listens for a pause only while the tools are open and an agent's input runs, so otherwise the tools have the page for themselves: a step passes over what they ignore or skip, and nothing stops while they block all pauses.
+  It asks the page and its frames of other sites a harmless question before each input and again before it answers, since a pause is always reported before that answer; input waits while one of them is busy.
+  A frame that doesn't answer within 2 seconds, such as one that crashed, is left out until it answers.
+  Once a pause is reported, the host stops listening at once, and the next input is told of a pause that still lasts.
+- A stated limit: text whose sending meets a pause that begins just after that question goes into the field, and the page hears nothing of it.
+- A stated limit: when the page pauses in its own handler of an agent's input, such as at a breakpoint in a click handler, it already has that input and finishes it once the person lets it go on.
 - What the person does in them isn't held to the module's `methods` in `webViews.json`: they see and change everything in the page, as in any browser.
   A stated limit: an agent that controls the whole computer, outside the app, can press the same keys and buttons as the person.
 
@@ -1023,7 +1034,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - The host owns focus emulation, so it refuses a module's own `Emulation.setFocusEmulationEnabled`, declared or not, as `NotAllowed` with a message naming that rule, and sends nothing, so a module can't end the host's hold.
   The runtime's `FakeWebViewRelay` refuses it the same way, whatever answer a test gives it.
 - The engine drops key input, the person's and the relay's alike, that a newly loaded page gets before it has drawn its first content, so a module that sends keys right after a navigation first waits for the page to show something, such as its first contentful paint.
-- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, `UnsavedPdf`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
+- A relay failure has one kind: `NotOwned`, `NotAllowed`, `ShortcutRefused`, `ClipboardRefused`, `TimedOut`, `TooLarge`, `ViewClosed`, `Crashed`, `ProfileCleared`, `Unavailable`, `DevicesInUse`, `UnsavedPdf`, `PagePaused`, or `Protocol` with the engine's code and message; a refusal may carry the host's message naming its rule, never a code; the module maps it onto the shared failures in [TOOLS.md](TOOLS.md#failures).
 - The runtime's calls reach the main process over its authenticated connection; while that connection is down, they fail as `Unavailable`.
 - A command the main process fails to carry out is answered as `Unavailable`, and the main process log names the module, the action and the error.
 
@@ -1077,7 +1088,7 @@ The file is an object with thirteen optional fields: `methods`, each `{ "name": 
 | `DOM.getFileInfo` | It reads the path on the person's disk of a file the page holds. |
 | `Input.setIgnoreInputEvents` | It makes the page ignore the person's mouse, keyboard and touch input, so the module's runtime part can lock them out of the page. |
 | `Network.setUserAgentOverride`, `Emulation.setUserAgentOverride`, `Emulation.setNavigatorOverrides`, `Network.setExtraHTTPHeaders` | They change the [browser a site sees](#the-browser-a-site-sees), or add headers to every request, that one's among them. |
-| `Target`, `Browser`, `Fetch` and `Security` | Target reaches other pages and sessions; Browser controls the whole engine, its downloads and its permissions; Fetch rewrites and answers requests past the origin check; Security accepts certificate errors. |
+| `Target`, `Browser`, `Fetch`, `Security` and `Debugger` | Target reaches other pages and sessions; Browser controls the whole engine, its downloads and its permissions; Fetch rewrites and answers requests past the origin check; Security accepts certificate errors; Debugger stops the page, which only the person does, in its [developer tools](#developer-tools). |
 
 - A declared key's `name` is a lowercase letter followed by letters and digits, once in the file; it is what the `Key` event holds.
 - `keys` lists its keys on Windows and Linux, and `macKeys` on macOS where they differ, such as `Mod+BracketLeft` for a key that is `Alt+ArrowLeft` elsewhere; without `macKeys`, `keys` hold on macOS too.
