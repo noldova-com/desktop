@@ -2277,6 +2277,26 @@ export declare class MigratedDatabase implements Disposable {
   public [Symbol.dispose](): void;
 
   /**
+   * Adds a function that this database's statements can call. SQLite refuses it in an index, a trigger, a view and a
+   * generated column. What it throws, the statement throws as it is, never as a failure of the database.
+   *
+   * @param name The name that statements call it by.
+   * @param action The function, whose number of parameters is the number of values it takes. The same values must
+   * always give the same result.
+   * @example
+   * ```ts
+   * import { MigratedDatabase } from "@noldova/desktop.runtime";
+   *
+   * export class ReportsDatabase extends MigratedDatabase {
+   *   public addInitial(): void {
+   *     this.define("initial", title => String(title).slice(0, 1));
+   *   }
+   * }
+   * ```
+   */
+  protected define(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void;
+
+  /**
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
    * publishes a backup named `<backupOwner>-before-migration-<position>-<time>.sqlite` as
@@ -2531,6 +2551,13 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @returns A promise of when that backup was made, or null without one.
    */
   public findRestorableAsync(): Promise<Date | null>;
+
+  /**
+   * Adds a function of the module's own to its statements, as {@link IModuleDatabase.addFunction} describes.
+   * @param name The name that statements call it by.
+   * @param action The function.
+   */
+  public addFunction(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void;
 }
 
 /**
@@ -9698,6 +9725,30 @@ export interface IModuleDatabase {
    * ```
    */
   findRestorableAsync?(): Promise<Date | null>;
+
+  /**
+   * Adds a function of the module's own, which its statements can then call as they call SQLite's, such as one that
+   * reads a value the module stores packed. It takes as many values as `action` has parameters, and replaces a
+   * function of that name that takes as many. It stays until the database closes, so add it at each start; migrations
+   * run before that and can't call it. Only statements can call it, never an index, a trigger, a view or a generated
+   * column, since the runtime also opens the file without it, to check a backup. Every database the runtime opens has it.
+   *
+   * The same values must always give the same result, since SQLite may call it once for many rows. It runs inside the
+   * statement, so it must be quick and must not use the database. What it throws, the statement throws as it is.
+   *
+   * @param name The name that statements call it by.
+   * @param action The function. A whole number beyond JavaScript's safe ones fails the statement.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function readInitials(database: IModuleDatabase): readonly unknown[] {
+   *   database.addFunction?.("initial", title => String(title).slice(0, 1));
+   *   return database.readAll("SELECT initial(title) AS initial FROM notes").map(t => t["initial"]);
+   * }
+   * ```
+   */
+  addFunction?(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void;
 }
 
 /**

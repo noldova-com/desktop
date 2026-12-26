@@ -978,6 +978,25 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
   public readonly findRestorableAsync: NonNullable<IModuleDatabase["findRestorableAsync"]>;
 
   /**
+   * Stands in for {@link IModuleDatabase.addFunction}. Records each call,
+   * which {@link Fake.callsOf} reads, and calls the answer that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerAddFunction(fake: FakeModuleDatabase): void {
+   *   fake.answer("addFunction", () => undefined);
+   * }
+   * ```
+   */
+  public readonly addFunction: NonNullable<IModuleDatabase["addFunction"]>;
+
+  /**
    * Stands in for {@link IModuleDatabase.backgroundSaves}. Reads the value
    * that {@link Fake.answer} gives.
    *
