@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { type ApplicationRef, ErrorHandler, inject, provideBrowserGlobalErrorListeners } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
-import { ClipboardWriter, OverlayLayerTokens, provideTimeFormats } from "@noldova/ui.components.angular";
+import { ClipboardWriter, provideOverlayLayer, provideTimeFormats } from "@noldova/ui.components.angular";
 
 import { WindowComponent } from "../components/window/window.component.js";
 import type { IWindowInputs } from "../interfaces/i-window-inputs.js";
@@ -47,7 +47,7 @@ export class WindowApplication {
         { provide: GalleryTokens.component, useValue: inputs.gallery },
         { provide: ClipboardWriter, useExisting: PreloadBridgeService },
         { provide: ModuleSwitchTokens.saver, useExisting: ClosingService },
-        { provide: OverlayLayerTokens.layer, useExisting: OverlayLayerService },
+        provideOverlayLayer(() => inject(OverlayLayerService)),
         provideTimeFormats(() => inject(TimeFormatsService).formats),
         ...inputs.providers ?? []
       ]
