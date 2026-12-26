@@ -394,6 +394,60 @@ export class Resources {
   public static readonly swipeSetting: string = "AppleEnableSwipeNavigateWithScrolls";
   public static readonly swipeSettingOff: readonly string[] = ["0", "NO", "false"];
   public static readonly isInnerField: string = "isInner";
+  public static readonly wheelZoomDistance: number = 100;
+  public static readonly wheelZoomRests: number = 2;
+  public static readonly wheelZoomEndTime: number = 150;
+  public static readonly wheelTurnInterval: number = 8;
+  public static readonly wheelNotchSize: number = 120;
+  public static readonly wheelNotchDrift: number = 0.05;
+  public static readonly mouseWheelType: string = "mouseWheel";
+  public static readonly metaKeyName: string = "Meta";
+  public static readonly notchesField: string = "notches";
+  public static readonly ratioField: string = "ratio";
+  public static readonly timeField: string = "time";
+  public static readonly isNewField: string = "isNew";
+  public static readonly wheelWorld: string = "noldova.wheel";
+  public static readonly wheelBinding: string = "noldovaNoteWheel";
+  public static readonly wheelScript: string = `globalThis.noldovaHoldWheel ??= (() => {
+  let isHeld = false;
+  let isHeard = false;
+  let isOver = true;
+  let isNew = true;
+  let timer;
+  let frame;
+  const hear = event => {
+    if (!event.isTrusted || !event.cancelable || event.defaultPrevented || event.ctrlKey || isOver && (!event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)))
+      return;
+    event.preventDefault();
+    isOver = false;
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    timer = setTimeout(() => { frame = requestAnimationFrame(end); }, ${Resources.wheelZoomEndTime});
+    if (!event.metaKey || event.deltaY === 0)
+      return;
+    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, isNew }));
+    isNew = false;
+  };
+  const leave = () => {
+    if (isHeld || !isHeard || !isOver)
+      return;
+    isHeard = false;
+    removeEventListener("wheel", hear);
+  };
+  const end = () => {
+    isOver = true;
+    isNew = true;
+    leave();
+  };
+  return held => {
+    isHeld = held;
+    if (held && !isHeard) {
+      isHeard = true;
+      addEventListener("wheel", hear, { passive: false });
+    }
+    leave();
+  };
+})();`;
   public static readonly getFrameOwnerMethod: string = "DOM.getFrameOwner";
   public static readonly isTakenField: string = "isTaken";
   public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
@@ -656,6 +710,7 @@ export class Resources {
   public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
   public static readonly goneDocumentErrors: readonly string[] = ["No frame for given id found", "Frame with the given id was not found", "Could not create isolated world"];
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
+  public static readonly goneWheelErrors: readonly string[] = [...Resources.goneFrameErrors, ...Resources.goneDocumentErrors, "Cannot find context with specified id"];
   public static readonly goneFilePageErrors: readonly string[] = [...Resources.goneFrameErrors, "Cannot find context with specified id", "No frame for given id found"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
@@ -1112,6 +1167,7 @@ export class Resources {
       setTimeout(() => tell(event, !event.defaultPrevented));
   }, { capture: true, passive: true });
 })();`;
+  public static readonly wheelBindingParams: object = { [Resources.nameField]: Resources.wheelBinding, [Resources.executionContextNameField]: Resources.wheelWorld };
   public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly isUnsentField: string = "isUnsent";
   public static readonly methodsWithoutBody: readonly string[] = ["GET", "HEAD", "OPTIONS"];
@@ -3913,6 +3969,14 @@ export class Resources {
 
   public static formatWebViewPauseNotWatched(view: string, reason: string): string {
     return `Web view ${view} can't tell whether its page is paused in the developer tools: ${reason}`;
+  }
+
+  public static formatHoldWheel(isHeld: boolean): string {
+    return `${Resources.wheelScript}\nnoldovaHoldWheel(${isHeld});`;
+  }
+
+  public static formatWebViewWheelNotHeard(view: string, reason: string): string {
+    return `Web view ${view} doesn't hear the wheel while Cmd is down, so a page scrolls in place of zooming: ${reason}`;
   }
 
   public static formatWebViewHistoryNotHeard(view: string, reason: string): string {

@@ -21,6 +21,7 @@ import { WebViewRelayedPress } from "../models/web-view-relayed-press.js";
 import { WebViewSending } from "../models/web-view-sending.js";
 import { WebViewWindowPress } from "../models/web-view-window-press.js";
 import { Resources } from "../resources.js";
+import { WebViewWheelHold } from "./web-view-wheel-hold.js";
 
 export class WebViewPressOrder {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
@@ -32,6 +33,8 @@ export class WebViewPressOrder {
   private turns: readonly WebViewAgentTurn[] = [];
   private keys: IWebViewMouseEvent["modifiers"] = [];
 
+  public readonly wheel: WebViewWheelHold = new WebViewWheelHold();
+
   public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
     this.waitAsync = waitAsync;
   }
@@ -41,10 +44,12 @@ export class WebViewPressOrder {
     const keys = Resources.heldKeys.filter(t => t === own ? input.type !== Resources.keyUpType : input[t]);
     if (keys.join() !== this.keys.join())
       this.keys = keys;
+    this.wheel.noteKey(input);
   }
 
   public forgetKeys(): void {
     this.keys = [];
+    this.wheel.forgetKeys();
   }
 
   public noteWindow(input: IWebViewPointerEvent, askAsync: () => Promise<unknown>): void {

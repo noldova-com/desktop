@@ -204,6 +204,13 @@ function pressKeyInPageAsync(mainProcess: MainProcessFixture, action: Button, is
   }, [action, isOther] as const);
 }
 
+function hearAnswersAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    await first?.debugger.sendCommand("Runtime.evaluate", { expression: "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))", awaitPromise: true });
+  });
+}
+
 async function tellFromSystemAsync(mainProcess: MainProcessFixture, event: "app-command" | "swipe", value: string, x: number, y: number): Promise<void> {
   const page = await mainProcess.window.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   await mainProcess.application.evaluate(({ BrowserWindow, screen }, [name, detail, left, top]) => {
@@ -354,6 +361,7 @@ test.describe("a pane that moves through its own history", () => {
     await pressKeyInPageAsync(mainProcess, "back", true);
     await pressKeyInPageAsync(mainProcess, "back");
     await expect.poll(() => readFramesAsync(mainProcess, "globalThis.held")).toEqual([1, 0]);
+    await hearAnswersAsync(mainProcess);
     await readFramesAsync(mainProcess, "globalThis.isHolding = \"other\"; globalThis.held = 0");
     await pressKeyInPageAsync(mainProcess, "back", true);
     await expect.poll(() => readFramesAsync(mainProcess, "globalThis.held")).toEqual([1, 0]);

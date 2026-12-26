@@ -332,8 +332,22 @@ A page that asks for full screen, such as from a video's button, fills the displ
   When a page of another host than the last one's comes, the host gives the view that page's zoom as the page starts, before its first frame; a page of the same host keeps the view's zoom.
   Without `hosts`, the view keeps one zoom across its navigations, as above.
   New zooms change no page that is already shown, so a module that wants one to follow calls `setZoomAsync` for it.
-- The person zooms a focused view as in a browser: Ctrl, or Cmd on macOS, with `=`, `+` or the numpad's plus steps in, with `-` or the numpad's minus steps out, and with `0` or the numpad's 0 resets, to the `usual` zoom of the view's `WebViewZooms` or else to 100%; turning the mouse wheel to zoom, as the engine reports it, steps too.
+- The person zooms a focused view as in a browser: Ctrl, or Cmd on macOS, with `=`, `+` or the numpad's plus steps in, with `-` or the numpad's minus steps out, and with `0` or the numpad's 0 resets, to the `usual` zoom of the view's `WebViewZooms` or else to 100%.
   These keys are judged after the keys the module declares and the app's shortcuts, below, so a person's binding or a module's own key wins, and a held key keeps zooming.
+- The person also zooms the page under the mouse with the wheel: on Windows and Linux with Ctrl, as the engine reports it, and on macOS with Cmd, by the same steps and within the same limits as the keys.
+  Up steps in and down steps out.
+- On macOS, Cmd works with a mouse wheel, one step for each notch, and with two fingers on a trackpad, one step for each 100 pixels they scroll:
+  - The page, or the frame under the mouse, doesn't scroll meanwhile.
+    A scroll that began with Cmd leaves the page where it is until it ends, even if Cmd goes up before.
+  - The engine doesn't tell when the fingers lift, and the scroll goes on by itself for a while.
+    The zoom stops almost at once: the host counts no more of a scroll that only gets slower, so one more step can follow at times, and two at most after a very fast flick.
+    A page that is busy after a step gets the turns that came meanwhile as one, so several notches of a mouse wheel can then step once.
+  - A scroll that began without Cmd stays a scroll until it ends, so pressing Cmd while a page still scrolls zooms nothing.
+  - Cmd counts once it is pressed with the app in front; with Cmd held down since another app was in front, the page scrolls.
+    A page that is busy as Cmd goes down can scroll too, since it learns of Cmd only afterwards.
+  - A page that handles the wheel itself, as a map does, comes first: with `preventDefault` in its `wheel` event it keeps the turn, and the view doesn't zoom.
+  - Without Cmd, a scroll waits for nothing: the host listens to the wheel in the page only while Cmd is down.
+  - An agent's input never zooms this way, and for two seconds after an agent's input to the view the wheel doesn't zoom it.
 - Every change of zoom, by a call, a key or the wheel, raises a `Zoom` event with the `factor`, and with `bySite` when the zoom came with a page of another host, and every finished search a `Found` event with `matches` and `active`; both reach the window part alone, through `handle.subscribe`.
 - `findAsync("")` ends the running search and returns `{ matches: 0, active: 0, isTimedOut: false, isEnded: false }`, since the engine searches no empty text; a navigation of the page, a crash or a newer search ends the search too, and a search ended before the engine finished it returns `{ matches: 0, active: 0, isTimedOut: false, isEnded: true }` and raises no `Found` event, so the module tells the person the search stopped rather than that nothing matched.
   A search the engine hasn't finished within 10 seconds returns `{ matches: 0, active: 0, isTimedOut: true, isEnded: false }` and raises no `Found` event, so the module tells the person the search timed out rather than that nothing matched.
