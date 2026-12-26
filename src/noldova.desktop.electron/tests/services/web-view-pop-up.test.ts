@@ -17,6 +17,7 @@ import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-requ
 import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-response-answer.js";
 import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
 import { WebViewUnusedPage } from "../../src/models/web-view-unused-page.js";
+import { Resources } from "../../src/resources.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { WebViewPopUp } from "../../src/services/web-view-pop-up.js";
@@ -249,7 +250,8 @@ export class WebViewPopUpTests {
   @TestMethod
   public async opensAPageWithoutDialogsWhenItsPrintRuleIsNotInPlace(): Promise<void> {
     const harness = new PopUpHarness();
-    harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("The engine refused the script.")));
+    harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", params => Reflect.get(params, "source") === Resources.noTransportScript
+      ? Promise.resolve({ identifier: "1" }) : Promise.reject(new Error("The engine refused the script.")));
     const popUp = harness.start();
 
     const answer = await popUp.judgeResponseAsync({ ...PopUpHarness.page("https://example.com/"), responseHeaders: { "Content-Type": ["text/html"] } });
