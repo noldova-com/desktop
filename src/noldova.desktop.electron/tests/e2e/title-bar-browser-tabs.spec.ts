@@ -7,12 +7,13 @@
  */
 
 import "@noldova/context.core";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { Size } from "electron";
 
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
 
 interface IBrowserTabsGeometry {
   readonly rem: number;
@@ -31,7 +32,20 @@ interface IBrowserTabsGeometry {
   readonly controlsStart: number;
 }
 
+interface ISplitRowGeometry {
+  readonly tabStart: number;
+  readonly tabEnd: number;
+  readonly newTabStart: number;
+  readonly rowEnd: number;
+  readonly pageStart: number;
+  readonly pageEnd: number;
+  readonly panelTab: string | null;
+  readonly emptyRegion: string;
+}
+
 const SMALL_SCREEN_WINDOW: Size = { width: 921, height: 648 };
+const FIRST_NOTE: string = "document/notes.note/1";
+const SECOND_NOTE: string = "document/notes.note/2";
 
 async function readAsync(window: Page): Promise<IBrowserTabsGeometry> {
   await expect(window.locator("nol-window-row .nol-window-row-tabs nol-tab[data-tab-key=\"document/notes.note/1\"]")).toBeAttached();
@@ -127,6 +141,49 @@ async function reopenAsync(mainProcess: MainProcessFixture, size: Size): Promise
   });
 }
 
+function tabRow(window: Page, key: string): Locator {
+  return window.locator("nol-window-row .nol-tab-group-tabs").filter({ has: TabDragFixture.tab(window, key) });
+}
+
+async function pageOfAsync(window: Page, key: string): Promise<Locator> {
+  return window.locator(`nol-tab-group[data-group="${await tabRow(window, key).getAttribute("data-drop-group")}"]`);
+}
+
+async function splitAsync(window: Page): Promise<void> {
+  await expect(TabDragFixture.tab(window, FIRST_NOTE)).toBeVisible();
+  await expect(TabDragFixture.tab(window, SECOND_NOTE)).toBeVisible();
+  const page = await pageOfAsync(window, FIRST_NOTE);
+  await TabDragFixture.startAsync(window, SECOND_NOTE);
+  await TabDragFixture.moveOverAsync(window, page.locator("[role=tabpanel]"));
+  await TabDragFixture.moveOverAsync(window, window.locator("nol-docking-plate [data-direction=Right]"));
+  await window.mouse.up();
+  await expect.poll(() => TabDragFixture.tabKeysOf(tabRow(window, SECOND_NOTE))).toEqual([SECOND_NOTE]);
+}
+
+async function readRowAsync(window: Page, key: string): Promise<ISplitRowGeometry> {
+  const page = await pageOfAsync(window, key);
+  const pageBox = await page.boundingBox();
+  const panelTab = await page.locator("[role=tabpanel]")
+    .evaluate(t => document.getElementById(t.getAttribute("aria-labelledby") ?? "")?.getAttribute("data-tab-key") ?? null);
+  const row = await tabRow(window, key).evaluate(t => {
+    const boxes = [...t.querySelectorAll("nol-tab")].map(tab => tab.getBoundingClientRect());
+    const box = t.getBoundingClientRect();
+    const newTab = t.querySelector(".nol-tab-group-row-end")?.getBoundingClientRect();
+    const actions = t.querySelector(".nol-tab-group-actions")?.getBoundingClientRect();
+    let element = document.elementFromPoint(((newTab?.right ?? Number.NaN) + (actions?.left ?? Number.NaN)) / 2, box.top + box.height / 2);
+    while (element !== null && ["", "none"].includes(getComputedStyle(element).getPropertyValue("app-region")))
+      element = element.parentElement;
+    return {
+      tabStart: boxes.at(0)?.left ?? Number.NaN,
+      tabEnd: boxes.at(-1)?.right ?? Number.NaN,
+      newTabStart: newTab?.left ?? Number.NaN,
+      rowEnd: box.right,
+      emptyRegion: element === null ? "none" : getComputedStyle(element).getPropertyValue("app-region")
+    };
+  });
+  return { ...row, pageStart: pageBox?.x ?? Number.NaN, pageEnd: (pageBox?.x ?? Number.NaN) + (pageBox?.width ?? Number.NaN), panelTab };
+}
+
 test.describe("the browser-style document tabs in the window row", () => {
   test.use({ mainProcessVariant: BuildVariantFixture.browserTabs, mainProcessDataFiles: { "modules/notes/tab-row": String.empty } });
 
@@ -135,6 +192,71 @@ test.describe("the browser-style document tabs in the window row", () => {
       check(await readAsync(mainProcess.window));
       await mainProcess.checkpointAsync("title-bar-browser-tabs");
     });
+
+  test("keeps both pages' tabs above their own page while the gap is dragged, names each page by its tab and leaves the row's empty parts to drag by @smoke",
+    async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      await splitAsync(window);
+      const sash = window.getByRole("separator", { name: "Resize the pane on the left" });
+      const grip = await TabDragFixture.centerOfAsync(sash);
+      const offsets: number[] = [];
+      const ends: boolean[] = [];
+
+      const before = await readRowAsync(window, SECOND_NOTE);
+      await window.mouse.move(grip.x, grip.y);
+      await window.mouse.down();
+      for (const distance of [-60, 80, 20]) {
+        await window.mouse.move(grip.x + distance, grip.y, { steps: 4 });
+        const [first, second] = [await readRowAsync(window, FIRST_NOTE), await readRowAsync(window, SECOND_NOTE)];
+        offsets.push(second.tabStart - second.pageStart);
+        ends.push(first.rowEnd <= first.pageEnd + 0.5);
+      }
+      await window.mouse.up();
+      const after = await readRowAsync(window, SECOND_NOTE);
+      await mainProcess.checkpointAsync("title-bar-browser-tabs-split");
+
+      expect(after.pageStart).toBeGreaterThan(before.pageStart + 10);
+      for (const offset of offsets)
+        expect(offset).toBeCloseTo(before.tabStart - before.pageStart, 0);
+      expect(Math.abs(before.tabStart - before.pageStart)).toBeLessThanOrEqual(4);
+      expect(ends).toEqual([true, true, true]);
+      expect(after.newTabStart).toBeCloseTo(after.tabEnd, 0);
+      expect([before.panelTab, (await readRowAsync(window, FIRST_NOTE)).panelTab]).toEqual([SECOND_NOTE, FIRST_NOTE]);
+      expect([before.emptyRegion, after.emptyRegion]).toEqual(["drag", "drag"]);
+    });
+
+  test("moves a tab into the other page's row and to the empty part beside its tabs, and visits both pages with the region keys", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await splitAsync(window);
+    const whereAsync = (): Promise<string | null> => window.evaluate(() => {
+      const region = document.activeElement?.closest("nol-window-row, nol-toolbar-band, nol-dock, nol-tab-group") ?? null;
+      return region === null ? null : region.getAttribute("data-group") ?? region.tagName.toLowerCase();
+    });
+    const groups = await Promise.all([FIRST_NOTE, SECOND_NOTE].map(t => tabRow(window, t).getAttribute("data-drop-group")));
+    await TabDragFixture.tab(window, FIRST_NOTE).focus();
+    const visited: Record<string, (string | null)[]> = { "ControlOrMeta+F6": [], "ControlOrMeta+Shift+F6": [] };
+    for (const [key, places] of Object.entries(visited))
+      for (let count = 0; count < 12 && (places.length < 2 || places.at(-1) !== places[0]); count++) {
+        await window.keyboard.press(key);
+        places.push(await whereAsync());
+      }
+    const forward = visited["ControlOrMeta+F6"]?.slice(1) ?? [];
+
+    await TabDragFixture.startAsync(window, FIRST_NOTE);
+    await TabDragFixture.moveOverAsync(window, TabDragFixture.tab(window, SECOND_NOTE), -20);
+    await window.mouse.up();
+    await expect.poll(() => TabDragFixture.tabKeysOf(tabRow(window, SECOND_NOTE))).toEqual([FIRST_NOTE, SECOND_NOTE]);
+    await splitAsync(window);
+    const end = await readRowAsync(window, FIRST_NOTE);
+    await TabDragFixture.startAsync(window, SECOND_NOTE);
+    await window.mouse.move(end.newTabStart + 60, (await TabDragFixture.centerOfAsync(TabDragFixture.tab(window, FIRST_NOTE))).y, { steps: 6 });
+    await window.mouse.up();
+
+    await expect.poll(() => TabDragFixture.tabKeysOf(tabRow(window, FIRST_NOTE))).toEqual([FIRST_NOTE, SECOND_NOTE]);
+    expect(forward.filter(t => groups.includes(t))).toEqual(groups);
+    expect(forward).toContain("nol-window-row");
+    expect(visited["ControlOrMeta+Shift+F6"]?.slice(1).toReversed().filter(t => groups.includes(t))).toEqual(groups);
+  });
 
   test("keeps the equal tabs, the new-tab button after them and the 6rem drag region in a window a small screen opens", async ({ mainProcess }) => {
     await reopenAsync(mainProcess, SMALL_SCREEN_WINDOW);

@@ -132,7 +132,10 @@ export class TabFocusService {
     this.contentValue.set(null);
   }
 
-  private elementOf(tab: Tab): HTMLElement | undefined {
-    return [...this.document.querySelectorAll<HTMLElement>(Resources.tabKeySelector)].find(t => t.dataset[Resources.tabKeyData] === tab.key);
+  private elementOf(tab: Tab): HTMLElement | null | undefined {
+    const element = [...this.document.querySelectorAll<HTMLElement>(Resources.tabKeySelector)].find(t => t.dataset[Resources.tabKeyData] === tab.key);
+    return element?.checkVisibility({ visibilityProperty: true }) === false
+      ? element.closest(Resources.tabRowSelector)?.querySelector<HTMLElement>(Resources.tabListButtonSelector)
+      : element;
   }
 }

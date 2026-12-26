@@ -14,8 +14,8 @@ LICENSE file in the root directory of this source tree.
       <mask id="nol-workspace-holes">
         <rect class="nol-workspace-ground-kept" />
         @for (frame of holes(); track frame.group.id) {
-          <rect class="nol-workspace-hole" [attr.data-hole]="frame.group.id" [style.x.rem]="frame.bounds.x" [style.y.rem]="frame.bounds.y" [style.width.rem]="frame.bounds.width"
-            [style.height.rem]="frame.bounds.height" />
+          @let hole = holeOf(frame);
+          <rect class="nol-workspace-hole" [attr.data-hole]="frame.group.id" [style.x.rem]="hole.x" [style.y.rem]="hole.y" [style.width.rem]="hole.width" [style.height.rem]="hole.height" />
         }
       </mask>
       <rect class="nol-workspace-ground-paint" mask="url(#nol-workspace-holes)" />

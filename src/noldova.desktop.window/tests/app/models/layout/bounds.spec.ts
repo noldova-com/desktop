@@ -49,6 +49,22 @@ describe("Bounds", () => {
     expect(new Bounds(0, 0, 0.1, 5).edgeHalf(PanelEdge.Right, 0.25)).toEqual(new Bounds(0.1, 0, 0, 5));
   });
 
+  it("names the edges it shares with an area, however rounding moved them", () => {
+    const area = new Bounds(0, 0, 100, 50);
+
+    expect(area.sharedEdges(area)).toEqual([PanelEdge.Left, PanelEdge.Right, PanelEdge.Top, PanelEdge.Bottom]);
+    expect(new Bounds(0.1 + 0.2, 0, 99.7, 20).sharedEdges(area)).toEqual([PanelEdge.Right, PanelEdge.Top]);
+    expect(new Bounds(0, 20, 40, 30).sharedEdges(area)).toEqual([PanelEdge.Left, PanelEdge.Bottom]);
+    expect(new Bounds(10, 10, 10, 10).sharedEdges(area)).toEqual([]);
+  });
+
+  it("extends past the named edges only", () => {
+    expect(bounds.extended([], 1)).toEqual(bounds);
+    expect(bounds.extended([PanelEdge.Left], 1)).toEqual(new Bounds(1, 3, 41, 20));
+    expect(bounds.extended([PanelEdge.Right, PanelEdge.Bottom], 1)).toEqual(new Bounds(2, 3, 41, 21));
+    expect(bounds.extended([PanelEdge.Top], 4)).toEqual(new Bounds(2, -1, 40, 24));
+  });
+
   it("overlaps another bounds only where they share area", () => {
     const bounds = new Bounds(2, 3, 4, 5);
 

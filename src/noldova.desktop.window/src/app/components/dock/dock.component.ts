@@ -27,6 +27,7 @@ import { LayoutService } from "../../services/layout.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
 import { TabDragService } from "../../services/tab-drag.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
+import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 
 @Component({
@@ -42,6 +43,7 @@ import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 export class DockComponent {
   private readonly appearance: AppearanceService = inject(AppearanceService);
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
+  private readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly surface: PanelSurface = PanelSurface.Shell;
@@ -85,6 +87,10 @@ export class DockComponent {
       const before = Object.isUndefined(previous) ? new TabDropTarget(group.id, index) : new TabDropTarget(previous.id, previous.tabs.length);
       return new DockStripIcon(group, tab, before, new TabDropTarget(group.id, index + 1));
     }));
+  }
+
+  protected edgesOf(strip: Bounds): string | null {
+    return Resources.formatEdges(this.documentTabs.edgesOf(strip));
   }
 
   protected encode(target: TabDropTarget): string {
