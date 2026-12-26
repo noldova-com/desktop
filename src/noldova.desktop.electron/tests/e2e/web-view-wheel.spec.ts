@@ -61,11 +61,8 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
   await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Long");
   await expect.poll(() => readFramesAsync(mainProcess, `scrollTo(0, ${start}); scrollY`)).toEqual([start, start]);
   await expect.poll(async () => {
-    await mainProcess.application.evaluate(({ webContents }, places) => {
-      const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      for (const x of places)
-        shown?.sendInputEvent({ type: "mouseMove", x, y: 30 });
-    }, [inPage, inFrame]);
+    await moveAsync(mainProcess, inPage);
+    await moveAsync(mainProcess, inFrame);
     return await readFramesAsync(mainProcess, "globalThis.hears === true");
   }, { message: "the page and its frame take input, which the engine drops until they painted" }).toEqual([true, true]);
 }
@@ -77,12 +74,19 @@ function readFramesAsync(mainProcess: MainProcessFixture, script: string): Promi
   }, script);
 }
 
-async function holdAsync(mainProcess: MainProcessFixture, isHeld: boolean, x: number = inPage): Promise<void> {
-  await mainProcess.application.evaluate(({ webContents }, [isDown, left]) => {
+function moveAsync(mainProcess: MainProcessFixture, x: number): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, left) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    shown?.sendInputEvent({ type: "mouseMove", x: left, y: 30 });
+    await shown?.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: left, y: 30 });
+  }, x);
+}
+
+async function holdAsync(mainProcess: MainProcessFixture, isHeld: boolean, x: number = inPage): Promise<void> {
+  await moveAsync(mainProcess, x);
+  await mainProcess.application.evaluate(({ webContents }, isDown) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     shown?.sendInputEvent({ type: isDown ? "keyDown" : "keyUp", keyCode: "Meta", modifiers: isDown ? ["meta"] : [] });
-  }, [isHeld, x] as const);
+  }, isHeld);
   for (let round = 0; round < 4; round += 1)
     await readFramesAsync(mainProcess, "0");
 }
