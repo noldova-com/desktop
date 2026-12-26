@@ -26,8 +26,20 @@ const host = "127.0.0.1";
 const half = 262_144;
 const body = Buffer.from(Array.from({ length: half * 2 }, (_, index) => index % 251));
 const engineFilePattern = process.platform === "win32" ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/u : /^\.[A-Za-z0-9.-]+\.[A-Za-z0-9]{6}$/u;
+
+function saveInPage(): void {
+  document.getElementById("save")?.addEventListener("click", () => {
+    if ("showSaveFilePicker" in globalThis)
+      return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["edited"]));
+    link.download = "report.txt";
+    link.click();
+  });
+}
+
 const linksPage = "<!doctype html><title>Files</title><a id=\"report\" href=\"/report.txt\" download>Report</a>"
-  + "<a id=\"slow\" href=\"/slow.bin\" download>Slow</a>";
+  + "<a id=\"slow\" href=\"/slow.bin\" download>Slow</a><button id=\"save\">Save</button><script>(" + saveInPage.toString() + ")();</script>";
 
 let server: Server;
 let ranges: string[];
@@ -197,7 +209,7 @@ test.describe("web view downloads", () => {
     await once(server, "close");
   });
 
-  test("a page's file links save to the downloads folder under free names, marked as from the web, and the module opens one and shows it in its folder", async ({ mainProcess }) => {
+  test("a page's file links save to the downloads folder under free names, marked as from the web, and the module opens one and shows it in its folder, while a site that saves with its own code gets a download too, which leaves the file of that name as it is", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await openPageAsync(mainProcess, "Open the saving page");
     const asked = await mainProcess.application.evaluateHandle(({ shell }) => {
@@ -228,6 +240,10 @@ test.describe("web view downloads", () => {
     expect([first, second]).toEqual([path.join(folder, "report.txt"), path.join(folder, "report (1).txt")]);
     await expect.poll(async () => (await readdir(folder)).sort()).toEqual(["report (1).txt", "report.txt"]);
     expect([await readFile(first, "utf8"), await readFile(second, "utf8")]).toEqual(["report", "report"]);
+    await followAsync(mainProcess, "save");
+    await expect(download(window, "3")).toHaveAttribute("data-state", "Completed");
+    await expect(download(window, "3")).toHaveAttribute("data-path", path.join(folder, "report (2).txt"));
+    expect([await readFile(first, "utf8"), await readFile(path.join(folder, "report (2).txt"), "utf8")]).toEqual(["report", "edited"]);
     const calls = await asked.jsonValue();
     expect(calls.map(t => [t.slice(0, 5), path.basename(t)])).toEqual([["open ", "report.txt"], ["show ", "report (1).txt"]]);
     await expectMarkAsync(first);

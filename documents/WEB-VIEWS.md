@@ -1312,10 +1312,13 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
 - Web views have no FedCM, so a site uses its usual sign-in.
+- Web views have no `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`, so a site uses a usual file field and a usual download, which follow the rules for [files](#files-for-a-page) and [downloads](#downloads).
+  The app turns them off at its start, for its own window's pages too.
 - Web views have no service workers: `navigator.serviceWorker` isn't defined, so a site uses its other way instead of waiting for one.
   They may come back with full support.
 - Web views have no `WebTransport`: a page and its workers find it undefined, so a site uses its other way.
-- For both, the sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this is so.
+- Web views have no `navigator.setAppBadge` and `navigator.clearAppBadge`, so a site can't change the number on the app's icon.
+- For these three, the sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this is so.
 - A page's own workers run, also in a frame of another site, and so do a worker that another worker starts and a worker from a `data:` address.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.

@@ -16,15 +16,16 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { ViewPressFixture } from "./fixtures/view-press.fixture.ts";
 
-test("a web view has no WebTransport, no service workers and no FedCM, in its page, its frames, a pop-up and its workers, while a plain window has the first two", async ({ mainProcess }) => {
+test("a web view has no WebTransport, no service workers, no FedCM, no file pickers of its own and no number for the app's icon, in its page, its frames, a pop-up and its workers, while a plain window has the first two", async ({ mainProcess }) => {
   const window = mainProcess.window;
   const told: string[] = [];
   const server = createServer((request, response) => {
     const own = `http://${request.headers.host ?? String.empty}`;
     const tell = (name: string, value: string): string => `void fetch("${own}/told", { method: "POST", mode: "no-cors", body: "${name} " + ${value} });`;
     const kinds = (place: string): string => `[typeof ${place}.WebTransport, typeof ${place}.navigator.serviceWorker,
-      ...["WebTransport", "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration", "IdentityCredential"].filter(t => t in ${place}),
-      "serviceWorker" in ${place}.navigator].join(" ")`;
+      ...["WebTransport", "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration", "IdentityCredential",
+        "showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker"].filter(t => t in ${place}),
+      ...["setAppBadge", "clearAppBadge"].filter(t => t in ${place}.navigator), "serviceWorker" in ${place}.navigator].join(" ")`;
     const inPage = (name: string): string => tell(name, kinds("globalThis"));
     const inWorker = (name: string): string => tell(name, "typeof WebTransport + \" \" + (\"serviceWorker\" in navigator)");
     const signIn = (name: string): string => `navigator.credentials.get({ identity: { providers: [{ configURL: "${own}/sign-in", clientId: "sample" }] } })
