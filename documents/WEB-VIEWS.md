@@ -754,11 +754,12 @@ The limits:
 
 - For a WebSocket's cookies the main process takes a host's site from the public suffix list that `tldts` brings, private suffixes such as `github.io` included, so `one.co.uk` and `two.co.uk` are two sites; a socket to another host whose site it can't tell, an IP address or a name without a known suffix, such as `intranet` or `a.localhost`, goes without them.
 - A page's script reads `document.referrer` as the page before it allowed, uncut.
-- Before a page loads, the host waits up to 2 seconds for the engine to answer two requests: the page's own cookie setting, and to attach the host to each frame of another process as it starts.
-  When the engine refuses one or doesn't answer in time, the page loads anyway, and the main process logs it.
+- Before a page loads, the host waits up to 2 seconds for the engine to take the page's own cookie setting.
+  When the engine refuses it or doesn't answer in time, the page loads anyway, and the main process logs it.
   Such a page can have some of the settings and not the others, and the host can't tell which the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
   When one navigation follows another before the engine answered, the view takes the settings of the newer one, and each page waits for them within its own 2 seconds.
-  The wait doesn't cover the settings of those frames: the host sends them to each frame once it is attached, before the frame runs, and logs a refusal.
+  The wait doesn't cover the settings of frames of another process: the host attaches to each as it starts, sends them before the frame runs, and logs a refusal.
+  The engine holds a page's workers at their start together with such frames, so the host attaches to each worker too, also without a script or a setting, and lets it run at once.
 - The host sends the engine the script behind `navigator.globalPrivacyControl` before the page loads too, but doesn't wait for the answer, since the engine gives it only once the page loads.
   When the engine refuses to add or remove that script, the page loads as it is, the main process logs it, and the view's next page asks for it again.
 - The settings change as another page's request starts, and when that load shows no page, such as a download, a `204` answer or one the person stops, the page that stays has its own back once the load has ended.

@@ -3549,8 +3549,8 @@ export class Resources {
     return `Web view ${view} loads a frame without its settings: ${reason}`;
   }
 
-  public static createAttachment(reachesWorkers: boolean): JsonObject {
-    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) };
+  public static createAttachment(): JsonObject {
+    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, Resources.workerTarget].map(type => ({ type })) };
   }
 
   public static formatPrivacyScript(script: string, page: string): string {
