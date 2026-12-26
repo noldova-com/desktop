@@ -404,6 +404,7 @@ It tells `null` once there is none: the mouse or the focus left the link, or the
   A mouse a test moves through the DevTools protocol never leaves a view, so such a test moves it off the link first.
 - The frames answer at their next drawn frame, or after 100 ms, with the links under the mouse or with the focus, also those in open and closed shadow roots, and never hear the address; over an `<embed>` or `<object>`, such as a PDF, whose own links they can't see, the engine's word holds; no answer within a second counts as none.
   An answer from before the person or an agent did something, a frame showed another document or another page took the view's place counts for nothing, and the host asks again.
+- A stated limit: the engine doesn't report that the mouse left a link in a PDF for the viewer's own toolbar, so that link is told until the mouse is over the document again or leaves the view.
 - A stated limit: the engine reports a link the page's own script focuses like one the person reached with the keyboard, so that one counts too.
 
 ## The runtime's controls

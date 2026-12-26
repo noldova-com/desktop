@@ -87,16 +87,16 @@ test("a link in a PDF is told after quick moves too, and gone once the person le
   await expect(watch).toHaveAttribute("data-links", "none ");
 
   await expect(async () => {
-    await documents.movePointerAsync(x, 5);
+    await documents.movePointerAsync(10, y);
     await documents.movePointerAsync(x, y);
     await expect(watch).toHaveAttribute("data-links", new RegExp(` ${PdfDocument.LINK} $`, "u"), { timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
-  await documents.movePointerAsync(x, 5);
+  await documents.movePointerAsync(10, y);
   for (let step = 0; step < 30; step++)
     await documents.movePointerAsync(x + step % 5, y);
 
   await expect(watch).toHaveAttribute("data-links", new RegExp(` ${PdfDocument.LINK} $`, "u"));
-  await documents.movePointerAsync(x, 5);
+  await documents.movePointerAsync(10, y);
   await expect(watch).toHaveAttribute("data-links", / none $/u);
 });
 
