@@ -43,6 +43,7 @@ import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
 import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { CommandService } from "./command.service.js";
+import { DeveloperToolsLookService } from "./developer-tools-look.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuBarService } from "./menu-bar.service.js";
@@ -71,6 +72,7 @@ export class WebViewService {
   private readonly automaticFocus: AutomaticFocusService = inject(AutomaticFocusService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
+  private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
@@ -148,10 +150,12 @@ export class WebViewService {
   }
 
   public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloadRules, sessionKey: string | null,
-    injector: Injector): Promise<WebViewHandle> {
+    injector: Injector, allowsDeveloperTools: boolean = false): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, sessionKey);
+    if (allowsDeveloperTools)
+      this.toolsLook.start();
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, sessionKey, allowsDeveloperTools);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id),
@@ -246,6 +250,15 @@ export class WebViewService {
       return;
     const request = { [Resources.webViewTextField]: String.empty, [Resources.webViewMatchCaseField]: false };
     void this.bridge.findInWebViewAsync(handle.moduleId, handle.id, request).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  public async openDeveloperToolsAsync(handle: WebViewHandle): Promise<boolean> {
+    return !handle.isClosed && await this.bridge.openDeveloperToolsAsync(handle.moduleId, handle.id);
+  }
+
+  public async closeDeveloperToolsAsync(handle: WebViewHandle): Promise<void> {
+    if (!handle.isClosed)
+      await this.bridge.closeDeveloperToolsAsync(handle.moduleId, handle.id);
   }
 
   public watchDismissal(handle: WebViewHandle, watch: number | null): void {
@@ -351,6 +364,8 @@ export class WebViewService {
       return;
     if (event.kind === WebViewEventKind.FullScreen)
       this.followFullScreen(handle, event);
+    if (event.kind === WebViewEventKind.DeveloperTools)
+      handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
     try {
       handle.receive(event);
     }

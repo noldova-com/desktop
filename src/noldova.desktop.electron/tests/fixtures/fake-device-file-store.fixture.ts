@@ -11,6 +11,7 @@ import type { IDeviceFileStore } from "@noldova/desktop.electron";
 
 export class FakeDeviceFileStore implements IDeviceFileStore {
   public readonly writes: JsonObject[] = [];
+  public readonly heldReads: Promise<JsonObject | null>[] = [];
   public kept: JsonObject | null = null;
   public reads: number = 0;
   public readFailure: Error | undefined;
@@ -26,6 +27,9 @@ export class FakeDeviceFileStore implements IDeviceFileStore {
 
   public readAsync(): Promise<JsonObject | null> {
     this.reads++;
+    const held = this.heldReads.shift();
+    if (!Object.isUndefined(held))
+      return held;
     return Object.isUndefined(this.readFailure) ? Promise.resolve(this.kept) : Promise.reject(this.readFailure);
   }
 

@@ -20,6 +20,7 @@ import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixtu
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
+import { TestStepFixture } from "../../fixtures/test-step.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
@@ -163,8 +164,10 @@ export class StopMethodTests {
       using connecting = await RawConnectionFixture.connectAsync(Endpoint.parse(discovery.endpoint));
       await RuntimeHostFixture.callAsync(leaving, "main:1", ShellMethods.work, null);
       const work = host.work.begin("Indexing the project");
+      const deciding = host.events.declare(new QualifiedName("notes", "deciding"));
       const decided = Promise.withResolvers<RawConnectionFixture | null>();
       work.signal.addEventListener("abort", () => {
+        deciding.publish(null);
         RawConnectionFixture.connectAsync(Endpoint.parse(discovery.endpoint)).then(t => {
           t.sendMessages(greeting);
           decided.resolve(t);
@@ -177,10 +180,14 @@ export class StopMethodTests {
       else
         host.requestStop("test");
       connecting.sendMessages(greeting);
-      using late = await decided.promise;
+      using late = await new TestStepFixture().runAsync("the runtime's decision to stop", () => decided.promise);
       await WaitFixture.reachAsync("the end of both connections", () => connecting.isClosed && (Object.isNull(late) || late.isClosed));
 
-      Assert.areEqual("0|0", `${connecting.frameCount}|${Object.isNull(late) ? 0 : late.frameCount}`);
+      const answers: string[] = [];
+      while (connecting.frameCount > 0)
+        answers.push(await connecting.readTextAsync());
+      Assert.isTrue(answers.length === 0 || (isAsked && answers.some(t => t.includes("notes.deciding"))));
+      Assert.areEqual(0, Object.isNull(late) ? 0 : late.frameCount);
       Assert.areEqual(isAsked ? "request" : "test", await host.waitForStopAsync());
     });
   }

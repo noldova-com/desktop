@@ -52,6 +52,7 @@ export class WebViewHandle implements IOwnedWebView {
   public isControlled: boolean = false;
   public isFullScreen: boolean = false;
   public wasFullScreen: boolean = false;
+  public hasDeveloperTools: boolean = false;
   public agentInputs: number = 0;
   public keptFocus: HTMLElement | null = null;
   public isFocusHeld: boolean = false;
@@ -163,6 +164,14 @@ export class WebViewHandle implements IOwnedWebView {
     this.host.endFind(this);
   }
 
+  public openDeveloperToolsAsync(): Promise<boolean> {
+    return this.host.openDeveloperToolsAsync(this);
+  }
+
+  public closeDeveloperToolsAsync(): Promise<void> {
+    return this.host.closeDeveloperToolsAsync(this);
+  }
+
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -225,6 +234,7 @@ export class WebViewHandle implements IOwnedWebView {
     this.isClosedValue = true;
     this.pageWait.stop();
     this.isFullScreen = false;
+    this.hasDeveloperTools = false;
     this.listeners.clear();
     this.dismissals.clear();
     this.links.clear();

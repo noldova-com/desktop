@@ -35,7 +35,7 @@ export class WebViewMenu {
   private static readonly NO_PRESS: IWebViewPointerEvent = { type: Resources.mouseDownType, x: -1, y: -1 };
 
   private readonly session: IWebViewSession;
-  private readonly allowsInspect: boolean;
+  private readonly inspectAsync: ((x: number, y: number) => Promise<boolean>) | null;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly clock: () => number;
   private readonly noteEnd: () => void;
@@ -47,10 +47,10 @@ export class WebViewMenu {
   private press: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
   private point: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
 
-  public constructor(session: IWebViewSession, allowsInspect: boolean, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    clock: () => number = Date.now, noteEnd: () => void = () => undefined) {
+  public constructor(session: IWebViewSession, inspectAsync: ((x: number, y: number) => Promise<boolean>) | null,
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, clock: () => number = Date.now, noteEnd: () => void = () => undefined) {
     this.session = session;
-    this.allowsInspect = allowsInspect;
+    this.inspectAsync = inspectAsync;
     this.waitAsync = waitAsync;
     this.clock = clock;
     this.noteEnd = noteEnd;
@@ -135,8 +135,7 @@ export class WebViewMenu {
         guest.copyImageAt(shown.x, shown.y);
         return true;
       case WebViewMenuAction.Inspect:
-        guest.inspectElement(shown.x, shown.y);
-        return true;
+        return await this.inspectAsync?.(shown.x, shown.y) === true;
       default: {
         const point = this.point;
         const zoom = guest.getZoomFactor();
@@ -211,7 +210,7 @@ export class WebViewMenu {
       [WebViewMenuAction.StopLoopingMedia, isLoopable && media.isLooping],
       [WebViewMenuAction.ShowMediaControls, hasSwitch && !media.isControlsVisible],
       [WebViewMenuAction.HideMediaControls, hasSwitch && media.isControlsVisible],
-      [WebViewMenuAction.Inspect, this.allowsInspect]
+      [WebViewMenuAction.Inspect, !Object.isNull(this.inspectAsync)]
     ]);
     return [...offers].filter(([, isOffered]) => isOffered).map(([action]) => action);
   }

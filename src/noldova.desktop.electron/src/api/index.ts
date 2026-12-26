@@ -16,6 +16,9 @@ export type { IMainProcessEnvironment } from "../interfaces/i-main-process-envir
 export type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 export type { IDeviceFileStore } from "../interfaces/i-device-file-store.js";
 export type { IDialogHost } from "../interfaces/i-dialog-host.js";
+export type { IDeveloperToolsFace } from "../interfaces/i-developer-tools-face.js";
+export type { IDeveloperToolsOptions } from "../interfaces/i-developer-tools-options.js";
+export type { IDeveloperToolsWindow } from "../interfaces/i-developer-tools-window.js";
 export type { IDisplayHost } from "../interfaces/i-display-host.js";
 export type { IChildProcessGoneDetails } from "../interfaces/i-child-process-gone-details.js";
 export type { ICommandLineHost } from "../interfaces/i-command-line-host.js";

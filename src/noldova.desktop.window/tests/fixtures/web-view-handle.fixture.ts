@@ -27,6 +27,7 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public readonly links: Set<(link: IWebViewLink | null) => void> = new Set();
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
+  public hasDeveloperTools: boolean = false;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {
     this.id = id;
@@ -117,6 +118,16 @@ export class WebViewHandleFixture implements IOwnedWebView {
 
   public endFind(): void {
     this.calls.push("end find");
+  }
+
+  public openDeveloperToolsAsync(): Promise<boolean> {
+    this.calls.push("open developer tools");
+    return Promise.resolve(true);
+  }
+
+  public closeDeveloperToolsAsync(): Promise<void> {
+    this.calls.push("close developer tools");
+    return Promise.resolve();
   }
 
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
