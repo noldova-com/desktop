@@ -117,7 +117,7 @@ export class WindowListTests {
     await Condition.waitAsync(() => WindowListTests.keys(files)[1] === "main");
     first.calls.length = 0;
     second.calls.length = 0;
-    electron.app.emit("second-instance");
+    electron.app.emit("second-instance", {}, [], String.empty);
 
     Assert.areEqual("main", WindowListTests.keys(files).at(-1));
     Assert.isTrue(first.calls.includes("focus"), first.calls.join(","));
