@@ -857,6 +857,7 @@ export class Resources {
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
+  public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly permissionsField: string = "permissions";
   public static readonly canRememberField: string = "canRemember";
   public static readonly fromLinkField: string = "fromLink";
@@ -2783,6 +2784,10 @@ export class Resources {
 
   public static formatWebViewSessionRefused(module: string, view: string): string {
     return `Web view ${view} of ${module} did not restore its kept session, as its page is not one the view may open now.`;
+  }
+
+  public static formatWebViewSessionNotBehind(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not put its kept history behind the address it opens, so it loads the address alone: ${error}`;
   }
 
   public static formatWebViewSessionNotRestored(module: string, view: string, error: string): string {

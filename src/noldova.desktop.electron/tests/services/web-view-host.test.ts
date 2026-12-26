@@ -1701,7 +1701,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify([
       { kind: "Started" },
       { kind: "Started" },
-      { kind: "Refused", origin: "https://a.example.org" },
+      { kind: "Refused", origin: "https://a.example.org", isUnreachable: true },
       { kind: "Started" },
       { kind: "Refused", origin: "https://example.net" },
       { kind: "Started" },
@@ -1882,6 +1882,29 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify([{ kind: "Refused", origin: "https://example.net" }, { kind: "Started" }]), JSON.stringify(fromLast));
     Assert.areEqual(JSON.stringify({ call: this.calls, value: { kind: "NoHistory" } }), JSON.stringify(byRuntime));
     Assert.areEqual("back,forward,stop,reload", view.contents.calls.join(","));
+  }
+
+  @TestMethod
+  public async answersAReloadAndAStepBackToAnAllowedSiteThatCannotBeReachedAsUnreachable(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron);
+    const view = WebViewHostTests.view(electron, 0);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    session.addresses.set("example.net", ["127.0.0.1"]);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com", "https://example.net"]);
+    view.contents.show("https://example.net/a");
+    view.contents.show("https://example.com/b");
+
+    const back = await electron.ipcMain.invoke("desktop:webViewAct", event, "browser", "1", "Back");
+    view.contents.index = 0;
+    view.contents.url = "https://example.net/a";
+    const reload = await electron.ipcMain.invoke("desktop:webViewAct", event, "browser", "1", "Reload");
+
+    const refused = { kind: "Refused", origin: "https://example.net", isUnreachable: true };
+    Assert.areEqual(JSON.stringify([refused, refused]), JSON.stringify([back, reload]));
+    Assert.areEqual("", view.contents.calls.join(","));
   }
 
   @TestMethod
@@ -2415,7 +2438,7 @@ export class WebViewHostTests {
     ];
 
     Assert.areEqual("false,false,false,false,true,true,true,true,true,true", passes.join(","));
-    Assert.areEqual(JSON.stringify([{ address: "https://cdn.example.com/", origin: "https://cdn.example.com", isRedirect: false, fromPress: false }]),
+    Assert.areEqual(JSON.stringify([{ address: "https://cdn.example.com/", origin: "https://cdn.example.com", isRedirect: false, fromPress: false, isUnreachable: true }]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "NavigationRefused").map(t => t["details"])));
   }
 
@@ -2443,8 +2466,8 @@ export class WebViewHostTests {
 
     Assert.areEqual("true,false,false,false,false,true,true,false", [...passes, redirected, landed].join(","));
     Assert.areEqual(JSON.stringify([
-      { address: "https://example.com/", origin: "https://example.com", isRedirect: false, fromPress: false },
-      { address: "https://example.com/home", origin: "https://example.com", isRedirect: true, fromPress: false }
+      { address: "https://example.com/", origin: "https://example.com", isRedirect: false, fromPress: false, isUnreachable: true },
+      { address: "https://example.com/home", origin: "https://example.com", isRedirect: true, fromPress: false, isUnreachable: true }
     ]), JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "NavigationRefused").map(t => t["details"])));
     Assert.areEqual(JSON.stringify([{ address: "https://example.com/frame", origin: "https://example.com", isRedirect: false, frameId: 5 }]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "FrameNavigationRefused").map(t => t["details"])));

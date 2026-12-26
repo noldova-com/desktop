@@ -122,6 +122,18 @@ export class WebViewCacheGuardTests {
   }
 
   @TestMethod
+  public async asksTheSiteAnewInPlaceOfThePagesOwnWordAndMarksARequestThatGoesPastTheCacheAsAnyOther(): Promise<void> {
+    const request: IWebViewRequest = { ...WebViewCacheGuardTests.request(1), requestHeaders: { "Accept": "a", "Cache-Control": "max-age=0" } };
+    const anew = await this.guard.sendAsync(request, { cancel: false }, true);
+    const judged = await this.guard.sendAsync(WebViewCacheGuardTests.request(2, "https://example.com/b.js"), { cancel: false, requestHeaders: { Accept: "b" } }, true);
+    const past = await this.guard.sendAsync(WebViewCacheGuardTests.request(3), { cancel: false }, true);
+
+    Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: { "Accept": "a", "Cache-Control": "no-cache" } }), JSON.stringify(anew));
+    Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: { "Accept": "b", "Cache-Control": "no-cache" } }), JSON.stringify(judged));
+    Assert.areEqual("if-unmodified-since", Object.keys(past.requestHeaders ?? {}).join(","));
+  }
+
+  @TestMethod
   public async marksWithADateAheadBesideTheOtherHeadersAndKeepsThePagesOwnDate(): Promise<void> {
     await this.marksAsync(1);
     const headers = (await this.guard.sendAsync({ ...WebViewCacheGuardTests.request(2), requestHeaders: { Accept: "a" } }, { cancel: false })).requestHeaders ?? {};

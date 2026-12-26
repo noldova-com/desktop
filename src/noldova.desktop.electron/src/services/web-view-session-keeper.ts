@@ -28,16 +28,14 @@ export class WebViewSessionKeeper {
 
   public readonly saved: WebViewSavedSession | null;
   public readonly keepsFormText: boolean;
-  public readonly isCopy: boolean;
 
   public constructor(record: WebViewSessionRecord | null, saved: WebViewSavedSession | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    keepsFormText: boolean = !Object.isNull(record), isCopy: boolean = false) {
+    keepsFormText: boolean = !Object.isNull(record)) {
     this.record = record;
     this.saved = saved;
     this.shown = saved;
     this.waitAsync = waitAsync;
     this.keepsFormText = keepsFormText;
-    this.isCopy = isCopy;
   }
 
   public get name(): string | null {
