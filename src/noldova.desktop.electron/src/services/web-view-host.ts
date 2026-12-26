@@ -1136,7 +1136,9 @@ export class WebViewHost {
   private async createKeeperAsync(windowId: number, info: WebViewInfo, session: IWebViewSession, rules: WebViewHistoryRules,
     waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>): Promise<WebViewSessionKeeper> {
     const record = this.createRecord(windowId, info, session, rules.sessionKey);
-    const saved = Object.isNull(record) ? null : await record.readAsync();
+    if (rules.startsFresh)
+      record?.drop();
+    const saved = Object.isNull(record) || rules.startsFresh ? null : await record.readAsync();
     const source = Object.isNull(rules.historyOf) ? null : this.find(windowId, info.module, rules.historyOf);
     const copy = Object.isNull(source) || source.info.profileKey !== info.profileKey ? null : await source.copySessionAsync();
     return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, rules.keepsFormText || !Object.isNull(record));
