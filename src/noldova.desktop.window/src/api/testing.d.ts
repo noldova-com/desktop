@@ -10,7 +10,7 @@ import type { Provider, Signal, Type } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import type { AgentControlState, SettingScope, WebViewDownload } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { DockSide, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
+import type { DockSide, IWindowDialog, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
 
 /**
  * The formats a module's tests give {@link TimeFormatService}, in place of the
@@ -1906,6 +1906,34 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null>;
+
+  /**
+   * Stands in for {@link IWindowPartContext.openDialogAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it
+   * returns rejects rather than the call throwing.
+   *
+   * @typeParam T The dialog component's type.
+   *
+   * @param load Loads the dialog component's type.
+   * @param initialFocus The selector of the element that gets the focus.
+   *
+   * @returns What the answer returns.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerOpenDialogAsync(fake: FakeWindowPartContext): void {
+   *   fake.answer("openDialogAsync", () => Promise.resolve(null));
+   * }
+   * ```
+   */
+  public openDialogAsync<T>(load: () => Promise<Type<T>>, initialFocus?: string): Promise<IWindowDialog<T> | null>;
 
   /**
    * Tells each listener of {@link IWindowPartContext.onDocumentClosed} for the

@@ -15,7 +15,7 @@ import {
   KeyChord,
   WebViewAction,
   WebViewAnswered,
-  WebViewDownloadPermit,
+  WebViewDataKind, WebViewDownloadPermit,
   WebViewDownloadRules,
   WebViewDownloads,
   WebViewEvent,
@@ -54,6 +54,7 @@ import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.rea
 import { ShortcutPress } from "../models/shortcut-press.js";
 import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
+import type { WebViewPoint } from "../models/web-view-point.js";
 import { WebViewProfile } from "../models/web-view-profile.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
@@ -85,6 +86,7 @@ export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
   private static readonly SITE_ACTIONS: readonly WebViewAction[] = [WebViewAction.Navigate, WebViewAction.Send, ...WebViewHost.MOVES];
   private static readonly DOWNLOADS: readonly WebViewDownloads[] = Object.values(WebViewDownloads);
+  private static readonly DATA_KINDS: readonly WebViewDataKind[] = Object.values(WebViewDataKind);
   private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
   private static readonly ANSWERS: readonly WebViewPermissionAnswer[] = Object.values(WebViewPermissionAnswer);
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
@@ -104,7 +106,7 @@ export class WebViewHost {
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
   private readonly fillScreen: (windowId: number, isFullScreen: boolean) => void;
-  private readonly readWindowTop: (windowId: number) => number | undefined;
+  private readonly readWindowPlace: (windowId: number) => WebViewPoint | undefined;
   private readonly downloads: WebViewDownloadRegistry;
   private readonly filterCaller: IWebViewFilterCaller;
   private readonly followSpelling: (session: ISpellCheckHost) => void;
@@ -150,7 +152,7 @@ export class WebViewHost {
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
     fillScreen: (windowId: number, isFullScreen: boolean) => void,
-    readWindowTop: (windowId: number) => number | undefined,
+    readWindowPlace: (windowId: number) => WebViewPoint | undefined,
     downloads: WebViewDownloadRegistry,
     filterCaller: IWebViewFilterCaller,
     followSpelling: (session: ISpellCheckHost) => void,
@@ -173,7 +175,7 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     this.fillScreen = fillScreen;
-    this.readWindowTop = readWindowTop;
+    this.readWindowPlace = readWindowPlace;
     this.downloads = downloads;
     this.filterCaller = filterCaller;
     this.followSpelling = followSpelling;
@@ -226,13 +228,13 @@ export class WebViewHost {
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       (t, details = {}) => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t, ...details }),
-      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
+      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowPlace(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule);
     if (this.clearsOf(profile.id) !== clears)
-      open.clearProfile();
+      WebViewHost.clearView(open, WebViewHost.DATA_KINDS);
     this.views.set(info.id, open);
     open.downloads.open(rules, () => this.downloads.cancelWaiting(info.id));
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -435,6 +437,14 @@ export class WebViewHost {
     return true;
   }
 
+  public watchLink(windowId: number, module: unknown, view: unknown, isWatched: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || !Object.isBoolean(isWatched))
+      return false;
+    open.watchLink(isWatched);
+    return true;
+  }
+
   public setShortcuts(windowId: number, keys: unknown): boolean {
     const names = WebViewHost.readStrings(keys);
     const chords = Object.isNull(names) ? [] : names.map(t => KeyChord.find(t)).filter((t): t is KeyChord => !Object.isNull(t));
@@ -558,24 +568,54 @@ export class WebViewHost {
   }
 
   private async clearProfileAsync(command: WebViewCommand): Promise<WebViewAnswered> {
-    const profileKey = String(command.value);
-    const id = Resources.formatWebViewPartition(command.module, profileKey);
+    const reader = Object.isString(command.value) ? null : JsonReader.fromValue(command.value);
+    const profileKey = reader?.readString(Resources.profileKeyField) ?? String(command.value);
+    const named = reader?.readValue(Resources.kindsField);
+    const kinds = Array.isArray(named) ? WebViewHost.DATA_KINDS.filter(t => named.includes(t)) : WebViewHost.DATA_KINDS;
     const views = [...this.views.values()].filter(t => t.info.module === command.module && t.info.profileKey === profileKey);
-    this.profileClears.set(id, this.clearsOf(id) + 1);
+    if (kinds.includes(WebViewDataKind.SiteData)) {
+      const id = Resources.formatWebViewPartition(command.module, profileKey);
+      this.profileClears.set(id, this.clearsOf(id) + 1);
+    }
     for (const open of views)
-      open.clearProfile();
-    const profile = await this.profiles.readAsync(command.module, profileKey);
-    const sessions = [...new Set([profile.partition, profile.id])].map(t => this.readSession(t));
-    const isDropped = await this.store.dropProfileAsync(profile.folder, command.module);
-    const book = this.bookOf(command.module, profileKey);
-    await book.loadAsync();
-    const isForgotten = await book.clearAsync();
-    const clears = await Promise.all(sessions.map(t => WebViewHost.clearsAsync(() => t.clearStorageDataAsync())));
-    if (!isDropped || !isForgotten || clears.includes(false))
+      WebViewHost.clearView(open, kinds);
+    const clears = await Promise.all(kinds.map(t => this.clearKindAsync(t, command.module, profileKey)));
+    if (clears.includes(false))
       return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
-    for (const open of views)
-      this.report(open, WebViewHost.createEvent(open, WebViewEventKind.ProfileCleared, { [Resources.profileKeyField]: profileKey }));
+    if (kinds.includes(WebViewDataKind.SiteData))
+      for (const open of views)
+        this.report(open, WebViewHost.createEvent(open, WebViewEventKind.ProfileCleared, { [Resources.profileKeyField]: profileKey }));
     return new WebViewAnswered(command.call);
+  }
+
+  private static clearView(open: OpenWebView, kinds: readonly WebViewDataKind[]): void {
+    if (kinds.includes(WebViewDataKind.Permissions))
+      open.forgetPermissions();
+    if (kinds.includes(WebViewDataKind.SiteData))
+      open.clearProfile();
+  }
+
+  private clearKindAsync(kind: WebViewDataKind, module: string, profileKey: string): Promise<boolean> {
+    switch (kind) {
+      case WebViewDataKind.SiteData:
+        return this.clearSitesAsync(module, profileKey);
+      case WebViewDataKind.Permissions:
+        return this.forgetPermissionsAsync(module, profileKey);
+    }
+  }
+
+  private async clearSitesAsync(module: string, profileKey: string): Promise<boolean> {
+    const profile = await this.profiles.readAsync(module, profileKey);
+    const sessions = [...new Set([profile.partition, profile.id])].map(t => this.readSession(t));
+    const isDropped = await this.store.dropProfileAsync(profile.folder, module);
+    const clears = await Promise.all(sessions.map(t => WebViewHost.clearsAsync(() => t.clearStorageDataAsync())));
+    return isDropped && !clears.includes(false);
+  }
+
+  private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {
+    const book = this.bookOf(module, profileKey);
+    await book.loadAsync();
+    return book.clearAsync();
   }
 
   private async changePrivacyAsync(command: WebViewCommand): Promise<WebViewAnswered> {

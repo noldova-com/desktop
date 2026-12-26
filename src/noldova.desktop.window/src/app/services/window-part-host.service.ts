@@ -15,6 +15,7 @@ import {
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
   type WebViewDownloadAction, type WebViewDownloadRules, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
+import { DialogService } from "@noldova/ui.components.angular";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
@@ -40,6 +41,7 @@ import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
 import type { IUndoProvider } from "../interfaces/i-undo-provider.js";
 import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
+import type { IWindowDialog } from "../interfaces/i-window-dialog.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPart } from "../interfaces/i-window-part.js";
 import type { IWindowPartContext } from "../interfaces/i-window-part-context.js";
@@ -75,6 +77,7 @@ import type { StartupState } from "../models/startup-state.js";
 import type { ViewBadge } from "../models/view-badge.js";
 import type { ViewContribution } from "../models/view-contribution.js";
 import type { ViewPlace } from "../models/view-place.js";
+import { WindowDialog } from "../models/window-dialog.js";
 import { WindowPartActivation } from "../models/window-part-activation.js";
 import { WindowPartContext } from "../models/window-part-context.js";
 import type { WindowPartSource } from "../models/window-part-source.js";
@@ -146,6 +149,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
+  private readonly dialogs: DialogService = inject(DialogService);
   private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
@@ -528,6 +532,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public openBelowWindowRow<T>(context: IWindowPartContext, component: Type<T>): IWindowPalette<T> | null {
     return this.overlays.open(component, this.createPartInjector(context, signal(false).asReadonly()), Resources.windowPalettePaneClass);
+  }
+
+  public openDialog<T>(component: Type<T>, initialFocus?: string): IWindowDialog<T> {
+    return new WindowDialog(this.dialogs.open(component, initialFocus));
   }
 
   public confirmAsync(question: Confirmation, signal: AbortSignal): Promise<boolean> {

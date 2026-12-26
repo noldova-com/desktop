@@ -1269,6 +1269,40 @@ export interface IWebViewNavigateOptions {
 }
 
 /**
+ * The link the person points at in a web view's page, or reached with the
+ * keyboard.
+ */
+export interface IWebViewLink {
+  /**
+   * The link's address as the page has it, such as `https://example.com/a` or
+   * `mailto:`; the middle of one longer than 4,096 characters is an ellipsis.
+   */
+  readonly address: string;
+
+  /**
+   * Where the person's mouse was last in the view, also for a link reached
+   * with the keyboard; null when it hasn't been in the page or its place
+   * isn't known.
+   */
+  readonly pointer: IWebViewPoint | null;
+}
+
+/**
+ * A place in a web view, in CSS pixels of the window whatever the page's zoom.
+ */
+export interface IWebViewPoint {
+  /**
+   * The distance from the view's left edge.
+   */
+  readonly x: number;
+
+  /**
+   * The distance from the view's top edge.
+   */
+  readonly y: number;
+}
+
+/**
  * The result of a search in a web view's page.
  */
 export interface IWebViewFound {
@@ -1777,6 +1811,34 @@ export interface IWebViewHandle {
   watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;
 
   /**
+   * Tells the link the person points at in the view's page, or reached with
+   * the keyboard, also in the page's frames, and null once there is none, such
+   * as after the mouse left the link or the page went away. It tells the link
+   * again as the mouse moves over it, so what shows the address can keep out of
+   * the mouse's way. Only the newest comes, at most once a frame. A link that comes under the
+   * mouse or gets the focus through the runtime part's calls doesn't count
+   * until the person presses something in the page. The window
+   * hears nothing of links while no listener waits, and keeps no address.
+   *
+   * The address is the page's own text: show it as text, never load it. One
+   * longer than 4,096 characters has its middle replaced by an ellipsis.
+   *
+   * @param listener Receives each link, or null.
+   * @returns The release; closing the view releases the listener too.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export function showLinks(view: IWebViewHandle, label: HTMLElement): () => void {
+   *   return view.watchLink(t => {
+   *     label.textContent = t?.address ?? "";
+   *   });
+   * }
+   * ```
+   */
+  watchLink(listener: (link: IWebViewLink | null) => void): () => void;
+
+  /**
    * Ends the view and its pending calls; nothing happens once it is closed.
    *
    * @example
@@ -1899,6 +1961,32 @@ export interface IWebViewLayer<T> {
 
   /**
    * Closes the layer and its window; does nothing once it is closed.
+   */
+  close(): void;
+}
+
+/**
+ * A dialog a window part opened with
+ * {@link IWindowPartContext.openDialogAsync}. It closes when
+ * {@link IWindowDialog.close} is called and when the part is withdrawn; focus
+ * then goes back to where it was, when that is still there. The component
+ * hears its own close button and Escape through the kit's dialog, and closes
+ * it.
+ */
+export interface IWindowDialog<T> {
+  /**
+   * The dialog's component, whose inputs the part sets and whose outputs it
+   * hears; nullable as in the CDK's `DialogRef`.
+   */
+  readonly componentRef: ComponentRef<T> | null;
+
+  /**
+   * Resolves once, when the dialog closes, whichever way it closes.
+   */
+  readonly closed: Promise<void>;
+
+  /**
+   * Closes the dialog; does nothing once it is closed.
    */
   close(): void;
 }
@@ -3906,6 +3994,32 @@ export interface IWindowPartContext {
    * ```
    */
   openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null>;
+
+  /**
+   * Opens a small modal dialog with the part's own component, whose template
+   * is the kit's `nol-dialog`, for a question that {@link confirmAsync} can't
+   * ask, such as one with choices. A component of the module that already
+   * shows opens its dialogs with the kit's `DialogService`; this is for a
+   * command, which has none. The component gets no {@link WindowPartTokens}.
+   *
+   * @param load Loads the dialog's component.
+   * @param initialFocus The selector of the element in the dialog that gets
+   * the focus; its close button when left out.
+   * @returns The dialog, or null when the part was withdrawn while the
+   * component loaded, in which case it is never created.
+   * @throws Error asynchronously, rejecting the promise, with what `load`
+   * rejects with, or with what the component throws as it is created.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function exportAsync(context: IWindowPartContext): Promise<void> {
+   *   const dialog = await context.openDialogAsync(() => import("./export-dialog.component.js").then(t => t.ExportDialogComponent), ".notes-export-cancel");
+   *   dialog?.componentRef?.instance.answered.subscribe(() => dialog.close());
+   * }
+   * ```
+   */
+  openDialogAsync<T>(load: () => Promise<Type<T>>, initialFocus?: string): Promise<IWindowDialog<T> | null>;
 
   /**
    * Asks the person to confirm what they are about to do, in a dialog with a
