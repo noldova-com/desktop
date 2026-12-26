@@ -15,7 +15,7 @@ import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.
 
 @TestClass
 export class WebViewFrameRoomTests {
-  private static readonly OWNERS: ReadonlyMap<unknown, number> = new Map([["middle", 1], ["inner", 2]]);
+  private static readonly OWNERS: ReadonlyMap<unknown, number> = new Map([["middle", 1], ["inner", 2], ["late", 3]]);
 
   private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
   private readonly room: WebViewFrameRoom = new WebViewFrameRoom();
