@@ -150,6 +150,10 @@ export class MigratedDatabase implements Disposable {
     this.close();
   }
 
+  protected define(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void {
+    this.connection.function(name, { deterministic: true, directOnly: true }, action);
+  }
+
   protected static async migrateAsync(
     file: string,
     name: string,

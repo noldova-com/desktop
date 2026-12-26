@@ -29,4 +29,6 @@ export interface IModuleDatabase {
   settleRestored?(): void;
 
   findRestorableAsync?(): Promise<Date | null>;
+
+  addFunction?(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void;
 }
