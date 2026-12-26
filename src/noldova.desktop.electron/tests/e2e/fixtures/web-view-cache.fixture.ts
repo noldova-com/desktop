@@ -27,6 +27,7 @@ export class WebViewCacheFixture implements AsyncDisposable {
   public static readonly LOCAL_SITE: string = "127.0.0.1";
   private static readonly PUBLIC_ADDRESS: string = "203.0.113.7";
   private static readonly HOST: string = "127.0.0.1";
+  private static readonly COMPILED: string = "Code Cache";
   private static readonly PART: string = "x".repeat(100_000);
 
   private readonly mainProcess: MainProcessFixture;
@@ -148,6 +149,11 @@ export class WebViewCacheFixture implements AsyncDisposable {
     return this.runAsync(`fetch(${JSON.stringify(`${this.originOf(site)}${file}`)}, ${JSON.stringify(options)}).then(async t => t.status + " " + (await t.text()).length).catch(() => "failed")`);
   }
 
+  public async runScriptAsync(file: string): Promise<void> {
+    for (let run = 0; run < 3; run++)
+      expect(await this.runAsync(`new Promise(t => { const script = document.createElement("script"); script.src = ${JSON.stringify(file)}; script.onload = () => t("ran"); script.onerror = () => t("failed"); document.head.append(script); })`)).toBe("ran");
+  }
+
   public async cutOffAsync(file: string): Promise<void> {
     await this.runAsync(`(async () => { globalThis.cut = new AbortController(); const answer = await fetch(${JSON.stringify(`${this.originOf(WebViewCacheFixture.SITE)}${file}`)}, { signal: cut.signal }); await answer.body.getReader().read(); return "begun"; })()`);
     await this.runAsync("cut.abort(), \"cut\"");
@@ -164,10 +170,14 @@ export class WebViewCacheFixture implements AsyncDisposable {
     await expect.poll(() => this.asked).toContain(`GET ${file}`);
   }
 
-  public static async findNamingAsync(folder: string, text: string): Promise<readonly string[]> {
+  public static findCompiledAsync(folder: string, script: string): Promise<readonly string[]> {
+    return WebViewCacheFixture.findNamingAsync(folder, script, WebViewCacheFixture.COMPILED);
+  }
+
+  public static async findNamingAsync(folder: string, text: string, part: string = String.empty): Promise<readonly string[]> {
     const found: string[] = [];
     for (const entry of await readdir(folder, { recursive: true, withFileTypes: true }))
-      if (entry.isFile() && (await readFile(path.join(entry.parentPath, entry.name))).includes(text))
+      if (entry.isFile() && entry.parentPath.includes(part) && (await readFile(path.join(entry.parentPath, entry.name))).includes(text))
         found.push(entry.name);
     return found;
   }
@@ -235,7 +245,9 @@ export class WebViewCacheFixture implements AsyncDisposable {
     const time = this.asked.filter(t => t === `GET ${file}`).length;
     const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": file.startsWith("/check") ? "max-age=0" : "max-age=3600", "ETag": "\"one\"", "Accept-Ranges": "bytes" };
     const large = { ...headers, "Content-Length": 2 * WebViewCacheFixture.PART.length };
-    if (file.startsWith("/large"))
+    if (file.startsWith("/script"))
+      response.writeHead(200, { ...headers, "Content-Type": "text/javascript" }).end(`globalThis.kept = () => "${WebViewCacheFixture.PART}"; globalThis.kept();`);
+    else if (file.startsWith("/large"))
       response.writeHead(200, headers).end(WebViewCacheFixture.PART.repeat(20));
     else if (file.startsWith("/varied"))
       response.writeHead(200, { ...headers, "No-Vary-Search": "params" }).end("varied");

@@ -595,7 +595,7 @@ export declare enum WebViewDataKind {
   Permissions = "Permissions",
 
   /**
-   * The sites' pictures, scripts and other files in the profile's HTTP cache, which go with `SiteData` too.
+   * The sites' pictures, scripts and other files in the profile's HTTP cache and the engine's compiled copies of the scripts, which go with `SiteData` too.
    */
   SavedFiles = "SavedFiles"
 }

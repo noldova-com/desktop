@@ -459,7 +459,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 |---|---|
 | `SiteData` | What the sites saved: the cookies, the storage, the cache and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
 | `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. |
-| `SavedFiles` | The pictures, scripts and other files in the profile's [HTTP cache](#the-http-cache), which go with `SiteData` too. |
+| `SavedFiles` | The pictures, scripts and other files in the profile's [HTTP cache](#the-http-cache) and the engine's compiled copies of the scripts, which go with `SiteData` too. |
 
 - With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
 - With `Permissions` alone, the sites keep what they saved, no call ends and no view raises `ProfileCleared`.
@@ -944,6 +944,7 @@ A profile's sites open faster the second time, since the engine keeps their pict
 - On Windows the engine starts to keep that size about five and a half minutes after the cache opens.
   Until then the cache can grow past it, and one that is more than 80 MB over its size is emptied at the next start.
 - Clearing a profile clears its cache too, as does a change, while the app runs, of the privacy settings that apply to requests, and `clearSiteDataAsync` clears what the site stored there.
+- The engine keeps compiled copies of the scripts beside the cache, so a page's scripts start faster; clearing the profile, its saved files or one site removes those of every site.
 - The cache starts empty when the app's last run didn't end with a quit, such as after a crash.
 - The files on the disk aren't encrypted.
 - An app whose own switches turn off the feature that keeps the sites apart has no cache.

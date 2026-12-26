@@ -247,6 +247,24 @@ test.describe("the HTTP cache of web views", () => {
     expect(cache.takeAsked()).toEqual(["GET /file", "GET /other", "GET /file"]);
   });
 
+  for (const [kind, clearAsync] of [["profile that was cleared", (t: WebViewCacheFixture) => t.clearProfileAsync()], ["profile whose saved files alone were cleared", (t: WebViewCacheFixture) => t.clearFilesAsync()],
+    ["site that was cleared", (t: WebViewCacheFixture) => t.clearSiteAsync(WebViewCacheFixture.SITE)]] as const)
+    test(`keeps no compiled script of a ${kind}`, async ({ mainProcess }) => {
+      await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+      const folder = await cache.locateDataAsync();
+      await cache.runScriptAsync("/script-one");
+      await mainProcess.restartAsync(async () => {
+        expect((await WebViewCacheFixture.findCompiledAsync(folder, "/script-one")).length).toBeGreaterThan(0);
+      });
+      await cache.showAsync(WebViewCacheFixture.SITE);
+
+      await clearAsync(cache);
+
+      await mainProcess.restartAsync(async () => {
+        expect(await WebViewCacheFixture.findCompiledAsync(folder, "/script-one")).toEqual([]);
+      });
+    });
+
   test("stays within its size", async ({ mainProcess }) => {
     test.skip(process.platform === "win32", "On Windows the engine starts to keep the size only about five and a half minutes after the cache opens.");
     await using cache = await WebViewCacheFixture.openAsync(mainProcess);
