@@ -286,6 +286,15 @@ test.describe("developer tools", () => {
     await expect.poll(() => tools.readStopsAsync()).toBe("start,start");
     await tools.commandAsync("Debugger.stepInto", {});
     await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own");
+
+    await tools.commandAsync("Debugger.setBlackboxPatterns", { patterns: [] });
+    await tools.commandAsync("Debugger.resume", {});
+    await menus.readAsync("setTimeout(function start() { debugger; library.run(function own() { return 1; }); }); true");
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own,start");
+    await tools.commandAsync("Debugger.stepOver", {});
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own,start,start");
+    await tools.stepIntoPastCallerAsync();
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own,start,start,own");
   });
 
   test("the tools wear the app's colors and fonts in Light and Dark, and have every variable the app sets", async ({ mainProcess }, testInfo) => {

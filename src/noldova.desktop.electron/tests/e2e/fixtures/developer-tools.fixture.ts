@@ -139,7 +139,7 @@ export class DeveloperToolsFixture {
       DevToolsAPI.dispatchMessage = text => {
         const { method, params, sessionId } = JSON.parse(text);
         if (method === "Debugger.paused")
-          stops.push({ sessionId, scriptId: params.callFrames[0].location.scriptId, name: params.callFrames[0].functionName });
+          stops.push({ sessionId, name: params.callFrames[0].functionName, caller: params.callFrames[1]?.location.scriptId });
         return send.call(DevToolsAPI, text);
       };
     })()`);
@@ -148,6 +148,13 @@ export class DeveloperToolsFixture {
   public async commandAsync(method: string, params: object): Promise<void> {
     await this.readAsync(`InspectorFrontendHost.sendMessageToBackend(JSON.stringify(
       { id: 900000 + Math.floor(performance.now()), method: ${JSON.stringify(method)}, params: ${JSON.stringify(params)}, sessionId: stops.at(-1).sessionId }))`);
+  }
+
+  public async stepIntoPastCallerAsync(): Promise<void> {
+    const scriptId = await this.readAsync("stops.findLast(t => t.name === \"own\").caller");
+    await this.commandAsync("Debugger.stepInto", {
+      skipList: [{ scriptId, start: { lineNumber: 0, columnNumber: 0 }, end: { lineNumber: 1, columnNumber: 0 } }]
+    });
   }
 
   public readStopsAsync(): Promise<unknown> {
