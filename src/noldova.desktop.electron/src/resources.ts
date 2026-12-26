@@ -951,6 +951,7 @@ export class Resources {
   public static readonly formWorld: string = "noldova.forms";
   public static readonly formBinding: string = "noldovaNoteSecret";
   public static readonly formBindingParams: object = { [Resources.nameField]: Resources.formBinding, [Resources.executionContextNameField]: Resources.formWorld };
+  public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly formReadScript: string = "noldovaForms()";
   public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
   public static readonly formSecretTokens: readonly string[] = ["one-time-code", "current-password", "new-password"];
@@ -3571,6 +3572,10 @@ export class Resources {
 
   public static formatWebViewTakesDrops(view: string, reason: string): string {
     return `Web view ${view} has a page or a frame that takes dropped files, or tells of none it refuses: ${reason}`;
+  }
+
+  public static formatWebViewHistoryNotHeard(view: string, reason: string): string {
+    return `Web view ${view} doesn't hear whether a page handles the presses for its history: ${reason}`;
   }
 
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {

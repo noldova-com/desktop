@@ -153,12 +153,20 @@ export class WebViewFrameSessions {
     const id = frame[Resources.idField];
     if (!Object.isUndefined(session) && String(frame[Resources.urlField]).startsWith(Resources.pdfViewerAddress))
       this.pdfViewers.add(session);
-    if (Object.isString(id))
-      void WebViewFileRule.refuseDropsOnPageAsync(guest, t => this.noteDrops(t), id, this.takesFiles, session);
+    if (!Object.isString(id))
+      return;
+    void WebViewFileRule.refuseDropsOnPageAsync(guest, t => this.noteDrops(t), id, this.takesFiles, session);
+    if (this.hearsHistory)
+      void WebViewHistoryPress.hearFrameAsync(guest, id, session).catch((error: unknown) => this.noteUnheard(String(error)));
   }
 
   private noteDrops(reason: string): void {
     this.log(Resources.formatWebViewTakesDrops(this.view, reason));
+  }
+
+  private noteUnheard(reason: string): void {
+    if (![...Resources.goneFrameErrors, ...Resources.goneDocumentErrors].some(t => reason.includes(t)))
+      this.log(Resources.formatWebViewHistoryNotHeard(this.view, reason));
   }
 
   private noteFailure(reason: string): void {

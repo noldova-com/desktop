@@ -2797,6 +2797,7 @@ export class WebViewHostTests {
     await WebViewHostTests.attachAsync(electron, answer.readObject("view").readString("id"), contents.id, "browser", platform);
     for (const type of ["mouseDown", "mouseUp"])
       contents.emit("before-mouse-event", {}, { type, button: "back", x: 4, y: 5 });
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press: "back", isTaken: false, age: 0 }) });
     const pressed = (): readonly unknown[] => WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "History").map(t => WebViewHostTests.details(t));
     await Condition.waitAsync(() => pressed().length > 0);
 

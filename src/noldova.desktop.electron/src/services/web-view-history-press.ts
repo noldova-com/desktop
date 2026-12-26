@@ -25,9 +25,17 @@ export class WebViewHistoryPress {
 
   public static hearAsync(guest: IWebViewContents, session?: string): Promise<unknown> {
     return Promise.all([
-      guest.debugger.sendCommand(Resources.addBindingMethod, { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld }, session),
+      guest.debugger.sendCommand(Resources.addBindingMethod, Resources.historyBindingParams, session),
       guest.debugger.sendCommand(Resources.addScriptMethod,
         { [Resources.sourceField]: Resources.historyScript, [Resources.worldNameField]: Resources.historyWorld, [Resources.runImmediatelyField]: true }, session)
+    ]);
+  }
+
+  public static hearFrameAsync(guest: IWebViewContents, frame: string, session?: string): Promise<unknown> {
+    return Promise.all([
+      guest.debugger.sendCommand(Resources.createIsolatedWorldMethod, { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.historyWorld }, session),
+      guest.debugger.sendCommand(Resources.removeBindingMethod, { [Resources.nameField]: Resources.historyBinding }, session),
+      guest.debugger.sendCommand(Resources.addBindingMethod, Resources.historyBindingParams, session)
     ]);
   }
 
@@ -69,6 +77,7 @@ export class WebViewHistoryPress {
 
   private async hearOutAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], ended: AbortSignal): Promise<void> {
     await Promise.all(sessions.map(t => guest.debugger.sendCommand(Resources.getFrameTreeMethod, {}, t).catch(() => null)));
-    await this.waitAsync(Resources.historyQuietTime, ended).catch(() => undefined);
+    if (!ended.aborted)
+      await this.waitAsync(Resources.historyQuietTime, ended).catch(() => undefined);
   }
 }

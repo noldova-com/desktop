@@ -84,6 +84,7 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
 
 async function openBesideAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
   const window = mainProcess.window;
+  await window.locator("[data-fixture-button=pages-watch]").focus();
   await runCommandAsync(window, "Open the saving page", "desktop.commands/pages.openSaving");
   await expect(paneOf(mainProcess, besideView).locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
   await runCommandAsync(window, "Split the tab right", "desktop.commands/desktop.splitTabRight");
