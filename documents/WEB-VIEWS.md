@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, keepsFormText, historyOf, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, startsFresh, keepsFormText, historyOf, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start, and `startsFresh`, `false` when left out, drops the one kept before. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -150,6 +150,8 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
   So the window part calls it once for each view it opens, with the address it wants when there is nothing to restore, such as a browser tab's saved one.
   A call of the relay's `sendAsync` before that also restores it.
+- A view opened with `startsFresh` too drops what is kept under the key, also where the secret storage doesn't answer: its opening navigation loads its URL, the old session never comes back, and what the view shows from then on is kept, except in a [temporary session](#sign-ins-the-system-protects), which drops the old one too and keeps nothing new.
+  That is for a tab that must come back with its address alone; without the key instead, the old session would stay and come back at a later start, when the tab has long moved on.
 - An opening navigation never takes the place of another: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
   Every other `navigateAsync`, from either part, loads its address unless one asked for after it has loaded first, as when the later one's host name is looked up faster; the earlier one then loads nothing and answers `Started`, so the view ends on the address asked for last.
   The engine can drop that newest load, without a word, when it shows an older page just then, most often in a view's first load; the view then stops the older page's load, loads the address once more, once only, and writes a line to the main process's log.
@@ -179,6 +181,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   The main log says which.
   Back and Forward to a restored entry are judged as any other navigation.
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
+  When more comes before that save, it saves once more two seconds later, since the engine gives what a person typed up to a second after the last key.
   It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position.
   The session of a view whose tab is open stays, however many tabs there are and however long ago it was saved; of those that belong to no open tab, a module keeps the last 200.
   A pane counts as one tab here: while it is open, it keeps every session saved under its keys, also one whose view was never opened again, since the host can't tell whether the module still needs it.
@@ -519,6 +522,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
   A normal quit waits until the files are done; a crash or a power cut can end a call before that.
   So a module that must be sure notes what it takes out before it calls, removes the note once every call for it has answered, and keeps it when one fails as `Unavailable`.
   At its next start it repeats the call for each note, and waits for the answers before it opens a view with a `sessionKey`: a view could otherwise come back to a page that was taken out.
+  A view that can't wait that long opens with `startsFresh`.
 - The profile's other data stays, no pending call ends and no view raises `ProfileCleared`.
 
 ### Clearing a profile
@@ -1440,7 +1444,7 @@ Noldova Desktop then sees to two things, for every app with web views; no module
   A key that comes later counts from the next start.
 - In a temporary session, sites know nothing of the person and keep nothing after the start.
   Their other saved data, such as local storage, is away for that start too, and comes back with the next start that gets the key.
-  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are.
+  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are, except one whose view opens with `startsFresh`, which is dropped, and what the module has taken out of them.
 - `clearSiteDataAsync` and `findStoredSitesAsync` fail with `Unavailable` there, since they'd have to open the kept session.
   Clearing the whole profile empties both sessions, and the next start is a usual one again, also without a key.
 - On Windows the engine makes a new key where the old one is lost, so there is no temporary session.

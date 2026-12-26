@@ -128,7 +128,7 @@ export class WebViewCommand {
   }
 
   private static isHost(value: string): boolean {
-    return Resources.webViewKeptHostPrefixes.some(t => WebViewCommand.isOrigin(`${t}${value}`));
+    return Resources.webViewKeptHostPrefixes.some(t => URL.canParse(`${t}${value}`) && new URL(`${t}${value}`).host === value);
   }
 
   private static isOrigins(value: unknown): boolean {
