@@ -117,9 +117,9 @@ export class WebViewService {
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     const follow = (event: FocusEvent): void => this.followPersonFocus(event.target);
     this.document.addEventListener(Resources.focusInEvent, follow, true);
-    const window = this.document.defaultView;
+    const { defaultView } = this.document;
     const tell = (): void => this.tellFocus();
-    window?.addEventListener(Resources.blurEvent, tell);
+    defaultView?.addEventListener(Resources.blurEvent, tell);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
@@ -127,7 +127,7 @@ export class WebViewService {
       root.removeEventListener(Resources.mouseUpEvent, releaseHistory);
       root.removeEventListener(Resources.keyDownEvent, pressHistory);
       this.document.removeEventListener(Resources.focusInEvent, follow, true);
-      window?.removeEventListener(Resources.blurEvent, tell);
+      defaultView?.removeEventListener(Resources.blurEvent, tell);
     });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
