@@ -223,7 +223,7 @@ export class RuntimePart implements IRuntimePart {
       return Resources.takenAnswer;
     }
     catch (error) {
-      if (!(error instanceof WebViewFailureException) || error.failure.kind !== WebViewFailureKind.ClipboardRefused)
+      if (!(error instanceof WebViewFailureException) || ![WebViewFailureKind.ClipboardRefused, WebViewFailureKind.PagePaused].includes(error.failure.kind))
         throw error;
       return error.failure.kind;
     }

@@ -45,7 +45,7 @@ export class WebViewMethodTests {
     for (const name of ["Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory", "Page.setInterceptFileChooserDialog", "Page.handleJavaScriptDialog", "Page.disable",
       "Page.setDownloadBehavior", "Page.close", "Page.crash", "Network.setRequestInterception", "Network.continueInterceptedRequest", "DOM.setFileInputFiles", "Input.dispatchDragEvent", "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents",
       "Network.setUserAgentOverride", "Emulation.setUserAgentOverride", "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders", "Target.createTarget", "Target.attachToTarget", "Browser.setDownloadBehavior",
-      "Fetch.enable", "Security.setIgnoreCertificateErrors"]) {
+      "Fetch.enable", "Security.setIgnoreCertificateErrors", "Debugger.pause"]) {
       Assert.isTrue(WebViewMethod.isRefused(name));
       Assert.isTrue(Assert.throws(() => new WebViewMethod(name), ArgumentException).message.startsWith(`${name} is refused in a web view`));
     }

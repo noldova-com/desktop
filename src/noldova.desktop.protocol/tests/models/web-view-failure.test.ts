@@ -18,7 +18,7 @@ export class WebViewFailureTests {
     for (const kind of Object.values(WebViewFailureKind).filter(t => t !== WebViewFailureKind.Protocol))
       Assert.areEqual(`{"kind":"${kind}"}`, JSON.stringify(WebViewFailure.fromJson({ kind }).toJson()));
     Assert.areEqual("{\"kind\":\"Protocol\",\"code\":-32601,\"message\":\"Not found\"}", JSON.stringify(new WebViewFailure(WebViewFailureKind.Protocol, -32601, "Not found").toJson()));
-    Assert.areEqual("NotOwned,NotAllowed,ShortcutRefused,ClipboardRefused,TimedOut,TooLarge,ViewClosed,Crashed,ProfileCleared,Unavailable,DevicesInUse,UnsavedPdf,Protocol", Object.values(WebViewFailureKind).join(","));
+    Assert.areEqual("NotOwned,NotAllowed,ShortcutRefused,ClipboardRefused,TimedOut,TooLarge,ViewClosed,Crashed,ProfileCleared,Unavailable,DevicesInUse,UnsavedPdf,PagePaused,Protocol", Object.values(WebViewFailureKind).join(","));
   }
 
   @TestMethod

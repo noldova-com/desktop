@@ -228,6 +228,45 @@ test.describe("developer tools", () => {
     await expect(view).toHaveText("Went on");
   });
 
+  test("a page paused in the tools, or in a frame of another site, takes no input from an agent, then or later, and still gives its picture", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const window = mainProcess.window;
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    const read = "`${heard} ${document.getElementById(\"field\").value}`";
+    const sendAsync = async (text: string): Promise<readonly unknown[]> => [
+      await PageBridgeFixture.payloadAsync(window, "pages.click", { view: 0, x: 170, y: 12 }),
+      await PageBridgeFixture.payloadAsync(window, "pages.press", { view: 0, key: "x", code: "KeyX", nativeKeyCode: 0 }),
+      await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text })
+    ];
+    const frame = await menus.addFrameAsync(menus.otherOrigin);
+    await menus.readAsync("globalThis.heard = \"\"; const field = document.getElementById(\"field\"); field.value = \"\"; field.focus(); "
+      + "for (const name of [\"mousedown\", \"keydown\"]) addEventListener(name, () => { heard += `${name} `; }, true); true");
+    expect(await tools.openAsync(id)).toBe(true);
+    await tools.waitUntilOpenAsync();
+
+    for (const place of [null, frame]) {
+      await expect(async () => {
+        await menus.readAsync("setTimeout(() => { debugger; }); true", place);
+        await expect.poll(() => tools.readTextAsync(), { timeout: 5000 }).toContain("Debugger paused");
+      }).toPass({ timeout: 30000 });
+      await expect.poll(() => sendAsync("lost")).toEqual(["PagePaused", "PagePaused", "PagePaused"]);
+      expect(await PageBridgeFixture.payloadAsync(window, "pages.capture", 0)).toBeGreaterThan(0);
+      await tools.pressAsync("F8");
+      await expect.poll(() => menus.readAsync("1", place)).toBe(1);
+      expect(await menus.readAsync(read)).toBe(" ");
+
+      await menus.readAsync("setTimeout(() => { const end = performance.now() + 1000; while (performance.now() < end); debugger; }); true", place);
+      expect(await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text: "late" })).toBe("PagePaused");
+      await tools.pressAsync("F8");
+      await expect.poll(() => menus.readAsync("1", place)).toBe(1);
+      expect(await menus.readAsync(read)).toBe(" ");
+    }
+
+    await expect.poll(() => sendAsync("kept")).toEqual(["Taken", "Taken", "Taken"]);
+    await expect.poll(() => menus.readAsync(read)).toMatch(/^mousedown keydown .*kept/u);
+  });
+
   test("the tools wear the app's colors and fonts in Light and Dark, and have every variable the app sets", async ({ mainProcess }, testInfo) => {
     const tools = new DeveloperToolsFixture(mainProcess);
     const window = mainProcess.window;

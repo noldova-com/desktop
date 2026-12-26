@@ -4438,6 +4438,25 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async listensForAPausedPageOnlyWhileItsDeveloperToolsAreOpen(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION);
+    await WebViewHostTests.attachAsync(electron, opened, guest.contents.id);
+    const readSent = (): string => guest.contents.debugger.methods().filter(t => t.startsWith("Debugger.")).join(",");
+
+    const before = readSent();
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
+    const during = readSent();
+    await electron.ipcMain.invoke("desktop:developerToolsClose", event, "browser", opened);
+
+    Assert.areEqual(String.empty, before);
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive", during);
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.disable", readSent());
+  }
+
+  @TestMethod
   public async givesTheDeveloperToolsTheirWindowsLookAtOnceAndLogsOneThatIsNotValid(): Promise<void> {
     const [electron, , , process] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");

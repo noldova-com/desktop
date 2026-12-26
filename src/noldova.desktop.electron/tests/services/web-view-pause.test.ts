@@ -1,0 +1,147 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { setImmediate as yieldTurn } from "node:timers/promises";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+
+import { WebViewPause } from "../../src/services/web-view-pause.js";
+import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+
+@TestClass
+export class WebViewPauseTests {
+  private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
+  private readonly logs: string[] = [];
+  private readonly pause: WebViewPause = new WebViewPause("1", () => {
+    this.stops += 1;
+  }, t => this.logs.push(t));
+  private stops: number = 0;
+
+  public constructor() {
+    this.guest.debugger.attach("1.3");
+  }
+
+  @TestMethod
+  public async listensInThePageAndItsFramesOfOtherSitesOnlyWhileItIsWatched(): Promise<void> {
+    this.pause.start(this.guest);
+    this.attach("frame-1", "iframe");
+    this.attach("worker-1", "worker");
+    this.receive("Target.attachedToTarget", { sessionId: "bare" });
+    await yieldTurn();
+    const before = this.takeSent();
+
+    this.pause.watch(this.guest, true);
+    this.pause.start(this.guest);
+    const watched = this.takeSent();
+    this.attach("frame-2", "iframe");
+    await yieldTurn();
+    const added = this.takeSent();
+    this.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
+    this.pause.watch(this.guest, false);
+
+    Assert.areEqual(String.empty, before);
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.enable,Debugger.setBreakpointsActive,Debugger.enable,Debugger.setBreakpointsActive"
+      + "|frame-1 Debugger.enable,frame-1 Debugger.setBreakpointsActive", watched);
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive|frame-2 Debugger.enable,frame-2 Debugger.setBreakpointsActive", added);
+    Assert.areEqual("Debugger.disable,Debugger.disable|frame-2 Debugger.disable", this.takeSent());
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public knowsThatThePageOrAFrameIsStoppedUntilEachGoesOnShowsAnotherPageOrIsGone(): void {
+    this.receive("Debugger.paused", {});
+    const unwatched = this.pause.isStopped;
+    this.pause.watch(this.guest, true);
+    const states: boolean[] = [];
+    const steps: readonly (() => void)[] = [
+      () => this.receive("Debugger.paused", {}),
+      () => this.receive("Debugger.paused", {}, "frame-1"),
+      () => this.receive("Debugger.resumed", {}),
+      () => this.receive("Debugger.resumed", {}, "frame-1"),
+      () => this.receive("Debugger.paused", {}),
+      () => this.receive("Page.frameNavigated", { frame: { id: "b", parentId: "a" } }),
+      () => this.receive("Page.frameNavigated", { frame: { id: "a" } }),
+      () => this.receive("Debugger.paused", {}, "frame-1"),
+      () => this.receive("Page.frameNavigated", {}),
+      () => this.receive("Target.detachedFromTarget", { sessionId: "frame-1" }),
+      () => this.receive("Debugger.paused", {}),
+      () => this.pause.reset(),
+      () => this.receive("Debugger.paused", {}),
+      () => this.pause.watch(this.guest, false)
+    ];
+
+    for (const step of steps) {
+      step();
+      states.push(this.pause.isStopped);
+    }
+
+    Assert.isFalse(unwatched);
+    Assert.areEqual("true,true,true,false,true,true,false,true,true,false,true,false,true,false", states.join(","));
+    Assert.areEqual(6, this.stops);
+  }
+
+  @TestMethod
+  @TestData("The page can't be debugged.", "Web view 1 can't tell whether its page is paused in the developer tools: Error: The page can't be debugged.")
+  @TestData("Session with given id not found.", "")
+  public async saysWhyItCantListenUnlessThePageOrFrameIsGone(reason: string, logged: string): Promise<void> {
+    this.guest.debugger.replies.set("Debugger.enable", () => Promise.reject(new Error(reason)));
+
+    this.pause.watch(this.guest, true);
+    await yieldTurn();
+
+    Assert.areEqual(logged, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public sendsNothingWithoutAPageThatCanAnswer(): void {
+    const detached = new FakeWebViewContents(6);
+    this.pause.watch(null, true);
+    this.pause.watch(detached, true);
+    this.guest.destroyed = true;
+    this.pause.watch(this.guest, true);
+
+    Assert.areEqual(0, detached.debugger.sent.length + this.guest.debugger.sent.length);
+  }
+
+  @TestMethod
+  public async asksThePageAndItsFramesInTurnAndGoesOnWhenOneIsGone(): Promise<void> {
+    const held = Promise.withResolvers<unknown>();
+    this.attach("frame-1", "iframe");
+    this.guest.debugger.replies.set("Runtime.evaluate", (_, session) => String.isNullOrWhitespace(session) ? held.promise : Promise.reject(new Error("Session with given id not found.")));
+    this.pause.watch(this.guest, true);
+    const order: number[] = [];
+
+    const first = this.pause.askAsync(this.guest).then(() => order.push(1));
+    this.guest.debugger.replies.clear();
+    const second = this.pause.askAsync(this.guest).then(() => order.push(2));
+    this.pause.watch(this.guest, false);
+    await yieldTurn();
+    const during = `${order.length} ${this.pause.asksFirst}`;
+    held.resolve({});
+    await Promise.all([first, second]);
+
+    Assert.areEqual("0 true", during);
+    Assert.areEqual("1,2 false", `${order.join(",")} ${this.pause.asksFirst}`);
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  private attach(session: string, type: string): void {
+    this.receive("Target.attachedToTarget", { sessionId: session, targetInfo: { type, targetId: session } });
+  }
+
+  private receive(method: string, params: object, session: string = String.empty): void {
+    this.pause.receive(this.guest, method, params, session);
+  }
+
+  private takeSent(): string {
+    const { sent, framed } = this.guest.debugger;
+    const methods = sent.splice(0).map(t => t.method);
+    return methods.length === 0 ? String.empty : `${methods.join(",")}|${framed.splice(0).join(",")}`;
+  }
+}
