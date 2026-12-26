@@ -302,7 +302,7 @@ export class PackageBuildTests {
   public async buildsAndRequiresNothingInATreeWithoutPackages(): Promise<void> {
     await using tree = await SourceTreeFixture.createAsync(PackageBuildTests.BUILD_ROOT);
     const runner = new PackageToolsRunnerFixture(tree.path);
-    const build = PackageBuildTests.create(tree, runner);
+    const build = PackageBuildTests.create(tree, runner, { [Resources.keptAddonsVariable]: path.join(tree.path, "kept") });
 
     await build.requireCurrentAsync();
     const output = await PackageBuildTests.collectAsync(t => build.buildAsync(t));

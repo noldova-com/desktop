@@ -149,6 +149,12 @@ export class Resources {
   public static readonly addonOutputFolder: string = "native";
   public static readonly addonExtension: string = ".node";
   public static readonly releaseAddonsVariable: string = "RELEASE_ADDONS";
+  public static readonly keptAddonsVariable: string = "NOLDOVA_DESKTOP_KEPT_ADDONS";
+  public static readonly keptAddonFile: string = "addon.node";
+  public static readonly keptAddonHashFile: string = "addon.sha256";
+  public static readonly keptAddonTemporaryPrefix: string = "adding-";
+  public static readonly addonSettingPattern: RegExp =
+    /^(?:npm_config_.*|node_gyp_.*|gyp_.*|msbuild.*|msvs.*|vc.*|vs.*|windowssdk.*|ucrt.*|universalcrt.*|_?cl_?|_?link_?|include|external_include|lib|libpath|platform|configuration|preferredtoolarchitecture|useenv)$/i;
   public static readonly targetArchitectureVariable: string = "NOLDOVA_DESKTOP_ARCHITECTURE";
   public static readonly companyArchivesVariable: string = "NOLDOVA_DESKTOP_COMPANY_ARCHIVES";
   public static readonly electronArchitectureVariable: string = "npm_config_arch";
@@ -1341,7 +1347,16 @@ export class Resources {
   public static readonly npmLogsVariable: string = "npm_config_logs_dir";
   public static readonly npmLogsPrefix: string = "desktop-npm-logs-";
   public static readonly nodeGypScriptSegments: readonly string[] = ["..", Resources.nodeModulesFolder, "node-gyp", "bin", "node-gyp.js"];
+  public static readonly nodeGypManifestSegments: readonly string[] = ["..", Resources.nodeModulesFolder, "node-gyp", "package.json"];
   public static readonly nodeGypTimeout: number = 600_000;
+  public static readonly windowsProgramsVariable: string = "ProgramFiles(x86)";
+  public static readonly visualStudioLocatorSegments: readonly string[] = ["Microsoft Visual Studio", "Installer", "vswhere.exe"];
+  public static readonly visualStudioLocatorArguments: readonly string[] = ["-all", "-prerelease", "-products", "*", "-format", "json", "-utf8"];
+  public static readonly visualStudioLocatorTimeout: number = 60_000;
+  public static readonly visualStudioCompilerVersionSegments: readonly string[] = ["VC", "Auxiliary", "Build", "Microsoft.VCToolsVersion.default.txt"];
+  public static readonly visualStudioWithoutCompiler: string = "no installed Visual Studio names its C++ compiler's version";
+  public static readonly windowsKitsSegments: readonly string[] = ["Windows Kits", "10", "Include"];
+  public static readonly buildStepsAtOnce: number = 4;
   public static readonly typeScriptManifestPath: string = "typescript/package.json";
   public static readonly typeScriptCompilerPath: string = "bin/tsc";
   public static readonly aboutLogoFolder: string = "about";
@@ -5107,6 +5122,26 @@ export class Resources {
 
   public static formatAddonBuildFailed(packageName: string, kind: string, addon: string, exitCode: number | null, text: string): string {
     return `Building ${packageName}'s ${kind} addon ${addon} failed with exit code ${exitCode}:\n${text}`;
+  }
+
+  public static formatVisualStudioLocatorMissing(locator: string): string {
+    return `Visual Studio's locator is missing: ${locator}`;
+  }
+
+  public static formatVisualStudioLocatorFailed(exitCode: number | null, text: string): string {
+    return `Visual Studio's locator failed with exit code ${exitCode}: ${text}`;
+  }
+
+  public static formatAddonUnidentified(source: string, reason: string): string {
+    return `What ${source} compiles with couldn't be read, so it is compiled afresh and not kept: ${reason}\n`;
+  }
+
+  public static formatAddonNotKept(file: string, folder: string, reason: string): string {
+    return `${file} was compiled but couldn't be kept in ${folder}: ${reason}\n`;
+  }
+
+  public static formatAddonTaken(packageName: string, addon: string): string {
+    return `${packageName}'s Windows addon ${addon} is the one this machine compiled before from the same source and tools.\n`;
   }
 
   public static formatAddonArchitectureRefused(packageName: string, architecture: string, machineArchitecture: string): string {

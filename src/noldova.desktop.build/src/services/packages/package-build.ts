@@ -8,6 +8,7 @@
 
 import { existsSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -18,10 +19,12 @@ import { BuildPart } from "../../models/build-part.ts";
 import { BuildVariant } from "../../models/modules/build-variant.ts";
 import { ModuleCatalog } from "../modules/module-catalog.ts";
 import type { ModuleDeclaration } from "../../models/modules/module-declaration.ts";
+import { OrderedSteps } from "../processes/ordered-steps.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";
 import { Git } from "../repository/git.ts";
 import { NodeGyp } from "../toolchain/node-gyp.ts";
 import { NpmCommand } from "../toolchain/npm-command.ts";
+import { VisualStudio } from "../toolchain/visual-studio.ts";
 import { AddonBuilder } from "./addon-builder.ts";
 import { BuildLayout } from "./build-layout.ts";
 import { BuildProduct } from "./build-product.ts";
@@ -32,6 +35,7 @@ import { ContentHash } from "./content-hash.ts";
 import { ImportClosure } from "./import-closure.ts";
 import { InstalledPackages } from "./installed-packages.ts";
 import { InstalledTreeCheck } from "./installed-tree-check.ts";
+import { KeptAddons } from "./kept-addons.ts";
 import { ModuleWindowImports } from "./module-window-imports.ts";
 import { OnceHash } from "./once-hash.ts";
 import { PackageBuilder } from "./package-builder.ts";
@@ -58,8 +62,10 @@ export class PackageBuild {
   private readonly environment: NodeJS.ProcessEnv;
   private readonly platform: string;
   private readonly architecture: string;
+  private readonly steps: number;
 
-  public constructor(root: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv, platform: string = process.platform, architecture: string = process.arch) {
+  public constructor(root: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv, platform: string = process.platform, architecture: string = process.arch,
+    steps: number = Math.min(os.availableParallelism(), Resources.buildStepsAtOnce)) {
     this.layout = new BuildLayout(root);
     this.catalog = new PackageCatalog(root);
     this.closure = new ImportClosure(root);
@@ -72,6 +78,7 @@ export class PackageBuild {
     this.environment = environment;
     this.platform = platform;
     this.architecture = architecture;
+    this.steps = steps;
   }
 
   public async buildAsync(output: Writable, variant: BuildVariant = BuildVariant.REGULAR, part: BuildPart = BuildPart.WHOLE): Promise<readonly PackageManifest[]> {
@@ -101,24 +108,23 @@ export class PackageBuild {
     }
 
     const installed = PackageBuild.hashInstalled(packages, archiveHashes);
-    for (const manifest of this.listTested(packages)) {
+    const current = new Set<string>();
+    await OrderedSteps.runAsync(this.listTested(packages), this.steps, async manifest => {
       const inputs = await this.hashTestInputsAsync(manifest, common, installed);
       const artifacts = [this.layout.locateTestOutput(manifest)];
-      const isCurrent = await PackageBuild.isCurrentAsync(this.layout.locateTestRecord(manifest), inputs, artifacts);
-      if (!isCurrent)
+      if (await PackageBuild.isCurrentAsync(this.layout.locateTestRecord(manifest), inputs, artifacts))
+        current.add(manifest.name);
+      else
         await builder.compileTestsAsync(manifest);
       await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateTestRecord(manifest));
-      output.write(Resources.formatPackageTestsCompiled(manifest.name, isCurrent));
-    }
+    }, t => output.write(Resources.formatPackageTestsCompiled(t.name, current.has(t.name))));
 
     if (!variant.isTest) {
       const fixtures = await this.listAllAsync(true, []);
-      for (const fixture of fixtures.filter(t => t.isFixture && !t.isAngular && !packages.some(u => u.name === t.name))) {
-        const buildsOnAngular = PackageBuild.buildsOnAngular(fixture, fixtures);
-        if (!buildsOnAngular)
+      await OrderedSteps.runAsync(fixtures.filter(t => t.isFixture && !t.isAngular && !packages.some(u => u.name === t.name)), this.steps, async fixture => {
+        if (!PackageBuild.buildsOnAngular(fixture, fixtures))
           await builder.typeCheckAsync(fixture);
-        output.write(Resources.formatFixtureChecked(fixture.name, buildsOnAngular));
-      }
+      }, t => output.write(Resources.formatFixtureChecked(t.name, PackageBuild.buildsOnAngular(t, fixtures))));
     }
 
     await this.requireCurrentAsync(variant);
@@ -335,7 +341,10 @@ export class PackageBuild {
   }
 
   private async createBuilderAsync(versions: PackageVersions): Promise<PackageBuilder> {
-    const addons = new AddonBuilder(this.layout, new NodeGyp(this.runner, this.environment), this.platform, this.architecture, this.releaseAddons);
+    const nodeGyp = new NodeGyp(this.runner, this.environment);
+    const keptFolder = this.environment[Resources.keptAddonsVariable] ?? String.empty;
+    const kept = keptFolder.length === 0 ? null : new KeptAddons(keptFolder, nodeGyp, new VisualStudio(this.runner, this.environment), this.environment);
+    const addons = new AddonBuilder(this.layout, nodeGyp, this.platform, this.architecture, this.releaseAddons, undefined, undefined, undefined, undefined, kept);
     const root = await RootManifest.readAsync(this.layout.root);
     return new PackageBuilder(this.layout, versions, this.runner, new NpmCommand(this.runner, this.environment), addons, root.protocolVersion);
   }
