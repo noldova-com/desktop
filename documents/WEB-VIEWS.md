@@ -727,6 +727,10 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
 
 - The host sends none when the page shows a menu of its own, or when an agent has sent input to the view since the person last asked for a menu, or was sending some as they asked.
   The person asks with the right button, Ctrl with the left button on macOS, a touch, the context menu key or Shift+F10.
+- Once the menu closes, the view's page gets the focus back, and only then does the chosen row's command run.
+  A page takes the focus a moment after the window gives it, through the main process, so the window waits for the main process's answer first; a command that focuses something of its own, such as a find field, then keeps the focus.
+  A page that hangs doesn't hold the command back, since the main process answers, not the page.
+  The window's search does the same with a chosen result, when a page had the focus before the search opened.
 - A page can't add, hide or name a row of the menu; only its owner, the module that holds the view, adds rows to it.
 - The actions are:
   - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.

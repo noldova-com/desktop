@@ -26,12 +26,14 @@ import { SearchPaletteService } from "../../../../src/app/services/search-palett
 import { SearchService } from "../../../../src/app/services/search.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { MediaFixture } from "../../../fixtures/media.fixture";
+import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 
 describe("SearchPaletteComponent", () => {
   let opened: string[];
   let closes: number;
   let errors: unknown[];
   let request: SearchRequest;
+  let bridge: PreloadBridgeFixture;
 
   const result = (id: string, title: string, openAsync: () => Promise<void> = () => {
     opened.push(id);
@@ -47,6 +49,7 @@ describe("SearchPaletteComponent", () => {
     () => Promise.resolve([]), query => Promise.resolve(new SearchAnswer(["Toggle terminal", "New terminal"].filter(t => t.toLowerCase().includes(query)).map((t, index) => result(`desktop.${index}`, t)))));
 
   beforeEach(() => {
+    bridge = PreloadBridgeFixture.install();
     opened = [];
     closes = 0;
     errors = [];
@@ -63,6 +66,7 @@ describe("SearchPaletteComponent", () => {
   });
 
   afterEach(() => {
+    PreloadBridgeFixture.remove();
     AppearanceFixture.reset();
   });
 
@@ -223,6 +227,27 @@ describe("SearchPaletteComponent", () => {
 
     expect([closes, opened]).toEqual([2, ["desktop.1"]]);
     expect(errors.map(t => String(t))).toEqual(["Error: The chat is gone."]);
+  });
+
+  it("opens the chosen result only once the web view that got the focus back has it", async () => {
+    let answer: (isInFront: boolean) => void = () => undefined;
+    bridge.inFront = new Promise<boolean>(resolve => {
+      answer = resolve;
+    });
+    const fixture = await renderAsync();
+    const view = document.body.appendChild(document.createElement("webview"));
+    view.tabIndex = 0;
+    await typeAsync(fixture, "term");
+
+    view.focus();
+    DomFixture.oneOf(DomFixture.host(fixture), "[data-item='desktop.commands/desktop.1']", HTMLElement).click();
+    await settle(fixture);
+    const early = [closes, [...opened]];
+    answer(true);
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    view.remove();
+
+    expect([early, opened]).toEqual([[1, []], ["desktop.1"]]);
   });
 
   it("opens on Enter pressed while a new query is still answered the result that query finds, once every source has answered it", async () => {
