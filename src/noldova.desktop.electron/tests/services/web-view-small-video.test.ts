@@ -215,6 +215,15 @@ export class WebViewSmallVideoTests {
   }
 
   @TestMethod
+  public async watchesAPageThatWritesItselfAnewBeforeItsFirstWorldIsKnown(): Promise<void> {
+    this.video.receive(this.guest, "Page.documentOpened", { frame: { id: "main" } }, String.empty);
+    await this.passAsync(0);
+
+    Assert.areEqual("Page.createIsolatedWorld,Runtime.addBinding,Runtime.evaluate", this.guest.debugger.methods().join(","));
+    Assert.areEqual(1, Number(Reflect.get(this.guest.debugger.sent.at(-1)?.params ?? {}, "contextId")));
+  }
+
+  @TestMethod
   @TestData("No frame for given id found", "")
   @TestData("Session with given id not found.", "")
   @TestData("Cannot find context with specified id", "")
@@ -474,7 +483,7 @@ export class WebViewSmallVideoTests {
     const video = new FakeVideo();
     try {
       page.judge(false);
-      page.openDocument();
+      page.openDocument(video);
       page.tell("enterpictureinpicture", video, true);
       const before = page.notes.join(",");
       page.watchAgain();
@@ -485,6 +494,57 @@ export class WebViewSmallVideoTests {
 
       Assert.areEqual(String.empty, before);
       Assert.areEqual("Entered,Stays", page.notes.join(","));
+    }
+    finally {
+      page.restore();
+    }
+  }
+
+  @TestMethod
+  @TestData(true, "Entered|PlaysOn")
+  @TestData(false, "Entered,Stays|")
+  public keepsAVideoThatIsOutWhenThePageWritesItselfAnew(isSmall: boolean, expected: string): void {
+    const page = new FakeVideoPage();
+    const video = new FakeVideo();
+    try {
+      page.judge(false);
+      page.tell("enterpictureinpicture", video, true);
+      page.openDocument(video);
+      video.isConnected = false;
+      video.isSmall = isSmall;
+      page.watchAgain();
+      const written = page.notes.splice(0).join(",");
+      page.tell("leavepictureinpicture", video);
+
+      Assert.areEqual(expected, `${written}|${page.notes.join(",")}`);
+    }
+    finally {
+      page.restore();
+    }
+  }
+
+  @TestMethod
+  public followsOnlyTheRealMovesOfAVideo(): void {
+    const page = new FakeVideoPage();
+    const video = new FakeVideo();
+    const hidden = new FakeVideoHolder(new FakeVideo(), false);
+    try {
+      page.judge(false);
+      page.tell("enterpictureinpicture", video, true, false);
+      const early = page.notes.length;
+      page.tell("leavepictureinpicture", video, true, false);
+      page.tell("enterpictureinpicture", video, true);
+      page.tell("leavepictureinpicture", video, true, false);
+      page.unload(false);
+      video.paused = true;
+      page.tell("pause", video, false, false);
+      page.tell("leavepictureinpicture", video, true);
+      page.tell("pause", video, false, false);
+      page.document.pictureInPictureElement = hidden;
+      page.press("pointerup", false);
+
+      Assert.areEqual("0 Entered,Unknown", `${early} ${page.notes.join(",")}`);
+      Assert.isFalse(page.isLooking);
     }
     finally {
       page.restore();

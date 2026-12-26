@@ -6,15 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class FakeVideoEvent extends Event {
-  private readonly video: EventTarget;
+export class FakeVideoEvent {
+  public readonly target: object | null;
+  public readonly isTrusted: boolean;
 
-  public constructor(name: string, video: EventTarget) {
-    super(name);
-    this.video = video;
-  }
-
-  public override get target(): EventTarget {
-    return this.video;
+  public constructor(target: object | null, isTrusted: boolean) {
+    this.target = target;
+    this.isTrusted = isTrusted;
   }
 }

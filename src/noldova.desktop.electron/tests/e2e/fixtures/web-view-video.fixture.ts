@@ -121,6 +121,18 @@ export class WebViewVideoFixture {
     }, [frame, view] as const);
   }
 
+  public async makeUpMovesAsync(target: string, ...names: readonly string[]): Promise<void> {
+    await this.pages.readAsync(`${JSON.stringify(names)}.forEach(t => ${target}.dispatchEvent(new Event(t, { bubbles: true })))`);
+  }
+
+  public async writeAnewAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      for (const expression of ["document.open(); document.write(\"<p>New</p>\"); document.close();", "1", "1"])
+        await guest?.debugger.sendCommand("Runtime.evaluate", { expression });
+    });
+  }
+
   public leaveByPageAsync(): Promise<unknown> {
     return this.pages.readAsync("document.exitPictureInPicture().then(() => true)");
   }

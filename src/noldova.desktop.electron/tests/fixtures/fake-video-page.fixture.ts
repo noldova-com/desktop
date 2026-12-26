@@ -16,7 +16,7 @@ import { FakePrintPress } from "./fake-print-press.fixture.js";
 import { FakeSubmitEvent } from "./fake-submit-event.fixture.js";
 import { FakeUserActivation } from "./fake-user-activation.fixture.js";
 import { FakeVideo } from "./fake-video.fixture.js";
-import { FakeVideoEvent } from "./fake-video-event.fixture.js";
+import type { FakeVideoEvent } from "./fake-video-event.fixture.js";
 import { FakeVideoWindow } from "./fake-video-window.fixture.js";
 
 export class FakeVideoPage {
@@ -41,7 +41,7 @@ export class FakeVideoPage {
     this.page = createContext({ ...shared, Document: FakePrintDocument, Element: FakePrintElement, HTMLVideoElement: FakeVideo, print: () => undefined });
     this.host = createContext({
       ...shared, HTMLVideoElement: FakeVideo, MutationObserver: FakeMutationObserver, performance: { now: () => this.time }, noldovaNoteVideo: (t: string) => this.notes.push(t),
-      addEventListener: (name: string, listener: (event: Event) => void, isCapture: boolean) => this.window.addEventListener(name, listener, isCapture),
+      addEventListener: (name: string, listener: (event: FakeVideoEvent) => void) => this.window.addEventListener(name, listener),
       setTimeout: (run: (until: number) => void, milliseconds: number, until: number) => this.wait(() => run(until), milliseconds),
       clearTimeout: () => {
         this.look = null;
@@ -63,14 +63,14 @@ export class FakeVideoPage {
     runInContext("void document.exitPictureInPicture()", this.page);
   }
 
-  public tell(name: string, video: FakeVideo, isInDocument: boolean = false): void {
+  public tell(name: string, video: FakeVideo, isInDocument: boolean = false, isTrusted: boolean = true): void {
     if (isInDocument)
-      this.window.dispatchEvent(new FakeVideoEvent(name, video));
-    video.dispatchEvent(new Event(name));
+      this.window.tell(name, video, isTrusted);
+    video.tell(name, video, isTrusted);
   }
 
-  public press(name: string = "pointerup"): void {
-    this.window.dispatchEvent(new Event(name));
+  public press(name: string = "pointerup", isTrusted: boolean = true): void {
+    this.window.tell(name, this.window, isTrusted);
   }
 
   public get isLooking(): boolean {
@@ -85,7 +85,8 @@ export class FakeVideoPage {
     }
   }
 
-  public openDocument(): void {
+  public openDocument(video: FakeVideo): void {
+    video.forget();
     this.window.forget();
     this.document.forget();
   }
@@ -104,8 +105,8 @@ export class FakeVideoPage {
     return runInContext("Document.prototype.exitPictureInPicture.call(target).then(() => \"left\", t => t.name)", this.page) as Promise<string>;
   }
 
-  public unload(): void {
-    this.window.dispatchEvent(new Event("pagehide"));
+  public unload(isTrusted: boolean = true): void {
+    this.window.tell("pagehide", this.window, isTrusted);
   }
 
   private wait(run: () => void, milliseconds: number): number {

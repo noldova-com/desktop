@@ -3968,8 +3968,7 @@ export class Resources {
   }
 
   private static get videoWatchScript(): string {
-    return `const watched = new WeakSet();
-  let small = null;
+    return `let small = null;
   let outer = null;
   let isLeftByPage = false;
   let wasInPage = false;
@@ -3988,7 +3987,7 @@ export class Resources {
   };
   const isPauseCertain = video => !document.hidden || video.webkitAudioDecodedByteCount > 0;
   const refuse = () => void document.exitPictureInPicture().catch(() => undefined);
-  const enter = ({ target: video }) => {
+  const enter = video => {
     if (small === video)
       return;
     if (globalThis.noldovaPrintRule.isControlled) {
@@ -4003,16 +4002,18 @@ export class Resources {
     forbids.observe(video, { attributeFilter: ["disablepictureinpicture"] });
     tell("${WebViewVideoNote.Entered}");
   };
-  const leave = ({ target: video }) => {
-    if (small !== video)
+  const leave = event => {
+    if (!event.isTrusted || small !== event.target)
       return;
-    const note = readLeave(video);
+    const note = readLeave(small);
     small = null;
     outer = null;
     forbids.disconnect();
     tell(note);
   };
   const pause = event => {
+    if (!event.isTrusted)
+      return;
     pausedAt = performance.now();
     if (small === null && isPauseCertain(event.target))
       tell("${WebViewVideoNote.Paused}");
@@ -4028,16 +4029,17 @@ export class Resources {
       tell("${WebViewVideoNote.Asked}");
   };
   const watch = video => {
-    if (watched.has(video))
-      return;
-    watched.add(video);
-    video.addEventListener("enterpictureinpicture", enter);
+    video.addEventListener("enterpictureinpicture", follow);
     video.addEventListener("leavepictureinpicture", leave);
     video.addEventListener("pause", pause);
   };
+  const move = video => {
+    watch(video);
+    enter(video);
+  };
   const follow = event => {
-    watch(event.target);
-    enter(event);
+    if (event.isTrusted)
+      move(event.target);
   };
   const followIn = root => {
     let found = root.pictureInPictureElement;
@@ -4045,7 +4047,7 @@ export class Resources {
       found = found.shadowRoot.pictureInPictureElement;
     if (!(found instanceof HTMLVideoElement))
       return found;
-    follow({ target: found });
+    move(found);
     return null;
   };
   const look = until => {
@@ -4059,7 +4061,9 @@ export class Resources {
     if (performance.now() < until)
       looking = setTimeout(look, ${Resources.videoLookInterval}, until);
   };
-  const press = () => {
+  const press = event => {
+    if (!event.isTrusted)
+      return;
     clearTimeout(looking);
     look(performance.now() + ${Resources.videoLookLimit});
   };
@@ -4072,13 +4076,23 @@ export class Resources {
     small = null;
     outer = null;
   };
+  const hide = event => {
+    if (event.isTrusted)
+      end();
+  };
   const watchPage = () => {
     globalThis.addEventListener("enterpictureinpicture", follow, true);
     globalThis.addEventListener("leavepictureinpicture", leave, true);
-    globalThis.addEventListener("pagehide", end);
+    globalThis.addEventListener("pagehide", hide);
     globalThis.addEventListener("pointerup", press, true);
     globalThis.addEventListener("keyup", press, true);
     document.addEventListener(key + "${Resources.videoLeaveEventSuffix}", noteLeft);
+    if (small === null)
+      return;
+    watch(small);
+    wasInPage = small.isConnected;
+    if (!small.matches(":picture-in-picture"))
+      end();
   };
   globalThis.noldovaFollowVideo = followIn;
   globalThis.noldovaWatchVideos = watchPage;

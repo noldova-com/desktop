@@ -4942,7 +4942,8 @@ export class WebViewHostTests {
 
     guest.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload: "Entered" });
     guest.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload: "PlaysOn" });
-    popUp.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload: "Entered" });
+    for (const payload of ["Entered", "PlaysOn"])
+      popUp.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload });
 
     Assert.areEqual([{ isOpen: true, isAskedBack: false }, { isOpen: false, isAskedBack: false }].map(t => `PictureInPicture ${JSON.stringify(t)}`).join("|"),
       harness.shown.filter(t => t.includes(" PictureInPicture ")).map(t => t.slice(t.indexOf(" ") + 1)).join("|"));

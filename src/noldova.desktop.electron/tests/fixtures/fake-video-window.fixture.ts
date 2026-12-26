@@ -6,16 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class FakeVideoWindow extends EventTarget {
-  private readonly heard: (readonly [string, EventListenerOrEventListenerObject | null, boolean | AddEventListenerOptions | undefined])[] = [];
+import { FakeVideoEvent } from "./fake-video-event.fixture.js";
 
-  public override addEventListener(name: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void {
-    this.heard.push([name, listener, options]);
-    super.addEventListener(name, listener, options);
+export class FakeVideoWindow extends EventTarget {
+  private readonly heard: Map<string, Set<(event: FakeVideoEvent) => void>> = new Map();
+
+  public override addEventListener(name: string, listener: (event: FakeVideoEvent) => void): void {
+    this.heard.set(name, (this.heard.get(name) ?? new Set()).add(listener));
   }
 
   public forget(): void {
-    for (const [name, listener, options] of this.heard.splice(0))
-      super.removeEventListener(name, listener, options);
+    this.heard.clear();
+  }
+
+  public tell(name: string, target: object = this, isTrusted: boolean = true): void {
+    for (const listener of [...this.heard.get(name) ?? []])
+      listener(new FakeVideoEvent(target, isTrusted));
   }
 }

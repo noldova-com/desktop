@@ -7,9 +7,9 @@
  */
 
 import { FakePrintElement } from "./fake-print-element.fixture.js";
-import { FakeVideoWindow } from "./fake-video-window.fixture.js";
 
-export class FakePrintDocument extends FakeVideoWindow {
+export class FakePrintDocument extends EventTarget {
+  private readonly heard: (readonly [string, EventListenerOrEventListenerObject | null, boolean | AddEventListenerOptions | undefined])[] = [];
   public readonly commands: string[] = [];
   public hidden: boolean = false;
   public exits: number = 0;
@@ -17,6 +17,16 @@ export class FakePrintDocument extends FakeVideoWindow {
 
   public get readyState(): string {
     return "complete";
+  }
+
+  public override addEventListener(name: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void {
+    this.heard.push([name, listener, options]);
+    super.addEventListener(name, listener, options);
+  }
+
+  public forget(): void {
+    for (const [name, listener, options] of this.heard.splice(0))
+      super.removeEventListener(name, listener, options);
   }
 
   public createElement(): FakePrintElement {

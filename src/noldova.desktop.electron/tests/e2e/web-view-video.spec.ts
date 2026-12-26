@@ -90,6 +90,7 @@ test("a video the video's own buttons move out of an open or a closed shadow roo
     await videos.playAsync(`document.body.appendChild(document.createElement("div")).attachShadow({ mode: "${mode}" }).append(video)`);
     await videos.pressAsync();
     expect(await videos.moveOutUnseenAsync()).toBe("moved");
+    await videos.pressAsync();
     await videos.expectHeardAsync([true, false]);
     await videos.leaveFromOutsideAsync();
     await videos.expectHeardAsync([false, true]);
@@ -97,8 +98,26 @@ test("a video the video's own buttons move out of an open or a closed shadow roo
     await videos.controlAsync(true);
     await videos.pressAsync();
     expect(await videos.moveOutUnseenAsync()).toBe("moved");
+    await videos.pressAsync();
     await videos.expectNoneOutAsync();
     await videos.expectHeardAsync();
     await videos.controlAsync(false);
   }
+});
+
+test("a module hears only the real moves of a page's video, and hears it leave also after the page wrote itself anew", async ({ mainProcess }) => {
+  await using videos = await WebViewVideoFixture.openAsync(mainProcess);
+  await videos.playAsync("document.body.append(video)");
+  await videos.makeUpMovesAsync("document.body", "enterpictureinpicture", "leavepictureinpicture");
+  expect(await videos.moveOutAsync()).toBe("moved");
+  await videos.makeUpMovesAsync("video", "leavepictureinpicture");
+  await videos.leaveByPageAsync();
+  await videos.expectHeardAsync([true, false], [false, false]);
+
+  expect(await videos.moveOutAsync()).toBe("moved");
+  await videos.expectHeardAsync([true, false]);
+  await videos.writeAnewAsync();
+  await videos.expectHeardAsync();
+  await videos.leaveFromOutsideAsync();
+  await videos.expectHeardAsync([false, true]);
 });
