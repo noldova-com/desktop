@@ -839,9 +839,7 @@ export class OpenWebView implements IWebViewPressTarget {
         const relay = (): void => {
           if (abort.signal.aborted)
             return;
-          if (isInput && this.pause.isStopped)
-            end(WebViewFailureKind.PagePaused);
-          else if (isInput && this.printGuard.isOwed)
+          if (isInput && this.printGuard.isOwed)
             end(WebViewFailureKind.Unavailable);
           else
             this.relay(guest, call, method, params, abort.signal, noteSent, finish);

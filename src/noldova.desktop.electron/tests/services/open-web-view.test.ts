@@ -1276,7 +1276,8 @@ export class OpenWebViewTests {
     const { debugger: target } = harness.contents;
     target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
     FocusPathFixture.install(target, []);
-    target.replies.set("Runtime.evaluate", (_, session) => session === "frame-1" ? new Promise(() => undefined) : Promise.resolve({}));
+    target.replies.set("Runtime.evaluate", (_, session) => session === "frame-1"
+      ? new Promise(() => undefined) : Promise.resolve({ result: { type: "object" } }));
     harness.open.watchPause(true);
     const send = (call: number): Promise<WebViewAnswered> => harness.open.sendAsync(call, "Input.insertText", { text: `${call}` }, 5000);
 

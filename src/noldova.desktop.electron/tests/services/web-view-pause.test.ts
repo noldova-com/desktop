@@ -148,12 +148,11 @@ export class WebViewPauseTests {
     this.leaveUnanswered("frame-1");
     this.pause.watch(this.guest, true);
 
-    const asking = this.pause.askAsync(this.guest);
+    const asking = [this.pause.askAsync(this.guest), this.pause.askAsync(this.guest)];
     await yieldTurn();
     const during = this.pause.asksFirst;
     steps.get(what)?.();
-    await asking;
-    await this.pause.askAsync(this.guest);
+    await Promise.all(asking);
     this.pause.watch(this.guest, false);
 
     Assert.areEqual("true false", `${during} ${this.pause.asksFirst}`);
