@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm, writeFile } from "node:fs/promises";
+import { rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -282,6 +283,47 @@ export class WebViewCacheGuardTests {
 
     Assert.isTrue(await this.marksAsync(2, "https://other.example/"));
     Assert.areEqual("The stored answers of https://example.com could not be cleared, so the profile's requests go past the cache from now on.", this.logs.join(","));
+  }
+
+  @TestMethod
+  public async saysThatTheWholeCacheCanNotBeCleared(): Promise<void> {
+    this.session.clearFailure = new ProfileNotClearedException();
+    await this.guard.clearAsync(null);
+
+    Assert.areEqual("The stored answers of every site could not be cleared, so the profile's requests go past the cache from now on.", this.logs.join(","));
+  }
+
+  @TestMethod
+  public async letsEveryRequestGoPastTheCacheWhileAnOriginIsBeingCleared(): Promise<void> {
+    const hold = Promise.withResolvers<void>();
+    this.session.clearHold = hold.promise;
+    await this.marksAsync(1);
+    const ended = this.guard.endAsync(1, WebViewCacheGuardTests.ABORTED);
+    const during = await this.marksAsync(2);
+    await this.guard.endAsync(2, null);
+    hold.resolve();
+    await ended;
+
+    Assert.areEqual("true,false", [during, await this.marksAsync(3)].join(","));
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData("https://example.com")
+  public async endsOnlyOnceWhatThePersonClearedIsGone(origin: string | null): Promise<void> {
+    const hold = Promise.withResolvers<void>();
+    this.session.clearHold = hold.promise;
+    let isStopped = false;
+    const cleared = Object.isNull(origin) ? this.guard.clearDataAsync() : this.guard.clearSiteAsync(origin);
+    const stopped = this.guard.stopAsync().then(() => {
+      isStopped = true;
+    });
+    await stat(tmpdir());
+    const before = isStopped;
+    hold.resolve();
+    await Promise.all([cleared, stopped]);
+
+    Assert.areEqual("false,true", [before, isStopped].join(","));
   }
 
   @TestMethod

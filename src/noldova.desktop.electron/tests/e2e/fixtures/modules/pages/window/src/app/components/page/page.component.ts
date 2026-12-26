@@ -35,6 +35,7 @@ export class PageComponent {
   private static readonly WAITING: string = "waiting";
   private static readonly KEEPING: string = "keeping";
   private static readonly INSPECTING: string = "inspecting";
+  private static readonly OTHER: string = "other";
   private static readonly STEPS: readonly string[] = ["next", "previous"];
 
   public readonly instance: InputSignal<string> = input.required<string>();
@@ -153,7 +154,7 @@ export class PageComponent {
       this.keep(download);
     const pane = new WebViewPane(QualifiedName.parse(this.paneName), this.instance());
     for (let index = 0; index < PageComponent.VIEW_COUNT; index++) {
-      const handle = await this.context.webViews.openAsync(pane, PageComponent.PROFILE_KEY, {
+      const handle = await this.context.webViews.openAsync(pane, this.instance() === PageComponent.OTHER ? PageComponent.OTHER : PageComponent.PROFILE_KEY, {
         name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse,
         ...this.instance() === PageComponent.WAITING ? { downloadsWait: true, downloadsNeedPermit: true } : {},
         ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}` } : {},

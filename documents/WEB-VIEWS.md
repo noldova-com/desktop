@@ -892,7 +892,9 @@ A profile's sites open faster the second time, since the engine keeps their pict
 - Only an answer that passed the host's address check is stored, so the answers of local addresses, and those that came through a proxy, aren't.
 - Each site has its own part, so a page can't tell from a file's speed which other sites the person opened.
 - The app names its size with [`webCacheSize`](BUILD.md), one value for each of its profiles.
-- Clearing a profile clears its cache too, as does a change of its privacy settings, and `clearSiteDataAsync` clears what the site stored there.
+- On Windows the engine starts to keep that size about five and a half minutes after the cache opens.
+  Until then the cache can grow past it, and one that is more than 80 MB over its size is emptied at the next start.
+- Clearing a profile clears its cache too, as does a change, while the app runs, of the privacy settings that apply to requests, and `clearSiteDataAsync` clears what the site stored there.
 - The cache starts empty when the app's last run didn't end with a quit, such as after a crash.
 - The files on the disk aren't encrypted.
 - An app whose own switches turn off the feature that keeps the sites apart has no cache.

@@ -7,7 +7,7 @@
   "dependencies": {},
   "contributes": {
     "methods": ["pages.allow", "pages.navigate", "pages.list", "pages.capture", "pages.events", "pages.refusals", "pages.windows", "pages.press", "pages.type", "pages.click", "pages.move", "pages.focus", "pages.control", "pages.runtime", "pages.protocol", "pages.clear", "pages.forget", "pages.filter", "pages.filtered", "pages.privacy", "pages.clearSite", "pages.storing", "pages.uses", "pages.watchReports", "pages.reports", "pages.permit", "pages.running"],
-    "commands": ["pages.openPage", "pages.showPageInDialog", "pages.openSide", "pages.openSaving", "pages.openAsking", "pages.openWaiting", "pages.openKeeping", "pages.openInspecting", "pages.mark", "pages.allowMark"],
+    "commands": ["pages.openPage", "pages.showPageInDialog", "pages.openSide", "pages.openSaving", "pages.openAsking", "pages.openWaiting", "pages.openKeeping", "pages.openInspecting", "pages.openOther", "pages.mark", "pages.allowMark"],
     "views": ["pages.side"],
     "documents": ["pages.page"]
   }

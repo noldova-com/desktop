@@ -51,6 +51,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public isSpellChecking: boolean = true;
   public takesWords: boolean = true;
   public clearFailure: Error | null = null;
+  public clearHold: Promise<void> = Promise.resolve();
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
 
   public readonly onRequestEnded?: NonNullable<IWebViewSession["onRequestEnded"]>;
@@ -168,17 +169,17 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public clearStorageDataAsync(): Promise<void> {
     this.clears += 1;
-    return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+    return this.finishClearAsync();
   }
 
   public clearSiteDataAsync(origin: string): Promise<void> {
     this.clearedSites.push(origin);
-    return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+    return this.finishClearAsync();
   }
 
   public clearAnswersAsync(origin: string | null): Promise<void> {
     this.clearedAnswers.push(origin ?? "every site");
-    return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+    return this.finishClearAsync();
   }
 
   public openStorageReader?: () => FakeWebViewStorageReader = () => this.storage;
@@ -270,5 +271,11 @@ export class FakeWebViewSession implements IWebViewSession {
     if (icon instanceof Error)
       throw icon;
     return Object.isUndefined(icon) || icon.length > byteLimit ? null : icon;
+  }
+
+  private async finishClearAsync(): Promise<void> {
+    await this.clearHold;
+    if (!Object.isNull(this.clearFailure))
+      throw this.clearFailure;
   }
 }

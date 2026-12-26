@@ -3059,12 +3059,13 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin, rebound]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("First page");
-      const script = `var asked = false; function FindProxyForURL(url, host) { if (host !== ${JSON.stringify(reboundName)} || asked) return "DIRECT"; asked = true; return "PROXY ${host}:${port}"; }`;
+      const script = `function FindProxyForURL(url, host) { return host === ${JSON.stringify(reboundName)} ? "PROXY ${host}:${port}" : "DIRECT"; }`;
       expect(await mainProcess.application.evaluate(async ({ webContents }, pacScript) => {
         const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
         if (Object.isUndefined(first))
           return false;
         await first.session.setProxy({ pacScript });
+        first.session.resolveProxy = () => Promise.resolve("DIRECT");
         return true;
       }, `data:application/x-ns-proxy-autoconfig;base64,${Buffer.from(script).toString("base64")}`)).toBe(true);
 

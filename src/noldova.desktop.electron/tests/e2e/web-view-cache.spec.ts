@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { LockedCookiesFixture } from "./fixtures/locked-cookies.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewCacheFixture } from "./fixtures/web-view-cache.fixture.ts";
 
@@ -197,5 +198,76 @@ test.describe("the HTTP cache of web views", () => {
 
     expect([await cache.fetchAsync("/file", {}, WebViewCacheFixture.LOCAL_SITE), await cache.fetchAsync("/file", {}, WebViewCacheFixture.LOCAL_SITE)]).toEqual(["200 4", "200 4"]);
     expect(cache.takeAsked()).toEqual(["GET /file", "GET /file"]);
+  });
+
+  test("gives no profile another one's files", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+    await cache.fetchAsync("/file");
+    await cache.closePageAsync("Page");
+
+    await cache.openPageAsync("Open the other profile's page");
+    expect(await cache.fetchAsync("/file")).toBe("200 4");
+    expect(cache.takeAsked()).toEqual(["GET /file", "GET /file"]);
+
+    await cache.closePageAsync("Other profile's page");
+    await cache.openPageAsync("Open the page");
+    expect(await cache.fetchAsync("/file")).toBe("200 4");
+    expect(cache.takeAsked()).toEqual([]);
+  });
+
+  test("keeps no file of a profile that was cleared", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+    await cache.fetchAsync("/file");
+
+    await cache.clearProfileAsync();
+
+    expect(await cache.fetchAsync("/file")).toBe("200 4");
+    expect(cache.takeAsked()).toEqual(["GET /file", "GET /file"]);
+  });
+
+  test("keeps no file of a site that was cleared, and leaves the other sites' files", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+    await cache.fetchAsync("/file");
+    await cache.fetchAsync("/other", {}, WebViewCacheFixture.OTHER_SITE);
+
+    await cache.clearSiteAsync(WebViewCacheFixture.SITE);
+
+    expect([await cache.fetchAsync("/file"), await cache.fetchAsync("/other", {}, WebViewCacheFixture.OTHER_SITE)]).toEqual(["200 4", "200 4"]);
+    expect(cache.takeAsked()).toEqual(["GET /file", "GET /other", "GET /file"]);
+  });
+
+  test("stays within its size", async ({ mainProcess }) => {
+    test.skip(process.platform === "win32", "On Windows the engine starts to keep the size only about five and a half minutes after the cache opens.");
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+
+    for (let index = 0; index < 60; index++)
+      expect(await cache.fetchAsync(`/large-${index}`)).toBe("200 2000000");
+
+    await expect.poll(() => cache.readSizeAsync()).toBeLessThanOrEqual(100_000_000);
+    expect(await cache.readSizeAsync()).toBeGreaterThan(50_000_000);
+  });
+
+  test("leaves no files of a profile that isn't kept", async ({ mainProcess }) => {
+    test.skip(process.platform === "win32", "On Windows every profile is kept.");
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+    const cookies = await LockedCookiesFixture.prepareAsync(mainProcess, WebViewCacheFixture.countAsPublicAsync);
+    await cache.saveCookieAsync();
+    const folder = await cache.locateDataAsync();
+    await cache.fetchAsync("/kept-file");
+    await mainProcess.restartAsync(async () => {
+      expect((await WebViewCacheFixture.findNamingAsync(folder, "/kept-file")).length).toBeGreaterThan(0);
+      cookies.lock();
+    });
+    await cache.showAsync(WebViewCacheFixture.SITE);
+    cache.takeAsked();
+
+    expect([await cache.fetchAsync("/passing-file"), await cache.fetchAsync("/passing-file")]).toEqual(["200 4", "200 4"]);
+    expect(cache.takeAsked()).toEqual(["GET /passing-file"]);
+
+    await mainProcess.restartAsync(async () => {
+      expect(await WebViewCacheFixture.findNamingAsync(folder, "/passing-file")).toEqual([]);
+    });
+    mainProcess.acceptFailures(/The sites of module "pages" open without their saved sign-ins, which this start can't decrypt\. Nothing they save is kept\./u);
+    mainProcess.acceptFailures(/This system protects no secrets, so no web view's session is kept for the next start\./u);
   });
 });

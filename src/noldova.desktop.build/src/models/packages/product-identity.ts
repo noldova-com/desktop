@@ -262,9 +262,9 @@ export class ProductIdentity {
     if (!product.hasField(Resources.productWebCacheSizeField))
       return null;
     const size = product.readValue(Resources.productWebCacheSizeField);
-    const isSize = Object.isNumber(size) && Number.isInteger(size) && size >= Resources.productWebCacheSizeLeast && size <= Resources.productWebCacheSizeMost;
-    ProductIdentity.require(isSize, Resources.productWebCacheSizeField, Resources.productWebCacheSizeExpected);
-    return isSize ? size : null;
+    if (Object.isNumber(size) && Number.isInteger(size) && size >= Resources.productWebCacheSizeLeast && size <= Resources.productWebCacheSizeMost)
+      return size;
+    throw new BuildException(Resources.formatProductFieldInvalid(Resources.productWebCacheSizeField, Resources.productWebCacheSizeExpected));
   }
 
   private static isRelativeFolder(folder: string): boolean {

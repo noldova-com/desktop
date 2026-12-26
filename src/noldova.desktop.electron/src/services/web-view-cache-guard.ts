@@ -19,7 +19,6 @@ import type { WebViewCacheSign } from "./web-view-cache-sign.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewCacheGuard {
-  private readonly session: IWebViewSession;
   private readonly check: WebViewOriginCheck;
   private readonly log: (text: string) => void;
   private readonly sign: WebViewCacheSign | null;
@@ -30,6 +29,8 @@ export class WebViewCacheGuard {
   private readonly clears: Set<Promise<void>> = new Set();
   private isUncertain: boolean = false;
   private isStopping: boolean = false;
+
+  public readonly session: IWebViewSession;
 
   public constructor(session: IWebViewSession, check: WebViewOriginCheck, log: (text: string) => void, sign: WebViewCacheSign | null) {
     this.session = session;
@@ -56,7 +57,7 @@ export class WebViewCacheGuard {
     const [isElsewhere] = await Promise.all([this.isElsewhereAsync(request.url), this.ready]);
     if (this.isStopping)
       return { cancel: true };
-    const goesPastCache = isShared || isElsewhere || this.isUncertain || this.cutOff.has(address) || WebViewCacheGuard.asksForPart(request) || WebViewCacheGuard.losesCookies(request, answer);
+    const goesPastCache = isShared || isElsewhere || this.isUncertain || this.clears.size > 0 || this.cutOff.has(address) || WebViewCacheGuard.asksForPart(request) || WebViewCacheGuard.losesCookies(request, answer);
     use.send(goesPastCache);
     return goesPastCache ? { ...answer, requestHeaders: WebViewCacheGuard.mark(answer.requestHeaders ?? request.requestHeaders ?? {}) } : answer;
   }
@@ -92,16 +93,15 @@ export class WebViewCacheGuard {
   }
 
   public clearAsync(origin: string | null): Promise<void> {
-    const clear = this.clearAnswersAsync(origin).finally(() => this.clears.delete(clear));
-    this.clears.add(clear);
-    return clear;
+    return this.followAsync(this.clearAnswersAsync(origin));
   }
 
-  public async clearDataAsync(): Promise<void> {
-    const cleared = [...this.cutOff];
-    await this.session.clearStorageDataAsync();
-    for (const file of cleared)
-      this.cutOff.delete(file);
+  public clearDataAsync(): Promise<void> {
+    return this.followAsync(this.clearStorageAsync());
+  }
+
+  public clearSiteAsync(origin: string): Promise<void> {
+    return this.followAsync(this.session.clearSiteDataAsync(origin));
   }
 
   public async stopAsync(): Promise<void> {
@@ -113,6 +113,19 @@ export class WebViewCacheGuard {
       await this.clearAsync(origin);
     if (!Object.isNull(this.sign) && !this.isUncertain)
       await this.sign.writeAsync().catch((error: unknown) => this.log(Resources.formatWebViewCacheSignFailed(String(error))));
+  }
+
+  private followAsync(clearing: Promise<void>): Promise<void> {
+    const clear = clearing.finally(() => this.clears.delete(clear));
+    this.clears.add(clear);
+    return clear;
+  }
+
+  private async clearStorageAsync(): Promise<void> {
+    const cleared = [...this.cutOff];
+    await this.session.clearStorageDataAsync();
+    for (const file of cleared)
+      this.cutOff.delete(file);
   }
 
   private async startAsync(sign: WebViewCacheSign): Promise<void> {

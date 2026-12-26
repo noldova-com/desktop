@@ -7,12 +7,12 @@
  */
 
 import { stat } from "node:fs/promises";
-import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
+import { LockedCookiesFixture } from "./fixtures/locked-cookies.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
@@ -25,16 +25,6 @@ function readCookies(file: string): readonly string[] {
   try {
     return database.prepare("SELECT name, substr(encrypted_value, 1, 3) AS mark FROM cookies ORDER BY name").all()
       .map(t => `${String(t["name"])} ${t["mark"] instanceof Uint8Array ? Buffer.from(t["mark"]).toString() : String.empty}`);
-  }
-  finally {
-    database.close();
-  }
-}
-
-function protect(file: string): void {
-  const database = new DatabaseSync(file);
-  try {
-    database.prepare("UPDATE cookies SET value = '', encrypted_value = ?").run(Buffer.from("v11 no key of this test opens it"));
   }
   finally {
     database.close();
@@ -54,14 +44,12 @@ test.describe("saved sign-ins a start can't open", () => {
       await sessions.openAsync("first");
       await expect(sessions.title).toHaveText("First");
       await sessions.runAsync("document.cookie = 'saved=yes; max-age=86400'");
-      const file = path.join(await mainProcess.application.evaluate(({ app }) => app.getPath("sessionData")), "Partitions", "pages.main", "Cookies");
-      await mainProcess.prepareStartsAsync(t => t.evaluate(({ safeStorage }) => {
-        safeStorage.encryptStringAsync = () => Promise.reject(new Error("The key was refused."));
-      }));
+      const cookies = await LockedCookiesFixture.prepareAsync(mainProcess);
+      const file = cookies.path;
 
       await mainProcess.restartAsync(async () => {
         expect((await stat(file)).isFile()).toBe(true);
-        protect(file);
+        cookies.lock();
       });
       for (const name of ["one", "two"]) {
         await sessions.waitForViewsAsync();

@@ -7,12 +7,12 @@
  */
 
 import { once } from "node:events";
-import { readdir, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { expect, type Locator } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator } from "@playwright/test";
 import type { OnHeadersReceivedListenerDetails, OnResponseStartedListenerDetails, HeadersReceivedResponse } from "electron";
 
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
@@ -45,12 +45,9 @@ export class WebViewCacheFixture implements AsyncDisposable {
     cache.server.listen(0, WebViewCacheFixture.HOST);
     await once(cache.server, "listening");
     cache.port = cache.readPort();
-    await cache.countAsPublicAsync();
-    const window = mainProcess.window;
-    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-    await CommandSearchFixture.searchAsync(window, "Open the page");
-    await window.keyboard.press("Enter");
-    await cache.showAsync(WebViewCacheFixture.SITE);
+    await mainProcess.prepareStartsAsync(WebViewCacheFixture.countAsPublicAsync);
+    await expect(mainProcess.window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await cache.openPageAsync("Open the page");
     return cache;
   }
 
@@ -98,6 +95,41 @@ export class WebViewCacheFixture implements AsyncDisposable {
     await expect(this.view).toHaveText(site);
   }
 
+  public async openPageAsync(command: string): Promise<void> {
+    const window = this.mainProcess.window;
+    await CommandSearchFixture.searchAsync(window, command);
+    await window.keyboard.press("Enter");
+    await this.showAsync(WebViewCacheFixture.SITE);
+  }
+
+  public async closePageAsync(title: string): Promise<void> {
+    await this.mainProcess.window.getByRole("tab", { name: title, exact: true }).click({ button: "middle" });
+    await expect(this.view).toHaveCount(0);
+  }
+
+  public async clearProfileAsync(): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.clear", "main");
+  }
+
+  public async clearSiteAsync(site: string): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.clearSite", this.originOf(site));
+  }
+
+  public async saveCookieAsync(): Promise<void> {
+    await this.runAsync("document.cookie = \"saved=yes; max-age=86400\"");
+  }
+
+  public readSizeAsync(): Promise<number> {
+    return this.mainProcess.application.evaluate(async ({ webContents }) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview");
+      return first === undefined ? -1 : first.session.getCacheSize();
+    });
+  }
+
+  public locateDataAsync(): Promise<string> {
+    return this.mainProcess.application.evaluate(({ app }) => app.getPath("sessionData"));
+  }
+
   public async moveAsync(site: string, isLocal: boolean): Promise<void> {
     await this.mainProcess.application.evaluate((_electron, [name, isMoved]) => {
       Reflect.set(globalThis, `moved ${name}`, isMoved);
@@ -124,30 +156,16 @@ export class WebViewCacheFixture implements AsyncDisposable {
     await expect.poll(() => this.asked).toContain(`GET ${file}`);
   }
 
-  private get view(): Locator {
-    return this.mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+  public static async findNamingAsync(folder: string, text: string): Promise<readonly string[]> {
+    const found: string[] = [];
+    for (const entry of await readdir(folder, { recursive: true, withFileTypes: true }))
+      if (entry.isFile() && (await readFile(path.join(entry.parentPath, entry.name))).includes(text))
+        found.push(entry.name);
+    return found;
   }
 
-  private originOf(site: string): string {
-    return `http://${site}:${this.port}`;
-  }
-
-  private readPort(): number {
-    const address = this.server.address();
-    if (Object.isNull(address) || Object.isString(address))
-      throw new ServerNotListeningException();
-    return address.port;
-  }
-
-  private runAsync(script: string): Promise<string> {
-    return this.mainProcess.application.evaluate(({ webContents }, code) => {
-      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      return first === undefined ? "no web view" : first.executeJavaScript(code).then(String);
-    }, script);
-  }
-
-  private countAsPublicAsync(): Promise<void> {
-    return this.mainProcess.prepareStartsAsync(t => t.evaluate(({ session }, address) => {
+  public static countAsPublicAsync(this: void, application: ElectronApplication): Promise<void> {
+    return application.evaluate(({ session }, address) => {
       const openSession = session.fromPartition.bind(session);
       const known = new WeakSet<object>();
       const isPublic = (name: string): boolean => name.endsWith(".test") && Reflect.get(globalThis, `moved ${name}`) !== true;
@@ -172,7 +190,29 @@ export class WebViewCacheFixture implements AsyncDisposable {
           onStarted(details => listener(report(details, details.fromCache))));
         return profile;
       };
-    }, WebViewCacheFixture.PUBLIC_ADDRESS));
+    }, WebViewCacheFixture.PUBLIC_ADDRESS);
+  }
+
+  private get view(): Locator {
+    return this.mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+  }
+
+  private originOf(site: string): string {
+    return `http://${site}:${this.port}`;
+  }
+
+  private readPort(): number {
+    const address = this.server.address();
+    if (Object.isNull(address) || Object.isString(address))
+      throw new ServerNotListeningException();
+    return address.port;
+  }
+
+  private runAsync(script: string): Promise<string> {
+    return this.mainProcess.application.evaluate(({ webContents }, code) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first === undefined ? "no web view" : first.executeJavaScript(code).then(String);
+    }, script);
   }
 
   private serve(request: IncomingMessage, response: ServerResponse): void {
@@ -187,7 +227,9 @@ export class WebViewCacheFixture implements AsyncDisposable {
     const time = this.asked.filter(t => t === `GET ${file}`).length;
     const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": file.startsWith("/check") ? "max-age=0" : "max-age=3600", "ETag": "\"one\"", "Accept-Ranges": "bytes" };
     const large = { ...headers, "Content-Length": 2 * WebViewCacheFixture.PART.length };
-    if (file.startsWith("/varied"))
+    if (file.startsWith("/large"))
+      response.writeHead(200, headers).end(WebViewCacheFixture.PART.repeat(20));
+    else if (file.startsWith("/varied"))
       response.writeHead(200, { ...headers, "No-Vary-Search": "params" }).end("varied");
     else if (file.startsWith("/late") && time <= 2)
       this.held.push(() => response.writeHead(200, headers).end("kept"));
