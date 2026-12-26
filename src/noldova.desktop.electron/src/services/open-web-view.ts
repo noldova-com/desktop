@@ -492,6 +492,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.refusedPages = new Map();
     this.admittedPages = new Map();
     this.navigationWaits = new Set();
+    this.resetPause();
     this.frameTyping.reset();
     this.mainFrameId = null;
     this.pressedLink = null;
@@ -822,17 +823,16 @@ export class OpenWebView implements IWebViewPressTarget {
     if (Object.isNull(stroke) ? this.pastesSelection(method, params) : WebViewKeyInput.usesClipboardNumber(params) || WebViewKeyInput.read(params).some(t => WebViewKeyInput.usesClipboard(t)))
       return OpenWebView.fail(call, WebViewFailureKind.ClipboardRefused);
     const isInput = method.startsWith(Resources.inputDomainPrefix);
-    if (isInput && this.pause.isStopped)
-      return OpenWebView.fail(call, WebViewFailureKind.PagePaused, Resources.pagePausedUnsent);
     this.asked.resolve(this.policy);
     const abort = new AbortController();
     let isSent = false;
     return new Promise<WebViewAnswered>(resolve => {
       const finish = (answer: WebViewAnswered): void => {
         this.endings.delete(end);
-        this.inputEndings.delete(end);
         this.attachWaits.delete(go);
         abort.abort();
+        if (this.inputEndings.delete(end))
+          void this.untilKeysDeliveredAsync().then(() => this.pause.leave(this.guest));
         resolve(answer);
       };
       const end = (kind: WebViewFailureKind): void => finish(OpenWebView.fail(call, kind,
@@ -863,11 +863,12 @@ export class OpenWebView implements IWebViewPressTarget {
         else
           start();
       };
-      this.waitAsync(timeoutMilliseconds, abort.signal).then(
-        () => end(this.pause.isStopped ? WebViewFailureKind.PagePaused : WebViewFailureKind.TimedOut), () => undefined);
-      if (isInput)
-        this.inputEndings.add(end);
+      this.waitAsync(timeoutMilliseconds, abort.signal).then(() => end(WebViewFailureKind.TimedOut), () => undefined);
       const guest = this.guest;
+      if (isInput) {
+        this.inputEndings.add(end);
+        this.pause.follow(guest);
+      }
       if (this.isReady && this.attachWaits.size === 0 && !Object.isNull(guest))
         go(guest);
       else
@@ -1821,7 +1822,7 @@ export class OpenWebView implements IWebViewPressTarget {
         await WebViewHistoryPress.hearAsync(guest);
       for (const enabled of [...this.enabledDomains.values()])
         await guest.debugger.sendCommand(enabled.method, enabled.params);
-      this.pause.start(guest);
+      this.pause.join(guest);
       if (this.isBound(guest) && this.isAttached) {
         this.isReady = true;
         this.takeDrops();
@@ -1853,11 +1854,21 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private dropInput(): void {
     this.touchPoints = [];
-    this.heldInputs = this.heldInputs.filter(t => t.kind !== HeldInputKind.Relayed);
-    this.undeliveredInputs = this.undeliveredInputs.filter(t => t.kind !== HeldInputKind.Relayed);
     for (const end of [...this.inputEndings])
       end(WebViewFailureKind.PagePaused);
+    this.dropRelayedKeys();
+  }
+
+  private dropRelayedKeys(): void {
+    this.heldInputs = this.heldInputs.filter(t => t.kind !== HeldInputKind.Relayed);
+    this.undeliveredInputs = this.undeliveredInputs.filter(t => t.kind !== HeldInputKind.Relayed);
     this.noteKeysDelivered();
+  }
+
+  private resetPause(): void {
+    if (this.pause.asksFirst)
+      this.dropRelayedKeys();
+    this.pause.reset();
   }
 
   private async untilKeysDeliveredAsync(): Promise<void> {
@@ -2778,7 +2789,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.printGuard.reset();
     this.formGuard.reset();
     this.frameSessions.reset();
-    this.pause.reset();
+    this.resetPause();
     this.frameTyping.reset();
     this.filtering.forgetScripts();
     this.releaseWatchedKeys();
@@ -2811,7 +2822,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
     if (this.historyPress.receive(method, params))
       return;
-    this.pause.receive(guest, method, params, sessionId);
+    this.pause.receive(guest, method, params);
     this.formGuard.receive(guest, method, params, sessionId);
     this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL(), sessionId);
     if (method === Resources.fileChooserOpenedEvent)

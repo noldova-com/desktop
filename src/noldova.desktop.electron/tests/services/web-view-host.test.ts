@@ -4576,22 +4576,29 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async listensForAPausedPageOnlyWhileItsDeveloperToolsAreOpen(): Promise<void> {
-    const [electron] = await WebViewHostTests.startAsync();
+  public async listensForAPausedPageOnlyWhileAnAgentsInputRunsAndItsDeveloperToolsAreOpen(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.KEYS });
     const event = MainProcessStartFixture.trustedEvent("linux");
     const opened = await WebViewHostTests.openInspectableAsync(electron);
     const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION);
     await WebViewHostTests.attachAsync(electron, opened, guest.contents.id);
     const readSent = (): string => guest.contents.debugger.methods().filter(t => t.startsWith("Debugger.")).join(",");
 
-    const before = readSent();
+    const sendAsync = (): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.Send, opened,
+      { method: "Input.dispatchKeyEvent", params: { type: "rawKeyDown", key: "a", code: "KeyA" }, timeoutMilliseconds: 1000 });
+
+    await sendAsync();
     await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
+    const before = readSent();
+    await sendAsync();
+    await Condition.waitAsync(() => readSent().includes("disable"));
     const during = readSent();
     await electron.ipcMain.invoke("desktop:developerToolsClose", event, "browser", opened);
+    await sendAsync();
 
     Assert.areEqual(String.empty, before);
-    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns", during);
-    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns,Debugger.disable", readSent());
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns,Debugger.disable", during);
+    Assert.areEqual(during, readSent());
   }
 
   @TestMethod

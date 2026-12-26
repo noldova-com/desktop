@@ -615,7 +615,6 @@ export class Resources {
   public static readonly setBlackboxPatternsMethod: string = "Debugger.setBlackboxPatterns";
   public static readonly everyScript: object = { patterns: ["."], skipAnonymous: true };
   public static readonly debuggerPausedEvent: string = "Debugger.paused";
-  public static readonly debuggerResumedEvent: string = "Debugger.resumed";
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
   public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
   public static readonly sessionIdField: string = "sessionId";

@@ -18,10 +18,11 @@ export class WebViewPause {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly log: (text: string) => void;
   private readonly frames: Set<string> = new Set();
-  private readonly stopped: Set<string> = new Set();
   private readonly silent: Set<string> = new Set();
   private readonly questions: Map<() => void, string> = new Map();
   private isWatched: boolean = false;
+  private isJoined: boolean = false;
+  private inputs: number = 0;
   private turn: Promise<void> = Promise.resolve();
   private waiting: number = 0;
 
@@ -30,10 +31,6 @@ export class WebViewPause {
     this.noteStop = noteStop;
     this.waitAsync = waitAsync;
     this.log = log;
-  }
-
-  public get isStopped(): boolean {
-    return this.stopped.size > 0;
   }
 
   public get asksFirst(): boolean {
@@ -50,37 +47,60 @@ export class WebViewPause {
 
   public watch(guest: IWebViewContents | null, isWatched: boolean): void {
     this.isWatched = isWatched;
-    this.stopped.clear();
-    if (!isWatched)
-      this.endQuestions();
-    if (Object.isNull(guest) || guest.isDestroyed() || !guest.debugger.isAttached())
-      return;
-    for (const session of [undefined, ...this.frames])
-      void this.changeAsync(guest, session);
+    if (isWatched)
+      return this.join(guest);
+    this.endQuestions();
+    this.part(guest);
   }
 
-  public start(guest: IWebViewContents): void {
-    if (this.isWatched)
-      void this.changeAsync(guest);
+  public follow(guest: IWebViewContents | null): void {
+    this.inputs += 1;
+    if (!this.isJoined)
+      this.join(guest);
+  }
+
+  public leave(guest: IWebViewContents | null): void {
+    this.inputs -= 1;
+    if (this.inputs === 0)
+      this.part(guest);
+  }
+
+  public join(guest: IWebViewContents | null): void {
+    if (!this.isWatched || this.inputs === 0)
+      return;
+    this.isJoined = true;
+    this.change(guest);
   }
 
   public reset(): void {
+    this.isJoined = false;
     this.frames.clear();
-    this.stopped.clear();
     this.endQuestions();
   }
 
-  public receive(guest: IWebViewContents, method: string, params: unknown, session: string): void {
+  public receive(guest: IWebViewContents, method: string, params: unknown): void {
     if (method === Resources.attachedToTargetEvent)
       this.startFrame(guest, JsonReader.fromValue(params));
     else if (method === Resources.detachedFromTargetEvent)
       this.endFrame(JsonReader.fromValue(params).readString(Resources.sessionIdField));
-    else if (method === Resources.debuggerResumedEvent || method === Resources.frameNavigatedEvent && WebViewPause.isOwnFrame(JsonReader.fromValue(params)))
-      this.stopped.delete(session);
-    else if (method === Resources.debuggerPausedEvent && this.isWatched) {
-      this.stopped.add(session);
+    else if (method === Resources.debuggerPausedEvent && this.isJoined) {
+      this.part(guest);
       this.noteStop();
     }
+  }
+
+  private part(guest: IWebViewContents | null): void {
+    if (!this.isJoined)
+      return;
+    this.isJoined = false;
+    this.change(guest);
+  }
+
+  private change(guest: IWebViewContents | null): void {
+    if (Object.isNull(guest) || guest.isDestroyed() || !guest.debugger.isAttached())
+      return;
+    for (const session of [undefined, ...this.frames])
+      void this.changeAsync(guest, session);
   }
 
   private startFrame(guest: IWebViewContents, params: JsonReader): void {
@@ -88,13 +108,12 @@ export class WebViewPause {
       return;
     const session = params.readString(Resources.sessionIdField);
     this.frames.add(session);
-    if (this.isWatched)
+    if (this.isJoined)
       setImmediate(() => void this.changeAsync(guest, session));
   }
 
   private endFrame(session: string): void {
     this.frames.delete(session);
-    this.stopped.delete(session);
     this.endQuestions(session);
   }
 
@@ -110,7 +129,7 @@ export class WebViewPause {
 
   private async changeAsync(guest: IWebViewContents, session?: string): Promise<void> {
     try {
-      if (!this.isWatched) {
+      if (!this.isJoined) {
         await guest.debugger.sendCommand(Resources.debuggerDisableMethod, {}, session);
         return;
       }
@@ -151,9 +170,5 @@ export class WebViewPause {
     catch {
       return;
     }
-  }
-
-  private static isOwnFrame(params: JsonReader): boolean {
-    return !params.hasField(Resources.frameField) || !params.readObject(Resources.frameField).hasField(Resources.parentIdField);
   }
 }

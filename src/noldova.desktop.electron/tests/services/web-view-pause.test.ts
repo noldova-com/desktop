@@ -30,62 +30,64 @@ export class WebViewPauseTests {
   }
 
   @TestMethod
-  public async listensInThePageAndItsFramesOfOtherSitesOnlyWhileItIsWatched(): Promise<void> {
-    this.pause.start(this.guest);
+  public async listensInThePageAndItsFramesOfOtherSitesOnlyWhileAnAgentsInputRunsAndTheToolsAreOpen(): Promise<void> {
+    this.pause.follow(this.guest);
     this.attach("frame-1", "iframe");
     this.attach("worker-1", "worker");
     this.receive("Target.attachedToTarget", { sessionId: "bare" });
     await yieldTurn();
-    const before = this.takeSent();
-
+    const closed = this.takeSent();
     this.pause.watch(this.guest, true);
-    this.pause.start(this.guest);
-    const watched = this.takeSent();
+    const opened = this.takeSent();
+    this.pause.follow(this.guest);
     this.attach("frame-2", "iframe");
     await yieldTurn();
     const added = this.takeSent();
     this.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
+    this.pause.leave(this.guest);
+    const running = this.takeSent();
+    this.pause.leave(this.guest);
+    const answered = this.takeSent();
+    this.pause.join(this.guest);
+    this.attach("frame-3", "iframe");
+    await yieldTurn();
+    const idle = this.takeSent();
+    this.pause.follow(this.guest);
+    this.takeSent();
     this.pause.watch(this.guest, false);
 
-    const watch = "Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns";
-    Assert.areEqual(String.empty, before);
-    Assert.areEqual(`${[watch, watch, watch].join(",")}|${watch.split(",").map(t => `frame-1 ${t}`).join(",")}`, watched);
-    Assert.areEqual(`${watch}|${watch.split(",").map(t => `frame-2 ${t}`).join(",")}`, added);
-    Assert.areEqual("Debugger.disable,Debugger.disable|frame-2 Debugger.disable", this.takeSent());
+    const listen = "Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns";
+    Assert.areEqual("||", [closed, running, idle].join("|"));
+    Assert.areEqual(`${listen},${listen}|${listen.split(",").map(t => `frame-1 ${t}`).join(",")}`, opened);
+    Assert.areEqual(`${listen}|${listen.split(",").map(t => `frame-2 ${t}`).join(",")}`, added);
+    Assert.areEqual("Debugger.disable,Debugger.disable|frame-2 Debugger.disable", answered);
+    Assert.areEqual("Debugger.disable,Debugger.disable,Debugger.disable|frame-2 Debugger.disable,frame-3 Debugger.disable", this.takeSent());
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 
   @TestMethod
-  public knowsThatThePageOrAFrameIsStoppedUntilEachGoesOnShowsAnotherPageOrIsGone(): void {
+  public leavesAtOnceWhenThePageOrAFrameStopsAndListensAgainForTheNextInput(): void {
     this.receive("Debugger.paused", {});
-    const unwatched = this.pause.isStopped;
     this.pause.watch(this.guest, true);
-    const states: boolean[] = [];
-    const steps: readonly (() => void)[] = [
-      () => this.receive("Debugger.paused", {}),
-      () => this.receive("Debugger.paused", {}, "frame-1"),
-      () => this.receive("Debugger.resumed", {}),
-      () => this.receive("Debugger.resumed", {}, "frame-1"),
-      () => this.receive("Debugger.paused", {}),
-      () => this.receive("Page.frameNavigated", { frame: { id: "b", parentId: "a" } }),
-      () => this.receive("Page.frameNavigated", { frame: { id: "a" } }),
-      () => this.receive("Debugger.paused", {}, "frame-1"),
-      () => this.receive("Page.frameNavigated", {}),
-      () => this.receive("Target.detachedFromTarget", { sessionId: "frame-1" }),
-      () => this.receive("Debugger.paused", {}),
-      () => this.pause.reset(),
-      () => this.receive("Debugger.paused", {}),
-      () => this.pause.watch(this.guest, false)
-    ];
+    this.receive("Debugger.paused", {});
+    const idle = this.stops;
 
-    for (const step of steps) {
-      step();
-      states.push(this.pause.isStopped);
-    }
+    this.pause.follow(this.guest);
+    this.takeSent();
+    this.receive("Debugger.paused", {});
+    const left = this.takeSent();
+    this.receive("Debugger.paused", {});
+    const once = this.stops;
+    this.pause.follow(this.guest);
+    const again = this.takeSent();
+    this.pause.reset();
+    this.receive("Debugger.paused", {});
+    this.pause.join(this.guest);
+    this.receive("Debugger.paused", {});
 
-    Assert.isFalse(unwatched);
-    Assert.areEqual("true,true,true,false,true,true,false,true,true,false,true,false,true,false", states.join(","));
-    Assert.areEqual(6, this.stops);
+    Assert.areEqual("0 1 2", `${idle} ${once} ${this.stops}`);
+    Assert.areEqual("Debugger.disable|", left);
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns|", again);
   }
 
   @TestMethod
@@ -95,6 +97,7 @@ export class WebViewPauseTests {
     this.guest.debugger.replies.set("Debugger.enable", () => Promise.reject(new Error(reason)));
 
     this.pause.watch(this.guest, true);
+    this.pause.follow(this.guest);
     await yieldTurn();
 
     Assert.areEqual(logged, this.logs.join("|"));
@@ -103,6 +106,7 @@ export class WebViewPauseTests {
   @TestMethod
   public sendsNothingWithoutAPageThatCanAnswer(): void {
     const detached = new FakeWebViewContents(6);
+    this.pause.follow(null);
     this.pause.watch(null, true);
     this.pause.watch(detached, true);
     this.guest.destroyed = true;
@@ -188,8 +192,8 @@ export class WebViewPauseTests {
     this.receive("Target.attachedToTarget", { sessionId: session, targetInfo: { type, targetId: session } });
   }
 
-  private receive(method: string, params: object, session: string = String.empty): void {
-    this.pause.receive(this.guest, method, params, session);
+  private receive(method: string, params: object): void {
+    this.pause.receive(this.guest, method, params);
   }
 
   private takeSent(): string {
