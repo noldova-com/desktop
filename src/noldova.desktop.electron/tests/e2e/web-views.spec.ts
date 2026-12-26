@@ -66,6 +66,7 @@ const clipboardKeys: readonly (readonly [string, string, number])[] = [
   ["v", "KeyV", 2], ["V", "KeyV", 10], ["v", "KeyV", 4], ["c", "KeyC", 2], ["c", "KeyC", 4], ["x", "KeyX", 2], ["x", "KeyX", 4], ["Insert", "Insert", 8], ["Insert", "Insert", 2], ["Delete", "Delete", 8]
 ];
 const typePage = "<!doctype html><title>Loading</title><p>Type</p><input><script>const field = document.querySelector(\"input\"); const keys = []; let painted = false; let typed = false; let blurs = 0; const show = () => { if (painted) document.title = [\"Type\", field.value, ...keys, blurs].join(\" \").trim(); }; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); painted = true; show(); } }).observe({ type: \"paint\", buffered: true }); field.addEventListener(\"input\", () => { typed = true; show(); }); field.addEventListener(\"blur\", () => { blurs += typed ? 1 : 0; show(); }); addEventListener(\"keydown\", event => { keys.push(event.key); show(); }); field.focus();</script>";
+const slowKeyPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><input style=\"position:absolute;left:10px;top:10px;width:150px;height:30px\"><p style=\"position:absolute;left:200px;top:10px;margin:0\">Slow keys</p><script>globalThis.heard = []; globalThis.handledAt = 0; for (const type of [\"keydown\", \"keypress\", \"keyup\", \"beforeinput\", \"input\", \"focus\", \"blur\"]) addEventListener(type, event => { heard.push(event.key === undefined ? type : `${type} ${event.key}`); if (type === \"keydown\") { const end = Date.now() + 500; while (Date.now() < end); } if (type === \"keyup\") handledAt = Date.now(); }, true); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Slow keys\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const formPage = "<!doctype html><title>Form</title><body style=\"margin:0\"><input style=\"position:fixed;top:0\"><div style=\"height:5000px\"></div><script>const field = document.querySelector(\"input\"); field.focus();</script></body>";
 const manualFormPage = formPage.replace("<script>", "<script>history.scrollRestoration = \"manual\"; ");
 const formScript = "[document.querySelector(\"input\").value, Math.round(scrollY), globalThis.kept === true]";
@@ -795,6 +796,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(keysPage);
       return;
     }
+    if (request.url === "/slow-keys") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(slowKeyPage);
+      return;
+    }
     if (request.url === "/type") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(typePage);
       return;
@@ -1386,6 +1391,35 @@ test.describe("web views", () => {
 
       await expect(view(window, 0)).toHaveText("Type héllo q w 0");
       await expect(tab).toBeFocused();
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a key the runtime part sends through the relay after a click is answered only once its page handled it, and the page hears that key alone", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/slow-keys` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Slow keys");
+      expect(await requestAsync(window, "pages.click", { view: 0, x: 60, y: 25 })).toEqual(["Taken", "Taken"]);
+      await readFirstViewAsync(mainProcess, "heard.splice(0)");
+
+      expect(await requestAsync(window, "pages.press", { view: 0, key: "q", code: "KeyQ", nativeKeyCode: 0 })).toEqual(["Taken", "Taken"]);
+      const answeredAt = Date.now();
+
+      expect(await readFirstViewAsync(mainProcess, "heard")).toEqual(["keydown q", "keyup q"]);
+      const handledAt = Number(await readFirstViewAsync(mainProcess, "handledAt"));
+      expect(handledAt).toBeGreaterThan(0);
+      expect(handledAt).toBeLessThanOrEqual(answeredAt);
     }
     finally {
       await stopServerAsync(server);

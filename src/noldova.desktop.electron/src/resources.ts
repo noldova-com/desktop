@@ -487,6 +487,7 @@ export class Resources {
   public static readonly keyDownType: "keyDown" = "keyDown";
   public static readonly rawKeyDownType: string = "rawKeyDown";
   public static readonly charType: string = "char";
+  public static readonly silentKey: JsonObject = { type: Resources.charType, isSystemKey: true };
   public static readonly keyUpType: string = "keyUp";
   public static readonly keyModifiers: readonly WebViewKeyModifier[] = [
     new WebViewKeyModifier(Resources.altModifier, "alt"), new WebViewKeyModifier(Resources.ctrlModifier, "control"),
