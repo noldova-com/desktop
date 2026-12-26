@@ -38,8 +38,8 @@ export class WebViewHistoryPress {
     ]);
   }
 
-  public note(press: string): void {
-    this.add(press).settle(false);
+  public noteOther(press: string): void {
+    this.add(press, true);
   }
 
   public leavePage(): void {
@@ -48,7 +48,7 @@ export class WebViewHistoryPress {
   }
 
   public async isForPaneAsync(press: string): Promise<boolean> {
-    const ask = this.add(press);
+    const ask = this.add(press, false);
     const limit = new AbortController();
     void this.waitAsync(Resources.historyPressLimit, limit.signal).then(() => ask.settle(true), () => undefined);
     const isForPane = await ask.isForPane;
@@ -63,17 +63,25 @@ export class WebViewHistoryPress {
     if (call.readString(Resources.nameField) !== Resources.historyBinding)
       return false;
     const report = JsonReader.parse(call.readString(Resources.payloadField));
-    const press = report.readString(Resources.pressField);
-    const earliest = report.readNumber(Resources.madeAtField) - Resources.historyClockSlack;
-    const own = this.asks.find(t => t.press === press && t.at >= earliest && t.at - earliest < Resources.historyPressMemory);
-    this.asks = this.asks.filter(t => t !== own);
-    own?.settle(!report.readBoolean(Resources.isTakenField));
+    const isTaken = report.readBoolean(Resources.isTakenField);
+    const open = this.findOpen(report.readString(Resources.pressField));
+    this.asks = this.asks.filter(t => t !== open[0]);
+    for (const ask of isTaken ? open : open.slice(0, 1))
+      ask.settle(!isTaken);
     return true;
   }
 
-  private add(press: string): WebViewHistoryAsk {
-    const ask = new WebViewHistoryAsk(press, this.now());
+  private findOpen(press: string): readonly WebViewHistoryAsk[] {
+    return this.asks.filter(t => t.press === press);
+  }
+
+  private add(press: string, isOther: boolean): WebViewHistoryAsk {
+    const ask = new WebViewHistoryAsk(press, this.now(), isOther);
     this.asks = [...this.asks.filter(t => !t.isSettled || ask.at - t.at < Resources.historyPressMemory), ask];
+    const open = this.findOpen(press);
+    if (open.some(t => t.isOther))
+      for (const each of open)
+        each.settle(false);
     return ask;
   }
 }

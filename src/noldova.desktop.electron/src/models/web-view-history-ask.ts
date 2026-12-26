@@ -12,10 +12,12 @@ export class WebViewHistoryAsk {
 
   public readonly press: string;
   public readonly at: number;
+  public readonly isOther: boolean;
 
-  public constructor(press: string, at: number) {
+  public constructor(press: string, at: number, isOther: boolean) {
     this.press = press;
     this.at = at;
+    this.isOther = isOther;
   }
 
   public get isForPane(): Promise<boolean> {

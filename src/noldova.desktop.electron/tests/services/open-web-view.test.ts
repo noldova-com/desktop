@@ -131,7 +131,7 @@ class OpenWebViewHarness {
     });
     this.open = new OpenWebView(new WebViewInfo("1", "browser", WebViewPane.fromJson({ name: "browser.pane" }), "workspace-1"), 3, OpenWebViewHarness.PARTITION, this.session,
       new WebViewOriginCheck(), declaration, t => this.report(t), t => this.shortcuts.includes(t.key), (t, answer) => this.press(t.key, answer), platform,
-      (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.time, () => this.markLost(), (t, details) => {
+      (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), (t, details) => {
         this.inputs.push(t);
         if (t === "Box" || t === "BoxEnded")
           this.boxes.push(`${t} ${JSON.stringify(details)}`);
@@ -1846,7 +1846,7 @@ export class OpenWebViewTests {
       next.emit("before-mouse-event", {}, { type, button: "back", x: 4, y: 5, globalX: 4, globalY: 5 });
     };
     const tellAsync = async (): Promise<void> => {
-      next.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press: "back", isTaken: false, madeAt: harness.time }) });
+      next.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press: "back", isTaken: false }) });
       await OpenWebViewTests.drainAsync();
     };
     const count = (): number => harness.events.filter(t => t.kind === WebViewEventKind.History).length;
@@ -1863,7 +1863,7 @@ export class OpenWebViewTests {
     emit("mouseUp");
     await tellAsync();
     const afterTheRelease = count();
-    harness.time += 100;
+    harness.time += 2000;
     emit("mouseDown");
     emit("mouseUp");
     await tellAsync();
@@ -1872,9 +1872,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  @TestData(false, "|")
-  @TestData(true, "|History {\"action\":\"Back\"}|History {\"action\":\"Back\"}")
-  public async takesNoHistoryPressOfAnAgentsForThePersonsAndNoLateAnswerToItForThePersonsNext(isTakenFromTheAgent: boolean, expected: string): Promise<void> {
+  public async takesNoHistoryPressOfAnAgentsForThePersonsAndMovesNothingWhileBothAreOpen(): Promise<void> {
     const method = "Input.dispatchMouseEvent";
     const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
     const answer = Promise.withResolvers<unknown>();
@@ -1891,14 +1889,15 @@ export class OpenWebViewTests {
     harness.time = 80;
     await OpenWebViewTests.clickButtonAsync(harness, "back");
     await OpenWebViewTests.pressAltAsync(harness, "ArrowLeft", "ArrowLeft");
-    harness.time = 190;
-    for (const press of ["back", "Alt+ArrowLeft"])
-      await OpenWebViewTests.tellHistoryAsync(harness, press, isTakenFromTheAgent, String.empty, 0);
-    const afterTheAgents = harness.describe();
-    for (const press of ["back", "Alt+ArrowLeft"])
-      await OpenWebViewTests.tellHistoryAsync(harness, press, !isTakenFromTheAgent, String.empty, 80);
+    for (const press of ["back", "Alt+ArrowLeft", "back", "Alt+ArrowLeft"])
+      await OpenWebViewTests.tellHistoryAsync(harness, press, false);
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    const whileBothWereOpen = harness.describe();
+    await OpenWebViewTests.clickButtonAsync(harness, "back");
+    await OpenWebViewTests.tellHistoryAsync(harness, "back", false);
 
-    Assert.areEqual(expected, `${afterTheAgents}|${harness.describe()}`);
+    Assert.areEqual("|History {\"action\":\"Back\"}", `${whileBothWereOpen}|${harness.describe()}`);
   }
 
   @TestMethod
@@ -7818,8 +7817,8 @@ export class OpenWebViewTests {
     await OpenWebViewTests.pressButtonAsync(harness, "mouseUp", button);
   }
 
-  private static async tellHistoryAsync(harness: OpenWebViewHarness, press: string, isTaken: boolean, session: string = String.empty, madeAt: number = harness.time): Promise<void> {
-    harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press, isTaken, madeAt }) }, session);
+  private static async tellHistoryAsync(harness: OpenWebViewHarness, press: string, isTaken: boolean, session: string = String.empty): Promise<void> {
+    harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press, isTaken }) }, session);
     await OpenWebViewTests.drainAsync();
   }
 

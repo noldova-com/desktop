@@ -267,7 +267,6 @@ export class OpenWebView implements IWebViewPressTarget {
     platform: string,
     waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
     now: () => number,
-    readTime: () => number,
     lost: () => void,
     input: (kind: string, details?: JsonObject) => void,
     refusedPage: WebViewRefusedPage,
@@ -298,7 +297,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.pressShortcut = pressShortcut;
     this.platform = platform;
     this.waitAsync = waitAsync;
-    this.historyPress = new WebViewHistoryPress(waitAsync, readTime);
+    this.historyPress = new WebViewHistoryPress(waitAsync, now);
     this.now = now;
     this.downloads = new WebViewDownloadGate(now);
     this.lost = lost;
@@ -2524,12 +2523,12 @@ export class OpenWebView implements IWebViewPressTarget {
     if (isWhole)
       this.askHistory(guest, button, action);
     else if (isUp)
-      this.historyPress.note(button);
+      this.historyPress.noteOther(button);
   }
 
   private noteHistoryKey(stroke: IKeyStroke): void {
     if (this.declaration.history && !Object.isNull(WebViewHistoryKeys.find(stroke, this.platform)))
-      this.historyPress.note(Resources.formatHistoryKey(stroke));
+      this.historyPress.noteOther(Resources.formatHistoryKey(stroke));
   }
 
   private askHistory(guest: IWebViewContents, press: string, action: WebViewAction): void {

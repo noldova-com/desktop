@@ -362,18 +362,18 @@ export class Resources {
   public static readonly historyWorld: string = "noldova.history";
   public static readonly historyBinding: string = "noldovaNoteHistory";
   public static readonly historyPressLimit: number = 1000;
-  public static readonly historyClockSlack: number = 20;
-  public static readonly historyPressMemory: number = 60_000;
+  public static readonly historyPressMemory: number = 2000;
   public static readonly isTakenField: string = "isTaken";
-  public static readonly madeAtField: string = "madeAt";
   public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
   public static readonly historyCommands: ReadonlyMap<string, WebViewAction> = new Map([["browser-backward", WebViewAction.Back], ["browser-forward", WebViewAction.Forward]]);
   public static readonly historySwipes: ReadonlyMap<string, WebViewAction> = new Map([["left", WebViewAction.Back], ["right", WebViewAction.Forward]]);
   public static readonly appCommandEvent: "app-command" = "app-command";
   public static readonly swipeEvent: "swipe" = "swipe";
   public static readonly historyScript: string = `(() => {
-  const tell = (press, event) => setTimeout(() =>
-    globalThis.noldovaNoteHistory?.(JSON.stringify({ press, isTaken: event.defaultPrevented, madeAt: Date.now() - performance.now() + event.timeStamp })));
+  const tell = (press, event) => setTimeout(() => {
+    if (event.defaultPrevented || performance.now() - event.timeStamp < ${Resources.historyPressLimit})
+      globalThis.noldovaNoteHistory?.(JSON.stringify({ press, isTaken: event.defaultPrevented }));
+  });
   addEventListener("keydown", event => {
     if (event.isTrusted && !event.repeat && event.altKey !== event.metaKey && !event.ctrlKey && !event.shiftKey)
       tell(\`\${event.altKey ? "Alt" : "Meta"}+\${event.code}\`, event);
