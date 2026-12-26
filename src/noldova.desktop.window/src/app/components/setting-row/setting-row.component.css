@@ -56,6 +56,7 @@
 .nol-setting-row-control {
   display: flex;
   flex-wrap: wrap;
+  row-gap: var(--nol-settings-item-control-gap);
   min-width: 0;
   margin-top: var(--nol-settings-item-control-gap);
 }
@@ -67,6 +68,7 @@
 }
 
 .nol-setting-row-note {
+  flex: 1 1 100%;
   color: var(--nol-text-muted);
 }
 
@@ -77,16 +79,18 @@
   gap: var(--nol-space-2) var(--nol-space-3);
 }
 
+.nol-setting-row-checked {
+  row-gap: var(--nol-space-1);
+}
+
 .nol-setting-row-checked > .nol-setting-row-note {
   box-sizing: border-box;
-  flex: 1 1 100%;
-  margin-top: var(--nol-space-1);
   padding-inline-start: calc(var(--nol-checkbox-size) + var(--nol-space-2));
 }
 
 .nol-setting-row-text {
   align-items: baseline;
-  column-gap: var(--nol-space-2);
+  gap: 0 var(--nol-space-2);
 }
 
 .nol-setting-row-text > .nol-setting-row-note {

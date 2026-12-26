@@ -300,6 +300,7 @@ export class Resources {
   public static readonly restartToUpdateLabel: string = "Restart to update";
   public static readonly restartToUpdateGlyph: IconName = "restart_alt";
   public static readonly pageArgument: string = "page";
+  public static readonly settingArgument: string = "setting";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
   public static readonly openBackupsFolderCommand: string = "desktop.openBackupsFolder";
   public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
@@ -320,7 +321,6 @@ export class Resources {
   public static readonly generalPage: string = "General";
   public static readonly dateTimeGroup: string = "Date and time";
   public static readonly runtimeGroup: string = "Runtime";
-  public static readonly runtimeConnected: string = "Connected";
   public static readonly runtimeNotConnected: string = "Not connected";
   public static readonly clockSetting: string = "desktop.clock";
   public static readonly clockTitle: string = "Clock";
@@ -1286,6 +1286,7 @@ export class Resources {
   public static readonly checkedAtField: string = "checkedAt";
   public static readonly reasonField: string = "reason";
   public static readonly mustMoveField: string = "mustMove";
+  public static readonly nextField: string = "next";
   public static readonly notificationsNotConfirmed: string = "The runtime did not confirm the change to the notifications because the connection to it ended.";
   public static readonly moveAsideAction: string = "moveAside";
   public static readonly waitAction: string = "wait";

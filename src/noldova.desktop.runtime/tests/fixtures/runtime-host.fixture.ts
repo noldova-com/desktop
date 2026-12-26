@@ -84,7 +84,7 @@ export class RuntimeHostFixture implements AsyncDisposable {
   }
 
   public async writeModulesAsync(modules: readonly ModuleSourceFixture[], webViewModules: readonly string[] = [],
-    modulesOff: readonly string[] = []): Promise<string> {
+    modulesOff: readonly string[] = [], toolUpdateModules: readonly string[] = []): Promise<string> {
     const folder = path.join(this.root, "build");
     await mkdir(folder, { recursive: true });
     const declarations = [];
@@ -93,6 +93,7 @@ export class RuntimeHostFixture implements AsyncDisposable {
       if (!Object.isNull(source))
         await writeFile(file, source);
       declarations.push({ id, version: "0.0.1", displayName: id, description: id, dependencies: {}, runtimePackage: pathToFileURL(file).href, contributes: { methods: [`${id}.echo`], commands: [`${id}.tick`, `${id}.pause`], notifications: [`${id}.alarm`], ...modulesOff.includes(id) ? { settings: [`${id}.enabled`] } : {} }, ...webViewModules.includes(id) ? { webViews: {} } : {},
+        ...toolUpdateModules.includes(id) ? { toolUpdates: true } : {},
         ...modulesOff.includes(id) ? {
           settings: [{ name: `${id}.enabled`, title: "Enabled", description: "Turns it on.", type: { kind: "Boolean" }, default: false, locality: "Shared", scopes: [], page: "Notes", group: "Notes" }],
           switchSetting: `${id}.enabled`

@@ -11997,6 +11997,13 @@ export declare class ModuleDeclaration {
   public readonly formerNames: ReadonlyMap<string, readonly string[]>;
 
   /**
+   * Whether it declares `toolUpdates` in `module.json`, so it looks for newer
+   * versions of the tools it uses and follows `desktop.updateChecks`, whose
+   * description then says so.
+   */
+  public readonly looksForToolUpdates: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param id The module's id: lowercase kebab-case, not `desktop`, and no
@@ -12034,6 +12041,8 @@ export declare class ModuleDeclaration {
    * none.
    * @param formerNames The names its commands and documents had before, by
    * their names now; left out, none.
+   * @param looksForToolUpdates Whether it declares `toolUpdates`; `false` by
+   * default.
    * @throws {ArgumentException} When the id, the version, the display name,
    * the description or a dependency's or optional dependency's version is not valid, a setting
    * belongs to another owner, is of
@@ -12066,7 +12075,8 @@ export declare class ModuleDeclaration {
     switchSetting?: string | null,
     platforms?: readonly string[] | null,
     noldovaDesktop?: string | null,
-    formerNames?: ReadonlyMap<string, readonly string[]>);
+    formerNames?: ReadonlyMap<string, readonly string[]>,
+    looksForToolUpdates?: boolean);
 
   /**
    * Reads a declaration from its form in `declarations.json`.
@@ -12877,6 +12887,25 @@ export declare class ProductInfo {
   public withAppDefault(definition: SettingDefinition): SettingDefinition;
 
   /**
+   * A module's setting with the options this app hides marked as hidden,
+   * since it lacks what they show with.
+   *
+   * @param definition The setting as its module's `settings.json` defines it.
+   * @returns The same setting with those options marked, or `definition`
+   * itself when the app shows every option of it.
+   * @example
+   * ```ts
+   * import type { SettingDefinition } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export function inThisApp(definitions: readonly SettingDefinition[]): readonly SettingDefinition[] {
+   *   return definitions.map(t => ProductInfo.current.withHiddenOptions(t));
+   * }
+   * ```
+   */
+  public withHiddenOptions(definition: SettingDefinition): SettingDefinition;
+
+  /**
    * The id of the module whose web views may open an address on this computer or its network that the person asks for:
    * {@link ProductInfo.browserModule} in an app without a {@link ProductInfo.permissionsModule}, so without agents, and `null` in any
    * other app.
@@ -12887,7 +12916,7 @@ export declare class ProductInfo {
    * The settings this app hides from the person, since it lacks what they
    * show with: those that show with a permissions module, while
    * {@link ProductInfo.permissionsModule} is `null`, and those that show only
-   * without a browser module, while {@link ProductInfo.browserModule} isn't.
+   * with or only without a browser module, by {@link ProductInfo.browserModule}.
    *
    * @param definitions The settings of the app's modules.
    * @returns The names of the hidden ones.
@@ -15948,10 +15977,11 @@ export declare class ShellSettings {
    * platform shows it, the notification area on Windows, the menu bar on macOS and the tray elsewhere, and it is on
    * by default except on macOS. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as
    * a slider, defaulting to 100, follows the Theme group's other settings only for an app whose product turns on
-   * `windowOpacity`.
+   * `windowOpacity`. Check for updates says that modules follow the same choice only when one looks for newer tools.
    *
    * @param platform The runtime's platform, as `process.platform` names it.
    * @param info The app's product, {@link ProductInfo.current} by default.
+   * @param hasToolUpdates Whether a module looks for newer versions of the tools it uses, as {@link ModuleHost.hasToolUpdates} says; false by default.
    * @returns The definitions.
    * @example
    * ```ts
@@ -15961,7 +15991,7 @@ export declare class ShellSettings {
    * export const definitions: readonly SettingDefinition[] = ShellSettings.definitionsFor(process.platform);
    * ```
    */
-  public static definitionsFor(platform: string, info?: ProductInfo): readonly SettingDefinition[];
+  public static definitionsFor(platform: string, info?: ProductInfo, hasToolUpdates?: boolean): readonly SettingDefinition[];
 }
 
 /**
@@ -16592,6 +16622,21 @@ export declare class ModuleHost {
    * ```
    */
   public get settingDefinitions(): readonly SettingDefinition[];
+
+  /**
+   * Whether a module of the build looks for newer versions of the tools it
+   * uses, as its declaration says, leaving out an unavailable module.
+   *
+   * @example
+   * ```ts
+   * import type { ModuleHost } from "@noldova/desktop.runtime";
+   *
+   * export function followsUpdateChecks(host: ModuleHost): boolean {
+   *   return host.hasToolUpdates;
+   * }
+   * ```
+   */
+  public get hasToolUpdates(): boolean;
 
   /**
    * Stops following the switch settings, waits for a change already running,

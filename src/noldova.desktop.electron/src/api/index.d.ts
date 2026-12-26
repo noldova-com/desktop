@@ -11,6 +11,7 @@
 import type { SpawnSyncOptions, SpawnSyncReturns } from "node:child_process";
 import type { Stats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
+import type { AddressInfo } from "node:net";
 import type { Writable } from "node:stream";
 
 import type {
@@ -942,7 +943,22 @@ export interface IUpdateHandoff {
  */
 export interface INativeUpdater {
   /**
-   * Asks Squirrel.Mac to fetch the update from the feed electron-updater set and stage it.
+   * Points Squirrel.Mac at the feed it fetches the update from.
+   *
+   * @param options The feed's address and the headers each request to it carries.
+   * @example
+   * ```ts
+   * import type { INativeUpdater } from "@noldova/desktop.electron";
+   *
+   * export function point(updater: INativeUpdater): void {
+   *   updater.setFeedURL({ url: "http://127.0.0.1:8080", headers: {} });
+   * }
+   * ```
+   */
+  setFeedURL(options: { readonly url: string; readonly headers: Record<string, string> }): void;
+
+  /**
+   * Asks Squirrel.Mac to fetch the update from the feed {@link INativeUpdater.setFeedURL} set and stage it.
    *
    * @example
    * ```ts
@@ -1559,10 +1575,71 @@ export declare class DebianPackage {
 }
 
 /**
+ * The local feed that gives Squirrel.Mac a ready update's ZIP: a server on this machine's loopback address that answers
+ * only requests with its secret, and is open only while the update is staged.
+ */
+export declare class SquirrelFeed {
+  /**
+   * The feed's address.
+   */
+  public readonly url: string;
+  /**
+   * The headers each request to the feed must carry.
+   */
+  public readonly headers: Record<string, string>;
+
+  private constructor();
+
+  /**
+   * Opens a feed for a ZIP.
+   *
+   * @param file The ZIP.
+   * @param log Records a ZIP that couldn't be given whole.
+   * @returns A promise of the feed; it rejects when the ZIP can't be read or the server can't listen.
+   * @example
+   * ```ts
+   * import { SquirrelFeed } from "@noldova/desktop.electron";
+   *
+   * export const feed: Promise<SquirrelFeed> = SquirrelFeed.openAsync("/tmp/NoldovaDesktopSample-macos-arm64.zip", console.error);
+   * ```
+   */
+  public static openAsync(file: string, log: (text: string) => void): Promise<SquirrelFeed>;
+
+  /**
+   * Gives the address of a feed's server.
+   *
+   * @param address What the server says it listens on.
+   * @returns The address.
+   * @throws {UpdateNotStagedException} When the server listens on no port.
+   * @example
+   * ```ts
+   * import { SquirrelFeed } from "@noldova/desktop.electron";
+   *
+   * export const url: string = SquirrelFeed.formatUrl({ address: "127.0.0.1", family: "IPv4", port: 8080 });
+   * ```
+   */
+  public static formatUrl(address: AddressInfo | string | null): string;
+
+  /**
+   * Closes the feed and every connection to it.
+   *
+   * @example
+   * ```ts
+   * import type { SquirrelFeed } from "@noldova/desktop.electron";
+   *
+   * export function close(feed: SquirrelFeed): void {
+   *   feed.close();
+   * }
+   * ```
+   */
+  public close(): void;
+}
+
+/**
  * The macOS handoff of an update through Squirrel.Mac. When electron-updater has not downloaded the update in this
- * process, as after a restart restored it from the ready record, it checks the feed and downloads again, which
- * reuses the cached ZIP once it matches. It hashes the ZIP again, has Squirrel.Mac fetch it from electron-updater's
- * local feed and stage it, which checks the update's code signature, and gives the ShipIt process that installs it
+ * process, as after a restart restored it from the ready record, it asks the feed first and refuses a version the feed
+ * has withdrawn; a newer one on the feed is no reason to refuse. It hashes the ZIP again, has Squirrel.Mac fetch it
+ * from a {@link SquirrelFeed} and stage it, which checks the update's code signature, and gives the ShipIt process that installs it
  * once the main process quits through `autoUpdater.quitAndInstall`. Only the handoff stages: once staged, any quit
  * installs. So a handoff that fails after asking Squirrel.Mac to stage, or finds no ShipIt process after the stage,
  * removes the ShipIt job, and after the 2 minutes it also removes the job of a stage that finishes later, until the
@@ -1637,8 +1714,8 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    *
    * @param record The ready update.
    * @returns A promise of ShipIt's process id.
-   * @throws {UpdateException} Rejected when the check or the download again fails.
-   * @throws {StaleUpdateException} Rejected when the feed no longer offers the version or the ZIP's SHA-512 no longer
+   * @throws {UpdateException} Rejected when the check fails.
+   * @throws {StaleUpdateException} Rejected when the feed offers neither the version nor a newer one or the ZIP's SHA-512 no longer
    * matches the ready record.
    * @throws {UpdateHandoffException} Rejected when Squirrel.Mac fails to stage it, when macOS's administrator's password
    * prompt is cancelled or denied, when it hasn't staged within 2 minutes and needed no password, or when no ShipIt
@@ -6724,11 +6801,16 @@ export interface ITray {
 }
 
 /**
- * The system's light or dark theme, as Electron's `nativeTheme` provides it.
+ * The light or dark theme of the system and of the app's pages, as Electron's `nativeTheme` provides it.
  */
 export interface IThemeHost {
   /**
-   * Whether the system asks applications for dark colors.
+   * The look every page of the app is told, and the engine's own menus take: the system's, or always light or dark.
+   */
+  themeSource: "system" | "light" | "dark";
+
+  /**
+   * Whether applications are asked for dark colors: by the system while `themeSource` is `system`, and otherwise by `themeSource`.
    */
   readonly shouldUseDarkColors: boolean;
 
@@ -8360,6 +8442,100 @@ export declare class DeviceIdentityException extends ElectronException {
    * ```
    */
   public constructor(file: string, options?: ExceptionOptions);
+}
+
+/**
+ * The engine's theme, whose `shouldUseDarkColors` stays on the Linux desktop's own look while `themeSource` gives the app's pages another one.
+ * On Linux the engine no longer tells the desktop's look then, so this asks the settings portal on the session bus, through `/usr/bin/gdbus`, and
+ * asks again whenever the portal signals a change. Without an answer it keeps the look the engine told last. While `themeSource` is `system`, and always on
+ * Windows and macOS, it gives what the engine tells and runs nothing.
+ */
+export declare class DesktopTheme implements IThemeHost {
+  /**
+   * Creates the theme; it asks the desktop nothing until `themeSource` gives the pages a look of the app's own.
+   *
+   * @param theme The engine's theme, such as Electron's `nativeTheme`.
+   * @param platform The platform, as `process.platform` names it.
+   * @param programs Runs `gdbus`.
+   * @param environment The environment `gdbus` runs in, which names the session bus.
+   * @param delayAsync Waits the given milliseconds before the monitor starts again.
+   * @example
+   * ```ts
+   * import { nativeTheme } from "electron";
+   *
+   * import { ChildProgramHost, DesktopTheme } from "@noldova/desktop.electron";
+   *
+   * export const theme: DesktopTheme = new DesktopTheme(nativeTheme, process.platform, new ChildProgramHost(process.platform, 5000), process.env,
+   *   t => new Promise<void>(resolve => setTimeout(resolve, t)));
+   * ```
+   */
+  public constructor(theme: IThemeHost, platform: string, programs: IProgramHost, environment: NodeJS.ProcessEnv, delayAsync: (milliseconds: number) => Promise<void>);
+
+  /**
+   * The look every page of the app is told, and the engine's own menus take: the system's, or always light or dark.
+   */
+  public get themeSource(): "system" | "light" | "dark";
+
+  /**
+   * Tells the pages another look, and on Linux starts or stops asking the desktop for its own.
+   */
+  public set themeSource(source: "system" | "light" | "dark");
+
+  /**
+   * Whether applications are asked for dark colors; on Linux by the desktop, whatever `themeSource` is.
+   */
+  public get shouldUseDarkColors(): boolean;
+
+  /**
+   * Whether the system's own surfaces, such as the Windows taskbar, are dark.
+   */
+  public get shouldUseDarkColorsForSystemIntegratedUI(): boolean;
+
+  /**
+   * Listens for a change of the theme, also of the Linux desktop's own look that the engine doesn't tell.
+   *
+   * @param event The event's name.
+   * @param listener Called each time the theme changes.
+   * @example
+   * ```ts
+   * import type { DesktopTheme } from "@noldova/desktop.electron";
+   *
+   * export function follow(theme: DesktopTheme, paint: (isDark: boolean) => void): void {
+   *   theme.on("updated", () => paint(theme.shouldUseDarkColors));
+   * }
+   * ```
+   */
+  public on(event: "updated", listener: () => void): void;
+
+  /**
+   * Stops a listener that `on` added.
+   *
+   * @param event The event's name.
+   * @param listener The listener to stop.
+   * @example
+   * ```ts
+   * import type { DesktopTheme } from "@noldova/desktop.electron";
+   *
+   * export function stop(theme: DesktopTheme, listener: () => void): void {
+   *   theme.off("updated", listener);
+   * }
+   * ```
+   */
+  public off(event: "updated", listener: () => void): void;
+
+  /**
+   * Stops asking the desktop for good, as the app quits.
+   *
+   * @example
+   * ```ts
+   * import type { DesktopTheme } from "@noldova/desktop.electron";
+   *
+   * export function close(theme: DesktopTheme): void {
+   *   theme.release();
+   * }
+   * ```
+   */
+  public release(): void;
 }
 
 /**
@@ -11458,7 +11634,7 @@ export declare class UnusableFolderException extends ElectronException {
 
 /**
  * The category of a failed update, whose message is the reason the window shows.
- * Its subclasses name each condition: {@link UpdateFeedRefusedException}, {@link UpdateFeedRedirectedException}, {@link UpdateFeedUnreachableException}, {@link UpdateInfoInvalidException}, {@link UpdateDownloadInterruptedException}, {@link UpdateDownloadMismatchException}, {@link UpdateNotSignedException}, {@link UpdateCheckerUnknownException}, {@link UpdateFailedUnexpectedlyException}.
+ * Its subclasses name each condition: {@link UpdateFeedRefusedException}, {@link UpdateFeedRedirectedException}, {@link UpdateFeedUnreachableException}, {@link UpdateInfoInvalidException}, {@link UpdateDownloadInterruptedException}, {@link UpdateDownloadMismatchException}, {@link UpdateDownloadSpaceException}, {@link UpdateNotSignedException}, {@link UpdateCheckerUnknownException}, {@link UpdateFailedUnexpectedlyException}.
  */
 export declare abstract class UpdateException extends ElectronException {
   /**
@@ -11580,6 +11756,39 @@ export declare class UpdateDownloadMismatchException extends UpdateException {
    * ```
    */
   public constructor(options?: ExceptionOptions);
+}
+
+/**
+ * The drive lacks the room to download a newer version while a ready one waits to be installed.
+ */
+export declare class UpdateDownloadSpaceException extends UpdateException {
+  /**
+   * The folder on the drive.
+   */
+  public readonly folder: string;
+  /**
+   * The bytes the drive needs free.
+   */
+  public readonly neededBytes: number;
+  /**
+   * The bytes it has free.
+   */
+  public readonly freeBytes: number;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param folder The folder on the drive.
+   * @param neededBytes The bytes the drive needs free.
+   * @param freeBytes The bytes it has free.
+   * @example
+   * ```ts
+   * import { UpdateDownloadSpaceException } from "@noldova/desktop.electron";
+   *
+   * export const failure: UpdateDownloadSpaceException = new UpdateDownloadSpaceException("/home/person/.cache", 400_000_000, 100_000_000);
+   * ```
+   */
+  public constructor(folder: string, neededBytes: number, freeBytes: number);
 }
 
 /**
@@ -11717,7 +11926,8 @@ export interface IUpdateSetup {
  */
 export interface IUpdater {
   /**
-   * The file the last download in this process gave, or `null` before one has and while a download runs.
+   * The file the last download in this process gave, where {@link IUpdater.holdAsync} moved it if it did, or `null` before one
+   * has and while a download runs that no held package waits beside.
    */
   readonly downloadedFile: string | null;
 
@@ -11773,6 +11983,23 @@ export interface IUpdater {
   formatPackagePath(version: string): string;
 
   /**
+   * Gives where a ready version's package is kept while a newer one downloads: the version's released package in a
+   * folder of its own beside the downloads.
+   *
+   * @param version The version.
+   * @returns The package's path.
+   * @example
+   * ```ts
+   * import type { IUpdater } from "@noldova/desktop.electron";
+   *
+   * export function isHeld(updater: IUpdater, file: string): boolean {
+   *   return file === updater.formatHeldPath("1.3.0");
+   * }
+   * ```
+   */
+  formatHeldPath(version: string): string;
+
+  /**
    * Gives the signature the update information of the last check carries for a file, which the ready update's record
    * keeps, so a handoff after a restart can check it again.
    *
@@ -11788,6 +12015,57 @@ export interface IUpdater {
    * ```
    */
   readSignature(file: string): string | null;
+
+  /**
+   * Moves a ready version's package to {@link IUpdater.formatHeldPath}, unless it is there, and then empties the downloads,
+   * since a download of another version empties them too. The next download then needs room for itself and once more
+   * for the held package, so that it can still be installed.
+   *
+   * @param version The ready version.
+   * @param file Its package.
+   * @returns A promise of the package's path; it rejects with an {@link UpdateException} when it can't be moved, which
+   * leaves it where it is.
+   * @example
+   * ```ts
+   * import type { IUpdater } from "@noldova/desktop.electron";
+   *
+   * export function holdAsync(updater: IUpdater): Promise<string> {
+   *   return updater.holdAsync("1.3.0", updater.formatPackagePath("1.3.0"));
+   * }
+   * ```
+   */
+  holdAsync(version: string, file: string): Promise<string>;
+
+  /**
+   * Removes the held package, if any.
+   *
+   * @returns A promise that settles once it is removed or the failure is logged; it never rejects.
+   * @example
+   * ```ts
+   * import type { IUpdater } from "@noldova/desktop.electron";
+   *
+   * export function dropAsync(updater: IUpdater): Promise<void> {
+   *   return updater.dropHeldAsync();
+   * }
+   * ```
+   */
+  dropHeldAsync(): Promise<void>;
+
+  /**
+   * Removes the package of one version, downloaded or held, such as one that is no newer than the running app.
+   *
+   * @param version The version whose package is removed.
+   * @returns A promise that settles once it is removed or the failure is logged; it never rejects.
+   * @example
+   * ```ts
+   * import type { IUpdater } from "@noldova/desktop.electron";
+   *
+   * export function dropAsync(updater: IUpdater): Promise<void> {
+   *   return updater.dropPackageAsync("1.4.0");
+   * }
+   * ```
+   */
+  dropPackageAsync(version: string): Promise<void>;
 
   /**
    * Cancels the download in progress, if any.
@@ -12847,7 +13125,8 @@ export declare class FeedProvider extends Provider<UpdateInfo> {
  */
 export declare class FeedUpdater implements IUpdater {
   /**
-   * The file the last download in this process gave, or `null` before one has and while a download runs.
+   * The file the last download in this process gave, where {@link FeedUpdater.holdAsync} moved it if it did, or `null` before one
+   * has and while a download runs that no held package waits beside.
    */
   public get downloadedFile(): string | null;
 
@@ -12940,6 +13219,23 @@ export declare class FeedUpdater implements IUpdater {
   public formatPackagePath(version: string): string;
 
   /**
+   * Gives where a ready version's package is kept while a newer one downloads: the version's released package in a
+   * folder of its own beside the downloads.
+   *
+   * @param version The version.
+   * @returns The package's path.
+   * @example
+   * ```ts
+   * import type { FeedUpdater } from "@noldova/desktop.electron";
+   *
+   * export function isHeld(updater: FeedUpdater, file: string): boolean {
+   *   return file === updater.formatHeldPath("1.3.0");
+   * }
+   * ```
+   */
+  public formatHeldPath(version: string): string;
+
+  /**
    * Gives the signature the update information of the last check carries for a file, as
    * {@link UpdateSignatureCheck.readSignature} reads it.
    *
@@ -12955,6 +13251,57 @@ export declare class FeedUpdater implements IUpdater {
    * ```
    */
   public readSignature(file: string): string | null;
+
+  /**
+   * Moves a ready version's package to {@link FeedUpdater.formatHeldPath}, unless it is there, and then empties the downloads,
+   * since a download of another version empties them too. The next download then needs room for itself and once more
+   * for the held package, so that it can still be installed.
+   *
+   * @param version The ready version.
+   * @param file Its package.
+   * @returns A promise of the package's path; it rejects with an {@link UpdateException} when it can't be moved, which
+   * leaves it where it is.
+   * @example
+   * ```ts
+   * import type { FeedUpdater } from "@noldova/desktop.electron";
+   *
+   * export function holdAsync(updater: FeedUpdater): Promise<string> {
+   *   return updater.holdAsync("1.3.0", updater.formatPackagePath("1.3.0"));
+   * }
+   * ```
+   */
+  public holdAsync(version: string, file: string): Promise<string>;
+
+  /**
+   * Removes the held package, if any.
+   *
+   * @returns A promise that settles once it is removed or the failure is logged; it never rejects.
+   * @example
+   * ```ts
+   * import type { FeedUpdater } from "@noldova/desktop.electron";
+   *
+   * export function dropAsync(updater: FeedUpdater): Promise<void> {
+   *   return updater.dropHeldAsync();
+   * }
+   * ```
+   */
+  public dropHeldAsync(): Promise<void>;
+
+  /**
+   * Removes the package of one version, downloaded or held, such as one that is no newer than the running app.
+   *
+   * @param version The version whose package is removed.
+   * @returns A promise that settles once it is removed or the failure is logged; it never rejects.
+   * @example
+   * ```ts
+   * import type { FeedUpdater } from "@noldova/desktop.electron";
+   *
+   * export function dropAsync(updater: FeedUpdater): Promise<void> {
+   *   return updater.dropPackageAsync("1.4.0");
+   * }
+   * ```
+   */
+  public dropPackageAsync(version: string): Promise<void>;
 
   /**
    * Cancels the download in progress, if any.
@@ -13194,6 +13541,10 @@ export declare class UpdateStatus {
    * Whether Noldova Desktop Sample must move to Applications to update.
    */
   public readonly mustMove: boolean;
+  /**
+   * While an update is ready, the check or download of a newer version, `Checking` or `Downloading`; otherwise `null`.
+   */
+  public readonly next: UpdateStatus | null;
 
   /**
    * Creates the state.
@@ -13204,6 +13555,7 @@ export declare class UpdateStatus {
    * @param checkedAt When the last check succeeded, or `null`.
    * @param reason Why the last check or download failed, or `null`.
    * @param mustMove Whether Noldova Desktop Sample must move to Applications.
+   * @param next The check or download of a newer version while an update is ready, or `null` by default.
    * @example
    * ```ts
    * import { UpdateStateKind, UpdateStatus } from "@noldova/desktop.electron";
@@ -13211,17 +13563,18 @@ export declare class UpdateStatus {
    * export const ready: UpdateStatus = new UpdateStatus(UpdateStateKind.Ready, "1.3.0", null, null, null, false);
    * ```
    */
-  public constructor(kind: UpdateStateKind, version: string | null, progress: number | null, checkedAt: number | null, reason: string | null, mustMove: boolean);
+  public constructor(kind: UpdateStateKind, version: string | null, progress: number | null, checkedAt: number | null, reason: string | null, mustMove: boolean,
+    next?: UpdateStatus | null);
 
   /**
-   * Whether a check, a download or a ready update rules out a new check.
+   * Whether a running check or download rules out a new check.
    */
   public get isBusy(): boolean;
 
   /**
    * Gives the state as the window reads it.
    *
-   * @returns The state's fields.
+   * @returns The state's fields, and `next` when it is set.
    * @example
    * ```ts
    * import { UpdateStatus } from "@noldova/desktop.electron";
@@ -13304,6 +13657,22 @@ export declare class UpdateReadyRecord {
    * ```
    */
   public notified(): UpdateReadyRecord;
+
+  /**
+   * Gives the same record for its package in another place.
+   *
+   * @param file The package's path.
+   * @returns The record.
+   * @example
+   * ```ts
+   * import type { UpdateReadyRecord } from "@noldova/desktop.electron";
+   *
+   * export function move(record: UpdateReadyRecord): UpdateReadyRecord {
+   *   return record.at("/tmp/ready/NoldovaDesktopSample-linux-x64.AppImage");
+   * }
+   * ```
+   */
+  public at(file: string): UpdateReadyRecord;
 
   /**
    * Gives the record's JSON.
@@ -13396,8 +13765,8 @@ export declare class UpdateController {
   public get status(): UpdateStatus;
 
   /**
-   * Starts: a ready record whose version is newer than the installed one and whose file is the updater's package and
-   * still has its SHA-512 shows as Ready, without the network, or as Available when the application must first move
+   * Starts: a ready record whose version is newer than the installed one and whose file is the updater's package,
+   * downloaded or held, and still has its SHA-512 shows as Ready, without the network, or as Available when the application must first move
    * to an Applications folder; any other record is removed. Then the automatic checks begin: 30 seconds after the
    * start and then every 10 minutes, once, or never, as the followed choice says; while they are automatic, a requested
    * check moves the next one 10 minutes on.
@@ -13431,14 +13800,15 @@ export declare class UpdateController {
   public follow(choice: JsonValue): void;
 
   /**
-   * Runs the window's action: `Check` starts a check unless one, a download or a ready update rules it out, and
-   * `Restart` starts the restart that installs the ready update unless one runs or the controller has none, which it
-   * never has while the application must first move to an Applications folder. A restart clears the reason an earlier
-   * one left. A
-   * restart that fails leaves the update ready, with its reason, except on a {@link StaleUpdateException}: then the
+   * Runs the window's action: `Check` starts a check unless one, a download or a restart runs, and `Restart` starts
+   * the restart that installs the ready update unless one runs or the controller has none, which it never has while the
+   * application must first move to an Applications folder. A restart ends the download of a newer version, takes the
+   * lock when it is free and clears the reason an earlier one left. A restart that fails leaves the update ready, with its reason, except on a {@link StaleUpdateException}: then the
    * controller removes the ready record and shows the update as failed, so checks run again. Once it holds the lock,
-   * a check that finds a usable ready update another main process of the installation recorded shows it as ready, or as
-   * available when the application must move, instead of reaching the feed.
+   * a check takes over a usable ready update another main process of the installation recorded, and asks the feed too.
+   * While an update is ready, it stays ready and installable: a newer version downloads beside it, shown as the state's
+   * {@link UpdateStatus.next}, and takes its place once it has passed every check. When it can't be downloaded or fails
+   * a check, the ready one stays, and only a check the person asked for shows the reason.
    *
    * @param action The action.
    * @returns Whether the action started.

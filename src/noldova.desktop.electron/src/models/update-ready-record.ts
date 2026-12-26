@@ -39,6 +39,10 @@ export class UpdateReadyRecord {
     return new UpdateReadyRecord(this.version, this.file, this.sha512, true, this.signature);
   }
 
+  public at(file: string): UpdateReadyRecord {
+    return new UpdateReadyRecord(this.version, file, this.sha512, this.isNotified, this.signature);
+  }
+
   public toJson(): JsonObject {
     return {
       [Resources.updateVersionField]: this.version,

@@ -94,7 +94,7 @@ test.describe("settings", () => {
     await mainProcess.checkpointAsync("settings-module-step");
   });
 
-  test("Settings opens by its key as one document, lists its pages, says the runtime is connected, and shows the shell's keys, which Mod+/ opens @smoke", async ({ mainProcess }) => {
+  test("Settings opens by its key as one document, lists its pages, says nothing about a connected runtime, and shows the shell's keys, which Mod+/ opens @smoke", async ({ mainProcess }) => {
     const window = mainProcess.window;
 
     await SettingsFixture.openAsync(window);
@@ -104,8 +104,8 @@ test.describe("settings", () => {
     await expect(settingsTab(window)).toHaveAttribute("aria-selected", "true");
     await expect(window.locator(".nol-settings-pages .nol-tree-label")).toHaveText(["General", "Appearance", "Notifications", "Keyboard shortcuts", "Clock", "Notes", "Gallery", "About"]);
     await expect(window.getByRole("treeitem", { name: "General", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(window.locator(".nol-settings-group-title")).toHaveText(["Runtime", "Date and time"]);
-    await expect(window.locator("nol-runtime-status").getByRole("status")).toHaveText("Connected");
+    await expect(window.locator(".nol-settings-group-title")).toHaveText(["Date and time"]);
+    await expect(window.locator("nol-runtime-status")).toHaveCount(0);
     await expect(window.locator("nol-setting-row .nol-setting-row-title")).toHaveText(["Clock", "Time format", "Date and time format"]);
     await window.getByRole("treeitem", { name: "General", exact: true }).focus();
     await window.keyboard.press("ArrowDown");

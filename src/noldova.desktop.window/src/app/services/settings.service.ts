@@ -134,13 +134,20 @@ export class SettingsService {
     const hidden = this.hiddenNames();
     const match = definition.shownWhile;
     return !hidden.has(definition.name.text)
-      && (Object.isNull(match) || (!hidden.has(match.setting.text) && this.valueMap().get(match.setting.text) === match.value));
+      && (Object.isNull(match) || (!hidden.has(match.setting.text) && this.shownValue(match.setting.text) === match.value));
+  }
+
+  private shownValue(name: string): JsonValue | undefined {
+    const value = this.valueMap().get(name);
+    const definition = this.definitionList().find(t => t.name.text === name);
+    return !Object.isUndefined(value) && definition?.type.hides(value) === true ? definition.defaultValue : value;
   }
 
   private forPlatform(definition: SettingDefinition): SettingDefinition {
     const platform = this.bridge.platform;
     const options = definition.type.options;
-    const type = options.length === 0 ? definition.type : SettingType.choice(options.map(t => new SettingOption(t.value, KeyText.format(t.title, platform))));
+    const type = options.length === 0 ? definition.type : SettingType.choice(options.map(t => new SettingOption(t.value, KeyText.format(t.title, platform),
+      t.shownWith, t.isHidden)));
     return new SettingDefinition(definition.name, KeyText.format(definition.title, platform), KeyText.format(definition.description, platform), type, definition.defaultValue,
       definition.locality, definition.scopes, definition.page, definition.group, definition.shownWith, definition.shownWhile);
   }

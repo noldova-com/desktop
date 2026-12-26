@@ -23,6 +23,14 @@ describe("UpdateState", () => {
     expect([UpdateState.off.kind, UpdateState.off.mustMove]).toEqual([UpdateStateKind.Off, false]);
   });
 
+  it("reads the check or download of a newer version beside a ready update, and refuses one it does not know", () => {
+    const state = UpdateState.fromJson(json("Ready", { version: "1.3.0", next: json("Downloading", { version: "1.4.0", progress: 42 }) }));
+
+    expect([state.kind, state.version, state.next?.kind, state.next?.version, state.next?.progress]).toEqual([UpdateStateKind.Ready, "1.3.0", UpdateStateKind.Downloading, "1.4.0", 42]);
+    expect(UpdateState.fromJson(json("Ready", { version: "1.3.0" })).next).toBeNull();
+    expect(() => UpdateState.fromJson(json("Ready", { version: "1.3.0", next: json("Sleeping") }))).toThrowError(JsonException);
+  });
+
   it("refuses a state it does not know, a progress outside 0 to 100 and a value that is not a state", () => {
     expect(() => UpdateState.fromJson(json("Sleeping"))).toThrowError(JsonException);
     expect(() => UpdateState.fromJson(json("Downloading", { progress: 101 }))).toThrowError(JsonException);
@@ -61,7 +69,8 @@ describe("UpdateState", () => {
     expect(actions(of(UpdateStateKind.Checking))).toEqual([false, false]);
     expect(actions(of(UpdateStateKind.Available, "1.3.0", true))).toEqual([true, false]);
     expect(actions(of(UpdateStateKind.Downloading, "1.3.0"))).toEqual([false, false]);
-    expect(actions(of(UpdateStateKind.Ready, "1.3.0"))).toEqual([false, true]);
+    expect(actions(of(UpdateStateKind.Ready, "1.3.0"))).toEqual([true, true]);
+    expect(actions(new UpdateState(UpdateStateKind.Ready, "1.3.0", null, null, null, false, of(UpdateStateKind.Checking)))).toEqual([false, true]);
     expect(actions(of(UpdateStateKind.Failed))).toEqual([true, false]);
     expect(actions(of(UpdateStateKind.Failed, "1.3.0"))).toEqual([true, false]);
   });

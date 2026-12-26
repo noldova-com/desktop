@@ -211,6 +211,17 @@ describe("ShellCommandsService", () => {
     expect([requested, pages.requested(), layout.layout().documents.active?.key]).toEqual(["About", null, settings.key]);
   });
 
+  it("opens Settings at the setting its arguments name, and at the page's start without one", async () => {
+    const pages = TestBed.inject(SettingsPageService);
+    const readAsync = async (commandArguments: JsonValue): Promise<readonly (string | null)[]> => {
+      await runAsync("desktop.openSettings", commandArguments);
+      return [pages.requested(), pages.take()];
+    };
+
+    expect(await readAsync({ page: "About", setting: "desktop.updateChecks" })).toEqual(["About", "desktop.updateChecks"]);
+    expect(await readAsync({ page: "About" })).toEqual(["About", null]);
+  });
+
   it("shows the keyboard shortcuts on Settings' Keyboard shortcuts page, enabled only while Settings is registered", async () => {
     const pages = TestBed.inject(SettingsPageService);
 
@@ -245,7 +256,7 @@ describe("ShellCommandsService", () => {
       ["true/false", "false/false"],
       ["true/true", "false/false"],
       ["true/false", "false/false"],
-      ["true/false", "true/true"],
+      ["true/true", "true/true"],
       ["true/true", "false/false"]
     ]);
     expect(bridge.updateActions).toEqual(["Check", "Restart"]);

@@ -257,10 +257,10 @@ export class UpdateControllerTests {
 
       Assert.isFalse(restarted);
       Assert.areEqual(JSON.stringify(["Available", "Checking", "Available"]), JSON.stringify(fixture.kinds));
-      Assert.areEqual(JSON.stringify({ kind: "Available", version: "1.3.0", progress: null, checkedAt: null, reason: null, mustMove: true }), JSON.stringify(fixture.controller.status.toJson()));
+      Assert.areEqual(JSON.stringify({ kind: "Available", version: "1.3.0", progress: null, checkedAt: 1_000, reason: null, mustMove: true }), JSON.stringify(fixture.controller.status.toJson()));
       Assert.areEqual(JSON.stringify(fixture.ready), JSON.stringify(fixture.record.kept));
       Assert.areEqual(JSON.stringify(["1.3.0"]), JSON.stringify([...new Set(fixture.updater.formatted)]));
-      Assert.areEqual(JSON.stringify([0, 0, 0, 0]), JSON.stringify([fixture.restarts.length, fixture.posts.length, fixture.updater.checks, fixture.updater.downloads]));
+      Assert.areEqual(JSON.stringify([0, 0, 1, 0]), JSON.stringify([fixture.restarts.length, fixture.posts.length, fixture.updater.checks, fixture.updater.downloads]));
     }, true, true, true, "This copy can't install updates.");
   }
 
@@ -400,6 +400,7 @@ export class UpdateControllerTests {
       const check = fixture.controller.act("Check");
       first.resolve();
       await Condition.waitAsync(() => fixture.controller.act("Restart"));
+      await Condition.waitAsync(() => fixture.restarts.length === 2);
 
       Assert.isTrue(started);
       Assert.isFalse(during);
@@ -460,6 +461,7 @@ export class UpdateControllerTests {
       fixture.controller.act("Restart");
       await fixture.publishedAsync(count + 1);
       await Condition.waitAsync(() => fixture.controller.act("Restart"));
+      await Condition.waitAsync(() => fixture.restarts.length === 6);
 
       Assert.areEqual(JSON.stringify([
         "Another update of Noldova Desktop Sample is under way.",
@@ -656,7 +658,7 @@ export class UpdateControllerTests {
   }
 
   @TestMethod
-  public adoptsAReadyUpdateAnotherMainProcessRecordedInsteadOfCheckingAndKeepsARecordItCannotUse(): Promise<void> {
+  public adoptsAReadyUpdateAnotherMainProcessRecordedAndKeepsARecordItCannotUse(): Promise<void> {
     return UpdateControllerFixture.runAsync(async fixture => {
       await fixture.controller.startAsync();
       fixture.record.kept = { ...fixture.ready, version: "1.2.0" };
@@ -667,13 +669,13 @@ export class UpdateControllerTests {
       const kept = fixture.record.kept;
       fixture.record.kept = { ...fixture.ready, notified: true };
       fixture.controller.act("Check");
-      await fixture.publishedAsync(4);
+      await Condition.waitAsync(() => fixture.lock.releases === 2);
       await fixture.controller.notifyAsync();
 
       Assert.areEqual(JSON.stringify({ ...fixture.ready, version: "1.2.0" }), JSON.stringify(kept));
-      Assert.areEqual(1, fixture.updater.checks);
+      Assert.areEqual(2, fixture.updater.checks);
       Assert.areEqual(0, fixture.record.deletes);
-      Assert.areEqual(JSON.stringify(["Checking", "UpToDate", "Checking", "Ready"]), JSON.stringify(fixture.kinds));
+      Assert.areEqual(JSON.stringify(["Checking", "UpToDate", "Checking", "Ready", "Ready", "Ready"]), JSON.stringify(fixture.kinds));
       Assert.areEqual(JSON.stringify({ kind: "Ready", version: "1.3.0", progress: null, checkedAt: 1_000, reason: null, mustMove: false }), JSON.stringify(fixture.controller.status.toJson()));
       Assert.areEqual(0, fixture.updater.downloads);
       Assert.areEqual(0, fixture.posts.length);
@@ -759,7 +761,6 @@ export class UpdateControllerTests {
       fixture.post = () => Promise.resolve(true);
       await fixture.controller.notifyAsync();
       await fixture.controller.notifyAsync();
-      fixture.fire();
 
       Assert.areEqual(JSON.stringify({ kind: "Ready", version: "1.10.0", progress: null, checkedAt: null, reason: null, mustMove: false }), JSON.stringify(fixture.controller.status.toJson()));
       Assert.areEqual(0, refused);
@@ -808,7 +809,7 @@ export class UpdateControllerTests {
   }
 
   @TestMethod
-  public postsARecordThatAnotherMainProcessReplacedOrRemoved(): Promise<void> {
+  public postsARecordThatAnotherMainProcessRemovedButNotOneItReplacedWithANewer(): Promise<void> {
     return UpdateControllerFixture.runAsync(async fixture => {
       fixture.record.kept = fixture.ready;
       fixture.post = () => Promise.resolve(false);
@@ -819,7 +820,7 @@ export class UpdateControllerTests {
       fixture.record.kept = null;
       await fixture.controller.notifyAsync();
 
-      Assert.areEqual(JSON.stringify(["1.3.0", "1.3.0"]), JSON.stringify(fixture.posts));
+      Assert.areEqual(JSON.stringify(["1.3.0"]), JSON.stringify(fixture.posts));
     });
   }
 

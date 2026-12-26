@@ -349,6 +349,17 @@ export class ModuleDeclarationTests {
   }
 
   @TestMethod
+  public readsWhetherItLooksForNewerToolsOrNotWhenItIsLeftOut(): void {
+    const read = [true, false].map(toolUpdates => ModuleDeclaration.fromJson({ ...ModuleDeclarationTests.VALID, toolUpdates }).looksForToolUpdates);
+
+    Assert.areEqual("true,false,false", [...read, ModuleDeclaration.fromJson(ModuleDeclarationTests.VALID).looksForToolUpdates].join(","));
+    Assert.isFalse(new ModuleDeclaration("notes", "1.2.3", "Notes", "Keeps notes.", new Map(), null, new Map()).looksForToolUpdates);
+    for (const value of ["true", 1, null])
+      Assert.areEqual("A module declaration's toolUpdates is missing or invalid.",
+        Assert.throws(() => ModuleDeclaration.fromJson({ ...ModuleDeclarationTests.VALID, toolUpdates: value }), DeclarationFieldInvalidException).message);
+  }
+
+  @TestMethod
   public readsItsSwitchSettingOrNoneWhenItIsLeftOut(): void {
     const setting = { name: "notes.enabled", title: "Notes", description: "Turns notes on.", type: { kind: "Boolean" }, default: true, locality: "Shared", scopes: [], page: "Notes", group: "Notes" };
 

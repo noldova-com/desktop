@@ -981,6 +981,7 @@ export class Resources {
   public static readonly optionalDependenciesField: string = "optionalDependencies";
   public static readonly contributesField: string = "contributes";
   public static readonly pseudoTerminalsField: string = "pseudoTerminals";
+  public static readonly toolUpdatesField: string = "toolUpdates";
   public static readonly switchSettingField: string = "switchSetting";
   public static readonly platformsField: string = "platforms";
   public static readonly noldovaDesktopField: string = "noldovaDesktop";
@@ -1086,7 +1087,7 @@ export class Resources {
   public static readonly moduleDeclarationFields: readonly string[] = [
     Resources.idField, Resources.versionField, Resources.displayNameField, Resources.descriptionField, Resources.partsField, Resources.dependenciesField,
     Resources.optionalDependenciesField, Resources.contributesField, Resources.pseudoTerminalsField, Resources.switchSettingField, Resources.platformsField,
-    Resources.noldovaDesktopField
+    Resources.noldovaDesktopField, Resources.toolUpdatesField
   ];
   public static readonly modulePlatforms: readonly string[] = [Resources.windowsTarget, Resources.macosTarget, Resources.linuxTarget];
   public static readonly modulePlatformsExpected: string = `${Resources.windowsTarget}, ${Resources.macosTarget} or ${Resources.linuxTarget}`;
@@ -1107,6 +1108,7 @@ export class Resources {
   public static readonly moduleCliCommandsWithoutCli: string = "declares command-line commands without a cli part";
   public static readonly moduleWebViewsWithoutWindow: string = `declares web views in ${Resources.webViewsFileName} without a window part, which opens them`;
   public static readonly modulePseudoTerminalsNotBoolean: string = `must declare ${Resources.pseudoTerminalsField} as true or false`;
+  public static readonly moduleToolUpdatesNotBoolean: string = `must declare ${Resources.toolUpdatesField} as true or false`;
   public static readonly modulePseudoTerminalsWithoutRuntime: string = "declares pseudo-terminals without a runtime part, which starts them";
   public static readonly moduleSwitchSettingUnknown: string =
     `must name one of its own settings, which ${Resources.settingsFileName} defines, as its ${Resources.switchSettingField}`;
@@ -1177,7 +1179,14 @@ export class Resources {
     Resources.pageField, Resources.groupField
   ];
   public static readonly settingOptionalFields: readonly string[] = [Resources.shownWithField, Resources.shownWhileField];
-  public static readonly settingConditions: readonly string[] = ["PermissionsModule", "NoBrowserModule"];
+  public static readonly permissionsModuleCondition: string = "PermissionsModule";
+  public static readonly noBrowserModuleCondition: string = "NoBrowserModule";
+  public static readonly browserModuleCondition: string = "BrowserModule";
+  public static readonly settingConditions: readonly string[] = [
+    Resources.permissionsModuleCondition,
+    Resources.noBrowserModuleCondition,
+    Resources.browserModuleCondition
+  ];
   public static readonly settingMatchFields: readonly string[] = [Resources.settingField, Resources.valueField];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
@@ -1196,10 +1205,12 @@ export class Resources {
   public static readonly settingSplitField: string = "split";
   public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
-  public static readonly settingChoiceOptionFieldCount: number = 2;
+  public static readonly settingChoiceOptionFields: readonly string[] = [Resources.valueField, Resources.titleField];
   public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.settingOptionalFields.join(" and ")}`;
   public static readonly settingTextsBlank: string = "must have a title, description, page and group that are not blank";
   public static readonly settingDefaultInvalid: string = "must have a default its type accepts";
+  public static readonly settingDefaultConditional: string =
+    `must have a default other than an option with ${Resources.shownWithField}, which not every app shows`;
   public static readonly settingLocalityInvalid: string = `must have the locality ${Resources.settingLocalities.join(" or ")}`;
   public static readonly settingShownWithInvalid: string = `must have no ${Resources.shownWithField} or ${Resources.settingConditions.join(" or ")}`;
   public static readonly settingShownWhileInvalid: string =
@@ -4088,6 +4099,11 @@ export class Resources {
 
   public static formatCatalogSettingDefaultRefused(name: string, file: string): string {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name)} is a value the setting's type in ${file} refuses.`;
+  }
+
+  public static formatCatalogSettingDefaultHidden(name: string, file: string): string {
+    const field = Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name);
+    return `The root ${Resources.packageManifestFileName}'s ${field} is an option in ${file} whose ${Resources.shownWithField} this app doesn't meet.`;
   }
 
   public static formatCatalogProductModuleInvalid(field: string, name: unknown): string {

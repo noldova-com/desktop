@@ -127,27 +127,34 @@ export class SquirrelHandoffTests {
   }
 
   @TestMethod
-  public downloadsAnUpdateRestoredFromItsRecordAgainBeforeStagingIt(): Promise<void> {
-    return SquirrelHandoffFixture.runAsync(async fixture => {
-      fixture.updater.check = () => Promise.resolve("1.3.0");
-      fixture.updater.download = onProgress => {
-        onProgress(100);
-        return Promise.resolve(fixture.updater.packagePath);
-      };
+  public async stagesAnUpdateRestoredFromItsRecordWithoutDownloadingItAgainAlsoWhenTheFeedOffersANewerOne(): Promise<void> {
+    for (const offered of ["1.3.0", "1.4.0"])
+      await SquirrelHandoffFixture.runAsync(async fixture => {
+        fixture.updater.check = () => Promise.resolve(offered);
+        const given = Promise.withResolvers<string>();
+        fixture.native.onCheck = t => {
+          const feed = t.feed;
+          Assert.isNotNull(feed);
+          given.resolve(fetch(feed.url, { headers: feed.headers }).then(async u => (await fetch((await u.json() as { url: string }).url)).text()).finally(() => t.emit("update-downloaded")));
+        };
 
-      const processId = await fixture.handoff.handOffAsync(fixture.record());
+        const processId = await fixture.handoff.handOffAsync(fixture.record());
 
-      Assert.areEqual(5230, processId);
-      Assert.areEqual(1, fixture.updater.checks);
-      Assert.areEqual(JSON.stringify(["1.3.0"]), JSON.stringify(fixture.updater.downloadedVersions));
-      Assert.areEqual(1, fixture.native.checks);
-    });
+        Assert.areEqual(5230, processId);
+        Assert.areEqual(SquirrelHandoffFixture.CONTENT, await given.promise);
+        Assert.areEqual(1, fixture.updater.checks);
+        Assert.areEqual(0, fixture.updater.downloads);
+        Assert.areEqual(1, fixture.native.checks);
+        await Assert.throwsAsync(() => fetch(String(fixture.native.feed?.url)), Error);
+      });
   }
 
   @TestMethod
   public refusesAVersionTheFeedNoLongerOffersOrAZipThatChanged(): Promise<void> {
     return SquirrelHandoffFixture.runAsync(async fixture => {
-      fixture.updater.check = () => Promise.resolve("1.4.0");
+      fixture.updater.check = () => Promise.resolve("1.2.9");
+      await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNoLongerOfferedException);
+      fixture.updater.check = () => Promise.resolve(null);
       const gone = await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNoLongerOfferedException);
       fixture.updater.check = () => Promise.reject(new UpdateFeedUnreachableException());
       const unreachable = await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateFeedUnreachableException);

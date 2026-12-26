@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { QualifiedName, SettingKind, SettingOption, SettingType } from "@noldova/desktop.protocol";
+import { QualifiedName, SettingCondition, SettingKind, SettingOption, SettingType } from "@noldova/desktop.protocol";
 
 class AcceptanceCase {
   public readonly type: SettingType;
@@ -147,6 +147,16 @@ export class SettingTypeTests {
       Assert.isTrue(accepted.every(t => type.accepts(t)), `${type.kind} accepts ${JSON.stringify(accepted)}`);
       Assert.isTrue(refused.every(t => !type.accepts(t)), `${type.kind} refuses ${JSON.stringify(refused)}`);
     }
+  }
+
+  @TestMethod
+  @TestData("Dark", true)
+  @TestData("Light", false)
+  @TestData("Dim", false)
+  public hidesOnlyTheValueOfAnOptionThatIsHidden(value: string, isHidden: boolean): void {
+    const type = SettingType.choice([new SettingOption("Light", "Light"), new SettingOption("Dark", "Dark", SettingCondition.BrowserModule, true)]);
+
+    Assert.areEqual(isHidden, type.hides(value));
   }
 
   @TestMethod

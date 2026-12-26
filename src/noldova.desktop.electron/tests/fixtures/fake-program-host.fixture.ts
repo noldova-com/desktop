@@ -69,11 +69,11 @@ export class FakeProgramHost implements IProgramHost {
   }
 
   public output(text: string): void {
-    this.lastStart().onOutput(text);
+    this.startAt(-1).onOutput(text);
   }
 
-  public exit(): void {
-    this.lastStart().onExit();
+  public exit(index: number = -1): void {
+    this.startAt(index).onExit();
   }
 
   private take(): IFakeRun {
@@ -83,8 +83,8 @@ export class FakeProgramHost implements IProgramHost {
     return run;
   }
 
-  private lastStart(): IFakeStart {
-    const start = this.starts.at(-1);
+  private startAt(index: number): IFakeStart {
+    const start = this.starts.at(index);
     if (Object.isUndefined(start))
       throw new NoProgramStartedException();
     return start;

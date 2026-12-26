@@ -14,7 +14,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { DefaultTheme, SelectOption, type Theme, ThemeMode } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
-import { type SettingDefinition, SettingOption, SettingType } from "@noldova/desktop.protocol";
+import { SettingCondition, type SettingDefinition, SettingOption, SettingType } from "@noldova/desktop.protocol";
 
 import { SettingRowComponent } from "../../../../src/app/components/setting-row/setting-row.component";
 import { SettingNoteAction } from "../../../../src/app/models/setting-note-action";
@@ -214,6 +214,16 @@ describe("SettingRowComponent", () => {
     await userEvent.keyboard("{ArrowLeft}");
 
     expect(changes).toEqual(["Dark", "Light"]);
+  });
+
+  it("leaves an option the app hides out of a choice, and shows the default as chosen while that option is stored", () => {
+    const options = [new SettingOption("Page", "Open a page"), new SettingOption("Close", "Close the window", SettingCondition.BrowserModule, true),
+      new SettingOption("Keep", "Do nothing")];
+    const row = render(SettingsFixture.define("notes.last", "Last note", "What happens then.", SettingType.choice(options), "Keep", "Notes", "Start"),
+      "Close", true);
+    const pills = [...row.querySelectorAll("[role=radio]")];
+
+    expect(pills.map(t => [t.textContent?.trim(), t.getAttribute("aria-checked")])).toEqual([["Open a page", "false"], ["Do nothing", "true"]]);
   });
 
   it("shows a choice of more than four options, or of a single one, as a select", async () => {
@@ -725,6 +735,35 @@ describe("SettingRowComponent", () => {
         });
 
         expect(measured).toEqual([[0, 0, true], [0, 0, true]]);
+      });
+
+      it(`puts a short and a long note on a line of its own, the control gap under a button, a choice, a slider or a number, in the ${theme.id} theme in ${mode} mode`, () => {
+        const definitions = [SettingsFixture.alarms, SettingsFixture.mode, SettingsFixture.accent, SettingsFixture.windowOpacity, SettingsFixture.panelSize, handOffs];
+        const notes = ["Done.", "Deleted Dec 25, 2026, 12:57 PM. An open page may look signed in until you reload it, and a page that shows nothing yet signs in again."];
+        const measured = definitions.flatMap(definition => notes.map(text => {
+          const row = render(definition, definition.defaultValue, false, String.empty, theme, mode);
+          fixture.componentRef.setInput("note", text);
+          fixture.detectChanges();
+          row.style.width = "24rem";
+          const control = DomFixture.one(row, ".nol-setting-row-control");
+          const box = control.getBoundingClientRect();
+          const note = DomFixture.one(row, ".nol-setting-row-note").getBoundingClientRect();
+          const bottom = Math.max(...[...control.children].slice(0, -1).map(t => t.getBoundingClientRect().bottom));
+          return [definition.title, Math.round(note.top - bottom - AppearanceFixture.measureLook(definition === handOffs ? "space-2" : "settings-item-control-gap")),
+            Math.round(note.left - box.left), note.right <= box.right];
+        }));
+
+        expect(measured).toEqual(definitions.flatMap(t => notes.map(() => [t.title, 0, 0, true])));
+      });
+
+      it(`starts a note that stands alone where a control would start, in the ${theme.id} theme in ${mode} mode`, () => {
+        const row = render(SettingsFixture.spellCheckLanguages, undefined, false, String.empty, theme, mode);
+        fixture.componentRef.setInput("note", "No spelling languages are offered on this device.");
+        fixture.detectChanges();
+        const control = DomFixture.one(row, ".nol-setting-row-control").getBoundingClientRect();
+        const note = DomFixture.one(row, ".nol-setting-row-note").getBoundingClientRect();
+
+        expect([Math.round(note.top - control.top), Math.round(note.height - control.height)]).toEqual([0, 0]);
       });
 
       it(`keeps a note's button beside its text in a wide row and inside a narrow one in the ${theme.id} theme in ${mode} mode`, () => {

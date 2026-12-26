@@ -30,7 +30,7 @@ LICENSE file in the root directory of this source tree.
 <div class="nol-about-update">
   <p #statusLine class="nol-about-status" role="status" tabindex="-1">
     <span>{{ status() }}@if (percent(); as percent) {<span aria-hidden="true">{{ percent }}</span>}</span>
-    @for (detail of details(); track $index) {
+    @if (detail(); as detail) {
       <span class="nol-about-detail">{{ detail }}</span>
     }
     @if (showsMoveHint()) {
@@ -43,12 +43,19 @@ LICENSE file in the root directory of this source tree.
     }
     @case (kinds.Ready) {
       <button type="button" nol-button (click)="restart()">{{ resources.restartToUpdateLabel }}</button>
+      <button type="button" nol-button [variant]="secondary"
+        [attr.aria-disabled]="state().canCheck ? null : resources.trueValue" (click)="check()">{{ resources.checkForUpdatesTitle }}</button>
     }
     @case (kinds.Failed) {
       <button type="button" nol-button [variant]="secondary" (click)="check()">{{ resources.tryAgain }}</button>
     }
   }
 </div>
+<p class="nol-about-below" role="status">
+  @if (below(); as below) {
+    <span>{{ below }}@if (nextPercent(); as percent) {<span aria-hidden="true">{{ percent }}</span>}</span>
+  }
+</p>
 @if (state().kind === kinds.Downloading) {
   <nol-progress class="nol-about-progress" [label]="progressLabel()" [value]="share()" />
 }
