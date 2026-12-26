@@ -64,8 +64,7 @@ export class PackageBuild {
   private readonly architecture: string;
   private readonly steps: number;
 
-  public constructor(root: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv, platform: string = process.platform, architecture: string = process.arch,
-    steps: number = Math.min(os.availableParallelism(), Resources.buildStepsAtOnce)) {
+  public constructor(root: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv, platform: string = process.platform, architecture: string = process.arch) {
     this.layout = new BuildLayout(root);
     this.catalog = new PackageCatalog(root);
     this.closure = new ImportClosure(root);
@@ -78,7 +77,7 @@ export class PackageBuild {
     this.environment = environment;
     this.platform = platform;
     this.architecture = architecture;
-    this.steps = steps;
+    this.steps = Math.min(os.availableParallelism(), Resources.buildStepsAtOnce);
   }
 
   public async buildAsync(output: Writable, variant: BuildVariant = BuildVariant.REGULAR, part: BuildPart = BuildPart.WHOLE): Promise<readonly PackageManifest[]> {

@@ -8,9 +8,11 @@
 
 import "@noldova/context.core";
 
+import { FailedStep } from "../../models/processes/failed-step.ts";
+
 export class OrderedSteps {
   public static async runAsync<T>(items: readonly T[], limit: number, runAsync: (item: T) => Promise<void>, finish: (item: T) => void): Promise<void> {
-    const failures: { readonly index: number; readonly error: unknown }[] = [];
+    const failures: FailedStep[] = [];
     const isDone = items.map(() => false);
     let next = 0;
     let reported = 0;
@@ -22,7 +24,7 @@ export class OrderedSteps {
           isDone[index] = true;
         }
         catch (error) {
-          failures.push({ index, error });
+          failures.push(new FailedStep(index, error));
         }
         for (; isDone[reported] === true; reported++)
           finish(items[reported] as T);
