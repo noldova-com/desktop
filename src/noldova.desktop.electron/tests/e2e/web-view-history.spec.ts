@@ -150,10 +150,10 @@ function pressInPageAsync(mainProcess: MainProcessFixture, button: Button, x: nu
 }
 
 function swipeInPageAsync(mainProcess: MainProcessFixture, amounts: readonly number[], x: number = inPage): Promise<void> {
-  return mainProcess.application.evaluate(async ({ webContents }, [left, ...sizes]) => {
+  return mainProcess.application.evaluate(({ webContents }, [left = 0, ...sizes]) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    for (const deltaX of sizes)
-      await shown?.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseWheel", x: left, y: 30, deltaX, deltaY: 0 });
+    for (const size of sizes)
+      shown?.sendInputEvent({ type: "mouseWheel", x: left, y: 30, deltaX: -size, deltaY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
   }, [x, ...amounts]);
 }
 
