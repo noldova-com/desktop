@@ -34,6 +34,7 @@ export class WebViewDeveloperTools {
   private readonly log: (text: string) => void;
   private window: IDeveloperToolsWindow | null = null;
   private opening: Promise<IDeveloperToolsWindow | null> | null = null;
+  private stop: AbortController = new AbortController();
   private isEnded: boolean = false;
 
   public constructor(contents: IWebViewContents, engine: IWebViewEngine, store: LocalWindowStateStore, displays: IDisplayHost, platform: string,
@@ -69,6 +70,8 @@ export class WebViewDeveloperTools {
   }
 
   public close(): void {
+    this.stop.abort();
+    this.stop = new AbortController();
     this.opening = null;
     this.window?.close();
   }
@@ -93,7 +96,7 @@ export class WebViewDeveloperTools {
       return this.window;
     if (this.isEnded || this.contents.isDestroyed())
       return null;
-    const opening = this.opening ?? this.createAsync();
+    const opening = this.opening ?? this.createAsync(this.stop.signal);
     this.opening = opening;
     const window = await opening;
     if (this.opening === opening && !Object.isNull(window))
@@ -106,10 +109,12 @@ export class WebViewDeveloperTools {
     return null;
   }
 
-  private async createAsync(): Promise<IDeveloperToolsWindow | null> {
+  private async createAsync(signal: AbortSignal): Promise<IDeveloperToolsWindow | null> {
     const look = this.readLook();
     const primary = ScreenArea.of(this.displays.getPrimaryDisplay().workArea);
     const state = await this.store.readStateAsync() ?? new WindowState(null, null, Resources.developerToolsWidth, Resources.developerToolsHeight, false);
+    if (signal.aborted)
+      return null;
     const { x, y, width, height } = state.placeOn(this.displays.getAllDisplays().map(t => ScreenArea.of(t.workArea)), primary);
     try {
       return await this.engine.openDeveloperToolsAsync?.(this.contents.id, {
@@ -118,6 +123,7 @@ export class WebViewDeveloperTools {
         title: Resources.formatDeveloperToolsTitle(this.contents.getTitle()),
         background: look?.background ?? null,
         faces: look?.faces ?? [],
+        signal,
         openLink: t => this.openLink(t)
       }) ?? null;
     }

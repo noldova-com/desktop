@@ -12,6 +12,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { DeveloperToolsLook } from "../../src/models/developer-tools-look.js";
 import { LocalWindowStateStore } from "../../src/services/local-window-state-store.js";
 import { WebViewDeveloperTools } from "../../src/services/web-view-developer-tools.js";
+import { Condition } from "../fixtures/condition.fixture.js";
 import { DeveloperToolsLookFixture } from "../fixtures/developer-tools-look.fixture.js";
 import type { FakeDeveloperToolsWindow } from "../fixtures/fake-developer-tools-window.fixture.js";
 import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
@@ -217,10 +218,46 @@ export class WebViewDeveloperToolsTests {
     harness.engine.openTools = () => opening.promise;
 
     const opened = harness.tools.openAsync();
+    await Condition.waitAsync(() => harness.engine.toolsOptions.length === 1);
     harness.tools.close();
     opening.resolve(true);
 
     Assert.areEqual("false close ", `${await opened} ${harness.window().calls.join(",")} ${harness.reports.join(",")}`);
+  }
+
+  @TestMethod
+  public async attachesNoWindowForAnOpeningThatWasClosedWhileItReadItsPlace(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    const place = Promise.withResolvers<null>();
+    harness.file.heldReads.push(place.promise);
+
+    const first = harness.tools.openAsync();
+    harness.tools.close();
+    const second = await harness.tools.openAsync();
+    place.resolve(null);
+    const opened = [await first, second];
+
+    Assert.areEqual("false,true", opened.join(","));
+    Assert.areEqual("1 1", `${harness.engine.toolsOptions.length} ${harness.engine.toolsWindows.length}`);
+    Assert.areEqual("show true", `${harness.window().calls.join(",")} ${harness.reports.join(",")}`);
+  }
+
+  @TestMethod
+  public async tellsTheEngineToAttachNothingForAnOpeningThatWasClosed(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    const opening = Promise.withResolvers<boolean>();
+    harness.engine.openTools = () => opening.promise;
+
+    const first = harness.tools.openAsync();
+    await Condition.waitAsync(() => harness.engine.toolsOptions.length === 1);
+    harness.tools.close();
+    harness.engine.openTools = () => Promise.resolve(true);
+    const second = await harness.tools.openAsync();
+    opening.resolve(false);
+
+    Assert.areEqual("false,true", [await first, second].join(","));
+    Assert.areEqual("true,false", harness.engine.toolsOptions.map(t => t.signal.aborted).join(","));
+    Assert.areEqual("show true", `${harness.window().calls.join(",")} ${harness.reports.join(",")}`);
   }
 
   @TestMethod

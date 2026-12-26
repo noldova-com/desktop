@@ -273,6 +273,7 @@ export class WebViewHost {
     const previous = open.contents;
     if (!Object.isNull(previous) && previous.id !== guest.contents.id)
       this.remember(previous);
+    this.endToolsOfOther(open, guest.contents);
     const isBound = await open.bindAsync(guest.contents);
     return isBound && this.views.get(open.info.id) === open ? { [Resources.isAttachedField]: true } : null;
   }
@@ -713,14 +714,21 @@ export class WebViewHost {
     if (Object.isNull(contents))
       return null;
     const known = this.tools.get(open);
-    if (known?.isFor(contents) === true)
+    if (!Object.isUndefined(known))
       return known;
-    known?.end();
     const tools = new WebViewDeveloperTools(contents, this.engine, this.toolsPlace, this.displays, this.platform,
       () => this.looks.get(open.windowId) ?? null, t => open.askNewWindow(t),
       t => this.report(open, WebViewHost.createEvent(open, WebViewEventKind.DeveloperTools, { [Resources.isOpenField]: t })), this.log);
     this.tools.set(open, tools);
     return tools;
+  }
+
+  private endToolsOfOther(open: OpenWebView, contents: IWebViewContents): void {
+    const tools = this.tools.get(open);
+    if (Object.isUndefined(tools) || tools.isFor(contents))
+      return;
+    tools.end();
+    this.tools.delete(open);
   }
 
   private isStoragePage(request: IWebViewRequest): boolean {
@@ -955,6 +963,7 @@ export class WebViewHost {
     const previous = open.contents;
     if (!Object.isNull(previous))
       this.remember(previous);
+    this.endToolsOfOther(open, contents);
     void open.bindAsync(contents, true);
   }
 

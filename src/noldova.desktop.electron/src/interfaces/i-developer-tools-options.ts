@@ -16,5 +16,6 @@ export interface IDeveloperToolsOptions {
   readonly title: string;
   readonly background: string | null;
   readonly faces: readonly IDeveloperToolsFace[];
+  readonly signal: AbortSignal;
   readonly openLink: (address: string) => void;
 }

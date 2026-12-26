@@ -73,7 +73,7 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   public static async openAsync(guest: WebContents, options: IDeveloperToolsOptions): Promise<ElectronDeveloperToolsWindow | null> {
     const host = guest.hostWebContents;
     const fonts = Object.isNull(host) ? [] : await ElectronDeveloperToolsWindow.readFontsAsync(host, options);
-    return guest.isDestroyed() ? null : new ElectronDeveloperToolsWindow(guest, options, fonts);
+    return options.signal.aborted || guest.isDestroyed() ? null : new ElectronDeveloperToolsWindow(guest, options, fonts);
   }
 
   public show(): void {

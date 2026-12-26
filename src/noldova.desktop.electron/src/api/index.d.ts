@@ -2653,6 +2653,11 @@ export interface IDeveloperToolsOptions {
   readonly faces: readonly IDeveloperToolsFace[];
 
   /**
+   * Aborts once the tools are asked to close while they open, after which the engine attaches nothing to the page.
+   */
+  readonly signal: AbortSignal;
+
+  /**
    * Gets the address of each link the person opens from the tools, which the window never opens itself.
    */
   readonly openLink: (address: string) => void;

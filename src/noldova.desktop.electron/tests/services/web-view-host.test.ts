@@ -4419,14 +4419,43 @@ export class WebViewHostTests {
     const hostId = MainProcessStartFixture.firstWindow(electron).webContents.id;
     await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(hostId, WebViewHostTests.PARTITION).contents.id);
     await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
+    await WebViewHostTests.attachAsync(electron, opened, WebViewHostTests.view(electron, 0).contents.id);
+    const isKept = electron.webViews.toolsWindows[0]?.closed === false;
     await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(hostId, WebViewHostTests.PARTITION).contents.id);
+    const isEnded = electron.webViews.toolsWindows[0]?.closed;
+    const told = WebViewHostTests.toolsStates(electron);
     const isShown = await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
     const before = electron.webViews.toolsWindows.map(t => t.closed);
 
     electron.ipcMain.send("desktop:webViewClose", event, "browser", opened);
 
+    Assert.areEqual("true true true,false", `${isKept} ${isEnded} ${told}`);
     Assert.areEqual("true true,false", `${isShown} ${before.join(",")}`);
     Assert.areEqual("true,true", electron.webViews.toolsWindows.map(t => t.closed).join(","));
+  }
+
+  @TestMethod
+  public async closesTheDeveloperToolsOfAViewThatMovesToANewPageWhileItsOldOneStillLives(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    const hostId = MainProcessStartFixture.firstWindow(electron).webContents.id;
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(hostId, WebViewHostTests.PARTITION).contents.id);
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
+    electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, opened, ["https://example.com"]);
+    WebViewHostTests.view(electron, 0).contents.show("https://example.com/a");
+    await WebViewHostTests.keepAsync(electron, [["browser", opened]]);
+    const isExpected = WebViewHostTests.expect(electron, opened);
+
+    const guest = WebViewHostTests.attachGuest(electron, opened);
+    const isEnded = electron.webViews.toolsWindows[0]?.closed;
+    const told = WebViewHostTests.toolsStates(electron);
+    const isShown = await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
+    await WebViewHostTests.attachAsync(electron, opened, guest.contents.id);
+
+    Assert.areEqual("true true true,false true", `${isExpected} ${isEnded} ${told} ${isShown}`);
+    Assert.areEqual("true,false", electron.webViews.toolsWindows.map(t => t.closed).join(","));
   }
 
   @TestMethod
@@ -4543,6 +4572,11 @@ export class WebViewHostTests {
     platform: string = "linux"): Promise<JsonObject | null> {
     const opened = await electron.ipcMain.invoke("desktop:webViewOpen", MainProcessStartFixture.trustedEvent(platform), module, pane, profileKey);
     return Object.isNull(opened) ? null : WebViewHostTests.json(opened);
+  }
+
+  private static toolsStates(electron: FakeElectron): string {
+    return WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "DeveloperTools")
+      .map(t => JsonReader.fromValue(t["details"]).readBoolean("isOpen")).join(",");
   }
 
   private static attachGuest(electron: FakeElectron, view: string): FakeWebView {

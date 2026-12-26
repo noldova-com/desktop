@@ -155,6 +155,29 @@ test.describe("developer tools", () => {
     expect(await tools.countAsync()).toBe(1);
   });
 
+  test("tools closed and opened again while their fonts are read attach to the page only once and stay usable", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const id = await mainProcess.window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    expect(await menus.readAsync("document.title")).toBe("Menus");
+    await tools.holdFontsAsync();
+
+    const first = tools.openAsync(id);
+    await expect.poll(() => tools.readFontCountAsync("reads")).toBeGreaterThan(0);
+    await tools.closeAsync(id);
+    await tools.passLaterFontsAsync();
+    expect(await tools.openAsync(id)).toBe(true);
+    await tools.waitUntilOpenAsync();
+    await tools.releaseFontsAsync();
+
+    expect(await first).toBe(false);
+    expect([await tools.readFontCountAsync("attached"), await tools.countAsync()]).toEqual([1, 1]);
+    await menus.readAsync("setTimeout(() => { debugger; }); true");
+    await expect.poll(() => tools.readTextAsync(), { timeout: 20000 }).toContain("Debugger paused");
+    await tools.closeAsync(id);
+    await tools.waitUntilClosedAsync();
+  });
+
   test("a page stopped in the tools goes on once their window closes", async ({ mainProcess }) => {
     const tools = new DeveloperToolsFixture(mainProcess);
     await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);

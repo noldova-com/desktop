@@ -89,6 +89,44 @@ export class DeveloperToolsFixture {
     await page?.emulateMedia({ colorScheme: null });
   }
 
+  public async holdFontsAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(({ BrowserWindow, webContents }) => {
+      const session = BrowserWindow.getAllWindows()[0]?.webContents.session;
+      const [page] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (session === undefined || page === undefined)
+        return;
+      const read = session.fetch.bind(session);
+      const attach = page.setDevToolsWebContents.bind(page);
+      const held = Promise.withResolvers<void>();
+      const fonts = { session, page, held, reads: 0, attached: 0 };
+      Reflect.set(globalThis, "heldFonts", fonts);
+      session.fetch = async (...request) => {
+        fonts.reads += 1;
+        await held.promise;
+        return await read(...request);
+      };
+      page.setDevToolsWebContents = contents => {
+        fonts.attached += 1;
+        attach(contents);
+      };
+      Reflect.set(globalThis, "passFonts", () => {
+        session.fetch = read;
+      });
+    });
+  }
+
+  public readFontCountAsync(name: "attached" | "reads"): Promise<number> {
+    return this.mainProcess.application.evaluate((_electron, key) => Number(Reflect.get(Reflect.get(globalThis, "heldFonts") as object, key)), name);
+  }
+
+  public async passLaterFontsAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(() => (Reflect.get(globalThis, "passFonts") as () => void)());
+  }
+
+  public async releaseFontsAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(() => (Reflect.get(globalThis, "heldFonts") as { readonly held: PromiseWithResolvers<void> }).held.resolve());
+  }
+
   public readTitleAsync(): Promise<string | null> {
     return this.mainProcess.application.evaluate(({ BrowserWindow }, scheme) =>
       BrowserWindow.getAllWindows().find(t => t.webContents.getURL().startsWith(scheme))?.getTitle() ?? null, DeveloperToolsFixture.SCHEME);
