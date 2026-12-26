@@ -7,66 +7,68 @@
  */
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { WebViewHistoryAsk } from "../models/web-view-history-ask.js";
 import { Resources } from "../resources.js";
-import { WebViewFrameWorld } from "./web-view-frame-world.js";
 
 export class WebViewHistoryPress {
-  private static readonly WORLD: WebViewFrameWorld = new WebViewFrameWorld(Resources.historyWorld);
-
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
-  private page: PromiseWithResolvers<void> = Promise.withResolvers();
-  private last: Promise<void> = Promise.resolve();
+  private readonly now: () => number;
+  private asks: readonly WebViewHistoryAsk[] = [];
 
-  public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+  public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
     this.waitAsync = waitAsync;
+    this.now = now;
   }
 
   public static hearAsync(guest: IWebViewContents, session?: string): Promise<unknown> {
-    return guest.debugger.sendCommand(Resources.addScriptMethod,
-      { [Resources.sourceField]: Resources.historyScript, [Resources.worldNameField]: Resources.historyWorld, [Resources.runImmediatelyField]: true }, session);
+    return Promise.all([
+      guest.debugger.sendCommand(Resources.addBindingMethod, { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld }, session),
+      guest.debugger.sendCommand(Resources.addScriptMethod,
+        { [Resources.sourceField]: Resources.historyScript, [Resources.worldNameField]: Resources.historyWorld, [Resources.runImmediatelyField]: true }, session)
+    ]);
+  }
+
+  public note(press: string): WebViewHistoryAsk {
+    const ask = new WebViewHistoryAsk(press, this.now());
+    this.asks = [...this.asks.slice(1 - Resources.historyPressCount), ask];
+    return ask;
   }
 
   public leavePage(): void {
-    this.page.resolve();
-    this.page = Promise.withResolvers();
+    for (const ask of this.asks)
+      ask.settle(false);
   }
 
-  public isForPaneAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], press: string): Promise<boolean> {
-    const page = this.page.promise;
-    const answer = Promise.withResolvers<boolean>();
-    this.last = this.last.then(() => this.askAsync(guest, sessions, press, page, answer));
-    return answer.promise;
-  }
-
-  private async askAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], press: string, page: Promise<void>, answer: PromiseWithResolvers<boolean>): Promise<void> {
-    if (page !== this.page.promise) {
-      answer.resolve(false);
-      return;
-    }
-    const heard = Promise.withResolvers<string | null>();
-    const asked = new Map<string, string | undefined>();
-    const taken = new Set<string>();
+  public async isForPaneAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], press: string): Promise<boolean> {
+    const ask = this.note(press);
     const limit = new AbortController();
     const late = this.waitAsync(Resources.historyPressLimit, limit.signal).catch(() => undefined);
-    const askFrameAsync = async (frame: string, session: string | undefined): Promise<void> => {
-      asked.set(frame, session);
-      const isTaken = await WebViewHistoryPress.WORLD.evaluateAsync(guest, frame, Resources.formatTakeHistoryPress(press), session);
-      if (isTaken === true)
-        taken.add(frame);
-      if (Object.isBoolean(isTaken))
-        heard.resolve(frame);
-    };
-    const answers = Promise.all(sessions.map(async t => Promise.all((await WebViewFrameWorld.listFramesAsync(guest, t)).map(u => askFrameAsync(u, t)))));
-    void Promise.race([answers, late, page]).then(() => heard.resolve(null));
-    const frame = await heard.promise;
-    answer.resolve(page === this.page.promise && (Object.isNull(frame) || !taken.has(frame)));
-    if (!Object.isNull(frame)) {
-      const others = [...asked].filter(([id]) => id !== frame);
-      const released = Promise.all(others.map(([id, session]) => WebViewHistoryPress.WORLD.evaluateAsync(guest, id, Resources.formatReleaseHistoryPress(press), session)));
-      await Promise.race([released, late, page]);
-    }
+    void Promise.race([late, this.hearOutAsync(guest, sessions, limit.signal)]).then(() => ask.settle(true));
+    const isForPane = await ask.isForPane;
     limit.abort();
+    return isForPane;
+  }
+
+  public receive(method: string, params: unknown): boolean {
+    if (method !== Resources.bindingCalledEvent)
+      return false;
+    const call = JsonReader.fromValue(params);
+    if (call.readString(Resources.nameField) !== Resources.historyBinding)
+      return false;
+    const report = JsonReader.parse(call.readString(Resources.payloadField));
+    const press = report.readString(Resources.pressField);
+    const madeAt = this.now() - report.readNumber(Resources.ageField);
+    const [nearest] = this.asks.filter(t => t.press === press).toSorted((a, b) => Math.abs(a.at - madeAt) - Math.abs(b.at - madeAt));
+    this.asks = this.asks.filter(t => t !== nearest);
+    nearest?.settle(!report.readBoolean(Resources.isTakenField));
+    return true;
+  }
+
+  private async hearOutAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], ended: AbortSignal): Promise<void> {
+    await Promise.all(sessions.map(t => guest.debugger.sendCommand(Resources.getFrameTreeMethod, {}, t).catch(() => null)));
+    await this.waitAsync(Resources.historyQuietTime, ended).catch(() => undefined);
   }
 }

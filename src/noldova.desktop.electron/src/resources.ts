@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
+import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -353,62 +353,28 @@ export class Resources {
   public static readonly historyField: string = "history";
   public static readonly actionField: string = "action";
   public static readonly historyWorld: string = "noldova.history";
+  public static readonly historyBinding: string = "noldovaNoteHistory";
   public static readonly historyPressLimit: number = 1000;
+  public static readonly historyQuietTime: number = 250;
+  public static readonly historyPressCount: number = 16;
+  public static readonly isTakenField: string = "isTaken";
+  public static readonly ageField: string = "age";
   public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
   public static readonly historyCommands: ReadonlyMap<string, WebViewAction> = new Map([["browser-backward", WebViewAction.Back], ["browser-forward", WebViewAction.Forward]]);
   public static readonly historySwipes: ReadonlyMap<string, WebViewAction> = new Map([["left", WebViewAction.Back], ["right", WebViewAction.Forward]]);
   public static readonly appCommandEvent: "app-command" = "app-command";
   public static readonly swipeEvent: "swipe" = "swipe";
   public static readonly historyScript: string = `(() => {
-  const heard = new Map();
-  const waiting = new Map();
-  const given = new Map();
-  const listOf = (lists, press) => {
-    if (!lists.has(press))
-      lists.set(press, []);
-    return lists.get(press);
-  };
-  const note = (press, event) => {
-    const each = { answer: new Promise(resolve => setTimeout(() => resolve(event.defaultPrevented))), at: performance.now() };
-    const waiter = listOf(waiting, press).shift();
-    if (waiter === undefined)
-      heard.set(press, [...listOf(heard, press).slice(-3), each]);
-    else {
-      given.set(press, each);
-      waiter(each.answer);
-    }
-  };
+  const tell = (press, event) => setTimeout(() =>
+    globalThis.noldovaNoteHistory?.(JSON.stringify({ press, isTaken: event.defaultPrevented, age: performance.now() - event.timeStamp })));
   addEventListener("keydown", event => {
-    if (event.isTrusted && !event.repeat && (event.altKey || event.metaKey))
-      note(event.code, event);
+    if (event.isTrusted && !event.repeat && event.altKey !== event.metaKey && !event.ctrlKey && !event.shiftKey)
+      tell(\`\${event.altKey ? "Alt" : "Meta"}+\${event.code}\`, event);
   }, true);
   addEventListener("mouseup", event => {
     if (event.isTrusted && event.button > 2)
-      note(event.button === 3 ? "back" : "forward", event);
+      tell(event.button === 3 ? "back" : "forward", event);
   }, true);
-  globalThis.noldovaTakeHistoryPress = press => {
-    const recent = listOf(heard, press).filter(t => performance.now() - t.at < 1000);
-    const taken = recent.shift();
-    heard.set(press, recent);
-    given.set(press, taken);
-    if (taken !== undefined)
-      return taken.answer;
-    return new Promise(resolve => {
-      listOf(waiting, press).push(resolve);
-      setTimeout(() => {
-        waiting.set(press, listOf(waiting, press).filter(t => t !== resolve));
-        resolve(null);
-      }, 250);
-    });
-  };
-  globalThis.noldovaReleaseHistoryPress = press => {
-    const each = given.get(press);
-    given.delete(press);
-    if (each !== undefined)
-      listOf(heard, press).unshift(each);
-    for (const waiter of listOf(waiting, press).splice(0))
-      waiter(null);
-  };
 })();`;
   public static readonly accessKeyCodePattern: RegExp = /^(?:Key[A-Z]|Digit[0-9])$/;
   public static readonly accessKeyScript: string = `(() => {
@@ -3912,12 +3878,8 @@ export class Resources {
     return `${origin}/`;
   }
 
-  public static formatTakeHistoryPress(press: string): string {
-    return `globalThis.noldovaTakeHistoryPress?.(${JSON.stringify(press)}) ?? null`;
-  }
-
-  public static formatReleaseHistoryPress(press: string): string {
-    return `globalThis.noldovaReleaseHistoryPress?.(${JSON.stringify(press)}) ?? null`;
+  public static formatHistoryKey(stroke: IKeyStroke): string {
+    return `${stroke.altKey ? "Alt" : "Meta"}+${stroke.code}`;
   }
 
   public static formatHostPage(host: string): string {

@@ -80,7 +80,6 @@ import { WebViewFormGuard } from "./web-view-form-guard.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewFrameTyping } from "./web-view-frame-typing.js";
-import { WebViewFrameWorld } from "./web-view-frame-world.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewHistoryPress } from "./web-view-history-press.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
@@ -103,8 +102,6 @@ import { WebViewSound } from "./web-view-sound.js";
 import { WebViewStuckPage } from "./web-view-stuck-page.js";
 
 export class OpenWebView implements IWebViewPressTarget {
-  private static readonly ACCESS_KEYS: WebViewFrameWorld = new WebViewFrameWorld(Resources.accessKeyWorld);
-
   private readonly session: IWebViewSession;
   private readonly check: WebViewOriginCheck;
   private readonly local: WebViewLocalAccess;
@@ -296,7 +293,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.pressShortcut = pressShortcut;
     this.platform = platform;
     this.waitAsync = waitAsync;
-    this.historyPress = new WebViewHistoryPress(waitAsync);
+    this.historyPress = new WebViewHistoryPress(waitAsync, now);
     this.now = now;
     this.downloads = new WebViewDownloadGate(now);
     this.lost = lost;
@@ -432,6 +429,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.releaseCalls();
     }
     this.guest = guest;
+    this.leaveHistoryPresses();
     this.pressOrder.forget(this);
     this.mouseReports.clear();
     this.siteUse.noteDocument(guest, guest.getURL());
@@ -1344,8 +1342,7 @@ export class OpenWebView implements IWebViewPressTarget {
       if (Resources.everyFrameMouseTypes.includes(input.type)) {
         this.menu.notePress(input, this.isAskRelayed(input.type), this.platform === Resources.macPlatform);
         this.noteInput(input);
-        if (!isAgents)
-          this.hearHistoryButton(guest, input);
+        this.hearHistoryButton(guest, input, isAgents);
       }
     });
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
@@ -1367,7 +1364,7 @@ export class OpenWebView implements IWebViewPressTarget {
         return;
       this.isPdf = false;
       this.isPdfHidden = false;
-      this.historyPress.leavePage();
+      this.leaveHistoryPresses();
     });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
@@ -2436,15 +2433,29 @@ export class OpenWebView implements IWebViewPressTarget {
     });
   }
 
-  private hearHistoryButton(guest: IWebViewContents, input: IWebViewPointerEvent): void {
+  private leaveHistoryPresses(): void {
+    this.historyButton = null;
+    this.historyPress.leavePage();
+  }
+
+  private hearHistoryButton(guest: IWebViewContents, input: IWebViewPointerEvent, isAgents: boolean): void {
     const { button = String.empty } = input;
     const action = Resources.historyButtons.get(button);
     if (Object.isUndefined(action) || !this.declaration.history)
       return;
-    const wasDown = this.historyButton === button;
-    this.historyButton = input.type === Resources.mouseDownType ? button : null;
-    if (wasDown && input.type === Resources.mouseUpType)
+    const isUp = input.type === Resources.mouseUpType;
+    const isWhole = isUp && !isAgents && this.historyButton === button;
+    if (!isAgents)
+      this.historyButton = isUp ? null : button;
+    if (isWhole)
       this.askHistory(guest, button, action);
+    else if (isUp)
+      this.historyPress.note(button);
+  }
+
+  private noteHistoryKey(stroke: IKeyStroke): void {
+    if (this.declaration.history && !Object.isNull(WebViewHistoryKeys.find(stroke, this.platform)))
+      this.historyPress.note(Resources.formatHistoryKey(stroke));
   }
 
   private askHistory(guest: IWebViewContents, press: string, action: WebViewAction): void {
@@ -2595,6 +2606,8 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
+    if (this.historyPress.receive(method, params))
+      return;
     this.formGuard.receive(guest, method, params, sessionId);
     this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL(), sessionId);
     if (method === Resources.fileChooserOpenedEvent)
@@ -2684,6 +2697,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const replay = isDown ? this.replays.findIndex(t => OpenWebView.isSameStroke(t, stroke)) : -1;
     if (replay >= 0) {
       this.replays.splice(replay, 1);
+      this.noteHistoryKey(stroke);
       return;
     }
     if (isDown)
@@ -2708,8 +2722,10 @@ export class OpenWebView implements IWebViewPressTarget {
     if (input.isAutoRepeat && !Object.isNull(this.declinedKey) && OpenWebView.isSameStroke(this.declinedKey, stroke))
       return;
     const relayKey = this.relayKeys.find(t => OpenWebView.isSameStroke(t, stroke));
-    if (!Object.isUndefined(relayKey))
+    if (!Object.isUndefined(relayKey)) {
+      this.noteHistoryKey(stroke);
       return this.forgetRelayKey(relayKey);
+    }
     if (!this.isFullScreenValue && this.dismissal.takesDown(input)) {
       event.preventDefault();
       return;
@@ -2718,7 +2734,7 @@ export class OpenWebView implements IWebViewPressTarget {
     const history = this.declaration.history && Object.isNull(name) ? WebViewHistoryKeys.find(stroke, this.platform) : null;
     if (!Object.isNull(history)) {
       if (!input.isAutoRepeat)
-        this.askHistory(guest, stroke.code, history);
+        this.askHistory(guest, Resources.formatHistoryKey(stroke), history);
       return;
     }
     if (Object.isNull(name) && !this.isShortcut(stroke)) {
@@ -2857,8 +2873,27 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private async takeAccessKeyAsync(guest: IWebViewContents): Promise<void> {
-    for (const frameId of await WebViewFrameWorld.listFramesAsync(guest))
-      void OpenWebView.ACCESS_KEYS.evaluateAsync(guest, frameId, Resources.takeAccessKeyExpression).then(payload => this.relayAccessKey(payload));
+    const tree = OpenWebView.readObject(await guest.debugger.sendCommand(Resources.getFrameTreeMethod, {}).catch(() => null));
+    for (const frameId of OpenWebView.readFrameIds(tree?.[Resources.frameTreeField]))
+      void OpenWebView.takeFrameAccessKeyAsync(guest, frameId).then(payload => this.relayAccessKey(payload));
+  }
+
+  private static readFrameIds(value: JsonValue | undefined): string[] {
+    const node = OpenWebView.readObject(value);
+    const id = OpenWebView.readObject(node?.[Resources.frameField])?.[Resources.idField];
+    const children = node?.[Resources.childFramesField];
+    return [...Object.isString(id) ? [id] : [], ...Array.isArray(children) ? children.flatMap(t => OpenWebView.readFrameIds(t)) : []];
+  }
+
+  private static takeFrameAccessKeyAsync(guest: IWebViewContents, frameId: string): Promise<JsonValue | undefined> {
+    return guest.debugger.sendCommand(Resources.createIsolatedWorldMethod, { [Resources.frameIdField]: frameId, [Resources.worldNameField]: Resources.accessKeyWorld })
+      .then(world => guest.debugger.sendCommand(Resources.evaluateMethod, {
+        [Resources.contextIdField]: OpenWebView.readObject(world)?.[Resources.executionContextIdField],
+        [Resources.expressionField]: Resources.takeAccessKeyExpression,
+        [Resources.awaitPromiseField]: true,
+        [Resources.returnByValueField]: true
+      }))
+      .then(evaluated => OpenWebView.readObject(OpenWebView.readObject(evaluated)?.[Resources.resultField])?.[Resources.valueField], () => undefined);
   }
 
   private static async relayAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {

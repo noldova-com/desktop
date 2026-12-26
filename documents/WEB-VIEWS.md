@@ -277,9 +277,9 @@ A view with nothing to go back or forward to stays where it is.
 - Such a key never goes on to Noldova Desktop's own Back and Forward from there, also when the view has nothing to go back to.
   Everywhere else in the window, and in a pane without `history`, the keys stay Noldova Desktop's.
 - A page keeps a press it handles: when it calls `preventDefault` for the key's `keydown` or the button's `mouseup`, the pane gets no event.
-  The host asks from a script in a world of its own in each page and frame, frames from other sites included, which the page can neither see nor call.
+  A script in a world of its own in each page and frame, frames from other sites included, tells the host about each press, and the page can neither see nor call it.
   A page that doesn't answer within a second, such as one whose script never ends, doesn't hold the press back.
-  A press whose page is left before it answered does nothing.
+  A press whose page is left before it answered does nothing, and neither does a button let go on another page than the one it was pressed on.
 - In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.
 - A press that the runtime part sends through the [relay](#the-relay) is never the person's, so it sends no event.
 

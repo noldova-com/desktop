@@ -9,14 +9,16 @@
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 
+import type { Locator, Page } from "@playwright/test";
+
 import "@noldova/context.core";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
+import type { IPoint } from "./fixtures/off-cursor-placement.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { ShellKeysFixture } from "./fixtures/shell-keys.fixture.ts";
-import { ViewPressFixture } from "./fixtures/view-press.fixture.ts";
 
 type Button = "back" | "forward";
 
@@ -24,19 +26,22 @@ const host = "127.0.0.1";
 const inPage = 60;
 const inFrame = 300;
 const titles = ["One", "Two", "Three"];
+const paneNames: ReadonlyMap<number, string> = new Map([[0, "pages-page-1"], [2, "pages-page-saving"]]);
+const besideView = 2;
 const backKey = ShellKeysFixture.isMac ? "Meta+BracketLeft" : "Alt+ArrowLeft";
 const forwardKey = ShellKeysFixture.isMac ? "Meta+BracketRight" : "Alt+ArrowRight";
 
 const test = base.extend<{ server: Server }>({
   server: async ({}, use) => {
     const server = createServer((request, response) => {
-      const title = request.url?.slice(1) ?? String.empty;
+      const title = request.url?.slice(1).split("?")[0] ?? String.empty;
       const frame = title === "frame" ? String.empty
         : `<iframe src="http://localhost:${request.socket.localPort}/frame" style="position:absolute;left:200px;top:0;width:200px;height:75px;border:0"></iframe>`;
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>${title}</title><body style="margin:0">${frame}<script>
   globalThis.held = 0;
   const hold = event => {
-    if (!globalThis.isHolding || (event.type === "mouseup" ? event.button < 3 : !event.altKey && !event.metaKey))
+    const isOther = event.shiftKey || event.ctrlKey;
+    if (!globalThis.isHolding || (globalThis.isHolding === "other") !== isOther || (event.type === "mouseup" ? event.button < 3 : event.repeat || !/^(Arrow|Bracket)/.test(event.code)))
       return;
     event.preventDefault();
     globalThis.held += 1;
@@ -55,86 +60,117 @@ const test = base.extend<{ server: Server }>({
   }
 });
 
-async function openAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
-  const window = mainProcess.window;
+function readOrigin(server: Server): string {
   const address = server.address();
   if (Object.isNull(address) || Object.isString(address))
     throw new Error("The server has no port.");
-  const origin = `http://${host}:${address.port}`;
+  return `http://${host}:${address.port}`;
+}
+
+function paneOf(mainProcess: MainProcessFixture, view: number): Locator {
+  const { window } = mainProcess;
+  return window.locator("nol-pages-page").filter({ has: window.locator(`[data-fixture-content=${paneNames.get(view) ?? "none"}]`) });
+}
+
+async function openAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
+  const window = mainProcess.window;
+  const origin = readOrigin(server);
   await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-  await CommandSearchFixture.searchAsync(window, "Open the page");
-  await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
-  await window.keyboard.press("Enter");
+  await runCommandAsync(window, "Open the page", "desktop.commands/pages.openPage");
   await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
-  await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin, `http://localhost:${address.port}`]);
+  await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin, origin.replace(host, "localhost")]);
+  await visitAsync(mainProcess, origin, 0);
+}
+
+async function openBesideAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
+  const window = mainProcess.window;
+  await runCommandAsync(window, "Open the saving page", "desktop.commands/pages.openSaving");
+  await expect(paneOf(mainProcess, besideView).locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+  await runCommandAsync(window, "Split the tab right", "desktop.commands/desktop.splitTabRight");
+  await expect(paneOf(mainProcess, 0)).toBeVisible();
+  await expect(paneOf(mainProcess, besideView)).toBeVisible();
+  await visitAsync(mainProcess, readOrigin(server), besideView);
+}
+
+async function runCommandAsync(window: Page, title: string, name: string): Promise<void> {
+  await CommandSearchFixture.searchAsync(window, title);
+  await expect(window.getByRole("option").first()).toHaveAttribute("data-item", name);
+  await window.keyboard.press("Enter");
+}
+
+async function visitAsync(mainProcess: MainProcessFixture, origin: string, view: number): Promise<void> {
   for (const title of titles) {
-    await clickPageAsync(mainProcess);
-    expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/${title}` })).toEqual({ kind: "Started", origin: null });
-    await expectShownAsync(mainProcess, title);
+    await clickPageAsync(mainProcess, view);
+    expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view, url: `${origin}/${title}?${view}` })).toEqual({ kind: "Started", origin: null });
+    await expectShownAsync(mainProcess, title, view);
   }
 }
 
-async function expectShownAsync(mainProcess: MainProcessFixture, title: string): Promise<void> {
-  await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveText(title);
-  await expect.poll(() => readFramesAsync(mainProcess, `document.readyState === "complete" && globalThis.held === 0 && (self !== top || document.title === "${title}")`)).toEqual([true, true]);
+async function expectShownAsync(mainProcess: MainProcessFixture, title: string, view: number = 0): Promise<void> {
+  await expect(paneOf(mainProcess, view).locator("[data-fixture-content=pages-view-0]")).toHaveText(title);
+  await expect.poll(() => readFramesAsync(mainProcess, `document.readyState === "complete" && globalThis.held === 0 && (self !== top || document.title === "${title}")`, view)).toEqual([true, true]);
 }
 
-function readFramesAsync(mainProcess: MainProcessFixture, script: string): Promise<unknown[]> {
-  return mainProcess.application.evaluate(async ({ webContents }, text) => {
-    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    return await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript(text)));
-  }, script);
+function readFramesAsync(mainProcess: MainProcessFixture, script: string, view: number = 0): Promise<unknown[]> {
+  return mainProcess.application.evaluate(async ({ webContents }, [text, index]) => {
+    const shown = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index];
+    return await Promise.all((shown?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript(text)));
+  }, [script, view] as const);
 }
 
-async function placeAsync(mainProcess: MainProcessFixture, x: number): Promise<{ x: number; y: number }> {
-  const box = await new ViewPressFixture(mainProcess).findBoxAsync(null);
+async function placeAsync(mainProcess: MainProcessFixture, x: number, view: number = 0): Promise<IPoint> {
+  const box = await paneOf(mainProcess, view).locator("webview").first().boundingBox();
   if (Object.isNull(box))
     throw new Error("The page's view has no box.");
   return { x: Math.round(box.x + x), y: Math.round(box.y + 30) };
 }
 
-async function clickPageAsync(mainProcess: MainProcessFixture): Promise<void> {
-  const place = await placeAsync(mainProcess, inPage);
+async function clickPageAsync(mainProcess: MainProcessFixture, view: number = 0): Promise<void> {
+  const place = await placeAsync(mainProcess, inPage, view);
   await mainProcess.window.mouse.click(place.x, place.y);
 }
 
-async function expectHearsAsync(mainProcess: MainProcessFixture): Promise<void> {
+async function expectHearsAsync(mainProcess: MainProcessFixture, view: number = 0): Promise<void> {
   await expect.poll(async () => {
-    await mainProcess.application.evaluate(async ({ webContents }, places) => {
-      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    await mainProcess.application.evaluate(async ({ webContents }, [index, ...places]) => {
+      const shown = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index];
       for (const x of places)
-        await first?.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: 30 });
-    }, [inPage, inFrame]);
-    return await readFramesAsync(mainProcess, "globalThis.hears === true");
+        await shown?.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: 30 });
+    }, [view, inPage, inFrame] as const);
+    return await readFramesAsync(mainProcess, "globalThis.hears === true", view);
   }, { message: "the page and its frame take the mouse's input, which the engine drops until they painted" }).toEqual([true, true]);
 }
 
-function pressInPageAsync(mainProcess: MainProcessFixture, button: Button, x: number = inPage): Promise<void> {
-  return mainProcess.application.evaluate(async ({ webContents }, [name, left]) => {
-    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+function pressInPageAsync(mainProcess: MainProcessFixture, button: Button, x: number = inPage, view: number = 0): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, [name, left, index]) => {
+    const shown = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index];
     for (const type of ["mousePressed", "mouseReleased"])
-      await first?.debugger.sendCommand("Input.dispatchMouseEvent", { type, x: left, y: 30, button: name, clickCount: 1 });
-  }, [button, x] as const);
+      await shown?.debugger.sendCommand("Input.dispatchMouseEvent", { type, x: left, y: 30, button: name, clickCount: 1 });
+  }, [button, x, view] as const);
 }
 
-async function pressInWindowAsync(mainProcess: MainProcessFixture, button: Button, selector: string): Promise<void> {
-  const box = await mainProcess.window.locator(selector).boundingBox();
+async function pressInWindowAsync(mainProcess: MainProcessFixture, button: Button, place: Locator): Promise<void> {
+  const box = await place.boundingBox();
   if (Object.isNull(box))
     throw new Error("The pane's part has no box.");
   const session = await mainProcess.window.context().newCDPSession(mainProcess.window);
-  for (const type of ["mousePressed", "mouseReleased"] as const)
-    await session.send("Input.dispatchMouseEvent", { type, x: box.x + 10, y: box.y + box.height / 2, button, clickCount: 1 });
-  await session.detach();
+  try {
+    for (const type of ["mousePressed", "mouseReleased"] as const)
+      await session.send("Input.dispatchMouseEvent", { type, x: box.x + 10, y: box.y + box.height / 2, button, clickCount: 1 });
+  }
+  finally {
+    await session.detach();
+  }
 }
 
-function pressKeyInPageAsync(mainProcess: MainProcessFixture, action: Button): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }, name) => {
+function pressKeyInPageAsync(mainProcess: MainProcessFixture, action: Button, isOther: boolean = false): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, [name, hasMore]) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     const isMac = process.platform === "darwin";
     const keyCode = isMac ? name === "back" ? "[" : "]" : name === "back" ? "Left" : "Right";
     for (const type of ["keyDown", "keyUp"] as const)
-      first?.sendInputEvent({ type, keyCode, modifiers: [isMac ? "meta" : "alt"] });
-  }, action);
+      first?.sendInputEvent({ type, keyCode, modifiers: [isMac ? "meta" : "alt", ...hasMore ? [isMac ? "control" as const : "shift" as const] : []] });
+  }, [action, isOther] as const);
 }
 
 function tellFromSystemAsync(mainProcess: MainProcessFixture, event: "app-command" | "swipe", value: string, x: number, y: number): Promise<void> {
@@ -145,8 +181,12 @@ function tellFromSystemAsync(mainProcess: MainProcessFixture, event: "app-comman
     const bounds = window.getContentBounds();
     const read = screen.getCursorScreenPoint;
     screen.getCursorScreenPoint = () => ({ x: bounds.x + left, y: bounds.y + top });
-    window.emit(name, { preventDefault: () => undefined }, detail);
-    screen.getCursorScreenPoint = read;
+    try {
+      window.emit(name, { preventDefault: () => undefined }, detail);
+    }
+    finally {
+      screen.getCursorScreenPoint = read;
+    }
   }, [event, value, x, y] as const);
 }
 
@@ -162,12 +202,12 @@ test.describe("a pane that moves through its own history", () => {
     await expectShownAsync(mainProcess, "One");
     await pressInPageAsync(mainProcess, "forward");
     await expectShownAsync(mainProcess, "Two");
-    await pressInWindowAsync(mainProcess, "forward", ".nol-pages-page-title");
+    await pressInWindowAsync(mainProcess, "forward", mainProcess.window.locator(".nol-pages-page-title"));
     await expectShownAsync(mainProcess, "Three");
     await expectHearsAsync(mainProcess);
     await pressInPageAsync(mainProcess, "forward");
-    await pressInWindowAsync(mainProcess, "forward", "[data-fixture-content=pages-address]");
-    await pressInWindowAsync(mainProcess, "back", "[data-fixture-content=pages-address]");
+    await pressInWindowAsync(mainProcess, "forward", mainProcess.window.locator("[data-fixture-content=pages-address]"));
+    await pressInWindowAsync(mainProcess, "back", mainProcess.window.locator("[data-fixture-content=pages-address]"));
     await expectShownAsync(mainProcess, "Two");
     await mainProcess.checkpointAsync("web-view-history-buttons");
   });
@@ -186,11 +226,64 @@ test.describe("a pane that moves through its own history", () => {
     await clickPageAsync(mainProcess);
     await pressKeyInPageAsync(mainProcess, "back");
     await expect.poll(() => readFramesAsync(mainProcess, "globalThis.held")).toEqual([2, 1]);
-    await readFramesAsync(mainProcess, "globalThis.isHolding = false");
+    await readFramesAsync(mainProcess, "globalThis.isHolding = false; globalThis.held = 0");
     await pressInPageAsync(mainProcess, "forward");
 
     await expectShownAsync(mainProcess, "Three");
     await mainProcess.checkpointAsync("web-view-history-held");
+  });
+
+  test("takes no other key for one of these, whichever of them the page handles", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    await clickPageAsync(mainProcess);
+    await readFramesAsync(mainProcess, "globalThis.isHolding = true");
+
+    await pressKeyInPageAsync(mainProcess, "back", true);
+    await pressKeyInPageAsync(mainProcess, "back");
+    await expect.poll(() => readFramesAsync(mainProcess, "globalThis.held")).toEqual([1, 0]);
+    await readFramesAsync(mainProcess, "globalThis.isHolding = \"other\"; globalThis.held = 0");
+    await pressKeyInPageAsync(mainProcess, "back", true);
+    await expect.poll(() => readFramesAsync(mainProcess, "globalThis.held")).toEqual([1, 0]);
+    await readFramesAsync(mainProcess, "globalThis.held = 0; globalThis.isHolding = false");
+    await pressKeyInPageAsync(mainProcess, "back");
+
+    await expectShownAsync(mainProcess, "Two");
+    await mainProcess.checkpointAsync("web-view-history-other-keys");
+  });
+
+  test("moves the pane under the mouse and not the one with the focus beside it", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    await openBesideAsync(mainProcess, server);
+    const titleOf = (view: number): Locator => paneOf(mainProcess, view).locator(".nol-pages-page-title");
+    const expectBothAsync = async (first: string, beside: string): Promise<void> => {
+      await expectShownAsync(mainProcess, first);
+      await expectShownAsync(mainProcess, beside, besideView);
+    };
+
+    await clickPageAsync(mainProcess);
+    await expectHearsAsync(mainProcess, besideView);
+    await pressInPageAsync(mainProcess, "back", inPage, besideView);
+    await expectBothAsync("Three", "Two");
+    await clickPageAsync(mainProcess, besideView);
+    await expectHearsAsync(mainProcess);
+    await pressInPageAsync(mainProcess, "back");
+    await expectBothAsync("Two", "Two");
+    await clickPageAsync(mainProcess);
+    await pressInWindowAsync(mainProcess, "back", titleOf(besideView));
+    await expectBothAsync("Two", "One");
+    await clickPageAsync(mainProcess, besideView);
+    await pressInWindowAsync(mainProcess, "forward", titleOf(0));
+    await expectBothAsync("Three", "One");
+    await clickPageAsync(mainProcess);
+    const { x, y } = await placeAsync(mainProcess, inPage, besideView);
+    await tellFromSystemAsync(mainProcess, "swipe", "right", x, y);
+    await expectBothAsync("Three", "Two");
+
+    await pressInWindowAsync(mainProcess, "back", mainProcess.window.locator("[data-fixture-content=notes-list]"));
+    await tellFromSystemAsync(mainProcess, "swipe", "left", 1, 1);
+    await pressInWindowAsync(mainProcess, "forward", titleOf(besideView));
+    await expectBothAsync("Three", "Three");
+    await mainProcess.checkpointAsync("web-view-history-beside");
   });
 
   test("goes back and forward by the system's keys from the page and the pane, never on to the app's own Back, and leaves a text field its keys", async ({ mainProcess, server }) => {
