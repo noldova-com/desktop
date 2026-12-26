@@ -310,7 +310,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.waitAsync = waitAsync;
     this.historyPress = new WebViewHistoryPress(waitAsync, now);
     this.historySwipe = new WebViewHistorySwipe(() => this.maySwipe(), t => this.canStep(t),
-      t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), waitAsync);
+      t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), waitAsync, Date.now);
     this.historyScript = OpenWebView.historyScriptOf(declaration.history, platform === Resources.macPlatform);
     this.swipesHistory = swipesHistory;
     this.now = now;
@@ -326,7 +326,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.openPopUp = openPopUp;
     this.pressOrder = pressOrder;
     this.sites = sites;
-    this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log, this.historyScript);
+    this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log, this.historyScript, declaration.history && platform === Resources.macPlatform);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving, (guest, method, params) => this.typeAsync(guest, method, params));
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, () => this.noteFilesGiven(), log);
@@ -2796,7 +2796,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
     const swipe = WebViewHistorySwipe.read(method, params, sessionId);
     if (!Object.isNull(swipe)) {
-      this.historySwipe.move(swipe, () => this.frameSessions.keepsSidewaysAsync(guest, swipe));
+      this.historySwipe.move(swipe, t => this.frameSessions.keepsSidewaysAsync(guest, swipe, t));
       return;
     }
     if (this.historyPress.receive(method, params))

@@ -19,10 +19,13 @@ export class WebViewHistorySwipe {
   private readonly show: (action: WebViewAction | null) => void;
   private readonly go: (action: WebViewAction) => void;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private readonly now: () => number;
   private ending: AbortController | null = null;
   private gesture: number = 0;
+  private startedAt: number = 0;
   private isOpen: boolean = false;
-  private isInWindow: boolean = false;
+  private isPageScrolling: boolean = false;
+  private isWindowScrolling: boolean = false;
   private isAsking: boolean = false;
   private direction: number = 0;
   private sideways: number = 0;
@@ -30,12 +33,13 @@ export class WebViewHistorySwipe {
   private shown: WebViewAction | null = null;
 
   public constructor(maySwipe: () => boolean, canGo: (action: WebViewAction) => boolean, show: (action: WebViewAction | null) => void,
-    go: (action: WebViewAction) => void, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+    go: (action: WebViewAction) => void, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
     this.maySwipe = maySwipe;
     this.canGo = canGo;
     this.show = show;
     this.go = go;
     this.waitAsync = waitAsync;
+    this.now = now;
   }
 
   public static read(method: string, params: unknown, session: string): IWebViewSwipeMove | null {
@@ -56,6 +60,7 @@ export class WebViewHistorySwipe {
   }
 
   public begin(): void {
+    this.isPageScrolling = true;
     if (Object.isNull(this.ending))
       this.start();
     else
@@ -63,27 +68,21 @@ export class WebViewHistorySwipe {
   }
 
   public beginInWindow(): void {
-    if (!this.isOpen || this.isInWindow)
-      return;
-    this.isInWindow = true;
+    this.isWindowScrolling = true;
     this.stay();
   }
 
   public settle(): void {
-    if (!this.isOpen)
-      return;
-    this.stay();
-    const ending = new AbortController();
-    this.ending = ending;
-    void this.waitAsync(Resources.swipeEndTime, ending.signal).then(() => this.end(), () => undefined);
+    this.isPageScrolling = false;
+    this.finish();
   }
 
   public settleInWindow(): void {
-    if (this.isInWindow)
-      this.settle();
+    this.isWindowScrolling = false;
+    this.finish();
   }
 
-  public move(move: IWebViewSwipeMove, keepsAsync: () => Promise<boolean>): void {
+  public move(move: IWebViewSwipeMove, keepsAsync: (since: number) => Promise<boolean>): void {
     if (!this.isOpen)
       return;
     if (this.direction === 0)
@@ -106,20 +105,29 @@ export class WebViewHistorySwipe {
     this.stop();
     this.gesture += 1;
     this.isOpen = this.maySwipe();
-    this.isInWindow = false;
+    this.startedAt = this.now();
     this.isAsking = false;
     this.direction = 0;
     this.sideways = 0;
     this.down = 0;
   }
 
-  private aim(move: IWebViewSwipeMove, keepsAsync: () => Promise<boolean>): void {
+  private finish(): void {
+    if (!this.isOpen || this.isPageScrolling || this.isWindowScrolling)
+      return;
+    this.stay();
+    const ending = new AbortController();
+    this.ending = ending;
+    void this.waitAsync(Resources.swipeEndTime, ending.signal).then(() => this.end(), () => undefined);
+  }
+
+  private aim(move: IWebViewSwipeMove, keepsAsync: (since: number) => Promise<boolean>): void {
     this.direction = Math.sign(move.sideways);
     if (!move.isFree || !move.isInner)
       return;
     const { gesture } = this;
     this.isAsking = true;
-    void keepsAsync().catch(() => true).then(keeps => {
+    void keepsAsync(this.startedAt).catch(() => true).then(keeps => {
       if (gesture !== this.gesture || !this.isOpen)
         return;
       this.isAsking = false;

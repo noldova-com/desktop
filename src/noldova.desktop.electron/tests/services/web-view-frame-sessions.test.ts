@@ -347,8 +347,13 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
-  public async asksThePagesAroundAFrameThatTheyShowWhetherTheyKeepAScroll(): Promise<void> {
-    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), "0");
+  @TestData("nothing", true, "false")
+  @TestData("nothing", false, "true")
+  @TestData("the frame leaves", true, "true")
+  @TestData("its session ends", true, "true")
+  @TestData("a reset", true, "true")
+  public async asksThePagesAroundAFrameThatTheyShowWhetherTheyKeepAScrollUntilTheFrameHasGone(way: string, hasSwipes: boolean, expected: string): Promise<void> {
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), "0", hasSwipes);
     const { replies } = this.guest.debugger;
     replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
     replies.set("DOM.getFrameOwner", () => Promise.resolve({ backendNodeId: 4 }));
@@ -359,10 +364,14 @@ export class WebViewFrameSessionsTests {
     sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "child", parentId: "main", url: "https://other.example/" } }, WebViewFrameSessionsTests.PAGE, "a");
     await yieldTurn();
 
-    const shown = await sessions.keepsSidewaysAsync(this.guest, move);
-    sessions.reset();
+    if (way === "the frame leaves")
+      sessions.receive(this.guest, "Page.frameDetached", { frameId: "child", reason: "remove" }, WebViewFrameSessionsTests.PAGE, "a");
+    if (way === "its session ends")
+      sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    if (way === "a reset")
+      sessions.reset();
 
-    Assert.areEqual("false true", `${shown} ${await sessions.keepsSidewaysAsync(this.guest, move)}`);
+    Assert.areEqual(expected, String(await sessions.keepsSidewaysAsync(this.guest, move, 0)));
   }
 
   private async attachAsync(session: string): Promise<string> {

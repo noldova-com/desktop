@@ -292,6 +292,7 @@ A view with nothing to go back or forward to stays where it is.
   The engine doesn't tell when the fingers lift, so the scroll that follows a quick swipe by itself has to end first.
   Going back under that length takes the arrow away, and the view stays where it is.
   It counts only when it is mostly sideways, and when nothing under the pointer can scroll further that way as it begins; over a frame, the pages around it count too.
+  A page that reaches its edge during the swipe keeps it; only the next one moves the view.
   A page keeps it by calling `preventDefault` for its `wheel` events, or with an `overscroll-behavior-x` other than `auto`.
   With no page to go to there is no arrow and nothing happens, and neither does it when macOS's own setting for swiping between pages is off.
   Two quick swipes one after the other can go one page only, since the second is lost while the page changes.

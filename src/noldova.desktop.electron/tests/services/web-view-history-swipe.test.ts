@@ -6,15 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { runInNewContext } from "node:vm";
-
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewAction } from "@noldova/desktop.protocol";
 
-import { Resources } from "../../src/resources.js";
 import { WebViewHistorySwipe } from "../../src/services/web-view-history-swipe.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
+import { FakeScrollElement } from "../fixtures/fake-scroll-element.fixture.js";
+import { FakeScrollPage } from "../fixtures/fake-scroll-page.fixture.js";
+import { FakeScrollRoot } from "../fixtures/fake-scroll-root.fixture.js";
 
 @TestClass
 export class WebViewHistorySwipeTests {
@@ -22,9 +22,10 @@ export class WebViewHistorySwipeTests {
   private readonly told: string[] = [];
   private readonly missing: Set<WebViewAction> = new Set();
   private readonly answers: PromiseWithResolvers<boolean>[] = [];
+  private readonly asked: number[] = [];
   private isAllowed: boolean = true;
   private readonly swipe: WebViewHistorySwipe = new WebViewHistorySwipe(() => this.isAllowed, t => !this.missing.has(t), t => this.told.push(`show ${t ?? "nothing"}`),
-    t => this.told.push(`go ${t}`), (t, signal) => this.clock.waitAsync(t, signal));
+    t => this.told.push(`go ${t}`), (t, signal) => this.clock.waitAsync(t, signal), () => this.clock.now());
 
   @TestMethod
   @TestData(-1, WebViewAction.Back)
@@ -143,6 +144,58 @@ export class WebViewHistorySwipeTests {
   }
 
   @TestMethod
+  @TestData("page begins,window begins,page ends")
+  @TestData("window begins,page begins,page ends")
+  @TestData("page begins,page ends,window begins")
+  public async waitsForTheWindowsEndInWhateverOrderTheTwoScrollsBeganAndLetsThePersonComeBack(order: string): Promise<void> {
+    const steps: ReadonlyMap<string, () => void> = new Map([
+      ["page begins", (): void => this.swipe.begin()],
+      ["page ends", (): void => this.swipe.settle()],
+      ["window begins", (): void => this.swipe.beginInWindow()]
+    ]);
+    for (const step of order.split(","))
+      steps.get(step)?.();
+    this.inFrame(-300);
+    this.answers[0]?.resolve(false);
+    await WebViewHistorySwipeTests.drainAsync();
+    this.clock.advance(5000);
+    await WebViewHistorySwipeTests.drainAsync();
+    const whileItRests = this.told.join(",");
+    this.inFrame(200);
+    this.swipe.settleInWindow();
+    this.clock.advance(100);
+    await WebViewHistorySwipeTests.drainAsync();
+
+    Assert.areEqual("show Back", whileItRests);
+    Assert.areEqual("show Back,show nothing", this.told.join(","));
+  }
+
+  @TestMethod
+  public async endsOnceWhenTheWindowsScrollEndsBeforeThePages(): Promise<void> {
+    this.swipe.begin();
+    this.swipe.beginInWindow();
+    this.move(-300);
+    this.swipe.settleInWindow();
+    this.clock.advance(5000);
+    await WebViewHistorySwipeTests.drainAsync();
+    const beforeThePages = this.told.join(",");
+    await this.endAsync();
+
+    Assert.areEqual("show Back", beforeThePages);
+    Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
+  public async asksThePagesAroundAFrameForWhatScrolledSinceTheSwipeBegan(): Promise<void> {
+    this.clock.advance(700);
+    this.swipe.begin();
+    this.clock.advance(50);
+    this.inFrame(-10);
+
+    Assert.areEqual("700", this.asked.join(","));
+  }
+
+  @TestMethod
   public async takesNoScrollOfTheWindowForAPagesThatItDidntSeeBegin(): Promise<void> {
     this.swipe.beginInWindow();
     this.swipe.settleInWindow();
@@ -230,41 +283,95 @@ export class WebViewHistorySwipeTests {
   @TestData(0, -10, false, true, "visible", "none", false)
   @TestData(0, -10, false, false, "auto", "contain", true)
   public saysWhetherWhatIsAroundAFrameScrollsOnThatWayOrKeepsItsScroll(left: number, delta: number, isRightToLeft: boolean, isInside: boolean, overflow: string, overscroll: string, expected: boolean): void {
-    const style = { direction: isRightToLeft ? "rtl" : "ltr", overflowX: overflow, overscrollBehaviorX: overscroll };
-    const still = { direction: "ltr", overflowX: "visible", overscrollBehaviorX: "auto" };
-    const root = { style: isInside ? still : style, scrollLeft: isInside ? 0 : left, scrollWidth: isInside ? 500 : 1000, clientWidth: 500, parentElement: null, getRootNode: () => ({}) };
-    const shadowed = { style, scrollLeft: left, scrollWidth: 1000, clientWidth: 500, parentElement: null, getRootNode: () => ({ host: root }) };
-    const slot = { style: still, scrollLeft: 0, scrollWidth: 0, clientWidth: 0, parentElement: isInside ? shadowed : root };
-    const frame = { style: still, scrollLeft: 0, scrollWidth: 0, clientWidth: 0, assignedSlot: slot, parentElement: root };
+    const root = isInside ? new FakeScrollElement(500, "visible") : new FakeScrollElement(1000, overflow);
+    const scroller = isInside ? new FakeScrollElement(1000, overflow, root) : root;
+    scroller.direction = isRightToLeft ? "rtl" : "ltr";
+    scroller.overscrollBehaviorX = overscroll;
+    const page = new FakeScrollPage(root);
 
-    const answer: unknown = runInNewContext(`${Resources.historySwipeScript}\n(${Resources.formatKeepsSideways(delta)}).call(frame)`, {
-      addEventListener: () => undefined,
-      document: { scrollingElement: root, body: null },
-      frame,
-      getComputedStyle: (element: object): unknown => Reflect.get(element, "style")
-    });
+    page.scroll(scroller, left, 1000);
 
-    Assert.areEqual(expected, answer);
+    Assert.areEqual(expected, page.keeps(new FakeScrollElement(500, "visible", scroller), delta, 1001));
+  }
+
+  @TestMethod
+  @TestData(20, 0, -10, 1000, true)
+  @TestData(20, 0, -10, 999, true)
+  @TestData(480, 500, 10, 1000, true)
+  @TestData(20, 0, -10, 1001, false)
+  @TestData(480, 500, 10, 1001, false)
+  @TestData(0, 0, -10, 1000, false)
+  @TestData(500, 500, 10, 1000, false)
+  public keepsTheScrollForWhatIsAroundAFrameThatReachedItsEdgeSinceTheSwipeBegan(before: number, after: number, delta: number, since: number, expected: boolean): void {
+    for (const isInside of [false, true]) {
+      const root = new FakeScrollElement(isInside ? 500 : 1000, "visible");
+      const scroller = isInside ? new FakeScrollElement(1000, "auto", root) : root;
+      const page = new FakeScrollPage(root);
+      page.scroll(scroller, before, 500);
+
+      page.scroll(scroller, after, 1000);
+
+      Assert.areEqual(expected, page.keeps(new FakeScrollElement(500, "visible", scroller), delta, since));
+    }
+  }
+
+  @TestMethod
+  public hearsTheScrollsInAShadowOnceThePointerWasOverIt(): void {
+    const host = new FakeScrollElement(500, "visible");
+    const shadow = new FakeScrollRoot(host);
+    const wrapper = new FakeScrollElement(1000, "auto");
+    const slot = new FakeScrollElement(500, "visible", wrapper);
+    const frame = new FakeScrollElement(500, "visible", host);
+    wrapper.root = shadow;
+    slot.root = shadow;
+    frame.assignedSlot = slot;
+    wrapper.scrollLeft = 20;
+    const page = new FakeScrollPage(host);
+    page.point([frame, slot, wrapper, shadow, host]);
+    page.point([frame, slot, wrapper, shadow, host]);
+
+    page.scroll(wrapper, 0, 1000);
+
+    Assert.areEqual("true false 1", `${String(page.keeps(frame, -10, 1000))} ${String(page.keeps(frame, -10, 1001))} ${shadow.listeners.length}`);
+  }
+
+  @TestMethod
+  @TestData(20, 0, -90, "false")
+  @TestData(480, 500, 90, "false")
+  @TestData(0, 0, -90, "true")
+  @TestData(500, 500, 90, "true")
+  public leavesAScrollToThePageThatReachesItsEdgeWithTheFirstMove(before: number, after: number, delta: number, expected: string): void {
+    const root = new FakeScrollElement(1000, "visible");
+    const page = new FakeScrollPage(root);
+    page.scroll(root, before, 500);
+
+    root.scrollLeft = after;
+    page.wheel([root], delta, 1000);
+
+    Assert.areEqual(expected, page.isFree);
+  }
+
+  @TestMethod
+  public takesAPlaceItNeverHeardOfForAScrollOnceOnly(): void {
+    const root = new FakeScrollElement(1000, "visible");
+    const page = new FakeScrollPage(root);
+    root.scrollLeft = 500;
+
+    page.wheel([root], 90, 1000);
+    page.wheel([root], 90, 2000);
+
+    Assert.areEqual("false,true", page.isFree);
   }
 
   @TestMethod
   @TestData(false, "{\"sideways\":-30,\"down\":1,\"isFree\":true,\"isInner\":false}")
   @TestData(true, "{\"sideways\":-30,\"down\":1,\"isFree\":true,\"isInner\":true}")
   public tellsWhetherAFrameTookTheScroll(isInner: boolean, expected: string): void {
-    const told: string[] = [];
-    const listeners: ((event: object) => void)[] = [];
-    runInNewContext(Resources.historySwipeScript, {
-      addEventListener: (_type: string, listener: (event: object) => void) => listeners.push(listener),
-      setTimeout: (action: () => void) => action(),
-      noldovaNoteHistory: (report: string) => told.push(report),
-      parent: isInner ? "page" : "self",
-      self: "self"
-    });
+    const page = new FakeScrollPage(null, isInner);
 
-    for (const listener of listeners)
-      listener({ isTrusted: true, deltaX: -30, deltaY: 1, timeStamp: 1000, defaultPrevented: false, composedPath: () => [] });
+    page.wheel([], -30, 1000);
 
-    Assert.areEqual(expected, told.join(","));
+    Assert.areEqual(expected, page.told.join(","));
   }
 
   private async endAsync(): Promise<void> {
@@ -283,7 +390,8 @@ export class WebViewHistorySwipeTests {
   }
 
   private tell(sideways: number, down: number, isFree: boolean, isInner: boolean = false): void {
-    this.swipe.move({ sideways, down, isFree, isInner, session: String.empty, context: 1 }, () => {
+    this.swipe.move({ sideways, down, isFree, isInner, session: String.empty, context: 1 }, since => {
+      this.asked.push(since);
       const answer = Promise.withResolvers<boolean>();
       this.answers.push(answer);
       return answer.promise;

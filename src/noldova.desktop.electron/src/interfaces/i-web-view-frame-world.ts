@@ -6,10 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonObject } from "@noldova/context.json";
-
 export interface IWebViewFrameWorld {
-  readonly frame: JsonObject;
-  readonly world: JsonObject;
+  readonly id: string;
+  readonly parent: string | null;
   readonly session: string;
+  readonly context: number | null;
 }

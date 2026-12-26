@@ -1004,8 +1004,30 @@ export class Resources {
   public static readonly historySwipeScript: string = `(() => {
   let last = -Infinity;
   let isFree = false;
+  const places = new WeakMap();
+  const roots = new WeakSet();
+  const remember = (element, at) => places.set(element, { left: element.scrollLeft, at });
+  const hasMoved = (element, since) => {
+    const isElsewhere = element.scrollLeft !== (places.get(element)?.left ?? 0);
+    if (isElsewhere)
+      remember(element, Date.now());
+    return isElsewhere || places.get(element)?.at >= since;
+  };
+  const noteScroll = event => {
+    const element = event.target === document ? document.scrollingElement : event.target;
+    if (element instanceof Element)
+      hasMoved(element, Infinity);
+  };
+  const watch = path => {
+    for (const root of path.filter(t => t instanceof ShadowRoot && !roots.has(t))) {
+      roots.add(root);
+      root.addEventListener("scroll", noteScroll, { capture: true, passive: true });
+      for (const element of path.filter(t => t instanceof Element && t.getRootNode() === root && !places.has(t)))
+        remember(element, -Infinity);
+    }
+  };
   const tell = (event, isLeft) => globalThis.noldovaNoteHistory?.(JSON.stringify({ sideways: event.deltaX, down: event.deltaY, isFree: isLeft, isInner: parent !== self }));
-  const keeps = (element, delta) => {
+  const keeps = (element, delta, since) => {
     const { direction, overflowX, overscrollBehaviorX } = getComputedStyle(element);
     const isRoot = element === document.scrollingElement;
     const room = element.scrollWidth - element.clientWidth;
@@ -1013,21 +1035,23 @@ export class Resources {
     if (overscrollBehaviorX !== "auto" && (isRoot || isScroller || element === document.body))
       return true;
     const start = direction === "rtl" ? element.scrollLeft + room : element.scrollLeft;
-    return isScroller && room >= 1 && (delta < 0 ? start >= 1 : start <= room - 1);
+    return isScroller && room >= 1 && (hasMoved(element, since) || (delta < 0 ? start >= 1 : start <= room - 1));
   };
-  globalThis.noldovaKeepsSideways = (element, delta) => {
+  globalThis.noldovaKeepsSideways = (element, delta, since) => {
     for (let at = element; at; at = at.assignedSlot ?? at.parentElement ?? at.getRootNode().host)
-      if (keeps(at, delta))
+      if (keeps(at, delta, since))
         return true;
     return false;
   };
+  addEventListener("scroll", noteScroll, { capture: true, passive: true });
+  addEventListener("pointerover", event => watch(event.composedPath()), { capture: true, passive: true });
   addEventListener("wheel", event => {
     if (!event.isTrusted || event.ctrlKey || event.deltaX === 0 && event.deltaY === 0)
       return;
     const isNew = event.timeStamp - last > ${Resources.swipePauseTime};
     last = event.timeStamp;
     if (isNew) {
-      isFree = !event.shiftKey && Math.abs(event.deltaX) > Math.abs(event.deltaY) && !event.composedPath().some(t => t instanceof Element && keeps(t, event.deltaX));
+      isFree = !event.shiftKey && Math.abs(event.deltaX) > Math.abs(event.deltaY) && !event.composedPath().some(t => t instanceof Element && keeps(t, event.deltaX, Infinity));
       if (!isFree)
         tell(event, false);
     }
@@ -4084,8 +4108,8 @@ export class Resources {
     return `${origin}/`;
   }
 
-  public static formatKeepsSideways(sideways: number): string {
-    return `function() { return globalThis.noldovaKeepsSideways(this, ${sideways}); }`;
+  public static formatKeepsSideways(sideways: number, since: number): string {
+    return `function() { return globalThis.noldovaKeepsSideways(this, ${sideways}, ${since}); }`;
   }
 
   public static formatHistoryKey(stroke: IKeyStroke): string {

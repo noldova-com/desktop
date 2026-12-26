@@ -1988,6 +1988,8 @@ export class OpenWebViewTests {
     harness.waits.elapse(1000);
     await OpenWebViewTests.drainAsync();
     const beforeTheEnd = harness.describe();
+    if (session === String.empty)
+      OpenWebViewTests.scroll(harness, "End");
     harness.open.noteWindowScroll("gestureScrollUpdate");
     harness.open.noteWindowScroll("gestureScrollEnd");
     harness.waits.elapse(100);
