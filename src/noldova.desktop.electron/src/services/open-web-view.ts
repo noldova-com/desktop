@@ -228,6 +228,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private documentReady: PromiseWithResolvers<void> | null = null;
   private historyRestored: Promise<void> = Promise.resolve();
   private watchedDown: Map<string, HeldWatchedKey> = new Map();
+  private readonly historyPress: WebViewHistoryPress;
   private historyButton: string | null = null;
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
@@ -295,6 +296,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.pressShortcut = pressShortcut;
     this.platform = platform;
     this.waitAsync = waitAsync;
+    this.historyPress = new WebViewHistoryPress(waitAsync);
     this.now = now;
     this.downloads = new WebViewDownloadGate(now);
     this.lost = lost;
@@ -1365,6 +1367,7 @@ export class OpenWebView implements IWebViewPressTarget {
         return;
       this.isPdf = false;
       this.isPdfHidden = false;
+      this.historyPress.leavePage();
     });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
@@ -2445,8 +2448,8 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private askHistory(guest: IWebViewContents, press: string, action: WebViewAction): void {
-    void WebViewHistoryPress.isTakenByPageAsync(guest, this.frameSessions.pages, press, this.waitAsync).then(isTaken => {
-      if (!isTaken && this.isBound(guest))
+    void this.historyPress.isForPaneAsync(guest, this.frameSessions.pages, press).then(isForPane => {
+      if (isForPane && this.isBound(guest))
         this.emit(WebViewEventKind.History, { [Resources.actionField]: action });
     });
   }

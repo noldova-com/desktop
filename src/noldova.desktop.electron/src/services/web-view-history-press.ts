@@ -15,27 +15,58 @@ import { WebViewFrameWorld } from "./web-view-frame-world.js";
 export class WebViewHistoryPress {
   private static readonly WORLD: WebViewFrameWorld = new WebViewFrameWorld(Resources.historyWorld);
 
+  private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private page: PromiseWithResolvers<void> = Promise.withResolvers();
+  private last: Promise<void> = Promise.resolve();
+
+  public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+    this.waitAsync = waitAsync;
+  }
+
   public static hearAsync(guest: IWebViewContents, session?: string): Promise<unknown> {
     return guest.debugger.sendCommand(Resources.addScriptMethod,
       { [Resources.sourceField]: Resources.historyScript, [Resources.worldNameField]: Resources.historyWorld, [Resources.runImmediatelyField]: true }, session);
   }
 
-  public static async isTakenByPageAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], press: string,
-    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>): Promise<boolean> {
-    const heard = Promise.withResolvers<boolean>();
-    const limit = new AbortController();
-    void Promise.all(sessions.map(t => WebViewHistoryPress.askAsync(guest, press, t, heard.resolve))).then(() => heard.resolve(false));
-    void waitAsync(Resources.historyPressLimit, limit.signal).then(() => heard.resolve(false), () => undefined);
-    const isTaken = await heard.promise;
-    limit.abort();
-    return isTaken;
+  public leavePage(): void {
+    this.page.resolve();
+    this.page = Promise.withResolvers();
   }
 
-  private static async askAsync(guest: IWebViewContents, press: string, session: string | undefined, hear: (isTaken: boolean) => void): Promise<void> {
-    const frames = await WebViewFrameWorld.listFramesAsync(guest, session);
-    await Promise.all(frames.map(t => WebViewHistoryPress.WORLD.evaluateAsync(guest, t, Resources.formatTakeHistoryPress(press), session).then(isTaken => {
+  public isForPaneAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], press: string): Promise<boolean> {
+    const page = this.page.promise;
+    const answer = Promise.withResolvers<boolean>();
+    this.last = this.last.then(() => this.askAsync(guest, sessions, press, page, answer));
+    return answer.promise;
+  }
+
+  private async askAsync(guest: IWebViewContents, sessions: readonly (string | undefined)[], press: string, page: Promise<void>, answer: PromiseWithResolvers<boolean>): Promise<void> {
+    if (page !== this.page.promise) {
+      answer.resolve(false);
+      return;
+    }
+    const heard = Promise.withResolvers<string | null>();
+    const asked = new Map<string, string | undefined>();
+    const taken = new Set<string>();
+    const limit = new AbortController();
+    const late = this.waitAsync(Resources.historyPressLimit, limit.signal).catch(() => undefined);
+    const askFrameAsync = async (frame: string, session: string | undefined): Promise<void> => {
+      asked.set(frame, session);
+      const isTaken = await WebViewHistoryPress.WORLD.evaluateAsync(guest, frame, Resources.formatTakeHistoryPress(press), session);
+      if (isTaken === true)
+        taken.add(frame);
       if (Object.isBoolean(isTaken))
-        hear(isTaken);
-    })));
+        heard.resolve(frame);
+    };
+    const answers = Promise.all(sessions.map(async t => Promise.all((await WebViewFrameWorld.listFramesAsync(guest, t)).map(u => askFrameAsync(u, t)))));
+    void Promise.race([answers, late, page]).then(() => heard.resolve(null));
+    const frame = await heard.promise;
+    answer.resolve(page === this.page.promise && (Object.isNull(frame) || !taken.has(frame)));
+    if (!Object.isNull(frame)) {
+      const others = [...asked].filter(([id]) => id !== frame);
+      const released = Promise.all(others.map(([id, session]) => WebViewHistoryPress.WORLD.evaluateAsync(guest, id, Resources.formatReleaseHistoryPress(press), session)));
+      await Promise.race([released, late, page]);
+    }
+    limit.abort();
   }
 }

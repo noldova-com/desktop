@@ -279,6 +279,7 @@ A view with nothing to go back or forward to stays where it is.
 - A page keeps a press it handles: when it calls `preventDefault` for the key's `keydown` or the button's `mouseup`, the pane gets no event.
   The host asks from a script in a world of its own in each page and frame, frames from other sites included, which the page can neither see nor call.
   A page that doesn't answer within a second, such as one whose script never ends, doesn't hold the press back.
+  A press whose page is left before it answered does nothing.
 - In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.
 - A press that the runtime part sends through the [relay](#the-relay) is never the person's, so it sends no event.
 

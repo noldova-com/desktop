@@ -154,14 +154,17 @@ test.describe("a pane that moves through its own history", () => {
   test("goes one page back or forward for each press of the mouse's side buttons, over the page, another site's frame in it and the pane around it", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
+    await expectHearsAsync(mainProcess);
     await pressInPageAsync(mainProcess, "back");
     await expectShownAsync(mainProcess, "Two");
+    await expectHearsAsync(mainProcess);
     await pressInPageAsync(mainProcess, "back", inFrame);
     await expectShownAsync(mainProcess, "One");
     await pressInPageAsync(mainProcess, "forward");
     await expectShownAsync(mainProcess, "Two");
     await pressInWindowAsync(mainProcess, "forward", ".nol-pages-page-title");
     await expectShownAsync(mainProcess, "Three");
+    await expectHearsAsync(mainProcess);
     await pressInPageAsync(mainProcess, "forward");
     await pressInWindowAsync(mainProcess, "forward", "[data-fixture-content=pages-address]");
     await pressInWindowAsync(mainProcess, "back", "[data-fixture-content=pages-address]");

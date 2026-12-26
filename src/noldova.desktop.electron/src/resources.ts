@@ -362,18 +362,21 @@ export class Resources {
   public static readonly historyScript: string = `(() => {
   const heard = new Map();
   const waiting = new Map();
+  const given = new Map();
   const listOf = (lists, press) => {
     if (!lists.has(press))
       lists.set(press, []);
     return lists.get(press);
   };
   const note = (press, event) => {
-    const answer = new Promise(resolve => setTimeout(() => resolve(event.defaultPrevented)));
+    const each = { answer: new Promise(resolve => setTimeout(() => resolve(event.defaultPrevented))), at: performance.now() };
     const waiter = listOf(waiting, press).shift();
     if (waiter === undefined)
-      heard.set(press, [...listOf(heard, press).slice(-3), { answer, at: performance.now() }]);
-    else
-      waiter(answer);
+      heard.set(press, [...listOf(heard, press).slice(-3), each]);
+    else {
+      given.set(press, each);
+      waiter(each.answer);
+    }
   };
   addEventListener("keydown", event => {
     if (event.isTrusted && !event.repeat && (event.altKey || event.metaKey))
@@ -387,6 +390,7 @@ export class Resources {
     const recent = listOf(heard, press).filter(t => performance.now() - t.at < 1000);
     const taken = recent.shift();
     heard.set(press, recent);
+    given.set(press, taken);
     if (taken !== undefined)
       return taken.answer;
     return new Promise(resolve => {
@@ -396,6 +400,14 @@ export class Resources {
         resolve(null);
       }, 250);
     });
+  };
+  globalThis.noldovaReleaseHistoryPress = press => {
+    const each = given.get(press);
+    given.delete(press);
+    if (each !== undefined)
+      listOf(heard, press).unshift(each);
+    for (const waiter of listOf(waiting, press).splice(0))
+      waiter(null);
   };
 })();`;
   public static readonly accessKeyCodePattern: RegExp = /^(?:Key[A-Z]|Digit[0-9])$/;
@@ -3902,6 +3914,10 @@ export class Resources {
 
   public static formatTakeHistoryPress(press: string): string {
     return `globalThis.noldovaTakeHistoryPress?.(${JSON.stringify(press)}) ?? null`;
+  }
+
+  public static formatReleaseHistoryPress(press: string): string {
+    return `globalThis.noldovaReleaseHistoryPress?.(${JSON.stringify(press)}) ?? null`;
   }
 
   public static formatHostPage(host: string): string {

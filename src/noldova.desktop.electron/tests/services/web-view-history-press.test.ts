@@ -17,6 +17,8 @@ import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.
 export class WebViewHistoryPressTests {
   private readonly clock: FakeClock = new FakeClock();
   private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
+  private readonly press: WebViewHistoryPress = new WebViewHistoryPress((t, signal) => this.clock.waitAsync(t, signal));
+  private readonly evaluated: string[] = [];
 
   @TestMethod
   public async listensInItsOwnWorldFromAPagesStart(): Promise<void> {
@@ -30,16 +32,16 @@ export class WebViewHistoryPressTests {
   }
 
   @TestMethod
-  @TestData(true, null, true)
-  @TestData(null, false, false)
-  @TestData(null, null, false)
-  @TestData("yes", 1, false)
+  @TestData(true, null, false)
+  @TestData(null, false, true)
+  @TestData(null, null, true)
+  @TestData("yes", 1, true)
   public async takesTheAnswerOfTheFrameThatGotThePress(page: unknown, frame: unknown, expected: boolean): Promise<void> {
     this.answer(session => Promise.resolve({ result: { value: session === "a" ? frame : page } }));
 
-    const isTaken = await this.askAsync();
+    const isForPane = await this.askAsync();
 
-    Assert.areEqual(expected, isTaken);
+    Assert.areEqual(expected, isForPane);
     Assert.areEqual("globalThis.noldovaTakeHistoryPress?.(\"back\") ?? null", Reflect.get(this.guest.debugger.sent.find(t => t.method === "Runtime.evaluate")?.params ?? {}, "expression"));
   }
 
@@ -47,17 +49,69 @@ export class WebViewHistoryPressTests {
   public async waitsForNoOtherFrameOnceTheOneThatGotThePressAnswers(): Promise<void> {
     this.answer(session => session === "a" ? Promise.resolve({ result: { value: true } }) : new Promise(() => undefined));
 
-    Assert.isTrue(await this.askAsync());
+    Assert.isFalse(await this.askAsync());
   }
 
-  private answer(evaluate: (session: string) => Promise<unknown>): void {
+  @TestMethod
+  public async asksForAPressOnlyOnceTheFramesThatDidNotGetTheOneBeforeStoppedWaitingForIt(): Promise<void> {
+    const released = Promise.withResolvers<unknown>();
+    this.answer((session, expression) => expression.includes("Release") ? released.promise : Promise.resolve({ result: { value: session === "a" ? null : false } }));
+
+    const first = await this.askAsync();
+    const second = this.askAsync();
+    await WebViewHistoryPressTests.drainAsync();
+    const before = this.evaluated.join(",");
+    released.resolve({});
+
+    Assert.areEqual("true,true", [first, await second].join(","));
+    Assert.areEqual("Take,a Take,a Release", before);
+    Assert.areEqual("Take,a Take,a Release,Take,a Take", this.evaluated.slice(0, 5).join(","));
+  }
+
+  @TestMethod
+  public async goesOnToTheNextPressWhenAFrameNeverStopsWaiting(): Promise<void> {
+    this.answer((session, expression) => expression.includes("Release") ? new Promise(() => undefined) : Promise.resolve({ result: { value: session === "a" ? null : false } }));
+
+    await this.askAsync();
+    const second = this.askAsync();
+    await WebViewHistoryPressTests.drainAsync();
+    this.clock.advance(1000);
+
+    Assert.isTrue(await second);
+  }
+
+  @TestMethod
+  public async isForNoPaneOnceThePageItWasMeantForIsLeft(): Promise<void> {
+    this.answer(() => new Promise(() => undefined));
+
+    const asked = this.askAsync();
+    const waiting = this.askAsync();
+    await WebViewHistoryPressTests.drainAsync();
+    this.press.leavePage();
+    const answers = [await asked, await waiting];
+    this.answer(() => Promise.resolve({ result: { value: false } }));
+
+    Assert.areEqual("false,false,true", [...answers, await this.askAsync()].join(","));
+    Assert.areEqual("Take,a Take,Take,a Take", this.evaluated.slice(0, 4).join(","));
+  }
+
+  private answer(evaluate: (session: string, expression: string) => Promise<unknown>): void {
     const { replies } = this.guest.debugger;
-    replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main" } } }));
+    replies.set("Page.getFrameTree", (_params, session = "main") => Promise.resolve({ frameTree: { frame: { id: session } } }));
     replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 1 }));
-    replies.set("Runtime.evaluate", (_params, session = String.empty) => evaluate(session));
+    replies.set("Runtime.evaluate", (params, session = String.empty) => {
+      const expression = String(Reflect.get(params, "expression"));
+      this.evaluated.push(`${session} ${expression.includes("Release") ? "Release" : "Take"}`.trim());
+      return evaluate(session, expression);
+    });
   }
 
   private askAsync(): Promise<boolean> {
-    return WebViewHistoryPress.isTakenByPageAsync(this.guest, [undefined, "a"], "back", (t, signal) => this.clock.waitAsync(t, signal));
+    return this.press.isForPaneAsync(this.guest, [undefined, "a"], "back");
+  }
+
+  private static async drainAsync(): Promise<void> {
+    for (let turn = 0; turn < 10; turn += 1)
+      await new Promise(resolve => setImmediate(resolve));
   }
 }

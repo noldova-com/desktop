@@ -1710,6 +1710,20 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async dropsAHistoryPressOnceThePageItWasMeantForIsLeft(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    OpenWebViewTests.answerAccessKeys(harness, () => new Promise(() => undefined));
+    await OpenWebViewTests.pressButtonAsync(harness, "mouseDown", "back");
+    await OpenWebViewTests.pressButtonAsync(harness, "mouseUp", "back");
+
+    harness.contents.emit("did-navigate", {}, "https://example.com/next");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(0, harness.events.filter(t => t.kind === WebViewEventKind.History).length);
+    Assert.areEqual(0, harness.waits.count(1000));
+  }
+
+  @TestMethod
   public async takesNoHistoryPressOfAnAgentsForThePersons(): Promise<void> {
     const method = "Input.dispatchMouseEvent";
     const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
