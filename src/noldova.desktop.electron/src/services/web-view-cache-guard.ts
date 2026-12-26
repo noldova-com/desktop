@@ -103,6 +103,10 @@ export class WebViewCacheGuard {
     return this.followAsync(this.clearStorageAsync());
   }
 
+  public clearFilesAsync(): Promise<void> {
+    return this.followAsync(this.clearCacheAsync());
+  }
+
   public clearSiteAsync(origin: string): Promise<void> {
     return this.followAsync(this.session.clearSiteDataAsync(origin));
   }
@@ -124,9 +128,17 @@ export class WebViewCacheGuard {
     return clear;
   }
 
-  private async clearStorageAsync(): Promise<void> {
+  private clearStorageAsync(): Promise<void> {
+    return this.forgetCutOffAsync(() => this.session.clearStorageDataAsync());
+  }
+
+  private clearCacheAsync(): Promise<void> {
+    return this.forgetCutOffAsync(() => this.session.clearAnswersAsync(null));
+  }
+
+  private async forgetCutOffAsync(clearAsync: () => Promise<void>): Promise<void> {
     const cleared = [...this.cutOff];
-    await this.session.clearStorageDataAsync();
+    await clearAsync();
     for (const file of cleared)
       this.cutOff.delete(file);
   }

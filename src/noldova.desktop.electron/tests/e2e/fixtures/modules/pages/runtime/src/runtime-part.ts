@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { WebViewCutAddress, WebViewDownloadPermit, WebViewEventKind, WebViewFailureKind, WebViewInjection, WebViewPrivacy, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewCutAddress, WebViewDataKind, WebViewDownloadPermit, WebViewEventKind, WebViewFailureKind, WebViewInjection, WebViewPrivacy, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
 import { type IRuntimePart, type IRuntimePartContext, type IRuntimeWebViews, WebViewFailureException } from "@noldova/desktop.runtime";
 
 import { Resources } from "./resources.js";
@@ -64,6 +64,12 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(Resources.clearMethod, {
       handleAsync: async request => {
         await views.clearProfileAsync(String(request.payload));
+        return null;
+      }
+    });
+    context.registerMethod(Resources.clearFilesMethod, {
+      handleAsync: async request => {
+        await views.clearProfileAsync(String(request.payload), [WebViewDataKind.SavedFiles]);
         return null;
       }
     });

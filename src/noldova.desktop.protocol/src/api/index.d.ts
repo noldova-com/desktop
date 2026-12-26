@@ -592,7 +592,12 @@ export declare enum WebViewDataKind {
   /**
    * What the person chose for the sites' permissions, such as the camera, with an `AllowOnce` that still counts and the questions that are open.
    */
-  Permissions = "Permissions"
+  Permissions = "Permissions",
+
+  /**
+   * The sites' pictures, scripts and other files in the profile's HTTP cache and the engine's compiled copies of the scripts, which go with `SiteData` too.
+   */
+  SavedFiles = "SavedFiles"
 }
 
 /**
