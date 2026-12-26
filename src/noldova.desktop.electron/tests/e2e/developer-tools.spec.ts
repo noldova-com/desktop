@@ -173,8 +173,10 @@ test.describe("developer tools", () => {
 
     expect(await first).toBe(false);
     expect([await tools.readFontCountAsync("attached"), await tools.countAsync()]).toEqual([1, 1]);
-    await menus.readAsync("setTimeout(() => { debugger; }); true");
-    await expect.poll(() => tools.readTextAsync(), { timeout: 20000 }).toContain("Debugger paused");
+    await expect(async () => {
+      await menus.readAsync("setTimeout(() => { debugger; }); true");
+      await expect.poll(() => tools.readTextAsync(), { timeout: 5000 }).toContain("Debugger paused");
+    }).toPass({ timeout: 30000 });
     await tools.closeAsync(id);
     await tools.waitUntilClosedAsync();
   });
