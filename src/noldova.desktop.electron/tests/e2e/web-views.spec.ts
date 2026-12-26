@@ -60,6 +60,7 @@ const completeTitleScript = "document.readyState === \"complete\" ? document.tit
 const reboundName = "rebound.invalid";
 const proxiedRequests: string[] = [];
 const heldResponses: ServerResponse[] = [];
+const framesPage = "<!doctype html><title>Loading</title><p>Frames</p><script>const seen = []; const look = () => { seen.push(devicePixelRatio); if (seen.length < 12) requestAnimationFrame(look); else document.title = JSON.stringify(seen); }; requestAnimationFrame(look);</script>";
 const accessPage = "<!doctype html><title>Loading</title><p>Access</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Access\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { if (!event.altKey || event.key === \"Alt\") return; keys.push(event.code); if (event.code === \"KeyE\") event.preventDefault(); document.title = [\"Access\", ...keys].join(\" \"); });</script>";
 const keysPage = "<!doctype html><title>Loading</title><p>Keys</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Keys\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { keys.push(event.key); document.title = [\"Keys\", ...keys].join(\" \"); });</script>";
 const clipboardKeys: readonly (readonly [string, string, number])[] = [
@@ -755,6 +756,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
     }
     if (request.url === "/forward") {
       response.writeHead(302, { Location: `http://localhost:${request.socket.localPort}/second` }).end();
+      return;
+    }
+    if (request.url?.startsWith("/frames") === true) {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(framesPage);
       return;
     }
     if (request.url === "/access") {
@@ -2290,6 +2295,57 @@ test.describe("web views", () => {
       await expect(view(window, 0)).toHaveAttribute("data-found", "2 2");
       await pressInFirstViewAsync(mainProcess, "F7", ["shift"]);
       await expect(view(window, 0)).toHaveAttribute("data-found", "0 0", { timeout: 5_000 });
+      await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText(String.empty);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's web view opens each page at its host's zoom from its first frame, and the reset key goes to the usual zoom", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const mod = process.platform === "darwin" ? "meta" : "control";
+    const server = await startServerAsync();
+    try {
+      const port = portOf(server);
+      const origin = `http://${host}:${port}`;
+      const otherSite = `http://localhost:${port}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin, otherSite]);
+      const base = await window.evaluate(() => devicePixelRatio);
+      const expectFramesAsync = async (index: number, factor: number): Promise<void> => {
+        await expect(view(window, index)).toHaveText(/^\[/);
+        const seen = (JSON.parse(await view(window, index).textContent() ?? "[]") as number[]).map(t => Math.round(t / base * 100) / 100);
+        expect(seen).toEqual(Array.from({ length: 12 }, () => factor));
+      };
+      const navigateAsync = async (index: number, url: string): Promise<void> => {
+        expect(await requestAsync(window, "pages.navigate", { view: index, url })).toEqual({ kind: "Started", origin: null });
+      };
+      await navigateAsync(0, `${origin}/first`);
+      await expect(view(window, 0)).toHaveText("First page");
+      await pressInFirstViewAsync(mainProcess, "F7", [mod]);
+      await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveAttribute("data-layer", "zooms");
+      expect(await readZoomsAsync(mainProcess)).toEqual([1, 1]);
+
+      await navigateAsync(1, `${otherSite}/frames`);
+      await expectFramesAsync(1, 1.5);
+      for (let round = 0; round < 5; round++) {
+        await navigateAsync(0, `${otherSite}/frames?${round}`);
+        await expectFramesAsync(0, 1.5);
+        await navigateAsync(0, `${origin}/second`);
+        await expect(view(window, 0)).toHaveText("Second page");
+        await navigateAsync(0, `${origin}/frames?${round}`);
+        await expectFramesAsync(0, 1.25);
+        await navigateAsync(0, `${otherSite}/first`);
+        await expect(view(window, 0)).toHaveText("First page");
+      }
+      await expect(view(window, 0)).toHaveAttribute("data-zoom", "1.5");
+      await pressInFirstViewAsync(mainProcess, "0", [mod]);
+      await expect(view(window, 0)).toHaveAttribute("data-zoom", "1.25");
       await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText(String.empty);
     }
     finally {

@@ -19,6 +19,7 @@ import {
   WebViewFailureKind,
   WebViewNavigation,
   WebViewNavigationKind,
+  WebViewZooms,
   type IKeyStroke,
   type WebViewDeclaration,
   type WebViewInfo,
@@ -240,6 +241,8 @@ export class OpenWebView implements IWebViewPressTarget {
   private isAtTopEdge: boolean = false;
   private state: string = String.empty;
   private zoomFactor: number = 1;
+  private zooms: WebViewZooms = new WebViewZooms(1);
+  private zoomedHost: string | null = null;
   private search: { readonly text: string; readonly matchCase: boolean } | undefined;
   private lastFind: number = 0;
 
@@ -485,8 +488,10 @@ export class OpenWebView implements IWebViewPressTarget {
     this.listen(guest);
     const details = this.readState(guest);
     this.state = JSON.stringify(details);
-    if (![String.empty, Resources.blankPage].includes(guest.getURL()))
+    if (![String.empty, Resources.blankPage].includes(guest.getURL())) {
+      this.takeSiteZoom(guest.getURL());
       this.emit(WebViewEventKind.State, details);
+    }
     this.restoreZoom();
     const count = this.navigationCount;
     const [failure] = await Promise.all([this.attachAsync(guest), isPristine ? this.startPristineAsync(guest, count, policy) : null]);
@@ -1126,6 +1131,11 @@ export class OpenWebView implements IWebViewPressTarget {
     return target;
   }
 
+  public useZooms(zooms: WebViewZooms): number {
+    this.zooms = zooms;
+    return this.zoomFactor;
+  }
+
   public findAsync(text: string, matchCase: boolean): Promise<JsonObject | null> {
     const guest = this.guest;
     if (Object.isNull(guest))
@@ -1486,6 +1496,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.noteCommitted(guest);
       this.watchLinks(guest);
       this.endFind();
+      this.takeSiteZoom(url ?? guest.getURL());
       this.restoreZoom();
       this.favicon.noteNavigation();
     });
@@ -1773,6 +1784,17 @@ export class OpenWebView implements IWebViewPressTarget {
     this.settleFinds(OpenWebView.ended());
   }
 
+  private takeSiteZoom(url: string): void {
+    const host = URL.parse(url)?.hostname ?? String.empty;
+    const isOther = host !== this.zoomedHost;
+    this.zoomedHost = host;
+    const factor = this.zooms.zoomOf(host);
+    if (Object.isNull(this.zooms.hosts) || !isOther || factor === this.zoomFactor)
+      return;
+    this.zoomFactor = factor;
+    this.emit(WebViewEventKind.Zoom, { [Resources.factorField]: factor, [Resources.bySiteField]: true });
+  }
+
   private restoreZoom(): void {
     const guest = this.guest;
     if (!Object.isNull(guest) && guest.getZoomFactor() !== this.zoomFactor)
@@ -1823,7 +1845,7 @@ export class OpenWebView implements IWebViewPressTarget {
       return;
     event.preventDefault();
     if (step === 0)
-      this.setZoom(1);
+      this.setZoom(this.zooms.usual);
     else
       this.stepZoom(step);
   }

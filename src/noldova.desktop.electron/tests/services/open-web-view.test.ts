@@ -12,7 +12,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import {
   WebViewAction, type WebViewAnswered, WebViewCutAddress, WebViewDeclaration, WebViewDownloadRules, WebViewDownloads, type WebViewEvent,
   WebViewEventKind, WebViewInfo, WebViewInjection, WebViewPane, WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewPrivacy,
-  WebViewSitePermission, WebViewThirdPartyCookies
+  WebViewSitePermission, WebViewThirdPartyCookies, WebViewZooms
 } from "@noldova/desktop.protocol";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
@@ -3335,6 +3335,33 @@ export class OpenWebViewTests {
 
     Assert.areEqual("true,true,true,true,false", prevented.join(","));
     Assert.areEqual("Zoom {\"factor\":1.1}|Zoom {\"factor\":1}|Zoom {\"factor\":0.9}|Zoom {\"factor\":1}", harness.describe());
+  }
+
+  @TestMethod
+  public async opensAPageOfAnotherHostAtItsHostsZoomAndResetsToTheUsual(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const zooms: number[] = [];
+    const show = (url: string): void => {
+      harness.contents.show(url);
+      zooms.push(harness.open.zoom);
+    };
+
+    zooms.push(harness.open.useZooms(new WebViewZooms(1.1, new Map([["example.com", 1.5]]))));
+    show("https://example.com/");
+    harness.open.setZoom(2);
+    show("https://example.com/again");
+    show("https://docs.example.com/");
+    show("https://example.com/");
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("0", "Digit0", true));
+    harness.open.useZooms(new WebViewZooms(0.9));
+    show("https://example.org/");
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("0", "Digit0", true));
+
+    Assert.areEqual("1,1.5,2,1.1,1.5,1.1", zooms.join(","));
+    Assert.areEqual([
+      "Zoom {\"factor\":1.5,\"bySite\":true}", "Zoom {\"factor\":2}", "Zoom {\"factor\":1.1,\"bySite\":true}", "Zoom {\"factor\":1.5,\"bySite\":true}", "Zoom {\"factor\":1.1}", "Zoom {\"factor\":0.9}"
+    ].join("|"), harness.describe().split("|").filter(t => t.startsWith("Zoom")).join("|"));
+    Assert.areEqual("zoom 1.5,zoom 2,zoom 1.1,zoom 1.5,zoom 1.1,zoom 0.9", harness.contents.calls.filter(t => t.startsWith("zoom")).join(","));
   }
 
   @TestMethod

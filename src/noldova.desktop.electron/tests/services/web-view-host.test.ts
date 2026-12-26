@@ -3684,6 +3684,21 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async givesAViewTheZoomsOfSitesAndRefusesWhatIsNone(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const zoom = (change: unknown): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewZoom", event, "browser", "1", change));
+
+    const answers = [await zoom({ usual: 1.1, hosts: { "example.com": 1.5 } }), await zoom({ usual: 9 }), await zoom({ hosts: {} })];
+    contents.show("https://example.com/");
+    answers.push(await zoom(null));
+
+    Assert.areEqual(JSON.stringify([1, null, null, 1.5]), JSON.stringify(answers));
+  }
+
+  @TestMethod
   public async putsTheViewsZoomBackWhenANavigationOrARestartedPageLosesIt(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");

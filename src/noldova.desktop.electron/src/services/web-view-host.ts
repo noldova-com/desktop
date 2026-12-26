@@ -30,6 +30,7 @@ import {
   WebViewPermissionAnswer,
   WebViewPrivacy,
   WebViewSitePermission,
+  WebViewZooms,
   type IKeyStroke,
   type WebViewCommand,
   type WebViewDeclaration,
@@ -337,6 +338,10 @@ export class WebViewHost {
       return open.zoom;
     if (change === Resources.zoomInDirection || change === Resources.zoomOutDirection)
       return open.stepZoom(change === Resources.zoomInDirection ? 1 : -1);
+    if (Object.isPlainObject(change)) {
+      const zooms = WebViewHost.readZooms(change);
+      return Object.isNull(zooms) ? null : open.useZooms(zooms);
+    }
     return Number.isFinite(change) ? open.setZoom(Number(change)) : null;
   }
 
@@ -998,6 +1003,15 @@ export class WebViewHost {
 
   private static isSessionKey(value: unknown): value is string | null {
     return Object.isNull(value) || (Object.isString(value) && Resources.webViewSessionKeyPattern.test(value));
+  }
+
+  private static readZooms(value: unknown): WebViewZooms | null {
+    try {
+      return WebViewZooms.fromJson(value);
+    }
+    catch {
+      return null;
+    }
   }
 
   private static readStrings(value: unknown): readonly string[] | null {

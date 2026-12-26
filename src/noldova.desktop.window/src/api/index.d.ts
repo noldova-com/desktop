@@ -11,7 +11,7 @@ import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AgentControlState, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
-  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission
+  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewZooms
 } from "@noldova/desktop.protocol";
 import type { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -1620,6 +1620,29 @@ export interface IWebViewHandle {
    * ```
    */
   setZoomAsync(factor: number): Promise<number>;
+
+  /**
+   * Gives the view the zoom its pages open at, and that of each host that has its own, in place of those it had. The page it shows keeps its
+   * zoom. Given before the view's first page, that page opens at its zoom.
+   *
+   * With `hosts`, a page of another host than the last one's opens at its host's zoom from its first frame, and the `Zoom` event of that change has
+   * `bySite`; a page of the same host keeps the view's zoom. Without them, the view keeps one zoom across its navigations. The person's reset keys go
+   * to the usual zoom, 100% for a view without zooms.
+   *
+   * @param zooms The zooms.
+   *
+   * @returns A promise that settles once the view follows them; it rejects once the view is closed.
+   * @example
+   * ```ts
+   * import { WebViewZooms } from "@noldova/desktop.protocol";
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export function followSites(view: IWebViewHandle): Promise<void> {
+   *   return view.setZoomsAsync(new WebViewZooms(1, new Map([["docs.example.com", 1.25]])));
+   * }
+   * ```
+   */
+  setZoomsAsync(zooms: WebViewZooms): Promise<void>;
 
   /**
    * Zooms the view in to the next of the browser steps, from 25% to 500%, as

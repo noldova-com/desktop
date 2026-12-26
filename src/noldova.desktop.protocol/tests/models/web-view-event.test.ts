@@ -37,6 +37,7 @@ export class WebViewEventTests {
     [WebViewEventKind.Key, { name: "reload" }],
     [WebViewEventKind.WatchedKey, { name: "pan", isDown: true }],
     [WebViewEventKind.Zoom, { factor: 1.25 }],
+    [WebViewEventKind.Zoom, { factor: 1.25, bySite: true }],
     [WebViewEventKind.Found, { matches: 4, active: 2 }],
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
     [WebViewEventKind.Controlled, { isControlled: true }],

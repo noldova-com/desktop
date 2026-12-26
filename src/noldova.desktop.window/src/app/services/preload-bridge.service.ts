@@ -485,7 +485,7 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 
-  public async zoomWebViewAsync(moduleId: string, view: string, change: string | number | null): Promise<number | null> {
+  public async zoomWebViewAsync(moduleId: string, view: string, change: string | number | JsonObject | null): Promise<number | null> {
     const factor = await this.bridge.zoomWebView(moduleId, view, change);
     return Object.isNumber(factor) && Number.isFinite(factor) ? factor : null;
   }

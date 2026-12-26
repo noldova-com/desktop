@@ -128,6 +128,7 @@ export { WebViewDeclaration } from "../models/web-view-declaration.js";
 export { WebViewDocument } from "../models/web-view-document.js";
 export { WebViewDownload } from "../models/web-view-download.js";
 export { WebViewSitePermission } from "../models/web-view-site-permission.js";
+export { WebViewZooms } from "../models/web-view-zooms.js";
 export { WebViewDownloadRules } from "../models/web-view-download-rules.js";
 export { WebViewEvent } from "../models/web-view-event.js";
 export { WebViewEvents } from "../models/web-view-events.js";

@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 
 import {
-  QualifiedName, type WebViewDownload, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission
+  QualifiedName, type WebViewDownload, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewZooms
 } from "@noldova/desktop.protocol";
 import { type IWebViewHandle, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
@@ -28,6 +28,7 @@ import { ShownView } from "./shown-view";
 export class PageComponent {
   private static readonly PROFILE_KEY: string = "main";
   private static readonly VIEW_COUNT: number = 2;
+  private static readonly ZOOMS: WebViewZooms = new WebViewZooms(1.25, new Map([["localhost", 1.5]]));
   private static readonly SEARCHES: ReadonlyMap<string, string> = new Map([["find", "Second"], ["findLetter", "e"], ["findMissing", "Nowhere"]]);
   private static readonly CHOICES: ReadonlyMap<string, WebViewDownloads> = new Map([
     ["saving", WebViewDownloads.ToDownloads], ["asking", WebViewDownloads.Ask], ["waiting", WebViewDownloads.ToDownloads]
@@ -171,6 +172,8 @@ export class PageComponent {
       this.findAsync(id, key).catch((error: unknown) => this.failure.set(`The search failed: ${String(error)}`));
     if (!Object.isNull(address))
       void this.handles[1]?.navigateAsync(address);
+    if (key === "zooms")
+      Promise.all(this.handles.map(t => t.setZoomsAsync(PageComponent.ZOOMS))).then(() => this.layer.set("zooms"), (error: unknown) => this.failure.set(`The zooms failed: ${String(error)}`));
     if (key === "mark")
       this.markAsync(id).catch((error: unknown) => this.failure.set(`The layer failed: ${String(error)}`));
   }

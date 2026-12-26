@@ -7,7 +7,7 @@
  */
 
 import type { Type } from "@angular/core";
-import { type WebViewDownloads, type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
+import { type WebViewDownloads, type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane, type WebViewPermissionAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../../src/app/enums/web-view-dismissal";
 import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
@@ -91,6 +91,10 @@ export class WebViewHandleFixture implements IOwnedWebView {
 
   public setZoomAsync(factor: number): Promise<number> {
     return this.zoomAsync(`zoom ${factor}`);
+  }
+
+  public async setZoomsAsync(zooms: WebViewZooms): Promise<void> {
+    await this.zoomAsync(`zooms ${JSON.stringify(zooms.toJson())}`);
   }
 
   public zoomInAsync(): Promise<number> {

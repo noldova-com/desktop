@@ -8,7 +8,7 @@
 
 import type { Type } from "@angular/core";
 
-import { WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewPermissionAnswer } from "@noldova/desktop.protocol";
+import { WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewPermissionAnswer, WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewHandle } from "@noldova/desktop.window";
 
 import { FakeMember } from "../models/fake-member";
@@ -31,6 +31,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   answerPermissionAsync: FakeMember.answered(t => t.answerPermissionAsync("1", WebViewPermissionAnswer.Allow)),
   getZoomAsync: FakeMember.answered(t => t.getZoomAsync()),
   setZoomAsync: FakeMember.answered(t => t.setZoomAsync(1.5)),
+  setZoomsAsync: FakeMember.answered(t => t.setZoomsAsync(new WebViewZooms(1))),
   zoomInAsync: FakeMember.answered(t => t.zoomInAsync()),
   zoomOutAsync: FakeMember.answered(t => t.zoomOutAsync()),
   findAsync: FakeMember.answered(t => t.findAsync("plan")),
