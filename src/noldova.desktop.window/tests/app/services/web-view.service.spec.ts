@@ -20,6 +20,7 @@ import {
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { WebViewDismissal } from "../../../src/app/enums/web-view-dismissal";
+import { PageBoxKind } from "../../../src/app/enums/page-box-kind";
 import { WebViewInputKind } from "../../../src/app/enums/web-view-input-kind";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import { WebViewNotOpenedException } from "../../../src/app/exceptions/web-view-not-opened.exception";
@@ -33,6 +34,8 @@ import { LiveViewService } from "../../../src/app/services/live-view.service";
 import { MenuBarService } from "../../../src/app/services/menu-bar.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { TabDragService } from "../../../src/app/services/tab-drag.service";
+import { PageMenuService } from "../../../src/app/services/page-menu.service";
+import { WebViewFocusService } from "../../../src/app/services/web-view-focus.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -1585,6 +1588,124 @@ describe("WebViewService", () => {
       expect(whileOpen).toEqual([true, []]);
       expect(document.activeElement).toBe(handle.guest);
       expect(bridge.webViewCalls).toEqual(["release notes 1"]);
+    });
+
+    it("leaves the focus in the view when the window gives it to the page for the person while an input is open, and releases the page's focus at its end", async () => {
+      const handle = await focusableAsync();
+      person.focus();
+
+      input(handle, WebViewInputKind.Start);
+      handle.focus();
+      const whileOpen = [document.activeElement === handle.guest, [...bridge.webViewCalls]];
+      input(handle, WebViewInputKind.End);
+
+      expect(whileOpen).toEqual([true, []]);
+      expect(document.activeElement).toBe(handle.guest);
+      expect(bridge.webViewCalls).toEqual(["release notes 1"]);
+    });
+
+    it("still gives the focus back from the next input after one during which the window focused the page for the person", async () => {
+      const handle = await focusableAsync();
+      person.focus();
+      input(handle, WebViewInputKind.Start);
+      handle.focus();
+      input(handle, WebViewInputKind.End);
+      person.focus();
+
+      input(handle, WebViewInputKind.Start);
+      handle.guest.focus();
+      input(handle, WebViewInputKind.End);
+
+      expect(document.activeElement).toBe(person);
+    });
+
+    it("leaves the focus in the view once the person allows what the page asked for while an input is open", async () => {
+      const handle = await focusableAsync();
+      person.focus();
+
+      input(handle, WebViewInputKind.Start);
+      await handle.answerPermissionAsync("3", WebViewPermissionAnswer.AllowOnce);
+      input(handle, WebViewInputKind.End);
+
+      expect(document.activeElement).toBe(handle.guest);
+    });
+
+    it("leaves the focus in the view once the person moves there through the window's regions while an input is open, and focuses any other element as it is", async () => {
+      const handle = await focusableAsync();
+      const focus = TestBed.inject(WebViewFocusService);
+      focus.focus(person);
+      const before = document.activeElement;
+
+      input(handle, WebViewInputKind.Start);
+      focus.focus(handle.guest);
+      input(handle, WebViewInputKind.End);
+
+      expect([before, document.activeElement]).toEqual([person, handle.guest]);
+    });
+
+    it("gives the focus back to where the person went on after they had it in the view, at once and at the input's end", async () => {
+      const handle = await focusableAsync();
+      const hideFocusIn = (event: Event): void => event.stopPropagation();
+      person.focus();
+      input(handle, WebViewInputKind.Start);
+      handle.focus();
+      person.focus();
+
+      handle.guest.focus();
+      const atOnce = document.activeElement;
+      host.addEventListener("focusin", hideFocusIn, true);
+      handle.guest.focus();
+      input(handle, WebViewInputKind.End);
+      host.removeEventListener("focusin", hideFocusIn, true);
+
+      expect([atOnce, document.activeElement]).toEqual([person, person]);
+      expect(bridge.webViewCalls).toEqual([]);
+    });
+
+    it("notes where the person goes from a view they were in or pressed in while an input is open", async () => {
+      const handle = await focusableAsync();
+      handle.guest.focus();
+      bridge.webViewCalls.length = 0;
+      input(handle, WebViewInputKind.Start);
+      document.dispatchEvent(new FocusEvent("focusin"));
+      const unmoved = handle.keptFocus;
+      person.focus();
+      const moved = handle.keptFocus;
+      input(handle, WebViewInputKind.Press);
+      const pressed = handle.keptFocus;
+      person.blur();
+      person.focus();
+
+      expect([unmoved, moved, pressed, handle.keptFocus]).toEqual([null, person, null, person]);
+    });
+
+    it("leaves the focus in the view after a box of its page or the page's menu had it while an input is open", async () => {
+      const handle = await focusableAsync();
+      handle.guest.focus();
+      input(handle, WebViewInputKind.Start);
+      const box = { id: 1, kind: PageBoxKind.Message, host: "example.com", text: "Go on?", preset: "Untitled", offersStop: false };
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Box, box });
+      await vi.waitFor(() => expect(handle.frame.querySelector(".nol-page-box-cover")?.contains(document.activeElement)).toBe(true));
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.BoxEnded, id: 1 });
+      const afterBox = document.activeElement;
+      const menu = vi.spyOn(TestBed.inject(PageMenuService), "isOpenOn").mockReturnValue(true);
+      person.focus();
+      menu.mockRestore();
+      handle.guest.focus();
+
+      expect([afterBox, document.activeElement]).toEqual([handle.guest, handle.guest]);
+    });
+
+    it("focuses nothing for a view that closed", async () => {
+      const handle = await focusableAsync();
+      person.focus();
+      handle.close();
+      const focusing = vi.spyOn(handle.guest, "focus");
+
+      handle.focus();
+
+      expect(focusing).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(person);
     });
 
     it("leaves the focus alone for another module's or an unknown view's input and an end without a start", async () => {

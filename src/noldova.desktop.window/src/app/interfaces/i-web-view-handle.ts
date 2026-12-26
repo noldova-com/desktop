@@ -25,6 +25,7 @@ export interface IWebViewHandle {
   mount(host: HTMLElement): void;
   show(): void;
   hide(): void;
+  focus(): void;
   openLayerAsync<T>(load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>>;
   navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation>;
   goBackAsync(): Promise<WebViewNavigation>;

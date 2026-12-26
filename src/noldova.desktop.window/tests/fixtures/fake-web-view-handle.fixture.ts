@@ -22,6 +22,7 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
   public readonly mount: IWebViewHandle["mount"] = (...args) => this.tell("mount", args, this.answers.mount);
   public readonly show: IWebViewHandle["show"] = (...args) => this.tell("show", args, this.answers.show);
   public readonly hide: IWebViewHandle["hide"] = (...args) => this.tell("hide", args, this.answers.hide);
+  public readonly focus: IWebViewHandle["focus"] = (...args) => this.tell("focus", args, this.answers.focus);
   public readonly navigateAsync: IWebViewHandle["navigateAsync"] = (...args) => this.respondAsync("navigateAsync", args, this.answers.navigateAsync);
   public readonly goBackAsync: IWebViewHandle["goBackAsync"] = (...args) => this.respondAsync("goBackAsync", args, this.answers.goBackAsync);
   public readonly goForwardAsync: IWebViewHandle["goForwardAsync"] = (...args) => this.respondAsync("goForwardAsync", args, this.answers.goForwardAsync);

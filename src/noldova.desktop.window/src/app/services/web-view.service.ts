@@ -47,6 +47,7 @@ import { PaneKeysService } from "./pane-keys.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
 import { ToolbarDragService } from "./toolbar-drag.service.js";
+import { WebViewFocusService } from "./web-view-focus.service.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
@@ -66,6 +67,7 @@ export class WebViewService {
   private readonly downloadListeners: Map<string, Set<(download: WebViewDownload) => void>> = new Map();
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
+  private readonly viewFocus: WebViewFocusService = inject(WebViewFocusService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
@@ -97,10 +99,13 @@ export class WebViewService {
         this.resizeHeld(handle);
     };
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
+    const follow = (event: FocusEvent): void => this.followPersonFocus(event.target);
+    this.document.addEventListener(Resources.focusInEvent, follow, true);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
       this.document.removeEventListener(Resources.fullScreenChangeEvent, change);
+      this.document.removeEventListener(Resources.focusInEvent, follow, true);
     });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
@@ -143,6 +148,7 @@ export class WebViewService {
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
+    this.viewFocus.add(handle);
     this.paneKeys.add(handle.id, handle.moduleId, opened.keys);
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
@@ -182,6 +188,11 @@ export class WebViewService {
     this.applyPane(handle);
   }
 
+  public focus(handle: WebViewHandle): void {
+    handle.keptFocus = null;
+    handle.guest.focus({ preventScroll: true });
+  }
+
   public async openLayerAsync<T>(handle: WebViewHandle, load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>> {
     const component = await load();
     handle.layer?.close();
@@ -201,7 +212,7 @@ export class WebViewService {
 
   public async answerPermissionAsync(handle: WebViewHandle, question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
     if (!handle.isClosed && (answer === WebViewPermissionAnswer.AllowOnce || answer === WebViewPermissionAnswer.Allow))
-      handle.guest.focus({ preventScroll: true });
+      this.focus(handle);
     return !handle.isClosed && await this.bridge.answerWebViewPermissionAsync(handle.moduleId, handle.id, question, answer);
   }
 
@@ -550,6 +561,15 @@ export class WebViewService {
     if (active === handle.guest)
       return null;
     return active instanceof HTMLElement ? active : this.document.body;
+  }
+
+  private followPersonFocus(target: EventTarget | null): void {
+    if (!(target instanceof HTMLElement))
+      return;
+    for (const handle of this.handles.values())
+      if (handle.agentInputs > 0 && Object.isNull(handle.keptFocus) && target !== handle.guest
+        && handle.pageBox?.holds(target) !== true && !this.pageMenus.isOpenOn(handle))
+        handle.keptFocus = target;
   }
 
   private noteFocus(handle: WebViewHandle): void {

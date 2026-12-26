@@ -13,12 +13,14 @@ import { DestroyRef, Injectable, inject } from "@angular/core";
 import "@noldova/context.core";
 
 import { RegionStop } from "../models/region-stop.js";
+import { WebViewFocusService } from "./web-view-focus.service.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
 export class RegionFocusService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly checker: InteractivityChecker = inject(InteractivityChecker);
+  private readonly viewFocus: WebViewFocusService = inject(WebViewFocusService);
   private readonly lastFocused: WeakMap<Element, WeakRef<HTMLElement>> = new WeakMap();
 
   public constructor() {
@@ -33,7 +35,7 @@ export class RegionFocusService {
     const current = stops.findIndex(t => focused.some(u => t.holds(u)));
     const from = current >= 0 || step > 0 ? current : stops.length;
     const next = (from + step + stops.length) % stops.length;
-    stops.slice(next, next + 1).forEach(t => t.target.focus());
+    stops.slice(next, next + 1).forEach(t => this.viewFocus.focus(t.target));
   }
 
   public indexOf(element: Element | null): number {
@@ -44,7 +46,7 @@ export class RegionFocusService {
   public focusAt(index: number): void {
     const stops = this.stops();
     const at = index < 0 || stops.length === 0 ? -1 : index % stops.length;
-    stops.slice(at, at + 1).forEach(t => t.target.focus());
+    stops.slice(at, at + 1).forEach(t => this.viewFocus.focus(t.target));
   }
 
   public hasStops(): boolean {

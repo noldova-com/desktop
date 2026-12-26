@@ -21,6 +21,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   mount: FakeMember.told(t => t.mount(document.createElement("div"))),
   show: FakeMember.told(t => t.show()),
   hide: FakeMember.told(t => t.hide()),
+  focus: FakeMember.told(t => t.focus()),
   navigateAsync: FakeMember.answered(t => t.navigateAsync("https://example.com")),
   goBackAsync: FakeMember.answered(t => t.goBackAsync()),
   goForwardAsync: FakeMember.answered(t => t.goForwardAsync()),

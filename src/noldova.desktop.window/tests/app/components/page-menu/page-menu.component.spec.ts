@@ -17,6 +17,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PageMenuComponent } from "../../../../src/app/components/page-menu/page-menu.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
 import { PageAddress } from "../../../../src/app/enums/page-address";
+import { WebViewInputKind } from "../../../../src/app/enums/web-view-input-kind";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
@@ -278,6 +279,17 @@ describe("PageMenuComponent", () => {
     await commands.runAsync("desktop.pasteInPage", { view: handle.id, menuNumber: 1 });
 
     expect([early, calls, focused, menu()]).toEqual([0, [`notes ${handle.id} 1 ReplaceMisspelling world`], [true], null]);
+  });
+
+  it("leaves the focus in the view after an action of the menu while the module's own input to the page is open", async () => {
+    await askAsync({ isEditable: true, actions: ["Paste"] });
+    vi.spyOn(bridge, "actOnWebViewMenu").mockResolvedValue(true);
+
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Start });
+    await TestBed.inject(CommandService).runAsync("desktop.pasteInPage", { view: handle.id, menuNumber: 1 });
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.End });
+
+    expect(document.activeElement).toBe(handle.guest);
   });
 
   it("asks for the focus back in the menu's field once the menu closes, unless the page was pressed or the focus went elsewhere", async () => {

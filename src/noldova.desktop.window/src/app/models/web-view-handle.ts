@@ -85,6 +85,11 @@ export class WebViewHandle implements IOwnedWebView {
       this.host.hide(this);
   }
 
+  public focus(): void {
+    if (!this.isClosedValue)
+      this.host.focus(this);
+  }
+
   public openLayerAsync<T>(load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>> {
     return this.host.openLayerAsync(this, load);
   }

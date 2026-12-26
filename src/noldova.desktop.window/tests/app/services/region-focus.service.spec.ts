@@ -9,6 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
+import { WebViewFocusService } from "../../../src/app/services/web-view-focus.service";
 import { MemoryFixture } from "../../fixtures/memory.fixture";
 
 class RegionWalkFixture {
@@ -140,6 +141,17 @@ describe("RegionFocusService", () => {
     TestBed.resetTestingModule();
 
     expect([before, signal?.aborted]).toEqual([false, true]);
+  });
+
+  it("gives a view's page the focus for the person, with a step and by its place", () => {
+    const focused: string[] = [];
+    vi.spyOn(TestBed.inject(WebViewFocusService), "focus").mockImplementation(element => focused.push(element.id));
+    fixture.focusOn("address");
+
+    regions.move(1);
+    regions.focusAt(2);
+
+    expect(focused).toEqual(["page", "page"]);
   });
 
   it("moves the focus back through the same stops with a negative step, starting from the last one", () => {
