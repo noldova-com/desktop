@@ -134,6 +134,7 @@ export class RuntimeStartup {
 
   private listen(): IRuntimeClientListener {
     const listener: IRuntimeClientListener = {
+      isLeaving: () => this.isClosed,
       onStartProgress: (description, elapsed, cancel) => {
         const waiting = this.state.kind === StartupStateKind.WaitingForWork && description !== String.empty;
         if (!this.isClosed && listener === this.attaching && (this.state.kind === StartupStateKind.Connecting || waiting)) {

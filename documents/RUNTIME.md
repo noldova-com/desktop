@@ -161,7 +161,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A runtime that no client has reached also stops, and writes why to its log, once the process that started it is gone, as when an app quits or crashes right after its launch.
   It looks once after its start work and then every second until the launcher has connected, at the process `logs/start-<id>.log.waiting` names, and compares that process's start with the one it first saw, so another program that took the id later doesn't count as the launcher.
   When the file is gone, since the launcher connected or gave up, or the process list can't be read, it looks no more and the launch timeout stands.
-  The launcher removes the file only once it has taken the connection, so a runtime also stops without its idle grace when that process ends while it is still connecting and nothing else is connected or working.
+  The launcher removes the file only once it has taken the connection, and leaves it when the app is already closing by then, so a runtime also stops without its idle grace when that process ends while it is still connecting and nothing else is connected or working.
   When something still is, it stops once that has ended, unless a new client has connected since; then its idle grace counts again.
   An app that quits before its connection arrives asks the runtime to stop if it is idle and no other client uses it, and then closes the connection.
   A runtime that stops with no client connected first closes its endpoint, so a launcher that comes then connects to none of what is ending, waits until the directory is let go and starts its own.

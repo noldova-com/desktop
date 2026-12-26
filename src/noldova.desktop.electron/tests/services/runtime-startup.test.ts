@@ -509,6 +509,18 @@ export class RuntimeStartupTests {
   }
 
   @TestMethod
+  public async saysThatItLeavesItsConnectionOnlyOnceItCloses(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    await startup.startAsync();
+
+    const before = launcher.listener?.isLeaving?.();
+    startup.close();
+
+    Assert.areEqual("false|true", `${before}|${launcher.listener?.isLeaving?.()}`);
+  }
+
+  @TestMethod
   public async stopsAnIdleRuntimeWhoseConnectionArrivesAfterClosingAndClosesItOnceItAnswered(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const answered = Promise.withResolvers<Response>();

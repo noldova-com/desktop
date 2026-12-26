@@ -10861,6 +10861,23 @@ export interface IRuntimeClientListener {
   onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
 
   /**
+   * Asked once, right after a {@link RuntimeLauncher} gave the connection to its caller: whether the caller is closing and
+   * leaves the connection. A runtime that launcher started then stops without its idle grace once the caller's process is
+   * gone and nothing else is connected or working. Without this method, the caller always counts as staying.
+   *
+   * @returns Whether the caller is closing.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
+   *
+   * export function listen(closing: AbortSignal): IRuntimeClientListener {
+   *   return { isLeaving: () => closing.aborted, onEvent: () => undefined, onDisconnected: () => undefined };
+   * }
+   * ```
+   */
+  isLeaving?(): boolean;
+
+  /**
    * Called for each event the runtime publishes to an authenticated connection of the same build.
    *
    * @param event The event.
