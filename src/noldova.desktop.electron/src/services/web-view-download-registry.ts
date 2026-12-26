@@ -38,6 +38,7 @@ export class WebViewDownloadRegistry {
   private readonly log: (text: string) => void;
   private readonly entries: Map<string, WebViewDownloadEntry> = new Map();
   private readonly stores: Set<WebViewDownloadStore> = new Set();
+  private readonly dropped: Set<WebViewDownloadEntry> = new Set();
   private readonly running: Map<string, WebViewEvent> = new Map();
   private readonly others: Set<IWebViewDownloadItem> = new Set();
   private isClearing: boolean = false;
@@ -143,7 +144,7 @@ export class WebViewDownloadRegistry {
     else if (action === WebViewDownloadAction.Resume && state === WebViewDownloadState.Paused && canResume)
       entry.item.resume();
     else if (action === WebViewDownloadAction.Cancel && isActive)
-      entry.cancel();
+      this.cancel(entry);
     else if (action === WebViewDownloadAction.Open && state === WebViewDownloadState.Completed)
       return Object.isNull(await this.opener.openFileAsync(this.findWindow(windowId), path));
     else if (action === WebViewDownloadAction.ShowInFolder && WebViewDownloadRegistry.isShown(entry.download))
@@ -158,7 +159,7 @@ export class WebViewDownloadRegistry {
     for (const entry of [...this.entries.values()].filter(t => t.windowId === windowId)) {
       this.entries.delete(entry.id);
       entry.store?.abandon();
-      entry.cancel();
+      this.cancel(entry);
       this.count(entry);
     }
   }
@@ -168,11 +169,15 @@ export class WebViewDownloadRegistry {
   }
 
   public cancelWaiting(view: string): void {
-    for (const entry of this.waitingOf(view))
-      entry.cancel();
+    for (const entry of this.waitingOf(view)) {
+      this.cancel(entry);
+      this.report(entry);
+    }
   }
 
   public cancelAll(): void {
+    for (const entry of this.dropped)
+      entry.item.cancel();
     for (const entry of [...this.entries.values()])
       entry.cancel();
   }
@@ -194,6 +199,25 @@ export class WebViewDownloadRegistry {
     return [...this.entries.values()].filter(t => t.view === view && t.download.state === WebViewDownloadState.Waiting);
   }
 
+  private cancel(entry: WebViewDownloadEntry): void {
+    if (!entry.isStill || !this.hasRunning(entry)) {
+      entry.cancel();
+      return;
+    }
+    entry.drop();
+    this.dropped.add(entry);
+  }
+
+  private cancelDropped(): void {
+    if (!this.hasRunning(null))
+      for (const entry of this.dropped)
+        entry.item.cancel();
+  }
+
+  private hasRunning(besides: WebViewDownloadEntry | null): boolean {
+    return [...this.entries.values()].some(t => t !== besides && t.isRunning);
+  }
+
   private async followAsync(entry: WebViewDownloadEntry): Promise<void> {
     const download = entry.download;
     if (Object.isNull(entry.store) && entry.isChoosing && download.received > Resources.webViewChoiceByteLimit && this.engineFolder.isOnOtherDrive)
@@ -203,6 +227,7 @@ export class WebViewDownloadRegistry {
     this.report(entry);
     if (!isStopped)
       return;
+    this.cancelDropped();
     entry.interruptions += 1;
     const interruption = entry.interruptions;
     const isDiskFull = await this.isDiskFullAsync(entry, download);
@@ -214,6 +239,8 @@ export class WebViewDownloadRegistry {
 
   private async endAsync(entry: WebViewDownloadEntry): Promise<void> {
     const finished = entry.finish();
+    this.dropped.delete(entry);
+    this.cancelDropped();
     if (finished.isActive)
       await this.settleAsync(entry, finished);
     else if (finished.state === WebViewDownloadState.Failed) {

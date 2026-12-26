@@ -99,6 +99,14 @@ async function startSlowAsync(mainProcess: MainProcessFixture): Promise<void> {
   await expect.poll(async () => (await readdir(folder)).map(t => t.startsWith(".download-"))).toEqual([true]);
 }
 
+async function breakAsync(response: ServerResponse | undefined): Promise<void> {
+  if (response === undefined)
+    throw new Error("The server holds no such download.");
+  const isClosed = once(response, "close");
+  response.socket?.resetAndDestroy();
+  await isClosed;
+}
+
 function permitAsync(window: Page, permit: string): Promise<unknown> {
   return PageBridgeFixture.payloadAsync(window, "pages.permit", { view: 0, permit });
 }
@@ -313,6 +321,34 @@ test.describe("web view downloads", () => {
 
     await expect(download(window, "1")).toHaveAttribute("data-state", "Cancelled");
     await expect.poll(() => readdir(folder)).toEqual([]);
+  });
+
+  test("cancelling a paused download whose connection broke leaves the one that runs alone, and no file of its own", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the waiting page");
+    await permitAsync(window, "Allow");
+    for (let round = 0; round < 3; round += 1) {
+      const paused = String(round * 3 + 1);
+      const running = String(round * 3 + 3);
+      await goToAsync(window, "/slow.bin");
+      await expect(download(window, paused)).toHaveAttribute("data-received", String(half));
+      await press(window, paused, "Pause");
+      await expect(download(window, paused)).toHaveAttribute("data-state", "Paused");
+      await breakAsync(held[round * 2]);
+      await goToAsync(window, "/attached.txt");
+      await expect(download(window, String(round * 3 + 2))).toHaveAttribute("data-state", "Completed");
+      await goToAsync(window, "/slow.bin");
+      await expect(download(window, running)).toHaveAttribute("data-received", String(half));
+
+      await press(window, paused, "Cancel");
+      await expect(download(window, paused)).toHaveAttribute("data-state", "Cancelled");
+      held[round * 2 + 1]?.end(body.subarray(half));
+
+      await expect(download(window, running)).toHaveAttribute("data-state", "Completed");
+      const saved = await readFile(path.join(folder, round === 0 ? "slow.bin" : `slow (${round}).bin`));
+      expect(saved.equals(body)).toBe(true);
+    }
+    await expect.poll(async () => (await readdir(folder)).sort()).toEqual(["attached (1).txt", "attached (2).txt", "attached.txt", "slow (1).bin", "slow (2).bin", "slow.bin"]);
   });
 
   test("quitting the app during a download leaves no file", async ({ mainProcess }) => {

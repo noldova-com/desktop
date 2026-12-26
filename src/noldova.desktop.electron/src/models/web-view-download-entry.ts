@@ -22,6 +22,7 @@ export class WebViewDownloadEntry {
   private finished: WebViewDownload | null = null;
   private isWaiting: boolean;
   private isHeld: boolean = false;
+  private isDropped: boolean = false;
 
   public readonly id: string;
   public readonly windowId: number;
@@ -69,8 +70,17 @@ export class WebViewDownloadEntry {
     return this.isAsking || (Object.isNull(this.store) && this.download.isActive && Object.isNull(this.download.path));
   }
 
+  public get isRunning(): boolean {
+    return !this.isEnded && this.item.getState() === Resources.downloadProgressingState;
+  }
+
+  public get isStill(): boolean {
+    return this.isRunning && !this.isChoosing && this.item.isPaused();
+  }
+
   public finish(): WebViewDownload {
-    const finished = this.read(true);
+    const read = this.read(true);
+    const finished = this.isDropped ? WebViewDownloadEntry.change(read, null, WebViewDownloadState.Cancelled) : read;
     this.finished = finished.state === WebViewDownloadState.Failed
       ? WebViewDownloadEntry.change(finished, finished.path, WebViewDownloadState.Progressing) : finished;
     return finished;
@@ -110,6 +120,14 @@ export class WebViewDownloadEntry {
       this.item.cancel();
     else if (isWaiting)
       this.settleCancelled(finished);
+  }
+
+  public drop(): void {
+    this.isDropped = true;
+    this.isWaiting = false;
+    this.isHeld = false;
+    this.place.resolve(null);
+    this.settleCancelled(this.read(false));
   }
 
   public settle(finished: WebViewDownload, path: string | null, isDiskFull: boolean): void {
