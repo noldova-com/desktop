@@ -75,7 +75,7 @@ export class WebViewCommand {
       case WebViewAction.SetPublicNavigation:
         return Array.isArray(value) && value.every(t => Object.isString(t) && !String.isNullOrWhitespace(t));
       case WebViewAction.ClearProfile:
-        return Object.isString(value) && Resources.profileKeyPattern.test(value);
+        return Object.isString(value) ? Resources.profileKeyPattern.test(value) : WebViewCommand.isOfProfile(value, Resources.keepsPermissionsField, t => t === true);
       case WebViewAction.Send:
         return WebViewCommand.isSend(value);
       case WebViewAction.SetControlled:

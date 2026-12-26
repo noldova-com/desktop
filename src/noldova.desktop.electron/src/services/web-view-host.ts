@@ -231,7 +231,7 @@ export class WebViewHost {
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule);
     if (this.clearsOf(profile.id) !== clears)
-      open.clearProfile();
+      open.clearProfile(false);
     this.views.set(info.id, open);
     open.downloads.open(rules, () => this.downloads.cancelWaiting(info.id));
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -557,24 +557,29 @@ export class WebViewHost {
   }
 
   private async clearProfileAsync(command: WebViewCommand): Promise<WebViewAnswered> {
-    const profileKey = String(command.value);
+    const keepsPermissions = !Object.isString(command.value);
+    const profileKey = keepsPermissions ? JsonReader.fromValue(command.value).readString(Resources.profileKeyField) : String(command.value);
     const id = Resources.formatWebViewPartition(command.module, profileKey);
     const views = [...this.views.values()].filter(t => t.info.module === command.module && t.info.profileKey === profileKey);
     this.profileClears.set(id, this.clearsOf(id) + 1);
     for (const open of views)
-      open.clearProfile();
+      open.clearProfile(keepsPermissions);
     const profile = await this.profiles.readAsync(command.module, profileKey);
     const sessions = [...new Set([profile.partition, profile.id])].map(t => this.readSession(t));
     const isDropped = await this.store.dropProfileAsync(profile.folder, command.module);
-    const book = this.bookOf(command.module, profileKey);
-    await book.loadAsync();
-    const isForgotten = await book.clearAsync();
+    const isForgotten = keepsPermissions || await this.forgetPermissionsAsync(command.module, profileKey);
     const clears = await Promise.all(sessions.map(t => WebViewHost.clearsAsync(() => t.clearStorageDataAsync())));
     if (!isDropped || !isForgotten || clears.includes(false))
       return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
     for (const open of views)
       this.report(open, WebViewHost.createEvent(open, WebViewEventKind.ProfileCleared, { [Resources.profileKeyField]: profileKey }));
     return new WebViewAnswered(command.call);
+  }
+
+  private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {
+    const book = this.bookOf(module, profileKey);
+    await book.loadAsync();
+    return book.clearAsync();
   }
 
   private async changePrivacyAsync(command: WebViewCommand): Promise<WebViewAnswered> {

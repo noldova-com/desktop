@@ -329,7 +329,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `setPrivacyAsync(profileKey, privacy)` | Sets the profile's [privacy settings](#privacy), in place of any it had. |
 | `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
 | `findStoredSitesAsync(profileKey, origins)` | Answers which of 1 to 100 sites still store something in the profile, as [Sites the person uses](#sites-the-person-uses) says. |
-| `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), and ends the pending calls of its views. |
+| `clearProfileAsync(profileKey, keepsPermissions?)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), forgets what the person chose for its sites unless `keepsPermissions` is `true`, and ends the pending calls of its views. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.
@@ -1039,7 +1039,7 @@ Location stays refused, without a question.
 - The engine takes one answer for a request of the camera and the microphone together, so the host refuses it without a question when the person blocked either.
 - `permissionsAsync`, `setPermissionAsync` and `clearPermissionsAsync` read, set and forget what the person chose for the sites of a profile, so the module can show it and the person can change it.
   A change to `Ask` or `Block` doesn't stop a camera or a microphone a page already uses, and an `AllowOnce` still counts after a change to `Ask`, two stated limits.
-  The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`.
+  The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`, unless its `keepsPermissions` is `true`.
   A file that makes no sense counts as empty, and one the host can't read at that moment is never written over; both leave a line in the log.
 - On macOS, the system asks the person once itself whether the app may use the camera or the microphone, after the person allowed the page; Windows has a switch for it in its settings.
   When the system says no, the page is refused, and the view raises `RequestRefused` with `systemPermission`, so the module can say where to change it.

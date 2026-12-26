@@ -27,6 +27,7 @@ export class WebViewCommandTests {
       [WebViewAction.SetAllowedOrigins, "7", ["https://example.com", "https://*.example.org"]],
       [WebViewAction.SetPublicNavigation, "7", []],
       [WebViewAction.ClearProfile, null, "workspace-1"],
+      [WebViewAction.ClearProfile, null, { profileKey: "workspace-1", keepsPermissions: true }],
       [WebViewAction.Send, "7", send],
       [WebViewAction.SetControlled, "7", true],
       [WebViewAction.SetControlled, "7", false],
@@ -80,6 +81,11 @@ export class WebViewCommandTests {
       Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", action, "7", value), ArgumentException).parameterName);
     Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "A"), ArgumentException).parameterName);
     for (const [action, value] of [
+      [WebViewAction.ClearProfile, null],
+      [WebViewAction.ClearProfile, { profileKey: "workspace-1" }],
+      [WebViewAction.ClearProfile, { profileKey: "workspace-1", keepsPermissions: false }],
+      [WebViewAction.ClearProfile, { profileKey: "A", keepsPermissions: true }],
+      [WebViewAction.ClearProfile, { profileKey: "workspace-1", keepsPermissions: true, view: "7" }],
       [WebViewAction.SetPrivacy, "workspace-1"],
       [WebViewAction.SetPrivacy, { privacy: {} }],
       [WebViewAction.SetPrivacy, { profileKey: "A", privacy: {} }],

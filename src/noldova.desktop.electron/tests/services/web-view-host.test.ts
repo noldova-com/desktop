@@ -102,8 +102,8 @@ class SessionHostHarness {
     return guest;
   }
 
-  public clearAsync(): Promise<WebViewAnswered> {
-    return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1"));
+  public clearAsync(value: JsonValue = "workspace-1"): Promise<WebViewAnswered> {
+    return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, value));
   }
 
   public settleAsync(): Promise<void> {
@@ -3828,6 +3828,39 @@ export class WebViewHostTests {
       Assert.areEqual("1,0", [files, await harness.filesAsync()].join(","));
       Assert.isNull(cleared.failure);
       Assert.areEqual("1,1", sessions.join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsThePersonsAnswersThroughAClearOfTheProfileOnlyWhenTheModuleSaysSo(keepsPermissions: boolean): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const declaration = new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, [WebViewPermission.Camera]);
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
+      const camera = { origin: "https://example.com", permission: "Camera", setting: "Allow" };
+      const isSet = await harness.host.setPermissionAsync("browser", "workspace-1", camera);
+      const guest = await harness.openAsync("tab-1");
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      harness.host.saveSessions();
+      await harness.settleAsync();
+      const before = await harness.filesAsync();
+
+      const cleared = await harness.clearAsync(keepsPermissions ? { profileKey: "workspace-1", keepsPermissions } : "workspace-1");
+
+      const later = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
+      const kept = [harness, later].map(t => t.host.readPermissionsAsync("browser", "workspace-1"));
+      Assert.isTrue(isSet);
+      Assert.isNull(cleared.failure);
+      Assert.areEqual("1,0", [before, await harness.filesAsync()].join(","));
+      Assert.areEqual(1, harness.engine.session(WebViewHostTests.PARTITION).clears);
+      Assert.isTrue(harness.shown.some(t => t.includes("ProfileCleared")));
+      Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => keepsPermissions ? [camera] : [])), JSON.stringify(await Promise.all(kept)));
     }
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

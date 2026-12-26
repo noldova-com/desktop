@@ -1318,6 +1318,26 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsAYesForOnceAndAnOpenQuestionThroughAClearThatKeepsThePersonsAnswers(keepsPermissions: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera", "Microphone"] })).startAsync();
+    const { contents, open } = harness;
+    contents.origin = "https://example.com";
+    const once = open.permissions.requestAsync([WebViewPermission.Camera], OpenWebViewTests.PAGE);
+    open.permissions.answer("1", WebViewPermissionAnswer.AllowOnce);
+    const isGiven = await once;
+    const asked = open.permissions.requestAsync([WebViewPermission.Microphone], OpenWebViewTests.PAGE);
+
+    open.clearProfile(keepsPermissions);
+
+    Assert.isTrue(isGiven);
+    Assert.areEqual(keepsPermissions, open.permissions.allows([WebViewPermission.Camera], OpenWebViewTests.PAGE));
+    Assert.areEqual(keepsPermissions, open.permissions.answer("2", WebViewPermissionAnswer.AllowOnce));
+    Assert.areEqual(keepsPermissions, await asked);
+  }
+
+  @TestMethod
   @TestData("own", true)
   @TestData("unsaid", false)
   @TestData("page", false)
@@ -8143,7 +8163,7 @@ export class OpenWebViewTests {
     const contents = OpenWebViewTests.rendererless();
     const binding = harness.open.bindAsync(contents, true);
 
-    harness.open.clearProfile();
+    harness.open.clearProfile(false);
     await harness.open.navigateAsync("https://example.com/home", true);
     await binding;
 
@@ -8157,7 +8177,7 @@ export class OpenWebViewTests {
     harness.contents.show("https://example.com/b");
     harness.contents.showError("https://example.com/c");
 
-    harness.open.clearProfile();
+    harness.open.clearProfile(false);
     harness.contents.show("https://example.com/d");
     harness.open.saveSession();
 
@@ -8168,7 +8188,7 @@ export class OpenWebViewTests {
   public async savesAPageFromBeforeAClearAgainOnceTheViewVisitsIt(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
 
-    harness.open.clearProfile();
+    harness.open.clearProfile(false);
     harness.contents.show("https://example.com/login");
     harness.open.saveSession();
     const elsewhere = harness.record.lastWrite;
@@ -8190,7 +8210,7 @@ export class OpenWebViewTests {
     await harness.open.navigateAsync("https://example.com/home", true);
     await binding;
 
-    harness.open.clearProfile();
+    harness.open.clearProfile(false);
     contents.url = "https://example.com/b";
     contents.emit("did-navigate");
     restored.resolve();
@@ -8216,10 +8236,10 @@ export class OpenWebViewTests {
     OpenWebViewTests.destroy(harness);
 
     if (!isRestoring)
-      harness.open.clearProfile();
+      harness.open.clearProfile(false);
     await harness.open.bindAsync(fresh, true);
     if (isRestoring)
-      harness.open.clearProfile();
+      harness.open.clearProfile(false);
     restored.resolve();
     await Condition.waitAsync(() => fresh.history.length === 1);
     fresh.show("https://example.com/b");

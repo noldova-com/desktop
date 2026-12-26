@@ -108,9 +108,10 @@ export class ModuleWebViews implements IRuntimeWebViews {
     return Array.isArray(stored) ? origins.filter(t => stored.includes(t)) : [];
   }
 
-  public async clearProfileAsync(profileKey: string): Promise<void> {
+  public async clearProfileAsync(profileKey: string, keepsPermissions?: boolean): Promise<void> {
     this.requireActive();
-    await this.center.commandAsync(this.moduleId, WebViewAction.ClearProfile, null, profileKey);
+    await this.center.commandAsync(this.moduleId, WebViewAction.ClearProfile, null,
+      keepsPermissions === true ? { [Resources.webViewProfileKeyField]: profileKey, [Resources.webViewKeepsPermissionsField]: true } : profileKey);
   }
 
   public onViewEvent(listener: (event: WebViewEvent) => void): () => void {

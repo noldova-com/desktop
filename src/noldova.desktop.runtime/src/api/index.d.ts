@@ -20513,17 +20513,19 @@ export interface IRuntimeWebViews {
   findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]>;
 
   /**
-   * Clears a profile's cookies, storage and cache, and ends the pending calls
-   * of its views.
+   * Clears a profile's cookies, storage, cache and kept sessions, forgets what
+   * the person chose for its sites, and ends the pending calls of its views.
    *
    * @param profileKey The profile's key.
+   * @param keepsPermissions Whether what the person chose for the profile's
+   * sites stays, such as for the camera; `false` when omitted.
    * @returns A promise that settles once the profile is cleared.
    * @throws {WebViewFailureException} The promise rejects when the main
    * process refuses or fails the call, or can't be reached.
    * @throws {ModuleDeactivatedException} The promise rejects once the part has
    * deactivated, and nothing is sent.
    */
-  clearProfileAsync(profileKey: string): Promise<void>;
+  clearProfileAsync(profileKey: string, keepsPermissions?: boolean): Promise<void>;
 
   /**
    * Reports every event of the module's views but the relay's.
