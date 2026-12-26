@@ -640,6 +640,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.watchWebViewLink(moduleId, view, isWatched);
   }
 
+  public setWebViewShown(moduleId: string, view: string, isShown: boolean): void {
+    this.bridge.setWebViewShown(moduleId, view, isShown);
+  }
+
   public logModule(moduleId: string, message: string): void {
     this.bridge.logModule(moduleId, message);
   }
@@ -915,6 +919,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewBox))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewDismissal))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewLink))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewShown))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));

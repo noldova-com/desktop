@@ -276,6 +276,7 @@ export class OpenWebView implements IWebViewPressTarget {
   public readonly windowId: number;
   public readonly partition: string;
   public readonly downloads: WebViewDownloadGate;
+  public isShown: boolean = false;
   public readonly permissions: WebViewPermissionGate;
   public readonly sound: WebViewSound = new WebViewSound();
 
@@ -472,14 +473,14 @@ export class OpenWebView implements IWebViewPressTarget {
     this.keeper.drop();
   }
 
-  public async sleepAsync(): Promise<WebViewSleepAnswer> {
+  public async sleepAsync(asks: () => boolean = () => false): Promise<WebViewSleepAnswer> {
     const guest = this.guest;
     const uses = this.countUses();
-    const reason = await this.findAwakeReasonAsync();
+    const reason = await this.findAwakeReasonAsync(asks);
     if (!Object.isNull(reason) || Object.isNull(guest))
       return reason ?? WebViewSleepAnswer.NoPage;
     const session = await this.readSessionAsync();
-    const late = this.findAwakeReason();
+    const late = this.findAwakeReason(asks);
     if (!Object.isNull(late))
       return late;
     if (Object.isNull(session) || this.countUses() !== uses || !this.isBound(guest))
@@ -491,16 +492,18 @@ export class OpenWebView implements IWebViewPressTarget {
     return WebViewSleepAnswer.Asleep;
   }
 
-  public async findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null> {
+  public async findAwakeReasonAsync(asks: () => boolean = () => false): Promise<WebViewSleepAnswer | null> {
     const guest = this.guest;
-    const reason = this.findAwakeReason();
+    const reason = this.findAwakeReason(asks);
     if (!Object.isNull(reason) || Object.isNull(guest))
       return reason;
-    return await this.findUnsentAsync(guest) ?? this.findAwakeReason();
+    return await this.findUnsentAsync(guest) ?? this.findAwakeReason(asks);
   }
 
-  private findAwakeReason(): WebViewSleepAnswer | null {
+  private findAwakeReason(asks: () => boolean): WebViewSleepAnswer | null {
     const guest = this.guest;
+    if (this.isShown)
+      return WebViewSleepAnswer.Shown;
     if (Object.isNull(this.keeper.name))
       return WebViewSleepAnswer.NoSession;
     if (Object.isNull(guest) || guest.isDestroyed() || !this.isReady || Object.isUndefined(this.committedUrl) || this.isNavigating || guest.isLoading() || !Object.isNull(this.settleClose))
@@ -513,7 +516,7 @@ export class OpenWebView implements IWebViewPressTarget {
       return WebViewSleepAnswer.Sending;
     if (!Object.isNull(this.popUp))
       return WebViewSleepAnswer.PopUp;
-    if (this.boxes.isOpen || this.permissions.isAsking)
+    if (this.boxes.isOpen || this.permissions.isAsking || asks())
       return WebViewSleepAnswer.Question;
     return guest.isDevToolsOpened() ? WebViewSleepAnswer.DeveloperTools : null;
   }
@@ -521,7 +524,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private async findUnsentAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
     if (this.frameSessions.holdsPdf && !Object.isNull(await this.readPdfRefusalAsync(guest)))
       return WebViewSleepAnswer.UnsavedPdf;
-    return this.formGuard.findUnsentAsync(guest);
+    return this.isPdf && this.frameSessions.holdsPdf ? null : await this.formGuard.findUnsentAsync(guest);
   }
 
   private countUses(): string {

@@ -123,6 +123,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly webViewCalls: string[] = [];
   public readonly webViewPanes: string[] = [];
   public readonly webViewPageChecks: string[] = [];
+  public readonly webViewsShown: string[] = [];
   public readonly webViewKeys: (readonly string[])[] = [];
   public readonly shortcutAnswers: (readonly [unknown, boolean])[] = [];
   public readonly appShortcuts: JsonObject[] = [];
@@ -747,6 +748,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public watchWebViewLink(moduleId: string, view: string, isWatched: boolean): void {
     this.webViewCalls.push(`link ${moduleId} ${view} ${String(isWatched)}`);
+  }
+
+  public setWebViewShown(moduleId: string, view: string, isShown: boolean): void {
+    this.webViewsShown.push(`${moduleId} ${view} ${String(isShown)}`);
   }
 
   public logModule(moduleId: string, message: string): void {

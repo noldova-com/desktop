@@ -84,6 +84,7 @@ export interface IPreloadChannels {
   readonly webViewBox: string;
   readonly webViewDismissal: string;
   readonly webViewLink: string;
+  readonly webViewShown: string;
   readonly webViewDownloadAct: string;
   readonly webViewDownloads: string;
   readonly webViewDownloadsSet: string;

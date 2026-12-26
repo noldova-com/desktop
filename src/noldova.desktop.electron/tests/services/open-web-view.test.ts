@@ -9224,6 +9224,8 @@ export class OpenWebViewTests {
   @TestData("question", "Question")
   @TestData("tools", "DeveloperTools")
   @TestData("typed", "TypedText")
+  @TestData("shown", "Shown")
+  @TestData("shown meanwhile", "Shown")
   @TestData("sound meanwhile", "Sound")
   @TestData("page meanwhile", "Unclear")
   @TestData("refuses", "RefusesToClose")
@@ -9267,6 +9269,36 @@ export class OpenWebViewTests {
 
     Assert.areEqual("UnsavedPdf", await open.sleepAsync());
     Assert.isFalse(contents.destroyed);
+  }
+
+  @TestMethod
+  @TestData(true, "Asleep")
+  @TestData(false, "TypedText")
+  public async leavesTheViewersOwnFieldsOutForAPdfNobodyChangedButNotForAPageThatHoldsOne(isPage: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const page = new FakeFormPage(contents);
+    page.main.isUnsent = true;
+    const answerAsync = contents.debugger.replies.get("Runtime.evaluate");
+    contents.debugger.replies.set("Runtime.evaluate", (params, session) =>
+      JSON.stringify(params).includes("noldovaIsUnsaved") ? Promise.resolve({ result: { value: false } }) : answerAsync?.(params, session) ?? Promise.resolve({}));
+    if (isPage) {
+      const document = new FakeWebViewFrame(1, "https://example.com");
+      await open.judgeResponseAsync({
+        id: 1, url: "https://example.com/a.pdf", resourceType: "mainFrame", frame: document, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
+      });
+      contents.show("https://example.com/a.pdf");
+      const viewer: IWebViewRequest = {
+        id: 2, url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document)
+      };
+      await open.judgeRequestAsync(viewer);
+      await open.judgeResponseAsync({ ...viewer, statusCode: 200 });
+    }
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(expected, await open.sleepAsync());
   }
 
   @TestMethod
@@ -9540,6 +9572,14 @@ export class OpenWebViewTests {
         break;
       case "typed":
         page.main.isUnsent = true;
+        break;
+      case "shown":
+        open.isShown = true;
+        break;
+      case "shown meanwhile":
+        page.onRead = () => {
+          open.isShown = true;
+        };
         break;
       case "sound meanwhile":
         page.onRead = () => {

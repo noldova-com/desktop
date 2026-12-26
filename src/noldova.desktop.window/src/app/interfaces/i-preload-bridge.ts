@@ -121,6 +121,7 @@ export interface IPreloadBridge {
   answerWebViewBox(moduleId: string, view: string, answer: JsonObject): void;
   watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void;
   watchWebViewLink(moduleId: string, view: string, isWatched: boolean): void;
+  setWebViewShown(moduleId: string, view: string, isShown: boolean): void;
   logModule(moduleId: string, message: string): void;
   logError(moduleId: string | null, text: string): void;
   writeStartupPhase(phase: string, at: number): void;

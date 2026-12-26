@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { PdfDocument } from "./fixtures/pdf-document.ts";
 import { WebViewFormsFixture } from "./fixtures/web-view-forms.fixture.ts";
 
 const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
@@ -30,7 +31,10 @@ test.describe("a sleeping web view", () => {
 
   const sleepAsync = async (mainProcess: MainProcessFixture, isOnlyAsked: boolean = false): Promise<unknown> => {
     const view = await forms.sessions.title.getAttribute("data-view") ?? String.empty;
-    return PageBridgeFixture.evaluateAsync(mainProcess.window, (t, [id, isTrial]) => t.sleepWebView("pages", id, isTrial), [view, isOnlyAsked] as const);
+    return PageBridgeFixture.evaluateAsync(mainProcess.window, (t, [id, isTrial]) => {
+      t.setWebViewShown("pages", id, false);
+      return t.sleepWebView("pages", id, isTrial);
+    }, [view, isOnlyAsked] as const);
   };
   const countAsync = (mainProcess: MainProcessFixture): Promise<number> =>
     mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").length);
@@ -44,6 +48,8 @@ test.describe("a sleeping web view", () => {
     await forms.sessions.runAsync<null>("scrollTo(0, 900), null");
     await expect.poll(async () => (await forms.sessions.readStateAsync()).scroll).toBe(900);
     const count = await countAsync(mainProcess);
+    const view = await forms.sessions.title.getAttribute("data-view") ?? String.empty;
+    expect(await PageBridgeFixture.evaluateAsync(mainProcess.window, (t, id) => t.sleepWebView("pages", id, false), view)).toBe("Shown");
 
     expect(await sleepAsync(mainProcess)).toBe("Asleep");
 
@@ -82,10 +88,51 @@ test.describe("a sleeping web view", () => {
       expect(await sleepAsync(mainProcess, true), page).toBe("TypedText");
       expect((await forms.runInFramesAsync(`(() => { const field = ${field}; return field ? field.value ?? field.textContent : null; })()`)), page).toContain("draft");
     }
+    await forms.showAsync("closed");
+    await forms.pressAsync("document.getElementById('host')");
+    await expect.poll(() => forms.sessions.runAsync("document.activeElement.id")).toBe("host");
+    expect(await forms.sessions.runAsync("document.execCommand('insertText', false, 'draft')")).toBe(true);
+    expect(await sleepAsync(mainProcess), "closed").toBe("TypedText");
     await forms.showAsync("plain");
     await forms.enterAsync("draft", "document.getElementById('note')");
-    await forms.sessions.runAsync<null>("document.getElementById('note').value = '', null");
+    await forms.sessions.runAsync<null>("globalThis.field = document.getElementById('note'), field.remove(), null");
+    expect(await sleepAsync(mainProcess, true), "out of the page").toBe("Asleep");
+    await forms.sessions.runAsync<null>("document.body.append(field), null");
+    expect(await sleepAsync(mainProcess, true), "back in the page").toBe("TypedText");
+    await forms.sessions.runAsync<null>("field.value = '', null");
     expect(await sleepAsync(mainProcess)).toBe("Asleep");
+  });
+
+  test("a PDF nobody changed falls asleep, and one the person filled in stays awake", async ({ mainProcess }) => {
+    await forms.sessions.navigateAsync(PdfDocument.FORM_PATH.slice(1));
+    await expect.poll(() => sleepAsync(mainProcess, true)).toBe("Asleep");
+    await expect(async () => {
+      await mainProcess.window.locator("webview").first().click();
+      await mainProcess.window.keyboard.type("Quince");
+      await expect.poll(() => sleepAsync(mainProcess, true), { timeout: 3_000 }).toBe("UnsavedPdf");
+    }).toPass({ timeout: 25_000 });
+
+    await forms.sessions.navigateAsync(PdfDocument.PATH.slice(1));
+    await expect.poll(() => sleepAsync(mainProcess)).toBe("Asleep");
+  });
+
+  test("a page that is on its way to another address when it is asked to leave stays awake and gets there", async ({ mainProcess }) => {
+    await forms.showAsync("plain");
+    await mainProcess.application.evaluate(({ webContents }, address) => {
+      const [view] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (view === undefined)
+        throw new Error("The window has no web view.");
+      const loadAsync = view.loadURL.bind(view);
+      view.loadURL = async (url, options) => {
+        const loads = [loadAsync(url, options)];
+        if (url === "about:blank")
+          loads.push(loadAsync(address));
+        await Promise.all(loads);
+      };
+    }, `${forms.sessions.origin}/third`);
+
+    expect(await sleepAsync(mainProcess)).toBe("RefusesToClose");
+    await expect(forms.sessions.title).toHaveText("Third");
   });
 
   test("an upload without an answer and a page that asks before it closes keep it awake, without a question to the person", async ({ mainProcess }) => {

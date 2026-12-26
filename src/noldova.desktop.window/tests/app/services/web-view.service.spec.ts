@@ -657,6 +657,19 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("sleep"))).toEqual(["sleep notes 1 false", "sleep notes 1 false"]);
   });
 
+  it("tells the main process each time a view starts or stops showing, once", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+
+    handle.show();
+    handle.show();
+    const shown = [...bridge.webViewsShown];
+    handle.hide();
+    handle.hide();
+
+    expect([shown, bridge.webViewsShown]).toEqual([["notes 1 true"], ["notes 1 true", "notes 1 false"]]);
+  });
+
   it("finds why a view would stay awake, or that nothing speaks against its sleep, without putting it to sleep", async () => {
     const handle = await openAsync();
     const findAsync = (): Promise<unknown> => handle.findAwakeReasonAsync().catch((error: unknown) => error);

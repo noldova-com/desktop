@@ -801,6 +801,7 @@ export class WebViewService {
     if (isShown === handle.isShown)
       return;
     handle.isShown = isShown;
+    this.bridge.setWebViewShown(handle.moduleId, handle.id, isShown);
     if (!isShown) {
       this.leaveFullScreen(handle);
       this.hidePageBox(handle);

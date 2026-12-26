@@ -4156,6 +4156,58 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("shown", "Shown")
+  @TestData("download", "Question")
+  public async keepsAViewAwakeThatShowsOrAsksAboutADownloadOnlyOnceItsPageIsBeingChecked(way: string, expected: string): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(folder));
+      const { host } = harness;
+      const guest = await harness.openAsync("tab-1", new WebViewDownloadRules(WebViewDownloads.ToDownloads, false, true));
+      const page = new FakeFormPage(guest.contents);
+      await host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      await host.commandAsync(new WebViewCommand(2, "browser", WebViewAction.SetDownloads, "1", WebViewDownloadPermit.Wait));
+      const refused = [host.setShown(1, "browser", "1", "true"), host.setShown(1, "notes", "1", true), host.setShown(2, "browser", "1", true)];
+      const before = await host.sleepAsync(1, "browser", "1", true);
+      page.onRead = () => {
+        page.onRead = () => undefined;
+        if (way === "shown")
+          host.setShown(1, "browser", "1", true);
+        else
+          harness.engine.readSession(WebViewHostTests.PARTITION).download(new FakeWebViewDownloadItem(), guest.contents.id);
+      };
+
+      const answer = await host.sleepAsync(1, "browser", "1", false);
+      const isAsked = guest.contents.calls.includes("close");
+      harness.downloads.release();
+
+      Assert.areEqual("false,false,false", refused.join(","));
+      Assert.areEqual(`Asleep,${expected},false`, [before, answer, isAsked].join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async hearsFromTheViewsOwnWindowThatItShows(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("linux", window.id);
+    const askAsync = (): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewSleep", trusted, "browser", "1", true));
+
+    electron.ipcMain.send("desktop:webViewShown", MainProcessStartFixture.trustedEvent("linux", window.id + 1), "browser", "1", true);
+    const before = await askAsync();
+    electron.ipcMain.send("desktop:webViewShown", trusted, "browser", "1", true);
+    const shown = await askAsync();
+    electron.ipcMain.send("desktop:webViewShown", trusted, "browser", "1", false);
+
+    Assert.areEqual("NoSession,Shown,NoSession", [before, shown, await askAsync()].join(","));
+  }
+
+  @TestMethod
   public async keepsAViewWhoseWindowAsksForItsPageAgainWhileItsSessionIsWritten(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {

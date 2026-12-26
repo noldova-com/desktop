@@ -238,9 +238,13 @@ Which views sleep, and when, is the module's decision; the main process decides 
 - `handle.findAwakeReasonAsync()` finds the same reasons without ending anything, such as to show a menu row as unavailable.
   It can't ask the page with `beforeunload`, which the page would notice, so `sleepAsync()` may still answer `RefusesToClose`.
 - The page is asked with `beforeunload` last, once nothing else speaks against it, so a page that refuses has run that handler and is otherwise untouched.
-- Typed text counts until its field is empty, has its first value again or is gone, since the host can't tell whether a page's script has sent it.
+- Whether the view shows, and whether a download asks where to save it, is looked at again right before the page is asked.
+- When the page starts to load another address while it is asked, the view stays awake and goes there, with the answer `RefusesToClose`.
+- Typed text counts until its field is empty, has its first value again or is out of the page, since the host can't tell whether a page's script has sent it.
+  Text typed in a closed shadow root can't be read, so any input there counts for as long as the element that holds the root is in the page.
   The page's own script world tells the main process only whether there is such text, never the text.
   What a page draws itself without a field or an editable area, such as on a canvas, isn't seen.
+  For a PDF, only a change to the document counts, not what is typed in the viewer's own fields, such as the page number.
 - The session of a sleeping view is a kept one: taking pages out, clearing the profile, and closing the pane or its window reach it as any other.
 - Where the system protects no secrets, or a file can't be written, the session stays in memory instead, for one opening, and ends with the app.
   Nothing is then written, and taking pages out reaches the memory even when the call fails for the files.

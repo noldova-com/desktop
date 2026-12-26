@@ -113,6 +113,7 @@ export class Resources {
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
   public static readonly webViewLinkChannel: string = "desktop:webViewLink";
+  public static readonly webViewShownChannel: string = "desktop:webViewShown";
   public static readonly webViewBoxChannel: string = "desktop:webViewBox";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
@@ -1188,14 +1189,18 @@ export class Resources {
     return { state: ["Secret", "Unknown"].find(t => states.includes(t)) ?? "Clean", hasControl, hasEditable };
   };
   const noteTyped = (event, field) => {
-    if (event.isTrusted && event.type === "input" && (isText(field) || field instanceof HTMLInputElement && field.type === "file" || field instanceof Element && isEditable(field))
-      && ![...typed].some(ref => ref.deref() === field))
+    if (!event.isTrusted || event.type !== "input" || !(field instanceof Element))
+      return;
+    const isArea = isEditable(field);
+    if (!isArea && !/^(?:input|textarea|select|button)$/.test(field.localName))
+      sealed.add(field);
+    if ((isArea || sealed.has(field) || isText(field) || field instanceof HTMLInputElement && field.type === "file") && ![...typed].some(ref => ref.deref() === field))
       typed.add(new WeakRef(field));
   };
-  const holdsTyped = node => node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ? node.value !== "" && node.value !== node.defaultValue : node.textContent.trim() !== "";
+  const holdsTyped = node => sealed.has(node) || node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ? node.value !== "" && node.value !== node.defaultValue : node.textContent.trim() !== "";
   const hasUnsent = () => {
-    [...typed].filter(ref => ref.deref()?.isConnected !== true).forEach(ref => typed.delete(ref));
-    return [...typed].some(ref => holdsTyped(ref.deref())) || isLate && elementsOf(document).some(node => (isText(node) || isEditable(node)) && holdsTyped(node));
+    [...typed].filter(ref => ref.deref() === undefined).forEach(ref => typed.delete(ref));
+    return [...typed].map(ref => ref.deref()).some(node => node?.isConnected === true && holdsTyped(node)) || isLate && elementsOf(document).some(node => (isText(node) || isEditable(node)) && holdsTyped(node));
   };
   const hear = event => {
     const [field, ...around] = event.composedPath();
@@ -1723,6 +1728,7 @@ export class Resources {
     webViewBox: Resources.webViewBoxChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
     webViewLink: Resources.webViewLinkChannel,
+    webViewShown: Resources.webViewShownChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,

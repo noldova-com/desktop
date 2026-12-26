@@ -12,6 +12,7 @@ import { expect } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+import { PdfDocument } from "./pdf-document.ts";
 import { ViewPressFixture } from "./view-press.fixture.ts";
 import { WebViewSessionsFixture } from "./web-view-sessions.fixture.ts";
 
@@ -168,8 +169,15 @@ export class WebViewFormsFixture {
     else if (url.pathname.startsWith("/form/"))
       this.answer(response, url.pathname.slice("/form/".length));
     else
-      return false;
+      return WebViewFormsFixture.answerPdf(response, url.pathname);
     return true;
+  }
+
+  private static answerPdf(response: ServerResponse, address: string): boolean {
+    const document = PdfDocument.find(address);
+    if (!Object.isNull(document))
+      response.writeHead(200, { "Content-Type": "application/pdf" }).end(document);
+    return !Object.isNull(document);
   }
 
   private answer(response: ServerResponse, page: string): void {

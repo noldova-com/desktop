@@ -444,9 +444,8 @@ export class WebViewHost {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))
       return null;
-    if (this.downloads.isWaiting(open.info.id))
-      return WebViewSleepAnswer.Question;
-    const answer = isOnlyAsked === true ? await open.findAwakeReasonAsync() ?? WebViewSleepAnswer.Asleep : await open.sleepAsync();
+    const asks = (): boolean => this.downloads.isWaiting(open.info.id);
+    const answer = isOnlyAsked === true ? await open.findAwakeReasonAsync(asks) ?? WebViewSleepAnswer.Asleep : await open.sleepAsync(asks);
     if (this.find(windowId, module, view) !== open)
       return null;
     if (answer === WebViewSleepAnswer.Asleep && isOnlyAsked !== true)
@@ -549,6 +548,14 @@ export class WebViewHost {
     if (Object.isNull(open) || !Object.isBoolean(isWatched))
       return false;
     open.watchLink(isWatched);
+    return true;
+  }
+
+  public setShown(windowId: number, module: unknown, view: unknown, isShown: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || !Object.isBoolean(isShown))
+      return false;
+    open.isShown = isShown;
     return true;
   }
 
