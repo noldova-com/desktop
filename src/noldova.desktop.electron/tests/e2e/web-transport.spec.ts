@@ -31,7 +31,9 @@ test("a web view has no WebTransport, in its page, its frames, a pop-up and its 
         { const frame = document.createElement("iframe"); frame.srcdoc = "<script>" + ${JSON.stringify(inPage("written-frame"))} + "</" + "script>"; document.body.append(frame); }
         { const frame = document.createElement("iframe"); frame.src = "http://localhost:${request.socket.localPort}/frame"; document.body.append(frame); }
         new Worker("/file-worker"); new Worker("/module-worker", { type: "module" }); ${hold(inWorker("held-worker"))} ${hold(hold(inWorker("inner-worker")))}
+        new Worker("/outer-worker"); new Worker("data:text/javascript," + encodeURIComponent(${JSON.stringify(inWorker("data-worker"))}));
         addEventListener("mousedown", () => { globalThis.popUp = window.open("/pop-up", "named", "width=300,height=200"); });`],
+      ["/outer-worker", "new Worker(\"/nested-worker\");"],
       ["/frame", `${inPage("other-frame")} new Worker("/frame-worker");`],
       ["/pop-up", `${inPage("pop-up")} ${empty("pop-up-frame")}`]
     ]);
@@ -42,7 +44,7 @@ test("a web view has no WebTransport, in its page, its frames, a pop-up and its 
         told.push(body);
       const isWorker = path.endsWith("-worker");
       response.writeHead(200, { "Content-Type": isWorker ? "text/javascript" : "text/html" })
-        .end(isWorker ? inWorker(path.slice(1)) : `<!doctype html><title>Transport</title><body style="margin:0;height:100vh"><script>${texts.get(path) ?? String.empty}</script>`);
+        .end(isWorker ? texts.get(path) ?? inWorker(path.slice(1)) : `<!doctype html><title>Transport</title><body style="margin:0;height:100vh"><script>${texts.get(path) ?? String.empty}</script>`);
     });
   });
   server.listen(0);
@@ -61,7 +63,7 @@ test("a web view has no WebTransport, in its page, its frames, a pop-up and its 
     expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/page` })).toEqual({ kind: "Started", origin: null });
     await expect.poll(() => told.toSorted()).toEqual([
       ...["empty-frame", "other-frame", "page", "written-frame"].map(t => `${t} undefined false`),
-      ...["file-worker", "frame-worker", "held-worker", "inner-worker", "module-worker"].map(t => `${t} undefined`)
+      ...["data-worker", "file-worker", "frame-worker", "held-worker", "inner-worker", "module-worker", "nested-worker"].map(t => `${t} undefined`)
     ].toSorted());
 
     await expect(async () => {

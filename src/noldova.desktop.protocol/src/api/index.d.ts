@@ -581,6 +581,21 @@ export declare enum WebViewPermissionAnswer {
 }
 
 /**
+ * What a module can clear of a profile by itself.
+ */
+export declare enum WebViewDataKind {
+  /**
+   * What the sites saved: the cookies, the storage, the cache and the sessions the host keeps for a restart.
+   */
+  SiteData = "SiteData",
+
+  /**
+   * What the person chose for the sites' permissions, such as the camera, with an `AllowOnce` that still counts and the questions that are open.
+   */
+  Permissions = "Permissions"
+}
+
+/**
  * What the person chose for a site's permission.
  */
 export declare enum WebViewPermissionSetting {
@@ -5688,7 +5703,7 @@ export declare class WebViewCommand {
    * @param action The action.
    * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
    * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
-   * `setAllowedOrigins`, a profile key for `clearProfile`, and for `send` an object of `method`, `params` and
+   * `setAllowedOrigins`, a profile key for `clearProfile`, which clears every kind, or an object of `profileKey` and `kinds`, at least one {@link WebViewDataKind} and none twice, and for `send` an object of `method`, `params` and
    * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and
    * `privacy` for `setPrivacy`, of `profileKey` and `origin` for `clearSiteData` and of `profileKey` and 1 to 100 `origins` for `findStoredSites`; `null`, the default, for every other action.
    * @throws ArgumentException synchronously when a field is invalid or the value doesn't fit the action.

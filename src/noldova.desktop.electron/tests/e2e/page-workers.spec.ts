@@ -87,6 +87,7 @@ function writePage(place: string, own: string, other: string, frame: string): st
   hear("file", new Worker("/worker"));
   hear("module", new Worker("/worker", { type: "module" }));
   hear("held", new Worker(hold(${JSON.stringify(write(own, other))})));
+  hear("data", new Worker("data:text/javascript," + encodeURIComponent(${JSON.stringify(write(own, other))})));
   hear("inner", new Worker("/outer"));
   navigator.serviceWorker.register("/service").then(() => say("service runs"), () => say("service refused"));
 </script>`;
@@ -116,7 +117,7 @@ test("a page's workers run in the page and in a frame of another site, also when
       if (request.url === "/said")
         said.push(body);
       const isPage = request.url === "/page" || request.url === "/frame";
-      response.writeHead(200, { "Content-Type": isPage ? "text/html" : "text/javascript" }).end(texts.get(String(request.url)) ?? String.empty);
+      response.writeHead(200, { "Content-Type": isPage ? "text/html" : "text/javascript", "Access-Control-Allow-Origin": "*" }).end(texts.get(String(request.url)) ?? String.empty);
     });
   });
   for (const each of [server, kept]) {
@@ -138,8 +139,8 @@ test("a page's workers run in the page and in a frame of another site, also when
   const closed = once(child, "close");
   try {
     await expect.poll(() => output, { message: "the app opens the page", timeout: 60_000 }).toMatch(/^(?:STARTED|FAILED) /m);
-    const told = ["file", "held", "module"].map(t => `${t} loads blocked same name`);
-    const expected = [...told, "inner refused same name", "itself loads blocked", "service refused"];
+    const told = ["data", "file", "held", "inner", "module"].map(t => `${t} loads blocked same name`);
+    const expected = [...told, "itself loads blocked", "service refused"];
     await expect.poll(() => said.toSorted(), { message: "each worker says what it could load", timeout: 15_000 })
       .toEqual(["page", "frame"].flatMap(place => expected.map(t => `${place} ${t}`)).toSorted());
     expect(reached).toEqual([]);

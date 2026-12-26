@@ -78,7 +78,7 @@ const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;d
 const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const fullScreenPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"v\" style=\"width:200px;height:100px\">Play</div><script>const v = document.getElementById(\"v\"); let changes = 0; v.addEventListener(\"click\", () => void v.requestFullscreen()); document.addEventListener(\"fullscreenchange\", () => { changes += 1; document.title = `${document.fullscreenElement === null ? \"Windowed\" : \"Full\"} ${changes}`; }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Windowed 0\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const framePage = "<!doctype html><title>Frame</title><p>Frame</p><script>globalThis.isLive = true; navigation.addEventListener(\"navigate\", event => parent.postMessage(event.destination.url, \"*\")); addEventListener(\"message\", event => { location.href = event.data; });</script>";
-const linkFramePage = "<!doctype html><title>Out</title><body style=\"margin:0\"><a href=\"/first\" style=\"display:block;font-size:40px;width:300px;height:60px\">Out</a><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; });</script></body>";
+const linkFramePage = "<!doctype html><title>Out</title><body style=\"margin:0\"><a href=\"/first\" style=\"display:block;font-size:40px;width:200px;height:60px\">Out</a><svg style=\"position:absolute;left:200px;top:0;width:100px;height:60px\"><a href=\"drawn\"><rect width=\"100\" height=\"60\" /></a></svg><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; });</script></body>";
 const pressFramePage = "<!doctype html><title>Pressed</title><body style=\"margin:0\"><div id=\"d\" style=\"width:300px;height:150px\">D</div><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); document.getElementById(\"d\").addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } });</script></body>";
 const keyFramePage = "<!doctype html><title>Keyed</title><body style=\"margin:0\"><input id=\"f\" style=\"width:300px;height:150px\"><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); addEventListener(\"keydown\", () => window.open(\"/k\"));</script></body>";
 const signInOpenerPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>addEventListener(\"message\", event => { if (event.source === globalThis.popUp) globalThis.answer = event.data; }); document.getElementById(\"d\").addEventListener(\"click\", () => { globalThis.popUp = window.open(\"/sign-in\", \"sign-in\", \"popup,width=480,height=600\"); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Sign-in opener\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
@@ -723,6 +723,13 @@ function readFullScreenViewAsync(window: Page): Promise<string> {
     return [document.fullscreenElement === null ? "in place" : "full screen", guest === null ? "gone" : getComputedStyle(guest).visibility,
       document.elementFromPoint(2, 2)?.tagName === "WEBVIEW" ? "covers" : "covers nothing"].join(", ");
   });
+}
+
+function changeFramesAsync(mainProcess: MainProcessFixture, code: string): Promise<unknown> {
+  return mainProcess.application.evaluate(({ webContents }, script) => {
+    const page = webContents.getAllWebContents().find(t => t.getURL().includes("/framed?"));
+    return page === undefined ? Promise.reject(new Error("No page with a frame is open.")) : page.mainFrame.executeJavaScript(script);
+  }, code);
 }
 
 function pressEscapeInWindowAsync(mainProcess: MainProcessFixture): Promise<void> {
@@ -4720,6 +4727,75 @@ test.describe("web views", () => {
       expect(await listenAsync()).toBe(1);
       await pressInFirstViewAsync(mainProcess, "Escape");
       await expect.poll(heardAsync).toBe("Escape,Escape");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module hears the address of the link the person points at or reached with the keyboard, also in a frame of another site, and that it is gone, and none an agent's mouse or focus reached", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/link-frame`)}`;
+      const watch = window.locator("[data-fixture-button=pages-watch-links]");
+      await openFullScreenPageAsync(window, origin);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Framed");
+      await watch.dispatchEvent("click");
+      await expect(watch).toHaveAttribute("data-links", "none ");
+      const box = await readViewBoxAsync(window);
+      if (Object.isNull(box))
+        throw new Error("The page's view has no box.");
+      let moves = 0;
+      const pointAsync = (x: number, y: number, heard: string): Promise<void> => expect(async () => {
+        moves += 1;
+        await window.mouse.move(box.x + x + moves % 2, box.y + y);
+        await expect(watch).toHaveAttribute("data-links", heard, { timeout: 500 });
+        if (!heard.endsWith("none "))
+          await expect(watch).toHaveAttribute("data-place", `${x + moves % 2} ${y}`, { timeout: 500 });
+      }).toPass({ timeout: 20_000 });
+
+      const framed = `none ${frameOrigin}/first none `;
+      const afterFrame = `${framed}${frameOrigin}/first none `;
+      const drawn = `${afterFrame}${frameOrigin}/drawn `;
+      const afterDrawn = `${drawn}none ${frameOrigin}/drawn none `;
+      const afterBoth = `${afterDrawn}${frameOrigin}/first none `;
+      await pointAsync(30, 70, `none ${frameOrigin}/first `);
+      await pointAsync(350, 70, framed);
+      await pointAsync(31, 70, `${framed}${frameOrigin}/first `);
+      await changeFramesAsync(mainProcess, "new Promise(resolve => document.body.append(Object.assign(document.createElement('iframe'), { src: '/first', onload: () => resolve(null) })))");
+      await pointAsync(350, 70, afterFrame);
+      await pointAsync(231, 70, drawn);
+      await changeFramesAsync(mainProcess, "new Promise(resolve => document.body.append(Object.assign(document.createElement('iframe'), { src: '/first', onload: () => resolve(null) })))");
+      await pointAsync(231, 70, drawn);
+      await pointAsync(350, 70, `${drawn}none `);
+      await requestAsync(window, "pages.move", { view: 0, x: 340, y: 70 });
+      await pointAsync(231, 70, `${drawn}none ${frameOrigin}/drawn `);
+      await pointAsync(350, 70, afterDrawn);
+      await pointAsync(31, 70, `${afterDrawn}${frameOrigin}/first `);
+      await changeFramesAsync(mainProcess, "new Promise(resolve => Object.assign(document.querySelector('iframe'), { src: '/second', onload: () => resolve(null) }))");
+      await expect(watch).toHaveAttribute("data-links", afterBoth);
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Links");
+      await pointAsync(25, 25, `${afterBoth}${origin}/first `);
+      await pointAsync(75, 25, `${afterBoth}${origin}/first none `);
+      await requestAsync(window, "pages.move", { view: 0, x: 25, y: 25 });
+      await requestAsync(window, "pages.focus", { view: 0, id: "l" });
+      await requestAsync(window, "pages.move", { view: 0, x: 75, y: 25 });
+      await pointAsync(125, 25, `${afterBoth}${origin}/first none ${origin}/second `);
+      const afterAgent = `${afterBoth}${origin}/first none ${origin}/second none `;
+      await pointAsync(75, 25, afterAgent);
+
+      await pressInFirstViewAsync(mainProcess, "Tab", []);
+      const reached = `${afterAgent}${origin}/second `;
+      await expect(watch).toHaveAttribute("data-links", reached);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(watch).toHaveAttribute("data-links", `${reached}none `);
     }
     finally {
       await stopServerAsync(server);

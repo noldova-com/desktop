@@ -22,12 +22,29 @@ export class WebViewPrivacyHeaders {
     const headers = Object.entries(request.requestHeaders ?? {});
     if (!privacy.hyperlinkAuditing && headers.some(([name]) => name.toLowerCase() === Resources.pingToHeader))
       return { cancel: true };
-    const blocksCookie = privacy.thirdPartyCookies === WebViewThirdPartyCookies.Block && request.resourceType === Resources.webSocketResource && !WebViewSite.isSame(request.url, page);
+    const blocksCookie = (request.resourceType === Resources.webSocketResource || Object.isUndefined(request.webContentsId)) && WebViewPrivacyHeaders.blocksCookies(privacy, request.url, page);
     const kept = blocksCookie ? headers.filter(([name]) => name.toLowerCase() !== Resources.cookieHeader) : headers;
     const referred = privacy.referrer === WebViewReferrer.OriginAcrossOrigins
       ? kept.reduce<Record<string, string>>((all, [name, value]) => ({ ...all, ...WebViewPrivacyHeaders.cutReferrer(name, value, request.url) }), {})
       : Object.fromEntries(kept);
     return { cancel: false, requestHeaders: { ...referred, ...privacy.globalPrivacyControl ? { [Resources.globalPrivacyControlHeader]: Resources.globalPrivacyControlOn } : {} } };
+  }
+
+  public static judgeAll(privacy: WebViewPrivacy, request: IWebViewRequest, pages: readonly string[]): IWebViewHeadersAnswer {
+    return pages.reduce<IWebViewHeadersAnswer>((sum, page) => {
+      const answer = WebViewPrivacyHeaders.judge(privacy, { ...request, ...sum }, page);
+      return sum.cancel || answer.cancel ? { cancel: true } : { ...sum, ...answer };
+    }, { cancel: false });
+  }
+
+  public static withoutSetCookies(privacy: WebViewPrivacy, request: IWebViewRequest, pages: readonly string[]): Record<string, string[]> | null {
+    if (!pages.some(t => !WebViewSite.isExempt(t, privacy.exemptSites) && WebViewPrivacyHeaders.blocksCookies(privacy, request.url, t)))
+      return null;
+    return Object.fromEntries(Object.entries(request.responseHeaders ?? {}).filter(([name]) => name.toLowerCase() !== Resources.setCookieHeader));
+  }
+
+  private static blocksCookies(privacy: WebViewPrivacy, url: string, page: string): boolean {
+    return privacy.thirdPartyCookies === WebViewThirdPartyCookies.Block && !WebViewSite.isSame(url, page);
   }
 
   private static cutReferrer(name: string, value: string, url: string): Record<string, string> {
