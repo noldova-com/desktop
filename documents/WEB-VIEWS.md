@@ -177,6 +177,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   The main log says which.
   Back and Forward to a restored entry are judged as any other navigation.
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
+  When more comes before that save, it saves once more two seconds later, since the engine gives what a person typed up to a second after the last key.
   It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position.
   The session of a view whose tab is open stays, however many tabs there are and however long ago it was saved; of those that belong to no open tab, a module keeps the last 200.
   A pane counts as one tab here: while it is open, it keeps every session saved under its keys, also one whose view was never opened again, since the host can't tell whether the module still needs it.

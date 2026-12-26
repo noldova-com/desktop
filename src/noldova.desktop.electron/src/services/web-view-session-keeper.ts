@@ -25,6 +25,7 @@ export class WebViewSessionKeeper {
   private last: string = String.empty;
   private shown: WebViewSavedSession | null;
   private isWaiting: boolean = false;
+  private isChangedAgain: boolean = false;
 
   public readonly saved: WebViewSavedSession | null;
   public readonly keepsFormText: boolean;
@@ -43,13 +44,22 @@ export class WebViewSessionKeeper {
   }
 
   public noteChange(readAsync: () => Promise<WebViewSavedSession | null>): void {
-    if (!this.keepsFormText || this.isWaiting || this.abort.signal.aborted)
+    if (!this.keepsFormText || this.abort.signal.aborted)
       return;
+    if (this.isWaiting) {
+      this.isChangedAgain = true;
+      return;
+    }
     this.isWaiting = true;
     void this.waitAsync(Resources.webViewSessionSaveInterval, this.abort.signal).then(() => true, () => false).then(async isDue => {
+      const isChangedAgain = this.isChangedAgain;
       this.isWaiting = false;
-      if (isDue)
-        this.save(await readAsync());
+      this.isChangedAgain = false;
+      if (!isDue)
+        return;
+      this.save(await readAsync());
+      if (isChangedAgain)
+        this.noteChange(readAsync);
     });
   }
 
