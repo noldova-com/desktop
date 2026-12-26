@@ -84,19 +84,39 @@ export class WebViewHistoryPressTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async judgesAPressAloneOnceTheOtherWasAnsweredOrLongAgo(isAnswered: boolean): Promise<void> {
+  @TestData(1999, true, false)
+  @TestData(1999, false, false)
+  @TestData(2000, true, true)
+  @TestData(2000, false, true)
+  public async judgesAPressAloneTwoSecondsAfterTheOtherWhetherThatWasAnsweredOrNot(milliseconds: number, isAnswered: boolean, expected: boolean): Promise<void> {
     this.press.noteOther("back");
     if (isAnswered)
       this.tell(true);
-    else
-      this.clock.advance(2000);
+    this.clock.advance(milliseconds);
     const asked = this.press.isForPaneAsync("back");
 
     this.tell(false);
 
-    Assert.isTrue(await asked);
+    Assert.areEqual(expected, await asked);
+  }
+
+  @TestMethod
+  @TestData("back", true, false)
+  @TestData("back", false, true)
+  @TestData("Alt+ArrowLeft", true, false)
+  @TestData("Alt+ArrowLeft", false, true)
+  public async movesNothingAfterASecondOtherPressWhenTheFirstOnesAnswerComesLate(press: string, first: boolean, second: boolean): Promise<void> {
+    this.press.noteOther(press);
+    this.clock.advance(2100);
+    this.press.noteOther(press);
+    this.tell(true, press);
+    const asked = this.press.isForPaneAsync(press);
+
+    this.tell(first, press);
+    this.tell(second, press);
+    this.clock.advance(1000);
+
+    Assert.isFalse(await asked);
   }
 
   @TestMethod

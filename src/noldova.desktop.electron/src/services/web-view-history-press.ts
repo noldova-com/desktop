@@ -65,8 +65,9 @@ export class WebViewHistoryPress {
     const report = JsonReader.parse(call.readString(Resources.payloadField));
     const isTaken = report.readBoolean(Resources.isTakenField);
     const open = this.findOpen(report.readString(Resources.pressField));
-    this.asks = this.asks.filter(t => t !== open[0]);
-    for (const ask of isTaken ? open : open.slice(0, 1))
+    const own = open.filter(t => !t.isOther);
+    this.asks = this.asks.filter(t => t !== own[0]);
+    for (const ask of isTaken ? own : own.slice(0, 1))
       ask.settle(!isTaken);
     return true;
   }

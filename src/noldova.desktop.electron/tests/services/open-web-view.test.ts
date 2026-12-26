@@ -1804,6 +1804,7 @@ export class OpenWebViewTests {
 
     const counts: number[] = [];
     for (const [type, pressed] of [["mouseUp", button], ["mouseDown", "left"], ["mouseUp", "left"], ["mouseDown", other], ["mouseUp", button], ["mouseDown", button], ["mouseUp", button], ["mouseUp", button]] as const) {
+      harness.time += type === "mouseDown" ? 2000 : 0;
       await OpenWebViewTests.pressButtonAsync(harness, type, pressed);
       if (type === "mouseUp")
         await OpenWebViewTests.tellHistoryAsync(harness, pressed, false);
@@ -1894,6 +1895,7 @@ export class OpenWebViewTests {
     harness.waits.elapse(1000);
     await OpenWebViewTests.drainAsync();
     const whileBothWereOpen = harness.describe();
+    harness.time = 3000;
     await OpenWebViewTests.clickButtonAsync(harness, "back");
     await OpenWebViewTests.tellHistoryAsync(harness, "back", false);
 
