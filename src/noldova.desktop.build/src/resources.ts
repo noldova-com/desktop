@@ -150,6 +150,7 @@ export class Resources {
   public static readonly addonExtension: string = ".node";
   public static readonly releaseAddonsVariable: string = "RELEASE_ADDONS";
   public static readonly keptAddonsVariable: string = "NOLDOVA_DESKTOP_KEPT_ADDONS";
+  public static readonly githubActionsVariable: string = "GITHUB_ACTIONS";
   public static readonly keptAddonFile: string = "addon.node";
   public static readonly keptAddonHashFile: string = "addon.sha256";
   public static readonly keptAddonTemporaryPrefix: string = "adding-";

@@ -34,6 +34,11 @@ export class KeptAddons {
     this.log = log;
   }
 
+  public static open(environment: NodeJS.ProcessEnv, nodeGyp: NodeGyp, visualStudio: VisualStudio): KeptAddons | null {
+    const folder = environment[Resources.keptAddonsVariable] ?? String.empty;
+    return folder.length === 0 || !Object.isUndefined(environment[Resources.githubActionsVariable]) ? null : new KeptAddons(folder, nodeGyp, visualStudio, environment);
+  }
+
   public async identifyAsync(target: string, source: string, project: string): Promise<string | null> {
     try {
       return ContentHash.ofParts([

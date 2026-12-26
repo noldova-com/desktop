@@ -342,9 +342,8 @@ export class PackageBuild {
 
   private async createBuilderAsync(versions: PackageVersions): Promise<PackageBuilder> {
     const nodeGyp = new NodeGyp(this.runner, this.environment);
-    const keptFolder = this.environment[Resources.keptAddonsVariable] ?? String.empty;
-    const kept = keptFolder.length === 0 ? null : new KeptAddons(keptFolder, nodeGyp, new VisualStudio(this.runner, this.environment), this.environment);
-    const addons = new AddonBuilder(this.layout, nodeGyp, this.platform, this.architecture, this.releaseAddons, undefined, undefined, undefined, undefined, kept);
+    const addons = new AddonBuilder(this.layout, nodeGyp, this.platform, this.architecture, this.releaseAddons, undefined, undefined, undefined, undefined,
+      KeptAddons.open(this.environment, nodeGyp, new VisualStudio(this.runner, this.environment)));
     const root = await RootManifest.readAsync(this.layout.root);
     return new PackageBuilder(this.layout, versions, this.runner, new NpmCommand(this.runner, this.environment), addons, root.protocolVersion);
   }

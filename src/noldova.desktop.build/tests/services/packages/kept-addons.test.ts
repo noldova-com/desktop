@@ -26,6 +26,19 @@ export class KeptAddonsTests {
   private static readonly TARGET: string = "win32-x64";
 
   @TestMethod
+  public opensOnlyWithAFolderAndNeverInGitHubActions(): void {
+    const open = (environment: NodeJS.ProcessEnv): boolean => {
+      const runner = new RecordingRunnerFixture();
+      return KeptAddons.open(environment, new NodeGyp(runner, environment), new VisualStudio(runner, environment)) !== null;
+    };
+
+    Assert.isTrue(open({ [Resources.keptAddonsVariable]: "kept" }));
+    Assert.isFalse(open({}));
+    Assert.isFalse(open({ [Resources.keptAddonsVariable]: "" }));
+    Assert.isFalse(open({ [Resources.keptAddonsVariable]: "kept", [Resources.githubActionsVariable]: "true" }));
+  }
+
+  @TestMethod
   public async givesEachChangeOfWhatAnAddonCompilesWithAKeyOfItsOwnAsync(): Promise<void> {
     await KeptAddonsTests.runAsync(async studio => {
       const identifyAsync = (target: string = KeptAddonsTests.TARGET, environment: NodeJS.ProcessEnv = {}): Promise<string | null> =>
