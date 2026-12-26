@@ -112,6 +112,38 @@ export class RuntimeServerTests {
   }
 
   @TestMethod
+  public waitsNoLongerForAConnectionThatOpensDuringTheWaitAndCountsItInstead(): Promise<void> {
+    return RuntimeServerFixture.runAsync(undefined, async fixture => {
+      using first = await fixture.connectAsync();
+      await fixture.waitUntilAsync(() => fixture.server.connectingCount === 1);
+      const ended = fixture.server.handshakesEndedAsync();
+      using second = await fixture.connectAsync();
+      await fixture.waitUntilAsync(() => fixture.server.connectingCount === 2);
+      const isWaiting = await WaitFixture.isPendingAsync(ended);
+
+      first[Symbol.dispose]();
+      await ended;
+
+      Assert.areEqual("true|1|false", `${isWaiting}|${fixture.server.connectingCount}|${second.isClosed}`);
+    });
+  }
+
+  @TestMethod
+  public closesEachConnectionInItsHandshakeAndEachNewOneUnansweredOnceItAdmitsNoneAndKeepsItsClients(): Promise<void> {
+    return RuntimeServerFixture.runAsync(undefined, async fixture => {
+      const { connection: client } = await fixture.handshakeAsync("cli", RuntimeServerFixture.IDENTITY);
+      using connecting = await fixture.connectAsync();
+      await fixture.waitUntilAsync(() => fixture.server.connectingCount === 1);
+
+      fixture.server.stopAdmitting();
+      using late = await fixture.connectAsync();
+      await WaitFixture.reachAsync("the end of both connections", () => connecting.isClosed && late.isClosed);
+
+      Assert.areEqual("0|0|0|false", `${connecting.frameCount}|${late.frameCount}|${fixture.server.connectingCount}|${client.isClosed}`);
+    });
+  }
+
+  @TestMethod
   public refusesAWrongToken(): Promise<void> {
     return RuntimeServerFixture.runAsync(undefined, async fixture => {
       const { connection, response: answer } = await fixture.handshakeAsync("main", RuntimeServerFixture.IDENTITY, "guess");

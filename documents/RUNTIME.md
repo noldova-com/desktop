@@ -125,6 +125,8 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - A client of the same build may also ask the runtime to keep running while another client is connected; the runtime then touches no work and answers how many clients keep it.
   The main process's quit asks this way, so one client's quit never cancels work another client may be using.
   While another connection is still in its handshake, the runtime answers only once that has ended, at the latest after its 5 seconds, and looks for clients and work then, so a client that is just connecting keeps it too.
+  It doesn't wait for a connection that opens meanwhile: one still in its handshake at that moment keeps the runtime as a client does.
+- Once a runtime has decided to stop, it admits no client: it closes a connection that is still in its handshake, and each new one, without an answer, so that client waits until the directory is let go and starts its own runtime.
 - A runtime of the same build can be asked to prepare for an update with `desktop.update`, which [BUILD.md](BUILD.md#stopping-for-an-update) describes.
   It keeps refusing new clients until the update ends: it watches the installation's folder, so it notices the launch barrier going at once, and checks every 5 seconds whether the barrier's holder still runs, so it notices a holder that has gone before the handoff within 5 seconds; Node can't wait for the exit of a process it didn't start.
   A folder that can't be watched fails `desktop.update` with `Unavailable`, and a watch that fails later ends the update, failing `desktop.update` too if it hasn't answered.
@@ -158,7 +160,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - No launcher starts a runtime while its installation's launch barrier holds.
 - A runtime stops on its own in three ways.
   Once its first client has connected, it stops when it has had no connection and no work for its idle grace, 30 seconds unless its launcher gives another.
-  Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
+  Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1; with work in progress then, it stops once the work has ended, unless a client has connected by then.
   A runtime that no client has reached also stops, and writes why to its log, once the process that started it is gone, as when an app quits or crashes right after its launch.
   It looks once after its start work and then every second until the launcher has connected, at the process `logs/start-<id>.log.waiting` names, and compares that process's start with the one it first saw, so another program that took the id later doesn't count as the launcher.
   When the file is gone, since the launcher connected or gave up, or the process list can't be read, it looks no more and the launch timeout stands.

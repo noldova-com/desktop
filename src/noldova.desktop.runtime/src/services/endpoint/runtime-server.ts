@@ -80,7 +80,8 @@ export class RuntimeServer implements IEventSink {
   private updating: Failure | null = null;
   private readonly saved: Set<number> = new Set();
   private readonly settingAnswers: Set<Promise<void>> = new Set();
-  private readonly handshakeWaits: PromiseWithResolvers<void>[] = [];
+  private readonly handshakeWaits: Map<PromiseWithResolvers<void>, readonly ClientSession[]> = new Map();
+  private isEnding: boolean = false;
   private nextConnection: number = 1;
 
   public readonly closures: ClientClosures;
@@ -117,6 +118,10 @@ export class RuntimeServer implements IEventSink {
     return this.sessions.size;
   }
 
+  public get connectingCount(): number {
+    return this.connecting.length;
+  }
+
   public get isChangingSettings(): boolean {
     return this.settingAnswers.size > 0;
   }
@@ -132,7 +137,7 @@ export class RuntimeServer implements IEventSink {
 
   public handshakesEndedAsync(): Promise<void> {
     const ended = Promise.withResolvers<void>();
-    this.handshakeWaits.push(ended);
+    this.handshakeWaits.set(ended, this.connecting);
     this.checkHandshakes();
     return ended.promise;
   }
@@ -165,6 +170,12 @@ export class RuntimeServer implements IEventSink {
   public admit(): void {
     this.refusal = null;
     for (const session of this.refusals.keys())
+      session.end();
+  }
+
+  public stopAdmitting(): void {
+    this.isEnding = true;
+    for (const session of this.connecting)
       session.end();
   }
 
@@ -223,6 +234,10 @@ export class RuntimeServer implements IEventSink {
       await rm(this.socketPath, { force: true });
   }
 
+  private get connecting(): readonly ClientSession[] {
+    return [...this.sessions].filter(t => RuntimeServer.isConnecting(t));
+  }
+
   private static isConnecting(session: ClientSession): boolean {
     return session.state === SessionState.AwaitingHandshake || session.state === SessionState.Verifying;
   }
@@ -248,10 +263,12 @@ export class RuntimeServer implements IEventSink {
   }
 
   private checkHandshakes(): void {
-    if ([...this.sessions].some(t => RuntimeServer.isConnecting(t)))
-      return;
-    for (const wait of this.handshakeWaits.splice(0))
+    for (const [wait, awaited] of this.handshakeWaits) {
+      if (awaited.some(t => RuntimeServer.isConnecting(t)))
+        continue;
+      this.handshakeWaits.delete(wait);
       wait.resolve();
+    }
   }
 
   private enter(session: ClientSession, state: SessionState, client: string): void {
@@ -345,6 +362,10 @@ export class RuntimeServer implements IEventSink {
   }
 
   private accept(socket: Socket): void {
+    if (this.isEnding) {
+      socket.destroy();
+      return;
+    }
     this.mainProcessCheck.accept?.(socket);
     const session = new ClientSession(socket, this.nextConnection++, this.settings.maximumFrameLength, this.listener);
     this.sessions.add(session);

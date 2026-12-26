@@ -46,7 +46,7 @@ export class StopMethod implements IMethodHandler {
 
     this.accept(context, request);
     this.work.cancelAll();
-    setImmediate(() => this.stop(Resources.stoppedByRequest));
+    this.stop(Resources.stoppedByRequest);
     return null;
   }
 }

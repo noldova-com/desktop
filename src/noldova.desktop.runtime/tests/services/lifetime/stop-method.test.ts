@@ -122,4 +122,55 @@ export class StopMethodTests {
       Assert.areEqual(connects || works ? "test" : "request", await host.waitForStopAsync());
     });
   }
+
+  @TestMethod
+  public keepsTheRuntimeForAConnectionThatOpensWhileItWaitsForAnother(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const { connection: leaving } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const endpoint = Endpoint.parse((await fixture.readDiscoveryAsync()).endpoint);
+      using first = await RawConnectionFixture.connectAsync(endpoint);
+      await RuntimeHostFixture.callAsync(leaving, "main:1", ShellMethods.work, null);
+
+      leaving.sendMessages(new Request("main:2", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true, true).toJson()));
+      await RuntimeHostFixture.callAsync(leaving, "main:3", ShellMethods.work, null);
+      using second = await RawConnectionFixture.connectAsync(endpoint);
+      await RuntimeHostFixture.callAsync(leaving, "main:4", ShellMethods.work, null);
+      first[Symbol.dispose]();
+      const answer = await leaving.readAnswerAsync("main:2");
+
+      Assert.areEqual("{\"keptFor\":1}|false", `${JSON.stringify(answer.payload)}|${second.isClosed}`);
+      Assert.isTrue(await WaitFixture.isPendingAsync(host.waitForStopAsync()));
+      host.requestStop("test");
+      Assert.areEqual("test", await host.waitForStopAsync());
+    });
+  }
+
+  @TestMethod
+  public admitsNoClientFromItsDecisionToStopUntilItsEnd(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const { connection: leaving } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const discovery = await fixture.readDiscoveryAsync();
+      const greeting = new Handshake("cli:0", RuntimeBuild.identity, discovery.token, "cli");
+      using connecting = await RawConnectionFixture.connectAsync(Endpoint.parse(discovery.endpoint));
+      await RuntimeHostFixture.callAsync(leaving, "main:1", ShellMethods.work, null);
+      const work = host.work.begin("Indexing the project");
+      const decided = Promise.withResolvers<RawConnectionFixture>();
+      work.signal.addEventListener("abort", () => {
+        connecting.sendMessages(greeting);
+        RawConnectionFixture.connectAsync(Endpoint.parse(discovery.endpoint)).then(t => {
+          t.sendMessages(greeting);
+          decided.resolve(t);
+        }, decided.reject);
+      });
+
+      leaving.sendMessages(new Request("main:2", ShellMethods.stop, new StopRequest(StopPolicy.StopWork).toJson()));
+      using late = await decided.promise;
+      await WaitFixture.reachAsync("the end of both connections", () => connecting.isClosed && late.isClosed);
+
+      Assert.areEqual("0|0", `${connecting.frameCount}|${late.frameCount}`);
+      Assert.areEqual("request", await host.waitForStopAsync());
+    });
+  }
 }
