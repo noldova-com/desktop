@@ -28,6 +28,7 @@ import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { WebViewHandle } from "../../../src/app/models/web-view-handle";
+import { AutomaticFocusService } from "../../../src/app/services/automatic-focus.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
@@ -1715,6 +1716,67 @@ describe("WebViewService", () => {
 
       expect([afterTake, moves]).toEqual([second.guest, 3]);
       expect([moved, document.activeElement]).toEqual([first.guest, first.guest]);
+    });
+
+    it("leaves the focus in the page the person is in once both pages' inputs, each taking it, have ended", async () => {
+      const first = await focusableAsync();
+      const second = await focusableAsync();
+      first.frame.style.setProperty("visibility", "visible");
+      second.guest.focus();
+      input(first, WebViewInputKind.Start);
+      input(second, WebViewInputKind.Start);
+
+      takeFocus(first);
+      input(first, WebViewInputKind.End);
+      const afterFirst = document.activeElement;
+      takeFocus(second);
+      input(second, WebViewInputKind.End);
+
+      expect([afterFirst, document.activeElement]).toEqual([second.guest, second.guest]);
+    });
+
+    it("doesn't take another page's input for the person when both took the focus with nothing focused before", async () => {
+      const first = await focusableAsync();
+      const second = await focusableAsync();
+      first.frame.style.setProperty("visibility", "visible");
+      person.blur();
+      input(first, WebViewInputKind.Start);
+      input(second, WebViewInputKind.Start);
+      first.guest.focus();
+
+      takeFocus(second);
+      const afterSecond = document.activeElement;
+      takeFocus(first);
+
+      expect([afterSecond, document.activeElement]).toEqual([document.body, first.guest]);
+    });
+
+    it("gives the focus back to the person's element when the window moves it into the page on its own while an input is open, and leaves it there with none open", async () => {
+      const handle = await focusableAsync();
+      const automatic = TestBed.inject(AutomaticFocusService);
+      person.focus();
+
+      input(handle, WebViewInputKind.Start);
+      automatic.run(() => handle.guest.focus());
+      const whileOpen = document.activeElement;
+      input(handle, WebViewInputKind.End);
+      automatic.run(() => handle.guest.focus());
+
+      expect([whileOpen, document.activeElement]).toEqual([person, handle.guest]);
+    });
+
+    it("gives the focus back to the person's element, not to the page, when a box of the page they went into ends while an input is open", async () => {
+      const handle = await focusableAsync();
+      person.focus();
+      input(handle, WebViewInputKind.Start);
+      const box = { id: 1, kind: PageBoxKind.Message, host: "example.com", text: "Go on?", preset: "Untitled", offersStop: false };
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Box, box });
+      await vi.waitFor(() => expect(handle.frame.querySelector(".nol-page-box-cover button")).not.toBeNull());
+      const shown = document.activeElement;
+      DomFixture.one(handle.frame, ".nol-page-box-cover button").focus();
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.BoxEnded, id: 1 });
+
+      expect([shown, document.activeElement]).toEqual([person, person]);
     });
 
     it("focuses the page's element with the options the window gives", async () => {

@@ -469,7 +469,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public showView(moduleId: string, name: string): void {
-    this.changeView(new PendingViewChange(moduleId, this.activatingModules.has(moduleId), null, () => this.instances.show(new ViewTab(name))));
+    this.changeView(new PendingViewChange(moduleId, this.activatingModules.has(moduleId), null, () => this.instances.showForModule(new ViewTab(name))));
   }
 
   public hideViewDock(moduleId: string, name: string, instance: string | null): void {

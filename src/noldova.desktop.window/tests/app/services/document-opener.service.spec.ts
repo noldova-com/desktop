@@ -14,6 +14,7 @@ import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
+import { AutomaticFocusService } from "../../../src/app/services/automatic-focus.service";
 import { DocumentOpenerService } from "../../../src/app/services/document-opener.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
@@ -176,7 +177,7 @@ describe("DocumentOpenerService", () => {
     expect(layout.layout().documents.tabs).toEqual([note("2")]);
   });
 
-  it("moves focus to the tab that shows next when focus was in the closed document, and leaves it where it is otherwise", () => {
+  it("moves focus to the tab that shows next when focus was in the closed document, as an automatic move, and leaves it where it is otherwise", () => {
     ["1", "2"].forEach(t => opener.open("notes", "notes.note", t, new DocumentHeading(`Note ${t}`), false));
     const tabs = ["1", "2"].map(t => {
       const element = document.createElement("button");
@@ -184,6 +185,9 @@ describe("DocumentOpenerService", () => {
       return document.body.appendChild(element);
     });
     const outside = document.body.appendChild(document.createElement("button"));
+    const automatic = TestBed.inject(AutomaticFocusService);
+    const moves: boolean[] = [];
+    tabs.forEach(t => t.addEventListener("focusin", () => moves.push(automatic.isRunning)));
 
     outside.focus();
     opener.open("notes", "notes.note", "3", new DocumentHeading("Note 3"), false);
@@ -197,6 +201,7 @@ describe("DocumentOpenerService", () => {
     [...tabs, outside].forEach(t => t.remove());
 
     expect([kept, moved]).toEqual([outside, tabs[0]]);
+    expect(moves).toEqual([true]);
   });
 
   it("closes a split document group with the last document in it", () => {

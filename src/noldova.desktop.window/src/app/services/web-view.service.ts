@@ -38,6 +38,7 @@ import { ProductName } from "../models/product-name.js";
 import { ShownPageBox } from "../models/shown-page-box.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
+import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { CommandService } from "./command.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
@@ -64,6 +65,7 @@ export class WebViewService {
   private readonly application: ApplicationRef = inject(ApplicationRef);
   private readonly handles: Map<string, WebViewHandle> = new Map();
   private readonly downloadListeners: Map<string, Set<(download: WebViewDownload) => void>> = new Map();
+  private readonly automaticFocus: AutomaticFocusService = inject(AutomaticFocusService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
@@ -143,7 +145,7 @@ export class WebViewService {
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     WebViewService.showFromFirstPage(handle.guest);
-    WebViewService.focusForPerson(handle);
+    this.focusForPerson(handle);
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
@@ -274,11 +276,12 @@ export class WebViewService {
     return guest;
   }
 
-  private static focusForPerson(handle: WebViewHandle): void {
+  private focusForPerson(handle: WebViewHandle): void {
     const { guest } = handle;
     const focus = guest.focus.bind(guest);
     guest.focus = (options): void => {
-      handle.keptFocus = null;
+      if (!this.automaticFocus.isRunning)
+        handle.keptFocus = null;
       focus(options);
     };
   }

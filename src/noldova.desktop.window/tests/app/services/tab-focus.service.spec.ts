@@ -10,6 +10,7 @@ import { TestBed } from "@angular/core/testing";
 
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
+import { AutomaticFocusService } from "../../../src/app/services/automatic-focus.service";
 import { TabFocusService } from "../../../src/app/services/tab-focus.service";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { PageFocusFixture } from "../../fixtures/page-focus.fixture";
@@ -162,6 +163,40 @@ describe("TabFocusService", () => {
     finally {
       page.remove();
       other.remove();
+    }
+  });
+
+  it("marks only the focus it moves for a module as automatic, into the page of the tab that shows once a module closed another and into content a module asked for", () => {
+    const focus = TestBed.inject(TabFocusService);
+    const automatic = TestBed.inject(AutomaticFocusService);
+    const noted = PageFocusFixture.note(plan);
+    const moves: boolean[] = [];
+    noted.field.addEventListener("focusin", () => moves.push(automatic.isRunning));
+    const enter = (): boolean => {
+      moves.push(automatic.isRunning);
+      return false;
+    };
+    try {
+      elements[0]?.focus();
+      focus.focusIfLostForModule(plan);
+      TestBed.tick();
+      const kept = document.activeElement;
+      elements[0]?.blur();
+      focus.focusIfLost(plan);
+      TestBed.tick();
+      noted.field.blur();
+      focus.focusIfLostForModule(plan);
+      TestBed.tick();
+      focus.focusContentForModule(plan);
+      const forModule = focus.enterContent(enter);
+      focus.focusContent(plan);
+      focus.enterContent(enter);
+
+      expect([kept, forModule, automatic.isRunning]).toEqual([elements[0], false, false]);
+      expect(moves).toEqual([false, true, true, false]);
+    }
+    finally {
+      noted.remove();
     }
   });
 
