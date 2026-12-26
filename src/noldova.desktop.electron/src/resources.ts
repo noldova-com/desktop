@@ -410,13 +410,15 @@ export class Resources {
   let isOver = true;
   let isNew = true;
   let timer;
+  let frame;
   const hear = event => {
     if (!event.isTrusted || !event.cancelable || event.defaultPrevented || event.ctrlKey || isOver && (!event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)))
       return;
     event.preventDefault();
     isOver = false;
     clearTimeout(timer);
-    timer = setTimeout(end, ${Resources.wheelZoomEndTime});
+    cancelAnimationFrame(frame);
+    timer = setTimeout(() => { frame = requestAnimationFrame(end); }, ${Resources.wheelZoomEndTime});
     if (!event.metaKey || event.deltaY === 0)
       return;
     globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, isNew }));

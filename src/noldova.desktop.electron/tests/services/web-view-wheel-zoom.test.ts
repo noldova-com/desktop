@@ -120,7 +120,7 @@ export class WebViewWheelZoomTests {
     page.hold(false);
     const late = page.turn(1200, { deltaY: 5, metaKey: false });
     const stillHeard = page.listeners.length;
-    page.runTimers();
+    page.rest();
 
     Assert.areEqual("true,true,true", [first, second, late].join(","));
     Assert.areEqual("[{\"down\":40,\"notches\":-1,\"ratio\":2,\"time\":1000,\"isNew\":true},{\"down\":2,\"notches\":0,\"ratio\":2,\"time\":1100,\"isNew\":false}]", `[${page.told.join(",")}]`);
@@ -134,7 +134,7 @@ export class WebViewWheelZoomTests {
     page.turn(1000, { deltaY: 2 });
     page.hold(false);
     page.hold(true);
-    page.runTimers();
+    page.rest();
     const held = page.listeners.length;
     page.hold(false);
     page.hold(false);
@@ -163,12 +163,27 @@ export class WebViewWheelZoomTests {
     page.turn(1000);
     const whileBusy = page.turn(1400, { metaKey: false });
     page.turn(1800);
-    page.runTimers();
+    page.rest();
     const withoutCmd = page.turn(2200, { metaKey: false });
     page.turn(2300);
 
     Assert.areEqual("true,false", [whileBusy, withoutCmd].join(","));
     Assert.areEqual("true,false,true", page.told.map(t => /"isNew":(true|false)/.exec(t)?.[1]).join(","));
+  }
+
+  @TestMethod
+  public holdsTheScrollWhenABusyPagesTimerRunsOutBeforeItHearsTheTurnThatWaits(): void {
+    const page = WebViewWheelZoomTests.open();
+    page.turn(1000);
+    page.hold(false);
+    page.runTimers();
+    const waited = page.turn(1010, { metaKey: false });
+    page.runTimers();
+    page.turn(1020);
+    page.rest();
+
+    Assert.areEqual("true,0", `${waited},${page.listeners.length}`);
+    Assert.areEqual("true,false", page.told.map(t => /"isNew":(true|false)/.exec(t)?.[1]).join(","));
   }
 
   @TestMethod

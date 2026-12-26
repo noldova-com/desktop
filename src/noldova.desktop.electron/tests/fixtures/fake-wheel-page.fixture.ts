@@ -16,7 +16,8 @@ import { Resources } from "../../src/resources.js";
 export class FakeWheelPage {
   private readonly page: object;
   private readonly timers: Map<number, () => void> = new Map<number, () => void>();
-  private lastTimer: number = 0;
+  private readonly frames: Map<number, () => void> = new Map<number, () => void>();
+  private lastWait: number = 0;
 
   public readonly told: string[] = [];
   public listeners: readonly ((event: object) => void)[] = [];
@@ -33,15 +34,10 @@ export class FakeWheelPage {
       },
       devicePixelRatio: 2,
       noldovaNoteWheel: (report: string) => this.told.push(report),
-      setTimeout: (action: () => void) => {
-        this.lastTimer += 1;
-        this.timers.set(this.lastTimer, action);
-        return this.lastTimer;
-      },
-      clearTimeout: (timer: number | undefined) => {
-        if (!Object.isUndefined(timer))
-          this.timers.delete(timer);
-      }
+      setTimeout: (action: () => void) => this.wait(this.timers, action),
+      clearTimeout: (timer: number | undefined) => FakeWheelPage.drop(this.timers, timer),
+      requestAnimationFrame: (action: () => void) => this.wait(this.frames, action),
+      cancelAnimationFrame: (frame: number | undefined) => FakeWheelPage.drop(this.frames, frame)
     });
   }
 
@@ -63,8 +59,28 @@ export class FakeWheelPage {
   }
 
   public runTimers(): void {
-    const waiting = [...this.timers.values()];
-    this.timers.clear();
+    FakeWheelPage.run(this.timers);
+  }
+
+  public rest(): void {
+    this.runTimers();
+    FakeWheelPage.run(this.frames);
+  }
+
+  private wait(waits: Map<number, () => void>, action: () => void): number {
+    this.lastWait += 1;
+    waits.set(this.lastWait, action);
+    return this.lastWait;
+  }
+
+  private static drop(waits: Map<number, () => void>, id: number | undefined): void {
+    if (!Object.isUndefined(id))
+      waits.delete(id);
+  }
+
+  private static run(waits: Map<number, () => void>): void {
+    const waiting = [...waits.values()];
+    waits.clear();
     for (const run of waiting)
       run();
   }

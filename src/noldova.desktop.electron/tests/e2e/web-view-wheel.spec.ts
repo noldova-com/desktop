@@ -22,6 +22,7 @@ const inPage = 60;
 const inFrame = 300;
 const start = 1000;
 const drag = [6, 14, 22, 27, 25, 29];
+const busyTime = 1000;
 const oneSentNotch = /^1\.(1|25)$/;
 
 const test = base.extend<{ server: Server }>({
@@ -31,6 +32,11 @@ const test = base.extend<{ server: Server }>({
         : `<iframe src="http://localhost:${request.socket.localPort}/frame" style="position:fixed;left:200px;top:0;width:200px;height:75px;border:0"></iframe>`;
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Long</title><body style="margin:0;height:9000px">${frame}<script>
   addEventListener("mousemove", () => globalThis.hears = true);
+  addEventListener("resize", () => {
+    const end = performance.now() + (globalThis.busyTime ?? 0);
+    globalThis.busyTime = 0;
+    while (performance.now() < end);
+  });
   addEventListener("wheel", event => {
     globalThis.bound += event.cancelable ? 0 : 1;
     if (globalThis.isMap)
@@ -173,6 +179,24 @@ test.describe("a page that zooms by the wheel", () => {
     await expect.poll(async () => Number(before) - Number((await readFramesAsync(mainProcess, "scrollY"))[0])).toBeGreaterThan(100);
     await expectZoomAsync(mainProcess, "1.1");
     await mainProcess.checkpointAsync("web-view-wheel-scroll");
+  });
+
+  test("keeps the rest of a scroll that a busy page hears late from the page and from the zoom once Cmd is up", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Other systems zoom with Ctrl.");
+    await openAsync(mainProcess, server);
+    await holdAsync(mainProcess, true);
+    await readFramesAsync(mainProcess, `globalThis.busyTime = ${busyTime}`);
+
+    await scrollAsync(mainProcess, drag, ["meta"]);
+    await expectZoomAsync(mainProcess, "1.1");
+    await scrollAsync(mainProcess, drag, []);
+    await endScrollAsync(mainProcess);
+
+    expect((await readFramesAsync(mainProcess, "globalThis.busyTime"))[0], "the page was busy after the step").toBe(0);
+    expect(await readFramesAsync(mainProcess, "scrollY")).toEqual([start, start]);
+    await expectZoomAsync(mainProcess, "1.1");
+    await holdAsync(mainProcess, false);
+    await mainProcess.checkpointAsync("web-view-wheel-busy");
   });
 
   test("zooms with Ctrl and the wheel as the engine tells it on Windows and Linux", async ({ mainProcess, server }) => {
