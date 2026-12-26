@@ -18,6 +18,7 @@ export class FakeSecretStorageHost implements ISecretStorageHost {
   public hasFixedKey: boolean = false;
   public keyMark: string = "v11";
   public probes: number = 0;
+  public asks: number = 0;
   public backend: string = "gnome_libsecret";
   public encryptFailure: Error | null = null;
   public saveFailure: Error | null = null;
@@ -26,6 +27,7 @@ export class FakeSecretStorageHost implements ISecretStorageHost {
   public readonly decrypted: string[] = [];
 
   public isAsyncEncryptionAvailable(): Promise<boolean> {
+    this.asks += 1;
     return this.answer ?? Promise.resolve(this.isAvailable);
   }
 

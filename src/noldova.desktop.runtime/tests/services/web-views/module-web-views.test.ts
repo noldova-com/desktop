@@ -46,7 +46,12 @@ export class ModuleWebViewsTests {
     const sending = context.webViews.relay.sendAsync("1", "Page.captureScreenshot", { format: "png" }, 5000);
     const browsing = context.webViews.setAllowedOriginsAsync("1", [], true);
     const choosing = context.webViews.clearProfileAsync("workspace-1", [WebViewDataKind.SiteData]);
-    const answers = [{ kind: "Refused", origin: "https://example.net" }, { kind: "NoHistory" }, null, null, null, null, null, null, { data: "AAAA" }, null, null];
+    const removing = [
+      context.webViews.removeKeptEntriesAsync("workspace-1"),
+      context.webViews.removeKeptEntriesAsync("workspace-1", { hosts: ["example.com"] }),
+      context.webViews.removeKeptEntriesAsync("workspace-1", { addresses: ["https://example.com/"] })
+    ];
+    const answers = [{ kind: "Refused", origin: "https://example.net" }, { kind: "NoHistory" }, null, null, null, null, null, null, { data: "AAAA" }, null, null, null, null, null];
     center.answer(7, new WebViewAnswered(1, [{ id: "1", module: "notes", pane: { name: "notes.note", instance: "plan" }, profileKey: "workspace-1" }]));
     answers.forEach((t, index) => center.answer(7, new WebViewAnswered(index + 2, t)));
     const moves = [await navigating, await moving];
@@ -59,6 +64,8 @@ export class ModuleWebViewsTests {
     const reply = await sending;
     await browsing;
     await choosing;
+    await Promise.all(removing);
+    const noEntry = await Assert.throwsAsync(() => context.webViews.removeKeptEntriesAsync("workspace-1", {}), ArgumentException);
     const noKind = await Assert.throwsAsync(() => context.webViews.clearProfileAsync("workspace-1", []), ArgumentException);
     const notMove = await Assert.throwsAsync(() => context.webViews.actAsync("1", WebViewAction.List), ArgumentException);
     await yieldTurn();
@@ -66,7 +73,7 @@ export class ModuleWebViewsTests {
     Assert.areEqual("Refused https://example.net,NoHistory null", moves.map(t => `${t.kind} ${t.origin}`).join(","));
     Assert.areEqual("{\"data\":\"AAAA\"}", JSON.stringify(reply));
     Assert.areEqual("action", notMove.parameterName);
-    Assert.areEqual("value", noKind.parameterName);
+    Assert.areEqual("value,value", [noKind, noEntry].map(t => t.parameterName).join(","));
     Assert.areEqual("1 plan", context.webViews.list().map(t => `${t.id} ${t.pane.instance}`).join(","));
     Assert.areEqual([
       "{\"call\":1,\"module\":\"notes\",\"action\":\"List\"}",
@@ -80,7 +87,10 @@ export class ModuleWebViewsTests {
       "{\"call\":9,\"module\":\"notes\",\"action\":\"ClearProfile\",\"value\":\"workspace-1\"}",
       "{\"call\":10,\"module\":\"notes\",\"action\":\"Send\",\"view\":\"1\",\"value\":{\"method\":\"Page.captureScreenshot\",\"params\":{\"format\":\"png\"},\"timeoutMilliseconds\":5000}}",
       JSON.stringify({ call: 11, module: "notes", action: "SetPublicNavigation", view: "1", value: [] }),
-      JSON.stringify({ call: 12, module: "notes", action: "ClearProfile", value: { profileKey: "workspace-1", kinds: ["SiteData"] } })
+      JSON.stringify({ call: 12, module: "notes", action: "ClearProfile", value: { profileKey: "workspace-1", kinds: ["SiteData"] } }),
+      JSON.stringify({ call: 13, module: "notes", action: "RemoveKeptEntries", value: "workspace-1" }),
+      JSON.stringify({ call: 14, module: "notes", action: "RemoveKeptEntries", value: { profileKey: "workspace-1", entries: { hosts: ["example.com"], addresses: [] } } }),
+      JSON.stringify({ call: 15, module: "notes", action: "RemoveKeptEntries", value: { profileKey: "workspace-1", entries: { hosts: [], addresses: ["https://example.com/"] } } })
     ].join("\n"), sink.sent.map(([event]) => JSON.stringify(event.payload)).join("\n"));
   }
 
