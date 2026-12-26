@@ -974,7 +974,13 @@ export declare enum WebViewEventKind {
    * The person asked for a context menu in the view, with a right click or the keyboard, and the page didn't take it for a menu of its own;
    * its details are the `menu`, a `WebViewContextMenu`'s wire form. Only the window part gets it.
    */
-  ContextMenu = "ContextMenu"
+  ContextMenu = "ContextMenu",
+
+  /**
+   * The view's developer tools opened or closed, also when the person closed their window; its details are `isOpen`.
+   * Only the window part gets it.
+   */
+  DeveloperTools = "DeveloperTools"
 }
 
 /**
