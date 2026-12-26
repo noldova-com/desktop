@@ -13,6 +13,7 @@ import { Resources } from "../resources.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+import { WebViewTransportRule } from "./web-view-transport-rule.js";
 
 export class WebViewContentsRules {
   public static listen(contents: IWebViewContents, refuse: (request: string) => void): void {
@@ -42,6 +43,6 @@ export class WebViewContentsRules {
     printGuard.start(contents);
     await contents.debugger.sendCommand(Resources.pageEnableMethod, {});
     await privacyGuard.attachAsync(contents);
-    await Promise.all([WebViewFileRule.refuseChoosersAsync(contents), WebViewFileRule.refuseDropsAsync(contents, noteDrops)]);
+    await Promise.all([WebViewTransportRule.removeAsync(contents), WebViewFileRule.refuseChoosersAsync(contents), WebViewFileRule.refuseDropsAsync(contents, noteDrops)]);
   }
 }
