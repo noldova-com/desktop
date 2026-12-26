@@ -4657,6 +4657,43 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(true, "1,0,load https://example.com/home")
+  @TestData(false, "1,1,restore 0 https://example.com/old ")
+  public async dropsTheOldSessionOfAViewThatStartsFreshInATemporarySessionTooAndKeepsAnothers(startsFresh: boolean, expected: string): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      await using first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const old = await first.openAsync("tab-1");
+      await first.host.navigateAsync(1, "browser", "1", "https://example.com/old");
+      old.contents.show("https://example.com/old");
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      const counts = [await first.filesAsync()];
+      await CookiesFileFixture.writeAsync(join(first.profile, "Cookies"), ["v11abc"]);
+      await using second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      second.storage.hasFixedKey = true;
+      const guest = await second.openAsync("tab-1", undefined, "browser.workspace-1", false, null, startsFresh);
+      second.engine.session("browser.workspace-1").addresses.set("example.com", ["93.184.216.34"]);
+      await second.host.navigateAsync(1, "browser", "1", "https://example.com/new", true);
+      guest.contents.show("https://example.com/new");
+      second.host.closeWindow(1);
+      await second.settleAsync();
+      counts.push(await second.filesAsync());
+      await rm(join(first.profile, "Cookies"));
+      await using third = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const reopened = await third.openAsync("tab-1");
+      await third.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
+
+      const actual = [...counts, reopened.contents.calls[0]].join(",");
+      Assert.areEqual("true", [...new Set(second.temporaryNotes)].join(","));
+      Assert.isTrue(actual.startsWith(expected), actual);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
   public async restoresAndKeepsNothingFromBeforeAClearThatCameWhileTheViewWasOpening(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {

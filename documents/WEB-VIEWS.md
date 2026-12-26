@@ -146,7 +146,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
   So the window part calls it once for each view it opens, with the address it wants when there is nothing to restore, such as a browser tab's saved one.
   A call of the relay's `sendAsync` before that also restores it.
-- A view opened with `startsFresh` too drops what is kept under the key, also where the secret storage doesn't answer: its opening navigation loads its URL, the old session never comes back, and what the view shows from then on is kept.
+- A view opened with `startsFresh` too drops what is kept under the key, also where the secret storage doesn't answer: its opening navigation loads its URL, the old session never comes back, and what the view shows from then on is kept, except in a [temporary session](#sign-ins-the-system-protects), which drops the old one too and keeps nothing new.
   That is for a tab that must come back with its address alone; without the key instead, the old session would stay and come back at a later start, when the tab has long moved on.
 - An opening navigation never takes the place of another: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
   Every other `navigateAsync`, from either part, loads its address unless one asked for after it has loaded first, as when the later one's host name is looked up faster; the earlier one then loads nothing and answers `Started`, so the view ends on the address asked for last.
@@ -1418,7 +1418,7 @@ Noldova Desktop then sees to two things, for every app with web views; no module
   A key that comes later counts from the next start.
 - In a temporary session, sites know nothing of the person and keep nothing after the start.
   Their other saved data, such as local storage, is away for that start too, and comes back with the next start that gets the key.
-  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are.
+  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are, except one whose view opens with `startsFresh`, which is dropped, and what the module has taken out of them.
 - `clearSiteDataAsync` and `findStoredSitesAsync` fail with `Unavailable` there, since they'd have to open the kept session.
   Clearing the whole profile empties both sessions, and the next start is a usual one again, also without a key.
 - On Windows the engine makes a new key where the old one is lost, so there is no temporary session.
