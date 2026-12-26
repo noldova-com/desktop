@@ -4904,6 +4904,8 @@ test.describe("web views", () => {
         await moveAsync(25);
         await expect(watch).toHaveAttribute("data-links", / \S+\/first $/);
         await moveAsync(-5, 26);
+        for (const x of round % 2 === 0 ? [] : [27, 28, 29])
+          await moveAsync(x);
         await moveAsync(75);
         await expect(watch, "The link stayed after the mouse left it.").toHaveAttribute("data-links", / none $/);
         await moveAsync(76);

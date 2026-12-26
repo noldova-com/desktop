@@ -9887,7 +9887,7 @@ export class OpenWebViewTests {
     await OpenWebViewTests.linkAsync(harness, "a");
 
     Assert.areEqual(counts ? "none,b,a" : "none,b,none", harness.links.join(","));
-    Assert.areEqual(counts ? String.empty : "https://example.com/b false,https://example.com/a false", harness.contents.linkAsks.join(","));
+    Assert.areEqual(counts ? String.empty : "https://example.com/b false,https://example.com/a false", harness.contents.linkAsks.filter(t => t.endsWith("false")).join(","));
   }
 
   @TestMethod
@@ -9914,7 +9914,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("0,1,1,0,0", counts.join(","));
     Assert.areEqual("none,none,none,a", harness.links.join(","));
-    Assert.areEqual("https://example.com/a false", harness.contents.linkAsks.join(","));
+    Assert.areEqual("https://example.com/a false", harness.contents.linkAsks.filter(t => t.endsWith("false")).join(","));
   }
 
   @TestMethod

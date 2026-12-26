@@ -15,13 +15,17 @@ import { Resources } from "../resources.js";
 export class WebViewLinkWatch {
   private readonly tell: (link: WebViewLink | null) => void;
   private readonly findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean> | undefined;
+  private readonly reachAsync: (address: string) => Promise<unknown> | undefined;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly now: () => number;
   private isAgents: boolean = false;
   private isHeld: boolean = false;
   private isDoubted: boolean = false;
-  private isQuick: boolean = false;
+  private isReached: boolean = true;
+  private isMissable: boolean = false;
   private isUnsure: boolean = false;
+  private hasAsked: boolean = false;
+  private change: number = 0;
   private notedAt: number = Number.NEGATIVE_INFINITY;
   private isRefused: boolean = false;
   private isWaiting: boolean = false;
@@ -34,9 +38,10 @@ export class WebViewLinkWatch {
   private isWatchedValue: boolean = false;
 
   public constructor(tell: (link: WebViewLink | null) => void, findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean> | undefined,
-    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
+    reachAsync: (address: string) => Promise<unknown> | undefined, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
     this.tell = tell;
     this.findAsync = findAsync;
+    this.reachAsync = reachAsync;
     this.waitAsync = waitAsync;
     this.now = now;
   }
@@ -48,6 +53,7 @@ export class WebViewLinkWatch {
   public follow(isWatched: boolean): void {
     this.isWatchedValue = isWatched;
     this.forget();
+    this.isReached = true;
     this.pointer = null;
     this.told = null;
     if (isWatched)
@@ -60,8 +66,12 @@ export class WebViewLinkWatch {
     const now = this.now();
     const noted = address === String.empty ? null : address;
     this.turn += 1;
-    this.isQuick = noted !== this.address && now - this.notedAt < Resources.linkQuickLimit;
-    this.isUnsure = this.isQuick;
+    this.isMissable = (noted !== this.address || this.isMissable) && (!this.isReached || now - this.notedAt < Resources.linkQuickLimit);
+    this.isUnsure = this.isMissable;
+    this.hasAsked = false;
+    this.change += 1;
+    this.isReached = false;
+    setImmediate(change => void this.hearPageAsync(address, change), this.change);
     this.naming += 1;
     this.notedAt = now;
     this.address = noted;
@@ -84,10 +94,7 @@ export class WebViewLinkWatch {
     this.pointer = pointer ?? this.pointer;
     this.link = this.read();
     this.isDoubted ||= this.isHeld;
-    if (this.isQuick && !Object.isNull(pointer)) {
-      this.isQuick = false;
-      this.isUnsure = true;
-    }
+    this.isUnsure ||= this.isMissable;
     this.update();
   }
 
@@ -103,6 +110,7 @@ export class WebViewLinkWatch {
     this.turn += 1;
     if (isMainFrame) {
       this.isHeld = false;
+      this.isReached = true;
       this.forget();
     }
     else
@@ -138,7 +146,7 @@ export class WebViewLinkWatch {
     this.naming += 1;
     this.address = null;
     this.isDoubted = false;
-    this.isQuick = false;
+    this.isMissable = false;
     this.isUnsure = false;
     this.isRefused = false;
     this.link = null;
@@ -153,7 +161,7 @@ export class WebViewLinkWatch {
     if (this.isWaiting || this.isSettled)
       return;
     this.isWaiting = true;
-    void this.waitAsync(this.isRefused ? Resources.linkRepeatInterval : Resources.linkAddressInterval, new AbortController().signal).then(() => this.sendAsync());
+    void this.waitAsync(this.isRefused || this.isUnsure && this.hasAsked ? Resources.linkRepeatInterval : Resources.linkAddressInterval, new AbortController().signal).then(() => this.sendAsync());
   }
 
   private async sendAsync(): Promise<void> {
@@ -165,6 +173,7 @@ export class WebViewLinkWatch {
       const isDoubted = this.isDoubted;
       this.isDoubted = false;
       this.isUnsure = false;
+      this.hasAsked = true;
       const isThere = await this.askAsync(asked.address, !isHeld);
       if (isHeld || isDoubted ? turn !== this.turn : naming !== this.naming) {
         this.isDoubted ||= isDoubted;
@@ -184,6 +193,18 @@ export class WebViewLinkWatch {
       this.tell(this.told?.cut() ?? null);
     }
     this.update();
+  }
+
+  private async hearPageAsync(address: string, change: number): Promise<void> {
+    if (change !== this.change)
+      return;
+    try {
+      await this.reachAsync(address);
+    }
+    catch {
+      return;
+    }
+    this.isReached ||= change === this.change;
   }
 
   private async askAsync(address: string, isFocusCounted: boolean): Promise<boolean> {

@@ -397,12 +397,14 @@ It tells `null` once there is none: the mouse or the focus left the link, or the
   One longer than 4,096 characters has its middle replaced by `…`.
 - The engine doesn't say which frame a link is in, so when a frame shows another document, the host asks the frames whether the link is still under the mouse or has the focus, and drops it if not.
 - The engine can miss that the mouse left a link when that happens within moments.
-  So the host asks the page's frames about a link the engine names within a second of another change, and once more after the mouse's next move, and drops it if the mouse isn't on it; any other move asks nothing.
+  So when the engine names a link within a second of another change, or before the page had answered since that change, the host asks the page's frames about it and drops it if the mouse isn't on it.
+  It asks again after the mouse's moves on that link, one question at a time and at most one every 100 ms, until the engine names another change; a move over any other link, or over none, asks nothing.
   In the same way the engine can miss that the mouse came back to a link; that link is told again only once the mouse was elsewhere in the page.
 - The link under the mouse is gone once the mouse leaves the view for another part of the window, another view or another window, and is told again when the mouse is back over it.
   A mouse a test moves through the DevTools protocol never leaves a view, so such a test moves it off the link first.
 - The frames answer at their next drawn frame, or after 100 ms, with the links under the mouse or with the focus and never hear the address; no answer within a second counts as none.
   An answer from before the person or an agent did something, a frame showed another document or another page took the view's place counts for nothing, and the host asks again.
+- A stated limit: the frames can't find a link in a closed shadow root, so where the host asks, such a link isn't told until the engine names it with no other change just before.
 - A stated limit: the engine reports a link the page's own script focuses like one the person reached with the keyboard, so that one counts too.
 
 ## The runtime's controls
