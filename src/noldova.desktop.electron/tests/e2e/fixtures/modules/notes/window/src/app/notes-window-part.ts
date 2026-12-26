@@ -129,6 +129,9 @@ export class NotesWindowPart implements IWindowPart {
     if (options.readBoolean("hasBoard"))
       context.registerView(new ViewContribution("notes.board", "Board", "dashboard", DockSide.Bottom, true,
         () => import("./components/notes-board/notes-board.component").then(t => t.NotesBoardComponent), ContentPadding.None));
+    if (options.readBoolean("hasMention"))
+      context.registerView(new ViewContribution("notes.mention", "Mention", "alternate_email", DockSide.Bottom, true,
+        () => import("./components/notes-mention/notes-mention.component").then(t => t.NotesMentionComponent)));
     if (options.readBoolean("hasFeed")) {
       context.registerDocument(new DocumentContribution("notes.feed",
         () => import("./components/notes-feed/notes-feed.component").then(t => t.NotesFeedComponent)));

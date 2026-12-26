@@ -70,6 +70,26 @@ export class WindowLayerFixture {
     }, WindowLayerFixture.NAME);
   }
 
+  public async pressRowAsync(selector: string, text: string): Promise<void> {
+    const place = await this.mainProcess.window.evaluate(([name, rows, wanted]) => {
+      const row = [...globalThis.open("", name)?.document.querySelectorAll(rows) ?? []].find(t => t.textContent.includes(wanted));
+      const { left, top, width, height } = row?.getBoundingClientRect() ?? new DOMRect();
+      return { x: Math.round(left + width / 2), y: Math.round(top + height / 2) };
+    }, [WindowLayerFixture.NAME, selector, text] as const);
+    await this.mainProcess.application.evaluate(({ BrowserWindow }, { x, y }) => {
+      const views = BrowserWindow.getAllWindows()[0]?.contentView.children ?? [];
+      const layer = views.map(t => (t as ContentsView).webContents).find((t, index) => index > 0 && t.getURL() === "about:blank");
+      layer?.focus();
+      for (const type of ["mouseDown", "mouseUp"] as const)
+        layer?.sendInputEvent({ type, x, y, button: "left", clickCount: 1 });
+    }, place);
+  }
+
+  public async typeAsync(text: string): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, keyCode) =>
+      webContents.getFocusedWebContents()?.sendInputEvent({ type: "char", keyCode }), text);
+  }
+
   public async pressAsync(key: string): Promise<void> {
     await this.mainProcess.application.evaluate(({ webContents }, keyCode) => {
       const focused = webContents.getFocusedWebContents();

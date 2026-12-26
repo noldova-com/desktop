@@ -96,7 +96,7 @@ export class WindowFactory {
       if (!this.policy.isWindowUrl(navigation.url))
         navigation.preventDefault();
     });
-    this.layers.set(window, new WindowLayers(this.electron, window, this.log));
+    this.layers.set(window, new WindowLayers(this.electron, window, this.policy, this.log));
     contents.setWebRTCIPHandlingPolicy(Resources.webViewRtcPolicy);
     const address = this.settings.windowUrl;
     this.pages.serveOn(contents.session);

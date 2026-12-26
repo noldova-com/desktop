@@ -33,6 +33,7 @@ export class Resources {
   public static readonly sessionsMarker: string = "sessions";
   public static readonly feedMarker: string = "feed";
   public static readonly boardMarker: string = "board";
+  public static readonly mentionMarker: string = "mention";
   public static readonly wideMarker: string = "wide";
   public static readonly noDocumentMarker: string = "no-document";
   public static readonly closeWindowMarker: string = "close-window";

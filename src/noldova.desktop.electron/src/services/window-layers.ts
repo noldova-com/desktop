@@ -18,6 +18,7 @@ import type { IWindowLayerRequest } from "../interfaces/i-window-layer-request.j
 import { CaughtFailure } from "../models/caught-failure.js";
 import { LayerPlace } from "../models/layer-place.js";
 import { Resources } from "../resources.js";
+import type { SenderPolicy } from "./sender-policy.js";
 
 export class WindowLayers {
   private readonly electron: IElectron;
@@ -27,7 +28,7 @@ export class WindowLayers {
   private readonly withKeyboard: Set<string> = new Set<string>();
   private isFocusOwed: boolean = false;
 
-  public constructor(electron: IElectron, window: IMainProcessWindow, log: (text: string) => void) {
+  public constructor(electron: IElectron, window: IMainProcessWindow, policy: SenderPolicy, log: (text: string) => void) {
     this.electron = electron;
     this.window = window;
     this.log = log;
@@ -35,13 +36,13 @@ export class WindowLayers {
     contents.setWindowOpenHandler(t => this.open(t));
     contents.on(Resources.renderProcessGoneEvent, () => this.close());
     contents.on(Resources.didStartNavigationEvent, t => {
-      if (t.isMainFrame && !t.isSameDocument)
+      if (t.isMainFrame && !t.isSameDocument && policy.isWindowUrl(t.url))
         this.close();
     });
     window.once(Resources.closedEvent, () => this.close());
     window.on(Resources.focusEvent, () => {
       if (this.isFocusOwed)
-        this.giveBack();
+        this.passKeyboard();
     });
   }
 
@@ -62,8 +63,7 @@ export class WindowLayers {
       this.release(name);
     else if (!this.withKeyboard.has(name)) {
       this.withKeyboard.add(name);
-      this.isFocusOwed = false;
-      layer.focus();
+      this.passKeyboard();
     }
   }
 
@@ -85,20 +85,22 @@ export class WindowLayers {
     this.layers.set(frameName, layer);
     layer.onReleased(() => {
       if (this.layers.get(frameName) === layer && !this.withKeyboard.has(frameName))
-        this.giveBack();
+        this.passKeyboard();
     });
     return layer.opening;
   }
 
   private release(name: string): void {
     if (this.withKeyboard.delete(name))
-      this.giveBack();
+      this.passKeyboard();
   }
 
-  private giveBack(): void {
+  private passKeyboard(): void {
     this.isFocusOwed = !this.window.isFocused();
-    if (!this.isFocusOwed)
-      this.window.webContents.focus();
+    if (this.isFocusOwed)
+      return;
+    const layer = [...this.layers].find(([name]) => this.withKeyboard.has(name))?.[1];
+    (layer ?? this.window.webContents).focus();
   }
 
   private close(): void {

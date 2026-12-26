@@ -178,6 +178,34 @@ describe("OverlayLayerService", () => {
     expect(layer.defaultView?.getComputedStyle(layer.body).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
 
+  it("follows a style sheet that changes in place, and lets one go that is a style sheet no more", async () => {
+    const style = addStyle(".layer-test { background-color: rgb(1, 2, 3); }");
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "data:text/css,.layer-test{border-left:1px solid rgb(4,5,6)}";
+    added.push(link);
+    document.head.append(link);
+    await coverAsync();
+    const probe = layer.createElement("div");
+    probe.className = "layer-test";
+    layer.body.append(probe);
+    const look = (): string => {
+      const seen = layer.defaultView?.getComputedStyle(probe);
+      return `${seen?.backgroundColor} ${seen?.borderLeftWidth}`;
+    };
+    const before = look();
+
+    style.media = "not all";
+    link.href = "data:text/css,.layer-test{border-left:7px solid rgb(4,5,6)}";
+    await vi.waitFor(() => expect(look()).toBe("rgba(0, 0, 0, 0) 7px"));
+    style.removeAttribute("media");
+    link.rel = "alternate";
+    await vi.waitFor(() => expect(look()).toBe("rgb(1, 2, 3) 0px"));
+
+    expect(before).toBe("rgb(1, 2, 3) 1px");
+    expect(layer.head.childElementCount).toBe(document.head.querySelectorAll("style, link[rel=stylesheet]").length);
+  });
+
   it("waits for a linked style sheet, with its whole address, before it shows anything", async () => {
     const link = document.createElement("link");
     link.rel = "stylesheet";

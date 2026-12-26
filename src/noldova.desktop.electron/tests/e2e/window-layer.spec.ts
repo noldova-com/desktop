@@ -64,4 +64,29 @@ test.describe("the layer for menus above a native view", () => {
     expect(await layer.readRowsAsync(menu)).toEqual([]);
     await window.keyboard.press("Escape");
   });
+
+  test.describe("a list under a field", () => {
+    test.use({ mainProcessDataFiles: { "modules/notes/mention": String.empty } });
+
+    test("a suggestion pressed in the layer goes into the field, and the person types on there", async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const layer = new WindowLayerFixture(mainProcess);
+      const field = window.locator("[data-fixture-field=notes-mention]");
+      await expect(field).toBeVisible();
+      await layer.coverAsync({ x: 60, y: 140, width: 1100, height: 300 });
+
+      await expect(async () => {
+        await field.fill("");
+        await field.pressSequentially("@");
+        expect(await layer.readRowsAsync(option)).toHaveLength(2);
+      }).toPass({ timeout: 20000 });
+      expect(await layer.readViewsAsync()).toEqual(["page true", "layer shown false"]);
+      await layer.pressRowAsync(option, "Grace");
+      await expect(field).toHaveValue("@Grace ");
+      await expect.poll(() => layer.readViewsAsync()).toEqual(["page true", "layer hidden false"]);
+      await layer.typeAsync("x");
+
+      await expect(field).toHaveValue("@Grace x");
+    });
+  });
 });

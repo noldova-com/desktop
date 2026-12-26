@@ -8,6 +8,7 @@
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { SenderPolicy } from "../../src/services/sender-policy.js";
 import { WindowLayers } from "../../src/services/window-layers.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -21,7 +22,8 @@ export class WindowLayersTests {
   private readonly electron: FakeElectron = new FakeElectron();
   private readonly window: FakeMainProcessWindow = this.electron.createWindow({});
   private readonly lines: string[] = [];
-  private readonly layers: WindowLayers = new WindowLayers(this.electron, this.window, t => this.lines.push(t));
+  private readonly layers: WindowLayers = new WindowLayers(this.electron, this.window, new SenderPolicy(this.window.webContents.url),
+    t => this.lines.push(t));
 
   @TestMethod
   public opensOnlyAnEmptyPageOfTheKnownNameAndOnlyOnce(): void {
@@ -92,6 +94,20 @@ export class WindowLayersTests {
   }
 
   @TestMethod
+  public givesAMenuOpenedInAWindowBehindTheKeyboardOnlyAsTheWindowIsUsedAgain(): void {
+    const layer = this.openMenus();
+
+    this.place(true);
+    const whileAway = layer.calls.join(",");
+    this.window.gainFocus();
+    this.window.gainFocus();
+
+    Assert.areEqual("show 10 5 200 100", whileAway);
+    Assert.areEqual("show 10 5 200 100,focus", layer.calls.join(","));
+    Assert.areEqual(0, this.window.webContents.calls.length);
+  }
+
+  @TestMethod
   @TestData("navigated")
   @TestData("gone")
   @TestData("closed")
@@ -102,6 +118,7 @@ export class WindowLayersTests {
 
     contents.startFrameLoading(false);
     contents.startFrameLoading(true);
+    contents.startLoading("https://example.com/");
     const callsBefore = layer.calls.length;
     if (end === "navigated")
       contents.startLoading();

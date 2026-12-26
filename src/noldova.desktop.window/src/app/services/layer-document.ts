@@ -27,7 +27,7 @@ export class LayerDocument {
     this.root.style.position = Resources.fixedPosition;
     layer.body.append(this.root);
     this.watch = new MutationObserver(() => this.copy());
-    this.watch.observe(page.head, { childList: true, subtree: true, characterData: true });
+    this.watch.observe(page.head, { childList: true, subtree: true, characterData: true, attributes: true });
     this.watch.observe(page.documentElement, { attributes: true });
     this.watch.observe(page.body, { attributes: true });
     page.fonts.addEventListener(Resources.fontsLoadedEvent, this.fontsLoaded);
@@ -73,15 +73,17 @@ export class LayerDocument {
   }
 
   private copySheets(): void {
+    const sheets = new Set(this.page.head.querySelectorAll(Resources.sheetSelector));
     for (const [sheet, copy] of this.copies) {
-      if (sheet.isConnected)
+      if (sheets.has(sheet))
         continue;
       copy.remove();
       this.copies.delete(sheet);
     }
     let previous: Element | null = null;
-    for (const sheet of this.page.head.querySelectorAll(Resources.sheetSelector)) {
+    for (const sheet of sheets) {
       const copy = this.copies.get(sheet) ?? this.addCopy(sheet);
+      LayerDocument.copyAttributes(sheet, copy);
       if (copy.textContent !== sheet.textContent)
         copy.textContent = sheet.textContent;
       if (Object.isNull(previous)) {
@@ -96,8 +98,6 @@ export class LayerDocument {
 
   private addCopy(sheet: Element): Element {
     const copy = this.layer.importNode(sheet, true);
-    if (sheet instanceof HTMLLinkElement)
-      copy.setAttribute(Resources.hrefAttribute, sheet.href);
     this.copies.set(sheet, copy);
     return copy;
   }
@@ -124,7 +124,10 @@ export class LayerDocument {
     for (const name of target.getAttributeNames())
       if (!source.hasAttribute(name))
         target.removeAttribute(name);
-    for (const { name, value } of source.attributes)
-      target.setAttribute(name, value);
+    for (const { name, value } of source.attributes) {
+      const copied = source instanceof HTMLLinkElement && name === Resources.hrefAttribute ? source.href : value;
+      if (target.getAttribute(name) !== copied)
+        target.setAttribute(name, copied);
+    }
   }
 }
