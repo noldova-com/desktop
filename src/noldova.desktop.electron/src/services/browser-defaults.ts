@@ -36,7 +36,7 @@ export class BrowserDefaults {
     this.request = request;
   }
 
-  public async readAsync(ask: boolean): Promise<readonly (boolean | null)[]> {
+  public async readAsync(ask: boolean, log: (message: string) => void): Promise<readonly (boolean | null)[]> {
     const schemes = [Resources.browserHttp, Resources.browserHttps];
     const desktop = this.id + Resources.mainProcessFileSuffix;
     if (this.platform === Resources.linuxPlatform && !this.installed(join(Resources.browserDesktopFolder, desktop)))
@@ -51,7 +51,8 @@ export class BrowserDefaults {
           for (const scheme of schemes)
             this.request(scheme);
       }
-      catch {
+      catch (error) {
+        log(Resources.formatBrowserRequestFailure(String(error)));
       }
     }
     return Promise.all(schemes.map(t => this.readSchemeAsync(t, desktop)));

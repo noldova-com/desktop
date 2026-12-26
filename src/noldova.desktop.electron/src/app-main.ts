@@ -97,9 +97,9 @@ await MainProcess.startAsync(
     ...Object.isNull(ProductInfo.current.browserModule) ? {} : {
       browser: {
         moduleId: ProductInfo.current.browserModule,
-        defaultsAsync: ask => new BrowserDefaults(process.platform, ProductInfo.current.applicationId, process.execPath, existsSync,
+        defaultsAsync: (ask, log) => new BrowserDefaults(process.platform, ProductInfo.current.applicationId, process.execPath, existsSync,
           args => programs.runAsync(Resources.browserMime, args, process.env), async url => (await app.getApplicationInfoForProtocol(url)).path,
-          url => shell.openExternal(url), scheme => app.isDefaultProtocolClient(scheme), scheme => app.setAsDefaultProtocolClient(scheme)).readAsync(ask),
+          url => shell.openExternal(url), scheme => app.isDefaultProtocolClient(scheme), scheme => app.setAsDefaultProtocolClient(scheme)).readAsync(ask, log),
         listen: receive => app.on(Resources.openUrlEvent, (event, address) => {
           event.preventDefault();
           receive(address);

@@ -734,7 +734,7 @@ export class WindowPartHostService implements IWindowPartHost {
     this.browserReads.set(activation, read);
     const state = await this.bridge.browserDefaultsAsync(activation.context.moduleId, ask);
     if (!Object.isNull(state) && this.browserReads.get(activation) === read && this.activations.includes(activation))
-      activation.part.defaultBrowserChanged?.(state[0], state[1], () => this.refreshBrowserAsync(activation, true));
+      activation.part.defaultBrowserChanged?.(state.http, state.https, () => this.refreshBrowserAsync(activation, true));
   }
 
   private followModules(payload: JsonValue): void {

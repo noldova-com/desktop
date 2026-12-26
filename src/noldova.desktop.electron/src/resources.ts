@@ -2096,6 +2096,10 @@ export class Resources {
     return `About ${Resources.applicationName}`;
   }
 
+  public static formatBrowserRequestFailure(reason: string): string {
+    return `Could not ask the system to choose the default browser: ${reason}`;
+  }
+
   public static formatBrowserLink(time: number, id: string): string {
     return `${time}-${id}`;
   }

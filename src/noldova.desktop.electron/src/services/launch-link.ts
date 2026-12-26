@@ -20,6 +20,14 @@ export class LaunchLink {
     this.addresses = addresses;
   }
 
+  public static hasPayload(argv: readonly string[]): boolean {
+    const marker = argv.indexOf(CommandLineResources.webLinkArgument);
+    if (marker < 0)
+      return false;
+    const separator = argv.indexOf(CommandLineResources.endOfOptions, marker + 1);
+    return separator >= 0 && separator + 1 < argv.length;
+  }
+
   public static read(argv: readonly string[]): LaunchLink | null {
     const index = argv.indexOf(CommandLineResources.webLinkArgument);
     if (index < 0)

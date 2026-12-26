@@ -342,6 +342,18 @@ describe("PreloadBridgeService", () => {
     expect(await service.readLayoutAsync()).toEqual({ version: 1 });
   });
 
+  it("reads each scheme independently and discards malformed replies to browser requests", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    vi.spyOn(bridge, "browserDefaults").mockResolvedValueOnce(null).mockResolvedValueOnce([true]).mockResolvedValueOnce([1, "yes"]);
+    expect(await service.browserDefaultsAsync("browser", false)).toBeNull();
+    expect(await service.browserDefaultsAsync("browser", false)).toBeNull();
+    expect(await service.browserDefaultsAsync("browser", false)).toEqual({ http: null, https: null });
+    vi.spyOn(bridge, "takeBrowserLinks").mockResolvedValueOnce(null).mockResolvedValueOnce([false, "https://example.test/"]);
+    expect(await service.takeBrowserLinksAsync("browser")).toEqual([]);
+    expect(await service.takeBrowserLinksAsync("browser")).toEqual(["https://example.test/"]);
+  });
+
   it("rejects a layout the main process could not read or write with the runtime's failure", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);

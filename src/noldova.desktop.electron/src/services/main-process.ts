@@ -273,10 +273,14 @@ export class MainProcess {
         const browser = this.options.electron.browser;
         if (Object.isUndefined(browser) || browser.moduleId !== moduleId || this.quits.isQuitting || this.phase.isExiting)
           return null;
-        return browser.defaultsAsync(ask && open.window.isFocused() && this.options.isPackaged && !this.options.settings.isElevated);
+        return browser.defaultsAsync(ask && open.window.isFocused() && this.options.isPackaged && !this.options.settings.isElevated, message => this.options.log.write(message));
       },
-      takeBrowserLinks: (open, moduleId) => this.windows.last === open && this.options.sites.isOpen && !this.quits.isQuitting && !this.phase.isExiting
-        && this.options.electron.browser?.moduleId === moduleId ? this.options.links?.take() ?? [] : [],
+      takeBrowserLinks: (open, moduleId) => {
+        const { links, sites } = this.options;
+        if (Object.isNull(links) || electron.browser?.moduleId !== moduleId || this.windows.last !== open || !sites.isOpen || this.quits.isQuitting)
+          return [];
+        return links.take();
+      },
       takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
     });
     this.events = new RuntimeEvents(this.windows, this.device, {
@@ -366,7 +370,7 @@ export class MainProcess {
           if (links.keep(address))
             notify();
         });
-      else if (!Object.isNull(link))
+      if (!Object.isNull(link))
         for (const address of link.addresses)
           links.keep(address);
     }
@@ -624,14 +628,18 @@ export class MainProcess {
   }
 
   private notifyLinks(): void {
-    if (Object.isNull(this.options.links) || this.quits.isQuitting || this.phase.isExiting || this.isReleased || !this.phase.hasPassedBarrier)
+    if (Object.isNull(this.options.links) || this.phase.isExiting || this.isReleased || !this.phase.hasPassedBarrier)
       return;
+    if (this.quits.flow.isQuitting) {
+      void this.quits.flow.quitAsync().then(() => this.notifyLinks());
+      return;
+    }
     this.reopen();
     this.windows.last?.window.webContents.send(Resources.browserLinksWaitingChannel);
   }
 
   private startAgain(argv: readonly string[], startFolder: string): void {
-    if (!Object.isNull(this.options.links) && !Object.isNull(LaunchLink.read(argv))) {
+    if (!Object.isNull(this.options.links) && LaunchLink.hasPayload(argv)) {
       this.notifyLinks();
       return;
     }

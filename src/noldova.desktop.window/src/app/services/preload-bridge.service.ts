@@ -36,6 +36,7 @@ import type { IPreloadBridge } from "../interfaces/i-preload-bridge.js";
 import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
+import { BrowserAssociations } from "../models/browser-associations.js";
 import { BuildInfo } from "../models/build-info.js";
 import { ClipboardImage } from "../models/clipboard-image.js";
 import { FieldMenuRequest } from "../models/field-menu-request.js";
@@ -342,11 +343,11 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.onBrowserLinksWaiting(listener);
   }
 
-  public async browserDefaultsAsync(moduleId: string, ask: boolean): Promise<readonly [boolean | null, boolean | null] | null> {
+  public async browserDefaultsAsync(moduleId: string, ask: boolean): Promise<BrowserAssociations | null> {
     const answer = await this.bridge.browserDefaults(moduleId, ask);
     if (!Array.isArray(answer) || answer.length !== 2)
       return null;
-    return [Object.isBoolean(answer[0]) ? answer[0] : null, Object.isBoolean(answer[1]) ? answer[1] : null];
+    return new BrowserAssociations(Object.isBoolean(answer[0]) ? answer[0] : null, Object.isBoolean(answer[1]) ? answer[1] : null);
   }
 
   public async takeBrowserLinksAsync(moduleId: string): Promise<readonly string[]> {

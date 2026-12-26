@@ -16,6 +16,26 @@ import { FakeStorage } from "./fixtures/fake-storage.fixture.js";
 @TestClass
 export class PreloadTests {
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async asksForTheBrowserOnlyWithAnActivePress(active: boolean): Promise<void> {
+    const electron = FakePreloadElectron.load();
+    const api = electron.api("desktop");
+    const original = Object.getOwnPropertyDescriptor(navigator, "userActivation");
+    try {
+      Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive: active } });
+      await PreloadTests.invoke(api["browserDefaults"], "browser", true);
+      Assert.areEqual(JSON.stringify(["desktop:browserDefaults", "browser", active]), JSON.stringify(electron.invoked.at(-1)));
+    }
+    finally {
+      if (Object.isUndefined(original))
+        Reflect.deleteProperty(navigator, "userActivation");
+      else
+        Object.defineProperty(navigator, "userActivation", original);
+    }
+  }
+
+  @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 

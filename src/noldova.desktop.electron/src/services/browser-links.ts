@@ -45,33 +45,33 @@ export class BrowserLinks {
 
   public take(): string[] {
     const links: string[] = [];
-    let names: string[];
-    try {
-      names = readdirSync(this.folder);
-    }
-    catch (error) {
-      if (!ErrorCode.isOneOf(error, [Resources.missingErrorCode]))
-        this.failed();
-      return links;
-    }
+    const names = this.read(() => readdirSync(this.folder)) ?? [];
     for (const name of names.sort()) {
       if (!name.endsWith(Resources.browserLinkSuffix))
         continue;
       const file = join(this.folder, name);
-      try {
+      const address = this.read(() => {
         const info = lstatSync(file);
         if (!info.isFile() || info.size > Resources.webViewAddressLimit)
-          continue;
-        const address = LaunchLink.validate(readFileSync(file, Resources.textEncoding));
+          return null;
+        const value = LaunchLink.validate(readFileSync(file, Resources.textEncoding));
         unlinkSync(file);
-        if (!Object.isNull(address))
-          links.push(address);
-      }
-      catch (error) {
-        if (!ErrorCode.isOneOf(error, [Resources.missingErrorCode]))
-          this.failed();
-      }
+        return value;
+      });
+      if (!Object.isNull(address))
+        links.push(address);
     }
     return links;
+  }
+
+  private read<T>(action: () => T): T | null {
+    try {
+      return action();
+    }
+    catch (error) {
+      if (!ErrorCode.isOneOf(error, [Resources.missingErrorCode]))
+        this.failed();
+      return null;
+    }
   }
 }

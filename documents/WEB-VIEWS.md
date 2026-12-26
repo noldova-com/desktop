@@ -1132,6 +1132,8 @@ A page from the internet still can't reach it.
 - It holds only for the module the app names as its `browserModule` ([BUILD.md](BUILD.md)), in an app that names no `permissionsModule`, so one without agents, and only in a view open to public pages.
   The host checks this itself; in every other app the allowed origins alone decide.
 - The window part says so with `handle.navigateAsync(url, { opensLocal: true })`, for an address the person typed, a bookmark or a history row.
+  For a system link delivered through [`openBrowserLink`](MODULES.md#the-default-browser), use `opensLocal: true` together with `keepsAsking: true` and leave `countsAsPress` off.
+  Another program chose the address, so a saved Allow does not grant access.
   Back, Forward and Reload from the window part count too, for the address in the view's history.
   An address a refused redirect led to never comes into the history, so they don't open it.
   This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.

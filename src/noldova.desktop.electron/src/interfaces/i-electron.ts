@@ -9,6 +9,7 @@
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import type { IApplicationHost } from "./i-application-host.js";
+import type { IBrowserHost } from "./i-browser-host.js";
 import type { IClipboardHost } from "./i-clipboard-host.js";
 import type { IMainProcessWindow } from "./i-main-process-window.js";
 import type { IDialogHost } from "./i-dialog-host.js";
@@ -28,11 +29,7 @@ import type { ITrayHost } from "./i-tray-host.js";
 import type { IWebViewEngine } from "./i-web-view-engine.js";
 
 export interface IElectron {
-  readonly browser?: {
-    readonly moduleId: string;
-    listen(receive: (address: string) => void): void;
-    defaultsAsync(ask: boolean): Promise<readonly (boolean | null)[]>;
-  };
+  readonly browser?: IBrowserHost;
 
   readonly app: IApplicationHost;
   readonly ipcMain: IIpcHost;

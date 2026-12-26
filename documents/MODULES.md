@@ -381,9 +381,10 @@ Only the window part of the module named by `browserModule` receives these optio
   Call `askAsync()` only when the person asks to make this app the default.
   Windows opens its Settings page, so use the next reported values to show the choice.
   Dismissing the chooser leaves the previous choice in force.
-- `openBrowserLink(address)` asks the part to open one address in a new foreground tab, just as if the person had typed it.
-  This includes localhost and addresses on the local network.
-  The callback is separate from handling links clicked inside the app.
+- `openBrowserLink(address)` delivers an untrusted link from another program, including a program an agent ran.
+  Open it in a new foreground tab with `opensLocal: true` and `keepsAsking: true`, leaving `countsAsPress` off.
+  This lets the tab open localhost and local network pages while requiring a fresh decision for permissions such as camera or microphone access, even with a saved Allow.
+  Keep this callback separate from the address field and links clicked inside the app.
 
 ## An update being prepared
 
