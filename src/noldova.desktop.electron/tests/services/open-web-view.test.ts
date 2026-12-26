@@ -1234,7 +1234,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async dropsTheRelaysKeyThatWaitsWhenItsPageIsReplacedWhileTheToolsAreOpenAndKeepsThePersons(): Promise<void> {
+  public async dropsTheRelaysKeyThatWaitsWhenItsPageIsReplacedOrTheNextOneIsPausedAndKeepsThePersons(): Promise<void> {
     const harness = await OpenWebViewTests.holdRelayedKeyAsync();
     void harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA" }, 1000);
     await Condition.waitAsync(() => harness.contents.inputs.length > 0);
@@ -1246,10 +1246,13 @@ export class OpenWebViewTests {
     const binding = harness.open.bindAsync(fresh, true);
     await Condition.waitAsync(() => fresh.debugger.methods().includes("Page.enable"));
     harness.answers.forEach(t => t(false));
+    const next = harness.open.sendAsync(2, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "c", code: "KeyC" }, 1000);
+    fresh.debugger.receive("Debugger.paused", {});
     enabled.resolve({});
     await binding;
     await Condition.waitAsync(() => fresh.inputs.length > 0);
 
+    Assert.areEqual("2 null PagePaused", OpenWebViewTests.describe(await next));
     Assert.areEqual("keyDown k,keyDown b,char b", fresh.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
