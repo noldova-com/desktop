@@ -1065,6 +1065,8 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
+- Web views have no `WebTransport`: a page and its workers find it undefined, so a site uses its other way.
+  The sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this is so.
 - A page's own workers run, also in a frame of another site.
   The host refuses the code that a worker loads from an address for a worker of its own, and the code of a worker from a `data:` address, so neither runs.
   A worker that another worker starts from a `blob:` address runs.
