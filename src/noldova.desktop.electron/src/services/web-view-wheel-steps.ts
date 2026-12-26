@@ -29,7 +29,10 @@ export class WebViewWheelSteps {
     if (down * this.distance < 0)
       this.turnBack();
     const size = Math.round(Math.abs(down) / turns);
-    this.rests = size > this.size ? 0 : this.rests + 1;
+    if (size > this.size)
+      this.rests = 0;
+    else if (size < this.size)
+      this.rests += 1;
     this.size = size;
     if (this.rests >= Resources.wheelZoomRests)
       return 0;
