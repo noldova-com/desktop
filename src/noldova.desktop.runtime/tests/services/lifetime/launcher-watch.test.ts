@@ -13,6 +13,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { Resources } from "../../../src/resources.js";
 import { ProcessPresence } from "../../../src/services/installation/process-presence.js";
 import { LauncherWatch } from "../../../src/services/lifetime/launcher-watch.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -77,13 +78,24 @@ export class LauncherWatchTests {
   }
 
   @TestMethod
-  public async saysOnceWhyItCannotTellAndLooksOn(): Promise<void> {
-    const table = new ProcessTableFixture([new Error("no process list"), new Error("no process list"), LauncherWatchTests.STARTED, String.empty], () => 0);
+  public async looksAgainAfterFailuresWithALookThatWorksBetweenThem(): Promise<void> {
+    const failures = Array.from({ length: Resources.launcherFailureLimit - 1 }, () => new Error("no process list"));
+    const table = new ProcessTableFixture([...failures, LauncherWatchTests.STARTED, ...failures, String.empty], () => 0);
 
-    const diagnostics = await LauncherWatchTests.untilGoneAsync(table);
+    await LauncherWatchTests.untilGoneAsync(table);
 
-    Assert.areEqual(4, table.reads);
-    Assert.areEqual("The runtime can't tell whether the process that started it still runs, so it looks again: Error: no process list", diagnostics);
+    Assert.areEqual(2 * Resources.launcherFailureLimit, table.reads);
+  }
+
+  @TestMethod
+  public async saysWhyItCannotTellAndStopsLookingAfterTooManyFailuresInARow(): Promise<void> {
+    const failures = Array.from({ length: Resources.launcherFailureLimit }, () => new Error("no process list"));
+    const table = new ProcessTableFixture(failures);
+
+    const [gone, diagnostics] = await LauncherWatchTests.untilToldAsync(table);
+
+    Assert.areEqual(`0|${Resources.launcherFailureLimit}`, `${gone}|${table.reads}`);
+    Assert.areEqual("The runtime can't tell whether the process that started it still runs, so it doesn't stop for that process's end: Error: no process list", diagnostics);
   }
 
   @TestMethod
@@ -183,7 +195,14 @@ export class LauncherWatchTests {
     return [gone, diagnostics.text];
   }
 
-  private static async untilGoneAsync(table: ProcessTableFixture, onLooked?: (watch: LauncherWatch, record: string) => void | Promise<void>): Promise<string> {
+  private static async untilGoneAsync(table: ProcessTableFixture, onLooked?: (watch: LauncherWatch, record: string) => void | Promise<void>): Promise<void> {
+    const [gone, diagnostics] = await LauncherWatchTests.untilToldAsync(table, onLooked);
+
+    Assert.areEqual("1|", `${gone}|${diagnostics}`);
+  }
+
+  private static async untilToldAsync(table: ProcessTableFixture, onLooked?: (watch: LauncherWatch, record: string) => void | Promise<void>):
+    Promise<readonly [number, string]> {
     await using folder = await TemporaryFolderFixture.createAsync("nol-launcher-");
     const record = path.join(folder.path, "record");
     await writeFile(record, String(process.pid));
@@ -195,8 +214,7 @@ export class LauncherWatchTests {
     Assert.areEqual(0, gone);
     await onLooked?.(watch, record);
 
-    await WaitFixture.reachAsync("the launcher's end", () => gone > 0);
-    Assert.areEqual(1, gone);
-    return diagnostics.text;
+    await WaitFixture.reachAsync("the launcher's end", () => gone > 0 || diagnostics.text.length > 0);
+    return [gone, diagnostics.text];
   }
 }

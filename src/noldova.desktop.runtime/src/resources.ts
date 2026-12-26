@@ -1262,6 +1262,7 @@ export class Resources {
   public static readonly stoppedByLauncher: string = "launcher";
   public static readonly launcherRole: string = "launcher";
   public static readonly launcherCheckInterval: number = 1_000;
+  public static readonly launcherFailureLimit: number = 20;
   public static readonly launcherStartsAgain: string =
     "The runtime the launcher started exited without a reason, and no other one holds the data directory, so the launcher starts one once more.\n";
   public static readonly launcherGone: string = "The process that started the runtime ended before any client reached it, so the runtime stops.";
@@ -2067,7 +2068,7 @@ export class Resources {
   }
 
   public static formatLauncherUnknown(reason: string): string {
-    return `The runtime can't tell whether the process that started it still runs, so it looks again: ${reason}`;
+    return `The runtime can't tell whether the process that started it still runs, so it doesn't stop for that process's end: ${reason}`;
   }
 
   public static formatUnreached(launchTimeout: number): string {
