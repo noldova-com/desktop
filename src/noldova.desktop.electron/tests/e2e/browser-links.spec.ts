@@ -26,4 +26,5 @@ test("delivers a cold launch and a second launch to the same browser window once
   await expect(tab(first)).toHaveCount(1);
   await expect(tab(second)).toHaveCount(1);
   expect(await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+  await mainProcess.checkpointAsync("browser-links");
 });
