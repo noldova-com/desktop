@@ -250,7 +250,7 @@ export class WebViewPopUpTests {
   @TestMethod
   public async opensAPageWithoutDialogsWhenItsPrintRuleIsNotInPlace(): Promise<void> {
     const harness = new PopUpHarness();
-    harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", params => Reflect.get(params, "source") === Resources.noTransportScript
+    harness.contents.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", params => Reflect.get(params, "source") === Resources.absentInPageScript
       ? Promise.resolve({ identifier: "1" }) : Promise.reject(new Error("The engine refused the script.")));
     const popUp = harness.start();
 

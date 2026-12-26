@@ -1184,8 +1184,10 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
+- Web views have no service workers: `navigator.serviceWorker` isn't defined, so a site uses its other way instead of waiting for one.
+  They may come back with full support.
 - Web views have no `WebTransport`: a page and its workers find it undefined, so a site uses its other way.
-  The sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this is so.
+- For both, the sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this is so.
 - A page's own workers run, also in a frame of another site, and so do a worker that another worker starts and a worker from a `data:` address.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
