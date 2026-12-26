@@ -1376,6 +1376,12 @@ export interface IWebViewHandle {
   readonly isFullScreen: boolean;
 
   /**
+   * Whether the view's developer tools are open; a `DeveloperTools` event says
+   * when that changes.
+   */
+  readonly hasDeveloperTools: boolean;
+
+  /**
    * Puts the view in the part's element, which it fills: the window's element
    * for the view takes the host's whole padding box and follows its size,
    * since the page lays it out, so the host is positioned, such as with
@@ -1761,12 +1767,50 @@ export interface IWebViewHandle {
   endFind(): void;
 
   /**
+   * Opens the developer tools of the view's page in a window of their own, or
+   * brings that window to the front. The person sees them, never the runtime
+   * part or an agent, and a view opened without
+   * {@link IWebViewOpenOptions.developerTools} has none.
+   *
+   * @returns A promise of whether the window shows: false for a view without
+   * them, one with no page yet or a closed one.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function toggleTools(view: IWebViewHandle): Promise<void> {
+   *   if (view.hasDeveloperTools)
+   *     await view.closeDeveloperToolsAsync();
+   *   else
+   *     await view.openDeveloperToolsAsync();
+   * }
+   * ```
+   */
+  openDeveloperToolsAsync(): Promise<boolean>;
+
+  /**
+   * Closes the window of the view's developer tools; nothing happens without
+   * one, or once the view is closed.
+   *
+   * @returns A promise that settles once the window is closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export function closeTools(view: IWebViewHandle): Promise<void> {
+   *   return view.closeDeveloperToolsAsync();
+   * }
+   * ```
+   */
+  closeDeveloperToolsAsync(): Promise<void>;
+
+  /**
    * Reports the view's events: its state, failed loads, refused navigations
    * and requests, a crash, a cleared profile, the person's declared keys, each
    * zoom change, each search's result, each change of the page's icon as a
-   * `Favicon` event whose `image` is a `data:image/png` URL or null, and
-   * `Closed` when the main process ends it. No event comes after the part
-   * closes the view itself.
+   * `Favicon` event whose `image` is a `data:image/png` URL or null, each
+   * opening and closing of its developer tools, and `Closed` when the main
+   * process ends it. No event comes after the part closes the view itself.
    *
    * @param listener Receives each event.
    * @returns The release.
@@ -4772,6 +4816,13 @@ export interface IWebViewOpenOptions {
    * cleared; nothing is kept when left out.
    */
   readonly sessionKey?: string;
+
+  /**
+   * Whether the person may open developer tools on the view's page: the page's
+   * menu then offers Inspect, and {@link IWebViewHandle.openDeveloperToolsAsync}
+   * opens them. `false` when left out.
+   */
+  readonly developerTools?: boolean;
 }
 
 /**

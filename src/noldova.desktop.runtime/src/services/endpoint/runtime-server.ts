@@ -176,7 +176,7 @@ export class RuntimeServer implements IEventSink {
   public stopAdmitting(): void {
     this.isEnding = true;
     for (const session of this.connecting)
-      session.end();
+      this.end(session);
   }
 
   public beginUpdate(failure: Failure): void {
@@ -276,6 +276,11 @@ export class RuntimeServer implements IEventSink {
     this.checkHandshakes();
   }
 
+  private end(session: ClientSession): void {
+    session.end();
+    this.checkHandshakes();
+  }
+
   private answer(session: ClientSession, response: Response, method: QualifiedName | null = null): void {
     let failure: Failure;
     try {
@@ -314,7 +319,7 @@ export class RuntimeServer implements IEventSink {
       this.handleHandshake(session, message);
     else if (session.state === SessionState.Verifying) {
       this.answer(session, Response.failure(null, new Failure(FailureCode.InvalidMessage, Resources.handshakeUnanswered)));
-      session.end();
+      this.end(session);
     }
     else if (this.verified.has(session) && !this.mainProcessCheck.isSameSender(session.socket)) {
       this.diagnostics.write(Resources.formatMainProcessSenderChanged(session.connection));
@@ -333,7 +338,7 @@ export class RuntimeServer implements IEventSink {
     const failure = error instanceof ProtocolException ? new Failure(error.code, error.message) : new Failure(FailureCode.InvalidMessage, Resources.invalidFrame);
     this.answer(session, Response.failure(null, failure));
     if (failure.code === FailureCode.FrameTooLarge || RuntimeServer.isConnecting(session))
-      session.end();
+      this.end(session);
   }
 
   private handleClosed(session: ClientSession): void {
@@ -380,12 +385,12 @@ export class RuntimeServer implements IEventSink {
   private handleHandshake(session: ClientSession, message: WireMessage): void {
     if (!(message instanceof Handshake)) {
       this.answer(session, Response.failure(null, new Failure(FailureCode.InvalidMessage, Resources.handshakeRequired)));
-      session.end();
+      this.end(session);
       return;
     }
     if (!this.token.matches(message.token)) {
       this.answer(session, Response.failure(message.id, new Failure(FailureCode.Unauthorized, Resources.unauthorized)));
-      session.end();
+      this.end(session);
       return;
     }
     if (!Object.isNull(this.identity.findMismatch(message.identity))) {
@@ -423,7 +428,7 @@ export class RuntimeServer implements IEventSink {
   private answerHandshake(session: ClientSession, message: Handshake): void {
     if (!Object.isNull(this.updating)) {
       this.answer(session, Response.failure(message.id, this.updating));
-      session.end();
+      this.end(session);
       return;
     }
     if (!Object.isNull(this.refusal)) {

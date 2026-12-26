@@ -135,7 +135,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   openFileAsync(path: string): Promise<void>;
 
   openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloadRules, sessionKey: string | null): Promise<IOwnedWebView>;
+    downloads: WebViewDownloadRules, sessionKey: string | null, allowsDeveloperTools?: boolean): Promise<IOwnedWebView>;
 
   chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null>;
 

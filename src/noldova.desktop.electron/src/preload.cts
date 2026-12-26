@@ -178,6 +178,9 @@ class Preload {
       actOnWebViewMenu: (moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, number, action, suggestion),
       leaveWebViewMenu: (moduleId: string, view: string, number: number): Promise<boolean> => this.askAsync("webViewMenuLeave", moduleId, view, number),
+      openDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsOpen", moduleId, view),
+      closeDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsClose", moduleId, view),
+      setDeveloperToolsLook: (look: unknown): void => this.send("developerToolsLook", look),
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),
       closeWebView: (moduleId: string, view: string, keepsSession?: boolean): void => this.send("webViewClose", moduleId, view, keepsSession),

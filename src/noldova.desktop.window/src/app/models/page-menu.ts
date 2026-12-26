@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { LinkPolicy, type WebViewContextMenu, WebViewMenuAction, WebViewMenuMedia } from "@noldova/desktop.protocol";
+import { LinkPolicy, type WebViewContextMenu, type WebViewMenuAction, WebViewMenuMedia } from "@noldova/desktop.protocol";
 
 import { PageAddress } from "../enums/page-address.js";
 import type { WebViewHandle } from "./web-view-handle.js";
@@ -28,7 +28,7 @@ export class PageMenu {
   }
 
   public offers(action: WebViewMenuAction): boolean {
-    if (!this.menu.actions.includes(action) || action === WebViewMenuAction.Inspect)
+    if (!this.menu.actions.includes(action))
       return false;
     return this.menu.isEditable || !Resources.pageFieldActions.includes(action);
   }

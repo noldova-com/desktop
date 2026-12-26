@@ -7,11 +7,12 @@
  */
 
 import "@noldova/context.core";
-import type { IWebViewContents, IWebViewEngine } from "@noldova/desktop.electron";
+import type { IDeveloperToolsOptions, IWebViewContents, IWebViewEngine } from "@noldova/desktop.electron";
 import type { WebViewPermission } from "@noldova/desktop.protocol";
 
 import { FakeSessionMissingException } from "../exceptions/fake-session-missing.exception.js";
 import { FakeClock } from "./fake-clock.fixture.js";
+import { FakeDeveloperToolsWindow } from "./fake-developer-tools-window.fixture.js";
 import { FakeWebView } from "./fake-web-view.fixture.js";
 import { FakeWebViewSession } from "./fake-web-view-session.fixture.js";
 
@@ -29,6 +30,9 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public readonly systemAsks: WebViewPermission[] = [];
   public answerSystem: () => Promise<boolean> = () => Promise.resolve(true);
   public time: number = 1000;
+  public readonly toolsWindows: FakeDeveloperToolsWindow[] = [];
+  public readonly toolsOptions: IDeveloperToolsOptions[] = [];
+  public openTools: () => Promise<boolean> = () => Promise.resolve(true);
   public readonly clock: FakeClock = new FakeClock();
 
   public readSession(partition: string): FakeWebViewSession {
@@ -64,6 +68,15 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public askSystemAsync(permission: WebViewPermission): Promise<boolean> {
     this.systemAsks.push(permission);
     return this.answerSystem();
+  }
+
+  public async openDeveloperToolsAsync(_contentsId: number, options: IDeveloperToolsOptions): Promise<FakeDeveloperToolsWindow | null> {
+    this.toolsOptions.push(options);
+    if (!await this.openTools())
+      return null;
+    const window = new FakeDeveloperToolsWindow();
+    this.toolsWindows.push(window);
+    return window;
   }
 
   public now(): number {
