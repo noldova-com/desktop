@@ -375,6 +375,19 @@ export class Resources {
   public static readonly historyBinding: string = "noldovaNoteHistory";
   public static readonly historyPressLimit: number = 1000;
   public static readonly historyPressMemory: number = 2000;
+  public static readonly swipeDistance: number = 200;
+  public static readonly swipeDrift: number = 20;
+  public static readonly swipePauseTime: number = 150;
+  public static readonly swipeEndTime: number = 100;
+  public static readonly sidewaysField: string = "sideways";
+  public static readonly downField: string = "down";
+  public static readonly isFreeField: string = "isFree";
+  public static readonly gestureScrollBeginType: string = "gestureScrollBegin";
+  public static readonly gestureScrollEndType: string = "gestureScrollEnd";
+  public static readonly swipeSetting: string = "AppleEnableSwipeNavigateWithScrolls";
+  public static readonly swipeSettingOff: readonly string[] = ["0", "NO", "false"];
+  public static readonly isInnerField: string = "isInner";
+  public static readonly getFrameOwnerMethod: string = "DOM.getFrameOwner";
   public static readonly isTakenField: string = "isTaken";
   public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
   public static readonly historyCommands: ReadonlyMap<string, WebViewAction> = new Map([["browser-backward", WebViewAction.Back], ["browser-forward", WebViewAction.Forward]]);
@@ -802,6 +815,7 @@ export class Resources {
   public static readonly inputTopEdgeKind: string = "TopEdge";
   public static readonly inputDismissedKind: string = "Dismissed";
   public static readonly inputLinkKind: string = "Link";
+  public static readonly inputSwipeKind: string = "Swipe";
   public static readonly linkField: string = "link";
   public static readonly linkPointerField: string = "pointer";
   public static readonly linkAddressInterval: number = 16;
@@ -998,6 +1012,64 @@ export class Resources {
   public static readonly formWorld: string = "noldova.forms";
   public static readonly formBinding: string = "noldovaNoteSecret";
   public static readonly formBindingParams: object = { [Resources.nameField]: Resources.formBinding, [Resources.executionContextNameField]: Resources.formWorld };
+  public static readonly historySwipeScript: string = `(() => {
+  let last = -Infinity;
+  let isFree = false;
+  const places = new WeakMap();
+  const roots = new WeakSet();
+  const remember = (element, at) => places.set(element, { left: element.scrollLeft, at });
+  const hasMoved = (element, since) => {
+    const isElsewhere = element.scrollLeft !== (places.get(element)?.left ?? 0);
+    if (isElsewhere)
+      remember(element, Date.now());
+    return isElsewhere || places.get(element)?.at >= since;
+  };
+  const noteScroll = event => {
+    const element = event.target === document ? document.scrollingElement : event.target;
+    if (element instanceof Element)
+      hasMoved(element, Infinity);
+  };
+  const watch = path => {
+    for (const root of path.filter(t => t instanceof ShadowRoot && !roots.has(t))) {
+      roots.add(root);
+      root.addEventListener("scroll", noteScroll, { capture: true, passive: true });
+    }
+    for (const element of path.filter(t => t instanceof Element && !places.has(t) && t.getRootNode() instanceof ShadowRoot))
+      remember(element, -Infinity);
+  };
+  const tell = (event, isLeft) => globalThis.noldovaNoteHistory?.(JSON.stringify({ sideways: event.deltaX, down: event.deltaY, isFree: isLeft, isInner: parent !== self }));
+  const keeps = (element, delta, since) => {
+    const { direction, overflowX, overscrollBehaviorX } = getComputedStyle(element);
+    const isRoot = element === document.scrollingElement;
+    const room = element.scrollWidth - element.clientWidth;
+    const isScroller = isRoot ? !["hidden", "clip"].includes(overflowX) : ["auto", "scroll"].includes(overflowX);
+    if (overscrollBehaviorX !== "auto" && (isRoot || isScroller || element === document.body))
+      return true;
+    const start = direction === "rtl" ? element.scrollLeft + room : element.scrollLeft;
+    return isScroller && room >= 1 && (hasMoved(element, since) || (delta < 0 ? start >= 1 : start <= room - 1));
+  };
+  globalThis.noldovaKeepsSideways = (element, delta, since) => {
+    for (let at = element; at; at = at.assignedSlot ?? at.parentElement ?? at.getRootNode().host)
+      if (keeps(at, delta, since))
+        return true;
+    return false;
+  };
+  addEventListener("scroll", noteScroll, { capture: true, passive: true });
+  addEventListener("pointerover", event => watch(event.composedPath()), { capture: true, passive: true });
+  addEventListener("wheel", event => {
+    if (!event.isTrusted || event.ctrlKey || event.deltaX === 0 && event.deltaY === 0)
+      return;
+    const isNew = event.timeStamp - last > ${Resources.swipePauseTime};
+    last = event.timeStamp;
+    if (isNew) {
+      isFree = !event.shiftKey && Math.abs(event.deltaX) > Math.abs(event.deltaY) && !event.composedPath().some(t => t instanceof Element && keeps(t, event.deltaX, Infinity));
+      if (!isFree)
+        tell(event, false);
+    }
+    if (isFree)
+      setTimeout(() => tell(event, !event.defaultPrevented));
+  }, { capture: true, passive: true });
+})();`;
   public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly formReadScript: string = "noldovaForms()";
   public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
@@ -4049,6 +4121,10 @@ export class Resources {
 
   public static formatSitePage(origin: string): string {
     return `${origin}/`;
+  }
+
+  public static formatKeepsSideways(sideways: number, since: number): string {
+    return `function() { return globalThis.noldovaKeepsSideways(this, ${sideways}, ${since}); }`;
   }
 
   public static formatHistoryKey(stroke: IKeyStroke): string {

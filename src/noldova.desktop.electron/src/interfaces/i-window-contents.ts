@@ -12,6 +12,7 @@ import type { IContextMenuParams } from "./i-context-menu-params.js";
 import type { IFrameNavigation } from "./i-frame-navigation.js";
 import type { IPreventableEvent } from "./i-preventable-event.js";
 import type { IWebViewInput } from "./i-web-view-input.js";
+import type { IWebViewInputEvent } from "./i-web-view-input-event.js";
 import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
 import type { IWindowNavigation } from "./i-window-navigation.js";
 import type { IWindowSession } from "./i-window-session.js";
@@ -28,6 +29,7 @@ export interface IWindowContents {
   on(event: "did-navigate", listener: (event: unknown, url: string) => void): unknown;
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
   on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;
+  on(event: "input-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
   on(event: "context-menu", listener: (event: unknown, params: IContextMenuParams) => void): unknown;
   setWindowOpenHandler(handler: () => WindowOpenHandlerResponse): void;
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;

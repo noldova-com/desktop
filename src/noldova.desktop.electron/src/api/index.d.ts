@@ -4446,6 +4446,22 @@ export interface IWebViewEngine {
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
 
   /**
+   * Reads whether the person's system lets a swipe with two fingers move between pages, as macOS' own setting says.
+   * An engine without it counts as one whose system doesn't.
+   *
+   * @returns Whether such a swipe goes back or forward.
+   * @example
+   * ```ts
+   * import type { IWebViewEngine } from "@noldova/desktop.electron";
+   *
+   * export function maySwipe(engine: IWebViewEngine): boolean {
+   *   return engine.swipesHistory?.() === true;
+   * }
+   * ```
+   */
+  swipesHistory?(): boolean;
+
+  /**
    * Opens the developer tools of a `<webview>` page in a window of their own, hidden, which loads nothing but the tools.
    * An engine without it opens none.
    *
@@ -6537,6 +6553,26 @@ export interface IWindowContents {
    * ```
    */
   on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;
+
+  /**
+   * Listens for each input the window's page got, a scroll's beginning and end over a web view's page that didn't take it included.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event and the input.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function countScrolls(contents: IWindowContents, count: () => void): void {
+   *   contents.on("input-event", (_event, input) => {
+   *     if (input.type === "gestureScrollEnd")
+   *       count();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "input-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
 
   /**
    * Listens for the page asking for a context menu, which Electron reports only when the page did not cancel the

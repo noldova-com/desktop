@@ -1,0 +1,29 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.nol-swipe-arrow {
+  position: absolute;
+  top: 50%;
+  left: var(--nol-space-4);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(var(--nol-icon) * 2.5);
+  height: calc(var(--nol-icon) * 2.5);
+  border: var(--nol-border-width) solid var(--nol-notification-border);
+  border-radius: 50%;
+  background-color: var(--nol-notification);
+  box-shadow: var(--nol-shadow-large);
+  color: var(--nol-text-strong);
+  transform: translateY(-50%);
+}
+
+.nol-swipe-arrow-forward {
+  right: var(--nol-space-4);
+  left: auto;
+}

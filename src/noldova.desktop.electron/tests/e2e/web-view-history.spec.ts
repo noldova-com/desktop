@@ -149,6 +149,37 @@ function pressInPageAsync(mainProcess: MainProcessFixture, button: Button, x: nu
   }, [button, x, view] as const);
 }
 
+function swipeInPageAsync(mainProcess: MainProcessFixture, amounts: readonly number[], x: number = inPage): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, [left = 0, ...sizes]) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    for (const size of sizes)
+      shown?.sendInputEvent({ type: "mouseWheel", x: left, y: 30, deltaX: -size, deltaY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
+  }, [x, ...amounts]);
+}
+
+async function swipeToArrowAsync(mainProcess: MainProcessFixture, amount: number, glyph: string): Promise<void> {
+  await expect.poll(async () => {
+    await swipeInPageAsync(mainProcess, [amount]);
+    return mainProcess.window.locator(".nol-swipe-arrow").allTextContents();
+  }, { message: "the arrow shows before the swipe ends", intervals: [10] }).toEqual([glyph]);
+}
+
+async function widenAsync(mainProcess: MainProcessFixture, scrolled: number): Promise<void> {
+  await readFramesAsync(mainProcess, `if (self === top) {
+    Object.assign(document.body.style, { width: "4000px", height: "50px" });
+    document.querySelector("iframe").style.left = "${scrolled + 200}px";
+    scrollTo(${scrolled}, 0);
+  }
+  globalThis.hears = false`);
+  await expect.poll(() => readFramesAsync(mainProcess, `self !== top || scrollX === ${scrolled}`)).toEqual([true, true]);
+  await expectHearsAsync(mainProcess);
+}
+
+async function endSwipeAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await readFramesAsync(mainProcess, "globalThis.swipedAt = performance.now()");
+  await expect.poll(() => readFramesAsync(mainProcess, "performance.now() - globalThis.swipedAt > 400"), { message: "the next scroll is a swipe of its own" }).toEqual([true, true]);
+}
+
 async function pressInWindowAsync(mainProcess: MainProcessFixture, button: Button, place: Locator): Promise<void> {
   const box = await place.boundingBox();
   if (Object.isNull(box))
@@ -223,10 +254,74 @@ test.describe("a pane that moves through its own history", () => {
 
     await expectHearsAsync(mainProcess);
     await pressInPageAsync(mainProcess, "back");
+    if (ShellKeysFixture.isMac) {
+      await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+      await endSwipeAsync(mainProcess);
+      await expectShownAsync(mainProcess, "One");
+    }
     await pressInPageAsync(mainProcess, "forward");
 
     await expectShownAsync(mainProcess, "Two");
     await mainProcess.checkpointAsync("web-view-history-first");
+  });
+
+  test("goes one page back or forward for a swipe with two fingers on a Mac, unless it comes back, the page scrolls sideways itself or the Mac's setting is off", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS has this swipe.");
+    await openAsync(mainProcess, server);
+
+    await expectHearsAsync(mainProcess);
+    await swipeToArrowAsync(mainProcess, -90, "arrow_back");
+    await expectShownAsync(mainProcess, "Two");
+    await expect(mainProcess.window.locator(".nol-swipe-arrow")).toHaveCount(0);
+    await expectHearsAsync(mainProcess);
+    await swipeInPageAsync(mainProcess, [90, 90, 90]);
+    await expectShownAsync(mainProcess, "Three");
+    await expectHearsAsync(mainProcess);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90, 90, 90]);
+    await endSwipeAsync(mainProcess);
+    await readFramesAsync(mainProcess, "Object.assign(document.body.style, { width: \"4000px\", height: \"50px\" }); scrollTo(1000, 0)");
+    await expect.poll(() => readFramesAsync(mainProcess, "scrollX")).toEqual([1000, expect.any(Number)]);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await expect.poll(() => readFramesAsync(mainProcess, "scrollX")).toEqual([730, expect.any(Number)]);
+    await endSwipeAsync(mainProcess);
+    await widenAsync(mainProcess, 20);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await expect.poll(() => readFramesAsync(mainProcess, "self === top ? scrollX : 0")).toEqual([0, 0]);
+    await endSwipeAsync(mainProcess);
+    await expectShownAsync(mainProcess, "Three");
+    await readFramesAsync(mainProcess, "document.body.removeAttribute(\"style\"); scrollTo(0, 0)");
+    await expectShownAsync(mainProcess, "Three");
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await expectShownAsync(mainProcess, "Two");
+    await expectHearsAsync(mainProcess);
+    await mainProcess.application.evaluate(({ systemPreferences }) => systemPreferences.registerDefaults({ AppleEnableSwipeNavigateWithScrolls: false }));
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await endSwipeAsync(mainProcess);
+    await expectShownAsync(mainProcess, "Two");
+    await mainProcess.checkpointAsync("web-view-history-swipe");
+  });
+
+  test("goes one page back for a swipe over another site's frame on a Mac, unless the page around it can scroll on that way", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS has this swipe.");
+    await openAsync(mainProcess, server);
+
+    await expectHearsAsync(mainProcess);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90], inFrame);
+    await expectShownAsync(mainProcess, "Two");
+    await widenAsync(mainProcess, 1000);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90], inFrame);
+    await expect.poll(() => readFramesAsync(mainProcess, "self === top ? scrollX : 730")).toEqual([730, 730]);
+    await endSwipeAsync(mainProcess);
+    await expectShownAsync(mainProcess, "Two");
+    await widenAsync(mainProcess, 20);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90], inFrame);
+    await expect.poll(() => readFramesAsync(mainProcess, "self === top ? scrollX : 0")).toEqual([0, 0]);
+    await endSwipeAsync(mainProcess);
+    await expectShownAsync(mainProcess, "Two");
+    await widenAsync(mainProcess, 0);
+    await swipeInPageAsync(mainProcess, [-90, -90, -90], inFrame);
+    await expectShownAsync(mainProcess, "One");
+    await mainProcess.checkpointAsync("web-view-history-swipe-frame");
   });
 
   test("leaves a press to the page or the frame that handles it", async ({ mainProcess, server }) => {
