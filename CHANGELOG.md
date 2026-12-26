@@ -4,6 +4,36 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.88
+
+**Web views**
+
+- Each web view profile has an HTTP cache of its own, so a site opens faster when the person comes back to it, also after a restart (#1482).
+  The app's manifest can name its size, `desktop.product.webCacheSize`, in megabytes from 10 to 1000; without it a profile's cache may take 100.
+  Clearing a profile or a site clears its files too, and the answers of local addresses, and those that came through a proxy, are never stored.
+- On a Mac, a swipe sideways with two fingers over a web view reaches a module that has `"history": true` as a `History` event too, with an arrow that shows before it which way it goes (#1473).
+- `historyOf` in `openAsync` opens a view with a copy of another open view's history, its place in it and its scroll position, as a browser duplicates a tab (#1453).
+- `handle.setZoomsAsync(zooms)` gives a view the zoom of each site, which a page has from its first frame on, and the zoom the reset keys go back to (#1459).
+  The `Zoom` event says with `bySite` that the page's site brought the zoom.
+  An app's own test double of `IWebViewHandle` must add `setZoomsAsync`.
+- While the person has paused a page in its developer tools, an agent's input fails at once with the new `WebViewFailureKind.PagePaused`, instead of waiting (#1472).
+  `webViews.json` can no longer declare methods of the `Debugger` domain.
+- A key an agent sends never counts as the person's (#1472).
+- Back is no longer active on the first page a web view shows, where it led to the empty page a view starts at (#1488).
+- Web views have no `navigator.serviceWorker`, so a site no longer waits for a service worker that never starts (#1481).
+
+**Windows**
+
+- `WindowPartTokens.windowInFront` tells a window part whether the app's window it is in is in front, also while the focus is in a web view (#1489).
+
+**Runtime**
+
+- A module can add a function of its own to its database with `addFunction(name, action)`, which its statements then call like SQLite's (#1487).
+
+**Building an app**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.130 <0.1.0` (#1479).
+
 ## 0.0.87
 
 **Web views**
