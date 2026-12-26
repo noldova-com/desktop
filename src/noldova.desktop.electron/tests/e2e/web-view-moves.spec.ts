@@ -154,7 +154,7 @@ test.describe("a web page whose tab moves", () => {
 
     await expect.poll(() => sessions.runAsync<number>("film.getVideoPlaybackQuality().totalVideoFrames")).toBeGreaterThan(before + 10);
     expect(await sessions.runAsync("({ paused: film.paused, stops })")).toEqual({ paused: false, stops: [] });
-    expect(await isHeardAsync(mainProcess)).toBe(true);
+    await expect.poll(() => isHeardAsync(mainProcess)).toBe(true);
     expect(requests).toEqual([]);
   });
 
