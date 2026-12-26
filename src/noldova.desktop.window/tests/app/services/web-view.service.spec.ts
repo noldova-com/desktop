@@ -192,6 +192,145 @@ describe("WebViewService", () => {
     expect([open, panes.keys()]).toEqual([["notes Mod+L", "notes F6"], []]);
   });
 
+  describe("moves through a pane's own history", () => {
+    let content: HTMLElement;
+    let field: HTMLInputElement;
+    let heard: string[];
+
+    beforeEach(() => {
+      bridge.isHistoryDeclared = true;
+      heard = [];
+      content = document.createElement("div");
+      content.dataset["tabContent"] = plan.key;
+      Object.assign(content.style, { position: "fixed", left: "0", top: "0", width: "50vw", height: "100vh" });
+      field = document.createElement("input");
+      host.style.position = "static";
+      content.append(field, host);
+      document.body.append(content);
+    });
+
+    afterEach(() => {
+      content.remove();
+    });
+
+    async function openHeardAsync(name: string): Promise<WebViewHandle> {
+      const handle = await openAsync();
+      handle.mount(host);
+      handle.subscribe(t => {
+        if (t.kind === WebViewEventKind.History)
+          heard.push(`${name} ${String(t.details["action"])}`);
+      });
+      return handle;
+    }
+
+    function letGo(target: Element, button: number): void {
+      target.dispatchEvent(new MouseEvent("mouseup", { button, bubbles: true, cancelable: true }));
+    }
+
+    function press(target: Element, code: string, init: KeyboardEventInit): boolean {
+      const event = new KeyboardEvent("keydown", { key: code, code, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
+    it("tells the pane under the mouse of its side buttons, and none for another button, a press the pane handled or one over no pane", async () => {
+      const handle = await openHeardAsync("plan");
+
+      letGo(field, 3);
+      letGo(handle.frame, 4);
+      const pressed = [...heard];
+      letGo(field, 0);
+      letGo(field, 1);
+      letGo(document.body, 3);
+      document.documentElement.dispatchEvent(new MouseEvent("mouseup", { button: 3 }));
+      document.dispatchEvent(new MouseEvent("mouseup", { button: 3 }));
+      content.addEventListener("mouseup", t => t.preventDefault(), { once: true });
+      letGo(field, 3);
+      content.dataset["tabContent"] = todo.key;
+      letGo(field, 3);
+
+      expect(pressed).toEqual(["plan Back", "plan Forward"]);
+      expect(heard).toEqual(pressed);
+    });
+
+    it("moves the view the pane shows, or its last one, and none once it closed", async () => {
+      const first = await openHeardAsync("first");
+      const second = await openHeardAsync("second");
+
+      letGo(field, 3);
+      first.show();
+      letGo(field, 3);
+      first.close();
+      letGo(field, 3);
+      second.close();
+      letGo(field, 3);
+
+      expect(heard).toEqual(["second Back", "first Back", "second Back"]);
+    });
+
+    it("moves the pane at the place the main process names, and none at another", async () => {
+      await openHeardAsync("plan");
+
+      bridge.publishHistoryPress({ action: "Forward", x: 0.25, y: 0.5 });
+      bridge.publishHistoryPress({ action: "Back", x: 0.75, y: 0.5 });
+      bridge.publishHistoryPress({ action: "Back", x: 2, y: 2 });
+
+      expect(heard).toEqual(["plan Forward"]);
+    });
+
+    it("moves the pane with the focus by the system's keys once per press, and leaves them to a text field on Windows and Linux", async () => {
+      const button = document.createElement("button");
+      content.append(button);
+      await openHeardAsync("plan");
+      const reached: string[] = [];
+      const reach = (event: KeyboardEvent): number => reached.push(event.code);
+      document.addEventListener("keydown", reach);
+
+      const back = press(button, "ArrowLeft", { altKey: true });
+      const again = press(button, "ArrowLeft", { altKey: true, repeat: true });
+      const composing = press(button, "ArrowLeft", { altKey: true, isComposing: true });
+      const inField = press(field, "ArrowRight", { altKey: true });
+      const elsewhere = press(document.body, "ArrowRight", { altKey: true });
+      content.addEventListener("keydown", t => t.preventDefault(), { once: true });
+      const handled = press(button, "ArrowRight", { altKey: true });
+      const other = press(button, "ArrowUp", { altKey: true });
+      document.removeEventListener("keydown", reach);
+
+      expect([back, again, composing, inField, elsewhere, handled, other]).toEqual([true, true, false, false, false, true, false]);
+      expect(reached).toEqual(["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowRight", "ArrowRight", "ArrowUp"]);
+      expect(heard).toEqual(["plan Back"]);
+    });
+
+    it("moves the pane from a text field too on macOS, where the keys mean nothing for text", async () => {
+      bridge.platform = "darwin";
+      await openHeardAsync("plan");
+
+      expect([press(field, "BracketLeft", { metaKey: true }), press(field, "BracketRight", { metaKey: true }), press(field, "ArrowLeft", { altKey: true })]).toEqual([true, true, false]);
+      expect(heard).toEqual(["plan Back", "plan Forward"]);
+    });
+
+    it("leaves every press where it was in a pane that doesn't declare its own history", async () => {
+      bridge.isHistoryDeclared = false;
+      await openHeardAsync("plan");
+
+      letGo(field, 3);
+      bridge.publishHistoryPress({ action: "Back", x: 0.25, y: 0.5 });
+
+      expect(press(content, "ArrowLeft", { altKey: true })).toBe(false);
+      expect(heard).toEqual([]);
+    });
+
+    it("listens no more once the window ends", async () => {
+      await openHeardAsync("plan");
+
+      TestBed.resetTestingModule();
+      letGo(field, 3);
+
+      expect(press(content, "ArrowLeft", { altKey: true })).toBe(false);
+      expect(heard).toEqual([]);
+    });
+  });
+
   it("refuses a view the main process opened with no partition, and closes it, keeping its session", async () => {
     bridge.webViewPartition = " ";
     const blank = await openAsync().catch((error: unknown) => error);
@@ -904,6 +1043,23 @@ describe("WebViewService", () => {
       "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 session tab-1", "close notes 1",
       "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 session tab-2", "close notes 2"
     ]);
+  });
+
+  it("tells the look for the developer tools and lets the person inspect only a view opened with them, and follows whether they are open", async () => {
+    await openAsync();
+    const before = bridge.developerToolsLooks.length;
+    const handle = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), null, TestBed.inject(Injector), true);
+    const heard: boolean[] = [];
+    handle.subscribe(() => heard.push(handle.hasDeveloperTools));
+
+    for (const isOpen of [true, false])
+      bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "DeveloperTools", details: { isOpen } });
+
+    expect([before, bridge.developerToolsLooks.length]).toEqual([0, 1]);
+    expect(bridge.webViewCalls).toEqual([
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1", "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 with developer tools"
+    ]);
+    expect(heard).toEqual([true, false]);
   });
 
   it("keeps a view's session when its part lets go of it", async () => {

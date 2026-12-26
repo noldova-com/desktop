@@ -72,8 +72,11 @@ export class PackageConfiguration {
     return extensions.includes(path.extname(file).toLowerCase());
   }
 
-  private get macReasons(): Readonly<Record<string, string>> {
-    return Object.assign({}, ...this.devices.map(t => Resources.macDeviceReasons.get(t)), Object.isNull(this.product.browserModule) ? {} : Resources.macLocalNetworkReason);
+  private get macInfo(): Readonly<Record<string, unknown>> {
+    return Object.assign({}, ...this.devices.map(t => Resources.macDeviceReasons.get(t)), Object.isNull(this.product.browserModule) ? {} : {
+      ...Resources.macLocalNetworkReason,
+      CFBundleURLTypes: [{ CFBundleURLName: this.product.applicationId, CFBundleTypeRole: Resources.browserRole, CFBundleURLSchemes: Resources.browserSchemes }]
+    });
   }
 
   public get fileNames(): readonly string[] {
@@ -194,6 +197,7 @@ export class PackageConfiguration {
 
   private describePlatform(): Record<string, unknown> {
     const product = this.product;
+    const browser = !Object.isNull(product.browserModule);
     const icons = path.join(this.root, product.icons);
     const target = this.target.formats.map(t => ({ target: t, arch: [this.target.architecture] }));
     const artifactName = this.target.formatFileName(product.name, this.version, Resources.builderExtensionMacro);
@@ -223,7 +227,7 @@ export class PackageConfiguration {
             shortcutName: product.name,
             uninstallDisplayName: product.name,
             artifactName,
-            include: this.assets.locate(Resources.installerIncludeSegments),
+            include: this.assets.locate(browser ? Resources.browserInstallerSegments : Resources.installerIncludeSegments),
             ...Object.isNull(product.installFolder) ? {} : { menuCategory: product.installFolder }
           }
         };
@@ -235,7 +239,7 @@ export class PackageConfiguration {
             category: product.macCategory,
             artifactName,
             extraResources: [{ from: this.posixCommand, to: Resources.formatPackagedCommandPath(product.slug) }],
-            ...Object.keys(this.macReasons).length === 0 ? {} : { extendInfo: this.macReasons },
+            ...Object.keys(this.macInfo).length === 0 ? {} : { extendInfo: this.macInfo },
             ...(this.isSigned ? {
               hardenedRuntime: true,
               entitlements: this.entitlements,
@@ -254,15 +258,23 @@ export class PackageConfiguration {
           recommends: [...Resources.debianRecommendedPackages],
           ...Object.fromEntries([...Resources.debianTemplates].map(([option, file]) => [option, path.join(new PackageLayout(this.root).debianTemplates, file)]))
         };
-        const entry = { Name: product.name, StartupWMClass: product.applicationId };
+        const desktop = (program: string): Record<string, unknown> => {
+          const entry = {
+            Name: product.name,
+            StartupWMClass: product.applicationId,
+            ...browser ? { MimeType: Resources.browserMimeTypes } : {}
+          };
+          return product.isManyWindows ? PackageConfiguration.newWindowDesktop(entry, program) : { entry };
+        };
         return {
           toolsets: { appimage: Resources.appImageToolset },
           extraMetadata: { homepage: product.about.website ?? Resources.formatRepositoryPage(product.releaseRepository), license: this.metadata.license },
-          deb: product.isManyWindows ? { ...debian, desktop: PackageConfiguration.newWindowDesktop(entry, Resources.formatDebianProgram(product.name, product.slug)) } : debian,
+          deb: product.isManyWindows || browser ? { ...debian, desktop: desktop(Resources.formatDebianProgram(product.name, product.slug)) } : debian,
           linux: {
             target,
             icon: path.join(icons, Resources.linuxIconFile),
             executableName: product.slug,
+            ...browser ? { executableArgs: Resources.browserArguments } : {},
             extraResources: [{ from: this.posixCommand, to: Resources.formatPackagedCommandPath(product.slug) },
               { from: this.updateInstaller, to: Resources.debianUpdateInstallerFile }],
             syncDesktopName: true,
@@ -270,9 +282,9 @@ export class PackageConfiguration {
             synopsis: this.metadata.summary,
             description: this.metadata.description,
             artifactName,
-            ...product.isManyWindows ? {} : { desktop: { entry } }
+            ...product.isManyWindows || browser ? {} : { desktop: desktop(Resources.appImageProgram) }
           },
-          ...product.isManyWindows ? { appImage: { desktop: PackageConfiguration.newWindowDesktop(entry, Resources.appImageProgram) } } : {}
+          ...product.isManyWindows || browser ? { appImage: { desktop: desktop(Resources.appImageProgram) } } : {}
         };
       }
     }

@@ -32,6 +32,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly webViewListeners: Set<(event: unknown) => void> = new Set();
   private readonly webViewShortcutListeners: Set<(stroke: unknown) => void> = new Set();
   private readonly webViewInputListeners: Set<(input: unknown) => void> = new Set();
+  private readonly historyPressListeners: Set<(press: unknown) => void> = new Set();
   private webViewCount: number = 0;
 
   public platform: string;
@@ -131,9 +132,12 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isPermissionTaken: boolean = true;
   public webViewPartition: unknown = "persist:notes.workspace-1";
   public openedViewKeys: unknown = undefined;
+  public isHistoryDeclared: boolean = false;
   public webViewAttached: Promise<unknown> = Promise.resolve({ isAttached: true });
   public webViewWithoutPage: Promise<unknown> = Promise.resolve(true);
   public webViewAnswer: unknown = { kind: "Started" };
+  public developerToolsAnswer: boolean = true;
+  public readonly developerToolsLooks: JsonObject[] = [];
   public webViewZoom: unknown = 1;
   public webViewFound: Promise<unknown> = Promise.resolve({ matches: 0, active: 0 });
 
@@ -416,6 +420,25 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.openedListeners.delete(listener);
   }
 
+  public readonly browserListeners: Set<() => void> = new Set();
+  public readonly browserLinks: string[] = [];
+
+  public onBrowserLinksWaiting(listener: () => void): () => void {
+    this.browserListeners.add(listener);
+    return () => this.browserListeners.delete(listener);
+  }
+
+  public readonly browserRequests: boolean[] = [];
+
+  public browserDefaults(moduleId: string, ask: boolean): Promise<unknown> {
+    this.browserRequests.push(ask);
+    return Promise.resolve(moduleId === "browser" ? [true, ask ? null : false] : null);
+  }
+
+  public takeBrowserLinks(moduleId: string): Promise<unknown> {
+    return Promise.resolve(moduleId === "browser" ? this.browserLinks.splice(0) : []);
+  }
+
   public onCommandWaiting(listener: () => void): () => void {
     this.commandListeners.add(listener);
     return () => this.commandListeners.delete(listener);
@@ -510,13 +533,15 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(path);
   }
 
-  public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, sessionKey: string | null): Promise<unknown> {
+  public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, sessionKey: string | null,
+    allowInspect: boolean): Promise<unknown> {
     const choice = `${downloads["choice"] === "Refuse" ? String.empty : ` downloads ${Object.values(downloads).join(" ")}`}${Object.isNull(sessionKey) ? String.empty : ` session ${sessionKey}`}`;
-    this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}`);
+    this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}${allowInspect ? " with developer tools" : String.empty}`);
     if (!this.isWebViewOpened)
       return Promise.resolve(null);
     this.webViewCount += 1;
-    return Promise.resolve({ view: { id: String(this.webViewCount), module: moduleId, pane, profileKey }, partition: this.webViewPartition, ...Object.isUndefined(this.openedViewKeys) ? {} : { keys: this.openedViewKeys } });
+    return Promise.resolve({ view: { id: String(this.webViewCount), module: moduleId, pane, profileKey }, partition: this.webViewPartition, ...Object.isUndefined(this.openedViewKeys) ? {} : { keys: this.openedViewKeys },
+      ...this.isHistoryDeclared ? { history: true } : {} });
   }
 
   public listWebViewDownloads(moduleId: string): Promise<unknown> {
@@ -577,6 +602,20 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public leaveWebViewMenu(moduleId: string, view: string, number: number): Promise<boolean> {
     this.webViewCalls.push(`leave menu ${moduleId} ${view} ${number}`);
     return Promise.resolve(true);
+  }
+
+  public openDeveloperTools(moduleId: string, view: string): Promise<boolean> {
+    this.webViewCalls.push(`open-developer-tools ${moduleId} ${view}`);
+    return Promise.resolve(this.developerToolsAnswer);
+  }
+
+  public closeDeveloperTools(moduleId: string, view: string): Promise<boolean> {
+    this.webViewCalls.push(`close-developer-tools ${moduleId} ${view}`);
+    return Promise.resolve(this.developerToolsAnswer);
+  }
+
+  public setDeveloperToolsLook(look: JsonObject): void {
+    this.developerToolsLooks.push(look);
   }
 
   public zoomWebView(moduleId: string, view: string, change: string | number | null): Promise<unknown> {
@@ -652,6 +691,16 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public publishWebViewInput(input: unknown): void {
     for (const listener of this.webViewInputListeners)
       listener(input);
+  }
+
+  public onHistoryPress(listener: (press: unknown) => void): () => void {
+    this.historyPressListeners.add(listener);
+    return () => this.historyPressListeners.delete(listener);
+  }
+
+  public publishHistoryPress(press: unknown): void {
+    for (const listener of this.historyPressListeners)
+      listener(press);
   }
 
   public releaseWebViewFocus(moduleId: string, view: string): void {

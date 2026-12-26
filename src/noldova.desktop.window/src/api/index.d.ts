@@ -1260,10 +1260,10 @@ export interface IWebViewNavigateOptions {
   readonly keepsAsking?: boolean;
 
   /**
-   * Whether the person opened this very address, by typing it or by choosing a bookmark or a history row, so that it may be one on this
+   * Whether this address, typed, chosen from bookmarks or history, or received through openBrowserLink, may be on this
    * computer or its network that the allowed origins don't name. It counts only in the module that makes the app a web browser, in an app
-   * without a permissions module, and in a view open to public pages. Never set it for a link in a page, an address from another program
-   * or a tab's restored address; `false` by default.
+   * without a permissions module, and in a view open to public pages. For openBrowserLink also set keepsAsking and leave countsAsPress off.
+   * Never set it for a link in a page or a tab's restored address. Defaults to false.
    */
   readonly opensLocal?: boolean;
 }
@@ -1374,6 +1374,12 @@ export interface IWebViewHandle {
    * the window fills the display. A `FullScreen` event reports each change.
    */
   readonly isFullScreen: boolean;
+
+  /**
+   * Whether the view's developer tools are open; a `DeveloperTools` event says
+   * when that changes.
+   */
+  readonly hasDeveloperTools: boolean;
 
   /**
    * Puts the view in the part's element, which it fills: the window's element
@@ -1761,12 +1767,50 @@ export interface IWebViewHandle {
   endFind(): void;
 
   /**
+   * Opens the developer tools of the view's page in a window of their own, or
+   * brings that window to the front. The person sees them, never the runtime
+   * part or an agent, and a view opened without
+   * {@link IWebViewOpenOptions.developerTools} has none.
+   *
+   * @returns A promise of whether the window shows: false for a view without
+   * them, one with no page yet or a closed one.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function toggleTools(view: IWebViewHandle): Promise<void> {
+   *   if (view.hasDeveloperTools)
+   *     await view.closeDeveloperToolsAsync();
+   *   else
+   *     await view.openDeveloperToolsAsync();
+   * }
+   * ```
+   */
+  openDeveloperToolsAsync(): Promise<boolean>;
+
+  /**
+   * Closes the window of the view's developer tools; nothing happens without
+   * one, or once the view is closed.
+   *
+   * @returns A promise that settles once the window is closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export function closeTools(view: IWebViewHandle): Promise<void> {
+   *   return view.closeDeveloperToolsAsync();
+   * }
+   * ```
+   */
+  closeDeveloperToolsAsync(): Promise<void>;
+
+  /**
    * Reports the view's events: its state, failed loads, refused navigations
    * and requests, a crash, a cleared profile, the person's declared keys, each
    * zoom change, each search's result, each change of the page's icon as a
-   * `Favicon` event whose `image` is a `data:image/png` URL or null, and
-   * `Closed` when the main process ends it. No event comes after the part
-   * closes the view itself.
+   * `Favicon` event whose `image` is a `data:image/png` URL or null, each
+   * opening and closing of its developer tools, and `Closed` when the main
+   * process ends it. No event comes after the part closes the view itself.
    *
    * @param listener Receives each event.
    * @returns The release.
@@ -2025,6 +2069,23 @@ export interface IWindowPalette<T> {
  * Activation stays light; a part loads heavy code when its first view opens.
  */
 export interface IWindowPart {
+  /**
+   * Receives the system associations on startup, on focus and after a choice.
+   * Only the product's browser module receives this callback.
+   * @param http Whether this app handles HTTP by default, or null if unknown.
+   * @param https Whether this app handles HTTPS by default, or null if unknown.
+   * @param askAsync Requests a choice from the system. Call only from a person's button press.
+   */
+  defaultBrowserChanged?(http: boolean | null, https: boolean | null, askAsync: () => Promise<void>): void;
+
+  /**
+   * Opens a system link in a new foreground tab after layout restoration.
+   * Only the product's browser module receives these links.
+   * @param address An untrusted HTTP or HTTPS address from another program.
+   * Set opensLocal and keepsAsking, leaving countsAsPress off so a saved Allow does not apply.
+   */
+  openBrowserLink?(address: string): void;
+
   /**
    * The module's id, which is its folder's name.
    */
@@ -4755,6 +4816,13 @@ export interface IWebViewOpenOptions {
    * cleared; nothing is kept when left out.
    */
   readonly sessionKey?: string;
+
+  /**
+   * Whether the person may open developer tools on the view's page: the page's
+   * menu then offers Inspect, and {@link IWebViewHandle.openDeveloperToolsAsync}
+   * opens them. `false` when left out.
+   */
+  readonly developerTools?: boolean;
 }
 
 /**

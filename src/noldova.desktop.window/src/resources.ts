@@ -11,7 +11,7 @@ import type { ConnectedPosition } from "@angular/cdk/overlay";
 
 import "@noldova/context.core";
 import { DockingDirection, type IconName, OverlaySide } from "@noldova/ui.components.angular";
-import { EditAction, ModuleState, NotificationSeverity, WebViewMenuAction } from "@noldova/desktop.protocol";
+import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMenuAction } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "./app/enums/bottom-dock-span.js";
 import { ClockChoice } from "./app/enums/clock-choice.js";
@@ -145,6 +145,7 @@ export class Resources {
   public static readonly dropTargetSeparator: string = ":";
   public static readonly tabKeySelector: string = "[data-tab-key]";
   public static readonly tabContentSelector: string = "[data-tab-content]";
+  public static readonly tabContentData: string = "tabContent";
   public static readonly tabKeyData: string = "tabKey";
   public static readonly contentFocusTimeout: number = 10000;
   public static readonly tabGroupSelector: string = "nol-tab-group";
@@ -884,6 +885,28 @@ export class Resources {
   public static readonly pageSpellingGroup: string = "desktop.pageSpelling";
   public static readonly pageEditingGroup: string = "desktop.pageEditing";
   public static readonly pageAddressGroup: string = "desktop.pageAddress";
+  public static readonly pageInspectGroup: string = "desktop.pageInspect";
+  public static readonly developerToolsColors: readonly string[] = [
+    "panel", "hover", "text", "text-muted", "accent", "border",
+    "code-keyword", "code-variable", "code-string", "code-regex", "code-number", "code-comment", "code-type", "code-function", "code-meta"
+  ];
+  public static readonly interfaceFont: string = "font-sans";
+  public static readonly codeFont: string = "font-mono";
+  public static readonly colorsField: string = "colors";
+  public static readonly fontField: string = "font";
+  public static readonly codeFontField: string = "codeFont";
+  public static readonly facesField: string = "faces";
+  public static readonly familyField: string = "family";
+  public static readonly styleField: string = "style";
+  public static readonly addressField: string = "address";
+  public static readonly isOpenField: string = "isOpen";
+  public static readonly fontNameQuote: string = "\"";
+  public static readonly fontSourceProperty: string = "src";
+  public static readonly fontFamilyProperty: string = "font-family";
+  public static readonly fontWeightProperty: string = "font-weight";
+  public static readonly fontStyleProperty: string = "font-style";
+  public static readonly fontAddressPattern: RegExp = /url\("([^"]+)"\)/u;
+  public static readonly normalFontText: string = "normal";
   public static readonly replacePageWordCommand: string = "desktop.replacePageWord";
   public static readonly addPageWordCommand: string = "desktop.addPageWord";
   public static readonly pageActionCommands: ReadonlyMap<WebViewMenuAction, string> = new Map([
@@ -902,7 +925,8 @@ export class Resources {
     [WebViewMenuAction.ShowMediaControls, "desktop.showMediaControls"],
     [WebViewMenuAction.HideMediaControls, "desktop.hideMediaControls"],
     [WebViewMenuAction.ReplaceMisspelling, Resources.replacePageWordCommand],
-    [WebViewMenuAction.AddToDictionary, Resources.addPageWordCommand]
+    [WebViewMenuAction.AddToDictionary, Resources.addPageWordCommand],
+    [WebViewMenuAction.Inspect, "desktop.inspectPage"]
   ]);
   public static readonly pageActionTitles: ReadonlyMap<WebViewMenuAction, string> = new Map([
     [WebViewMenuAction.Cut, "Cut"],
@@ -920,7 +944,8 @@ export class Resources {
     [WebViewMenuAction.ShowMediaControls, "Show controls"],
     [WebViewMenuAction.HideMediaControls, "Hide controls"],
     [WebViewMenuAction.ReplaceMisspelling, Resources.replaceMisspellingTitle],
-    [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryTitle]
+    [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryTitle],
+    [WebViewMenuAction.Inspect, "Inspect"]
   ]);
   public static readonly pageActionGlyphs: ReadonlyMap<WebViewMenuAction, IconName> = new Map<WebViewMenuAction, IconName>([
     [WebViewMenuAction.Cut, "content_cut"],
@@ -937,7 +962,8 @@ export class Resources {
     [WebViewMenuAction.StopLoopingMedia, "repeat_on"],
     [WebViewMenuAction.ShowMediaControls, "visibility"],
     [WebViewMenuAction.HideMediaControls, "visibility_off"],
-    [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryGlyph]
+    [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryGlyph],
+    [WebViewMenuAction.Inspect, "code"]
   ]);
   public static readonly pageFieldActions: readonly WebViewMenuAction[] = [WebViewMenuAction.Cut, WebViewMenuAction.Paste, WebViewMenuAction.PasteAndMatchStyle, WebViewMenuAction.SelectAll];
   public static readonly pageEditActions: readonly WebViewMenuAction[] = [
@@ -1433,6 +1459,9 @@ export class Resources {
   public static readonly webViewDownloadField: string = "download";
   public static readonly webViewPartitionField: string = "partition";
   public static readonly webViewKeysField: string = "keys";
+  public static readonly webViewHistoryField: string = "history";
+  public static readonly historyActionField: string = "action";
+  public static readonly historyButtons: ReadonlyMap<number, WebViewAction> = new Map([[3, WebViewAction.Back], [4, WebViewAction.Forward]]);
   public static readonly webViewIsAttachedField: string = "isAttached";
   public static readonly webViewClosed: string = "The web view is closed.";
   public static readonly webViewZoomInvalid: string = "A web view's zoom is a finite factor above 0, 1 for 100%.";
@@ -1749,6 +1778,10 @@ export class Resources {
 
   public static formatRgba(channels: readonly number[], alpha: number): string {
     return `rgba(${[...channels, alpha].join(Resources.colorListSeparator)})`;
+  }
+
+  public static formatKitVariable(name: string): string {
+    return `var(--nol-${name})`;
   }
 
   public static formatSrgbColor(color: string): string {

@@ -25,6 +25,7 @@ export class LauncherWatch implements Disposable {
   private readonly diagnostics: Writable;
   private launcher: UpdateProcess | null = null;
   private timer: NodeJS.Timeout | undefined;
+  private isReached: boolean = false;
   private isDisposed: boolean = false;
 
   public constructor(record: string, presence: ProcessPresence, interval: number, onGone: () => void, diagnostics: Writable) {
@@ -34,6 +35,10 @@ export class LauncherWatch implements Disposable {
     this.onGone = onGone;
     this.diagnostics = diagnostics;
     this.timer = undefined;
+  }
+
+  public reach(): void {
+    this.isReached = true;
   }
 
   public async checkAsync(): Promise<void> {
@@ -57,9 +62,19 @@ export class LauncherWatch implements Disposable {
   }
 
   private async isGoneAsync(): Promise<boolean | null> {
+    const isGone = await this.lookAsync();
+    if (isGone !== true)
+      return isGone;
+    const hasRecord = await FilePresence.existsAsync(this.record);
+    return hasRecord || !this.isReached ? true : null;
+  }
+
+  private async lookAsync(): Promise<boolean | null> {
+    const text = await FilePresence.unlessMissingAsync(readFile(this.record, Resources.utf8Encoding));
+    if (Object.isNull(text) && this.isReached)
+      return null;
     if (!Object.isNull(this.launcher))
       return !await this.presence.isRunningAsync(this.launcher);
-    const text = await FilePresence.unlessMissingAsync(readFile(this.record, Resources.utf8Encoding));
     if (Object.isNull(text) || !Resources.processIdPattern.test(text))
       return null;
     const processId = Number(text);

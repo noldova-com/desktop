@@ -778,7 +778,7 @@ describe("WindowRowComponent", () => {
         const gap = AppearanceFixture.toPixels(0.25, panelSize);
 
         expect(controls.length).toBeGreaterThan(platform === "darwin" ? 0 : 3);
-        AppearanceFixture.expectPixels(bounds.height, Math.max(24, AppearanceFixture.toPixels(1.375, panelSize)) + 2 * gap);
+        AppearanceFixture.expectPixels(bounds.height, Math.max(24, AppearanceFixture.toPixels(1.5, panelSize)) + 2 * gap);
         AppearanceFixture.expectPixels(bounds.bottom - Math.max(...controls.map(t => t.bottom)), gap);
         AppearanceFixture.expectPixels(Math.min(...controls.map(t => t.top)) - bounds.top, gap);
       });

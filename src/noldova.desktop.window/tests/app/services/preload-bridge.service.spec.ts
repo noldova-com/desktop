@@ -87,6 +87,9 @@ describe("PreloadBridgeService", () => {
     replaceMisspelling: (): Promise<boolean> => Promise.resolve(true),
     addToDictionary: (): Promise<boolean> => Promise.resolve(true),
     onNotificationOpened: (): (() => void) => () => undefined,
+    onBrowserLinksWaiting: (): (() => void) => () => undefined,
+    browserDefaults: (): Promise<unknown> => Promise.resolve(null),
+    takeBrowserLinks: (): Promise<unknown> => Promise.resolve([]),
     onCommandWaiting: (): (() => void) => () => undefined,
     onFileDialogOpened: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
@@ -113,6 +116,9 @@ describe("PreloadBridgeService", () => {
     actOnWebView: (): Promise<unknown> => Promise.resolve(null),
     actOnWebViewMenu: (): Promise<unknown> => Promise.resolve(true),
     leaveWebViewMenu: (): Promise<unknown> => Promise.resolve(true),
+    openDeveloperTools: (): Promise<boolean> => Promise.resolve(false),
+    closeDeveloperTools: (): Promise<boolean> => Promise.resolve(false),
+    setDeveloperToolsLook: (): void => undefined,
     zoomWebView: (): Promise<unknown> => Promise.resolve(null),
     findInWebView: (): Promise<unknown> => Promise.resolve(null),
     closeWebView: (): void => undefined,
@@ -126,6 +132,7 @@ describe("PreloadBridgeService", () => {
     onWebViewShortcut: (): (() => void) => () => undefined,
     answerWebViewShortcut: (): void => undefined,
     onWebViewInput: (): (() => void) => () => undefined,
+    onHistoryPress: (): (() => void) => () => undefined,
     releaseWebViewFocus: (): void => undefined,
     pressWebView: (): void => undefined,
     answerWebViewBox: (): void => undefined,
@@ -187,6 +194,9 @@ describe("PreloadBridgeService", () => {
     ["no replaceMisspelling", { ...complete, replaceMisspelling: null }],
     ["no addToDictionary", { ...complete, addToDictionary: null }],
     ["no onNotificationOpened", { ...complete, onNotificationOpened: null }],
+    ["no onBrowserLinksWaiting", { ...complete, onBrowserLinksWaiting: null }],
+    ["no browserDefaults", { ...complete, browserDefaults: null }],
+    ["no takeBrowserLinks", { ...complete, takeBrowserLinks: null }],
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
     ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
@@ -213,6 +223,9 @@ describe("PreloadBridgeService", () => {
     ["no actOnWebView", { ...complete, actOnWebView: null }],
     ["no actOnWebViewMenu", { ...complete, actOnWebViewMenu: null }],
     ["no leaveWebViewMenu", { ...complete, leaveWebViewMenu: null }],
+    ["no openDeveloperTools", { ...complete, openDeveloperTools: null }],
+    ["no closeDeveloperTools", { ...complete, closeDeveloperTools: null }],
+    ["no setDeveloperToolsLook", { ...complete, setDeveloperToolsLook: null }],
     ["no zoomWebView", { ...complete, zoomWebView: null }],
     ["no findInWebView", { ...complete, findInWebView: null }],
     ["no closeWebView", { ...complete, closeWebView: null }],
@@ -226,6 +239,7 @@ describe("PreloadBridgeService", () => {
     ["no onWebViewShortcut", { ...complete, onWebViewShortcut: null }],
     ["no answerWebViewShortcut", { ...complete, answerWebViewShortcut: null }],
     ["no onWebViewInput", { ...complete, onWebViewInput: null }],
+    ["no onHistoryPress", { ...complete, onHistoryPress: null }],
     ["no releaseWebViewFocus", { ...complete, releaseWebViewFocus: null }],
     ["no pressWebView", { ...complete, pressWebView: null }],
     ["no answerWebViewBox", { ...complete, answerWebViewBox: null }],
@@ -336,6 +350,18 @@ describe("PreloadBridgeService", () => {
 
     expect(before).toBeNull();
     expect(await service.readLayoutAsync()).toEqual({ version: 1 });
+  });
+
+  it("reads each scheme independently and discards malformed replies to browser requests", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    vi.spyOn(bridge, "browserDefaults").mockResolvedValueOnce(null).mockResolvedValueOnce([true]).mockResolvedValueOnce([1, "yes"]);
+    expect(await service.browserDefaultsAsync("browser", false)).toBeNull();
+    expect(await service.browserDefaultsAsync("browser", false)).toBeNull();
+    expect(await service.browserDefaultsAsync("browser", false)).toEqual({ http: null, https: null });
+    vi.spyOn(bridge, "takeBrowserLinks").mockResolvedValueOnce(null).mockResolvedValueOnce([false, "https://example.test/"]);
+    expect(await service.takeBrowserLinksAsync("browser")).toEqual([]);
+    expect(await service.takeBrowserLinksAsync("browser")).toEqual(["https://example.test/"]);
   });
 
   it("rejects a layout the main process could not read or write with the runtime's failure", async () => {
@@ -1070,6 +1096,20 @@ describe("PreloadBridgeService", () => {
 
     expect(inputs).toEqual(["browser 3 Start", "browser 3 Press"]);
     expect(bridge.webViewCalls).toEqual(["release browser 3", "press browser 3 {\"kind\":\"mouseDown\"}"]);
+  });
+
+  it("passes on each press back or forward with its place in the window, skipping one that isn't whole or asks for something else", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: string[] = [];
+
+    const stop = service.onHistoryPress(t => heard.push(`${t.action} ${t.x} ${t.y}`));
+    for (const value of [{ action: "Back", x: 0.5, y: 0.25 }, { action: "Forward", x: 0, y: 1 }, null, { action: "Reload", x: 0, y: 0 }, { action: "Back", x: "0", y: 0 }, { action: "Back", x: 0 }])
+      bridge.publishHistoryPress(value);
+    stop();
+    bridge.publishHistoryPress({ action: "Back", x: 0, y: 0 });
+
+    expect(heard).toEqual(["Back 0.5 0.25", "Forward 0 1"]);
   });
 
   it("passes on that a view's site is held, with whether a Debian package helps, skipping one that doesn't say it, and that the view left it", () => {

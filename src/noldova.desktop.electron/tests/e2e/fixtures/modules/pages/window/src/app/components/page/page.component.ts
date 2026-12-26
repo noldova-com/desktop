@@ -34,6 +34,7 @@ export class PageComponent {
   ]);
   private static readonly WAITING: string = "waiting";
   private static readonly KEEPING: string = "keeping";
+  private static readonly INSPECTING: string = "inspecting";
   private static readonly STEPS: readonly string[] = ["next", "previous"];
 
   public readonly instance: InputSignal<string> = input.required<string>();
@@ -43,6 +44,7 @@ export class PageComponent {
   protected readonly downloads: WritableSignal<readonly WebViewDownload[]> = signal([]);
   protected readonly acts: WritableSignal<string> = signal(String.empty);
   protected readonly failure: WritableSignal<string> = signal(String.empty);
+  protected readonly tools: WritableSignal<string> = signal("none");
   protected readonly layer: WritableSignal<string> = signal("none");
   protected readonly questions: WritableSignal<readonly ShownQuestion[]> = signal([]);
   protected readonly choices: WritableSignal<string> = signal(String.empty);
@@ -154,7 +156,8 @@ export class PageComponent {
       const handle = await this.context.webViews.openAsync(pane, PageComponent.PROFILE_KEY, {
         name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse,
         ...this.instance() === PageComponent.WAITING ? { downloadsWait: true, downloadsNeedPermit: true } : {},
-        ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}` } : {}
+        ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}` } : {},
+        developerTools: this.instance() === PageComponent.INSPECTING
       });
       if (this.isClosed) {
         handle.close();
@@ -181,8 +184,25 @@ export class PageComponent {
       this.findAsync(id, key).catch((error: unknown) => this.failure.set(`The search failed: ${String(error)}`));
     if (!Object.isNull(address))
       void this.handles[1]?.navigateAsync(address);
+    if (event.kind === WebViewEventKind.History)
+      this.moveAsync(id, String(event.details["action"])).catch((error: unknown) => this.failure.set(`The move failed: ${String(error)}`));
+    if (key === "tools")
+      this.toggleToolsAsync(id).catch((error: unknown) => this.failure.set(`The developer tools failed: ${String(error)}`));
     if (key === "mark")
       this.markAsync(id).catch((error: unknown) => this.failure.set(`The layer failed: ${String(error)}`));
+  }
+
+  private async moveAsync(id: string, action: string): Promise<void> {
+    const handle = this.handles.find(t => t.id === id);
+    await (action === "Back" ? handle?.goBackAsync() : handle?.goForwardAsync());
+  }
+
+  private async toggleToolsAsync(id: string): Promise<void> {
+    const handle = this.handles.find(t => t.id === id);
+    if (handle?.hasDeveloperTools === true)
+      await handle.closeDeveloperToolsAsync();
+    else
+      this.tools.set(String(await handle?.openDeveloperToolsAsync()));
   }
 
   private async markAsync(id: string): Promise<void> {

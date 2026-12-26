@@ -372,6 +372,20 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
 
+## The default browser
+
+Only the window part of the module named by `browserModule` receives these optional calls.
+
+- `defaultBrowserChanged(http, https, askAsync)` reports the two associations after layout restoration and when the window regains focus.
+  Each value is `true` if the app is the default for that scheme, `false` if another app is, or `null` if the system didn't tell us.
+  Call `askAsync()` only when the person asks to make this app the default.
+  Windows opens its Settings page, so use the next reported values to show the choice.
+  Dismissing the chooser leaves the previous choice in force.
+- `openBrowserLink(address)` delivers an untrusted link from another program.
+  Open it in a new foreground tab with `opensLocal: true` and `keepsAsking: true`, leaving `countsAsPress` off.
+  This lets the tab open localhost and local network pages while requiring a fresh decision for permissions such as camera or microphone access, even with a saved Allow.
+  Keep this callback separate from the address field and links clicked inside the app.
+
 ## An update being prepared
 
 - While Noldova Desktop prepares an update, the runtime starts no program, and a runtime part's `startProcessAsync` or `startPseudoTerminalAsync` fails with an `UpdatePreparingException`.
@@ -463,7 +477,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
   The first keeps the key, and Settings shows every refused command as a collision.
 - A module may give a command F6 or Shift+F6 as its default key, though Noldova Desktop moves the focus through the regions with them: the key runs the module's command while one of its views in a tab has the focus, and moves the focus everywhere else; `Mod+F6` and `Mod+Shift+F6`, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux and Cmd+F6 and Cmd+Shift+F6 on macOS, always move it.
   Two of one module's commands on the same key are a collision.
-- In one of a module's web views, the keys the module declares for the pane in `webViews.json` go first, and the app's shortcuts come after them, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
+- In one of a module's web views, the keys the module declares for the pane in `webViews.json`, and those for back and forward when it has `history`, go first, and the app's shortcuts come after them, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
 - A window part marks an element that keeps the Ctrl keys, such as a terminal, with `nolKeepsCtrlKeys`, and asks its context's `findWindowCommand` which command the window would run for a key; what the window does with such keys is in [WINDOW.md](WINDOW.md#keys-and-menus).
 - A window part reads the key that runs a command with its context's `keyOf`, a signal of the key's platform label, such as `⌥⌘N` on macOS and `Ctrl+Alt+N` elsewhere, and its `aria-keyshortcuts` form, such as `Alt+Meta+N` and `Control+Alt+N`, or of `null` while the command has none; it follows the person's bindings as they change.
 - The person's bindings are the shared setting `desktop.keyBindings`, from a command's name to its key or to `null`; a binding for an absent command is kept until it returns, and one for a renamed command's former name moves to it, as [Former names](#former-names) says.

@@ -42,6 +42,7 @@ export class WebViewHandle implements IOwnedWebView {
   public readonly frame: HTMLElement;
   public readonly guest: IWebViewGuest;
   public readonly pageWait: WebViewPageWait;
+  public readonly history: boolean;
   public layer: IWebViewLayer<unknown> | null = null;
   public sitesNotice: IWebViewLayer<unknown> | null = null;
   public keyringNotice: IWebViewLayer<unknown> | null = null;
@@ -51,11 +52,12 @@ export class WebViewHandle implements IOwnedWebView {
   public isControlled: boolean = false;
   public isFullScreen: boolean = false;
   public wasFullScreen: boolean = false;
+  public hasDeveloperTools: boolean = false;
   public agentInputs: number = 0;
   public keptFocus: HTMLElement | null = null;
   public isFocusHeld: boolean = false;
 
-  public constructor(info: WebViewInfo, tab: Tab, injector: Injector, host: WebViewService, frame: HTMLElement, guest: IWebViewGuest) {
+  public constructor(info: WebViewInfo, tab: Tab, injector: Injector, host: WebViewService, frame: HTMLElement, guest: IWebViewGuest, history: boolean = false) {
     this.id = info.id;
     this.moduleId = info.module;
     this.pane = info.pane;
@@ -65,6 +67,7 @@ export class WebViewHandle implements IOwnedWebView {
     this.host = host;
     this.frame = frame;
     this.guest = guest;
+    this.history = history;
     this.pageWait = new WebViewPageWait(guest, isLast => host.checkPageAsync(this, isLast));
   }
 
@@ -161,6 +164,14 @@ export class WebViewHandle implements IOwnedWebView {
     this.host.endFind(this);
   }
 
+  public openDeveloperToolsAsync(): Promise<boolean> {
+    return this.host.openDeveloperToolsAsync(this);
+  }
+
+  public closeDeveloperToolsAsync(): Promise<void> {
+    return this.host.closeDeveloperToolsAsync(this);
+  }
+
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -223,6 +234,7 @@ export class WebViewHandle implements IOwnedWebView {
     this.isClosedValue = true;
     this.pageWait.stop();
     this.isFullScreen = false;
+    this.hasDeveloperTools = false;
     this.listeners.clear();
     this.dismissals.clear();
     this.links.clear();

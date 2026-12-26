@@ -130,6 +130,7 @@ export class RuntimeLauncher {
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
     const waiting: string[] = [];
+    let isTaken = false;
     const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
     try {
       const begin = Date.now();
@@ -172,8 +173,10 @@ export class RuntimeLauncher {
             });
             started = null;
             const handover = client.handover;
-            if (Object.isNull(handover))
+            if (Object.isNull(handover)) {
+              isTaken = true;
               return client;
+            }
             if (client.isRefusedAsMainProcess && isRefusedBefore) {
               client.close();
               throw new MainProcessRefusedAgainException();
@@ -250,8 +253,20 @@ export class RuntimeLauncher {
     }
     finally {
       watch[Symbol.dispose]();
-      await Promise.allSettled(waiting.map(t => rm(t, { force: true })));
+      if (isTaken && !Object.isUndefined(listener.isLeaving))
+        setImmediate(() => void this.endWaitingAsync(waiting, listener));
+      else
+        await RuntimeLauncher.removeAsync(waiting);
     }
+  }
+
+  private static async removeAsync(waiting: readonly string[]): Promise<void> {
+    await Promise.allSettled(waiting.map(t => rm(t, { force: true })));
+  }
+
+  private async endWaitingAsync(waiting: readonly string[], listener: IRuntimeClientListener): Promise<void> {
+    if (listener.isLeaving?.() !== true)
+      await RuntimeLauncher.removeAsync(waiting);
   }
 
   private async explainSpaceAsync(error: unknown): Promise<unknown> {

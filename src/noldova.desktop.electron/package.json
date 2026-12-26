@@ -25,6 +25,8 @@
     "**/*.js.map",
     "preload.cjs",
     "preload.cjs.map",
+    "developer-tools-preload.cjs",
+    "developer-tools-preload.cjs.map",
     "api/index.d.ts"
   ],
   "publishConfig": {
@@ -63,6 +65,10 @@
       {
         "file": "services/electron-web-view-engine.ts",
         "reason": "Adapts Electron's sessions, webview guests and its will-attach-webview event, which load only inside Electron; the desktop UI workflows run it."
+      },
+      {
+        "file": "services/electron-developer-tools-window.ts",
+        "reason": "Opens an Electron window for a page's developer tools, which loads only inside Electron; the desktop UI workflows run it."
       },
       {
         "file": "services/electron-pop-up-window.ts",

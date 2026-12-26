@@ -28,6 +28,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It is never asked about any other scheme, and every link opens in the system's own application while no part is the in-app browser; when it throws or fails to open a link, the link opens in the system's browser, and only the failure's kind, such as `TypeError`, goes to its module's log.
   The main process takes the request only from the window's own page, opens only well-formed `http`, `https` and `mailto` links without credentials, and logs each link it refuses.
   The in-app browser gets a link only when the same `LinkPolicy`, from `@noldova/desktop.protocol`, allows it, and in its normalized form; any other link goes to the main process, which refuses it.
+- A browser app accepts system links only for HTTP and HTTPS, without credentials.
+  It keeps pending addresses in its profile before a second launch hands over to the running app.
+  The last active window's browser module takes them after restoring its layout.
+  On macOS a link opens a window if none is open.
+  A link received while the app is quitting waits for the next start.
+  While the app blocks sites because the sandbox is off, pending links stay in the profile.
 - A web link's menu, which the context's `showLinkMenu` shows at the pointer and a right-click on a link that no part handled shows too, offers "Open in" the product's name while a part is the in-app browser, then "Open in your browser", or "Open in your default browser" in an app that names a `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says; it is the `desktop.link` menu place, with the commands `desktop.openLinkInApp` and `desktop.openLinkInBrowser`, which take the link as `url`.
   Neither command is offered for a link `LinkPolicy` refuses, and each opens the link in its normalized form.
 - Selected text's menu opens on a right click on the selected text, and at the selection with the menu key or Shift+F10; it is the `desktop.selection` menu place and offers Copy and Copy as Markdown.
@@ -323,7 +329,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A module's action names why in its title, which is also its name; Back, Forward and Settings keep their names and show and are described by a reason instead of their key: "No earlier document to go back to", "No later document to go forward to", and "Settings opens once the window has started", since Settings can't run only until the modules' parts have started.
 - Back and Forward step through the last 50 documents shown in the middle and places that views add to them, such as a list's items or a pane's pages, in one history; showing another document or adding a place after going back drops the entries ahead.
   A view adds a place with `recordPlace`, and one equal to the entry the person is on is ignored, so a view may add each place it shows; reaching a place shows the view, its instance's tab or the view in its dock, and then tells the view's `onPlaceShown` listeners which place to show, while the active document stays as it was.
-  They skip a place whose view has no listener, whose instance's tab is closed or that its part forgot with `forgetPlace`, drop a module's places when its part deactivates, and step from a place back to the document shown under it, though that document is the active one.
+  A pane that [moves through its own history](WEB-VIEWS.md#back-and-forward-in-a-pane), such as a browser's, takes the mouse's back and forward buttons over it and the keys of Back and Forward while it has the focus; the buttons do nothing anywhere else.
+  Back and Forward skip a place whose view has no listener, whose instance's tab is closed or that its part forgot with `forgetPlace`, drop a module's places when its part deactivates, and step from a place back to the document shown under it, though that document is the active one.
   A document closed since, by the person, by its part or by the next preview, stays a place: going to it opens it again as a preview with the title and breadcrumb it last had.
   They skip a document its part forgot and one whose module no longer offers it.
   Their keys are Alt+Left and Alt+Right on Windows and Linux, and Cmd+[ and Cmd+] on macOS, where Option+Left moves by a word in text.
@@ -382,7 +389,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
   - `desktop.link`: `desktop.linkOpen`.
   - `desktop.selection`: `desktop.selectionCopy`.
-  - `desktop.page`: `desktop.pageLink`, `desktop.pagePicture`, `desktop.pageMedia`, `desktop.pageMediaAddress`, `desktop.pageSpelling`, `desktop.pageEditing` and `desktop.pageAddress`.
+  - `desktop.page`: `desktop.pageLink`, `desktop.pagePicture`, `desktop.pageMedia`, `desktop.pageMediaAddress`, `desktop.pageSpelling`, `desktop.pageEditing`, `desktop.pageAddress` and `desktop.pageInspect`.
   - `desktop.layoutMenu`: `desktop.layoutDocks`, `desktop.layoutViews` and `desktop.layoutReset`; the window row shows no layout button when the menu has no rows, and none on macOS when the app sets `hideMacLayoutButton`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
   - `desktop.panels`, the View menu's Panels: `desktop.panelList`.
   - `desktop.toolbars`: `desktop.toolbarList`; `desktop.toolbar`: `desktop.toolbarMove`, `desktop.toolbarHide` and `desktop.toolbarsSubmenu`.
@@ -498,6 +505,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Each skipped value or entry goes to the window's error log with its command and the reason, each time the setting is read.
   `desktop.showShortcuts`, Show keyboard shortcuts, `Mod+Slash`, opens Settings on it, enabled while Settings is registered; a focused web view's page keeps its key, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
   While a module has a web view open in the window, a command's row whose key the module declares for its pane says under the key that the module takes it in its pages, such as "Browser takes Ctrl+L in its pages", since the pane gets the key ahead of the command while one of its views has the focus; outside its views the command keeps the key.
+  A pane that [moves through its own history](WEB-VIEWS.md#back-and-forward-in-a-pane) says so on the rows of Back and Forward, whose keys it takes in its toolbar too.
 - The window applies the appearance settings as soon as they load and on every change; the main process keeps the device's last appearance and gives it to the window before its first frame, so a restart paints in the chosen theme without a flash.
 - The Modules document shows every module the runtime reports, with what it declares and its state.
   A setting the app hides is left out of its module's list and count there, and a module's switch keeps its checkbox and label even where the app hides its setting.

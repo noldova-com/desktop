@@ -52,5 +52,7 @@ export interface IIpcOwners {
   answerQuit(open: OpenWindow, choice: unknown): boolean;
   openWindowFrom(open: OpenWindow): boolean;
   quit(): void;
+  browserDefaults(open: OpenWindow, moduleId: string, ask: boolean): Promise<readonly (boolean | null)[]> | null;
+  takeBrowserLinks(open: OpenWindow, moduleId: string): string[];
   takeOpenPath(open: OpenWindow, hasOpener: unknown): string | null;
 }

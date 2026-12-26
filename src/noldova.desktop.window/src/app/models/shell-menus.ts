@@ -107,6 +107,7 @@ export class ShellMenus {
     MenuGroup.dynamic(Resources.pageSpellingGroup, Resources.pageMenu, false),
     new MenuGroup(Resources.pageEditingGroup, Resources.pageMenu, false, ShellMenus.pageItems(Resources.pageEditActions)),
     new MenuGroup(Resources.pageAddressGroup, Resources.pageMenu, false, [MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Page])]),
+    new MenuGroup(Resources.pageInspectGroup, Resources.pageMenu, false, ShellMenus.pageItems([WebViewMenuAction.Inspect])),
     MenuGroup.dynamic(Resources.tabToolbarsGroup, Resources.tabMenu, false),
     new MenuGroup(Resources.tabCloseGroup, Resources.tabMenu, false, [
       MenuItem.ofCommand(Resources.closeTabCommand, {}, Resources.closeTabLabel),

@@ -187,6 +187,23 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsTheHistoryPressesOnlyWhenTheModuleTakesThem(): Promise<void> {
+    await using taking = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ history: true }) });
+    await using leaving = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ history: false }) });
+
+    const read = [await ModuleWebViews.readAsync(taking.path, ModuleWebViewsTests.FOLDER), await ModuleWebViews.readAsync(leaving.path, ModuleWebViewsTests.FOLDER)];
+
+    Assert.areEqual(JSON.stringify([{ methods: [], events: [], history: true }, { methods: [], events: [] }]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("\"yes\"")
+  @TestData("null")
+  public refusesAHistoryThatIsNotTrueOrFalse(value: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ history: JSON.parse(value) }, `${ModuleWebViewsTests.FILE}must say history as true or false.\n`);
+  }
+
+  @TestMethod
   public async keepsWhatAModulesPagesMayAskFor(): Promise<void> {
     await using asking = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ permissions: ["Camera", "ClipboardRead"] }) });
     await using silent = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ permissions: [] }) });
@@ -303,7 +320,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser, fileUploads and permissions.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser, fileUploads, permissions and history.\n`);
   }
 
   @TestMethod

@@ -53,6 +53,8 @@ export class WebViewSoundFixture {
   }
 
   public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewSoundFixture> {
+    await mainProcess.stopTracingAsync();
+    await mainProcess.restartAsync();
     const sounds = new WebViewSoundFixture(mainProcess, await WebViewPrintFixture.openAsync(mainProcess));
     await sounds.loadAsync();
     return sounds;

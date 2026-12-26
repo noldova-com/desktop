@@ -13,6 +13,7 @@ import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import { WebViewLocalLoad } from "../models/web-view-local-load.js";
 import type { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import { Resources } from "../resources.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewLocalAccess {
@@ -52,7 +53,7 @@ export class WebViewLocalAccess {
 
   public findNavigation(navigation: IFrameNavigation): string | null {
     const origin = this.check.findLocalOrigin(navigation.url);
-    return !Object.isNull(origin) && origin === this.page && navigation.initiator?.origin === origin ? origin : null;
+    return !Object.isNull(origin) && origin === this.page && WebViewFrameValues.readOne(() => navigation.initiator?.origin) === origin ? origin : null;
   }
 
   public startNavigation(navigation: IFrameNavigation, origin: string | null): void {

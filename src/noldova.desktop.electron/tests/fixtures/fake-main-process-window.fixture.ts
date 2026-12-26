@@ -161,6 +161,14 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
     this.listeners.emit(event);
   }
 
+  public command(command: string): void {
+    this.listeners.emit("app-command", new FakePreventableEvent(), command);
+  }
+
+  public swipe(direction: string): void {
+    this.listeners.emit("swipe", new FakePreventableEvent(), direction);
+  }
+
   public isVisible(): boolean {
     return this.isShown;
   }

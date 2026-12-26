@@ -77,6 +77,18 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public takesTheHistoryPressesOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ history: true });
+
+    Assert.isTrue(declaration.history);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"history\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isTrue(new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, [], true).history);
+    Assert.isFalse(WebViewDeclaration.fromJson({ history: false }).history);
+    Assert.isFalse(new WebViewDeclaration().history);
+    Assert.areEqual("$.history", Assert.throws(() => WebViewDeclaration.fromJson({ history: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public namesTheBrowserItsViewsPresentOnlyWhenItSaysSo(): void {
     const declaration = WebViewDeclaration.fromJson({ browser: { name: "SampleBrowser", version: "1.2.3" } });
 
