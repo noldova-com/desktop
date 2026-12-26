@@ -67,6 +67,7 @@ test.describe("taking pages out of kept web view sessions", () => {
     await expect(forms.sessions.title).toHaveText("Third");
     expect(await forms.sessions.readPagesAsync()).toEqual(["/first", "/form/plain", "/form/plain", "/third"]);
     await expectGoneAsync();
+    await mainProcess.checkpointAsync("web-view-removal");
   });
 
   test("a page that was open while its site was taken out leaves nothing in the file by moving within itself", async ({ mainProcess }) => {
