@@ -11,7 +11,8 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { QualifiedName, SettingCondition, SettingDefinition, SettingKey, SettingLocality, SettingMatch, SettingType, SettingValue } from "@noldova/desktop.protocol";
+import { QualifiedName, SettingCondition, SettingDefinition, SettingKey, SettingLocality, SettingMatch, SettingOption, SettingType,
+  SettingValue } from "@noldova/desktop.protocol";
 import { ProductFileException, ProductInfo, ShellSettings } from "@noldova/desktop.runtime";
 
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
@@ -193,6 +194,34 @@ export class ProductInfoTests {
 
       Assert.areEqual("clock.links", browser.hiddenSettings([links, bell]).map(t => t.text).join());
       Assert.areEqual(0, other.hiddenSettings([links, bell]).length);
+    });
+  }
+
+  @TestMethod
+  public marksTheOptionsThisAppHidesAndKeepsTheirStoredValue(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      await writeFile(file, JSON.stringify(ProductInfoTests.PRODUCT));
+      const browser = ProductInfo.read(file);
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "browserModule"))));
+      const other = ProductInfo.read(file);
+      const options = [new SettingOption("Keep", "Keep it"), new SettingOption("Stop", "Stop the clock", SettingCondition.BrowserModule),
+        new SettingOption("Ring", "Ring", SettingCondition.NoBrowserModule)];
+      const last = new SettingDefinition(QualifiedName.parse("clock.last"), "Last clock", "What happens then.", SettingType.choice(options), "Keep",
+        SettingLocality.Shared, [], "Clock", "Start",
+        SettingCondition.PermissionsModule, new SettingMatch(QualifiedName.parse("clock.start"), "Chosen"));
+      const bell = new SettingDefinition(QualifiedName.parse("clock.bell"), "Bell", "Rings.", SettingType.choice([new SettingOption("On", "On")]), "On",
+        SettingLocality.Shared, [], "Clock", "Start");
+      const marked = other.withHiddenOptions(last);
+      const key = new SettingKey(last.name);
+      await using settings = await SettingsFixture.createAsync([marked]);
+
+      settings.service.write(new SettingValue(key, "Stop"));
+
+      Assert.areEqual("Keep=false,Stop=true,Ring=false", marked.type.options.map(t => `${t.value}=${t.isHidden}`).join());
+      Assert.areEqual("Keep=false,Stop=false,Ring=true", browser.withHiddenOptions(last).type.options.map(t => `${t.value}=${t.isHidden}`).join());
+      Assert.areEqual(JSON.stringify(last.toJson()), JSON.stringify(marked.toJson()).replace(",\"hidden\":true", String.empty));
+      Assert.areEqual(bell, other.withHiddenOptions(bell));
+      Assert.areEqual("Stop", settings.service.read(key));
     });
   }
 

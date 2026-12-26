@@ -55,6 +55,9 @@ export class Resources {
   public static readonly startupActionChannel: string = "desktop:startupAction";
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
+  public static readonly layoutMiddleField: string = "middle";
+  public static readonly layoutDocksField: string = "docks";
+  public static readonly layoutDocumentField: string = "document";
   public static readonly requestChannel: string = "desktop:request";
   public static readonly cancelRequestChannel: string = "desktop:cancelRequest";
   public static readonly pageChannel: string = "desktop:page";
@@ -205,6 +208,8 @@ export class Resources {
   public static readonly contentTypeHeader: string = "Content-Type";
   public static readonly contentLengthHeader: string = "Content-Length";
   public static readonly getMethod: string = "GET";
+  public static readonly postMethod: string = "POST";
+  public static readonly reloadScript: string = "location.reload()";
   public static readonly notFoundStatus: number = 404;
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
   public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
@@ -1140,6 +1145,8 @@ export class Resources {
   public static readonly updateCheckedAtField: string = "checkedAt";
   public static readonly updateReasonField: string = "reason";
   public static readonly updateMustMoveField: string = "mustMove";
+  public static readonly updateNextField: string = "next";
+  public static readonly updateReadyKey: string = "ready";
   public static readonly updateFilesField: string = "files";
   public static readonly updateFileField: string = "file";
   public static readonly updateSha512Field: string = "sha512";
@@ -1196,6 +1203,17 @@ export class Resources {
   public static readonly invalidAddress: string = "an invalid address";
   public static readonly downloadProgressEvent: "download-progress" = "download-progress";
   public static readonly pendingUpdateFolder: string = "pending";
+  public static readonly heldUpdateFolder: string = "ready";
+  public static readonly loopbackAddress: string = "127.0.0.1";
+  public static readonly listeningEvent: string = "listening";
+  public static readonly authorizationHeader: string = "Authorization";
+  public static readonly bearerPrefix: string = "Bearer ";
+  public static readonly cacheControlHeader: string = "Cache-Control";
+  public static readonly noCache: string = "no-cache";
+  public static readonly jsonContentType: string = "application/json";
+  public static readonly zipContentType: string = "application/zip";
+  public static readonly zipExtension: string = ".zip";
+  public static readonly squirrelFeedSecretLength: number = 32;
   public static readonly updaterCacheFolderField: string = "updaterCacheDirName";
   public static readonly productFileNameDroppedPattern: RegExp = /^[^A-Za-z0-9]+|[^A-Za-z0-9._-]/g;
   public static readonly releaseVersionPattern: RegExp = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
@@ -1603,6 +1621,11 @@ export class Resources {
   public static readonly closeEvent: "close" = "close";
   public static readonly closedEvent: "closed" = "closed";
   public static readonly themeUpdatedEvent: "updated" = "updated";
+  public static readonly systemThemeSource: "system" = "system";
+  public static readonly lightThemeSource: "light" = "light";
+  public static readonly darkThemeSource: "dark" = "dark";
+  public static readonly lightMode: string = "Light";
+  public static readonly darkMode: string = "Dark";
   public static readonly clickEvent: "click" = "click";
   public static readonly showEvent: "show" = "show";
   public static readonly hideEvent: "hide" = "hide";
@@ -1847,9 +1870,17 @@ export class Resources {
   ];
   public static readonly trayHostMonitorArguments: readonly string[] = ["monitor", "--session", "--dest", "org.kde.StatusNotifierWatcher"];
   public static readonly trayHostRegisteredAnswer: string = "(<true>,)";
-  public static readonly trayMonitorFirstDelay: number = 1000;
-  public static readonly trayMonitorLongestDelay: number = 60_000;
-  public static readonly trayMonitorDelayGrowth: number = 2;
+  public static readonly desktopLookQueryArguments: readonly string[] = [
+    "call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
+    "--method", "org.freedesktop.portal.Settings.Read", "org.freedesktop.appearance", "color-scheme"
+  ];
+  public static readonly desktopLookMonitorArguments: readonly string[] = [
+    "monitor", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop"
+  ];
+  public static readonly desktopLookDarkAnswer: string = "(<<uint32 1>>,)";
+  public static readonly busMonitorFirstDelay: number = 1000;
+  public static readonly busMonitorLongestDelay: number = 60_000;
+  public static readonly busMonitorDelayGrowth: number = 2;
   public static readonly windowLogLimit: number = 65536;
   public static readonly windowErrorBurst: number = 10;
   public static readonly windowErrorPeriod: number = 60000;
@@ -2716,6 +2747,16 @@ export class Resources {
       + `Free up some space, then choose Restart to update again.`;
   }
 
+  public static formatUpdateDownloadSpaceShort(folder: string, needed: number, free: number): string {
+    const neededMegabytes = Resources.formatWholeMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
+    const freeMegabytes = Resources.formatWholeMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
+    return `The newer version needs more disk space. The drive with ${folder} needs at least ${neededMegabytes} free, and it has ${freeMegabytes} now.`;
+  }
+
+  public static formatLoopbackUrl(port: number): string {
+    return `http://${Resources.loopbackAddress}:${port}`;
+  }
+
   public static formatWholeMegabytes(megabytes: number): string {
     return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
   }
@@ -3549,6 +3590,10 @@ export class Resources {
     return `Web view ${view} ends its page's running script, since the page didn't respond as the person left it.`;
   }
 
+  public static formatWebViewFormNotSentAgain(view: string, reason: string): string {
+    return `Web view ${view} couldn't send its page's form again: ${reason}`;
+  }
+
   public static formatWebViewLoadDropped(view: string): string {
     return `Web view ${view} loads its newest address once more, since the engine dropped that load when an older page showed.`;
   }
@@ -3641,6 +3686,10 @@ export class Resources {
     return `The update feed answered with HTTP status ${status}.`;
   }
 
+  public static formatNewerUpdateFailed(reason: string): string {
+    return `Checking for a newer update failed. ${reason}`;
+  }
+
   public static get updateCheckedElsewhere(): string {
     return `Another ${Resources.applicationName} is checking for updates.`;
   }
@@ -3687,6 +3736,14 @@ export class Resources {
 
   public static formatUpdateNotDeleted(error: string): string {
     return `The update that failed its publisher check could not be deleted: ${error}`;
+  }
+
+  public static formatUpdateRestartNotLocked(error: string): string {
+    return `Restart to update went on without the update check's lock: ${error}`;
+  }
+
+  public static formatSquirrelFeedBroken(error: string): string {
+    return `The ready update could not be given to macOS whole: ${error}`;
   }
 
   public static formatUpdateCheckNotReleased(error: string): string {

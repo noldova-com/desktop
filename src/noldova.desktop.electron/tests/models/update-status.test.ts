@@ -20,11 +20,21 @@ export class UpdateStatusTests {
   }
 
   @TestMethod
-  public isBusyWhileCheckingDownloadingOrReady(): void {
+  public givesTheNewerVersionsDownloadBesideAReadyUpdate(): void {
+    const next = new UpdateStatus(UpdateStateKind.Downloading, "1.4.0", 42, 1_000, null, false);
+
+    const status = new UpdateStatus(UpdateStateKind.Ready, "1.3.0", null, 1_000, null, false, next);
+
+    Assert.areEqual(JSON.stringify({ kind: "Ready", version: "1.3.0", progress: null, checkedAt: 1_000, reason: null, mustMove: false, next: next.toJson() }), JSON.stringify(status.toJson()));
+    Assert.isTrue(status.isBusy);
+  }
+
+  @TestMethod
+  public isBusyWhileCheckingOrDownloading(): void {
     const busy = (kind: UpdateStateKind): boolean => new UpdateStatus(kind, null, null, null, null, false).isBusy;
 
     Assert.areEqual(
-      JSON.stringify([false, false, true, false, true, true, false]),
+      JSON.stringify([false, false, true, false, true, false, false]),
       JSON.stringify([UpdateStateKind.Off, UpdateStateKind.UpToDate, UpdateStateKind.Checking, UpdateStateKind.Available, UpdateStateKind.Downloading, UpdateStateKind.Ready, UpdateStateKind.Failed]
         .map(busy)));
   }

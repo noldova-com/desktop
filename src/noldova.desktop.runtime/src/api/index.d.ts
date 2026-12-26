@@ -12887,6 +12887,25 @@ export declare class ProductInfo {
   public withAppDefault(definition: SettingDefinition): SettingDefinition;
 
   /**
+   * A module's setting with the options this app hides marked as hidden,
+   * since it lacks what they show with.
+   *
+   * @param definition The setting as its module's `settings.json` defines it.
+   * @returns The same setting with those options marked, or `definition`
+   * itself when the app shows every option of it.
+   * @example
+   * ```ts
+   * import type { SettingDefinition } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export function inThisApp(definitions: readonly SettingDefinition[]): readonly SettingDefinition[] {
+   *   return definitions.map(t => ProductInfo.current.withHiddenOptions(t));
+   * }
+   * ```
+   */
+  public withHiddenOptions(definition: SettingDefinition): SettingDefinition;
+
+  /**
    * The id of the module whose web views may open an address on this computer or its network that the person asks for:
    * {@link ProductInfo.browserModule} in an app without a {@link ProductInfo.permissionsModule}, so without agents, and `null` in any
    * other app.
@@ -12897,7 +12916,7 @@ export declare class ProductInfo {
    * The settings this app hides from the person, since it lacks what they
    * show with: those that show with a permissions module, while
    * {@link ProductInfo.permissionsModule} is `null`, and those that show only
-   * without a browser module, while {@link ProductInfo.browserModule} isn't.
+   * with or only without a browser module, by {@link ProductInfo.browserModule}.
    *
    * @param definitions The settings of the app's modules.
    * @returns The names of the hidden ones.
@@ -20280,6 +20299,10 @@ export interface IRuntimeWebViews {
 
   /**
    * Moves a view back or forward, or reloads or stops it.
+   *
+   * While an agent controls the view, a reload of a page that came from a sent
+   * form sends nothing and answers `NoHistory`; otherwise the person is asked
+   * first, and the answer is `Started`.
    *
    * @param id The view's id.
    * @param action `Back`, `Forward`, `Reload` or `Stop`.

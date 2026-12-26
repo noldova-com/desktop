@@ -1321,6 +1321,17 @@ describe("WebViewService", () => {
       expect([taken, back, kept, document.activeElement === outside]).toEqual([true, true, true, true]);
     });
 
+    it("asks in the app's words whether to send a form again, and starts at Cancel wherever the focus was", () => {
+      const outside = slot.appendChild(document.createElement("button"));
+      outside.focus();
+      ask(1, "SendAgain");
+      const [box] = boxes();
+      const labels = DomFixture.all(shown.frame, "[data-nol-page-box]").map(t => t.textContent.trim());
+
+      expect([box?.querySelector("h2")?.textContent, ...labels]).toEqual(["Send the form to example.com again?", "Cancel", "Send again"]);
+      expect(DomFixture.one(shown.frame, "[data-nol-page-box=Cancel]") === document.activeElement).toBe(true);
+    });
+
     describe("after full screen", () => {
       beforeEach(() => {
         vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });

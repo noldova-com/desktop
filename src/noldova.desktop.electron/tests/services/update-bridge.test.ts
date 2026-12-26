@@ -131,7 +131,7 @@ export class UpdateBridgeTests {
 
       Assert.areEqual(JSON.stringify([{
         kind: "desktop.updateReady",
-        key: "999.0.0",
+        key: "ready",
         title: "Noldova Desktop Sample 999.0.0 is ready to install.",
         severity: "Info",
         actions: [{ title: "Restart to update", command: { name: "desktop.restartToUpdate", arguments: null } }]

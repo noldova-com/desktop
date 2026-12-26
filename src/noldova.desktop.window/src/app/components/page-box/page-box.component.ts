@@ -31,6 +31,8 @@ export class PageBoxComponent {
 
   private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild<string, ElementRef<HTMLInputElement>>("field", { read: ElementRef });
   private readonly acceptButton: Signal<ElementRef<HTMLButtonElement>> = viewChild.required<string, ElementRef<HTMLButtonElement>>("accept", { read: ElementRef });
+  private readonly cancelButton: Signal<ElementRef<HTMLButtonElement> | undefined> =
+    viewChild<string, ElementRef<HTMLButtonElement>>("cancel", { read: ElementRef });
   private readonly key: string = `${Resources.pageBoxIdPrefix}${PageBoxComponent.nextId++}`;
   private shownAt: number = Number.POSITIVE_INFINITY;
   private startedAt: number | null = null;
@@ -47,6 +49,7 @@ export class PageBoxComponent {
   public readonly offersStop: InputSignal<boolean> = input<boolean>(false);
   public readonly acceptLabel: InputSignal<string> = input<string>(Resources.okLabel);
   public readonly cancelLabel: InputSignal<string | null> = input<string | null>(null);
+  public readonly startsAtCancel: InputSignal<boolean> = input<boolean>(false);
   public readonly takesFocus: InputSignal<boolean> = input<boolean>(false);
   public readonly answered: OutputEmitterRef<PageBoxAnswer> = output<PageBoxAnswer>();
 
@@ -60,7 +63,8 @@ export class PageBoxComponent {
 
   public takeFocus(): void {
     const field = this.field()?.nativeElement;
-    (field ?? this.acceptButton().nativeElement).focus({ preventScroll: true });
+    const cancel = this.startsAtCancel() ? this.cancelButton()?.nativeElement : undefined;
+    (field ?? cancel ?? this.acceptButton().nativeElement).focus({ preventScroll: true });
     field?.select();
   }
 
