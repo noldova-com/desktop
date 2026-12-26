@@ -242,7 +242,7 @@ The runtime decides which modules are active, and the window and the command lin
    A runtime part's `deactivateAsync` waits for every file write the part started, those of its timers, listeners and calls in flight included, since nothing waits for them after it.
    A `deactivateAsync` has no limit, and the runtime's log names the module of one that takes longer than 5 seconds.
    When the runtime stops, its process ends by itself once every part has deactivated and every database has closed; whatever still runs in it 3 seconds later is ended with the process, and a file write among it can be cut short, as [RUNTIME.md](RUNTIME.md) says.
-   In the runtime, a deactivated or failed part's context likewise registers nothing: it still refuses a name a live context refuses, but registers no method, command, service, tool or permissions answerer, declares no event, whose channel then refuses to publish as a withdrawn one does, calls no listener for closures, settings, the app's windows and shortcuts, dependencies, tool sessions, revocations, or its web views' events and protocol events, and the functions it returns do nothing; it posts no notification, whose handle then changes nothing, and reports no work, whose item comes already cancelled; a late `tools.openSession`, `startProcessAsync` or `startPseudoTerminalAsync`, or a late call that drives its web views, `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`, `setControlledAsync`, `leaveFullScreenAsync`, `setDownloadsAsync`, `clearProfileAsync` or the relay's `sendAsync`, throws `ModuleDeactivatedException` and sends nothing, after any refusal a live context makes, so the part's next activation registers the same names again.
+   In the runtime, a deactivated or failed part's context likewise registers nothing: it still refuses a name a live context refuses, but registers no method, command, service, tool or permissions answerer, declares no event, whose channel then refuses to publish as a withdrawn one does, calls no listener for closures, settings, the app's windows and shortcuts, dependencies, tool sessions, revocations, or its web views' events and protocol events, and the functions it returns do nothing; it posts no notification, whose handle then changes nothing, and reports no work, whose item comes already cancelled; a late `tools.openSession`, `startProcessAsync` or `startPseudoTerminalAsync`, or a late call that drives its web views, `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`, `setControlledAsync`, `leaveFullScreenAsync`, `setDownloadsAsync`, `clearProfileAsync`, `removeKeptEntriesAsync` or the relay's `sendAsync`, throws `ModuleDeactivatedException` and sends nothing, after any refusal a live context makes, so the part's next activation registers the same names again.
    In the window, a deactivated or failed part's context then ignores what would register, mark or post something, or change the window's tabs, such as a call from a load that finishes late: it still refuses a name or value a live context refuses, but registers nothing, opens, changes, closes or shows no document or view, shows none in a view dialog, shows no badge, working tab or notification, and the functions it returns do nothing; a document or view the part asked to open, change or close during an activation that failed is never opened, changed or closed.
    The calls that reach the system do nothing either: the folder chooser answers no folder and the save dialog answers cancelled without showing, opening a link, a file or a file's folder opens and shows nothing, a link's menu doesn't show, and the part doesn't become the in-app browser.
    Their refusals live in the main process, so these five calls answer without checking their values.
@@ -372,6 +372,20 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
 
+## The default browser
+
+Only the window part of the module named by `browserModule` receives these optional calls.
+
+- `defaultBrowserChanged(http, https, askAsync)` reports the two associations after layout restoration and when the window regains focus.
+  Each value is `true` if the app is the default for that scheme, `false` if another app is, or `null` if the system didn't tell us.
+  Call `askAsync()` only when the person asks to make this app the default.
+  Windows opens its Settings page, so use the next reported values to show the choice.
+  Dismissing the chooser leaves the previous choice in force.
+- `openBrowserLink(address)` delivers an untrusted link from another program.
+  Open it in a new foreground tab with `opensLocal: true` and `keepsAsking: true`, leaving `countsAsPress` off.
+  This lets the tab open localhost and local network pages while requiring a fresh decision for permissions such as camera or microphone access, even with a saved Allow.
+  Keep this callback separate from the address field and links clicked inside the app.
+
 ## An update being prepared
 
 - While Noldova Desktop prepares an update, the runtime starts no program, and a runtime part's `startProcessAsync` or `startPseudoTerminalAsync` fails with an `UpdatePreparingException`.
@@ -463,7 +477,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
   The first keeps the key, and Settings shows every refused command as a collision.
 - A module may give a command F6 or Shift+F6 as its default key, though Noldova Desktop moves the focus through the regions with them: the key runs the module's command while one of its views in a tab has the focus, and moves the focus everywhere else; `Mod+F6` and `Mod+Shift+F6`, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux and Cmd+F6 and Cmd+Shift+F6 on macOS, always move it.
   Two of one module's commands on the same key are a collision.
-- In one of a module's web views, the keys the module declares for the pane in `webViews.json` go first, and the app's shortcuts come after them, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
+- In one of a module's web views, the keys the module declares for the pane in `webViews.json`, and those for back and forward when it has `history`, go first, and the app's shortcuts come after them, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
 - A window part marks an element that keeps the Ctrl keys, such as a terminal, with `nolKeepsCtrlKeys`, and asks its context's `findWindowCommand` which command the window would run for a key; what the window does with such keys is in [WINDOW.md](WINDOW.md#keys-and-menus).
 - A window part reads the key that runs a command with its context's `keyOf`, a signal of the key's platform label, such as `⌥⌘N` on macOS and `Ctrl+Alt+N` elsewhere, and its `aria-keyshortcuts` form, such as `Alt+Meta+N` and `Control+Alt+N`, or of `null` while the command has none; it follows the person's bindings as they change.
 - The person's bindings are the shared setting `desktop.keyBindings`, from a command's name to its key or to `null`; a binding for an absent command is kept until it returns, and one for a renamed command's former name moves to it, as [Former names](#former-names) says.

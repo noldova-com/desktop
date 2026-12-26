@@ -33,6 +33,7 @@ export class FakeRuntimeWebViewsTests {
     clearSiteDataAsync: ["answered", t => t.clearSiteDataAsync("notes.preview", "https://example.com")],
     findStoredSitesAsync: ["answered", t => t.findStoredSitesAsync("notes.preview", ["https://example.com"])],
     clearProfileAsync: ["answered", t => t.clearProfileAsync("notes.preview")],
+    removeKeptEntriesAsync: ["answered", t => t.removeKeptEntriesAsync("notes.preview", { hosts: ["example.com"] })],
     onViewEvent: ["registered", t => t.onViewEvent(() => undefined)]
   };
 

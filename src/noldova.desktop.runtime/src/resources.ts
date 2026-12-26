@@ -88,6 +88,9 @@ export class Resources {
   public static readonly webViewOriginField: string = "origin";
   public static readonly webViewOriginsField: string = "origins";
   public static readonly webViewKindsField: string = "kinds";
+  public static readonly webViewEntriesField: string = "entries";
+  public static readonly webViewHostsField: string = "hosts";
+  public static readonly webViewAddressesField: string = "addresses";
   public static readonly webViewMethodField: string = "method";
   public static readonly webViewParamsField: string = "params";
   public static readonly webViewTimeoutField: string = "timeoutMilliseconds";
@@ -1262,6 +1265,7 @@ export class Resources {
   public static readonly launcherStartsAgain: string =
     "The runtime the launcher started exited without a reason, and no other one holds the data directory, so the launcher starts one once more.\n";
   public static readonly launcherGone: string = "The process that started the runtime ended before any client reached it, so the runtime stops.";
+  public static readonly launcherGoneWhileConnecting: string = "The process that started the runtime ended while it was still connecting, so the runtime stops.";
   public static readonly portParameterName: string = "port";
   public static readonly pathParameterName: string = "path";
   public static readonly textParameterName: string = "text";
@@ -2063,7 +2067,7 @@ export class Resources {
   }
 
   public static formatLauncherUnknown(reason: string): string {
-    return `The runtime can't tell whether the process that started it still runs, so it waits its launch timeout for a client: ${reason}`;
+    return `The runtime can't tell whether the process that started it still runs, so it doesn't stop for that process's end: ${reason}`;
   }
 
   public static formatUnreached(launchTimeout: number): string {

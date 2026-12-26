@@ -384,6 +384,9 @@
 !macroend
 
 !macro customInstall
+  !ifdef BROWSER_CLIENT
+    !insertmacro registerBrowser
+  !endif
   Push $R0
   Push $R1
   Push $R2
@@ -455,6 +458,9 @@
 
 !macro customUnInstall
   ${IfNot} ${isUpdated}
+    !ifdef BROWSER_CLIENT
+      !insertmacro unregisterBrowser
+    !endif
     Push $R0
     Push $R1
     ClearErrors

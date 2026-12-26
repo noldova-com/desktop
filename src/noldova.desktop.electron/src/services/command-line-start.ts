@@ -27,7 +27,9 @@ export class CommandLineStart {
   }
 
   private static findFlag(argv: readonly string[]): number {
-    return argv.indexOf(CommandLineResources.commandLineArgument);
+    const index = argv.indexOf(CommandLineResources.commandLineArgument);
+    const link = argv.indexOf(CommandLineResources.webLinkArgument);
+    return link >= 0 && link < index ? -1 : index;
   }
 
   private static async relayAsync(commandArguments: readonly string[], relayAsync: (commandArguments: readonly string[]) => Promise<number>, error: Writable): Promise<number> {

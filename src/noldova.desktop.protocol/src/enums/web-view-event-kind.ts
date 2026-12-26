@@ -28,6 +28,7 @@ export enum WebViewEventKind {
   Dropped = "Dropped",
   Key = "Key",
   WatchedKey = "WatchedKey",
+  History = "History",
   Zoom = "Zoom",
   Found = "Found",
   Favicon = "Favicon",
@@ -35,5 +36,6 @@ export enum WebViewEventKind {
   FullScreen = "FullScreen",
   Download = "Download",
   DownloadsRunning = "DownloadsRunning",
-  ContextMenu = "ContextMenu"
+  ContextMenu = "ContextMenu",
+  DeveloperTools = "DeveloperTools"
 }

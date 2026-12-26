@@ -11,14 +11,16 @@ import "@noldova/context.core";
 import type { IFrameNavigation } from "../interfaces/i-frame-navigation.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import { Resources } from "../resources.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class WebViewPdfViewer {
   private documents: readonly number[] = [];
 
   public static allowsNavigation(navigation: IFrameNavigation): boolean {
-    const initiator = navigation.initiator;
-    return !navigation.isMainFrame && navigation.url.startsWith(Resources.pdfViewerAddress) && initiator?.origin === Resources.pdfViewerOrigin
-      && navigation.frame?.parent?.frameTreeNodeId === initiator.frameTreeNodeId;
+    const initiator = navigation.initiator ?? null;
+    return !navigation.isMainFrame && navigation.url.startsWith(Resources.pdfViewerAddress) && !Object.isNull(initiator)
+      && WebViewFrameValues.readOne(() => initiator.origin) === Resources.pdfViewerOrigin
+      && WebViewFrameValues.readOne(() => navigation.frame?.parent?.frameTreeNodeId) === initiator.frameTreeNodeId;
   }
 
   public static isOwnRequest(request: IWebViewRequest): boolean {
@@ -43,9 +45,9 @@ export class WebViewPdfViewer {
     if (isRedirect || !WebViewPdfViewer.isOwnRequest(request))
       return false;
     if (!Resources.documentResources.includes(request.resourceType))
-      return request.frame?.origin === Resources.pdfViewerOrigin;
-    const document = request.frame?.parent?.frameTreeNodeId;
-    if (Object.isUndefined(document) || request.resourceType !== Resources.subFrameResource || request.url !== Resources.pdfViewerPage || !this.documents.includes(document))
+      return WebViewFrameValues.readOne(() => request.frame?.origin) === Resources.pdfViewerOrigin;
+    const document = WebViewFrameValues.readOne(() => request.frame?.parent?.frameTreeNodeId);
+    if (Object.isNull(document) || request.resourceType !== Resources.subFrameResource || request.url !== Resources.pdfViewerPage || !this.documents.includes(document))
       return false;
     this.documents = this.documents.filter(t => t !== document);
     return true;

@@ -36,6 +36,7 @@ export class RawConnectionFixture implements Disposable {
     this.closed = once(socket, "close");
     this.ended = once(socket, "end");
     void this.ended.catch(() => undefined);
+    void this.closed.catch(() => undefined);
     socket.once("close", () => this.arrival?.resolve());
   }
 

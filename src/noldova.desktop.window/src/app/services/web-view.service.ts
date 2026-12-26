@@ -12,8 +12,8 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Si
 import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
-  WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewHistoryRules, type WebViewNavigation,
-  type WebViewPane, WebViewPermissionAnswer
+  WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewHistoryKeys, type WebViewHistoryRules,
+  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
 import { PageBoxKind } from "../enums/page-box-kind.js";
@@ -31,6 +31,7 @@ import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
 import { KeyringNoticeComponent } from "../components/keyring-notice/keyring-notice.component.js";
 import { PageBoxComponent } from "../components/page-box/page-box.component.js";
 import { SitesNoticeComponent } from "../components/sites-notice/sites-notice.component.js";
+import { EditTarget } from "../models/edit-target.js";
 import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
 import type { Tab } from "../models/layout/tab.js";
@@ -42,6 +43,7 @@ import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
 import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { CommandService } from "./command.service.js";
+import { DeveloperToolsLookService } from "./developer-tools-look.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuBarService } from "./menu-bar.service.js";
@@ -70,6 +72,7 @@ export class WebViewService {
   private readonly automaticFocus: AutomaticFocusService = inject(AutomaticFocusService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
+  private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
@@ -89,6 +92,14 @@ export class WebViewService {
     destroyRef.onDestroy(this.liveViews.onLeave(tab => this.keep(t => t.tab.key === tab.key)));
     destroyRef.onDestroy(this.liveViews.onEnter((tab, element) => this.expect(tab, element)));
     destroyRef.onDestroy(this.bridge.onWebViewInput(t => this.receiveInput(t)));
+    destroyRef.onDestroy(this.bridge.onHistoryPress(t => {
+      this.goInHistory(this.document.elementFromPoint(t.x * window.innerWidth, t.y * window.innerHeight), t.action);
+    }));
+    const root = this.document.documentElement;
+    const releaseHistory = (event: MouseEvent): void => this.releaseHistory(event);
+    const pressHistory = (event: KeyboardEvent): void => this.pressHistory(event);
+    root.addEventListener(Resources.mouseUpEvent, releaseHistory);
+    root.addEventListener(Resources.keyDownEvent, pressHistory);
     const start = (event: MouseEvent): void => {
       this.pressing.delete(event.button);
     };
@@ -107,6 +118,8 @@ export class WebViewService {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
       this.document.removeEventListener(Resources.fullScreenChangeEvent, change);
+      root.removeEventListener(Resources.mouseUpEvent, releaseHistory);
+      root.removeEventListener(Resources.keyDownEvent, pressHistory);
       this.document.removeEventListener(Resources.focusInEvent, follow, true);
     });
     effect(() => {
@@ -137,13 +150,16 @@ export class WebViewService {
   }
 
   public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloadRules, history: WebViewHistoryRules,
-    injector: Injector): Promise<WebViewHandle> {
+    injector: Injector, allowsDeveloperTools: boolean = false): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, history);
+    if (allowsDeveloperTools)
+      this.toolsLook.start();
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, history, allowsDeveloperTools);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
-    const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id));
+    const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id),
+      opened.history);
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     WebViewService.showFromFirstPage(handle.guest);
@@ -234,6 +250,15 @@ export class WebViewService {
       return;
     const request = { [Resources.webViewTextField]: String.empty, [Resources.webViewMatchCaseField]: false };
     void this.bridge.findInWebViewAsync(handle.moduleId, handle.id, request).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  public async openDeveloperToolsAsync(handle: WebViewHandle): Promise<boolean> {
+    return !handle.isClosed && await this.bridge.openDeveloperToolsAsync(handle.moduleId, handle.id);
+  }
+
+  public async closeDeveloperToolsAsync(handle: WebViewHandle): Promise<void> {
+    if (!handle.isClosed)
+      await this.bridge.closeDeveloperToolsAsync(handle.moduleId, handle.id);
   }
 
   public watchDismissal(handle: WebViewHandle, watch: number | null): void {
@@ -339,6 +364,8 @@ export class WebViewService {
       return;
     if (event.kind === WebViewEventKind.FullScreen)
       this.followFullScreen(handle, event);
+    if (event.kind === WebViewEventKind.DeveloperTools)
+      handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
     try {
       handle.receive(event);
     }
@@ -560,6 +587,37 @@ export class WebViewService {
       return;
     this.pressing.set(event.button, handle);
     this.deliverPress(handle, event, Resources.pressDownKind);
+  }
+
+  private releaseHistory(event: MouseEvent): void {
+    const action = Resources.historyButtons.get(event.button);
+    if (!event.defaultPrevented && !Object.isUndefined(action))
+      this.goInHistory(event.target, action);
+  }
+
+  private pressHistory(event: KeyboardEvent): void {
+    const action = event.defaultPrevented || event.isComposing ? null : WebViewHistoryKeys.find(event, this.bridge.platform);
+    if (Object.isNull(action) || Object.isNull(this.findHistory(event.target)))
+      return;
+    if (!this.bridge.isMac && event.target instanceof HTMLElement && EditTarget.isEditable(event.target)) {
+      event.stopPropagation();
+      return;
+    }
+    event.preventDefault();
+    if (!event.repeat)
+      this.goInHistory(event.target, action);
+  }
+
+  private goInHistory(target: EventTarget | null, action: WebViewAction): void {
+    const handle = this.findHistory(target);
+    if (!Object.isNull(handle))
+      this.receive(new WebViewEvent(handle.moduleId, handle.id, WebViewEventKind.History, { [Resources.historyActionField]: action }));
+  }
+
+  private findHistory(target: EventTarget | null): WebViewHandle | null {
+    const content = target instanceof Element ? target.closest<HTMLElement>(Resources.tabContentSelector) : null;
+    const handles = [...this.handles.values()].filter(t => t.history && t.tab.key === content?.dataset[Resources.tabContentData]);
+    return handles.find(t => t.isWanted) ?? handles.at(-1) ?? null;
   }
 
   private refocus(handle: WebViewHandle): void {

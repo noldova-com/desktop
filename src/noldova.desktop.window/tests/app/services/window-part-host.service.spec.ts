@@ -348,6 +348,132 @@ describe("WindowPartHostService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("keeps the newer result when two focus reads finish in reverse order", async () => {
+    const states: (boolean | null)[][] = [];
+    let finish = (): void => undefined;
+    const first = new Promise<unknown>(resolve => {
+      finish = () => resolve([false, false]);
+    });
+    const read = vi.spyOn(bridge, "browserDefaults").mockReturnValueOnce(first);
+    const browser = Object.assign(new WindowPartFixture("browser", log), {
+      defaultBrowserChanged(http: boolean | null, https: boolean | null): void {
+        states.push([http, https]);
+      }
+    });
+    start([source("browser", browser)], [status("browser")]);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    for (const listener of bridge.browserListeners)
+      listener();
+    await vi.waitFor(() => expect(states).toEqual([[true, false]]));
+    finish();
+    await first;
+    await Promise.resolve();
+    expect(states).toEqual([[true, false]]);
+  });
+
+  it("reads the two associations without requesting a change until the browser asks", async () => {
+    const states: (boolean | null)[][] = [];
+    let ask = (): Promise<void> => Promise.resolve();
+    const browser = Object.assign(new WindowPartFixture("browser", log), {
+      defaultBrowserChanged(http: boolean | null, https: boolean | null, request: () => Promise<void>): void {
+        states.push([http, https]);
+        ask = request;
+      }
+    });
+    start([source("browser", browser)], [status("browser")]);
+    await vi.waitFor(() => expect(states).toEqual([[true, false]]));
+    await ask();
+    for (const listener of bridge.browserListeners)
+      listener();
+    await vi.waitFor(() => expect(states).toEqual([[true, false], [true, null], [true, false]]));
+    expect(bridge.browserRequests).toEqual([false, true, false]);
+  });
+
+  it("reports failures without losing the next address or blocking a later delivery", async () => {
+    const opened: string[] = [];
+    const choice = new Error("Cannot read associations");
+    const failed = new Error("Cannot open the first link");
+    const delivery = new Error("Cannot receive the next link");
+    vi.spyOn(bridge, "browserDefaults").mockRejectedValueOnce(choice);
+    const browser = Object.assign(new WindowPartFixture("browser", log), {
+      defaultBrowserChanged: () => undefined,
+      openBrowserLink(address: string): void {
+        if (address === "https://example.test/first")
+          throw failed;
+        opened.push(address);
+      }
+    });
+    bridge.browserLinks.push("https://example.test/first", "https://example.test/second");
+    start([source("browser", browser)], [status("browser")]);
+    await vi.waitFor(() => expect(opened).toEqual(["https://example.test/second"]));
+    expect(errors).toContain(choice);
+    expect(errors).toContain(failed);
+    vi.spyOn(bridge, "takeBrowserLinks").mockRejectedValueOnce(delivery);
+    bridge.browserLinks.push("https://example.test/third");
+    for (const listener of bridge.browserListeners) {
+      listener();
+      listener();
+    }
+    await vi.waitFor(() => expect(opened).toEqual(["https://example.test/second", "https://example.test/third"]));
+    expect(errors).toContain(delivery);
+  });
+
+  it("ignores a browser choice callback after its module stops", async () => {
+    const requests: (() => Promise<void>)[] = [];
+    const browser = Object.assign(new WindowPartFixture("browser", log), {
+      defaultBrowserChanged(_http: boolean | null, _https: boolean | null, request: () => Promise<void>): void {
+        requests.push(request);
+      }
+    });
+    const { host } = start([source("browser", browser)], [status("browser")]);
+    await vi.waitFor(() => expect(requests.length).toBe(1));
+    bridge.responses.set("desktop.modules", { payload: { modules: [status("browser", ModuleState.Failed, "Stopped")] } });
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+    for (const request of requests)
+      await request();
+    expect(bridge.browserRequests).toEqual([false]);
+  });
+
+  it("keeps a link pending until the window has connected and loaded the layout", async () => {
+    let ready = (): void => undefined;
+    const startup = new Promise<unknown>(resolve => {
+      ready = () => resolve({ kind: "Ready", details: [] });
+    });
+    vi.spyOn(bridge, "readStartup").mockReturnValueOnce(startup);
+    const opened: string[] = [];
+    const browser = Object.assign(new WindowPartFixture("browser", log), { openBrowserLink: (address: string) => opened.push(address) });
+    const { loads } = start([source("browser", browser)], [status("browser")]);
+    bridge.browserLinks.push("https://example.test/");
+    for (const listener of bridge.browserListeners)
+      listener();
+    await Promise.resolve();
+    expect(loads).toEqual([]);
+    expect(bridge.browserLinks).toEqual(["https://example.test/"]);
+    ready();
+    await vi.waitFor(() => expect(opened).toEqual(["https://example.test/"]));
+    expect(loads.length).toBe(1);
+  });
+
+  it("delivers each system link once to the browser part after startup and on later launches", async () => {
+    const opened: string[] = [];
+    const url = "https://example.test/";
+    const browser = Object.assign(new WindowPartFixture("browser", log), { openBrowserLink: (address: string) => opened.push(address) });
+    const other = Object.assign(new WindowPartFixture("other", log), { openBrowserLink: () => opened.push("wrong") });
+    bridge.browserLinks.push(url);
+    start([source("other", other), source("browser", browser)], [status("other"), status("browser")]);
+    await vi.waitFor(() => expect(opened).toEqual([url]));
+
+    bridge.browserLinks.push(url, "http://localhost/");
+    for (const listener of bridge.browserListeners) {
+      listener();
+      listener();
+    }
+    await vi.waitFor(() => expect(opened).toEqual([url, url, "http://localhost/"]));
+    expect(errors).toEqual([]);
+  });
+
   it("gives the path the window was opened with to the part that registered for it, once its parts have activated and the layout loaded", async () => {
     bridge.openPath = "/home/person/notes";
     const opened: string[] = [];

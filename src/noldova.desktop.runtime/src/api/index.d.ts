@@ -10193,7 +10193,7 @@ export interface IModuleLog {
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
  * `setControlledAsync`, `leaveFullScreenAsync`, `setDownloadsAsync`, `setFilteredAsync`,
- * `setPrivacyAsync`, `clearSiteDataAsync`, `findStoredSitesAsync` and `clearProfileAsync`, and their relay's `sendAsync`
+ * `setPrivacyAsync`, `clearSiteDataAsync`, `findStoredSitesAsync`, `clearProfileAsync` and `removeKeptEntriesAsync`, and their relay's `sendAsync`
  * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
  * activation registers the same names again.
  */
@@ -10859,6 +10859,23 @@ export interface IRuntimeClientListener {
    * ```
    */
   onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+
+  /**
+   * Asked once, right after a {@link RuntimeLauncher} gave the connection to its caller: whether the caller is closing and
+   * leaves the connection. A runtime that launcher started then stops without its idle grace once the caller's process is
+   * gone and nothing else is connected or working. Without this method, the caller always counts as staying.
+   *
+   * @returns Whether the caller is closing.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
+   *
+   * export function listen(closing: AbortSignal): IRuntimeClientListener {
+   *   return { isLeaving: () => closing.aborted, onEvent: () => undefined, onDisconnected: () => undefined };
+   * }
+   * ```
+   */
+  isLeaving?(): boolean;
 
   /**
    * Called for each event the runtime publishes to an authenticated connection of the same build.
@@ -14645,6 +14662,11 @@ export declare class RuntimeServer implements IEventSink {
   public get sessionCount(): number;
 
   /**
+   * The number of open connections whose handshake isn't answered yet.
+   */
+  public get connectingCount(): number;
+
+  /**
    * Whether a request that sets or resets a setting is still unanswered, since its answer waits for the save.
    */
   public get isChangingSettings(): boolean;
@@ -14669,6 +14691,42 @@ export declare class RuntimeServer implements IEventSink {
    * ```
    */
   public countOtherClients(context: RequestContext): number;
+
+  /**
+   * Waits until each connection that is now between its opening and the answer to its handshake has got that answer or
+   * closed. A connection that never completes its handshake is closed after the server's handshake timeout, so the wait
+   * never lasts longer. It doesn't wait for a connection that opens meanwhile, which {@link RuntimeServer.connectingCount} counts.
+   *
+   * @returns A promise that resolves once those handshakes have ended, at once when none is open.
+   * @example
+   * ```ts
+   * import type { RequestContext, RuntimeServer } from "@noldova/desktop.runtime";
+   *
+   * export async function isSharedAsync(server: RuntimeServer, context: RequestContext): Promise<boolean> {
+   *   await server.handshakesEndedAsync();
+   *   return server.countOtherClients(context) + server.connectingCount > 0;
+   * }
+   * ```
+   */
+  public handshakesEndedAsync(): Promise<void>;
+
+  /**
+   * Admits no client from now on, for a runtime that has decided to stop: a connection still in its handshake and each
+   * new one is closed without an answer, so its client waits until the data directory is let go and starts a runtime of
+   * its own. Clients that are already connected stay connected.
+   *
+   * @example
+   * ```ts
+   * import type { RuntimeServer } from "@noldova/desktop.runtime";
+   *
+   * export async function endAsync(server: RuntimeServer): Promise<void> {
+   *   server.stopAdmitting();
+   *   await server.settingsAnsweredAsync();
+   *   await server.closeAsync();
+   * }
+   * ```
+   */
+  public stopAdmitting(): void;
 
   /**
    * Listens on a loopback port the system assigns.
@@ -20530,6 +20588,42 @@ export interface IRuntimeWebViews {
   clearProfileAsync(profileKey: string, kinds?: readonly WebViewDataKind[]): Promise<void>;
 
   /**
+   * Takes pages out of the sessions the host keeps on the disk for a
+   * profile's views under their `sessionKey`, such as those the person
+   * removed from the history, also one that stands only in Back or Forward,
+   * with its form text. It covers the views of every window and those that
+   * haven't opened since the start. An open view keeps its Back and Forward
+   * and the page it shows, but saves none of the pages again until it goes to
+   * one of them once more. Where a page can't be taken out by itself, such as
+   * the one a view would come back to, the view's whole session goes.
+   *
+   * @param profileKey The profile's key.
+   * @param entries The pages, 1 to 100 hosts and addresses together; all
+   * pages when omitted.
+   * @returns A promise that settles once the files hold nothing of the pages.
+   * @throws {ArgumentException} The promise rejects when the key, a host or an
+   * address is invalid, or there are none or more than 100, and nothing is
+   * sent.
+   * @throws {WebViewFailureException} The promise rejects as `Unavailable`
+   * when a file could be neither changed nor removed; what could be taken out
+   * is out by then. With `entries` it rejects so too while the system's secret
+   * storage doesn't answer or there is none, and every session then stays as
+   * it is. It also rejects when the main process can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function forgetSiteAsync(context: IRuntimePartContext, host: string): Promise<void> {
+   *   await context.webViews.removeKeptEntriesAsync("default", { hosts: [host] });
+   * }
+   * ```
+   */
+  removeKeptEntriesAsync(profileKey: string, entries?: IWebViewKeptEntries): Promise<void>;
+
+  /**
    * Reports every event of the module's views but the relay's.
    *
    * @param listener Hears each event, with its view's id.
@@ -20578,6 +20672,26 @@ export interface IWebViewFilter {
    * @returns A promise of the injection, or of `null` for none.
    */
   injectAsync?(document: WebViewDocument): Promise<WebViewInjection | null>;
+}
+
+/**
+ * The pages {@link IRuntimeWebViews.removeKeptEntriesAsync} takes out of the
+ * kept sessions: those of the sites it names and those at the addresses it
+ * names.
+ */
+export interface IWebViewKeptEntries {
+  /**
+   * The sites, each a host as `URL.host` gives it, with the port where it
+   * isn't the usual one, such as `example.com` or `localhost:8080`. A
+   * subdomain is a site of its own.
+   */
+  readonly hosts?: readonly string[];
+
+  /**
+   * The pages' addresses, each with http or https. What stands after `#`
+   * doesn't count, nor do a user name and a password in the address.
+   */
+  readonly addresses?: readonly string[];
 }
 
 /**

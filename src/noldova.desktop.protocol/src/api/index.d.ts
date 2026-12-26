@@ -785,6 +785,12 @@ export declare enum WebViewAction {
   FindStoredSites = "FindStoredSites",
 
   /**
+   * Takes entries out of the sessions the main process keeps on the disk for a profile's views; it names no view, and its value is a profile key, which takes all of them, or
+   * holds `profileKey` and `entries`, an object of `hosts` and `addresses`, 1 to 100 of them together.
+   */
+  RemoveKeptEntries = "RemoveKeptEntries",
+
+  /**
    * Says whether the view may download files; its value is a `WebViewDownloadPermit`, and the stricter of it and the window part's choice holds.
    */
   SetDownloads = "SetDownloads"
@@ -947,6 +953,12 @@ export declare enum WebViewEventKind {
   WatchedKey = "WatchedKey",
 
   /**
+   * The person asked for the page before or after with the mouse's side buttons, a swipe or the history keys, in the pane of a view whose module
+   * declares `history`; its details are the `action`, `Back` or `Forward`. Nothing has moved yet: the pane moves the view. Only the window part gets it.
+   */
+  History = "History",
+
+  /**
    * The view's zoom changed, by the window part's call, the person's keys or the mouse wheel; its details are the `factor`, 1 for 100%. Only the window part gets it.
    */
   Zoom = "Zoom",
@@ -989,7 +1001,13 @@ export declare enum WebViewEventKind {
    * The person asked for a context menu in the view, with a right click or the keyboard, and the page didn't take it for a menu of its own;
    * its details are the `menu`, a `WebViewContextMenu`'s wire form. Only the window part gets it.
    */
-  ContextMenu = "ContextMenu"
+  ContextMenu = "ContextMenu",
+
+  /**
+   * The view's developer tools opened or closed, also when the person closed their window; its details are `isOpen`.
+   * Only the window part gets it.
+   */
+  DeveloperTools = "DeveloperTools"
 }
 
 /**
@@ -3956,6 +3974,46 @@ export declare class WebViewKey {
 }
 
 /**
+ * The keys that move a pane whose module declares `history` through its pages:
+ * `Alt+ArrowLeft` and `Alt+ArrowRight`, on macOS `Mod+BracketLeft` and
+ * `Mod+BracketRight`.
+ */
+export declare class WebViewHistoryKeys {
+  /**
+   * Lists the keys of a platform.
+   *
+   * @param platform The platform, as Node.js names it, such as `win32`.
+   * @returns The key back, then the key forward.
+   *
+   * @example
+   * ```ts
+   * import { type KeyChord, WebViewHistoryKeys } from "@noldova/desktop.protocol";
+   *
+   * export const keys: readonly KeyChord[] = WebViewHistoryKeys.keysOn("darwin");
+   * ```
+   */
+  public static keysOn(platform: string): readonly KeyChord[];
+
+  /**
+   * Finds what a press asks for.
+   *
+   * @param stroke The press.
+   * @param platform The platform, as Node.js names it, such as `win32`.
+   * @returns `Back` or `Forward`, or `null` for any other key.
+   *
+   * @example
+   * ```ts
+   * import { type IKeyStroke, WebViewAction, WebViewHistoryKeys } from "@noldova/desktop.protocol";
+   *
+   * export function isBack(stroke: IKeyStroke): boolean {
+   *   return WebViewHistoryKeys.find(stroke, "linux") === WebViewAction.Back;
+   * }
+   * ```
+   */
+  public static find(stroke: IKeyStroke, platform: string): WebViewAction | null;
+}
+
+/**
  * A key a module's pane watches in its web views without taking it: the page
  * still gets the key, and Desktop reports it going down and up as
  * `WatchedKey` events, except while a text field has focus.
@@ -4736,6 +4794,13 @@ export declare class WebViewDeclaration {
   public readonly permissions: readonly WebViewPermission[];
 
   /**
+   * Whether the module's pane moves through its pages when the person presses
+   * the mouse's back and forward buttons or the history keys in it; Desktop
+   * then sends the pane `History` events and leaves it those keys.
+   */
+  public readonly history: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4756,6 +4821,8 @@ export declare class WebViewDeclaration {
    * default.
    * @param permissions What the pages may ask the person for; nothing by
    * default.
+   * @param history Whether the pane takes the mouse's side buttons and the
+   * history keys; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -4772,7 +4839,7 @@ export declare class WebViewDeclaration {
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
-    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[]);
+    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -5735,7 +5802,7 @@ export declare class WebViewFailure {
 /**
  * A runtime part's call on its module's web views, which the runtime sends one main process in `desktop.webViewCommand`
  * and the main process answers by its call number. Each action takes its own value, as `WebViewAction` says, and every
- * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites` names a view.
+ * action but `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `RemoveKeptEntries` names a view.
  */
 export declare class WebViewCommand {
   /**
@@ -5754,7 +5821,7 @@ export declare class WebViewCommand {
   public readonly action: WebViewAction;
 
   /**
-   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
+   * The view's id, or `null` for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `RemoveKeptEntries`.
    */
   public readonly view: string | null;
 
@@ -5769,11 +5836,11 @@ export declare class WebViewCommand {
    * @param call A positive integer.
    * @param module The module's id.
    * @param action The action.
-   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData` and `FindStoredSites`.
+   * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `RemoveKeptEntries`.
    * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
    * `setAllowedOrigins`, a profile key for `clearProfile`, which clears every kind, or an object of `profileKey` and `kinds`, at least one {@link WebViewDataKind} and none twice, and for `send` an object of `method`, `params` and
    * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and
-   * `privacy` for `setPrivacy`, of `profileKey` and `origin` for `clearSiteData` and of `profileKey` and 1 to 100 `origins` for `findStoredSites`; `null`, the default, for every other action.
+   * `privacy` for `setPrivacy`, of `profileKey` and `origin` for `clearSiteData` and of `profileKey` and 1 to 100 `origins` for `findStoredSites`; a profile key for `removeKeptEntries`, which takes all of them, or an object of `profileKey` and `entries`, whose `hosts` and `addresses` are 1 to 100 together; `null`, the default, for every other action.
    * @throws ArgumentException synchronously when a field is invalid or the value doesn't fit the action.
    *
    * @example

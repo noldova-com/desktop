@@ -93,6 +93,19 @@ export class WebViewSessionKeeperTests {
   }
 
   @TestMethod
+  public savesNoStateThatHoldsAMarkOfWhatWasTakenOutAlsoForAPageOpenedLater(): void {
+    const { keeper, record } = new KeeperHarness();
+    const state = (text: string): string => Buffer.from(text).toString("base64");
+    const entries = [{ url: "a", title: "a", pageState: state("from gone") }, { url: "b", title: "b", pageState: state("own") }];
+
+    keeper.clear([], [Buffer.from("gone")]);
+    keeper.clear([], [Buffer.from("gone"), Buffer.from("left")]);
+    keeper.saveLast(new WebViewHistory([...entries, { url: "c", title: "c", pageState: state("from left") }], 2));
+
+    Assert.areEqual(`undefined,${state("own")},undefined`, record.writes[0]?.history.entries.map(t => String(t.pageState)).join(","));
+  }
+
+  @TestMethod
   public savesAPageAgainOnceItIsVisitedAfterAClearUntilTheNextClear(): void {
     const { keeper, record } = new KeeperHarness();
     const history = WebViewSessionKeeperTests.session(["a", "b", "a"]).history;
@@ -110,6 +123,33 @@ export class WebViewSessionKeeperTests {
     Assert.areEqual(0, unvisited);
     Assert.areEqual("a b a 2 null", visited);
     Assert.areEqual(1, record.writes.length);
+  }
+
+  @TestMethod
+  public savesNoMoveWithinAPageThatWasOpenDuringTheClearUntilANewPageLoads(): void {
+    const { keeper, record } = new KeeperHarness();
+    const saveMove = (address: string, isNewDocument: boolean): number => {
+      keeper.noteVisit(address, isNewDocument);
+      keeper.saveLast(WebViewSessionKeeperTests.session([address]).history);
+      return record.writes.length;
+    };
+
+    keeper.clear(["gone/a"], [], t => t.startsWith("gone/"));
+    const counts = [saveMove("gone/b", false), saveMove("gone/a", false), saveMove("other", false), saveMove("gone/b", false), saveMove("gone/b", true), saveMove("gone/c", false)];
+
+    Assert.areEqual("0,0,1,1,2,3", counts.join(","));
+    Assert.areEqual("gone/c 0 null", record.lastWrite);
+  }
+
+  @TestMethod
+  public savesNoMoveWithinAPageThatWasOpenWhenEverythingWasCleared(): void {
+    const { keeper, record } = new KeeperHarness();
+
+    keeper.clear(["a"]);
+    keeper.noteVisit("b", false);
+    keeper.saveLast(WebViewSessionKeeperTests.session(["a", "b"]).history);
+
+    Assert.areEqual(0, record.writes.length);
   }
 
   @TestMethod
@@ -200,6 +240,18 @@ export class WebViewSessionKeeperTests {
     keeping.clear(["p1"]);
 
     Assert.areEqual("2 1 typed|2 1 undefined|50 49 typed|1 0 undefined|1 0 typed|none", [...copies, rest, keeping.copy(states(2, "typed"))].map(t => describe(t)).join("|"));
+  }
+
+  @TestMethod
+  public copiesNeitherAnEntryNorAStateThatNamesWhatWasTakenOut(): void {
+    const keeper = new WebViewSessionKeeper(null, null, () => Promise.resolve(), true);
+    const state = (text: string): string => Buffer.from(text).toString("base64");
+    const entries = [{ url: "gone", title: "gone", pageState: state("own") }, { url: "a", title: "a", pageState: state("from gone") }, { url: "b", title: "b", pageState: state("own") }];
+
+    keeper.clear(["gone"], [Buffer.from("gone")]);
+    const copy = keeper.copy(new WebViewSavedSession(new WebViewHistory(entries, 2), null));
+
+    Assert.areEqual(`a undefined,b ${state("own")}`, copy?.history.entries.map(t => `${t.url} ${String(t.pageState)}`).join(","));
   }
 
   private static session(urls: readonly string[], scroll: ScrollPosition | null = null): WebViewSavedSession {

@@ -19,13 +19,15 @@ import type { IWindowWebViews } from "../interfaces/i-window-web-views.js";
 export class WindowWebViews implements IWindowWebViews {
   private readonly moduleId: string;
   private readonly host: IWebViewDownloadsHost;
-  private readonly open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloadRules, history: WebViewHistoryRules) => Promise<IOwnedWebView>;
+  private readonly open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloadRules, history: WebViewHistoryRules,
+    allowsDeveloperTools: boolean) => Promise<IOwnedWebView>;
   private readonly handles: Set<IOwnedWebView> = new Set();
   private readonly releases: Set<() => void> = new Set();
   private isWithdrawn: boolean = false;
 
   public constructor(moduleId: string, host: IWebViewDownloadsHost,
-    open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloadRules, history: WebViewHistoryRules) => Promise<IOwnedWebView>) {
+    open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloadRules, history: WebViewHistoryRules,
+      allowsDeveloperTools: boolean) => Promise<IOwnedWebView>) {
     this.moduleId = moduleId;
     this.host = host;
     this.open = open;
@@ -34,7 +36,7 @@ export class WindowWebViews implements IWindowWebViews {
   public async openAsync(pane: WebViewPane, profileKey: string, options?: IWebViewOpenOptions): Promise<IWebViewHandle> {
     const downloads = new WebViewDownloadRules(options?.downloads, options?.downloadsWait, options?.downloadsNeedPermit);
     const history = new WebViewHistoryRules(options?.sessionKey, options?.keepsFormText, options?.historyOf);
-    const handle = await this.open(pane, profileKey, options?.name ?? null, downloads, history);
+    const handle = await this.open(pane, profileKey, options?.name ?? null, downloads, history, options?.developerTools ?? false);
     if (this.isWithdrawn) {
       handle.withdraw();
       throw new WebViewClosedException();

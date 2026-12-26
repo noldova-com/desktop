@@ -46,6 +46,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public processStarts: number = 0;
   public destroyed: boolean = false;
   public frames: readonly number[] = [];
+  public frameOrigins: readonly string[] = [];
   public history: string[] = [];
   public index: number = -1;
   public rtcPolicy: string | null = null;
@@ -136,6 +137,10 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public readFrameIds(): readonly number[] {
     return this.frames;
+  }
+
+  public readFrameOrigins(): readonly string[] {
+    return [URL.parse(this.url)?.origin ?? "null", ...this.frameOrigins];
   }
 
   public readHistory(): WebViewHistory {
@@ -301,10 +306,6 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push(`copyImageAt ${x} ${y}`);
   }
 
-  public inspectElement(x: number, y: number): void {
-    this.calls.push(`inspectElement ${x} ${y}`);
-  }
-
   public insertUserStylesAsync(styles: string): Promise<void> {
     this.styles.push(styles);
     return Object.isNull(this.stylesFailure) ? Promise.resolve() : Promise.reject(this.stylesFailure);
@@ -401,6 +402,11 @@ export class FakeWebViewContents implements IWebViewContents {
   public show(url: string, title: string = String.empty): void {
     this.commit(url, title);
     this.emit("did-navigate", {}, url);
+  }
+
+  public showInPage(url: string): void {
+    this.commit(url, this.title);
+    this.emit("did-navigate-in-page", {}, url, true, 1, 1);
   }
 
   public showError(url: string): void {

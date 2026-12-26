@@ -17,9 +17,11 @@
     { "name": "findMissing", "keys": ["Shift+F7"] },
     { "name": "next", "keys": ["F9"] },
     { "name": "previous", "keys": ["Shift+F9"] },
-    { "name": "mark", "keys": ["Shift+F8"] }
+    { "name": "mark", "keys": ["Shift+F8"] },
+    { "name": "tools", "keys": ["F12"] }
   ],
   "watchedKeys": [{ "name": "pan", "keys": ["Space"] }],
+  "history": true,
   "newWindows": true,
   "popUps": true,
   "permissions": ["Camera", "Microphone", "ClipboardRead"],

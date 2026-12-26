@@ -9,11 +9,17 @@
 import { CommandContribution, DockSide, DocumentContribution, type IWindowPart, type IWindowPartContext, ViewContribution } from "@noldova/desktop.window";
 
 export class PagesWindowPart implements IWindowPart {
+  private linkCount: number = 0;
   private isMarkAllowed: boolean = false;
 
   public readonly moduleId: string = "pages";
 
+  public openBrowserLink?: (address: string) => void;
+
   public async activateAsync(context: IWindowPartContext): Promise<void> {
+    this.openBrowserLink = address => {
+      context.openDocument("pages.page", `link-${++this.linkCount}`, address);
+    };
     context.registerDocument(new DocumentContribution("pages.page",
       () => import("./components/page/page.component").then(t => t.PageComponent)));
     context.registerView(new ViewContribution("pages.side", "Side page", "web", DockSide.Right, false,
@@ -48,6 +54,10 @@ export class PagesWindowPart implements IWindowPart {
     }));
     context.registerCommand(new CommandContribution("pages.copyKeeping", "Copy the keeping page", null, null, async () => {
       context.openDocument("pages.page", "copy", "Copied page");
+      return null;
+    }));
+    context.registerCommand(new CommandContribution("pages.openInspecting", "Open the inspecting page", null, null, async () => {
+      context.openDocument("pages.page", "inspecting", "Inspecting page");
       return null;
     }));
     context.registerCommand(new CommandContribution("pages.mark", "Mark the page", null, "Mod+Shift+L", async () => {

@@ -14,6 +14,7 @@ import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js
 import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
 import { WebViewLocalAccess } from "../../src/services/web-view-local-access.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
+import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeFrameNavigation } from "../fixtures/fake-frame-navigation.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 
@@ -121,12 +122,12 @@ export class WebViewLocalAccessTests {
     const found = [
       new FakeFrameNavigation(url, true, own, own), new FakeFrameNavigation(url, true, own, other), new FakeFrameNavigation(url, true, own, null),
       new FakeFrameNavigation(url, false, other, own), new FakeFrameNavigation(url, false, other, other), new FakeFrameNavigation("https://192.168.1.1/", true, own, own),
-      new FakeFrameNavigation("https://example.com/", true, own, own)
+      new FakeFrameNavigation("https://example.com/", true, own, own), new FakeFrameNavigation(url, false, other, new CrashedWebViewFrame())
     ].map(t => access.findNavigation(t));
     access.noteShown("https://example.com/");
     const left = access.findNavigation(new FakeFrameNavigation(url, true, own, own));
 
-    Assert.areEqual("http://192.168.1.1,null,null,http://192.168.1.1,null,null,null", found.map(String).join(","));
+    Assert.areEqual("http://192.168.1.1,null,null,http://192.168.1.1,null,null,null,null", found.map(String).join(","));
     Assert.isNull(left);
     Assert.areEqual(0, access.pageOrigins.length);
   }

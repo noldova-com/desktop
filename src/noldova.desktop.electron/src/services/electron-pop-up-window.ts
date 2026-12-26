@@ -15,6 +15,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import { Resources } from "../resources.js";
 import { ElectronWebViewContents } from "./electron-web-view-contents.js";
 import { MessageBoxButtons } from "./message-box-buttons.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class ElectronPopUpWindow implements IPopUpWindow {
   private readonly window: BrowserWindow;
@@ -41,8 +42,8 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     this.window.on(Resources.pageTitleUpdatedEvent, event => event.preventDefault());
     this.window.webContents.on(Resources.willPreventUnloadEvent, event => event.preventDefault());
     this.contents = new ElectronWebViewContents(this.window.webContents);
-    const origin = this.window.webContents.mainFrame.origin;
-    this.openerOrigin = Object.isNullOrUndefined(origin) || origin === Resources.nullOrigin ? null : origin;
+    const origin = WebViewFrameValues.readOne(() => this.window.webContents.mainFrame.origin);
+    this.openerOrigin = Object.isNull(origin) || origin === Resources.nullOrigin ? null : origin;
   }
 
   public get page(): WebContents {
@@ -53,8 +54,8 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     if (this.window.isDestroyed())
       return;
     const page = this.window.webContents;
-    const origin = page.mainFrame.origin;
-    const shown = Object.isNullOrUndefined(origin) || origin === Resources.nullOrigin ? URL.parse(page.getURL())?.origin ?? Resources.nullOrigin : origin;
+    const origin = WebViewFrameValues.readOne(() => page.mainFrame.origin);
+    const shown = Object.isNull(origin) || origin === Resources.nullOrigin ? URL.parse(page.getURL())?.origin ?? Resources.nullOrigin : origin;
     this.window.setTitle(shown === Resources.nullOrigin ? Resources.popUpUnknownOrigin : shown);
   }
 

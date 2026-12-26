@@ -18,6 +18,7 @@ import { ScrollPosition } from "../../src/models/scroll-position.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
 import { WebViewSessionKey } from "../../src/models/web-view-session-key.js";
+import { WebViewSessionRemoval } from "../../src/models/web-view-session-removal.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -200,20 +201,55 @@ export class WebViewSessionStoreTests {
   }
 
   @TestMethod
-  public async keepsTheTwoHundredSessionsAModuleSavedLastAcrossItsProfiles(): Promise<void> {
+  public async keepsTheSessionOfEveryOpenTabSoTheOneUsedLongestAgoStillGoesBackAfterARestart(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const [oldest, ...others] = Array.from({ length: 250 }, (_, index) => WebViewSessionStoreTests.tab(`tab-${index}`));
+      Assert.isDefined(oldest);
+      const panes = [oldest, ...others].map(t => t.pane);
+      const history = new WebViewHistory(["first", "second"].map(t => ({ url: `https://example.com/${t}`, title: t })), 1);
+      const first = harness.create();
+      first.keepWindows(["main"]);
+      first.keepPanes("main", panes);
+      await first.writeAsync(harness.profile("main"), oldest, new WebViewSavedSession(history, null));
+      await utimes(join(harness.profile("main"), "noldova-web-view-sessions", oldest.fileName), 1, 1);
+      for (const key of others)
+        await first.writeAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/"));
+
+      const second = harness.create();
+      second.keepWindows(["main"]);
+      for (const key of others.slice(0, 2)) {
+        await second.writeAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/later"));
+        second.keepPanes("main", panes);
+      }
+      const read = await second.readAsync(harness.profile("main"), oldest);
+
+      Assert.areEqual(250, (await harness.filesAsync()).length);
+      Assert.areEqual(JSON.stringify(history), JSON.stringify(read?.history));
+      Assert.areEqual(String.empty, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async keepsOnlyTheLastTwoHundredSessionsOfAModuleThatBelongToNoOpenTab(): Promise<void> {
     await WebViewSessionStoreTests.runAsync(async harness => {
       const store = harness.create();
-      const oldest = WebViewSessionStoreTests.key("oldest");
-      const notes = WebViewSessionStoreTests.key("tab-1", "main", "notes.page");
-      for (const key of [oldest, notes]) {
+      const [open, notes] = [WebViewSessionStoreTests.key("open"), WebViewSessionStoreTests.key("tab-1", "gone", "notes.page")];
+      const oldest = [WebViewSessionStoreTests.key("oldest", "gone"), WebViewSessionStoreTests.key("oldest", "dropped"), WebViewSessionStoreTests.tab("closed")];
+      store.keepWindows(["main", "gone", "dropped"]);
+      store.keepPanes("main", [open.pane]);
+      store.keepPanes("gone", [notes.pane, WebViewSessionStoreTests.key("oldest", "gone").pane]);
+      store.keepPanes("dropped", [WebViewSessionStoreTests.key("oldest", "dropped").pane]);
+      store.keepWindows(["main", "dropped"]);
+      store.dropWindow("dropped");
+      for (const key of [open, notes, ...oldest]) {
         await store.writeAsync(harness.profile("old"), key, WebViewSessionStoreTests.session("https://example.com/"));
         await utimes(join(harness.profile("old"), "noldova-web-view-sessions", key.fileName), 1, 1);
       }
 
       for (let index = 0; index < 200; index++)
-        await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(`tab-${index}`), WebViewSessionStoreTests.session("https://example.com/"));
+        await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(`tab-${index}`, "gone"), WebViewSessionStoreTests.session("https://example.com/"));
 
-      Assert.areEqual(notes.fileName, (await harness.filesAsync("old")).join(","));
+      Assert.areEqual([open.fileName, notes.fileName].toSorted().join(","), (await harness.filesAsync("old")).toSorted().join(","));
       Assert.areEqual(200, (await harness.filesAsync()).length);
     });
   }
@@ -282,12 +318,90 @@ export class WebViewSessionStoreTests {
     });
   }
 
+  @TestMethod
+  public async takesASiteOutOfEverySessionOfAProfileAndDropsTheOnesThatShowItOrCantBeRead(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const main = harness.profile("main");
+      const removal = WebViewSessionRemoval.fromJson({ hosts: ["gone.example"] });
+      const two = (first: string, second: string): WebViewSavedSession => new WebViewSavedSession(new WebViewHistory([{ url: first, title: "First" }, { url: second, title: "Second" }], 1), null);
+      const keys = { back: WebViewSessionStoreTests.key("back"), shown: WebViewSessionStoreTests.key("shown"), other: WebViewSessionStoreTests.key("other"), broken: WebViewSessionStoreTests.key("broken") };
+      await store.writeAsync(main, keys.back, two("https://gone.example/", "https://kept.example/"));
+      await store.writeAsync(main, keys.shown, two("https://kept.example/", "https://gone.example/"));
+      await store.writeAsync(main, keys.other, two("https://kept.example/", "https://kept.example/b"));
+      const folder = join(main, "noldova-web-view-sessions");
+      await writeFile(join(folder, keys.broken.fileName), "unsealed");
+      await writeFile(join(folder, `${keys.back.fileName}.tmp`), "sealed:half");
+      await writeFile(join(folder, "shapeless.session"), "sealed:{}");
+      await store.writeAsync(harness.profile("second"), keys.shown, WebViewSessionStoreTests.session("https://gone.example/"));
+      harness.storage.encrypted.splice(0);
+
+      const isRemoved = await store.removeAsync(main, "browser", removal);
+      const isRemovedFromNone = await store.removeAsync(harness.profile("third"), "browser", removal);
+
+      Assert.areEqual("true,true", `${isRemoved},${isRemovedFromNone}`);
+      Assert.areEqual([keys.back.fileName, keys.other.fileName].sort().join(","), [...await harness.filesAsync()].sort().join(","));
+      Assert.areEqual("https://kept.example/ 0", await WebViewSessionStoreTests.describeAsync(store, main, keys.back));
+      Assert.areEqual("https://kept.example/ https://kept.example/b 1", await WebViewSessionStoreTests.describeAsync(store, main, keys.other));
+      Assert.areEqual(1, harness.storage.encrypted.length);
+      Assert.areEqual(1, (await harness.filesAsync("second")).length);
+      Assert.areEqual(String.empty, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async keepsTheSessionsItCantLookIntoYetWhenASiteIsTakenOutAndSaysSo(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const main = harness.profile("main");
+      const key = WebViewSessionStoreTests.key();
+      const removal = WebViewSessionRemoval.fromJson({ hosts: ["gone.example"] });
+      await harness.create().writeAsync(main, key, WebViewSessionStoreTests.session("https://gone.example/"));
+      await writeFile(join(main, "noldova-web-view-sessions", `${key.fileName}.tmp`), "sealed:half");
+      harness.storage.isAvailable = false;
+
+      const isRemoved = await harness.create().removeAsync(main, "browser", removal);
+      const left = (await harness.filesAsync()).join(",");
+      harness.storage.isAvailable = true;
+      const isRemovedLater = await harness.create().removeAsync(main, "browser", removal);
+
+      Assert.areEqual("false,true", `${isRemoved},${isRemovedLater}`);
+      Assert.areEqual(key.fileName, left);
+      Assert.areEqual(0, (await harness.filesAsync()).length);
+      Assert.isTrue(harness.logs.at(-1)?.endsWith("The system's secret storage opens none of the kept sessions now.") === true, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async saysThatASiteCouldNotBeTakenOutOfOneSessionAndStillTakesItOutOfTheOthers(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const main = harness.profile("main");
+      await store.writeAsync(main, WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://gone.example/"));
+      await FolderCreation.createAsync(join(main, "noldova-web-view-sessions", "0-folder.session", "inner"));
+
+      const isRemoved = await store.removeAsync(main, "browser", WebViewSessionRemoval.fromJson({ hosts: ["gone.example"] }));
+
+      Assert.isFalse(isRemoved);
+      Assert.areEqual("0-folder.session", (await harness.filesAsync()).join(","));
+      Assert.areEqual(1, harness.logs.length);
+    });
+  }
+
+  private static async describeAsync(store: WebViewSessionStore, profile: string, key: WebViewSessionKey): Promise<string> {
+    const session = await store.readAsync(profile, key);
+    return Object.isNull(session) ? "none" : `${session.history.entries.map(t => t.url).join(" ")} ${session.history.index}`;
+  }
+
   private static settleAsync(store: WebViewSessionStore): Promise<void> {
     return new Promise(resolve => store.settle(resolve));
   }
 
   private static key(name: string = "tab-1", window: string = "main", pane: string = "browser.page"): WebViewSessionKey {
     return new WebViewSessionKey(window, WebViewPane.fromJson({ name: pane, instance: "1" }), name);
+  }
+
+  private static tab(instance: string): WebViewSessionKey {
+    return new WebViewSessionKey("main", WebViewPane.fromJson({ name: "browser.page", instance }), "page");
   }
 
   private static session(url: string): WebViewSavedSession {

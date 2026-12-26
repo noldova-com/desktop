@@ -46,6 +46,7 @@ export interface IWebViewContents {
   readHistory(): WebViewHistory;
   readFrameId(processId: number, routingId: number): number | null;
   readFrameIds(): readonly number[];
+  readFrameOrigins(): readonly string[];
   restoreHistoryAsync(history: WebViewHistory): Promise<void>;
   goBack(): void;
   goForward(): void;
@@ -79,7 +80,6 @@ export interface IWebViewContents {
   selectAll(): void;
   replaceMisspelling(text: string): void;
   copyImageAt(x: number, y: number): void;
-  inspectElement(x: number, y: number): void;
   insertUserStylesAsync(styles: string): Promise<void>;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;

@@ -291,9 +291,9 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public openWebViewAsync(_context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloadRules, history: WebViewHistoryRules): Promise<IOwnedWebView> {
+    downloads: WebViewDownloadRules, history: WebViewHistoryRules, allowsDeveloperTools: boolean = false): Promise<IOwnedWebView> {
     const choice = `${downloads.choice === WebViewDownloads.Refuse ? String.empty : ` downloads ${downloads.choice}`}${Object.isNull(history.sessionKey) ? String.empty : ` session ${history.sessionKey}`}`;
-    this.calls.push(`openWebView ${moduleId} ${tab.key} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}`);
+    this.calls.push(`openWebView ${moduleId} ${tab.key} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}${allowsDeveloperTools ? " with developer tools" : String.empty}`);
     const handle = new WebViewHandleFixture(String(this.webViews.length + 1), pane, profileKey);
     this.webViews.push(handle);
     return Promise.resolve(handle);

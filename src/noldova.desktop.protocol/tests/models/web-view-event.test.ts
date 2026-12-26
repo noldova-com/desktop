@@ -36,10 +36,12 @@ export class WebViewEventTests {
     [WebViewEventKind.Dropped, { count: 3 }],
     [WebViewEventKind.Key, { name: "reload" }],
     [WebViewEventKind.WatchedKey, { name: "pan", isDown: true }],
+    [WebViewEventKind.History, { action: "Back" }],
     [WebViewEventKind.Zoom, { factor: 1.25 }],
     [WebViewEventKind.Found, { matches: 4, active: 2 }],
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
     [WebViewEventKind.Controlled, { isControlled: true }],
+    [WebViewEventKind.DeveloperTools, { isOpen: true }],
     [WebViewEventKind.FullScreen, { isFullScreen: true, origin: "https://example.com" }],
     [WebViewEventKind.Download, { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9,
       canResume: true, state: "Progressing" } }],
@@ -189,6 +191,7 @@ export class WebViewEventTests {
       [WebViewEventKind.Dropped, [
         { count: 0 }
       ]],
+      [WebViewEventKind.History, [{}, { action: null }, { action: "Reload" }, { action: "back" }]],
       [WebViewEventKind.Zoom, [
         { factor: 0.2 },
         { factor: 5.5 },
@@ -210,6 +213,10 @@ export class WebViewEventTests {
       [WebViewEventKind.Controlled, [
         {},
         { isControlled: "true" }
+      ]],
+      [WebViewEventKind.DeveloperTools, [
+        {},
+        { isOpen: "true" }
       ]],
       [WebViewEventKind.Download, [
         {},

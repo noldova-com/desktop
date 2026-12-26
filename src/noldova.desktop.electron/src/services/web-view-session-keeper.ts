@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import type { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
+import { WebViewStateSearch } from "../models/web-view-state-search.js";
 import { Resources } from "../resources.js";
 import type { WebViewSessionRecord } from "./web-view-session-record.js";
 
@@ -17,8 +18,10 @@ export class WebViewSessionKeeper {
   private readonly record: WebViewSessionRecord | null;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly abort: AbortController = new AbortController();
+  private readonly search: WebViewStateSearch = new WebViewStateSearch();
   private cleared: ReadonlySet<string> = new Set();
   private revisited: ReadonlySet<string> = new Set();
+  private bars: readonly ((address: string) => boolean)[] = [];
   private last: string = String.empty;
   private shown: WebViewSavedSession | null;
   private isWaiting: boolean = false;
@@ -58,17 +61,24 @@ export class WebViewSessionKeeper {
 
   public copy(session: WebViewSavedSession): WebViewSavedSession | null {
     const known = this.withKnownScroll(session);
-    const rest = (this.keepsFormText ? known : known.withoutStates()).after(this.cleared, this.revisited);
+    const rest = (this.keepsFormText ? known : known.withoutStates()).after(this.cleared, this.revisited, this.search);
     return Object.isNull(rest) ? null : rest.limit().cut();
   }
 
-  public clear(addresses: readonly string[]): void {
-    this.cleared = new Set([...this.cleared, ...addresses]);
-    this.revisited = new Set([...this.revisited].filter(t => !this.cleared.has(t)));
+  public clear(addresses: readonly string[], marks: readonly Buffer[] = [], bars: (address: string) => boolean = () => true): void {
+    this.bars = [...this.bars, bars];
+    this.search.add(marks);
+    this.bar(addresses);
     this.last = String.empty;
   }
 
-  public noteVisit(address: string): void {
+  public noteVisit(address: string, isNewDocument: boolean = true): void {
+    if (isNewDocument)
+      this.bars = [];
+    else if (this.bars.some(t => t(address))) {
+      this.bar([address]);
+      return;
+    }
     if (!this.cleared.has(address))
       return;
     this.cleared = new Set([...this.cleared].filter(t => t !== address));
@@ -85,6 +95,11 @@ export class WebViewSessionKeeper {
       this.record.drop();
   }
 
+  private bar(addresses: readonly string[]): void {
+    this.cleared = new Set([...this.cleared, ...addresses]);
+    this.revisited = new Set([...this.revisited].filter(t => !this.cleared.has(t)));
+  }
+
   private save(read: WebViewSavedSession | null): void {
     if (Object.isNull(read) || this.abort.signal.aborted)
       return;
@@ -92,7 +107,7 @@ export class WebViewSessionKeeper {
     this.shown = session;
     if (Object.isNull(this.record))
       return;
-    const kept = session.after(this.cleared, this.revisited);
+    const kept = session.after(this.cleared, this.revisited, this.search);
     const text = Object.isNull(kept) ? String.empty : kept.format();
     if (Object.isNull(kept) || text === this.last)
       return;
