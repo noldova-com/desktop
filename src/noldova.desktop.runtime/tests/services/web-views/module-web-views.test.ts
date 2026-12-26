@@ -66,6 +66,7 @@ export class ModuleWebViewsTests {
     Assert.areEqual("Refused https://example.net,NoHistory null", moves.map(t => `${t.kind} ${t.origin}`).join(","));
     Assert.areEqual("{\"data\":\"AAAA\"}", JSON.stringify(reply));
     Assert.areEqual("action", notMove.parameterName);
+    Assert.areEqual("value", noKind.parameterName);
     Assert.areEqual("1 plan", context.webViews.list().map(t => `${t.id} ${t.pane.instance}`).join(","));
     Assert.areEqual([
       "{\"call\":1,\"module\":\"notes\",\"action\":\"List\"}",
