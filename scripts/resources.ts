@@ -208,7 +208,7 @@ export class Resources {
     "services/database/daily-judgement-states.test.js",
     "services/database/daily-judgement-stories.test.js"
   ];
-  public static readonly packageTestRuntimePatchingProcessPaths: readonly string[] = [
+  public static readonly packageTestRuntimeCliProcessPaths: readonly string[] = [
     "services/process",
     "services/client",
     "models/app-image-source.test.js",
@@ -228,7 +228,7 @@ export class Resources {
   ];
   public static readonly packageTestRuntimeBuildProcessPaths: readonly string[] = ["services/database/restore-states.test.js", "services/runtime-program.test.js"];
   public static readonly packageTestRuntimeOtherProcessPaths: readonly string[] = [
-    ...Resources.packageTestRuntimeLongProcessPaths, ...Resources.packageTestRuntimePatchingProcessPaths, ...Resources.packageTestRuntimeBuildProcessPaths
+    ...Resources.packageTestRuntimeLongProcessPaths, ...Resources.packageTestRuntimeCliProcessPaths, ...Resources.packageTestRuntimeBuildProcessPaths
   ];
   public static readonly packageTestElectronPackage: string = "@noldova/desktop.electron";
   public static readonly packageTestCliPackage: string = "@noldova/desktop.cli";

@@ -38,7 +38,7 @@ export class PackageTestCheck implements ISelectableCheck {
     [new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeLongProcessPaths)],
     [new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeOtherProcessPaths, true), new TestProcessPart(Resources.packageTestElectronPackage)],
     [
-      new TestProcessPart(Resources.packageTestCliPackage), new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimePatchingProcessPaths),
+      new TestProcessPart(Resources.packageTestCliPackage), new TestProcessPart(Resources.packageTestRuntimePackage, Resources.packageTestRuntimeCliProcessPaths),
       new TestProcessPart(Resources.packageTestBuildPackage, Resources.packageTestBuildProcessPaths)
     ],
     [
