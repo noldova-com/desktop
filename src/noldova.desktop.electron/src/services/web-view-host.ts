@@ -39,6 +39,7 @@ import type { KeyringNoticeKind } from "../enums/keyring-notice-kind.js";
 import { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
+import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
@@ -53,6 +54,8 @@ import type { IWebViewRequestJudge } from "../interfaces/i-web-view-request-judg
 import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
+import { CaughtFailure } from "../models/caught-failure.js";
+import { DeveloperToolsLook } from "../models/developer-tools-look.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
 import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
@@ -62,8 +65,10 @@ import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
+import type { LocalWindowStateStore } from "./local-window-state-store.js";
 import { OpenWebView } from "./open-web-view.js";
 import type { SiteGate } from "./site-gate.js";
+import { WebViewDeveloperTools } from "./web-view-developer-tools.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
@@ -95,7 +100,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven];
+    WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools];
 
   private readonly engine: IWebViewEngine;
   private readonly check: WebViewOriginCheck;
@@ -119,7 +124,12 @@ export class WebViewHost {
   private readonly sites: SiteGate;
   private readonly profiles: WebViewProfiles;
   private readonly noteSite: (isTemporary: boolean, show: (kind: KeyringNoticeKind) => boolean) => void;
+  private readonly toolsPlace: LocalWindowStateStore;
+  private readonly displays: IDisplayHost;
   private readonly localModule: string | null;
+  private readonly inspectable: WeakSet<OpenWebView> = new WeakSet();
+  private readonly tools: Map<OpenWebView, WebViewDeveloperTools> = new Map();
+  private readonly looks: Map<number, DeveloperToolsLook> = new Map();
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
@@ -166,6 +176,8 @@ export class WebViewHost {
     sites: SiteGate,
     profiles: WebViewProfiles,
     noteSite: (isTemporary: boolean, show: (kind: KeyringNoticeKind) => boolean) => void,
+    toolsPlace: LocalWindowStateStore,
+    displays: IDisplayHost,
     localModule: string | null = null) {
     this.engine = engine;
     this.check = check;
@@ -189,6 +201,8 @@ export class WebViewHost {
     this.sites = sites;
     this.profiles = profiles;
     this.noteSite = noteSite;
+    this.toolsPlace = toolsPlace;
+    this.displays = displays;
     this.localModule = localModule;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
@@ -232,13 +246,16 @@ export class WebViewHost {
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       (t, details = {}) => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t, ...details }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowPlace(windowId),
-      new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect, keeper,
+      new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log),
+      allowsInspect ? async (x, y) => await this.toolsOf(open)?.inspectAsync(x, y) === true : null, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule);
     if (this.clearsOf(profile.id) !== clears)
       WebViewHost.clearView(open, WebViewHost.DATA_KINDS);
     this.views.set(info.id, open);
+    if (allowsInspect)
+      this.inspectable.add(open);
     open.downloads.open(rules, () => this.downloads.cancelWaiting(info.id));
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
     return { [Resources.viewField]: info.toJson(), [Resources.partitionField]: partition, [Resources.keysField]: declaration.keys.flatMap(t => t.keysOn(this.platform).map(u => u.text)) };
@@ -256,6 +273,7 @@ export class WebViewHost {
     const previous = open.contents;
     if (!Object.isNull(previous) && previous.id !== guest.contents.id)
       this.remember(previous);
+    this.endToolsOfOther(open, guest.contents);
     const isBound = await open.bindAsync(guest.contents);
     return isBound && this.views.get(open.info.id) === open ? { [Resources.isAttachedField]: true } : null;
   }
@@ -333,6 +351,33 @@ export class WebViewHost {
 
   public async leaveMenuAsync(windowId: number, module: unknown, view: unknown, number: unknown): Promise<boolean> {
     return await this.find(windowId, module, view)?.leaveMenuAsync(number) ?? false;
+  }
+
+  public async openDeveloperToolsAsync(windowId: number, module: unknown, view: unknown): Promise<boolean> {
+    const open = this.find(windowId, module, view);
+    return !Object.isNull(open) && this.inspectable.has(open) && await this.toolsOf(open)?.openAsync() === true;
+  }
+
+  public closeDeveloperTools(windowId: number, module: unknown, view: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open))
+      return false;
+    this.tools.get(open)?.close();
+    return true;
+  }
+
+  public setDeveloperToolsLook(windowId: number, look: unknown): boolean {
+    try {
+      this.looks.set(windowId, DeveloperToolsLook.fromJson(look));
+    }
+    catch (error) {
+      this.log(Resources.formatDeveloperToolsLookInvalid(windowId, CaughtFailure.expect(error, JsonException).message));
+      return false;
+    }
+    for (const [open, tools] of this.tools)
+      if (open.windowId === windowId)
+        tools.applyLook();
+    return true;
   }
 
   public zoom(windowId: number, module: unknown, view: unknown, change: unknown): number | null {
@@ -489,6 +534,7 @@ export class WebViewHost {
     for (const open of [...this.views.values()].filter(t => t.windowId === windowId))
       this.end(open);
     this.shortcuts.delete(windowId);
+    this.looks.delete(windowId);
     this.pressOrders.get(windowId)?.clear();
     this.pressOrders.delete(windowId);
     this.windowCloses.set(windowId, this.closesOf(windowId) + 1);
@@ -661,6 +707,28 @@ export class WebViewHost {
     finally {
       this.storageReaders.delete(reader);
     }
+  }
+
+  private toolsOf(open: OpenWebView): WebViewDeveloperTools | null {
+    const contents = open.contents;
+    if (Object.isNull(contents))
+      return null;
+    const known = this.tools.get(open);
+    if (!Object.isUndefined(known))
+      return known;
+    const tools = new WebViewDeveloperTools(contents, this.engine, this.toolsPlace, this.displays, this.platform,
+      () => this.looks.get(open.windowId) ?? null, t => open.askNewWindow(t),
+      t => this.report(open, WebViewHost.createEvent(open, WebViewEventKind.DeveloperTools, { [Resources.isOpenField]: t })), this.log);
+    this.tools.set(open, tools);
+    return tools;
+  }
+
+  private endToolsOfOther(open: OpenWebView, contents: IWebViewContents): void {
+    const tools = this.tools.get(open);
+    if (Object.isUndefined(tools) || tools.isFor(contents))
+      return;
+    tools.end();
+    this.tools.delete(open);
   }
 
   private isStoragePage(request: IWebViewRequest): boolean {
@@ -895,6 +963,7 @@ export class WebViewHost {
     const previous = open.contents;
     if (!Object.isNull(previous))
       this.remember(previous);
+    this.endToolsOfOther(open, contents);
     void open.bindAsync(contents, true);
   }
 
@@ -965,6 +1034,8 @@ export class WebViewHost {
   private report(open: OpenWebView, event: WebViewEvent): void {
     if (!WebViewHost.RUNTIME_EVENTS.includes(event.kind))
       this.sendToWindow(open.windowId, event);
+    if (event.kind === WebViewEventKind.State)
+      this.tools.get(open)?.setTitle(String(event.details[Resources.titleField]));
     if (event.kind === WebViewEventKind.FullScreen)
       this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
     if (!WebViewHost.WINDOW_EVENTS.includes(event.kind))
@@ -1006,6 +1077,8 @@ export class WebViewHost {
       if (this.shortcutPresses.get(press)?.view === open)
         this.shortcutPresses.delete(press);
     this.forget(open);
+    this.tools.get(open)?.end();
+    this.tools.delete(open);
     const contents = open.contents;
     if (!Object.isNull(contents))
       this.remember(contents);

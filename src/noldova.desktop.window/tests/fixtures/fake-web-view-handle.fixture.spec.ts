@@ -37,6 +37,8 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   findNextAsync: FakeMember.answered(t => t.findNextAsync()),
   findPreviousAsync: FakeMember.answered(t => t.findPreviousAsync()),
   endFind: FakeMember.told(t => t.endFind()),
+  openDeveloperToolsAsync: FakeMember.answered(t => t.openDeveloperToolsAsync()),
+  closeDeveloperToolsAsync: FakeMember.answered(t => t.closeDeveloperToolsAsync()),
   subscribe: FakeMember.listened(t => t.subscribe(() => undefined)),
   watchDismissal: FakeMember.listened(t => t.watchDismissal(() => undefined)),
   watchLink: FakeMember.listened(t => t.watchLink(() => undefined)),
@@ -46,6 +48,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   profileKey: FakeMember.property(t => t.profileKey),
   isClosed: FakeMember.property(t => t.isClosed),
   isFullScreen: FakeMember.property(t => t.isFullScreen),
+  hasDeveloperTools: FakeMember.property(t => t.hasDeveloperTools),
   openLayerAsync: FakeMember.answered(t => t.openLayerAsync(LOAD_LAYER))
 };
 

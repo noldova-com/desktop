@@ -33,6 +33,7 @@ import { Resources } from "../resources.js";
 import type { FileDialogs } from "./file-dialogs.js";
 import type { MainProcessLog } from "./main-process-log.js";
 import type { KeyringNotice } from "./keyring-notice.js";
+import type { LocalWindowStateStore } from "./local-window-state-store.js";
 import { PageFolderReader } from "./page-folder.reader.js";
 import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
@@ -63,7 +64,7 @@ export class WebViewBridge {
   private connection: object | null = null;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
-    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice) {
+    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice, toolsPlace: LocalWindowStateStore) {
     this.process = options.process;
     this.windows = windows;
     this.runtime = runtime;
@@ -90,6 +91,7 @@ export class WebViewBridge {
       new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
       this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
       new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),
+      toolsPlace, options.electron.screen,
       options.process.readLocalAddressModule());
   }
 

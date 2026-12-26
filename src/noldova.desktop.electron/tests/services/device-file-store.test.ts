@@ -36,6 +36,19 @@ export class DeviceFileStoreTests {
   }
 
   @TestMethod
+  public async readsWhatTheWriteBeforeItKeptAndNothingOfTheWriteAfterIt(): Promise<void> {
+    await DeviceFileStoreTests.withFolderAsync(async folder => {
+      const store = new DeviceFileStore(folder, "appearance.json");
+
+      const [, first, , second] = await Promise.all([
+        store.writeAsync({ "desktop.mode": "Dark" }), store.readAsync(), store.writeAsync({ "desktop.mode": "Light" }), store.readAsync()
+      ]);
+
+      Assert.areEqual("{\"desktop.mode\":\"Dark\"} {\"desktop.mode\":\"Light\"}", `${JSON.stringify(first)} ${JSON.stringify(second)}`);
+    });
+  }
+
+  @TestMethod
   public async keepsEachFileOfAFolderApart(): Promise<void> {
     await DeviceFileStoreTests.withFolderAsync(async folder => {
       await new DeviceFileStore(folder, "appearance.json").writeAsync({ "desktop.mode": "Dark" });

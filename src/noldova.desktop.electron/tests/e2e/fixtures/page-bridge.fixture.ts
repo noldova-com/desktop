@@ -39,6 +39,8 @@ export interface IPageBridge {
   openWebView(moduleId: string, pane: unknown, profileKey: string, name?: string | null): Promise<unknown>;
   onWebViewEvent(listener: (event: unknown) => void): () => void;
   actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean>;
+  openDeveloperTools(moduleId: string, view: string): Promise<boolean>;
+  closeDeveloperTools(moduleId: string, view: string): Promise<boolean>;
   zoomWebView(moduleId: string, view: string, change: unknown): Promise<unknown>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
