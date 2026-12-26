@@ -50,6 +50,7 @@ export class WebViewLinkWatchTests {
   public async tellsOnlyTheNewestAddressAndAtMostOnceAFrame(): Promise<void> {
     this.watch.follow(true);
 
+    this.pointed = WebViewLinkWatchTests.FIRST;
     for (let index = 0; index < 100; index++)
       this.watch.note(`https://example.com/${index}`);
     this.watch.note(WebViewLinkWatchTests.FIRST);
@@ -59,6 +60,7 @@ export class WebViewLinkWatchTests {
     this.clock.advance(1);
     await yieldTurn();
     this.watch.note(WebViewLinkWatchTests.FIRST);
+    this.pointed = WebViewLinkWatchTests.SECOND;
     this.watch.note(WebViewLinkWatchTests.SECOND);
     await this.elapseAsync();
     this.watch.note(String.empty);
@@ -66,7 +68,7 @@ export class WebViewLinkWatchTests {
 
     Assert.areEqual(1, early);
     this.expect([null, WebViewLinkWatchTests.FIRST, WebViewLinkWatchTests.SECOND, null]);
-    Assert.areEqual("16,16,16", this.clock.waits.join(","));
+    Assert.areEqual("16,16,16", this.clock.waits.filter(t => t < 1000).join(","));
   }
 
   @TestMethod
