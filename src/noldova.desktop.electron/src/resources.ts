@@ -377,7 +377,7 @@ export class Resources {
   public static readonly swipeEvent: "swipe" = "swipe";
   public static readonly historyScript: string = `(() => {
   const tell = (press, event) => setTimeout(() => {
-    if (event.defaultPrevented || performance.now() - event.timeStamp < ${Resources.historyPressLimit})
+    if (performance.now() - event.timeStamp < ${Resources.historyPressLimit})
       globalThis.noldovaNoteHistory?.(JSON.stringify({ press, isTaken: event.defaultPrevented }));
   });
   addEventListener("keydown", event => {

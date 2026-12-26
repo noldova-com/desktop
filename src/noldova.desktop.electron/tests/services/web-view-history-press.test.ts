@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { runInNewContext } from "node:vm";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { Resources } from "../../src/resources.js";
 import { WebViewHistoryPress } from "../../src/services/web-view-history-press.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
@@ -117,6 +120,51 @@ export class WebViewHistoryPressTests {
     this.clock.advance(1000);
 
     Assert.isFalse(await asked);
+  }
+
+  @TestMethod
+  @TestData("back", 1990, false, true)
+  @TestData("back", 1990, true, false)
+  @TestData("back", 2050, false, true)
+  @TestData("back", 2050, true, false)
+  @TestData("Alt+ArrowLeft", 1990, false, true)
+  @TestData("Alt+ArrowLeft", 1990, true, false)
+  @TestData("Alt+ArrowLeft", 2050, false, true)
+  @TestData("Alt+ArrowLeft", 2050, true, false)
+  public async movesNothingOnEitherSideOfTheOthersEndWhenItsAnswerCameBetweenAndThePageHandledOnePress(press: string, again: number, first: boolean, second: boolean): Promise<void> {
+    this.press.noteOther(press);
+    this.clock.advance(1900);
+    const asked = [this.press.isForPaneAsync(press)];
+    this.clock.advance(50);
+    this.tell(true, press);
+    this.clock.advance(again - 1950);
+    asked.push(this.press.isForPaneAsync(press));
+
+    this.tell(first, press);
+    this.tell(second, press);
+    this.clock.advance(1000);
+
+    Assert.areEqual("false,false", (await Promise.all(asked)).join(","));
+  }
+
+  @TestMethod
+  @TestData(999, true, "{\"press\":\"back\",\"isTaken\":true}")
+  @TestData(999, false, "{\"press\":\"back\",\"isTaken\":false}")
+  @TestData(1000, true, "")
+  @TestData(1000, false, "")
+  public tellsNoAnswerASecondAfterThePress(age: number, isTaken: boolean, expected: string): void {
+    const told: string[] = [];
+    const listeners = new Map<string, (event: object) => void>();
+    runInNewContext(Resources.historyScript, {
+      addEventListener: (type: string, listener: (event: object) => void) => listeners.set(type, listener),
+      setTimeout: (action: () => void) => action(),
+      performance: { now: () => 5000 },
+      noldovaNoteHistory: (report: string) => told.push(report)
+    });
+
+    listeners.get("mouseup")?.({ isTrusted: true, button: 3, timeStamp: 5000 - age, defaultPrevented: isTaken });
+
+    Assert.areEqual(expected, told.join(","));
   }
 
   @TestMethod
