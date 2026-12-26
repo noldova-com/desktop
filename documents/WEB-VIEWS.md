@@ -194,7 +194,8 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A view that opened without its kept session for that reason saves nothing over it, so the next start still finds it.
   On macOS, the app's process still ends only once the person has answered the Keychain's question, since Electron waits for that answer.
   No window, module or page can read one.
-- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
+- A module can also [take single pages out](#taking-pages-out-of-kept-sessions) of the sessions.
+- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then, and the state of a later page that names one of them isn't either.
   A page from before the clear that the view navigates to again is saved from then on, with its address and title and without its page state, which can't be told from the old one.
   When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
   It stays when the window reloads, when the app quits and when the module's window part ends.
@@ -265,9 +266,34 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The calls fail as `navigateAsync` does: they reject with the closed error once the view is closed, and a search still pending when it closes rejects so; a crashed view and a cleared profile don't fail them, as they fail neither `navigateAsync` nor the handle's other calls.
   The handle keeps the view through both, and a navigation brings a crashed page back, so the window part learns of them from the `Crashed` and `ProfileCleared` events rather than from a rejected call; only the runtime's `sendAsync`, which talks to the page itself, fails on them.
 
+### Back and forward in a pane
+
+A module whose `webViews.json` has `"history": true` moves through its views' own history, as a browser does.
+Its window part gets a `History` event, with the `action` `Back` or `Forward`, for each press of the person's that asks for one, and moves the view itself, with `goBackAsync` or `goForwardAsync`.
+A view with nothing to go back or forward to stays where it is.
+
+- These presses ask for it, each once, however it is sent:
+  - The mouse's back and forward buttons, let go over the page, a frame in it or the pane around it.
+  - `Alt+ArrowLeft` and `Alt+ArrowRight` on Windows and Linux, `Mod+BracketLeft` and `Mod+BracketRight` on macOS, while the page or its pane has the focus; a key held down counts once.
+  - Windows' own back and forward commands, which some keyboards and mouse programs send, and macOS's swipe between pages.
+- The pane under the mouse moves, and for a key the pane with the focus.
+  With the mouse over no pane that has `history`, a button, a command or a swipe does nothing.
+  A pane that shows several views gets the event for the one it shows.
+- Such a key never goes on to Noldova Desktop's own Back and Forward from there, also when the view has nothing to go back to.
+  Everywhere else in the window, and in a pane without `history`, the keys stay Noldova Desktop's.
+- A page keeps a press it handles: when it calls `preventDefault` for the key's `keydown` or the button's `mouseup`, the pane gets no event.
+  A script in a world of its own in each page and frame, frames from other sites included, tells the host about each press, and the page can neither see nor call it.
+  A page that doesn't answer within a second, such as one whose script never ends, doesn't hold the press back.
+  For two seconds after an agent's press of the same key or button, and when one comes before the page answered, it isn't clear whose press the page answers, so the view stays where it is.
+  When the person presses twice before the page answered and it handles the first, the view stays where it is for both.
+  A press whose page is left before it answered does nothing, and neither does a button let go on another page than the one it was pressed on.
+- In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.
+- A press that the runtime part sends through the [relay](#the-relay) is never the person's, so it sends no event.
+
 ### Keys from a view
 
 While a view has focus, the person's presses go to its page, except the keys the module declares for its pane, such as a browser's reload and new tab, and the app's shortcuts.
+The mouse's side buttons and the system's keys for back and forward are the pane's when the module says so, as [Back and forward in a pane](#back-and-forward-in-a-pane) says.
 
 - The host sees each press in a view before the page, and judges it in this order:
   1. One of the keys the module declares in [`keys`](#webviewsjson), or in `loadingKeys` while the view's page loads: the page doesn't get it, and the window part gets a `Key` event of that view with the key's name, even when one of the app's shortcuts is on the same key.
@@ -354,12 +380,41 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
 | `findStoredSitesAsync(profileKey, origins)` | Answers which of 1 to 100 sites still store something in the profile, as [Sites the person uses](#sites-the-person-uses) says. |
 | `clearProfileAsync(profileKey, kinds?)` | Clears the [kinds](#clearing-a-profile) of the profile's data the module names, or all of them. |
+| `removeKeptEntriesAsync(profileKey, entries?)` | Takes the pages of the hosts and at the addresses it names, or all pages, out of the profile's [kept sessions](#taking-pages-out-of-kept-sessions). |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.
   The main process answers that request only once it has accepted the connection, so a request the runtime sends while the main process still attaches is answered on the new connection.
   A request with no answer after 30 seconds fails as `TimedOut`, the runtime's log names the module, and it isn't asked again until another main process connects.
 - While no main process is connected, every call fails as `Unavailable`; when its connection ends, the calls in flight fail so, and each listed view closes with a `Closed` event.
+
+### Taking pages out of kept sessions
+
+`removeKeptEntriesAsync(profileKey, entries?)` takes pages out of the [kept sessions](#a-kept-session) of a profile, such as those a person removed from a browser's history.
+`entries` names `hosts`, each as `URL.host` gives it, and `addresses`, 1 to 100 of them together; without it, every kept session of the profile goes.
+
+- A host stands for that site alone, not for its subdomains.
+  An address stands for one page, whatever comes after its `#`.
+- It covers every session of the profile: of open views, also in other windows, of a view that is just opening, and of tabs whose view hasn't opened since the start.
+- Each entry of such a page goes with its form text, also one that stands only in Back or Forward.
+  The other entries stay.
+- A page's state can also name other pages, such as the one the person came from or one in a frame.
+  So each other entry whose state holds a name that was taken out keeps only its address and title, without its form text.
+  A state is searched for the name's text, in capitals or not, so one that only holds a longer name loses its text too.
+- When the page the view would come back to is taken out, the whole session goes.
+  The same holds for a file that can't be read although the system's secret storage answers.
+- While the secret storage doesn't answer, or the system has none, no kept session can be looked into: they all stay as they are and the call fails as `Unavailable`.
+  Without `entries` it takes them all out even then.
+- The open view itself changes nothing: it shows its page, and Back and Forward still go to the pages.
+  It writes none of them back, until it loads such a page once more; that page is then kept with its address and title.
+  A move within the page that was open, such as by `history.pushState`, is no such load, so an address of a removed site it goes to isn't kept either.
+- The call answers once the files hold nothing of the pages.
+  When one of them can be neither changed nor removed, the others are done all the same, the call fails as `Unavailable` and the main log says why.
+- Desktop doesn't remember what a call names.
+  A normal quit waits until the files are done; a crash or a power cut can end a call before that.
+  So a module that must be sure notes what it takes out before it calls, removes the note once every call for it has answered, and keeps it when one fails as `Unavailable`.
+  At its next start it repeats the call for each note, and waits for the answers before it opens a view with a `sessionKey`: a view could otherwise come back to a page that was taken out.
+- The profile's other data stays, no pending call ends and no view raises `ProfileCleared`.
 
 ### Clearing a profile
 
@@ -380,6 +435,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 |---|---|
 | `Opened`, `Closed` | The view, with its pane and profile key. |
 | `Key` | The name of a key the module declares, which the person pressed in the view; only the window part gets it. |
+| `History` | The `action`, `Back` or `Forward`, that the person asked for in a pane that [moves through its own history](#back-and-forward-in-a-pane); only the window part gets it. |
 | `WatchedKey` | A [watched key](#keys-from-a-view)'s `name` and whether it went down or up, `isDown`, for a press outside a text field; only the window part gets it. |
 | `Zoom` | The view's new zoom `factor`; only the window part gets it. |
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
@@ -967,7 +1023,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with twelve optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; and `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default.
+The file is an object with thirteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; and `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default.
 
 ```json
 {
@@ -1037,7 +1093,8 @@ The file is an object with twelve optional fields: `methods`, each `{ "name": "<
 - F6 and Shift+F6, which move the focus through the window's regions, are default keys a pane may declare: a pane that declares one takes it from the region cycle inside its own views, and the window keeps it everywhere else.
   `Mod+F6` and `Mod+Shift+F6` move the focus through the regions too, from every view, and are refused.
 - So a pane declares keys of its own, such as reload and new tab, and never Back, Forward or the tab keys, which stay Noldova Desktop's.
-  A pane's pages reach Back and Forward as places the view adds to them with `recordPlace`, showing the page `onPlaceShown` names, and the tab keys move between the tabs in Noldova Desktop's own tab row, where a browser's pages are tabs.
+  A pane that has [`history`](#back-and-forward-in-a-pane) takes the keys for Back and Forward without declaring them.
+  Another pane's pages reach Back and Forward as places the view adds to them with `recordPlace`, showing the page `onPlaceShown` names, and the tab keys move between the tabs in Noldova Desktop's own tab row, where a browser's pages are tabs.
   Pages keep `Escape`, a typing key.
 - A declared key the person later binds to a command, or a module's default key, is that command's while it holds the key: the app's shortcuts go first in the view too.
 - The build refuses `webViews.json` in a module without a window part, which opens its views; the hosts read the file again from the declarations and refuse the same methods and keys.

@@ -12,7 +12,7 @@ import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction,
+  AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, WebViewAction,
   WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
   type WebViewPane, type WebViewPermissionAnswer, WebViewSitePermission,
   type WindowAction
@@ -31,6 +31,7 @@ import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js"
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
 import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
+import type { IHistoryPress } from "../interfaces/i-history-press.js";
 import type { IOpenedWebView } from "../interfaces/i-opened-web-view.js";
 import type { IPreloadBridge } from "../interfaces/i-preload-bridge.js";
 import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
@@ -441,8 +442,9 @@ export class PreloadBridgeService extends ClipboardWriter {
     const view = WebViewInfo.fromJson(json.readObject(Resources.webViewViewField).toJson());
     const partition = json.readString(Resources.webViewPartitionField);
     const keys = json.hasField(Resources.webViewKeysField) ? json.readStringArray(Resources.webViewKeysField).map(t => KeyChord.parse(t)) : [];
+    const history = json.hasField(Resources.webViewHistoryField) && json.readBoolean(Resources.webViewHistoryField);
     if (!String.isNullOrWhitespace(partition))
-      return { view, partition, keys };
+      return { view, partition, keys, history };
     this.bridge.closeWebView(moduleId, view.id, true);
     return null;
   }
@@ -594,6 +596,14 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
+  public onHistoryPress(listener: (press: IHistoryPress) => void): () => void {
+    return this.bridge.onHistoryPress(t => {
+      const press = PreloadBridgeService.readHistoryPress(t);
+      if (!Object.isNull(press))
+        listener(press);
+    });
+  }
+
   public releaseWebViewFocus(moduleId: string, view: string): void {
     this.bridge.releaseWebViewFocus(moduleId, view);
   }
@@ -680,6 +690,20 @@ export class PreloadBridgeService extends ClipboardWriter {
         metaKey: json.readBoolean(nameof<IKeyStroke>(t => t.metaKey)),
         cancelable: true
       });
+    }
+    catch {
+      return null;
+    }
+  }
+
+  private static readHistoryPress(value: unknown): IHistoryPress | null {
+    try {
+      const json = JsonReader.fromValue(value);
+      return {
+        action: json.readOneOf(nameof<IHistoryPress>(t => t.action), [WebViewAction.Back, WebViewAction.Forward]),
+        x: json.readNumber(nameof<IHistoryPress>(t => t.x)),
+        y: json.readNumber(nameof<IHistoryPress>(t => t.y))
+      };
     }
     catch {
       return null;
@@ -860,6 +884,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onWebViewShortcut))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewShortcut))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onWebViewInput))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onHistoryPress))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseWebViewFocus))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pressWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewBox))) &&

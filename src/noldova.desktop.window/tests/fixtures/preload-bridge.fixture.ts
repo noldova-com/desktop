@@ -32,6 +32,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly webViewListeners: Set<(event: unknown) => void> = new Set();
   private readonly webViewShortcutListeners: Set<(stroke: unknown) => void> = new Set();
   private readonly webViewInputListeners: Set<(input: unknown) => void> = new Set();
+  private readonly historyPressListeners: Set<(press: unknown) => void> = new Set();
   private webViewCount: number = 0;
 
   public platform: string;
@@ -131,6 +132,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isPermissionTaken: boolean = true;
   public webViewPartition: unknown = "persist:notes.workspace-1";
   public openedViewKeys: unknown = undefined;
+  public isHistoryDeclared: boolean = false;
   public webViewAttached: Promise<unknown> = Promise.resolve({ isAttached: true });
   public webViewWithoutPage: Promise<unknown> = Promise.resolve(true);
   public webViewAnswer: unknown = { kind: "Started" };
@@ -538,7 +540,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     if (!this.isWebViewOpened)
       return Promise.resolve(null);
     this.webViewCount += 1;
-    return Promise.resolve({ view: { id: String(this.webViewCount), module: moduleId, pane, profileKey }, partition: this.webViewPartition, ...Object.isUndefined(this.openedViewKeys) ? {} : { keys: this.openedViewKeys } });
+    return Promise.resolve({ view: { id: String(this.webViewCount), module: moduleId, pane, profileKey }, partition: this.webViewPartition, ...Object.isUndefined(this.openedViewKeys) ? {} : { keys: this.openedViewKeys },
+      ...this.isHistoryDeclared ? { history: true } : {} });
   }
 
   public listWebViewDownloads(moduleId: string): Promise<unknown> {
@@ -688,6 +691,16 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public publishWebViewInput(input: unknown): void {
     for (const listener of this.webViewInputListeners)
       listener(input);
+  }
+
+  public onHistoryPress(listener: (press: unknown) => void): () => void {
+    this.historyPressListeners.add(listener);
+    return () => this.historyPressListeners.delete(listener);
+  }
+
+  public publishHistoryPress(press: unknown): void {
+    for (const listener of this.historyPressListeners)
+      listener(press);
   }
 
   public releaseWebViewFocus(moduleId: string, view: string): void {

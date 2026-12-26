@@ -911,10 +911,11 @@ export class ModuleContextTests {
       await Assert.throwsAsync(() => late.webViews.leaveFullScreenAsync("1"), ModuleDeactivatedException),
       await Assert.throwsAsync(() => late.webViews.setDownloadsAsync("1", WebViewDownloadPermit.Allow), ModuleDeactivatedException),
       await Assert.throwsAsync(() => late.webViews.clearProfileAsync("notes.main"), ModuleDeactivatedException),
+      await Assert.throwsAsync(() => late.webViews.removeKeptEntriesAsync("notes.main"), ModuleDeactivatedException),
       await Assert.throwsAsync(() => late.webViews.relay.sendAsync("1", "Page.reload", {}, 2_000), ModuleDeactivatedException)
     ];
 
-    Assert.areEqual("notes,notes,notes,notes,notes,notes,notes,notes", refused.map(t => t.moduleId).join(","));
+    Assert.areEqual("notes,notes,notes,notes,notes,notes,notes,notes,notes", refused.map(t => t.moduleId).join(","));
     Assert.areEqual(sent, sink.sent.length);
   }
 

@@ -1016,6 +1016,7 @@ export class Resources {
   public static readonly newWindowsField: string = "newWindows";
   public static readonly popUpsField: string = "popUps";
   public static readonly fileUploadsField: string = "fileUploads";
+  public static readonly historyField: string = "history";
   public static readonly permissionsField: string = "permissions";
   public static readonly filterField: string = "filter";
   public static readonly webViewSettingsField: string = "settings";
@@ -1284,7 +1285,7 @@ export class Resources {
     "Emulation.setNavigatorOverrides", "Network.setExtraHTTPHeaders"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security", "Debugger"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField, Resources.historyField];
   public static readonly webViewBrowserFields: readonly string[] = [Resources.nameField, Resources.versionField];
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
@@ -1299,7 +1300,7 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField} and ${Resources.permissionsField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField}, ${Resources.permissionsField} and ${Resources.historyField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
@@ -1308,6 +1309,7 @@ export class Resources {
   public static readonly webViewBrowserInvalid: string = `must give ${Resources.browserField} a ${Resources.nameField} and a ${Resources.versionField}, and nothing else`;
   public static readonly webViewBrowserNameInvalid: string = `must give ${Resources.browserField}.${Resources.nameField} letters and digits only, such as SampleBrowser`;
   public static readonly webViewBrowserVersionInvalid: string = `must give ${Resources.browserField}.${Resources.versionField} numbers and dots only, such as 1.2.3`;
+  public static readonly webViewHistoryNotBoolean: string = `must say ${Resources.historyField} as true or false`;
   public static readonly webViewFileUploadsNotBoolean: string = `must say ${Resources.fileUploadsField} as true or false`;
   public static readonly webViewPermissions: readonly string[] = ["Camera", "Microphone", "ClipboardRead"];
   public static readonly webViewPermissionsInvalid: string = `must list its ${Resources.permissionsField} once each, from ${Resources.webViewPermissions.join(", ")}`;

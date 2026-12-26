@@ -16,7 +16,7 @@ import type { Writable } from "node:stream";
 
 import type {
   AppDetailsOptions, BrowserWindowConstructorOptions, CustomScheme, KeyboardInputEvent, MenuItemConstructorOptions, MessageBoxOptions, MessageBoxReturnValue, MouseInputEvent, NativeImage, NavigationEntry, NotificationConstructorOptions,
-  OpenDialogOptions, OpenDialogReturnValue, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, Task, TitleBarOverlayOptions, WindowOpenHandlerResponse
+  OpenDialogOptions, OpenDialogReturnValue, Point, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, Task, TitleBarOverlayOptions, WindowOpenHandlerResponse
 } from "electron";
 import { type CancellationToken, type Logger, type ProgressInfo, Provider, type ResolvedUpdateFileInfo, type UpdateInfo } from "electron-updater";
 
@@ -2765,6 +2765,21 @@ export interface IDisplayHost {
    * ```
    */
   getPrimaryDisplay(): { readonly workArea: Rectangle };
+
+  /**
+   * Finds where the mouse pointer is.
+   *
+   * @returns The pointer's place in screen pixels.
+   * @example
+   * ```ts
+   * import type { IDisplayHost } from "@noldova/desktop.electron";
+   *
+   * export function pointerLeft(displays: IDisplayHost): number {
+   *   return displays.getCursorScreenPoint().x;
+   * }
+   * ```
+   */
+  getCursorScreenPoint(): Point;
 }
 
 /**
@@ -7934,6 +7949,24 @@ export interface IMainProcessWindow {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "page-title-updated", listener: (event: IPreventableEvent, title: string) => void): unknown;
+
+  /**
+   * Listens for a command of a mouse's own program or a keyboard's browser keys, such as `browser-backward`, on Windows and Linux.
+   *
+   * @param event The event's name.
+   * @param listener Called with the command.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "app-command", listener: (event: IPreventableEvent, command: string) => void): unknown;
+
+  /**
+   * Listens for a swipe between pages on macOS.
+   *
+   * @param event The event's name.
+   * @param listener Called with the swipe's direction, `up`, `right`, `down` or `left`.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "swipe", listener: (event: IPreventableEvent, direction: string) => void): unknown;
 
   /**
    * Listens once for the window having closed.

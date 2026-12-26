@@ -36,6 +36,7 @@ export class WebViewEventTests {
     [WebViewEventKind.Dropped, { count: 3 }],
     [WebViewEventKind.Key, { name: "reload" }],
     [WebViewEventKind.WatchedKey, { name: "pan", isDown: true }],
+    [WebViewEventKind.History, { action: "Back" }],
     [WebViewEventKind.Zoom, { factor: 1.25 }],
     [WebViewEventKind.Found, { matches: 4, active: 2 }],
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
@@ -190,6 +191,7 @@ export class WebViewEventTests {
       [WebViewEventKind.Dropped, [
         { count: 0 }
       ]],
+      [WebViewEventKind.History, [{}, { action: null }, { action: "Reload" }, { action: "back" }]],
       [WebViewEventKind.Zoom, [
         { factor: 0.2 },
         { factor: 5.5 },
