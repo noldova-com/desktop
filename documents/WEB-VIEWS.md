@@ -239,7 +239,7 @@ Which views sleep, and when, is the module's decision; the main process decides 
   It can't ask the page with `beforeunload`, which the page would notice, so `sleepAsync()` may still answer `RefusesToClose`.
 - The page is asked with `beforeunload` last, once nothing else speaks against it, so a page that refuses has run that handler and is otherwise untouched.
 - Whether the view shows, and whether a download asks where to save it, is looked at again right before the page is asked.
-- When the page starts to load another address while it is asked, the view stays awake and goes there, with the answer `RefusesToClose`.
+- When the page starts to load another address before it has left, the view stays awake, with the answer `RefusesToClose`.
 - Typed text counts until its field is empty, has its first value again or is out of the page, since the host can't tell whether a page's script has sent it.
   Text typed in a closed shadow root can't be read, so any input there counts for as long as the element that holds the root is in the page.
   The page's own script world tells the main process only whether there is such text, never the text.
