@@ -34,7 +34,6 @@ export class WebViewHistoryPress {
   public static hearFrameAsync(guest: IWebViewContents, frame: string, session?: string): Promise<unknown> {
     return Promise.all([
       guest.debugger.sendCommand(Resources.createIsolatedWorldMethod, { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.historyWorld }, session),
-      guest.debugger.sendCommand(Resources.removeBindingMethod, { [Resources.nameField]: Resources.historyBinding }, session),
       guest.debugger.sendCommand(Resources.addBindingMethod, Resources.historyBindingParams, session)
     ]);
   }

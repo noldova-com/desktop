@@ -74,22 +74,21 @@ export class WebViewFrameSessionsTests {
   @TestMethod
   public async listensForHistoryPressesInEveryDocumentAPageOrAFrameShowsAndLogsOneItCantHearUnlessItHasGone(): Promise<void> {
     const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
-    const countOf = (sent: readonly string[], command: string): number => sent.filter(t => t === command).length;
     const show = (id: string, session: string): void =>
       sessions.receive(this.guest, "Page.frameNavigated", { frame: { id, url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, session);
     show("frame-1", String.empty);
     show("frame-2", "a");
     this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "frame-3", url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, String.empty);
-    const { framed } = this.guest.debugger;
-    const heard = `${countOf(this.guest.debugger.methods(), "Runtime.removeBinding")} ${countOf(framed, "a Runtime.removeBinding")}`;
+    const worlds = this.guest.debugger.sent.filter(t => t.method === "Page.createIsolatedWorld" && Reflect.get(t.params, "worldName") === "noldova.history");
+    const heard = worlds.map(t => Reflect.get(t.params, "frameId")).join(",");
 
     for (const reason of ["No frame for given id found", "Session with given id not found.", "Broken"]) {
-      this.guest.debugger.replies.set("Runtime.removeBinding", () => Promise.reject(new Error(reason)));
+      this.guest.debugger.replies.set("Page.createIsolatedWorld", params => Reflect.get(params, "worldName") === "noldova.history" ? Promise.reject(new Error(reason)) : Promise.resolve({}));
       show("frame-4", String.empty);
     }
     await Condition.waitAsync(() => this.logs.length > 0);
 
-    Assert.areEqual("2 1", heard);
+    Assert.areEqual("frame-1,frame-2", heard);
     Assert.areEqual("Web view 1 doesn't hear whether a page handles the presses for its history: Error: Broken", this.logs.join("|"));
   }
 
