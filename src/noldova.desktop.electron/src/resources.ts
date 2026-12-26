@@ -1172,6 +1172,16 @@ export class Resources {
   public static readonly videoEventSuffix: string = ".video";
   public static readonly videoLeaveEventSuffix: string = ".leave";
   public static readonly videoPauseTimeout: number = 150;
+  public static readonly videoTakeMemory: number = 1000;
+  public static readonly videoLookInterval: number = 50;
+  public static readonly videoLookLimit: number = 2000;
+  public static readonly videoDepthLimit: number = 20;
+  public static readonly videoGroup: string = "noldova.videos";
+  public static readonly videoFollowScript: string = "globalThis.noldovaFollowVideo?.(document) ?? null";
+  public static readonly videoFollowInRootScript: string = "function () { return globalThis.noldovaFollowVideo(this); }";
+  public static readonly videoWatchAgainScript: string = "globalThis.noldovaWatchVideos?.()";
+  public static readonly agentInputMemory: number = 1000;
+  public static readonly documentOpenedEvent: string = "Page.documentOpened";
   public static readonly videoRefusedText: string = "The video stays in the page: an agent controls it.";
   public static readonly isAskedBackField: string = "isAskedBack";
   public static readonly wheelBindingParams: object = { [Resources.nameField]: Resources.wheelBinding, [Resources.executionContextNameField]: Resources.wheelWorld };
@@ -3852,13 +3862,21 @@ export class Resources {
       return false;
     }
   };
+  const noteLeft = page => {
+    try {
+      return apply(dispatchEvent, page, [new Event(key + "${Resources.videoLeaveEventSuffix}")]);
+    }
+    catch {
+      return false;
+    }
+  };
   const requestPictureInPicture = new Proxy(moveVideo, {
     apply: (move, video, values) => mayMove(video)
       ? apply(move, video, values) : apply(reject, Promise, [new DOMException(${JSON.stringify(Resources.videoRefusedText)}, "NotAllowedError")])
   });
   const exitPictureInPicture = new Proxy(leaveVideo, {
     apply: (leave, page, values) => {
-      apply(dispatchEvent, port, [new Event(key + "${Resources.videoLeaveEventSuffix}")]);
+      noteLeft(page);
       return apply(leave, page, values);
     }
   });
@@ -3939,9 +3957,6 @@ export class Resources {
     const port = event.relatedTarget;
     port.addEventListener(key, judge);
     port.addEventListener(key + "${Resources.videoEventSuffix}", judgeVideo);
-    port.addEventListener(key + "${Resources.videoLeaveEventSuffix}", () => {
-      isLeftByPage = true;
-    });
     port.addEventListener(key + "${Resources.promptEventSuffix}", () => {
       const answer = globalThis.prompt(port.getAttribute("text"), port.getAttribute("preset"));
       if (answer !== null)
@@ -3955,34 +3970,47 @@ export class Resources {
   private static get videoWatchScript(): string {
     return `const watched = new WeakSet();
   let small = null;
+  let outer = null;
   let isLeftByPage = false;
+  let wasInPage = false;
   let pausedAt = -Infinity;
+  let looking = 0;
+  const forbids = new MutationObserver(() => {
+    isLeftByPage = true;
+  });
   const tell = note => globalThis.${Resources.videoBinding}?.(note);
   const readLeave = video => {
-    if (isLeftByPage || video.ended || video.readyState === 0 || video.disablePictureInPicture)
+    if (isLeftByPage || forbids.takeRecords().length > 0 || (wasInPage && !video.isConnected) || video.ended || video.readyState === 0 || video.disablePictureInPicture)
       return "${WebViewVideoNote.Stays}";
     if (!video.paused)
       return "${WebViewVideoNote.PlaysOn}";
     return performance.now() - pausedAt < ${Resources.videoPauseTimeout} && isPauseCertain(video) ? "${WebViewVideoNote.Stays}" : "${WebViewVideoNote.Unknown}";
   };
   const isPauseCertain = video => !document.hidden || video.webkitAudioDecodedByteCount > 0;
-  const enter = event => {
-    const video = event.target;
+  const refuse = () => void document.exitPictureInPicture().catch(() => undefined);
+  const enter = ({ target: video }) => {
     if (small === video)
       return;
     if (globalThis.noldovaPrintRule.isControlled) {
-      void document.exitPictureInPicture().catch(() => undefined);
+      refuse();
       return;
     }
     small = video;
+    outer = document.pictureInPictureElement;
     isLeftByPage = false;
+    wasInPage = video.isConnected;
+    forbids.disconnect();
+    forbids.observe(video, { attributeFilter: ["disablepictureinpicture"] });
     tell("${WebViewVideoNote.Entered}");
   };
-  const leave = event => {
-    if (small !== event.target)
+  const leave = ({ target: video }) => {
+    if (small !== video)
       return;
+    const note = readLeave(video);
     small = null;
-    tell(readLeave(event.target));
+    outer = null;
+    forbids.disconnect();
+    tell(note);
   };
   const pause = event => {
     pausedAt = performance.now();
@@ -3996,6 +4024,8 @@ export class Resources {
     }
     event.preventDefault();
     watch(event.submitter);
+    if (navigator.userActivation.isActive)
+      tell("${WebViewVideoNote.Asked}");
   };
   const watch = video => {
     if (watched.has(video))
@@ -4009,13 +4039,50 @@ export class Resources {
     watch(event.target);
     enter(event);
   };
-  globalThis.addEventListener("enterpictureinpicture", follow, true);
-  globalThis.addEventListener("leavepictureinpicture", leave, true);
-  globalThis.addEventListener("pagehide", () => {
+  const followIn = root => {
+    let found = root.pictureInPictureElement;
+    while (found !== null && found.shadowRoot)
+      found = found.shadowRoot.pictureInPictureElement;
+    if (!(found instanceof HTMLVideoElement))
+      return found;
+    follow({ target: found });
+    return null;
+  };
+  const look = until => {
+    if (followIn(document) !== null && document.pictureInPictureElement !== outer) {
+      if (globalThis.noldovaPrintRule.isControlled)
+        refuse();
+      else
+        tell("${WebViewVideoNote.Hidden}");
+      return;
+    }
+    if (performance.now() < until)
+      looking = setTimeout(look, ${Resources.videoLookInterval}, until);
+  };
+  const press = () => {
+    clearTimeout(looking);
+    look(performance.now() + ${Resources.videoLookLimit});
+  };
+  const noteLeft = () => {
+    isLeftByPage = true;
+  };
+  const end = () => {
     if (small !== null)
       tell("${WebViewVideoNote.Stays}");
     small = null;
-  });`;
+    outer = null;
+  };
+  const watchPage = () => {
+    globalThis.addEventListener("enterpictureinpicture", follow, true);
+    globalThis.addEventListener("leavepictureinpicture", leave, true);
+    globalThis.addEventListener("pagehide", end);
+    globalThis.addEventListener("pointerup", press, true);
+    globalThis.addEventListener("keyup", press, true);
+    document.addEventListener(key + "${Resources.videoLeaveEventSuffix}", noteLeft);
+  };
+  globalThis.noldovaFollowVideo = followIn;
+  globalThis.noldovaWatchVideos = watchPage;
+  watchPage();`;
   }
 
   public static formatWebViewPrintsNotHeld(view: string, reason: string): string {
@@ -4052,6 +4119,10 @@ export class Resources {
 
   public static formatPopUpBoxTitle(host: string | null, isQuestion: boolean): string {
     return `${host ?? "This page"} ${isQuestion ? "asks" : "says"}`;
+  }
+
+  public static formatPopUpKey(contents: number): string {
+    return `pop-up ${contents}`;
   }
 
   public static formatPopUpName(view: string): string {

@@ -172,8 +172,8 @@ export class WebViewPrintFixture {
       webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.mainFrame.url)).toBe(`${this.origin}${WebViewPrintFixture.HELD_PATH}`);
   }
 
-  public readAsync(script: string, frame: string | null = null): Promise<unknown> {
-    return this.menus.readAsync(script, frame);
+  public readAsync(script: string, frame: string | null = null, view: number = 0): Promise<unknown> {
+    return this.menus.readAsync(script, frame, view);
   }
 
   public async succeedsAsync(method: string, payload: object): Promise<boolean> {

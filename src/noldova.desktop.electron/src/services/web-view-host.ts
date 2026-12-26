@@ -93,6 +93,8 @@ import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSessionRecord } from "./web-view-session-record.js";
 import type { WebViewSessionStore } from "./web-view-session-store.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
+import { WebViewSmallVideo } from "./web-view-small-video.js";
+import { WebViewSmallWindow } from "./web-view-small-window.js";
 import { WebViewStoredSites } from "./web-view-stored-sites.js";
 import { WebViewUserAgent } from "./web-view-user-agent.js";
 import { WebViewWorkerRequests } from "./web-view-worker-requests.js";
@@ -160,6 +162,7 @@ export class WebViewHost {
   private attaching: OpenWebView | null = null;
   private readonly unbound: Map<OpenWebView, number> = new Map();
   private readonly workerRequests: WebViewWorkerRequests = new WebViewWorkerRequests();
+  private readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => this.engine.now());
 
   public constructor(
     engine: IWebViewEngine,
@@ -262,7 +265,8 @@ export class WebViewHost {
       allowsInspect ? async (x, y) => await this.toolsOf(open)?.inspectAsync(x, y) === true : null, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
-      t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true);
+      t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
+      this.smallWindow);
     if (this.clearsOf(profile.id) !== clears)
       WebViewHost.clearView(open, WebViewHost.DATA_KINDS);
     for (const removal of opening.removals)
@@ -1051,7 +1055,8 @@ export class WebViewHost {
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(WebViewProfile.idOf(open.partition)) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log),
       new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)),
-      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), open.sound), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => this.popUps.delete(contents.id), this.log);
+      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), open.sound), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => this.popUps.delete(contents.id), this.log,
+      new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log));
     this.popUps.set(contents.id, popUp);
     this.log(Resources.formatWebViewPopUpOpened(open.info.id));
   }

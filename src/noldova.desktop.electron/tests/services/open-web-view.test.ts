@@ -36,6 +36,7 @@ import { WebViewPressOrder } from "../../src/services/web-view-press-order.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "../../src/services/web-view-session-keeper.js";
+import { WebViewSmallWindow } from "../../src/services/web-view-small-window.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import type { IPopUpWindow } from "../../src/interfaces/i-pop-up-window.js";
 import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-event.js";
@@ -126,6 +127,8 @@ class OpenWebViewHarness {
   public onInput: () => void = () => undefined;
   public onReport: (event: WebViewEvent) => void = () => undefined;
 
+  public readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => this.time);
+
   private markLost: () => void = () => undefined;
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
@@ -155,7 +158,7 @@ class OpenWebViewHarness {
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal), isKept),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
-      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal, () => this.readSwiping());
+      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal, () => this.readSwiping(), this.smallWindow);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -403,6 +406,29 @@ export class OpenWebViewTests {
 
     Assert.areEqual("https://ads.example,https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
       .map(t => String(t.details["origin"])).join(","));
+  }
+
+  @TestMethod
+  public async asksForNoPageRightAfterAnAgentsInputAndSaysThatAVideoLeftWithACrash(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const note = (payload: string): void => harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteVideo", executionContextId: 1, payload });
+    const heard = (): string => harness.events.filter(t => t.kind === WebViewEventKind.PictureInPicture).map(t => `${t.details["isOpen"]} ${t.details["isAskedBack"]}`).join("|");
+
+    harness.time = 5000;
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyUp", key: "a" }, 1000);
+    harness.time = 5999;
+    note("Entered");
+    note("PlaysOn");
+    const agents = heard();
+    harness.time = 6000;
+    note("Entered");
+    note("PlaysOn");
+    const waits = harness.waits.count(150);
+    harness.contents.emit("render-process-gone", {}, { reason: "crashed" });
+
+    Assert.areEqual("true false|false false", agents);
+    Assert.areEqual(1, waits);
+    Assert.areEqual("true false|false false|true false|false false", heard());
   }
 
   @TestMethod

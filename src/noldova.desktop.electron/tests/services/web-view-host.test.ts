@@ -2943,6 +2943,8 @@ export class WebViewHostTests {
 
     const expected = JSON.stringify([{ isOpen: true, isAskedBack: false }, { isOpen: false, isAskedBack: note === "Unknown" }]);
     const read = (events: readonly JsonObject[]): string => JSON.stringify(events.filter(t => t["kind"] === "PictureInPicture").map(t => WebViewHostTests.details(t)));
+    electron.webViews.clock.advance(150);
+    await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "PictureInPicture").length === 2);
     Assert.areEqual(expected, read(WebViewHostTests.windowEvents(window)));
     await Condition.waitAsync(() => WebViewHostTests.runtimeEvents(connection).filter(t => t["kind"] === "PictureInPicture").length === 2);
     Assert.areEqual(expected, read(WebViewHostTests.runtimeEvents(connection)));
@@ -4930,6 +4932,23 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async asksForNoPageWhenAPopUpsVideoTakesTheSmallWindow(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const popUp = new FakePopUpWindow(807);
+    const call = { name: "noldovaNoteVideo", executionContextId: 1 };
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+
+    guest.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload: "Entered" });
+    guest.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload: "PlaysOn" });
+    popUp.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload: "Entered" });
+
+    Assert.areEqual([{ isOpen: true, isAskedBack: false }, { isOpen: false, isAskedBack: false }].map(t => `PictureInPicture ${JSON.stringify(t)}`).join("|"),
+      harness.shown.filter(t => t.includes(" PictureInPicture ")).map(t => t.slice(t.indexOf(" ") + 1)).join("|"));
+  }
+
+  @TestMethod
   public async givesAViewAndItsPopUpTheSameRules(): Promise<void> {
     const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
@@ -4947,7 +4966,7 @@ export class WebViewHostTests {
     Assert.areEqual(String.empty, popUp.contents.heard().filter(t => !guest.contents.heard().includes(t)).join(","));
     Assert.areEqual("disable_non_proxied_udp", popUp.contents.rtcPolicy);
     Assert.areEqual(guest.contents.rtcPolicy, popUp.contents.rtcPolicy);
-    Assert.areEqual(start(guest.contents.debugger.methods()), `Runtime.addBinding,${start(popUp.contents.debugger.methods())}`);
+    Assert.areEqual(start(guest.contents.debugger.methods()), start(popUp.contents.debugger.methods()));
     Assert.isTrue(start(popUp.contents.debugger.methods()).length > 0);
   }
 

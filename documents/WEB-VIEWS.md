@@ -1598,7 +1598,7 @@ A video can move into the engine's small window, which stays above other program
 The engine asks for a press of the person's, shows one video at a time, and closes the small window with the video's page.
 
 - The view raises `PictureInPicture` with `isOpen` as a video of its page or of one of its frames moves out or comes back, also a video the page keeps out of its document.
-  When another video follows, the leave of the first one, if it is raised at all, never has `isAskedBack`.
+  When another video follows, also one of another view or of a view's pop-up, the leave of the first one, if it is raised at all, never has `isAskedBack`.
 - The small window's "Back to tab" brings the view's window forward and shows the view's tab; when the person already uses that window with the tab in front, nothing changes.
   The engine doesn't say which button the person pressed, so the host judges by the video, and tells it as `isAskedBack`:
 
@@ -1607,7 +1607,8 @@ The engine asks for a press of the person's, shows one video at a time, and clos
 | It plays on, as after "Back to tab" and after the minimize button, which closes the small window too. | `true` |
 | It was paused before, so "Back to tab" and closing look the same. | `true` |
 | Leaving paused it, as closing the small window does. | `false` |
-| It has ended, its page took it back or has gone, or its site no longer allows the small window. | `false` |
+| It has ended, its page took it back, took it out of the page or has gone, or its site no longer allows the small window. | `false` |
+| An agent's input reached the view within the last second. | `false` |
 
 - A view an agent controls moves no video there: `requestPictureInPicture()` fails with `NotAllowedError`, in the page and in its frames, and the page's console says why.
   A video that gets there another way, such as by a module's script, leaves at once.

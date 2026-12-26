@@ -110,6 +110,7 @@ import { WebViewRefusals } from "./web-view-refusals.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewSmallVideo } from "./web-view-small-video.js";
+import type { WebViewSmallWindow } from "./web-view-small-window.js";
 import { WebViewSound } from "./web-view-sound.js";
 import { WebViewStuckPage } from "./web-view-stuck-page.js";
 import { WebViewWheelSteps } from "./web-view-wheel-steps.js";
@@ -318,7 +319,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     permissions: WebViewPermissionBook,
     askSystemAsync: (permission: WebViewPermission) => Promise<boolean>,
     offersLocal: boolean,
-    swipesHistory: () => boolean) {
+    swipesHistory: () => boolean,
+    smallWindow: WebViewSmallWindow) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -333,8 +335,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.platform = platform;
     this.waitAsync = waitAsync;
     this.historyPress = new WebViewHistoryPress(waitAsync, now);
-    this.smallVideo = new WebViewSmallVideo(waitAsync, (isOpen, isAskedBack) =>
-      this.emit(WebViewEventKind.PictureInPicture, { [Resources.isOpenField]: isOpen, [Resources.isAskedBackField]: isAskedBack }));
+    this.smallVideo = new WebViewSmallVideo(info.id, smallWindow, waitAsync, () => this.followsAgentInput(), (isOpen, isAskedBack) =>
+      this.emit(WebViewEventKind.PictureInPicture, { [Resources.isOpenField]: isOpen, [Resources.isAskedBackField]: isAskedBack }), log);
     this.historySwipe = new WebViewHistorySwipe(() => this.maySwipe(), t => this.canStep(t),
       t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), waitAsync, Date.now);
     this.historyScript = OpenWebView.historyScriptOf(declaration.history, platform === Resources.macPlatform);
@@ -2766,6 +2768,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return !Object.isUndefined(time) && this.now() - time <= Resources.recentInputMilliseconds;
   }
 
+  private followsAgentInput(): boolean {
+    return !Object.isUndefined(this.lastRelay) && this.now() - this.lastRelay < Resources.agentInputMemory;
+  }
+
   private takePress(now: number): boolean {
     const isFromPress = !Object.isUndefined(this.lastPress) && now - this.lastPress <= Resources.recentInputMilliseconds;
     this.lastPress = undefined;
@@ -3047,6 +3053,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.releaseWatchedKeys();
     this.favicon.cancel();
     this.isCrashed = true;
+    this.smallVideo.reset();
     this.askedLoad = null;
     this.downloads.noteCrash();
     this.permissions.leave();
@@ -3109,10 +3116,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.historySwipe.move(swipe, t => this.frameSessions.keepsSidewaysAsync(guest, swipe, t));
       return;
     }
-    if (this.historyPress.receive(method, params) || this.smallVideo.receive(method, params, sessionId) || this.wheelZoom.receive(guest, method, params, sessionId))
+    if (this.historyPress.receive(method, params) || this.smallVideo.receive(guest, method, params, sessionId) || this.wheelZoom.receive(guest, method, params, sessionId))
       return;
-    if (method === Resources.detachedFromTargetEvent)
-      this.smallVideo.endSession(JsonReader.fromValue(params).readString(Resources.sessionIdField));
     this.pause.receive(guest, method, params);
     this.formGuard.receive(guest, method, params, sessionId);
     this.frameSessions.receive(guest, method, params, this.committedUrl ?? guest.getURL(), sessionId);

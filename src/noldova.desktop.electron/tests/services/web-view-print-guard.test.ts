@@ -15,6 +15,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { Resources } from "../../src/resources.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
+import { FakeMutationObserver } from "../fixtures/fake-mutation-observer.fixture.js";
 import { FakePrintDocument } from "../fixtures/fake-print-document.fixture.js";
 import { FakePrintElement } from "../fixtures/fake-print-element.fixture.js";
 import { FakePrintPress } from "../fixtures/fake-print-press.fixture.js";
@@ -619,7 +620,7 @@ export class WebViewPrintGuardTests {
   }
 
   private static createVideoGlobals(): object {
-    return { HTMLVideoElement: { prototype: { requestPictureInPicture: () => undefined } }, SubmitEvent: FakeSubmitEvent, DOMException, addEventListener: () => undefined };
+    return { HTMLVideoElement: { prototype: { requestPictureInPicture: () => undefined } }, SubmitEvent: FakeSubmitEvent, DOMException, MutationObserver: FakeMutationObserver, addEventListener: () => undefined };
   }
 
   private rules(): string {

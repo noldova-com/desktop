@@ -7,11 +7,13 @@
  */
 
 import { FakePrintElement } from "./fake-print-element.fixture.js";
+import { FakeVideoWindow } from "./fake-video-window.fixture.js";
 
-export class FakePrintDocument extends EventTarget {
+export class FakePrintDocument extends FakeVideoWindow {
   public readonly commands: string[] = [];
   public hidden: boolean = false;
   public exits: number = 0;
+  public pictureInPictureElement: object | null = null;
 
   public get readyState(): string {
     return "complete";

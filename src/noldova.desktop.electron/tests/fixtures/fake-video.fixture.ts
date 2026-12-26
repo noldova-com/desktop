@@ -12,7 +12,9 @@ export class FakeVideo extends EventTarget {
   public readyState: number = 4;
   public disablePictureInPicture: boolean = false;
   public webkitAudioDecodedByteCount: number = 0;
+  public isConnected: boolean = true;
   public asked: number = 0;
+  public onForbid: ((isLate: boolean) => void) | null = null;
 
   public requestPictureInPicture(): Promise<string> {
     this.asked += 1;

@@ -7,7 +7,9 @@
  */
 
 export enum WebViewVideoNote {
+  Asked = "Asked",
   Entered = "Entered",
+  Hidden = "Hidden",
   PlaysOn = "PlaysOn",
   Paused = "Paused",
   Stays = "Stays",
