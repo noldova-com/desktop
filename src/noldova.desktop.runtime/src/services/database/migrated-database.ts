@@ -40,6 +40,7 @@ export class MigratedDatabase implements Disposable {
   private readonly file: string;
   private readonly describe: (error: unknown) => unknown;
   private readonly saves: BackgroundSaves;
+  private readonly functionErrors: WeakSet<object> = new WeakSet();
 
   public readonly appliedMigrations: readonly string[];
   public readonly backup: string | null;
@@ -151,7 +152,9 @@ export class MigratedDatabase implements Disposable {
   }
 
   protected define(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void {
-    this.connection.function(name, { deterministic: true, directOnly: true }, action);
+    this.connection.function(name, { deterministic: true, directOnly: true }, new Proxy(action, {
+      apply: (target, _self, values: SQLOutputValue[]) => this.callFunction(target, values)
+    }));
   }
 
   protected static async migrateAsync(
@@ -344,10 +347,21 @@ export class MigratedDatabase implements Disposable {
 
   private execute<T>(action: () => T): T {
     try {
-      return DatabaseIo.run(this.file, action);
+      return action();
     }
     catch (error) {
-      throw this.describe(error);
+      throw Object.isObject(error) && this.functionErrors.has(error) ? error : this.describe(DatabaseIo.describe(error, this.file));
+    }
+  }
+
+  private callFunction(action: (...values: SQLOutputValue[]) => SQLInputValue, values: SQLOutputValue[]): SQLInputValue {
+    try {
+      return action(...values);
+    }
+    catch (error) {
+      if (Object.isObject(error))
+        this.functionErrors.add(error);
+      throw error;
     }
   }
 
