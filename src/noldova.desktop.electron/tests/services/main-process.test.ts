@@ -1841,6 +1841,34 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("win32", "Back,Forward")
+  @TestData("linux", "")
+  public async tellsAWindowOfTheSystemsBackAndForwardWithTheMousesPlaceInItWhereTheSystemSendsThemOnlySo(platform: string, expected: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, new FakeRuntimeLauncher(new FakeRuntimeConnection()));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    electron.screen.cursor = { x: 420, y: 280 };
+
+    for (const command of ["browser-backward", "volume-up", "browser-forward"])
+      window.command(command);
+
+    const pressed = window.webContents.sent.filter(t => t[0] === "desktop:historyPress").map(t => t[1]);
+    Assert.areEqual(JSON.stringify(expected.split(",").filter(t => t !== String.empty).map(action => ({ action, x: 0.25, y: 0.25 }))), JSON.stringify(pressed));
+  }
+
+  @TestMethod
+  public async tellsAWindowOfASwipeBetweenPagesAndOfNoSwipeUpOrDown(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("darwin", new FakeRuntimeLauncher(new FakeRuntimeConnection()));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    electron.screen.cursor = { x: 740, y: 480 };
+
+    for (const direction of ["left", "up", "down", "right"])
+      window.swipe(direction);
+
+    Assert.areEqual(JSON.stringify([{ action: "Back", x: 0.5, y: 0.5 }, { action: "Forward", x: 0.5, y: 0.5 }]),
+      JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:historyPress").map(t => t[1])));
+  }
+
+  @TestMethod
   public async maximizesAWindowSavedMaximizedAsItShowsItSoItOpensFocused(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     connection.states.set(`writeWindowBounds:${FakeDeviceIdentity.ID}:main`, { x: 200, y: 100, width: 1000, height: 700, maximized: true });

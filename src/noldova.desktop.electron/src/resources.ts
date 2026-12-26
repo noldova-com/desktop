@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
+import { ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -104,6 +104,7 @@ export class Resources {
   public static readonly webViewShortcutChannel: string = "desktop:webViewShortcut";
   public static readonly webViewShortcutAnswerChannel: string = "desktop:webViewShortcutAnswer";
   public static readonly webViewInputChannel: string = "desktop:webViewInput";
+  public static readonly historyPressChannel: string = "desktop:historyPress";
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
@@ -349,6 +350,54 @@ export class Resources {
   public static readonly worldNameField: string = "worldName";
   public static readonly runImmediatelyField: string = "runImmediately";
   public static readonly accessKeyWorld: string = "noldova.accessKeys";
+  public static readonly historyField: string = "history";
+  public static readonly actionField: string = "action";
+  public static readonly historyWorld: string = "noldova.history";
+  public static readonly historyPressLimit: number = 1000;
+  public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
+  public static readonly historyCommands: ReadonlyMap<string, WebViewAction> = new Map([["browser-backward", WebViewAction.Back], ["browser-forward", WebViewAction.Forward]]);
+  public static readonly historySwipes: ReadonlyMap<string, WebViewAction> = new Map([["left", WebViewAction.Back], ["right", WebViewAction.Forward]]);
+  public static readonly appCommandEvent: "app-command" = "app-command";
+  public static readonly swipeEvent: "swipe" = "swipe";
+  public static readonly historyScript: string = `(() => {
+  const heard = new Map();
+  const waiting = new Map();
+  const listOf = (lists, press) => {
+    if (!lists.has(press))
+      lists.set(press, []);
+    return lists.get(press);
+  };
+  const note = (press, event) => {
+    const answer = new Promise(resolve => setTimeout(() => resolve(event.defaultPrevented)));
+    const waiter = listOf(waiting, press).shift();
+    if (waiter === undefined)
+      heard.set(press, [...listOf(heard, press).slice(-3), { answer, at: performance.now() }]);
+    else
+      waiter(answer);
+  };
+  addEventListener("keydown", event => {
+    if (event.isTrusted && !event.repeat && (event.altKey || event.metaKey))
+      note(event.code, event);
+  }, true);
+  addEventListener("mouseup", event => {
+    if (event.isTrusted && event.button > 2)
+      note(event.button === 3 ? "back" : "forward", event);
+  }, true);
+  globalThis.noldovaTakeHistoryPress = press => {
+    const recent = listOf(heard, press).filter(t => performance.now() - t.at < 1000);
+    const taken = recent.shift();
+    heard.set(press, recent);
+    if (taken !== undefined)
+      return taken.answer;
+    return new Promise(resolve => {
+      listOf(waiting, press).push(resolve);
+      setTimeout(() => {
+        waiting.set(press, listOf(waiting, press).filter(t => t !== resolve));
+        resolve(null);
+      }, 250);
+    });
+  };
+})();`;
   public static readonly accessKeyCodePattern: RegExp = /^(?:Key[A-Z]|Digit[0-9])$/;
   public static readonly accessKeyScript: string = `(() => {
   let decided = null;
@@ -1543,6 +1592,7 @@ export class Resources {
     webViewMenuLeave: Resources.webViewMenuLeaveChannel,
     webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
+    historyPress: Resources.historyPressChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
     webViewOpen: Resources.webViewOpenChannel,
     webViewShortcut: Resources.webViewShortcutChannel,
@@ -3848,6 +3898,10 @@ export class Resources {
 
   public static formatSitePage(origin: string): string {
     return `${origin}/`;
+  }
+
+  public static formatTakeHistoryPress(press: string): string {
+    return `globalThis.noldovaTakeHistoryPress?.(${JSON.stringify(press)}) ?? null`;
   }
 
   public static formatHostPage(host: string): string {

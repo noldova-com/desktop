@@ -268,6 +268,13 @@ export class OpenWebViewTests {
     ...OpenWebViewTests.DECLARATION.toJson(),
     keys: [{ name: "reload", keys: ["Mod+R"] }]
   });
+  private static readonly HISTORY: WebViewDeclaration = WebViewDeclaration.fromJson({
+    methods: [
+      { name: "Input.dispatchMouseEvent", parameters: { type: { required: true }, x: {}, y: {}, button: {} } },
+      { name: "Input.dispatchKeyEvent", parameters: { type: { required: true }, key: {}, code: {}, modifiers: {} } }
+    ],
+    history: true
+  });
   private static readonly WATCHED: WebViewDeclaration = WebViewDeclaration.fromJson({
     ...OpenWebViewTests.DECLARATION.toJson(),
     watchedKeys: [{ name: "pan", keys: ["Space"] }]
@@ -1632,6 +1639,120 @@ export class OpenWebViewTests {
     await answerAsync(2, "x", "KeyX");
 
     Assert.areEqual("3 |h", `${asked.length} ${afterAnEarlierPress}|${harness.presses.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData("linux", "ArrowLeft", "History {\"action\":\"Back\"}")
+  @TestData("win32", "ArrowRight", "History {\"action\":\"Forward\"}")
+  @TestData("darwin", "BracketLeft", "History {\"action\":\"Back\"}")
+  @TestData("darwin", "BracketRight", "History {\"action\":\"Forward\"}")
+  @TestData("darwin", "ArrowLeft", "")
+  @TestData("linux", "BracketLeft", "")
+  public async tellsItsPaneOnceOfAHistoryKeyThePageLeftUnhandledAndLeavesTheKeyToThePageAndNotToTheApp(platform: string, code: string, expected: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, platform).startAsync();
+    OpenWebViewTests.answerAccessKeys(harness, frame => Promise.resolve({ result: { value: frame === "child" ? false : null } }));
+    const isMac = platform === "darwin";
+    const press = (isAutoRepeat: boolean): boolean => harness.contents.prevent("before-input-event",
+      { ...OpenWebViewTests.input(code, code, false, "keyDown", isAutoRepeat), alt: !isMac, meta: isMac });
+    harness.shortcuts.push(...expected === String.empty ? [] : [code]);
+
+    const isPrevented = [press(false), press(true)];
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("false,false", isPrevented.join(","));
+    Assert.areEqual(expected, harness.describe());
+    Assert.areEqual(String.empty, harness.presses.join(","));
+  }
+
+  @TestMethod
+  @TestData("back", "Back")
+  @TestData("forward", "Forward")
+  public async tellsItsPaneOnceOfAHistoryButtonPressedAndLetGoOverThePage(button: string, action: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    OpenWebViewTests.answerAccessKeys(harness, () => Promise.resolve({ result: { value: null } }));
+    const other = button === "back" ? "forward" : "back";
+
+    const counts: number[] = [];
+    for (const [type, pressed] of [["mouseUp", button], ["mouseDown", "left"], ["mouseUp", "left"], ["mouseDown", other], ["mouseUp", button], ["mouseDown", button], ["mouseUp", button], ["mouseUp", button]] as const) {
+      await OpenWebViewTests.pressButtonAsync(harness, type, pressed);
+      counts.push(harness.events.length);
+    }
+
+    Assert.areEqual("0,0,0,0,0,0,1,1", counts.join(","));
+    Assert.areEqual(`History {"action":"${action}"}`, harness.describe());
+  }
+
+  @TestMethod
+  public async leavesAHistoryPressToAPageThatHandledItInAnyFrameAndGoesOnWhenNoFrameAnswersInTime(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    const pressAsync = async (): Promise<void> => {
+      await OpenWebViewTests.pressButtonAsync(harness, "mouseDown", "back");
+      await OpenWebViewTests.pressButtonAsync(harness, "mouseUp", "back");
+    };
+
+    OpenWebViewTests.answerAccessKeys(harness, frame => Promise.resolve({ result: { value: frame === "child" ? true : null } }));
+    await pressAsync();
+    const whenTaken = harness.describe();
+    OpenWebViewTests.answerAccessKeys(harness, () => new Promise(() => undefined));
+    await pressAsync();
+    const whileWaiting = harness.describe();
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    const afterTheLimit = harness.describe();
+    await pressAsync();
+    harness.open.close();
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("||History {\"action\":\"Back\"}", [whenTaken, whileWaiting, afterTheLimit].join("|"));
+    Assert.areEqual(1, harness.events.filter(t => t.kind === WebViewEventKind.History).length);
+    Assert.areEqual(0, harness.waits.count(1000));
+  }
+
+  @TestMethod
+  public async takesNoHistoryPressOfAnAgentsForThePersons(): Promise<void> {
+    const method = "Input.dispatchMouseEvent";
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    OpenWebViewTests.answerAccessKeys(harness, () => Promise.resolve({ result: { value: null } }));
+    const answer = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set(method, () => answer.promise);
+
+    const sent = harness.open.sendAsync(1, method, { type: "mousePressed", x: 1, y: 2, button: "back" }, 1000);
+    await Condition.waitAsync(() => harness.contents.debugger.methods().includes(method));
+    await OpenWebViewTests.pressButtonAsync(harness, "mouseDown", "back");
+    answer.resolve({});
+    await sent;
+    await OpenWebViewTests.pressButtonAsync(harness, "mouseUp", "back");
+    const relayed = harness.open.sendAsync(2, "Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", modifiers: 1 }, 1000);
+    await OpenWebViewTests.pressAltAsync(harness, "ArrowLeft", "ArrowLeft");
+    await relayed;
+
+    Assert.areEqual(String.empty, harness.describe());
+  }
+
+  @TestMethod
+  public async listensForHistoryPressesInEveryFrameOfAPaneThatDeclaresThemAndAsksEachFramesOwnSession(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    const plain = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const count = (t: OpenWebViewHarness): number => t.contents.debugger.sent.filter(u => Reflect.get(u.params, "worldName") === "noldova.history").length;
+    const before = `${count(harness)} ${count(plain)}`;
+    for (const each of [harness, plain]) {
+      each.contents.debugger.receive("Target.attachedToTarget", { sessionId: "other", targetInfo: { type: "iframe" }, waitingForDebugger: true });
+      await Condition.waitAsync(() => each.contents.debugger.framed.includes("other Runtime.runIfWaitingForDebugger"));
+      OpenWebViewTests.answerAccessKeys(each, () => Promise.resolve({ result: { value: null } }));
+    }
+    const after = `${count(harness)} ${count(plain)}`;
+    harness.contents.debugger.framed.length = 0;
+
+    for (const each of [harness, plain]) {
+      await OpenWebViewTests.pressButtonAsync(each, "mouseDown", "back");
+      await OpenWebViewTests.pressButtonAsync(each, "mouseUp", "back");
+    }
+
+    Assert.areEqual("1 0|2 0", `${before}|${after}`);
+    Assert.areEqual("other Page.getFrameTree,other Page.createIsolatedWorld,other Page.createIsolatedWorld,other Runtime.evaluate,other Runtime.evaluate",
+      harness.contents.debugger.framed.join(","));
+    Assert.areEqual("History {\"action\":\"Back\"}|", `${harness.describe()}|${plain.describe()}`);
   }
 
   @TestMethod
@@ -7243,6 +7364,11 @@ export class OpenWebViewTests {
       const frame = ["main", "child"][Number(Reflect.get(params, "contextId")) - 1];
       return Object.isUndefined(frame) ? Promise.reject(new Error("Cannot find context with specified id")) : evaluate(frame);
     });
+  }
+
+  private static async pressButtonAsync(harness: OpenWebViewHarness, type: string, button: string): Promise<void> {
+    harness.contents.emit("before-mouse-event", {}, { type, button, x: 4, y: 5, globalX: 4, globalY: 5 });
+    await OpenWebViewTests.drainAsync();
   }
 
   private static async pressAltAsync(harness: OpenWebViewHarness, key: string, code: string, isControl: boolean = false): Promise<boolean> {

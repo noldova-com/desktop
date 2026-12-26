@@ -11,7 +11,7 @@ import type { ConnectedPosition } from "@angular/cdk/overlay";
 
 import "@noldova/context.core";
 import { DockingDirection, type IconName, OverlaySide } from "@noldova/ui.components.angular";
-import { EditAction, ModuleState, NotificationSeverity, WebViewMenuAction } from "@noldova/desktop.protocol";
+import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMenuAction } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "./app/enums/bottom-dock-span.js";
 import { ClockChoice } from "./app/enums/clock-choice.js";
@@ -140,6 +140,7 @@ export class Resources {
   public static readonly dropTargetSeparator: string = ":";
   public static readonly tabKeySelector: string = "[data-tab-key]";
   public static readonly tabContentSelector: string = "[data-tab-content]";
+  public static readonly tabContentData: string = "tabContent";
   public static readonly tabKeyData: string = "tabKey";
   public static readonly contentFocusTimeout: number = 10000;
   public static readonly tabGroupSelector: string = "nol-tab-group";
@@ -1423,6 +1424,9 @@ export class Resources {
   public static readonly webViewDownloadField: string = "download";
   public static readonly webViewPartitionField: string = "partition";
   public static readonly webViewKeysField: string = "keys";
+  public static readonly webViewHistoryField: string = "history";
+  public static readonly historyActionField: string = "action";
+  public static readonly historyButtons: ReadonlyMap<number, WebViewAction> = new Map([[3, WebViewAction.Back], [4, WebViewAction.Forward]]);
   public static readonly webViewIsAttachedField: string = "isAttached";
   public static readonly webViewClosed: string = "The web view is closed.";
   public static readonly webViewZoomInvalid: string = "A web view's zoom is a finite factor above 0, 1 for 100%.";

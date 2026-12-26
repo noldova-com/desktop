@@ -15,6 +15,7 @@ import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls
 import { Resources } from "../resources.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
 import { WebViewFocusedFrame } from "./web-view-focused-frame.js";
+import { WebViewHistoryPress } from "./web-view-history-press.js";
 import { WebViewPressRule } from "./web-view-press-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
@@ -24,20 +25,26 @@ export class WebViewFrameSessions {
   private readonly privacyGuard: WebViewPrivacyGuard;
   private readonly printGuard: WebViewPrintGuard;
   private readonly log: (text: string) => void;
+  private readonly hearsHistory: boolean;
   private readonly sessions: Set<string> = new Set();
   private readonly pdfViewers: Set<string> = new Set();
   private readonly frames: Map<string, string> = new Map();
   private takesFiles: boolean = false;
 
-  public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void) {
+  public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void, hearsHistory: boolean = false) {
     this.view = view;
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.log = log;
+    this.hearsHistory = hearsHistory;
   }
 
   public get isEmpty(): boolean {
     return this.sessions.size === 0;
+  }
+
+  public get pages(): readonly (string | undefined)[] {
+    return [undefined, ...this.sessions];
   }
 
   public has(session: string): boolean {
@@ -52,7 +59,7 @@ export class WebViewFrameSessions {
     this.takesFiles = takesFiles;
     if (Object.isNull(guest) || guest.isDestroyed())
       return;
-    for (const session of [undefined, ...this.sessions])
+    for (const session of this.pages)
       void WebViewFileRule.changeDropsAsync(guest, t => this.noteDrops(t), takesFiles, session);
   }
 
@@ -105,7 +112,8 @@ export class WebViewFrameSessions {
   }
 
   private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string, isInPdf: boolean): Promise<void> {
-    const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session)];
+    const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session),
+      ...this.hearsHistory ? [WebViewHistoryPress.hearAsync(guest, session)] : []];
     const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page, isInPdf);
     await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);

@@ -58,6 +58,20 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  public async listensForHistoryPressesInAFrameBeforeItRunsWhenItsPaneTakesThemAndNamesThePageAndEveryFrame(): Promise<void> {
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
+    const before = sessions.pages.length;
+    this.printGuard.start(this.guest);
+    sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${WebViewFrameSessionsTests.RUN}`));
+
+    const scripts = this.guest.debugger.sent.filter(t => Reflect.get(t.params, "worldName") === "noldova.history");
+    Assert.areEqual("1 true", `${scripts.length} ${Reflect.get(scripts[0]?.params ?? {}, "runImmediately")}`);
+    Assert.isTrue(this.guest.debugger.methods().lastIndexOf(WebViewFrameSessionsTests.ADD) < this.guest.debugger.methods().indexOf(WebViewFrameSessionsTests.RUN));
+    Assert.areEqual("1 page,a", `${before} ${sessions.pages.map(t => t ?? "page").join(",")}`);
+  }
+
+  @TestMethod
   public async tellsNoFrameThatHasGoneOfAnAgent(): Promise<void> {
     this.printGuard.start(this.guest);
     await this.attachAsync("a");

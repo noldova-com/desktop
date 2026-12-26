@@ -40,6 +40,7 @@ export class WebViewHandle implements IOwnedWebView {
   public readonly frame: HTMLElement;
   public readonly guest: IWebViewGuest;
   public readonly pageWait: WebViewPageWait;
+  public readonly history: boolean;
   public layer: IWebViewLayer<unknown> | null = null;
   public sitesNotice: IWebViewLayer<unknown> | null = null;
   public keyringNotice: IWebViewLayer<unknown> | null = null;
@@ -53,7 +54,7 @@ export class WebViewHandle implements IOwnedWebView {
   public keptFocus: HTMLElement | null = null;
   public isFocusHeld: boolean = false;
 
-  public constructor(info: WebViewInfo, tab: Tab, injector: Injector, host: WebViewService, frame: HTMLElement, guest: IWebViewGuest) {
+  public constructor(info: WebViewInfo, tab: Tab, injector: Injector, host: WebViewService, frame: HTMLElement, guest: IWebViewGuest, history: boolean = false) {
     this.id = info.id;
     this.moduleId = info.module;
     this.pane = info.pane;
@@ -63,6 +64,7 @@ export class WebViewHandle implements IOwnedWebView {
     this.host = host;
     this.frame = frame;
     this.guest = guest;
+    this.history = history;
     this.pageWait = new WebViewPageWait(guest, isLast => host.checkPageAsync(this, isLast));
   }
 

@@ -261,9 +261,31 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The calls fail as `navigateAsync` does: they reject with the closed error once the view is closed, and a search still pending when it closes rejects so; a crashed view and a cleared profile don't fail them, as they fail neither `navigateAsync` nor the handle's other calls.
   The handle keeps the view through both, and a navigation brings a crashed page back, so the window part learns of them from the `Crashed` and `ProfileCleared` events rather than from a rejected call; only the runtime's `sendAsync`, which talks to the page itself, fails on them.
 
+### Back and forward in a pane
+
+A module whose `webViews.json` has `"history": true` moves through its views' own history, as a browser does.
+Its window part gets a `History` event, with the `action` `Back` or `Forward`, for each press of the person's that asks for one, and moves the view itself, with `goBackAsync` or `goForwardAsync`.
+A view with nothing to go back or forward to stays where it is.
+
+- These presses ask for it, each once, however it is sent:
+  - The mouse's back and forward buttons, let go over the page, a frame in it or the pane around it.
+  - `Alt+ArrowLeft` and `Alt+ArrowRight` on Windows and Linux, `Mod+BracketLeft` and `Mod+BracketRight` on macOS, while the page or its pane has the focus; a key held down counts once.
+  - Windows' own back and forward commands, which some keyboards and mouse programs send, and macOS's swipe between pages.
+- The pane under the mouse moves, and for a key the pane with the focus.
+  With the mouse over no pane that has `history`, a button, a command or a swipe does nothing.
+  A pane that shows several views gets the event for the one it shows.
+- Such a key never goes on to Noldova Desktop's own Back and Forward from there, also when the view has nothing to go back to.
+  Everywhere else in the window, and in a pane without `history`, the keys stay Noldova Desktop's.
+- A page keeps a press it handles: when it calls `preventDefault` for the key's `keydown` or the button's `mouseup`, the pane gets no event.
+  The host asks from a script in a world of its own in each page and frame, frames from other sites included, which the page can neither see nor call.
+  A page that doesn't answer within a second, such as one whose script never ends, doesn't hold the press back.
+- In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.
+- A press that the runtime part sends through the [relay](#the-relay) is never the person's, so it sends no event.
+
 ### Keys from a view
 
 While a view has focus, the person's presses go to its page, except the keys the module declares for its pane, such as a browser's reload and new tab, and the app's shortcuts.
+The mouse's side buttons and the system's keys for back and forward are the pane's when the module says so, as [Back and forward in a pane](#back-and-forward-in-a-pane) says.
 
 - The host sees each press in a view before the page, and judges it in this order:
   1. One of the keys the module declares in [`keys`](#webviewsjson), or in `loadingKeys` while the view's page loads: the page doesn't get it, and the window part gets a `Key` event of that view with the key's name, even when one of the app's shortcuts is on the same key.
@@ -343,6 +365,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 |---|---|
 | `Opened`, `Closed` | The view, with its pane and profile key. |
 | `Key` | The name of a key the module declares, which the person pressed in the view; only the window part gets it. |
+| `History` | The `action`, `Back` or `Forward`, that the person asked for in a pane that [moves through its own history](#back-and-forward-in-a-pane); only the window part gets it. |
 | `WatchedKey` | A [watched key](#keys-from-a-view)'s `name` and whether it went down or up, `isDown`, for a press outside a text field; only the window part gets it. |
 | `Zoom` | The view's new zoom `factor`; only the window part gets it. |
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
@@ -886,7 +909,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with twelve optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; and `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default.
+The file is an object with thirteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; and `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default.
 
 ```json
 {
@@ -956,7 +979,8 @@ The file is an object with twelve optional fields: `methods`, each `{ "name": "<
 - F6 and Shift+F6, which move the focus through the window's regions, are default keys a pane may declare: a pane that declares one takes it from the region cycle inside its own views, and the window keeps it everywhere else.
   `Mod+F6` and `Mod+Shift+F6` move the focus through the regions too, from every view, and are refused.
 - So a pane declares keys of its own, such as reload and new tab, and never Back, Forward or the tab keys, which stay Noldova Desktop's.
-  A pane's pages reach Back and Forward as places the view adds to them with `recordPlace`, showing the page `onPlaceShown` names, and the tab keys move between the tabs in Noldova Desktop's own tab row, where a browser's pages are tabs.
+  A pane that has [`history`](#back-and-forward-in-a-pane) takes the keys for Back and Forward without declaring them.
+  Another pane's pages reach Back and Forward as places the view adds to them with `recordPlace`, showing the page `onPlaceShown` names, and the tab keys move between the tabs in Noldova Desktop's own tab row, where a browser's pages are tabs.
   Pages keep `Escape`, a typing key.
 - A declared key the person later binds to a command, or a module's default key, is that command's while it holds the key: the app's shortcuts go first in the view too.
 - The build refuses `webViews.json` in a module without a window part, which opens its views; the hosts read the file again from the declarations and refuse the same methods and keys.
