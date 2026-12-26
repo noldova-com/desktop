@@ -13,6 +13,7 @@ import type { AgentControlState, SettingScope } from "@noldova/desktop.protocol"
 import { Fake } from "@noldova/desktop.protocol/testing";
 
 import type { DockSide } from "../../app/enums/dock-side.js";
+import type { IWindowDialog } from "../../app/interfaces/i-window-dialog.js";
 import type { IWindowPalette } from "../../app/interfaces/i-window-palette.js";
 import type { IWindowPartContext } from "../../app/interfaces/i-window-part-context.js";
 import type { TimeFormatService } from "../../app/services/time-format.service.js";
@@ -150,6 +151,10 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
 
   public openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null> {
     return this.answerOfAsync("openBelowWindowRowAsync", [load], this.answers.openBelowWindowRowAsync, t => t<T>(load));
+  }
+
+  public openDialogAsync<T>(load: () => Promise<Type<T>>, ...rest: readonly [initialFocus?: string]): Promise<IWindowDialog<T> | null> {
+    return this.answerOfAsync("openDialogAsync", [load, ...rest], this.answers.openDialogAsync, t => t<T>(load, ...rest));
   }
 
   public raiseDocumentClosed(name: string, instance: string): void {

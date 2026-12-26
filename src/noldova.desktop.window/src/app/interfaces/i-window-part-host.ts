@@ -38,6 +38,7 @@ import type { IOwnedWebView } from "./i-owned-web-view.js";
 import type { ISelectionSource } from "./i-selection-source.js";
 import type { IUndoProvider } from "./i-undo-provider.js";
 import type { IWebViewDownloadsHost } from "./i-web-view-downloads-host.js";
+import type { IWindowDialog } from "./i-window-dialog.js";
 import type { IWindowPalette } from "./i-window-palette.js";
 import type { IWindowPartContext } from "./i-window-part-context.js";
 
@@ -115,6 +116,8 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   showInDialogAsync(name: string, instance: string | null, title: string | null): Promise<void>;
 
   openBelowWindowRow<T>(context: IWindowPartContext, component: Type<T>): IWindowPalette<T> | null;
+
+  openDialog<T>(component: Type<T>, initialFocus?: string): IWindowDialog<T>;
 
   confirmAsync(question: Confirmation, signal: AbortSignal): Promise<boolean>;
 

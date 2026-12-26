@@ -132,6 +132,10 @@ class FocusingPaletteComponent {
   }
 }
 
+@Component({ selector: "nol-test-choices", template: "<button type=\"button\" class=\"choices-clear\">Clear</button><button type=\"button\" class=\"choices-cancel\">Cancel</button>" })
+class ChoicesDialogComponent {
+}
+
 class EffectCase {
   public readonly name: string;
   public readonly prepareAsync: (context: IWindowPartContext, compose: TopBarAction) => Promise<(context: IWindowPartContext) => unknown>;
@@ -2511,6 +2515,22 @@ describe("WindowPartHostService", () => {
     row.remove();
 
     expect([focused === document.body, document.querySelector(".nol-window-palette-pane")]).toEqual([true, null]);
+  });
+
+  it("opens a window part's own dialog with the focus on the part's choice, and closes it and gives the focus back once the part is withdrawn", async () => {
+    const { context, row, button } = await startWithPalette();
+    button.focus();
+
+    const dialog = await context.openDialogAsync(() => Promise.resolve(ChoicesDialogComponent), ".choices-cancel");
+    await vi.waitFor(() => expect(document.activeElement?.className).toBe("choices-cancel"));
+    const opened = dialog?.componentRef?.instance;
+    context.withdraw();
+    await dialog?.closed;
+    const focused = document.activeElement;
+    row.remove();
+    button.remove();
+
+    expect([opened instanceof ChoicesDialogComponent, focused === button, document.querySelector(".choices-cancel")]).toEqual([true, true, null]);
   });
 
   it("shows a registered document or else a view by name in a dialog, with its instance and title", async () => {

@@ -118,7 +118,8 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   isElevated: FakeMember.property(t => t.isElevated),
   isBrowserApp: FakeMember.property(t => t.isBrowserApp),
   isWindowTranslucent: FakeMember.property(t => t.isWindowTranslucent),
-  openBelowWindowRowAsync: FakeMember.answered(t => t.openBelowWindowRowAsync(LOAD_COMPONENT))
+  openBelowWindowRowAsync: FakeMember.answered(t => t.openBelowWindowRowAsync(LOAD_COMPONENT)),
+  openDialogAsync: FakeMember.answered(t => t.openDialogAsync(LOAD_COMPONENT, ".notes-cancel"))
 };
 
 const RAISERS: readonly FakeRaiser[] = [
@@ -234,6 +235,20 @@ describe("FakeWindowPartContext", () => {
 
     await expect(context.openBelowWindowRowAsync(load)).resolves.toBeNull();
     expect(context.callsOf("openBelowWindowRowAsync")).toEqual([[load]]);
+  });
+
+  it("calls the answer to openDialogAsync with what the caller gave", async () => {
+    const context = new FakeWindowPartContext();
+    const load = (): Promise<Type<unknown>> => Promise.reject(new Error("Not loaded."));
+    const given: (string | undefined)[] = [];
+    context.answer("openDialogAsync", (_load, initialFocus) => {
+      given.push(initialFocus);
+      return Promise.resolve(null);
+    });
+
+    await expect(context.openDialogAsync(load)).resolves.toBeNull();
+    await expect(context.openDialogAsync(load, ".notes-cancel")).resolves.toBeNull();
+    expect([given, context.callsOf("openDialogAsync")]).toEqual([[undefined, ".notes-cancel"], [[load], [load, ".notes-cancel"]]]);
   });
 
   it("writes its time formats in the fake's formats, the 12-hour defaults until a test changes them", () => {

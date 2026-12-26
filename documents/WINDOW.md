@@ -335,6 +335,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window shows one palette at a time: the call answers null without a window row, while a palette is open, or when the part is withdrawn while the component loads, which is then never created; the search's keys close a module's palette and open the search.
   The call rejects with what the loading rejects with, or with what the component throws as it is created, and leaves no palette open.
   A palette closes on a pointer outside it, on Escape that it doesn't handle itself, when the window row moves away or is hidden, when its part is withdrawn, or when asked; its `closed` resolves once, and focus goes back where it was when that is still there.
+- A window part's command opens a small dialog of its own, for a question with choices that `confirmAsync` can't ask, with its context's `openDialogAsync`: the part's component, whose template is the kit's `nol-dialog`, with the focus on the element a selector names, or on the close button.
+  The call answers null when the part is withdrawn while the component loads, which is then never created, and rejects with what the loading or the component throws.
+  The component closes it, as on its close button or Escape, and withdrawing the part does too; its `closed` resolves once, and focus goes back where it was when that is still there.
 - A window part asks the person to confirm something with its context's `confirmAsync`, which opens a dialog with the module's title, its text, a button that says what it does, and Cancel, which has the focus.
   Desktop's own questions mark their buttons for the kit's dialog, which puts Cancel or Close first in the row, the main button last and any other choice between them.
   A screen reader reads the text with the title, and a confirmation that destroys something says so with `isDestructive`, which gives its button the danger look.

@@ -31,6 +31,7 @@ import type { IInAppBrowser } from "../../src/app/interfaces/i-in-app-browser";
 import type { ILinkOpenOptions } from "../../src/app/interfaces/i-link-open-options";
 import type { IUndoProvider } from "../../src/app/interfaces/i-undo-provider";
 import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
+import type { IWindowDialog } from "../../src/app/interfaces/i-window-dialog";
 import type { IWindowPalette } from "../../src/app/interfaces/i-window-palette";
 import type { IWindowPartContext } from "../../src/app/interfaces/i-window-part-context";
 import type { IWindowPartHost } from "../../src/app/interfaces/i-window-part-host";
@@ -98,6 +99,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public openDocuments: readonly string[] = [];
   public readonly paletteContexts: IWindowPartContext[] = [];
   public isPaletteRefused: boolean = false;
+  private dialogCount: number = 0;
   public placeholderName: string | null = null;
   public readonly requestSignals: (AbortSignal | undefined)[] = [];
 
@@ -376,6 +378,20 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
         resolve(false);
       });
     });
+  }
+
+  public openDialog<T>(component: Type<T>, initialFocus?: string): IWindowDialog<T> {
+    const index = ++this.dialogCount;
+    this.calls.push(`dialog ${index} ${initialFocus ?? "-"}`);
+    const closed = Promise.withResolvers<void>();
+    return {
+      componentRef: createComponent(component, { environmentInjector: TestBed.inject(EnvironmentInjector) }),
+      closed: closed.promise,
+      close: () => {
+        this.calls.push(`close dialog ${index}`);
+        closed.resolve();
+      }
+    };
   }
 
   public openBelowWindowRow<T>(context: IWindowPartContext, component: Type<T>): IWindowPalette<T> | null {
