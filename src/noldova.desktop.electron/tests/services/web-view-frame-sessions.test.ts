@@ -52,8 +52,8 @@ export class WebViewFrameSessionsTests {
     const guarded = await this.attachAsync("b");
 
     const { ADD, CHOOSERS, RUN } = WebViewFrameSessionsTests;
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
+    Assert.areEqual(`Page.enable,Target.setAutoAttach,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
+    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 
@@ -116,7 +116,7 @@ export class WebViewFrameSessionsTests {
     navigate(String.empty, "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html");
     attach("inner", "viewer");
     attach("below", "site");
-    await Condition.waitAsync(() => ["inner", "below"].every(name => this.guest.debugger.framed.filter(t => t === `${name} ${ADD}`).length === 3));
+    await Condition.waitAsync(() => ["inner", "below"].every(name => this.guest.debugger.framed.filter(t => t === `${name} ${ADD}`).length === 4));
     this.guest.debugger.framed.splice(0);
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
 
@@ -229,7 +229,7 @@ export class WebViewFrameSessionsTests {
     await yieldTurn();
     this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 4);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
@@ -251,7 +251,7 @@ export class WebViewFrameSessionsTests {
     await yieldTurn();
     this.guest.debugger.replies.set(ADD, () => new Promise(resolve => late.push(() => resolve({ identifier: "1" }))));
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 4);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
@@ -277,7 +277,7 @@ export class WebViewFrameSessionsTests {
     Assert.isTrue(await this.printGuard.setControlledAsync(true));
     this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 4);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));

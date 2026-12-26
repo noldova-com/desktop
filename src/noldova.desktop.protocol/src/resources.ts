@@ -450,6 +450,11 @@ export class Resources {
   public static readonly originsField: string = "origins";
   public static readonly kindsField: string = "kinds";
   public static readonly webViewStoredSitesLimit: number = 100;
+  public static readonly hostsField: string = "hosts";
+  public static readonly addressesField: string = "addresses";
+  public static readonly webViewKeptEntriesLimit: number = 100;
+  public static readonly webViewKeptAddressPattern: RegExp = /^https?:\/\/[^\s/]/;
+  public static readonly webViewKeptHostPrefixes: readonly string[] = ["https://", "http://"];
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
   public static readonly hadRecentInputField: string = "hadRecentInput";

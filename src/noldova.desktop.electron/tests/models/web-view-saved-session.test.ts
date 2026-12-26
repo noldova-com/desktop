@@ -13,6 +13,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ScrollPosition } from "../../src/models/scroll-position.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
+import { WebViewSessionRemoval } from "../../src/models/web-view-session-removal.js";
 
 @TestClass
 export class WebViewSavedSessionTests {
@@ -90,6 +91,27 @@ export class WebViewSavedSessionTests {
     const rest = WebViewSavedSessionTests.createSession(3, 2).after(new Set(["https://example.com/0"]), new Set(["https://example.com/1"]));
 
     Assert.areEqual("1 none,2 state 2", Object.isNull(rest) ? "none" : rest.history.entries.map(t => `${t.title} ${t.pageState ?? "none"}`).join(","));
+  }
+
+  @TestMethod
+  @TestData("utf16le")
+  @TestData("utf8")
+  public takesAPageOutAndTheStateOfEachOtherOneThatNamesItsSite(encoding: BufferEncoding): void {
+    const naming = Buffer.from("\u0001https://gone.example/ and text", encoding).toString("base64");
+    const silent = Buffer.from("own text", encoding).toString("base64");
+    const session = new WebViewSavedSession(new WebViewHistory([
+      { url: "https://gone.example/a", title: "Gone", pageState: silent }, { url: "https://kept.example/b", title: "Naming", pageState: naming },
+      { url: "https://kept.example/c", title: "Kept", pageState: silent }, { url: "https://gone.example/d", title: "Later", pageState: silent }
+    ], 2), new ScrollPosition(0, 7));
+
+    const rest = session.without(WebViewSessionRemoval.fromJson({ hosts: ["gone.example"] }));
+    const none = session.without(WebViewSessionRemoval.fromJson({ addresses: ["https://kept.example/c"] }));
+    const same = session.without(WebViewSessionRemoval.fromJson({ hosts: ["other.example"] }));
+
+    Assert.areEqual(JSON.stringify({ history: { entries: [{ url: "https://kept.example/b", title: "Naming" }, { url: "https://kept.example/c", title: "Kept", pageState: silent }], index: 1 }, scroll: { x: 0, y: 7 } }),
+      JSON.stringify(rest));
+    Assert.isNull(none);
+    Assert.areEqual(session.format(), same?.format());
   }
 
   private static createSession(count: number, index: number): WebViewSavedSession {
