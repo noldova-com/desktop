@@ -28,6 +28,7 @@ import { UpdateFailureService } from "../../services/update-failure.service.js";
 import { RecentCommandsService } from "../../services/recent-commands.service.js";
 import { StartupService } from "../../services/startup.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
+import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { FieldMenuComponent } from "../field-menu/field-menu.component.js";
 import { LinkMenuComponent } from "../link-menu/link-menu.component.js";
@@ -67,6 +68,7 @@ export class WindowComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
   protected readonly startup: StartupService = inject(StartupService);
+  protected readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   protected readonly cover: DialogCoverService = inject(DialogCoverService);
   protected readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   protected readonly coverSize: Signal<CoverSize> = this.coverSizeValue.asReadonly();

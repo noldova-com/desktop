@@ -22,6 +22,24 @@
   flex-direction: column;
 }
 
+.nol-dock-strip[data-edges~="Left"] {
+  border-left-width: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.nol-dock-strip[data-edges~="Right"] {
+  border-right-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.nol-dock-strip[data-edges~="Bottom"] {
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
 .nol-dock-strip-dragged {
   opacity: 0.5;
 }

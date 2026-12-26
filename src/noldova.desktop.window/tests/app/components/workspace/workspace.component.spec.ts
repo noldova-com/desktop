@@ -28,6 +28,7 @@ import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { SplitDropTarget } from "../../../../src/app/models/layout/split-drop-target";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { WindowPartTokens } from "../../../../src/app/models/window-part-tokens";
+import { AutomaticFocusService } from "../../../../src/app/services/automatic-focus.service";
 import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
 import { DockGrowthService } from "../../../../src/app/services/dock-growth.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
@@ -1096,6 +1097,32 @@ describe("WorkspaceComponent", () => {
     await settleAsync(fixture);
 
     expect([loading, focused()]).toEqual([search.key, "late"]);
+  });
+
+  it("moves the focus into a view as an automatic move when a part shows it, once it loads its field and when it has one, and as the person's when they show it", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { search } = LayoutFixture;
+    TestLateComponent.isReady.set(false);
+    parts.contributions.set(search.key, new ContributionMatch(() => Promise.resolve(TestLateComponent), null, ContentPadding.Default));
+    const fixture = await renderAsync(registry);
+    const instances = TestBed.inject(ViewInstancesService);
+    const automatic = TestBed.inject(AutomaticFocusService);
+    const moves: boolean[] = [];
+    DomFixture.host(fixture).addEventListener("focusin", event => {
+      if (event.target instanceof HTMLInputElement)
+        moves.push(automatic.isRunning);
+    });
+
+    instances.showForModule(search);
+    await settleAsync(fixture);
+    TestLateComponent.isReady.set(true);
+    await settleAsync(fixture);
+    instances.showForModule(search);
+    await settleAsync(fixture);
+    instances.show(search);
+    await settleAsync(fixture);
+
+    expect(moves).toEqual([true, true, false]);
   });
 
   it("gives the focus back where it was before it entered a dock a part hides when the dock held it, and leaves it where it is otherwise", async () => {

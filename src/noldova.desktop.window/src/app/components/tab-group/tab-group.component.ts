@@ -54,6 +54,7 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
   host: {
     "[attr.data-group]": "group().id",
     "[attr.data-side]": "frame().side",
+    "[attr.data-edges]": "edges()",
     "[class.nol-tab-group-see-through]": "isSeeThrough()",
     "[style.left.rem]": "frame().bounds.x",
     "[style.top.rem]": "frame().bounds.y",
@@ -78,6 +79,7 @@ export class TabGroupComponent {
 
   protected readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
   protected readonly isOverflowing: Signal<boolean> = computed(() => this.scroller()?.isOverflowing() ?? false);
+  protected readonly isCompact: Signal<boolean> = computed(() => this.scroller()?.isCompact() ?? false);
   protected readonly resources: typeof Resources = Resources;
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly besides: OverlaySide = OverlaySide.end;
@@ -95,8 +97,9 @@ export class TabGroupComponent {
   protected readonly surface: Signal<PanelSurface> = computed(() => Object.isNull(this.frame().side) ? PanelSurface.Panel : PanelSurface.Shell);
   protected readonly isShell: Signal<boolean> = computed(() => this.surface() === PanelSurface.Shell);
   protected readonly isSeeThrough: Signal<boolean> = computed(() => this.translucency.isSeeThrough(this.group().active));
-  protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.groupId() === this.group().id);
-  protected readonly isBrowserStyle: Signal<boolean> = computed(() => this.isInWindowRow() && this.windowRowTabs.isBrowserStyle);
+  protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.holds(this.group().id));
+  protected readonly isBrowserStyle: Signal<boolean> = computed(() => this.windowRowTabs.isBrowserStyle && Object.isNull(this.frame().side));
+  protected readonly edges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.edgesOf(this.frame().bounds)));
   protected readonly foldedRows: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.isBrowserStyle() ? [] : this.rowActions());
   protected readonly hasPanelActions: Signal<boolean> = computed(() => !this.isInWindowRow() || this.windowRowTabs.hasPanelActions);
   protected readonly panelId: Signal<string> = computed(() => `${Resources.tabPanelIdPrefix}${this.group().id}`);
@@ -139,9 +142,9 @@ export class TabGroupComponent {
     effect(() => {
       const bar = this.barTemplate();
       if (this.isInWindowRow())
-        this.windowRowTabs.show(bar);
+        this.windowRowTabs.show(this.group().id, bar);
       else
-        this.windowRowTabs.withdraw(bar);
+        this.windowRowTabs.withdraw(this.group().id, bar);
     });
     effect(onCleanup => {
       if (!this.isAccentOnContent())
@@ -155,12 +158,18 @@ export class TabGroupComponent {
     });
     inject(DestroyRef).onDestroy(() => {
       strips.setOverflowing(this.group().id, false);
-      this.windowRowTabs.withdraw(this.barTemplate());
+      this.windowRowTabs.withdraw(this.group().id, this.barTemplate());
     });
   }
 
   protected tabId(index: number): string {
     return `${Resources.tabIdPrefix}${this.group().id}${Resources.tabIdSeparator}${index}`;
+  }
+
+  protected keepFocus(): void {
+    const { tabs, active } = this.group();
+    for (const tab of tabs.filter(t => t.equals(active)))
+      this.tabFocus.focusTabIfLost(tab);
   }
 
   protected choose(tab: Tab): void {

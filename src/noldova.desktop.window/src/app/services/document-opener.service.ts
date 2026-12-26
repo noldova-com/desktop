@@ -55,7 +55,7 @@ export class DocumentOpenerService {
     this.layout.close(tab);
     const next = this.layout.layout().group(group.id)?.active ?? this.layout.currentGroup().active;
     if (!Object.isNull(next))
-      this.tabFocus.focusIfLost(next);
+      this.tabFocus.focusIfLostForModule(next);
   }
 
   public update(moduleId: string, name: string, instance: string, title: string | null, breadcrumb: readonly string[] | null, breadcrumbIcon: string | null = null): void {

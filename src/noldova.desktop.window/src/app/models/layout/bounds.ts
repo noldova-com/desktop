@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 
 import { Resources } from "../../../resources.js";
-import type { PanelEdge } from "../../enums/panel-edge.js";
+import { PanelEdge } from "../../enums/panel-edge.js";
 import { SplitAxis } from "../../enums/split-axis.js";
 
 export class Bounds {
@@ -50,6 +50,15 @@ export class Bounds {
     return this.x < other.right && other.x < this.right && this.y < other.bottom && other.y < this.bottom;
   }
 
+  public sharedEdges(area: Bounds): readonly PanelEdge[] {
+    return Object.values(PanelEdge).filter(t => Math.abs(this.position(t) - area.position(t)) < Resources.sharedEdgeTolerance);
+  }
+
+  public extended(edges: readonly PanelEdge[], length: number): Bounds {
+    return edges.reduce<Bounds>((bounds, t) => bounds.union(
+      bounds.slice(Resources.edgeAxes[t], bounds.position(t) - (Resources.leadingEdges.includes(t) ? length : 0), length)), this);
+  }
+
   public length(axis: SplitAxis): number {
     return axis === SplitAxis.Horizontal ? this.width : this.height;
   }
@@ -68,5 +77,11 @@ export class Bounds {
 
   public edgeHalf(edge: PanelEdge, gap: number): Bounds {
     return this.edgeStrip(edge, Math.max(0, (this.length(Resources.edgeAxes[edge]) - gap) / 2));
+  }
+
+  private position(edge: PanelEdge): number {
+    const axis = Resources.edgeAxes[edge];
+    const start = axis === SplitAxis.Horizontal ? this.x : this.y;
+    return Resources.leadingEdges.includes(edge) ? start : start + this.length(axis);
   }
 }

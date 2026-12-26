@@ -89,6 +89,7 @@ import { ModuleStatusService } from "../../../src/app/services/module-status.ser
 import { SettingCheckService } from "../../../src/app/services/setting-check.service";
 import { SettingNoteService } from "../../../src/app/services/setting-note.service";
 import { SettingOptionsService } from "../../../src/app/services/setting-options.service";
+import { TabFocusService } from "../../../src/app/services/tab-focus.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import { TabRenameService } from "../../../src/app/services/tab-rename.service";
@@ -1279,12 +1280,13 @@ describe("WindowPartHostService", () => {
 
     host.hideViewDock("terminal", "terminal.panel", null);
     const hidden = layout.layout().dock(DockSide.Bottom).isExpanded;
+    const asked = vi.spyOn(TestBed.inject(TabFocusService), "focusContentForModule");
     host.showView("terminal", "terminal.panel");
     const again = layout.layout().dock(DockSide.Bottom).isExpanded;
     host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
     host.hideViewDock("terminal", "terminal.shell", "1");
 
-    expect([shown, hidden, again]).toEqual([[panel, true], false, true]);
+    expect([shown, hidden, again, asked.mock.calls]).toEqual([[panel, true], false, true, [[panel]]]);
     expect([layout.layout().dock(DockSide.Bottom).isExpanded, layout.layout().isOpen(panel), layout.layout().isOpen(shell), errors]).toEqual([false, true, true, []]);
   });
 

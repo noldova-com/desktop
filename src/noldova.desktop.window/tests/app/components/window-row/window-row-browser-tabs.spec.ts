@@ -465,9 +465,9 @@ describe("The browser-style document tabs in the window row", () => {
   });
 
   for (const from of [1600, 700])
-    it(`keeps the overflow as it is over several frames at widths a fraction of a pixel around its start, its button 24.75px wide, resized from ${from}px`, async () => {
+    it(`keeps the overflow as it is over several frames at widths a fraction of a pixel around its start, its button 26.25px wide, resized from ${from}px`, async () => {
       useTitleBar("browser", false);
-      const typography = new Typography(14.625);
+      const typography = new Typography(14.21875);
       await renderAsync("win32", notes(12), typography);
       const fitting = 1600 - box(".nol-window-row-tabs .nol-tab-group-scroller").width + 12 * AppearanceFixture.toPixels(4.5, typography.panelSize);
       const isShown = (): boolean => !Object.isNull(tabs().querySelector(".nol-tab-group-overflow"));
@@ -486,7 +486,7 @@ describe("The browser-style document tabs in the window row", () => {
       }
       await widenAsync(700);
 
-      expect(box(".nol-window-row-tabs .nol-tab-group-overflow").width).toBe(24.75);
+      expect(box(".nol-window-row-tabs .nol-tab-group-overflow").width).toBe(26.25);
       expect([...seen.values()]).toEqual(missing.map(t => Array.from({ length: 5 }, () => t > 0.5)));
     });
 

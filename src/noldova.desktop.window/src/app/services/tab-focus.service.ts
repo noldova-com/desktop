@@ -13,15 +13,18 @@ import "@noldova/context.core";
 
 import type { Tab } from "../models/layout/tab.js";
 import { PageFocus } from "../models/page-focus.js";
+import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
 export class TabFocusService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
+  private readonly automaticFocus: AutomaticFocusService = inject(AutomaticFocusService);
   private readonly contentValue: WritableSignal<string | null> = signal(null);
   private readonly pages: Map<string, PageFocus> = new Map();
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
+  private isContentForModule: boolean = false;
 
   public readonly content: Signal<string | null> = this.contentValue.asReadonly();
 
@@ -42,9 +45,15 @@ export class TabFocusService {
   }
 
   public focusContent(tab: Tab): void {
-    this.drop();
-    this.contentValue.set(tab.key);
-    this.timer = setTimeout(() => this.drop(), Resources.contentFocusTimeout);
+    this.askContent(tab, false);
+  }
+
+  public focusContentForModule(tab: Tab): void {
+    this.askContent(tab, true);
+  }
+
+  public enterContent(enter: () => boolean): boolean {
+    return this.isContentForModule ? this.automaticFocus.run(enter) : enter();
   }
 
   public isContentAsked(tab: Tab): boolean {
@@ -66,11 +75,11 @@ export class TabFocusService {
   }
 
   public focusIfLost(tab: Tab): void {
-    afterNextRender(() => {
-      const active = this.document.activeElement;
-      if (Object.isNull(active) || active === this.document.body)
-        this.restorePage(tab);
-    }, { injector: this.environment });
+    afterNextRender(() => this.restoreIfLost(tab), { injector: this.environment });
+  }
+
+  public focusIfLostForModule(tab: Tab): void {
+    afterNextRender(() => this.automaticFocus.run(() => this.restoreIfLost(tab)), { injector: this.environment });
   }
 
   public focusTabIfLost(tab: Tab): void {
@@ -89,6 +98,19 @@ export class TabFocusService {
     for (const [key, focus] of [...this.pages])
       if (focus.page === page)
         this.pages.delete(key);
+  }
+
+  private askContent(tab: Tab, isForModule: boolean): void {
+    this.drop();
+    this.isContentForModule = isForModule;
+    this.contentValue.set(tab.key);
+    this.timer = setTimeout(() => this.drop(), Resources.contentFocusTimeout);
+  }
+
+  private restoreIfLost(tab: Tab): void {
+    const active = this.document.activeElement;
+    if (Object.isNull(active) || active === this.document.body)
+      this.restorePage(tab);
   }
 
   private restorePage(tab: Tab): void {
@@ -110,7 +132,10 @@ export class TabFocusService {
     this.contentValue.set(null);
   }
 
-  private elementOf(tab: Tab): HTMLElement | undefined {
-    return [...this.document.querySelectorAll<HTMLElement>(Resources.tabKeySelector)].find(t => t.dataset[Resources.tabKeyData] === tab.key);
+  private elementOf(tab: Tab): HTMLElement | null | undefined {
+    const element = [...this.document.querySelectorAll<HTMLElement>(Resources.tabKeySelector)].find(t => t.dataset[Resources.tabKeyData] === tab.key);
+    return element?.checkVisibility({ visibilityProperty: true }) === false
+      ? element.closest(Resources.tabRowSelector)?.querySelector<HTMLElement>(Resources.tabListButtonSelector)
+      : element;
   }
 }
