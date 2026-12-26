@@ -126,7 +126,7 @@ class OpenWebViewHarness {
   private markLost: () => void = () => undefined;
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
-    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false) {
+    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false, isCopy: boolean = false) {
     this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
@@ -147,7 +147,7 @@ class OpenWebViewHarness {
         this.onInput();
       }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => Object.isUndefined(this.windowTop) ? undefined : new WebViewPoint(20, this.windowTop),
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), null,
-      new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal)),
+      new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal), isKept, isCopy),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
       t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal);
@@ -585,7 +585,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("0,0", same);
     Assert.areEqual(isLate ? "1,1" : "0,1", [first, second].join(","));
-    Assert.areEqual("host,host|host,host,new;", [exempt, scripts(begun)].join("|"));
+    Assert.areEqual("host,host,host|host,host,host,new;", [exempt, scripts(begun)].join("|"));
   }
 
   @TestMethod
@@ -888,7 +888,7 @@ export class OpenWebViewTests {
     ];
 
     Assert.areEqual("1 null NotAllowed|2 null NotAllowed", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -1712,12 +1712,12 @@ export class OpenWebViewTests {
   public async listensForAccessKeysInAnIsolatedWorldOnWindowsAndLinuxButNotOnMacOS(): Promise<void> {
     const linux = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const mac = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "darwin").startAsync();
-    const { method, params } = linux.contents.debugger.sent[7] ?? new SentDebuggerCommand(String.empty, {});
+    const { method, params } = linux.contents.debugger.sent[8] ?? new SentDebuggerCommand(String.empty, {});
 
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
     Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaTakeAccessKey"));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -2267,6 +2267,65 @@ export class OpenWebViewTests {
     await bound;
 
     Assert.isFalse(harness.contents.calls.some(t => t.startsWith("restore")));
+  }
+
+  @TestMethod
+  public async opensALocalPageFromACopyOfAnotherViewsHistoryOnlyWhenThePersonAsksForIt(): Promise<void> {
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: OpenWebViewTests.ROUTER, title: "Router", pageState: "saved" }], 0), null);
+    const restored: boolean[] = [];
+    for (const opensLocal of [true, false]) {
+      const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved, undefined, undefined, undefined, true, true);
+      harness.open.setAllowedOrigins([], true);
+
+      const bound = harness.open.bindAsync(harness.contents, true);
+      await harness.open.navigateAsync(OpenWebViewTests.ROUTER, true, undefined, true, false, opensLocal);
+      await bound;
+      restored.push(harness.contents.calls.some(t => t.startsWith("restore")));
+    }
+
+    Assert.areEqual("true,false", restored.join(","));
+  }
+
+  @TestMethod
+  public async copiesTheHistoryAViewStillWaitsToRestoreTheLastOneReadOrNoneWithoutAPage(): Promise<void> {
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
+    const waiting = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved);
+    const harness = await OpenWebViewTests.showAsync();
+
+    const copy = await harness.open.copySessionAsync();
+    harness.contents.historyFailure = new Error("The history is gone.");
+    const failed = await harness.open.copySessionAsync();
+    harness.contents.historyFailure = null;
+    harness.contents.debugger.replies.set("Page.getLayoutMetrics", () => Promise.reject(new Error("The page doesn't answer.")));
+    const unscrolled = await harness.open.copySessionAsync();
+
+    Assert.areEqual(saved, await waiting.open.copySessionAsync());
+    Assert.isNull(await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).open.copySessionAsync());
+    Assert.areEqual(harness.contents.getURL(), copy?.history.currentUrl);
+    Assert.isNull(failed);
+    Assert.areEqual(JSON.stringify([harness.contents.getURL(), null]), JSON.stringify([unscrolled?.history.currentUrl, unscrolled?.scroll]));
+  }
+
+  @TestMethod
+  public async copiesOnlyTheFormTextJudgedBeforeWhenThePageChangesWhileItsFormsAreRead(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = new FakeFormPage(harness.contents);
+    const loadAsync = async (url: string, loader: string): Promise<void> => {
+      page.main.loader = loader;
+      Assert.isTrue(await harness.open.allowsResponseAsync({ id: 1, url, resourceType: "mainFrame", method: "GET", ip: "93.184.216.34" }));
+      harness.contents.show(url);
+    };
+
+    await loadAsync("https://example.com/b", "load-2");
+    const read = await harness.open.copySessionAsync();
+    await loadAsync("https://example.com/c", "load-3");
+    page.onRead = () => {
+      page.main.loader = "load-4";
+    };
+    const changed = await harness.open.copySessionAsync();
+
+    Assert.areEqual("https://example.com/a -,https://example.com/b state of https://example.com/b", OpenWebViewTests.describeStates(read));
+    Assert.areEqual("https://example.com/a -,https://example.com/b state of https://example.com/b,https://example.com/c -", OpenWebViewTests.describeStates(changed));
   }
 
   @TestMethod
@@ -6133,7 +6192,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual(String.empty, sentBefore);
     Assert.areEqual("4 {\"data\":\"AA==\"} none", OpenWebViewTests.describe(await answering));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
     Assert.areEqual(0, harness.waits.count(1000));
   }
 
@@ -6147,7 +6206,7 @@ export class OpenWebViewTests {
     await harness.open.bindAsync(harness.contents);
 
     Assert.areEqual("6 null TimedOut", OpenWebViewTests.describe(answer));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -8550,6 +8609,10 @@ export class OpenWebViewTests {
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     harness.contents.show("https://example.com/a");
     return harness;
+  }
+
+  private static describeStates(session: WebViewSavedSession | null): string {
+    return Object.isNull(session) ? "none" : session.history.entries.map(t => `${t.url} ${t.pageState ?? "-"}`).join(",");
   }
 
   private static rendererless(id: number = 8): FakeWebViewContents {

@@ -13,7 +13,7 @@ import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import {
-  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane,
+  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewHistoryRules, WebViewNavigationKind, WebViewPane,
   WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
@@ -121,7 +121,7 @@ describe("WebViewService", () => {
   });
 
   function openAsync(injector: Injector = TestBed.inject(Injector)): Promise<WebViewHandle> {
-    return service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), null, injector);
+    return service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules(), injector);
   }
 
   function attach(handle: WebViewHandle, contentsId: number): void {
@@ -151,7 +151,7 @@ describe("WebViewService", () => {
     TestBed.inject(LayoutService).close(todo);
     TestBed.tick();
     const closedPane = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "todo"), todo, "workspace-1", null,
-      new WebViewDownloadRules(), null, TestBed.inject(Injector)).catch((error: unknown) => error);
+      new WebViewDownloadRules(), new WebViewHistoryRules(), TestBed.inject(Injector)).catch((error: unknown) => error);
     bridge.isWebViewOpened = false;
     const refused = await openAsync().catch((error: unknown) => error);
 
@@ -461,7 +461,7 @@ describe("WebViewService", () => {
   it("keeps a controlled view under the view of its pane that shows, paints a tab's content while any of its views is controlled, and ends control as each view closes", async () => {
     const first = await openAsync();
     const second = await openAsync();
-    const other = await service.openAsync("notes", pane, todo, "workspace-1", null, new WebViewDownloadRules(), null, TestBed.inject(Injector));
+    const other = await service.openAsync("notes", pane, todo, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules(), TestBed.inject(Injector));
     first.mount(host);
     second.mount(host);
     first.show();
@@ -769,7 +769,7 @@ describe("WebViewService", () => {
 
   it("puts a covering view back where it was once another view's page covers the window, so neither covers it after both have left", async () => {
     const first = await openAsync();
-    const second = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "other"), plan, "workspace-1", null, new WebViewDownloadRules(), null, TestBed.inject(Injector));
+    const second = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "other"), plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules(), TestBed.inject(Injector));
     for (const handle of [first, second]) {
       handle.mount(host);
       handle.show();
@@ -1033,22 +1033,22 @@ describe("WebViewService", () => {
   });
 
   it("asks the main process to keep a view's session under the key it opens with, and to drop it when the view or its pane closes", async () => {
-    const first = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), "tab-1", TestBed.inject(Injector));
+    const first = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules("tab-1", true, "7"), TestBed.inject(Injector));
     first.close();
-    await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), "tab-2", TestBed.inject(Injector));
+    await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules("tab-2"), TestBed.inject(Injector));
     TestBed.inject(LayoutService).close(plan);
     TestBed.tick();
 
     expect(bridge.webViewCalls).toEqual([
-      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 session tab-1", "close notes 1",
-      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 session tab-2", "close notes 2"
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 history tab-1 true 7", "close notes 1",
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 history tab-2 false ", "close notes 2"
     ]);
   });
 
   it("tells the look for the developer tools and lets the person inspect only a view opened with them, and follows whether they are open", async () => {
     await openAsync();
     const before = bridge.developerToolsLooks.length;
-    const handle = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), null, TestBed.inject(Injector), true);
+    const handle = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules(), TestBed.inject(Injector), true);
     const heard: boolean[] = [];
     handle.subscribe(() => heard.push(handle.hasDeveloperTools));
 

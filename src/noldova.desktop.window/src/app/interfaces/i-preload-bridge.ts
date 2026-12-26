@@ -82,7 +82,7 @@ export interface IPreloadBridge {
   actOnWindow(action: string): Promise<unknown>;
   takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
-  openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, sessionKey: string | null,
+  openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, history: JsonObject,
     allowInspect: boolean): Promise<unknown>;
   listWebViewDownloads(moduleId: string): Promise<unknown>;
   actOnWebViewDownload(moduleId: string, download: string, action: string): Promise<boolean>;

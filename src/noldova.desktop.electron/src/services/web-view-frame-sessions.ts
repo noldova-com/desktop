@@ -19,6 +19,7 @@ import { WebViewHistoryPress } from "./web-view-history-press.js";
 import { WebViewPressRule } from "./web-view-press-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+import { WebViewTransportRule } from "./web-view-transport-rule.js";
 
 export class WebViewFrameSessions {
   private readonly view: string;
@@ -109,7 +110,7 @@ export class WebViewFrameSessions {
 
   private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string, isInPdf: boolean): Promise<void> {
     const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session),
-      ...this.hearsHistory ? [WebViewHistoryPress.hearAsync(guest, session)] : []];
+      WebViewTransportRule.removeAsync(guest, session), ...this.hearsHistory ? [WebViewHistoryPress.hearAsync(guest, session)] : []];
     const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page, isInPdf);
     await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);

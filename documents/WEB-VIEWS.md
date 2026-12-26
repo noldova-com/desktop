@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, keepsFormText, historyOf, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -201,6 +201,25 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
   It stays when the window reloads, when the app quits and when the module's window part ends.
   On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
+
+### A copy of another view's history
+
+A view can open with the history of another open view, as a browser duplicates a tab: with its Back and Forward entries, its place among them, its scroll position and the text of its form fields.
+
+- The window part names the other view with `historyOf`, the `id` of its handle.
+  It has to be a view of the same module, profile and window; any other name copies nothing.
+- The opening navigation, `handle.navigateAsync(url, { isOpening: true })`, then loads the copied page and answers `Started`, as it restores [a kept session](#a-kept-session).
+  The new view loads the page itself, and the other view stays as it is: its page isn't loaded again, and what plays there goes on.
+  The URL loads instead when there is nothing to copy, such as before the other view's first page, or when the copied page may not open.
+  A copied page on this computer or its network opens only when the opening navigation says `opensLocal`.
+- When an agent has controlled the other view, the opening navigation says `keepsAsking` too, since the copy doesn't know it; [Asking the person for a page](#asking-the-person-for-a-page) says what that does.
+- Form text is copied only from a view that opened with `keepsFormText` or a `sessionKey`, and only as far as a kept session would keep it, so a password, a one-time code or a card's details never are.
+  A page that a form's POST loaded is copied with its address alone, so its form isn't sent again.
+- The engine notes what a person types about a second later, so text typed right before the copy can be missing in it.
+- The copy holds what a kept session holds: the 50 entries around the current one, and only the current one's address, title and scroll position when they are over 1 MiB.
+  An entry from before the profile was cleared isn't copied.
+- The copy goes from view to view in the main process's memory.
+  Nothing of it is written, and no window, module or page can read it.
 
 ### Layers over a view
 
@@ -1189,6 +1208,8 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
+- Web views have no `WebTransport`: a page and its workers find it undefined, so a site uses its other way.
+  The sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this is so.
 - A page's own workers run, also in a frame of another site, and so do a worker that another worker starts and a worker from a `data:` address.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.

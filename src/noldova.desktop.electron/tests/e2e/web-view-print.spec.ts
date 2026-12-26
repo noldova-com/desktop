@@ -10,6 +10,8 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewPrintFixture } from "./fixtures/web-view-print.fixture.ts";
 
 test("a page and the frames of its own site print without a press, while a frame of another site prints only after a press in that frame, not after one in the page", async ({ mainProcess }) => {
+  await mainProcess.stopTracingAsync();
+  await mainProcess.restartAsync();
   await using prints = await WebViewPrintFixture.openAsync(mainProcess);
   await prints.loadAsync("/page");
   const other = await prints.addOtherFrameAsync();
@@ -18,7 +20,7 @@ test("a page and the frames of its own site print without a press, while a frame
   expect(await prints.printEverywhereAsync()).toEqual(new Array(10).fill("shown"));
   expect(await prints.printAsync(both, other)).toEqual(["refused", "refused"]);
   await expect.poll(() => prints.readRefusedRequestsAsync()).toEqual([`print ${prints.otherOrigin}`]);
-  await prints.pressAsync(90, 80);
+  await prints.pressAsync(110, 50);
   expect(await prints.printAsync(both, other)).toEqual(["refused", "refused"]);
   await prints.pressAsync(220, 20, other);
   expect(await prints.printAsync(both, other)).toEqual(["shown", "shown"]);

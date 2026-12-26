@@ -157,9 +157,9 @@ class Preload {
       takeBrowserLinks: (moduleId: string): Promise<unknown> => this.invokeAsync("takeBrowserLinks", moduleId),
       takeCommand: (): Promise<unknown> => this.invokeAsync("takeCommand"),
       takeOpenPath: (hasOpener: boolean): Promise<unknown> => this.invokeAsync("takeOpenPath", hasOpener),
-      openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: unknown, sessionKey?: string | null,
+      openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: unknown, history?: unknown,
         allowInspect?: boolean): Promise<unknown> =>
-        this.invokeAsync("webViewOpen", moduleId, pane, profileKey, name, downloads, sessionKey, allowInspect),
+        this.invokeAsync("webViewOpen", moduleId, pane, profileKey, name, downloads, history, allowInspect),
       listWebViewDownloads: (moduleId: string): Promise<unknown> => this.invokeAsync("webViewDownloads", moduleId),
       actOnWebViewDownload: (moduleId: string, download: string, action: string): Promise<boolean> =>
         this.askAsync("webViewDownloadAct", moduleId, download, action),
