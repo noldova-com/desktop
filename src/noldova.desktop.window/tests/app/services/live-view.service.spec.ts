@@ -12,10 +12,13 @@ import { TestBed } from "@angular/core/testing";
 
 import type { TabContentComponent } from "../../../src/app/components/tab-content/tab-content.component";
 import { ContentPadding } from "../../../src/app/enums/content-padding";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
+import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { Tab } from "../../../src/app/models/layout/tab";
+import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
@@ -23,6 +26,7 @@ import { DomFixture } from "../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
+import { MovedPageFixture } from "../../fixtures/moved-page.fixture";
 import { WindowPartHostFixture } from "../../fixtures/window-part-host.fixture";
 
 @Component({
@@ -159,6 +163,7 @@ describe("LiveViewService", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     globalThis.desktopTabHoldLimit = undefined;
     for (const slot of slots)
@@ -536,5 +541,64 @@ describe("LiveViewService", () => {
     TestBed.resetTestingModule();
 
     expect([TestPageComponent.destroyed, slot(0).children.length]).toEqual([2, 0]);
+  });
+
+  function moveAway(tab: Tab): LayoutService {
+    const layout = TestBed.inject(LayoutService);
+    layout.place(tab, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    return layout;
+  }
+
+  it("moves a view with a web page to its next slot without its page having left, telling no listener, while its first slot goes", async () => {
+    const content = await showAsync(plan, 0);
+    const page = MovedPageFixture.addTo(content.element);
+    const told: string[] = [];
+    views.onLeave(tab => told.push(`left ${tab.key}`));
+    views.onEnter(tab => told.push(`entered ${tab.key}`));
+
+    moveAway(plan);
+    const waiting = [views.isMoving(plan), views.isMoving(todo)];
+    slot(0).remove();
+    await showAsync(plan, 1);
+
+    expect([waiting, views.isMoving(plan), content.element.parentElement, page.calls, told]).toEqual([[true, false], false, slot(1), ["in", "moved", "moved"], []]);
+  });
+
+  it("puts a view with a web page back in its slot once the window has drawn its groups in another order", async () => {
+    const [content, concealed] = [await showAsync(plan, 0), await showAsync(todo, 1)];
+    const pages = [MovedPageFixture.addTo(content.element), MovedPageFixture.addTo(concealed.element)];
+    const layout = moveAway(firstNote);
+    await application.whenStable();
+    views.hide(todo, slot(1));
+    const [first, second] = layout.layout().documentGroups;
+
+    layout.place(plan, new TabDropTarget(DomFixture.present(second).id, 0));
+    layout.place(todo, new TabDropTarget(DomFixture.present(second).id, 0));
+    const waiting = [views.isMoving(plan), views.isMoving(todo)];
+    await application.whenStable();
+
+    expect([first?.id === second?.id, waiting, views.isMoving(plan), views.isMoving(todo)]).toEqual([false, [true, true], false, false]);
+    expect([content.element.parentElement, concealed.element.parentElement, concealed.element.inert]).toEqual([slot(0), slot(1), true]);
+    expect(pages.map(t => t.calls)).toEqual([["in", "moved", "moved"], ["in", "moved", "moved"]]);
+  });
+
+  it("tells its listeners that a view with a web page leaves while it is still there, when its slot has gone and none shows it, or its next slot isn't in the window", async () => {
+    const content = await showAsync(plan, 0);
+    MovedPageFixture.addTo(content.element);
+    const told: unknown[][] = [];
+    views.onLeave(tab => told.push([tab.key, content.element.isConnected]));
+
+    const layout = moveAway(plan);
+    slot(0).remove();
+    await application.whenStable();
+    const gone = [[...told], views.isMoving(plan), content.element.isConnected];
+    await showAsync(plan, 1);
+    told.length = 0;
+    layout.place(plan, new TabDropTarget(layout.layout().firstDocuments.id, 0));
+    slot(2).remove();
+    views.show(plan, slot(2), false);
+
+    expect(gone).toEqual([[[plan.key, true]], false, false]);
+    expect([told[0], views.isMoving(plan), content.element.parentElement]).toEqual([[plan.key, true], false, slot(2)]);
   });
 });

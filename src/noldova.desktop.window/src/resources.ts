@@ -1421,6 +1421,10 @@ export class Resources {
     [NotificationSeverity.Error]: "Error"
   };
   public static readonly webViewElement: "webview" = "webview";
+  public static readonly moveBeforeMethod: string = "moveBefore";
+  public static readonly movedCallback: string = "connectedMoveCallback";
+  public static readonly tabContentPlaceClass: string = "nol-tab-content-place";
+  public static readonly tabContentPlaceStyle: Readonly<Record<string, string>> = { position: "fixed", display: "flex", "flex-direction": "column" };
   public static readonly webViewPartitionAttribute: string = "partition";
   public static readonly webViewSourceAttribute: string = "src";
   public static readonly webViewPopupsAttribute: string = "allowpopups";
