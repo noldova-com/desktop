@@ -3147,6 +3147,10 @@ export class Resources {
     return String.isNullOrWhitespace(page) ? Resources.developerToolsLabel : `${Resources.developerToolsLabel} - ${page}`;
   }
 
+  public static formatDeveloperToolsPlaceNotKept(failure: string): string {
+    return `The place of the developer tools' window couldn't be kept, so they open where they were before: ${failure}`;
+  }
+
   public static formatDeveloperToolsNotOpened(failure: string): string {
     return `The developer tools of a web view couldn't be opened: ${failure}`;
   }

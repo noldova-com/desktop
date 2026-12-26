@@ -20,7 +20,7 @@ import { FilePresence } from "./file-presence.js";
 export class DeviceFileStore implements IDeviceFileStore {
   private readonly folder: string;
   private readonly file: string;
-  private writing: Promise<void> = Promise.resolve();
+  private working: Promise<unknown> = Promise.resolve();
 
   public constructor(folder: string, fileName: string) {
     ArgumentException.throwIfNullOrWhitespace(fileName, Resources.fileNameParameter);
@@ -29,22 +29,28 @@ export class DeviceFileStore implements IDeviceFileStore {
     this.file = join(folder, fileName);
   }
 
-  public async readAsync(): Promise<JsonObject | null> {
-    if (!await FilePresence.existsAsync(this.file))
-      return null;
-    return JsonReader.parse(await readFile(this.file, Resources.textEncoding)).toJson();
+  public readAsync(): Promise<JsonObject | null> {
+    return this.runAsync(() => this.readNowAsync());
   }
 
   public writeAsync(value: JsonObject): Promise<void> {
-    const write = this.writing.catch(() => undefined).then(() => this.writeNowAsync(value));
-    this.writing = write;
-    return write;
+    return this.runAsync(() => this.writeNowAsync(value));
   }
 
   public deleteAsync(): Promise<void> {
-    const deletion = this.writing.catch(() => undefined).then(() => rm(this.file, { force: true }));
-    this.writing = deletion;
-    return deletion;
+    return this.runAsync(() => rm(this.file, { force: true }));
+  }
+
+  private runAsync<T>(run: () => Promise<T>): Promise<T> {
+    const work = this.working.catch(() => undefined).then(run);
+    this.working = work;
+    return work;
+  }
+
+  private async readNowAsync(): Promise<JsonObject | null> {
+    if (!await FilePresence.existsAsync(this.file))
+      return null;
+    return JsonReader.parse(await readFile(this.file, Resources.textEncoding)).toJson();
   }
 
   private async writeNowAsync(value: JsonObject): Promise<void> {

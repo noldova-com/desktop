@@ -10945,7 +10945,7 @@ export declare class DeviceFileStore implements IDeviceFileStore {
   public constructor(folder: string, fileName: string);
 
   /**
-   * Reads the object kept last.
+   * Reads the object kept last, after any write still in progress.
    *
    * @returns A promise of the object, or `null` when the file does not exist.
    * @throws {JsonException} Asynchronously when the file is not JSON or holds JSON that is not an object.

@@ -137,12 +137,16 @@ export class WebViewDeveloperTools {
       event.preventDefault();
       window.close();
     });
-    window.on(Resources.closingEvent, () => void this.store.keepAsync(WebViewDeveloperTools.readState(window).toJson()));
+    window.on(Resources.closingEvent, () => void this.keepPlaceAsync(WebViewDeveloperTools.readState(window)));
     window.on(Resources.closedEvent, () => {
       this.window = null;
       this.report(false);
     });
     this.report(true);
+  }
+
+  private async keepPlaceAsync(state: WindowState): Promise<void> {
+    await this.store.writeAsync(state.toJson()).catch((error: unknown) => this.log(Resources.formatDeveloperToolsPlaceNotKept(String(error))));
   }
 
   private isKey(input: IWebViewInput): boolean {

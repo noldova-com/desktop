@@ -81,6 +81,21 @@ export class WebViewDeveloperToolsTests {
   }
 
   @TestMethod
+  public async logsAPlaceItCantKeepAndOpensWhereItWasBefore(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    harness.file.kept = { x: 300, y: 150, width: 900, height: 600, maximized: false };
+    harness.file.writeFailure = new Error("no space");
+
+    await harness.tools.openAsync();
+    harness.window().bounds = { x: 20, y: 30, width: 700, height: 500 };
+    harness.window().close();
+    await harness.tools.openAsync();
+
+    Assert.areEqual("300,150,900,600", Object.values(harness.engine.toolsOptions[1]?.bounds ?? {}).join(","));
+    Assert.areEqual("The place of the developer tools' window couldn't be kept, so they open where they were before: Error: no space", harness.logs.join("|"));
+  }
+
+  @TestMethod
   public async selectsAnElementInTheWindowItOpensOrHasOpen(): Promise<void> {
     const harness = new DeveloperToolsHarness();
 
