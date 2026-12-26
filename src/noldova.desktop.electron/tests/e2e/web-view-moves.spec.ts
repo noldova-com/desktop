@@ -123,7 +123,6 @@ test.describe("a web page whose tab moves", () => {
 
     await dropAsync(window, pageKey, firstNote, "Right", [pageKey]);
     await checkAsync("split");
-    await mainProcess.checkpointAsync("web-view-moved");
     await dropAsync(window, pageKey, firstNote, "Center", [firstNote, secondNote, pageKey]);
     await checkAsync("last tab to another group");
     await dropAsync(window, firstNote, pageKey, "Left", [firstNote]);
@@ -140,6 +139,7 @@ test.describe("a web page whose tab moves", () => {
     }
     await expect.poll(() => TabDragFixture.tabKeysOf(TabDragFixture.groupOf(window, pageKey))).toEqual([secondNote, pageKey]);
     await checkAsync("quick moves");
+    await mainProcess.checkpointAsync("web-view-moved");
     await sessions.runAsync<null>("history.back(), null");
     await expect(sessions.title).toHaveText("First");
   });
