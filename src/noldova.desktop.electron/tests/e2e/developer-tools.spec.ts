@@ -12,7 +12,6 @@ import { createServer } from "node:http";
 import "@noldova/context.core";
 
 import { ServerNotListeningException } from "./exceptions/server-not-listening.exception.ts";
-import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { DeveloperToolsFixture } from "./fixtures/developer-tools.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
@@ -72,9 +71,9 @@ test.describe("developer tools", () => {
     await tools.pressInPageAsync("F12");
     await tools.waitUntilOpenAsync();
     await expect(window.locator("[data-fixture-content=pages-content]")).toHaveAttribute("data-tools", "true");
-    await window.locator("nol-tab[data-tab-key^=\"document/pages.\"]").click();
-    await CommandSearchFixture.searchAsync(window, "Close tab");
-    await window.keyboard.press("Enter");
+    const tab = window.locator("nol-tab[data-tab-key='document/pages.page/inspecting']");
+    await tab.click();
+    await tab.locator(".nol-tab-close").click();
     await tools.waitUntilClosedAsync();
   });
 
