@@ -20548,7 +20548,9 @@ export interface IRuntimeWebViews {
    * sent.
    * @throws {WebViewFailureException} The promise rejects as `Unavailable`
    * when a file could be neither changed nor removed; what could be taken out
-   * is out by then. It also rejects when the main process can't be reached.
+   * is out by then. With `entries` it rejects so too while the system's secret
+   * storage doesn't answer or there is none, and every session then stays as
+   * it is. It also rejects when the main process can't be reached.
    * @throws {ModuleDeactivatedException} The promise rejects once the part has
    * deactivated, and nothing is sent.
    *
