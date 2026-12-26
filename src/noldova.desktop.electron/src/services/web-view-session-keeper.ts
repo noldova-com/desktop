@@ -19,6 +19,7 @@ export class WebViewSessionKeeper {
   private readonly abort: AbortController = new AbortController();
   private cleared: ReadonlySet<string> = new Set();
   private revisited: ReadonlySet<string> = new Set();
+  private marks: readonly Buffer[] = [];
   private last: string = String.empty;
   private shown: WebViewSavedSession | null;
   private isWaiting: boolean = false;
@@ -55,7 +56,8 @@ export class WebViewSessionKeeper {
     this.save(Object.isNull(history) ? null : new WebViewSavedSession(history, null));
   }
 
-  public clear(addresses: readonly string[]): void {
+  public clear(addresses: readonly string[], marks: readonly Buffer[] = []): void {
+    this.marks = [...this.marks, ...marks.filter(t => !this.marks.some(u => u.equals(t)))];
     this.cleared = new Set([...this.cleared, ...addresses]);
     this.revisited = new Set([...this.revisited].filter(t => !this.cleared.has(t)));
     this.last = String.empty;
@@ -83,7 +85,7 @@ export class WebViewSessionKeeper {
       return;
     const session = this.withKnownScroll(read);
     this.shown = session;
-    const kept = session.after(this.cleared, this.revisited);
+    const kept = session.after(this.cleared, this.revisited, this.marks);
     const text = Object.isNull(kept) ? String.empty : kept.format();
     if (Object.isNull(kept) || text === this.last)
       return;

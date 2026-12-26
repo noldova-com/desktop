@@ -475,6 +475,8 @@ export class Resources {
   public static readonly cookiesFile: string = "Cookies";
   public static readonly cookieMarksQuery: string = "SELECT DISTINCT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS mark FROM cookies WHERE is_persistent = 1 AND length(encrypted_value) > 0";
   public static readonly entriesField: string = "entries";
+  public static readonly hostsField: string = "hosts";
+  public static readonly addressesField: string = "addresses";
   public static readonly indexField: string = "index";
   public static readonly scrollField: string = "scroll";
   public static readonly pageStateField: string = "pageState";
@@ -1238,6 +1240,7 @@ export class Resources {
   public static readonly updateVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?:-internal\.(0|[1-9]\d{0,8}))?$/u;
   public static readonly sha512Algorithm: string = "sha512";
   public static readonly base64Encoding: "base64" = "base64";
+  public static readonly utf16Encoding: "utf16le" = "utf16le";
   public static readonly latin1Encoding: "latin1" = "latin1";
   public static readonly lineBreak: string = "\n";
   public static readonly updateInfoInvalid: string = "The release's information is invalid.";

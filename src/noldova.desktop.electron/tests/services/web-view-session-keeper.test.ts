@@ -93,6 +93,19 @@ export class WebViewSessionKeeperTests {
   }
 
   @TestMethod
+  public savesNoStateThatHoldsAMarkOfWhatWasTakenOutAlsoForAPageOpenedLater(): void {
+    const { keeper, record } = new KeeperHarness();
+    const state = (text: string): string => Buffer.from(text).toString("base64");
+    const entries = [{ url: "a", title: "a", pageState: state("from gone") }, { url: "b", title: "b", pageState: state("own") }];
+
+    keeper.clear([], [Buffer.from("gone")]);
+    keeper.clear([], [Buffer.from("gone"), Buffer.from("left")]);
+    keeper.saveLast(new WebViewHistory([...entries, { url: "c", title: "c", pageState: state("from left") }], 2));
+
+    Assert.areEqual(`undefined,${state("own")},undefined`, record.writes[0]?.history.entries.map(t => String(t.pageState)).join(","));
+  }
+
+  @TestMethod
   public savesAPageAgainOnceItIsVisitedAfterAClearUntilTheNextClear(): void {
     const { keeper, record } = new KeeperHarness();
     const history = WebViewSessionKeeperTests.session(["a", "b", "a"]).history;

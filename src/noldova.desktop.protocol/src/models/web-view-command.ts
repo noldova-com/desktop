@@ -22,8 +22,10 @@ export class WebViewCommand {
   private static readonly SEND_FIELDS: readonly string[] = [Resources.methodField, Resources.paramsField, Resources.timeoutField];
   private static readonly ACTIONS: readonly WebViewAction[] = Object.values(WebViewAction);
   private static readonly DATA_KINDS: readonly WebViewDataKind[] = Object.values(WebViewDataKind);
+  private static readonly KEPT_FIELDS: readonly string[] = [Resources.hostsField, Resources.addressesField];
   private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
-  private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData, WebViewAction.FindStoredSites];
+  private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData, WebViewAction.FindStoredSites,
+    WebViewAction.RemoveKeptEntries];
 
   public readonly call: number;
   public readonly module: string;
@@ -91,6 +93,8 @@ export class WebViewCommand {
         return WebViewCommand.isOfProfile(value, Resources.originField, t => Object.isString(t) && WebViewCommand.isOrigin(t));
       case WebViewAction.FindStoredSites:
         return WebViewCommand.isOfProfile(value, Resources.originsField, t => WebViewCommand.isOrigins(t));
+      case WebViewAction.RemoveKeptEntries:
+        return Object.isString(value) ? Resources.profileKeyPattern.test(value) : WebViewCommand.isOfProfile(value, Resources.entriesField, t => WebViewCommand.isKeptEntries(t));
       default:
         return Object.isNull(value);
     }
@@ -105,6 +109,26 @@ export class WebViewCommand {
 
   private static isKinds(value: unknown): boolean {
     return Array.isArray(value) && value.length > 0 && new Set(value).size === value.length && value.every(t => WebViewCommand.DATA_KINDS.some(u => u === t));
+  }
+
+  private static isKeptEntries(value: unknown): boolean {
+    if (!Object.isPlainObject(value) || Object.keys(value).some(t => !WebViewCommand.KEPT_FIELDS.includes(t)))
+      return false;
+    const hosts = WebViewCommand.readList(value, Resources.hostsField);
+    const addresses = WebViewCommand.readList(value, Resources.addressesField);
+    if (!Array.isArray(hosts) || !Array.isArray(addresses))
+      return false;
+    const count = hosts.length + addresses.length;
+    return count > 0 && count <= Resources.webViewKeptEntriesLimit && hosts.every(t => Object.isString(t) && WebViewCommand.isHost(t))
+      && addresses.every(t => Object.isString(t) && t.length <= Resources.webViewAddressLimit && Resources.webViewSitePattern.test(t));
+  }
+
+  private static readList(value: object, field: string): unknown {
+    return Reflect.has(value, field) ? Reflect.get(value, field) : [];
+  }
+
+  private static isHost(value: string): boolean {
+    return Resources.webViewSitePrefixes.some(t => WebViewCommand.isOrigin(`${t}${value}`));
   }
 
   private static isOrigins(value: unknown): boolean {

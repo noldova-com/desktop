@@ -67,6 +67,15 @@ export class RuntimePart implements IRuntimePart {
         return null;
       }
     });
+    context.registerMethod(Resources.forgetMethod, {
+      handleAsync: async request => {
+        await views.removeKeptEntriesAsync(Resources.mainProfile, request.payload === null ? undefined : {
+          hosts: RuntimePart.texts(request.payload, Resources.hostsField),
+          addresses: RuntimePart.texts(request.payload, Resources.addressesField)
+        });
+        return null;
+      }
+    });
     context.registerMethod(Resources.controlMethod, {
       handleAsync: async request => {
         const view = Number(RuntimePart.field(request.payload, Resources.viewField));
@@ -268,6 +277,11 @@ export class RuntimePart implements IRuntimePart {
 
   private static field(value: unknown, name: string): unknown {
     return Object.isPlainObject(value) ? new Map<string, unknown>(Object.entries(value)).get(name) : undefined;
+  }
+
+  private static texts(value: unknown, name: string): readonly string[] {
+    const texts = RuntimePart.field(value, name);
+    return Array.isArray(texts) ? texts.map(t => String(t)) : [];
   }
 
   private static find(views: IRuntimeWebViews, view: number): string {

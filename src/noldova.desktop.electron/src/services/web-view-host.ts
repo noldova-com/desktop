@@ -58,6 +58,7 @@ import type { WebViewPoint } from "../models/web-view-point.js";
 import { WebViewProfile } from "../models/web-view-profile.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
+import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { OpenWebView } from "./open-web-view.js";
@@ -495,6 +496,8 @@ export class WebViewHost {
       return this.list(command);
     if (command.action === WebViewAction.ClearProfile)
       return this.clearProfileAsync(command);
+    if (command.action === WebViewAction.RemoveKeptEntries)
+      return this.removeKeptAsync(command);
     if (command.action === WebViewAction.FindStoredSites)
       return this.findStoredSitesAsync(command);
     if (command.action === WebViewAction.SetPrivacy || command.action === WebViewAction.ClearSiteData)
@@ -571,11 +574,9 @@ export class WebViewHost {
     const profileKey = reader?.readString(Resources.profileKeyField) ?? String(command.value);
     const named = reader?.readValue(Resources.kindsField);
     const kinds = Array.isArray(named) ? WebViewHost.DATA_KINDS.filter(t => named.includes(t)) : WebViewHost.DATA_KINDS;
-    const views = [...this.views.values()].filter(t => t.info.module === command.module && t.info.profileKey === profileKey);
-    if (kinds.includes(WebViewDataKind.SiteData)) {
-      const id = Resources.formatWebViewPartition(command.module, profileKey);
-      this.profileClears.set(id, this.clearsOf(id) + 1);
-    }
+    const views = this.viewsOf(command.module, profileKey);
+    if (kinds.includes(WebViewDataKind.SiteData))
+      this.noteClear(command.module, profileKey);
     for (const open of views)
       WebViewHost.clearView(open, kinds);
     const clears = await Promise.all(kinds.map(t => this.clearKindAsync(t, command.module, profileKey)));
@@ -585,6 +586,27 @@ export class WebViewHost {
       for (const open of views)
         this.report(open, WebViewHost.createEvent(open, WebViewEventKind.ProfileCleared, { [Resources.profileKeyField]: profileKey }));
     return new WebViewAnswered(command.call);
+  }
+
+  private async removeKeptAsync(command: WebViewCommand): Promise<WebViewAnswered> {
+    const reader = Object.isString(command.value) ? null : JsonReader.fromValue(command.value);
+    const profileKey = reader?.readString(Resources.profileKeyField) ?? String(command.value);
+    const removal = Object.isNull(reader) ? null : WebViewSessionRemoval.fromJson(reader.readValue(Resources.entriesField));
+    const { folder } = await this.profiles.readAsync(command.module, profileKey);
+    this.noteClear(command.module, profileKey);
+    for (const open of this.viewsOf(command.module, profileKey))
+      open.removeKept(removal);
+    const isRemoved = await (Object.isNull(removal) ? this.store.dropProfileAsync(folder, command.module) : this.store.removeAsync(folder, command.module, removal));
+    return isRemoved ? new WebViewAnswered(command.call) : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+  }
+
+  private viewsOf(module: string, profileKey: string): readonly OpenWebView[] {
+    return [...this.views.values()].filter(t => t.info.module === module && t.info.profileKey === profileKey);
+  }
+
+  private noteClear(module: string, profileKey: string): void {
+    const id = Resources.formatWebViewPartition(module, profileKey);
+    this.profileClears.set(id, this.clearsOf(id) + 1);
   }
 
   private static clearView(open: OpenWebView, kinds: readonly WebViewDataKind[]): void {

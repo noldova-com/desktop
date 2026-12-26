@@ -10193,7 +10193,7 @@ export interface IModuleLog {
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
  * `setControlledAsync`, `leaveFullScreenAsync`, `setDownloadsAsync`, `setFilteredAsync`,
- * `setPrivacyAsync`, `clearSiteDataAsync`, `findStoredSitesAsync` and `clearProfileAsync`, and their relay's `sendAsync`
+ * `setPrivacyAsync`, `clearSiteDataAsync`, `findStoredSitesAsync`, `clearProfileAsync` and `removeKeptEntriesAsync`, and their relay's `sendAsync`
  * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
  * activation registers the same names again.
  */
@@ -20530,6 +20530,40 @@ export interface IRuntimeWebViews {
   clearProfileAsync(profileKey: string, kinds?: readonly WebViewDataKind[]): Promise<void>;
 
   /**
+   * Takes pages out of the sessions the host keeps on the disk for a
+   * profile's views under their `sessionKey`, such as those the person
+   * removed from the history, also one that stands only in Back or Forward,
+   * with its form text. It covers the views of every window and those that
+   * haven't opened since the start. An open view keeps its Back and Forward
+   * and the page it shows, but saves none of the pages again until it goes to
+   * one of them once more. Where a page can't be taken out by itself, such as
+   * the one a view would come back to, the view's whole session goes.
+   *
+   * @param profileKey The profile's key.
+   * @param entries The pages, 1 to 100 hosts and addresses together; all
+   * pages when omitted.
+   * @returns A promise that settles once the files hold nothing of the pages.
+   * @throws {ArgumentException} The promise rejects when the key, a host or an
+   * address is invalid, or there are none or more than 100, and nothing is
+   * sent.
+   * @throws {WebViewFailureException} The promise rejects as `Unavailable`
+   * when a file could be neither changed nor removed; what could be taken out
+   * is out by then. It also rejects when the main process can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function forgetSiteAsync(context: IRuntimePartContext, host: string): Promise<void> {
+   *   await context.webViews.removeKeptEntriesAsync("default", { hosts: [host] });
+   * }
+   * ```
+   */
+  removeKeptEntriesAsync(profileKey: string, entries?: IWebViewKeptEntries): Promise<void>;
+
+  /**
    * Reports every event of the module's views but the relay's.
    *
    * @param listener Hears each event, with its view's id.
@@ -20578,6 +20612,26 @@ export interface IWebViewFilter {
    * @returns A promise of the injection, or of `null` for none.
    */
   injectAsync?(document: WebViewDocument): Promise<WebViewInjection | null>;
+}
+
+/**
+ * The pages {@link IRuntimeWebViews.removeKeptEntriesAsync} takes out of the
+ * kept sessions: those of the sites it names and those at the addresses it
+ * names.
+ */
+export interface IWebViewKeptEntries {
+  /**
+   * The sites, each a host as `URL.host` gives it, with the port where it
+   * isn't the usual one, such as `example.com` or `localhost:8080`. A
+   * subdomain is a site of its own.
+   */
+  readonly hosts?: readonly string[];
+
+  /**
+   * The pages' addresses, each with http or https. What stands after `#`
+   * doesn't count, nor do a user name and a password in the address.
+   */
+  readonly addresses?: readonly string[];
 }
 
 /**
