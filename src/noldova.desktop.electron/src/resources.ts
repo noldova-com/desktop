@@ -1198,7 +1198,8 @@ export class Resources {
     if ((isArea || sealed.has(field) || isText(field) || field instanceof HTMLInputElement && field.type === "file") && ![...typed].some(ref => ref.deref() === field))
       typed.add(new WeakRef(field));
   };
-  const holdsTyped = node => sealed.has(node) || node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ? node.value !== "" && node.value !== node.defaultValue : node.textContent.trim() !== "";
+  const holdsTyped = node => sealed.has(node)
+    || (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ? node.value !== "" && node.value !== node.defaultValue : node.textContent.trim() !== "");
   const hasUnsent = () => {
     [...typed].filter(ref => ref.deref() === undefined).forEach(ref => typed.delete(ref));
     return [...typed].map(ref => ref.deref()).some(node => node?.isConnected === true && holdsTyped(node)) || isLate && elementsOf(document).some(node => (isText(node) || isEditable(node)) && holdsTyped(node));
