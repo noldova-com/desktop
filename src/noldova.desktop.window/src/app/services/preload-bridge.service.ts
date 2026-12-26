@@ -419,6 +419,17 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
+  public async readInFrontAsync(): Promise<boolean> {
+    return await this.bridge.readInFront() === true;
+  }
+
+  public onInFront(listener: (isInFront: boolean) => void): () => void {
+    return this.bridge.onInFront(t => {
+      if (Object.isBoolean(t))
+        listener(t);
+    });
+  }
+
   public async actOnWindowAsync(action: WindowAction): Promise<boolean> {
     return await this.bridge.actOnWindow(action) === true;
   }
@@ -860,6 +871,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFullScreen))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readMaximized))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onMaximized))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readInFront))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onInFront))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWindow))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeCommand))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeOpenPath))) &&

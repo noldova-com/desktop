@@ -102,6 +102,8 @@ describe("PreloadBridgeService", () => {
     onFullScreen: (): (() => void) => () => undefined,
     readMaximized: (): Promise<unknown> => Promise.resolve(false),
     onMaximized: (): (() => void) => () => undefined,
+    readInFront: (): Promise<unknown> => Promise.resolve(true),
+    onInFront: (): (() => void) => () => undefined,
     actOnWindow: (): Promise<unknown> => Promise.resolve(true),
     takeCommand: (): Promise<unknown> => Promise.resolve(null),
     takeOpenPath: (): Promise<unknown> => Promise.resolve(null),
@@ -209,6 +211,8 @@ describe("PreloadBridgeService", () => {
     ["no onFullScreen", { ...complete, onFullScreen: null }],
     ["no readMaximized", { ...complete, readMaximized: null }],
     ["no onMaximized", { ...complete, onMaximized: null }],
+    ["no readInFront", { ...complete, readInFront: null }],
+    ["no onInFront", { ...complete, onInFront: null }],
     ["no actOnWindow", { ...complete, actOnWindow: null }],
     ["no takeCommand", { ...complete, takeCommand: null }],
     ["no takeOpenPath", { ...complete, takeOpenPath: null }],
@@ -1228,6 +1232,26 @@ describe("PreloadBridgeService", () => {
     bridge.changeMaximized(true);
 
     expect(reads).toEqual([false, true, false]);
+    expect(reports).toEqual([true, false]);
+  });
+
+  it("reads whether the window is in front, counting anything but a yes as no, and passes on each yes or no it reports", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const reports: boolean[] = [];
+    const reads: boolean[] = [];
+
+    for (const value of [false, null])
+      reads.push(await service.readInFrontAsync().finally(() => bridge.inFront = Promise.resolve(value)));
+    reads.push(await service.readInFrontAsync());
+    const stop = service.onInFront(t => reports.push(t));
+    bridge.changeInFront(true);
+    bridge.changeInFront("yes");
+    bridge.changeInFront(false);
+    stop();
+    bridge.changeInFront(true);
+
+    expect(reads).toEqual([true, false, false]);
     expect(reports).toEqual([true, false]);
   });
 

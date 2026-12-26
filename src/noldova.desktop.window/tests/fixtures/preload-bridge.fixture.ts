@@ -29,6 +29,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly trayListeners: Set<(isAvailable: unknown) => void> = new Set();
   private readonly fullScreenListeners: Set<(isFullScreen: unknown) => void> = new Set();
   private readonly maximizedListeners: Set<(isMaximized: unknown) => void> = new Set();
+  private readonly inFrontListeners: Set<(isInFront: unknown) => void> = new Set();
   private readonly webViewListeners: Set<(event: unknown) => void> = new Set();
   private readonly webViewShortcutListeners: Set<(stroke: unknown) => void> = new Set();
   private readonly webViewInputListeners: Set<(input: unknown) => void> = new Set();
@@ -61,6 +62,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public trayAvailable: Promise<unknown> = Promise.resolve(true);
   public fullScreen: Promise<unknown> = Promise.resolve(false);
   public maximized: Promise<unknown> = Promise.resolve(false);
+  public inFront: Promise<unknown> = Promise.resolve(true);
   public windowAnswer: unknown = true;
   public openPath: unknown = null;
   public readonly waitingCommands: unknown[] = [];
@@ -173,6 +175,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public get maximizedListenerCount(): number {
     return this.maximizedListeners.size;
+  }
+
+  public get inFrontListenerCount(): number {
+    return this.inFrontListeners.size;
   }
 
   public get closeListenerCount(): number {
@@ -508,6 +514,20 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public onMaximized(listener: (isMaximized: unknown) => void): () => void {
     this.maximizedListeners.add(listener);
     return () => this.maximizedListeners.delete(listener);
+  }
+
+  public readInFront(): Promise<unknown> {
+    return this.inFront;
+  }
+
+  public onInFront(listener: (isInFront: unknown) => void): () => void {
+    this.inFrontListeners.add(listener);
+    return () => this.inFrontListeners.delete(listener);
+  }
+
+  public changeInFront(isInFront: unknown): void {
+    for (const listener of this.inFrontListeners)
+      listener(isInFront);
   }
 
   public changeMaximized(isMaximized: unknown): void {

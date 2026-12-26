@@ -24,6 +24,7 @@ export interface IPageBridge {
 
   request(method: string, payload: unknown): Promise<unknown>;
   readBuild(): Promise<unknown>;
+  readInFront(): Promise<unknown>;
   readLayout(): Promise<unknown>;
   writeLayout(layout: unknown): Promise<unknown>;
   readStartup(): Promise<IStartupState | null>;

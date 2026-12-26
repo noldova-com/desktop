@@ -43,7 +43,7 @@ export class PreloadTests {
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
-      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "browserDefaults", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "setDeveloperToolsLook", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
@@ -316,6 +316,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["readTrayAvailable"]),
       PreloadTests.invoke(api["readFullScreen"]),
       PreloadTests.invoke(api["readMaximized"]),
+      PreloadTests.invoke(api["readInFront"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
       PreloadTests.invoke(api["browserDefaults"], "browser", false),
       PreloadTests.invoke(api["takeBrowserLinks"], "browser"),
@@ -376,6 +377,7 @@ export class PreloadTests {
       ["desktop:readTrayAvailable"],
       ["desktop:readFullScreen"],
       ["desktop:readMaximized"],
+      ["desktop:readInFront"],
       ["desktop:windowAction", "Minimize"],
       ["desktop:browserDefaults", "browser", false],
       ["desktop:takeBrowserLinks", "browser"],
@@ -472,6 +474,7 @@ export class PreloadTests {
   @TestData("onTrayAvailable", "desktop:trayAvailable", 1)
   @TestData("onFullScreen", "desktop:fullScreen", 1)
   @TestData("onMaximized", "desktop:maximized", 1)
+  @TestData("onInFront", "desktop:inFront", 1)
   @TestData("onWebViewEvent", "desktop:webViewEvent", 1)
   @TestData("onWebViewShortcut", "desktop:webViewShortcut", 1)
   @TestData("onWebViewInput", "desktop:webViewInput", 1)
