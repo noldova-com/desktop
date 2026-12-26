@@ -26,6 +26,7 @@ import { WebViewMouseCommand } from "../models/web-view-mouse-command.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
+import { WebViewFrameOrigins } from "./web-view-frame-origins.js";
 
 export class ElectronWebViewContents implements IWebViewContents {
   private readonly page: WebContents;
@@ -95,6 +96,10 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public readFrameIds(): readonly number[] {
     return this.page.mainFrame.framesInSubtree.map(t => t.frameTreeNodeId);
+  }
+
+  public readFrameOrigins(): readonly string[] {
+    return WebViewFrameOrigins.read(() => this.page.mainFrame.framesInSubtree);
   }
 
   public restoreHistoryAsync(history: WebViewHistory): Promise<void> {
