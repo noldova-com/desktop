@@ -57,6 +57,7 @@ export class PageComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly content: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("content");
   private readonly handles: IWebViewHandle[] = [];
+  protected readonly isInFront: Signal<boolean> = inject(WindowPartTokens.windowInFront);
   protected readonly paneName: string = "pages.page";
   private isClosed: boolean = false;
 
