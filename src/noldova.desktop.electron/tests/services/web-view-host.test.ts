@@ -2969,22 +2969,22 @@ export class WebViewHostTests {
       for (const input of pressed.splice(0))
         prevented.push(contents.prevent("before-input-event", input));
     };
-    const relay = async (params: JsonObject, ...inputs: JsonObject[]): Promise<void> => {
-      pressed.push(...inputs);
+    const relay = async (params: JsonObject, heard: JsonObject): Promise<void> => {
+      pressed.push(heard);
       await this.commandAsync(launcher, connection, WebViewAction.Send, "1", { method: "Input.dispatchKeyEvent", params, timeoutMilliseconds: 1000 });
     };
     const reload = WebViewHostTests.input("r", "KeyR", true, "linux");
 
-    await relay({ type: "keyDown", key: "r", code: "KeyR", modifiers: 2 }, reload, reload);
+    for (const sent of [{ key: "r", code: "KeyR", modifiers: 2 }, { key: "r", modifiers: 2 }, { key: "r", code: "KeyQ", modifiers: 2 }, { key: "R", code: "KeyR", modifiers: 2 }, { key: "r", code: "KeyR", modifiers: 10 }]) {
+      await relay({ type: "keyDown", ...sent }, reload);
+      prevented.push(contents.prevent("before-input-event", reload));
+    }
     await relay({ type: "rawKeyDown", key: "r", modifiers: 2 }, { ...reload, code: "Numpad1" });
-    await relay({ type: "keyDown", key: "r", code: "KeyQ", modifiers: 2 }, reload);
-    await relay({ type: "keyDown", key: "r", code: "KeyR", modifiers: 10 }, reload);
-    await relay({ type: "keyUp", key: "r", code: "KeyR", modifiers: 2 }, reload);
-    await relay({ type: "keyDown", key: "t", code: "KeyT", modifiers: 2 });
+    await relay({ type: "keyUp", key: "r", code: "KeyR", modifiers: 2 }, { ...reload, type: "keyUp" });
     prevented.push(contents.prevent("before-input-event", WebViewHostTests.input("t", "KeyT", true, "linux")));
 
-    Assert.areEqual("false,true,false,true,true,true,true", prevented.join(","));
-    Assert.areEqual(5, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
+    Assert.areEqual("false,true,false,true,false,true,false,true,false,true,false,false,true", prevented.join(","));
+    Assert.areEqual(6, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
   }
 
   @TestMethod
@@ -3064,6 +3064,53 @@ export class WebViewHostTests {
     Assert.areEqual("keyDown r control", passedOn);
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
     Assert.areEqual("false,true", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => String(t["hadRecentInput"])).join(","));
+  }
+
+  @TestMethod
+  public async givesTheRelaysReleaseHeldBehindAPressToThePageWithoutCountingItForALaterPress(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.KEYS });
+    const window = MainProcessStartFixture.firstWindow(electron);
+    electron.ipcMain.send("desktop:webViewShortcuts", MainProcessStartFixture.trustedEvent("linux", window.id), ["Mod+J"]);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const reload = WebViewHostTests.input("r", "KeyR", true, "linux");
+    const prevented: boolean[] = [];
+    contents.onInput = () => prevented.push(contents.prevent("before-input-event", { ...reload, type: "keyUp" }));
+
+    contents.prevent("before-input-event", WebViewHostTests.input("j", "KeyJ", true, "linux"));
+    await this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+      { method: "Input.dispatchKeyEvent", params: { type: "keyUp", key: "r", code: "KeyR", modifiers: 2 }, timeoutMilliseconds: 1000 });
+    contents.inputs.splice(0);
+    WebViewHostTests.answer(electron, "linux", window, 1, true);
+    prevented.push(contents.prevent("before-input-event", reload));
+
+    Assert.areEqual("true,false,true", prevented.join(","));
+    Assert.areEqual("keyUp r", contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+    Assert.areEqual(1, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
+  }
+
+  @TestMethod
+  public async tellsThePaneNothingOfAWatchedKeyTheRelaySends(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ ...WebViewHostTests.KEYS.toJson(), watchedKeys: [{ name: "pan", keys: ["Space"] }] });
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: declaration });
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    contents.onInput = event => contents.prevent("before-input-event", WebViewHostTests.input(" ", "Space", false, "linux", event.type));
+    const send = (type: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+      { method: "Input.dispatchKeyEvent", params: { type, key: " ", code: "Space" }, timeoutMilliseconds: 1000 });
+
+    await send("rawKeyDown");
+    await send("keyUp");
+    contents.prevent("before-input-event", WebViewHostTests.input(" ", "Space", false, "linux"));
+    await send("keyUp");
+    await Condition.waitAsync(() => WebViewHostTests.watched(window).length > 0);
+    const whileHeld = WebViewHostTests.watched(window).join(",");
+    contents.prevent("before-input-event", WebViewHostTests.input(" ", "Space", false, "linux", "keyUp"));
+    await Condition.waitAsync(() => WebViewHostTests.watched(window).length > 1);
+
+    Assert.areEqual("{\"name\":\"pan\",\"isDown\":true}", whileHeld);
+    Assert.areEqual("{\"name\":\"pan\",\"isDown\":true},{\"name\":\"pan\",\"isDown\":false}", WebViewHostTests.watched(window).join(","));
   }
 
   @TestMethod

@@ -142,6 +142,9 @@ test.describe("developer tools", () => {
     await PageBridgeFixture.payloadAsync(window, "pages.click", { view: 0, x: 30, y: 150, button: "right" });
     await PageBridgeFixture.payloadAsync(window, "pages.press", { view: 0, key: "F12", code: "F12", nativeKeyCode: 0 });
     await expect.poll(() => menus.readAsync("heard")).toBe("menu F12 ");
+    for (const pair of [{ key: "F12", code: "KeyA" }, { key: "f12", code: "F12" }, { key: "f12", code: "KeyA" }])
+      await PageBridgeFixture.payloadAsync(window, "pages.press", { view: 0, ...pair, nativeKeyCode: 0 });
+    await expect.poll(() => menus.readAsync("heard")).toBe("menu F12 F12 F12 F12 ");
     expect([await tools.countAsync(), await menus.menu.count()]).toEqual([0, 0]);
 
     expect(await tools.openAsync(id)).toBe(true);

@@ -293,7 +293,8 @@ While a view has focus, the person's presses go to its page, except the keys the
 - The `Key` event reaches the window part alone, through `handle.subscribe`, since a press belongs to the pane on screen; the runtime's `onViewEvent` never reports one.
 - A stated limit: after a navigation, the engine holds the new page from the screen until its first contentful paint, or for 500 ms when the page paints nothing, such as an empty body, the same hold that keeps a click from a view behind another tab, and a key pressed in that time passes the host's judging but never reaches the page, as in a web browser on the same engine.
   The host leaves the engine's hold on, since turning it off would show a blank view during each navigation; a test that sends keys to a page gives it visible content, or waits for its `first-contentful-paint` entry.
-- Only the person's presses are judged: a key the runtime part sends through the relay goes on to the view's page as sent, even when the module declares it, and never raises `Key`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
+- Only the person's presses are judged: a key the runtime part sends through the relay never counts as theirs, however its `key` and `code` are written.
+  It goes on to the view's page as sent, even when the module declares or watches it, and never raises `Key` or `WatchedKey`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
 ### Closing something open over a page
 
 While a page has the focus, its clicks and keys go to the page alone, so the window part doesn't notice a click or Escape there that should close something of its own, such as a list below its toolbar.

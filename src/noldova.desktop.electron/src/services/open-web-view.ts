@@ -33,6 +33,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js";
+import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
 import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
@@ -142,7 +143,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly lookupsSettled: (() => void)[] = [];
   private readonly redirects: Set<number> = new Set();
   private readonly pagePolicies: Map<number, WebViewNavigationPolicy> = new Map();
-  private readonly relayKeys: IKeyStroke[] = [];
+  private isSendingRelayKeys: boolean = false;
   private accessKeyPress: IKeyStroke | null = null;
   private readonly enabledDomains: Map<string, EnabledDomain> = new Map();
   private readonly replays: IKeyStroke[] = [];
@@ -808,9 +809,6 @@ export class OpenWebView implements IWebViewPressTarget {
       return OpenWebView.fail(call, WebViewFailureKind.ShortcutRefused);
     if (Object.isNull(stroke) ? this.pastesSelection(method, params) : WebViewKeyInput.usesClipboardNumber(params) || WebViewKeyInput.read(params).some(t => WebViewKeyInput.usesClipboard(t)))
       return OpenWebView.fail(call, WebViewFailureKind.ClipboardRefused);
-    const relayKey = !Object.isNull(stroke) && Resources.keyDownInputs.includes(String(params[Resources.typeField])) ? stroke : null;
-    if (!Object.isNull(relayKey))
-      this.relayKeys.push(relayKey);
     this.asked.resolve(this.policy);
     const abort = new AbortController();
     return new Promise<WebViewAnswered>(resolve => {
@@ -818,7 +816,6 @@ export class OpenWebView implements IWebViewPressTarget {
         this.endings.delete(end);
         this.attachWaits.delete(go);
         abort.abort();
-        this.forgetRelayKey(relayKey);
         resolve(answer);
       };
       const end = (kind: WebViewFailureKind): void => finish(OpenWebView.fail(call, kind));
@@ -2767,7 +2764,8 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private hearKey(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {
     const observed = new ObservedPreventableEvent(event);
-    this.watchInput(guest, input);
+    if (!this.isSendingRelayKeys)
+      this.watchInput(guest, input);
     this.judgeInput(guest, observed, input);
     if (observed.isPrevented || !Resources.everyFrameKeyTypes.includes(input.type))
       return;
@@ -2800,15 +2798,15 @@ export class OpenWebView implements IWebViewPressTarget {
       this.accessKeyPress = null;
     if (this.isAnswerAwaited || this.undeliveredInputs.length > 0) {
       event.preventDefault();
-      const heldRelayKey = isDown ? this.relayKeys.find(t => OpenWebView.isSameStroke(t, stroke)) : undefined;
-      this.forgetRelayKey(heldRelayKey ?? null);
-      const held = new WebViewHeldInput(input, Object.isUndefined(heldRelayKey) ? HeldInputKind.Typed : HeldInputKind.Relayed);
+      const held = new WebViewHeldInput(input, this.isSendingRelayKeys ? HeldInputKind.Relayed : HeldInputKind.Typed);
       if (this.isAnswerAwaited)
         this.heldInputs = [...this.heldInputs, held];
       else
         this.undeliveredInputs = [...this.undeliveredInputs, held];
       return;
     }
+    if (this.isSendingRelayKeys)
+      return;
     if (!isDown) {
       this.declinedKey = null;
       if (this.dismissal.takesUp(input))
@@ -2817,9 +2815,6 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     if (input.isAutoRepeat && !Object.isNull(this.declinedKey) && OpenWebView.isSameStroke(this.declinedKey, stroke))
       return;
-    const relayKey = this.relayKeys.find(t => OpenWebView.isSameStroke(t, stroke));
-    if (!Object.isUndefined(relayKey))
-      return this.forgetRelayKey(relayKey);
     if (!this.isFullScreenValue && this.dismissal.takesDown(input)) {
       event.preventDefault();
       return;
@@ -2926,17 +2921,25 @@ export class OpenWebView implements IWebViewPressTarget {
       this.menu.noteAgentInput();
       this.lastRelay = this.now();
       OpenWebView.expectKeys(guest);
-      this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
+      if (Resources.keyDownInputs.includes(input.type))
+        this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
       this.relayCopies += events.filter(t => Resources.personInputTypes.includes(t.type)).length;
+      this.sendRelayKeys(guest, events);
+      return;
     }
     for (const event of events)
       guest.sendInputEvent(event);
   }
 
-  private forgetRelayKey(stroke: IKeyStroke | null): void {
-    const index = Object.isNull(stroke) ? -1 : this.relayKeys.indexOf(stroke);
-    if (index >= 0)
-      this.relayKeys.splice(index, 1);
+  private sendRelayKeys(guest: IWebViewContents, events: readonly IWebViewKeyEvent[]): void {
+    this.isSendingRelayKeys = true;
+    try {
+      for (const event of events)
+        guest.sendInputEvent(event);
+    }
+    finally {
+      this.isSendingRelayKeys = false;
+    }
   }
 
   private emitRefusedNavigation(url: string, isRedirect: boolean, isFromPress: boolean): void {
@@ -3007,8 +3010,7 @@ export class OpenWebView implements IWebViewPressTarget {
     }
     const events = WebViewKeyInput.readPressed(params);
     OpenWebView.expectKeys(guest);
-    for (const event of events)
-      guest.sendInputEvent(event);
+    this.sendRelayKeys(guest, events);
     if (this.focus.isHeld && WebViewKeyInput.endsStroke(events))
       await this.untilKeysHandledAsync(guest);
     return {};
