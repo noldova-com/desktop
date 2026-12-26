@@ -336,6 +336,47 @@ export class WebViewHistorySwipeTests {
   }
 
   @TestMethod
+  @TestData(20, 0, -10)
+  @TestData(480, 500, 10)
+  public remembersEachScrollerOfAShadowThePointerComesTo(before: number, after: number, delta: number): void {
+    const host = new FakeScrollElement(500, "visible");
+    const shadow = new FakeScrollRoot(host);
+    const first = new FakeScrollElement(1000, "auto");
+    const second = new FakeScrollElement(1000, "auto");
+    const frame = new FakeScrollElement(500, "visible", second);
+    for (const element of [first, second, frame])
+      element.root = shadow;
+    second.scrollLeft = before;
+    const page = new FakeScrollPage(host);
+    page.point([first, shadow, host]);
+    page.point([frame, second, shadow, host]);
+
+    page.scroll(second, after, 1000);
+
+    Assert.areEqual("true false 1", `${String(page.keeps(frame, delta, 1000))} ${String(page.keeps(frame, delta, 1001))} ${shadow.listeners.length}`);
+  }
+
+  @TestMethod
+  @TestData(500, 10)
+  @TestData(0, -10)
+  public leavesASwipeFreeOverAScrollerOfAShadowThatStoodAtItsEdgeAllAlong(left: number, delta: number): void {
+    const host = new FakeScrollElement(500, "visible");
+    const shadow = new FakeScrollRoot(host);
+    const first = new FakeScrollElement(1000, "auto");
+    const second = new FakeScrollElement(1000, "auto");
+    first.root = shadow;
+    second.root = shadow;
+    second.scrollLeft = left;
+    const page = new FakeScrollPage(host);
+    page.point([first, shadow, host]);
+    page.point([second, shadow, host]);
+
+    page.wheel([second, shadow, host], delta, 1000);
+
+    Assert.areEqual("true", page.isFree);
+  }
+
+  @TestMethod
   @TestData(20, 0, -90, "false")
   @TestData(480, 500, 90, "false")
   @TestData(0, 0, -90, "true")

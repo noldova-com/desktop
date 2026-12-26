@@ -1022,9 +1022,9 @@ export class Resources {
     for (const root of path.filter(t => t instanceof ShadowRoot && !roots.has(t))) {
       roots.add(root);
       root.addEventListener("scroll", noteScroll, { capture: true, passive: true });
-      for (const element of path.filter(t => t instanceof Element && t.getRootNode() === root && !places.has(t)))
-        remember(element, -Infinity);
     }
+    for (const element of path.filter(t => t instanceof Element && !places.has(t) && t.getRootNode() instanceof ShadowRoot))
+      remember(element, -Infinity);
   };
   const tell = (event, isLeft) => globalThis.noldovaNoteHistory?.(JSON.stringify({ sideways: event.deltaX, down: event.deltaY, isFree: isLeft, isInner: parent !== self }));
   const keeps = (element, delta, since) => {
