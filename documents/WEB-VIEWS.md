@@ -320,12 +320,15 @@ The link is an `address` and a `pointer`, the last place of the person's mouse i
 It tells the link again as the mouse moves over it, so what shows the address can keep out of the mouse's way.
 It tells `null` once there is none: the mouse or the focus left the link, or the page went away or crashed.
 
-- The host listens only while a part does, sends the newest link at most once every 16 ms, and tells only the view's own window; the link is never logged, saved or sent to the runtime part.
+- The host listens to the page's links only while a part does, sends the newest link at most once every 16 ms, and tells only the view's own window; the link is never logged, saved or sent to the runtime part.
 - An agent's mouse and focus don't count: once the runtime part sends an `Input` call, `DOM.focus`, `Runtime.evaluate` or `Runtime.callFunctionOn`, a new address counts only after the person moves the mouse, turns the wheel or presses something in the page.
-  The link the call itself brought stays uncounted until the person presses something in the page, the link is gone or the page is another, since the engine names a focused link again each time the mouse leaves another one.
+  The engine names a focused link again each time the mouse leaves another one, so after such a call, until the person presses something in the page or the page is another, the host asks the page's frames whether the mouse is over the link before it tells it.
 - The address is the page's own text, as the engine gives it, such as `https://example.com/a`, `mailto:` or `javascript:`; the part shows it as text and never loads it.
   One longer than 4,096 characters has its middle replaced by `…`.
-- The engine doesn't say when the mouse leaves a link in a frame of another site, so the host drops that link itself once the mouse is outside the frame, or the frame shows another document, and tells it again when the mouse comes back.
+- The engine doesn't say which frame a link is in, so when a frame shows another document, the host asks the frames whether the link is still under the mouse or has the focus, and drops it if not.
+- The link under the mouse is gone once the mouse leaves the view for another part of the window, another view or another window, and is told again when the mouse is back over it.
+  A mouse a test moves through the DevTools protocol never leaves a view, so such a test moves it off the link first.
+- The frames answer with the links under the mouse or with the focus and never hear the address; no answer within a second counts as none.
 - A stated limit: the engine reports a link the page's own script focuses like one the person reached with the keyboard, so that one counts too.
 
 ## The runtime's controls

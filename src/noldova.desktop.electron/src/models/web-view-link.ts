@@ -25,6 +25,13 @@ export class WebViewLink {
     return this.address === other?.address && this.pointer?.x === other.pointer?.x && this.pointer?.y === other.pointer?.y;
   }
 
+  public cut(): WebViewLink {
+    const half = Resources.linkAddressLimit / 2;
+    return this.address.length <= Resources.linkAddressLimit
+      ? this
+      : new WebViewLink(`${this.address.slice(0, half - 1)}${Resources.linkAddressCut}${this.address.slice(-half)}`, this.pointer);
+  }
+
   public toJson(window: WebViewPoint | null): JsonObject {
     return {
       [Resources.addressField]: this.address,

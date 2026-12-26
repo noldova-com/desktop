@@ -57,6 +57,8 @@ export class FakeWebViewContents implements IWebViewContents {
   public zoomFactor: number = 1;
   public isMuted: boolean = false;
   public readonly inputs: IWebViewKeyEvent[] = [];
+  public readonly linkAsks: string[] = [];
+  public pointedLinks: readonly string[] = [];
   public readonly mouseEvents: IWebViewMouseEvent[] = [];
   public readonly texts: string[] = [];
   public readonly styles: string[] = [];
@@ -249,6 +251,11 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.onEditableFocused();
   }
 
+  public hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean> {
+    this.linkAsks.push(`${address} ${isFocusCounted}`);
+    return Promise.resolve(this.pointedLinks.includes(address));
+  }
+
   public insertText(text: string): Promise<void> {
     this.texts.push(text);
     return this.onText(text);
@@ -339,6 +346,15 @@ export class FakeWebViewContents implements IWebViewContents {
   public on(event: string, listener: (...values: never[]) => void): this {
     this.listeners.add(event, listener);
     return this;
+  }
+
+  public removeListener(event: string, listener: (...values: never[]) => void): this {
+    this.listeners.remove(event, listener);
+    return this;
+  }
+
+  public countListeners(event: string): number {
+    return this.listeners.count(event);
   }
 
   public heard(): string[] {

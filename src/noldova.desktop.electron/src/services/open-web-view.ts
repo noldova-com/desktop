@@ -156,6 +156,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly menu: WebViewMenu;
   private readonly dismissal: WebViewDismissal;
   private readonly link: WebViewLinkWatch;
+  private readonly noteTarget: (event: unknown, url: string) => void;
   private readonly boxes: WebViewBoxes;
   private readonly pressOrder: WebViewPressOrder;
   private readonly mouseReports: WebViewMouseReports = new WebViewMouseReports();
@@ -334,7 +335,9 @@ export class OpenWebView implements IWebViewPressTarget {
     this.search = undefined;
     this.dismissal = new WebViewDismissal((watch, reason) =>
       this.input(Resources.inputDismissedKind, { [Resources.dismissalField]: { [Resources.dismissalWatchField]: watch, [Resources.dismissalReasonField]: reason } }));
-    this.link = new WebViewLinkWatch(t => this.input(Resources.inputLinkKind, { [Resources.linkField]: t?.toJson(this.readWindowPlace() ?? null) ?? null }), waitAsync);
+    this.link = new WebViewLinkWatch(t => this.input(Resources.inputLinkKind, { [Resources.linkField]: t?.toJson(this.readWindowPlace() ?? null) ?? null }),
+      (t, isFocusCounted) => this.guest?.hasLinkAsync(t, isFocusCounted), waitAsync);
+    this.noteTarget = (_event, url) => this.link.note(url);
     this.boxes = new WebViewBoxes(t => {
       this.leaveFullScreen();
       this.input(Resources.boxKind, { [Resources.boxField]: t.toJson() });
@@ -432,7 +435,9 @@ export class OpenWebView implements IWebViewPressTarget {
       this.end(WebViewFailureKind.Unavailable);
       this.releaseCalls();
     }
+    this.guest?.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.guest = guest;
+    this.hearTargets(guest);
     this.pressOrder.forget(this);
     this.mouseReports.clear();
     this.siteUse.noteDocument(guest, guest.getURL());
@@ -852,6 +857,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   public watchLink(isWatched: boolean): void {
     this.link.follow(isWatched);
+    this.hearTargets(this.guest);
   }
 
   public deliverPress(event: IWebViewMouseEvent): void {
@@ -1215,7 +1221,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.permissions.leave();
     this.isClosed = true;
     this.boxes.close();
-    this.link.follow(false);
+    this.watchLink(false);
     this.siteHold?.resolve();
     this.closePopUp();
     this.keeper.stop();
@@ -1229,6 +1235,8 @@ export class OpenWebView implements IWebViewPressTarget {
     for (const request of this.waiting.splice(0))
       request.settle(null);
     const guest = this.guest;
+    guest?.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
+    this.link.end();
     this.guest = null;
     this.endCommits();
     this.loadStop.end(null);
@@ -1401,7 +1409,6 @@ export class OpenWebView implements IWebViewPressTarget {
         return;
       }
       this.notePointer(input);
-      this.noteLinkMouse(input);
       this.noteLinkInput(input);
       if (Resources.everyFrameMouseTypes.includes(input.type)) {
         this.menu.notePress(input, this.isAskRelayed(input.type), this.platform === Resources.macPlatform);
@@ -1528,10 +1535,6 @@ export class OpenWebView implements IWebViewPressTarget {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
         this.refuse(Resources.printRequest, event.frame?.origin ?? null);
     });
-    guest.on(Resources.updateTargetUrlEvent, (_event, url) => {
-      if (this.isBound(guest))
-        this.link.note(url);
-    });
     guest.on(Resources.pageFaviconUpdatedEvent, (_event, favicons) => {
       if (this.isBound(guest))
         void this.favicon.updateAsync(guest, favicons);
@@ -1611,6 +1614,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.favicon.close();
     this.filtering.endRequests();
     this.guest = null;
+    guest.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.siteUse.forgetDocument();
     this.refusals.forgetHeld();
     this.quietRefusals.forgetHeld();
@@ -2463,23 +2467,25 @@ export class OpenWebView implements IWebViewPressTarget {
     this.input(Resources.inputEndKind);
   }
 
+  private hearTargets(guest: IWebViewContents | null): void {
+    guest?.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
+    if (this.link.isWatched)
+      guest?.on(Resources.updateTargetUrlEvent, this.noteTarget);
+  }
+
   private noteLinkInput(input: IWebViewInputEvent): void {
-    if (this.isAskRelayed(input.type))
+    const isPress = input.type === Resources.mouseDownType || Resources.everyFrameKeyTypes.includes(input.type);
+    if (!isPress && !this.link.isWatched || this.isAskRelayed(input.type))
       return;
-    if (input.type === Resources.mouseDownType || Resources.everyFrameKeyTypes.includes(input.type))
+    if (isPress)
       this.link.notePress();
+    if (!this.link.isWatched)
+      return;
     const { globalX, globalY } = input;
     this.link.notePerson(Object.isUndefined(globalX) || Object.isUndefined(globalY) ? null : new WebViewPoint(globalX, globalY));
   }
 
-  private noteLinkMouse(input: IWebViewPointerEvent): void {
-    if (!Object.isUndefined(input.globalX) && !Object.isUndefined(input.globalY))
-      this.link.noteMouse(new WebViewPoint(input.globalX - input.x, input.globalY - input.y));
-  }
-
   private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
-    if (Resources.heldMouseTypes.some(t => t === input.type))
-      this.link.notePageMouse();
     this.noteLinkInput(input);
     if (input.type === Resources.touchStartType)
       this.menu.noteTouch(this.isAskRelayed(input.type));

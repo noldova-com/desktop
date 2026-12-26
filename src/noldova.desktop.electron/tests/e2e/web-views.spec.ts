@@ -725,6 +725,13 @@ function readFullScreenViewAsync(window: Page): Promise<string> {
   });
 }
 
+function changeFramesAsync(mainProcess: MainProcessFixture, code: string): Promise<unknown> {
+  return mainProcess.application.evaluate(({ webContents }, script) => {
+    const page = webContents.getAllWebContents().find(t => t.getURL().includes("/framed?"));
+    return page === undefined ? Promise.reject(new Error("No page with a frame is open.")) : page.mainFrame.executeJavaScript(script);
+  }, code);
+}
+
 function pressEscapeInWindowAsync(mainProcess: MainProcessFixture): Promise<void> {
   return mainProcess.application.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
@@ -4754,22 +4761,29 @@ test.describe("web views", () => {
 
       const framed = `none ${frameOrigin}/first none `;
       const afterFrame = `${framed}${frameOrigin}/first none `;
+      const afterBoth = `${afterFrame}${frameOrigin}/first none `;
       await pointAsync(30, 70, `none ${frameOrigin}/first `);
-      await pointAsync(30, 10, framed);
+      await pointAsync(350, 70, framed);
       await pointAsync(31, 70, `${framed}${frameOrigin}/first `);
+      await changeFramesAsync(mainProcess, "new Promise(resolve => document.body.append(Object.assign(document.createElement('iframe'), { src: '/first', onload: () => resolve(null) })))");
+      await pointAsync(350, 70, afterFrame);
+      await pointAsync(31, 70, `${afterFrame}${frameOrigin}/first `);
+      await changeFramesAsync(mainProcess, "new Promise(resolve => Object.assign(document.querySelector('iframe'), { src: '/second', onload: () => resolve(null) }))");
+      await expect(watch).toHaveAttribute("data-links", afterBoth);
 
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("Links");
-      await pointAsync(25, 25, `${afterFrame}${origin}/first `);
-      await pointAsync(75, 25, `${afterFrame}${origin}/first none `);
+      await pointAsync(25, 25, `${afterBoth}${origin}/first `);
+      await pointAsync(75, 25, `${afterBoth}${origin}/first none `);
       await requestAsync(window, "pages.move", { view: 0, x: 25, y: 25 });
       await requestAsync(window, "pages.focus", { view: 0, id: "l" });
       await requestAsync(window, "pages.move", { view: 0, x: 75, y: 25 });
-      await pointAsync(125, 25, `${afterFrame}${origin}/first none ${origin}/second `);
-      await pointAsync(75, 25, `${afterFrame}${origin}/first none ${origin}/second none `);
+      await pointAsync(125, 25, `${afterBoth}${origin}/first none ${origin}/second `);
+      const afterAgent = `${afterBoth}${origin}/first none ${origin}/second none `;
+      await pointAsync(75, 25, afterAgent);
 
       await pressInFirstViewAsync(mainProcess, "Tab", []);
-      const reached = `${afterFrame}${origin}/first none ${origin}/second none ${origin}/second `;
+      const reached = `${afterAgent}${origin}/second `;
       await expect(watch).toHaveAttribute("data-links", reached);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
       await expect(watch).toHaveAttribute("data-links", `${reached}none `);

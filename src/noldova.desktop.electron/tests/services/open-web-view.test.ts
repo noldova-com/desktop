@@ -8724,6 +8724,7 @@ export class OpenWebViewTests {
     await link("c");
     const afterMouse = harness.links.join(",");
     harness.contents.inputInPage(type, "Tab");
+    harness.contents.pointedLinks = ["https://example.com/e"];
     await link("e");
     await link(String.empty);
     await harness.open.sendAsync(2, "DOM.focus", { backendNodeId: 1 }, 1000);
@@ -8746,10 +8747,40 @@ export class OpenWebViewTests {
     await harness.open.sendAsync(1, "DOM.focus", { backendNodeId: 1 }, 1000);
     await OpenWebViewTests.linkAsync(harness, "a");
     harness.contents.inputInPage(type, "Tab");
+    harness.contents.pointedLinks = ["https://example.com/b"];
     await OpenWebViewTests.linkAsync(harness, "b");
+    harness.contents.pointedLinks = [];
     await OpenWebViewTests.linkAsync(harness, "a");
 
     Assert.areEqual(counts ? "none,b,a" : "none,b,none", harness.links.join(","));
+    Assert.areEqual(counts ? String.empty : "https://example.com/b false,https://example.com/a false", harness.contents.linkAsks.join(","));
+  }
+
+  @TestMethod
+  public async hearsLinksOnlyWhileItsWindowWatchesButKnowsAnAgentsFocusFromBefore(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const heard = (): number => harness.contents.countListeners("update-target-url");
+    const counts = [heard()];
+    await harness.open.sendAsync(1, "DOM.focus", { backendNodeId: 1 }, 1000);
+    harness.contents.inputInPage("mouseMove");
+
+    harness.open.watchLink(true);
+    counts.push(heard());
+    harness.contents.inputInPage("mouseMove");
+    await OpenWebViewTests.linkAsync(harness, "a");
+    harness.open.watchLink(true);
+    counts.push(heard());
+    harness.open.watchLink(false);
+    counts.push(heard());
+    harness.contents.inputInPage("mouseDown");
+    harness.open.watchLink(true);
+    await OpenWebViewTests.linkAsync(harness, "a");
+    harness.contents.emit("destroyed");
+    counts.push(heard());
+
+    Assert.areEqual("0,1,1,0,0", counts.join(","));
+    Assert.areEqual("none,none,none,a", harness.links.join(","));
+    Assert.areEqual("https://example.com/a false", harness.contents.linkAsks.join(","));
   }
 
   @TestMethod
@@ -8807,31 +8838,25 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async tellsNoLinkOfAFrameOnceThePersonsMouseIsInThePageAgainOrTheFrameOrThePageShowsAnotherDocument(): Promise<void> {
+  public async tellsThatItsLinkIsGoneOnceItsFrameOrThePageShowsAnotherDocumentButNotOnceAnotherFrameDoes(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
-    const moveAsync = (y: number, corner: number, isInPage: boolean): Promise<void> => {
-      harness.contents.prevent("before-mouse-event", { type: "mouseMove", x: 5, y: y - corner, globalX: 5, globalY: y });
-      if (isInPage)
-        harness.contents.emit("input-event", {}, { type: "mouseMove" });
-      return OpenWebViewTests.linkAsync(harness, null);
-    };
     const navigateAsync = (isMainFrame: boolean): Promise<void> => {
       harness.contents.emit("did-frame-navigate", {}, "https://example.com/next", 200, "OK", isMainFrame, 1, isMainFrame ? 1 : 2);
       return OpenWebViewTests.linkAsync(harness, null);
     };
     harness.open.watchLink(true);
 
-    await moveAsync(70, 40, false);
     await OpenWebViewTests.linkAsync(harness, "framed");
-    await moveAsync(10, 0, true);
-    await moveAsync(70, 40, false);
+    harness.contents.pointedLinks = ["https://example.com/framed"];
     await navigateAsync(false);
-    await moveAsync(10, 0, true);
+    const afterOther = harness.links.join(",");
+    harness.contents.pointedLinks = [];
+    await navigateAsync(false);
     await OpenWebViewTests.linkAsync(harness, "a");
-    await navigateAsync(false);
     await navigateAsync(true);
 
-    Assert.areEqual("none,framed,none,framed,none,a,none", harness.links.join(","));
+    Assert.areEqual("none,framed", afterOther);
+    Assert.areEqual("none,framed,none,a,none", harness.links.join(","));
   }
 
   @TestMethod

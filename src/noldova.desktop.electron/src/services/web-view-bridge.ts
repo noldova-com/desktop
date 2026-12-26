@@ -86,7 +86,7 @@ export class WebViewBridge {
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
-      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => this.placeOf(t), this.downloads,
+      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => WebViewPoint.cornerOf(windows.find(t)?.window.getContentBounds()), this.downloads,
       new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
       this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
       new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),
@@ -147,11 +147,6 @@ export class WebViewBridge {
 
   private sendEvent(windowId: number, event: WebViewEvent): void {
     this.windows.sendTo(windowId, Resources.webViewEventChannel, event.toJson());
-  }
-
-  private placeOf(windowId: number): WebViewPoint | undefined {
-    const bounds = this.windows.find(windowId)?.window.getContentBounds();
-    return Object.isUndefined(bounds) ? undefined : new WebViewPoint(bounds.x, bounds.y);
   }
 
   private fillScreen(windowId: number, isFullScreen: boolean): void {

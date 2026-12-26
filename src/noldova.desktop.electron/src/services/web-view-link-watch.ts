@@ -14,29 +14,34 @@ import { Resources } from "../resources.js";
 
 export class WebViewLinkWatch {
   private readonly tell: (link: WebViewLink | null) => void;
+  private readonly findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean> | undefined;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
-  private isWatched: boolean = false;
   private isAgents: boolean = false;
+  private isHeld: boolean = false;
+  private isDoubted: boolean = false;
+  private isRefused: boolean = false;
   private isWaiting: boolean = false;
-  private isInFrame: boolean = false;
-  private corner: WebViewPoint | null = null;
   private pointer: WebViewPoint | null = null;
-  private pageAddress: string | null = null;
-  private frameAddress: string | null = null;
-  private frameCorner: WebViewPoint | null = null;
-  private agentAddress: string | null = null;
+  private address: string | null = null;
   private link: WebViewLink | null = null;
   private told: WebViewLink | null = null;
+  private isWatchedValue: boolean = false;
 
-  public constructor(tell: (link: WebViewLink | null) => void, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+  public constructor(tell: (link: WebViewLink | null) => void, findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean> | undefined,
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
     this.tell = tell;
+    this.findAsync = findAsync;
     this.waitAsync = waitAsync;
   }
 
+  public get isWatched(): boolean {
+    return this.isWatchedValue;
+  }
+
   public follow(isWatched: boolean): void {
-    this.isWatched = isWatched;
-    this.forget(true);
-    this.link = null;
+    this.isWatchedValue = isWatched;
+    this.forget();
+    this.pointer = null;
     this.told = null;
     if (isWatched)
       this.tell(null);
@@ -45,52 +50,44 @@ export class WebViewLinkWatch {
   public note(address: string): void {
     if (!this.isWatched)
       return;
-    const shown = address === String.empty ? null : WebViewLinkWatch.cut(address);
-    if (this.isAgents || Object.isNull(shown))
-      this.agentAddress = shown;
-    const counted = shown === this.agentAddress ? null : shown;
-    if (this.isInFrame) {
-      this.frameAddress = counted;
-      this.frameCorner = this.corner;
-    }
-    else
-      this.pageAddress = counted;
+    this.address = address === String.empty ? null : address;
+    this.isRefused = false;
+    this.isHeld ||= this.isAgents;
     this.link = this.isAgents ? null : this.read();
     this.update();
   }
 
   public noteAgent(): void {
     this.isAgents = true;
+    this.isHeld = true;
   }
 
   public notePerson(pointer: WebViewPoint | null): void {
     this.isAgents = false;
     this.pointer = pointer ?? this.pointer;
-    this.refresh();
+    this.link = this.read();
+    this.update();
   }
 
   public notePress(): void {
-    this.agentAddress = null;
-  }
-
-  public noteMouse(corner: WebViewPoint): void {
-    this.isInFrame = true;
-    this.corner = corner;
-  }
-
-  public notePageMouse(): void {
-    this.isInFrame = false;
-    this.refresh();
+    if (this.isHeld)
+      this.keepTold();
+    this.isAgents = false;
+    this.isHeld = false;
   }
 
   public noteDocument(isMainFrame: boolean): void {
-    this.forget(isMainFrame);
-    this.refresh();
+    if (isMainFrame) {
+      this.isHeld = false;
+      this.forget();
+    }
+    else
+      this.isDoubted = true;
+    this.update();
   }
 
   public end(): void {
-    this.forget(true);
-    this.link = null;
+    this.forget();
     this.update();
   }
 
@@ -98,47 +95,65 @@ export class WebViewLinkWatch {
     return Object.isNull(this.link) ? Object.isNull(this.told) : this.link.isSameAs(this.told);
   }
 
+  private get isSettled(): boolean {
+    return this.isTold && (Object.isNull(this.link) || !this.isDoubted);
+  }
+
   private read(): WebViewLink | null {
-    const address = !this.isInFrame ? this.pageAddress : this.isInSameFrame() ? this.frameAddress : null;
-    return Object.isNull(address) ? null : new WebViewLink(address, this.pointer);
+    return Object.isNull(this.address) ? null : new WebViewLink(this.address, this.pointer);
   }
 
-  private isInSameFrame(): boolean {
-    return !Object.isNull(this.corner) && !Object.isNull(this.frameCorner) && this.corner.isBeside(this.frameCorner);
+  private forget(): void {
+    this.address = null;
+    this.isDoubted = false;
+    this.isRefused = false;
+    this.link = null;
   }
 
-  private forget(isMainFrame: boolean): void {
-    this.frameAddress = null;
-    if (isMainFrame) {
-      this.pageAddress = null;
-      this.agentAddress = null;
-    }
-  }
-
-  private refresh(): void {
-    if (this.isAgents)
-      return;
-    this.link = this.read();
-    this.update();
+  private keepTold(): void {
+    this.address = !Object.isNull(this.told) && this.link?.address === this.told.address ? this.address : null;
+    this.isRefused = false;
   }
 
   private update(): void {
-    if (this.isWaiting || this.isTold)
+    if (this.isWaiting || this.isSettled)
       return;
     this.isWaiting = true;
-    void this.waitAsync(Resources.linkAddressInterval, new AbortController().signal).then(() => this.send());
+    void this.waitAsync(this.isRefused ? Resources.linkRepeatInterval : Resources.linkAddressInterval, new AbortController().signal).then(() => this.sendAsync());
   }
 
-  private send(): void {
+  private async sendAsync(): Promise<void> {
+    const asked = this.link;
+    if (!Object.isNull(asked) && (this.isHeld || this.isDoubted)) {
+      const isHeld = this.isHeld;
+      const isDoubted = this.isDoubted;
+      this.isDoubted = false;
+      const isThere = await this.askAsync(asked.address, !isHeld);
+      if (asked.address !== this.link?.address) {
+        this.isDoubted ||= isDoubted;
+        this.isWaiting = false;
+        this.update();
+        return;
+      }
+      this.isRefused = !isThere && isHeld;
+      if (!isThere && !isHeld)
+        this.forget();
+      if (!isThere)
+        this.link = null;
+    }
     this.isWaiting = false;
-    if (this.isTold)
-      return;
-    this.told = this.link;
-    this.tell(this.told);
+    if (!this.isTold) {
+      this.told = this.link;
+      this.tell(this.told?.cut() ?? null);
+    }
+    this.update();
   }
 
-  private static cut(address: string): string {
-    const half = Resources.linkAddressLimit / 2;
-    return address.length <= Resources.linkAddressLimit ? address : `${address.slice(0, half - 1)}${Resources.linkAddressCut}${address.slice(-half)}`;
+  private async askAsync(address: string, isFocusCounted: boolean): Promise<boolean> {
+    const limit = new AbortController();
+    const late = this.waitAsync(Resources.linkAnswerLimit, limit.signal).then(() => false, () => false);
+    const isThere = await Promise.race([this.findAsync(address, isFocusCounted), late]);
+    limit.abort();
+    return isThere === true;
   }
 }
