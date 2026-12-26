@@ -150,7 +150,9 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A click or key in the older page alone, the person's or the relay's, is no such choice, nor is a move within that page, such as to one of its fragments or by `history.pushState`, nor a load the page starts by itself, as a page that forwards does: the address asked for last still opens.
   When a page is already on show as the host loads the address, the engine lets a load that page starts by itself in the next seconds take the address's place, since Electron's `loadURL` counts as a click in the page on show; that goes for the older page and the second load too.
   When the app's own `IWebViewSession` tells no `isBlocked`, the third value of `onRequestEnded`'s listener after the view's id, the view learns of the drop only once the older page has stopped loading.
-  An address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
+  An address a person types or an agent asks for after the restore loads on top of the restored entries.
+  One that comes before it loads on top of the kept entries too when it [counts as a press](#who-decides-on-a-download); Back then leads to the kept page, judged as any other navigation, and the entries after that page go, as with any new address.
+  Any other address that comes before it loads instead of the session, which then isn't restored.
   An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
 - A page that stopped responding, such as one in a script that never ends, doesn't hold back what the person asks for: an address that [counts as a press](#who-decides-on-a-download), and a reload, back or forward from the window part.
   While such a load is under way, the host asks the page every half second whether it still answers.
@@ -165,7 +167,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
   When the page may not open any more, the asked URL loads instead, and the session is used up.
   When the asked URL may not open either, the call is answered `Refused`, nothing loads and the session stays with the view: the next opening navigation, or a call of the relay's `sendAsync`, is judged anew, so a module that asks the person first gets the page back with its Back and Forward entries once it has allowed it.
-  Any other address that may open loads instead of the session, as above.
+  An address asked for meanwhile that may open loads as one that comes before the restore, as above.
   When the engine can't restore the entries, the kept page's address loads without them.
   The main log says which.
   Back and Forward to a restored entry are judged as any other navigation.

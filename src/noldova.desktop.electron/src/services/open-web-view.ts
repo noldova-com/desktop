@@ -699,6 +699,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.loadedAsk = ask;
     this.isStarted = true;
     this.isSavedPending = false;
+    const behind = countsAsPress ? this.saved : null;
     this.saved = null;
     this.isCrashed = false;
     this.navigationCount += 1;
@@ -709,12 +710,29 @@ export class OpenWebView implements IWebViewPressTarget {
       this.askedLoad = new WebViewAskedLoad(guest, url, policy, this.navigationCount);
       this.downloads.expect(countsAsPress ? this.askedLoad : null);
       this.permissions.expect(this.askedLoad, controls);
-      void guest.loadURL(url).catch(() => undefined);
+      if (Object.isNull(behind) || guest.getURL().length > 0)
+        void guest.loadURL(url).catch(() => undefined);
+      else
+        void this.loadOverAsync(guest, behind.leadTo(url), url);
     });
     const failure = this.isAttached ? null : await this.attachAsync(guest);
     if (!Object.isNull(failure) && this.guest === guest)
       this.loseUnlessEnding(guest, failure);
     return OpenWebView.started();
+  }
+
+  private async loadOverAsync(guest: IWebViewContents, history: WebViewHistory, url: string): Promise<void> {
+    const count = this.navigationCount;
+    this.restored = history.entries.map(t => t.url);
+    try {
+      await guest.restoreHistoryAsync(history);
+    }
+    catch (error) {
+      if (this.navigationCount !== count || !this.isBound(guest) || guest.isDestroyed() || guest.getURL().length > 0)
+        return;
+      this.log(Resources.formatWebViewSessionNotBehind(this.info.module, this.info.id, String(error)));
+      await guest.loadURL(url).catch(() => undefined);
+    }
   }
 
   private startLoad(guest: IWebViewContents, isPersons: boolean, load: () => void): void {

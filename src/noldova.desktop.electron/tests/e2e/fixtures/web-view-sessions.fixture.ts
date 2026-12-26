@@ -100,10 +100,10 @@ export class WebViewSessionsFixture {
     return this.runAsync<IPageState>("({ title: document.title, scroll: Math.round(scrollY), text: document.getElementById('note')?.value ?? '' })", place);
   }
 
-  public async readPagesAsync(place: number = 0): Promise<readonly string[]> {
+  public async readPagesAsync(place: number = 0, origins: readonly string[] = [this.origin]): Promise<readonly string[]> {
     const addresses = await this.mainProcess.application.evaluate(({ webContents }, index) =>
       webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index]?.navigationHistory.getAllEntries().map(t => t.url) ?? [], place);
-    return addresses.filter(t => t.startsWith(this.origin)).map(t => new URL(t).pathname);
+    return addresses.filter(t => origins.some(u => t.startsWith(u))).map(t => new URL(t).pathname);
   }
 
   public async listAsync(): Promise<readonly string[]> {
@@ -126,6 +126,11 @@ export class WebViewSessionsFixture {
   public async openAsync(page: string, opensLocal: boolean = false): Promise<void> {
     const view = await this.title.getAttribute("data-view") ?? String.empty;
     await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, url, isLocal]) => t.navigateWebView("pages", id, url, true, false, false, isLocal), [view, `${this.origin}/${page}`, opensLocal] as const);
+  }
+
+  public async typeAsync(url: string): Promise<void> {
+    const view = await this.title.getAttribute("data-view") ?? String.empty;
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, address]) => t.navigateWebView("pages", id, address, false, true), [view, url] as const);
   }
 
   public async copyAsync(): Promise<void> {

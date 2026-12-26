@@ -2566,7 +2566,7 @@ export class OpenWebViewTests {
     await harness.open.navigateAsync("about:blank", true, undefined, true, false, true);
     await bound;
 
-    Assert.isFalse(harness.contents.calls.some(t => t.startsWith("restore")));
+    Assert.areEqual(`restore 1 ${OpenWebViewTests.ROUTER} saved about:blank `, harness.contents.calls.join(","));
   }
 
   @TestMethod
@@ -8632,6 +8632,56 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("https://example.net/typed", "restore 2 https://example.com/a state a https://example.com/b state b https://example.net/typed ")
+  @TestData("https://example.com/b", "restore 1 https://example.com/a state a https://example.com/b ")
+  public async loadsAnAddressThePersonAsksForOnTopOfARefusedSession(asked: string, calls: string): Promise<void> {
+    const { harness, contents } = await OpenWebViewTests.refuseSavedAsync();
+
+    const typed = await harness.open.navigateAsync(asked, false, undefined, true);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("Started", String(typed?.["kind"]));
+    Assert.areEqual(calls, contents.calls.join(","));
+    Assert.isFalse(harness.open.isSessionPending);
+    Assert.areEqual(1, harness.logs.length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async loadsAnAddressThePersonAsksForOnTopOfASessionThatHasntComeBackYet(opensFirst: boolean): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const contents = OpenWebViewTests.rendererless();
+
+    const navigations = [opensFirst, !opensFirst].map(t => harness.open.navigateAsync(t ? "https://example.com/home" : "https://example.com/typed", t, undefined, !t));
+    await harness.open.bindAsync(contents, true);
+    const answers = await Promise.all(navigations);
+
+    Assert.areEqual("Started,Started", answers.map(t => String(t?.["kind"])).join(","));
+    Assert.areEqual("restore 2 https://example.com/a state a https://example.com/b state b https://example.com/typed ", contents.calls.join(","));
+    Assert.areEqual(String.empty, harness.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData("", 2)
+  @TestData("https://example.net/typed", 1)
+  public async loadsTheAddressAloneOnlyWhenTheEngineTookNoneOfTheEntries(shown: string, count: number): Promise<void> {
+    const { harness, contents } = await OpenWebViewTests.refuseSavedAsync();
+    contents.restoreAnswer = () => {
+      contents.url = shown;
+      return Promise.reject(new Error("ERR_FAILED"));
+    };
+
+    await harness.open.navigateAsync("https://example.net/typed", false, undefined, true);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(count, contents.calls.length);
+    Assert.areEqual(count, harness.logs.length);
+    Assert.areEqual(count === 2, contents.calls.at(-1) === "load https://example.net/typed");
+  }
+
+  @TestMethod
   @TestData("http://192.168.1.1/", true, "Started", "restore 1 http://192.168.1.1/first  http://192.168.1.1/ ")
   @TestData("http://192.168.1.1/", false, "Refused", "")
   @TestData("http://192.168.1.1/other", true, "Started", "load http://192.168.1.1/other")
@@ -8936,6 +8986,18 @@ export class OpenWebViewTests {
     Assert.areEqual("none", failed);
     Assert.areEqual("Web view 1 of browser could not read its history to keep its session, so a restart brings back what was saved before: Error: The page is gone.",
       harness.logs.join("|"));
+  }
+
+  private static async refuseSavedAsync(): Promise<{ readonly harness: OpenWebViewHarness; readonly contents: FakeWebViewContents }> {
+    const harness = OpenWebViewTests.saved();
+    harness.open.setAllowedOrigins(["https://example.net"]);
+    harness.session.addresses.set("example.net", ["93.184.216.35"]);
+    const contents = OpenWebViewTests.rendererless();
+    const binding = harness.open.bindAsync(contents, true);
+    await harness.open.navigateAsync("https://example.com/home", true);
+    await binding;
+    harness.open.setAllowedOrigins(["https://example.net", "https://example.com"]);
+    return { harness, contents };
   }
 
   private static saved(scroll: ScrollPosition | null = null, sites?: SiteGate): OpenWebViewHarness {

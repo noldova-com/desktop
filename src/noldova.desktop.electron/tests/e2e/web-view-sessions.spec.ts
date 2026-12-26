@@ -145,6 +145,30 @@ test.describe("web view sessions", () => {
     expect(mainProcess.acceptFailures(unprotected)).toHaveLength(isKept ? 0 : 2);
   });
 
+  test("an address a person types while the kept page may not open loads on top of the kept pages, and Back leads to them", async ({ mainProcess }) => {
+    await sessions.showTwoPagesAsync();
+    const isKept = await sessions.isProtectedAsync();
+    await expect.poll(() => sessions.listAsync()).toHaveLength(isKept ? 1 : 0);
+    await mainProcess.reopenAsync();
+    await sessions.waitForViewsAsync();
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", [sessions.otherOrigin]);
+    await sessions.openAsync("first");
+    const origins = [sessions.origin, sessions.otherOrigin];
+    expect(await sessions.readPagesAsync(0, origins)).toEqual([]);
+
+    await sessions.typeAsync(`${sessions.otherOrigin}/third`);
+
+    await expect(sessions.title).toHaveText("Third");
+    expect(await sessions.readPagesAsync(0, origins)).toEqual(isKept ? ["/first", "/second", "/third"] : ["/third"]);
+    if (isKept) {
+      await sessions.waitForViewsAsync();
+      await sessions.runAsync<null>("history.back(), null");
+      await expect(sessions.title).toHaveText("Second");
+    }
+    expect(mainProcess.acceptFailures(refusedSession)).toHaveLength(isKept ? 1 : 0);
+    expect(mainProcess.acceptFailures(unprotected)).toHaveLength(isKept ? 0 : 2);
+  });
+
   test("an address asked for after an agent's call restored a kept session loads on top of it, and a late opening navigation changes nothing", async ({ mainProcess }) => {
     await sessions.showTwoPagesAsync();
     const isKept = await sessions.isProtectedAsync();

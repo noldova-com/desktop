@@ -2681,6 +2681,10 @@ export class Resources {
     return `Web view ${view} of ${module} did not restore its kept session, as its page is not one the view may open now.`;
   }
 
+  public static formatWebViewSessionNotBehind(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not put its kept history behind the address it opens, so it loads the address alone: ${error}`;
+  }
+
   public static formatWebViewSessionNotRestored(module: string, view: string, error: string): string {
     return `Web view ${view} of ${module} could not restore its history, so it loads its last address instead: ${error}`;
   }
