@@ -14,6 +14,7 @@ import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
 import type { IWebViewFindOptions } from "../../src/app/interfaces/i-web-view-find-options";
 import type { IWebViewFound } from "../../src/app/interfaces/i-web-view-found";
 import type { IWebViewLayer } from "../../src/app/interfaces/i-web-view-layer";
+import type { IWebViewLink } from "../../src/app/interfaces/i-web-view-link";
 import { FixtureLayerMissingException } from "../exceptions/fixture-layer-missing.exception";
 
 export class WebViewHandleFixture implements IOwnedWebView {
@@ -23,6 +24,7 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public readonly calls: string[] = [];
   public readonly listeners: Set<(event: WebViewEvent) => void> = new Set();
   public readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set();
+  public readonly links: Set<(link: IWebViewLink | null) => void> = new Set();
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
 
@@ -129,6 +131,11 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
     this.dismissals.add(listener);
     return () => this.dismissals.delete(listener);
+  }
+
+  public watchLink(listener: (link: IWebViewLink | null) => void): () => void {
+    this.links.add(listener);
+    return () => this.links.delete(listener);
   }
 
   public withdraw(): void {

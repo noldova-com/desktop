@@ -74,30 +74,20 @@ function write(own: string, other: string): string {
   return `${load}\ntellAsync(${JSON.stringify(`${own}/own`)}, ${JSON.stringify(other)}).then(t => postMessage(t));`;
 }
 
-function writeShared(own: string, other: string): string {
-  return `${load}\nonconnect = event => tellAsync(${JSON.stringify(`${own}/own`)}, ${JSON.stringify(other)}).then(t => event.ports[0].postMessage(t));`;
-}
-
 function writePage(place: string, own: string, other: string, frame: string): string {
   return `<!doctype html><title>${place}</title>${frame}<script>
   ${load}
   const say = text => fetch("/said", { method: "POST", body: "${place} " + text });
-  const hear = (name, worker, port = worker) => {
-    port.onmessage = ({ data }) => say(name + " " + data.loads + " " + (data.agent === navigator.userAgent ? "same name" : data.agent));
+  const hear = (name, worker) => {
+    worker.onmessage = ({ data }) => say(name + " " + data.loads + " " + (data.agent === navigator.userAgent ? "same name" : data.agent));
     worker.onerror = () => say(name + " refused");
   };
   const hold = code => URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-  const share = address => {
-    const worker = new SharedWorker(address);
-    return [worker, worker.port];
-  };
   tellAsync("/own", ${JSON.stringify(other)}).then(t => say("itself " + t.loads));
   hear("file", new Worker("/worker"));
   hear("module", new Worker("/worker", { type: "module" }));
   hear("held", new Worker(hold(${JSON.stringify(write(own, other))})));
   hear("inner", new Worker("/outer"));
-  hear("shared", ...share("/shared"));
-  hear("held-shared", ...share(hold(${JSON.stringify(writeShared(own, other))})));
   navigator.serviceWorker.register("/service").then(() => say("service runs"), () => say("service refused"));
 </script>`;
 }
@@ -119,7 +109,6 @@ test("a page's workers run in the page and in a frame of another site, also when
       ["/frame", writePage("frame", own, other, String.empty)],
       ["/worker", write(own, other)],
       ["/outer", "const inner = new Worker(\"/worker\"); inner.onmessage = event => postMessage(event.data); inner.onerror = () => postMessage({ loads: \"refused\", agent: navigator.userAgent });"],
-      ["/shared", writeShared(own, other)],
       ["/service", "addEventListener(\"install\", () => undefined);"]
     ]);
     let body = String.empty;
@@ -150,8 +139,7 @@ test("a page's workers run in the page and in a frame of another site, also when
   try {
     await expect.poll(() => output, { message: "the app opens the page", timeout: 60_000 }).toMatch(/^(?:STARTED|FAILED) /m);
     const told = ["file", "held", "module"].map(t => `${t} loads blocked same name`);
-    const expected = [...told, "held-shared blocked blocked same name", "inner refused same name", "itself loads blocked", "service refused",
-      "shared blocked blocked same name"];
+    const expected = [...told, "inner refused same name", "itself loads blocked", "service refused"];
     await expect.poll(() => said.toSorted(), { message: "each worker says what it could load", timeout: 15_000 })
       .toEqual(["page", "frame"].flatMap(place => expected.map(t => `${place} ${t}`)).toSorted());
     expect(reached).toEqual([]);

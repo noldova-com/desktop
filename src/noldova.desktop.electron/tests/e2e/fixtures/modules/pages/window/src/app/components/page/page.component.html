@@ -37,5 +37,6 @@ LICENSE file in the root directory of this source tree.
 }
 <input #choice aria-label="Permission" data-fixture-content="pages-permission" [attr.data-choices]="choices()" (change)="choose(choice.value)">
 <button type="button" data-fixture-button="pages-watch" [attr.data-dismissals]="dismissals()" (click)="watch()">Watch</button>
+<button type="button" data-fixture-button="pages-watch-links" [attr.data-links]="links()" [attr.data-place]="linkPlace()" (click)="watchLinks()">Watch links</button>
 <input #address type="url" aria-label="Address" data-fixture-content="pages-address" (change)="goTo(address.value)">
 <p class="nol-pages-page-failure" data-fixture-content="pages-failure" [attr.data-layer]="layer()">{{ failure() }}</p>

@@ -17,6 +17,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It passes the event to the window's own services that take every event, and to the window parts' listeners of that event's name alone, so every listener of an event gets the same payload.
 - The renderer stays sandboxed and context-isolated, as the organization's Electron standard, `https://github.com/noldova-com/.github/blob/main/standards/stacks/ELECTRON.md`, says.
 - No page gets a web permission: the main process refuses every permission request and check, and turns Web Bluetooth off before ready, by adding `WebBluetooth` to any `--disable-blink-features` value already given, so a page has no `navigator.bluetooth` and the system is never asked for Bluetooth; every web contents also cancels a Bluetooth device choice, with `preventDefault()` and an empty device id.
+- No page has shared workers: the main process turns them off before ready in the same way, with `SharedWorker`, so a module's window part uses a worker of its own.
 - The sandboxed preload loads no file of its own, so the main process hands it, in one `--desktop-preload=` argument, the bridge's name, the limit on pasted bytes, the window's last appearance and each IPC channel's name, all from the electron package's `Resources`; the preload refuses to start without them, and refuses an answer other than `true` or `false` to a question the window asks as yes or no.
 - External content is never rendered as markup that can reach the bridge.
 - The window and its frames never navigate away from its page, and it never opens another window.
@@ -335,6 +336,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window shows one palette at a time: the call answers null without a window row, while a palette is open, or when the part is withdrawn while the component loads, which is then never created; the search's keys close a module's palette and open the search.
   The call rejects with what the loading rejects with, or with what the component throws as it is created, and leaves no palette open.
   A palette closes on a pointer outside it, on Escape that it doesn't handle itself, when the window row moves away or is hidden, when its part is withdrawn, or when asked; its `closed` resolves once, and focus goes back where it was when that is still there.
+- A window part's command opens a small dialog of its own, for a question with choices that `confirmAsync` can't ask, with its context's `openDialogAsync`: the part's component, whose template is the kit's `nol-dialog`, with the focus on the element a selector names, or on the close button.
+  The call answers null when the part is withdrawn while the component loads, which is then never created, and rejects with what the loading or the component throws.
+  The component closes it, as on its close button or Escape, and withdrawing the part does too; its `closed` resolves once, and focus goes back where it was when that is still there.
 - A window part asks the person to confirm something with its context's `confirmAsync`, which opens a dialog with the module's title, its text, a button that says what it does, and Cancel, which has the focus.
   Desktop's own questions mark their buttons for the kit's dialog, which puts Cancel or Close first in the row, the main button last and any other choice between them.
   A screen reader reads the text with the title, and a confirmation that destroys something says so with `isDestructive`, which gives its button the danger look.

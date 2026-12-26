@@ -25,7 +25,7 @@ export class PreloadTests {
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
-      "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "logModule", "logError", "writeStartupPhase"
+      "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
     Assert.areEqual(process.arch, api["processor"]);
@@ -190,6 +190,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["pressWebView"], "browser", "1", "press");
     PreloadTests.invoke(api["answerWebViewBox"], "browser", "1", "answer");
     PreloadTests.invoke(api["watchWebViewDismissal"], "browser", "1", 2);
+    PreloadTests.invoke(api["watchWebViewLink"], "browser", "1", true);
     PreloadTests.invoke(api["logModule"], "clock", "line");
     PreloadTests.invoke(api["logError"], null, "error");
     PreloadTests.invoke(api["writeStartupPhase"], "parts activated", 412.5);
@@ -210,6 +211,7 @@ export class PreloadTests {
       ["desktop:webViewPress", "browser", "1", "press"],
       ["desktop:webViewBox", "browser", "1", "answer"],
       ["desktop:webViewDismissal", "browser", "1", 2],
+      ["desktop:webViewLink", "browser", "1", true],
       ["desktop:moduleLog", "clock", "line"],
       ["desktop:windowError", null, "error"],
       ["desktop:startupPhase", "parts activated", 412.5]

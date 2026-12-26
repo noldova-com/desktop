@@ -1256,6 +1256,59 @@ describe("WorkspaceComponent", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("gives the focus back where the person was before the dock, not to a page that took the focus for a moment while they were in the dock", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const group = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group");
+    const field = group.appendChild(document.createElement("input"));
+    const page = group.appendChild(document.createElement("button"));
+    page.addEventListener("focusin", event => {
+      DomFixture.tabOf(host, files).focus();
+      event.stopPropagation();
+    });
+
+    field.focus();
+    DomFixture.tabOf(host, files).focus();
+    page.focus();
+    const isGivenBack = document.activeElement === DomFixture.tabOf(host, files);
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(isGivenBack).toBe(true);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it.each(["a button that showed the dock", "a menu closed in the dock"])("gives the focus back to the person's field when they hide the dock after %s had the focus outside the workspace", async way => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const field = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group").appendChild(document.createElement("input"));
+    const outside = document.body.appendChild(document.createElement("button"));
+    const isMenu = way === "a menu closed in the dock";
+
+    try {
+      field.focus();
+      if (isMenu)
+        DomFixture.tabOf(host, files).focus();
+      outside.focus();
+      DomFixture.tabOf(host, files).focus();
+      if (isMenu)
+        outside.remove();
+      layout.toggleDock(DockSide.Left);
+      await settleAsync(fixture);
+
+      expect(document.activeElement).toBe(field);
+    }
+    finally {
+      outside.remove();
+    }
+  });
+
   it("gives the focus to the active document, not to a field behind another tab of its group, when the person collapses the dock the focus entered from that field", async () => {
     const registry = LayoutFixture.createRegistry();
     const { files, plan, todo } = LayoutFixture;

@@ -48,6 +48,7 @@ import type { IViewDialogOptions } from "./i-view-dialog-options.js";
 import type { IViewCloseOptions } from "./i-view-close-options.js";
 import type { IViewInstanceOptions } from "./i-view-instance-options.js";
 import type { IViewUpdate } from "./i-view-update.js";
+import type { IWindowDialog } from "./i-window-dialog.js";
 import type { IWindowPalette } from "./i-window-palette.js";
 import type { IWindowSecrets } from "./i-window-secrets.js";
 import type { IWindowWebViews } from "./i-window-web-views.js";
@@ -126,6 +127,7 @@ export interface IWindowPartContext {
   onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void;
   showInDialogAsync(name: string, options?: IViewDialogOptions): Promise<void>;
   openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null>;
+  openDialogAsync<T>(load: () => Promise<Type<T>>, initialFocus?: string): Promise<IWindowDialog<T> | null>;
   confirmAsync(question: Confirmation): Promise<boolean>;
   log(message: string): void;
   openLinkAsync(url: string, options?: ILinkOpenOptions): Promise<void>;

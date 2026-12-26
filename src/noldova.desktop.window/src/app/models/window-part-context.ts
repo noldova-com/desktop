@@ -46,6 +46,7 @@ import type { IViewCloseOptions } from "../interfaces/i-view-close-options.js";
 import type { IViewInstanceOptions } from "../interfaces/i-view-instance-options.js";
 import type { IViewUpdate } from "../interfaces/i-view-update.js";
 import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
+import type { IWindowDialog } from "../interfaces/i-window-dialog.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPartHost } from "../interfaces/i-window-part-host.js";
 import type { CommandContribution } from "./command-contribution.js";
@@ -112,7 +113,7 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly workingTabs: Map<string, Set<object>> = new Map();
   private readonly waitingTabs: Map<string, Set<object>> = new Map();
   private readonly notedTabs: Map<string, Map<object, string>> = new Map();
-  private readonly palettes: Set<IWindowPalette<unknown>> = new Set();
+  private readonly overlays: Set<IWindowDialog<unknown> | IWindowPalette<unknown>> = new Set();
   private isWithdrawn: boolean = false;
 
   public readonly moduleId: string;
@@ -797,9 +798,21 @@ export class WindowPartContext implements IWindowPartContext {
       const palette = this.host.openBelowWindowRow(this, component);
       if (Object.isNull(palette))
         return null;
-      this.palettes.add(palette);
-      void palette.closed.then(() => this.palettes.delete(palette));
+      this.overlays.add(palette);
+      void palette.closed.then(() => this.overlays.delete(palette));
       return palette;
+    });
+  }
+
+  public openDialogAsync<T>(load: () => Promise<Type<T>>, initialFocus?: string): Promise<IWindowDialog<T> | null> {
+    return untracked(async () => {
+      const component = await load();
+      if (this.isWithdrawn)
+        return null;
+      const dialog = this.host.openDialog(component, initialFocus);
+      this.overlays.add(dialog);
+      void dialog.closed.then(() => this.overlays.delete(dialog));
+      return dialog;
     });
   }
 
@@ -1045,8 +1058,8 @@ export class WindowPartContext implements IWindowPartContext {
       this.commandList.length = 0;
       for (const handle of [...this.notifications])
         this.dismissNotification(handle);
-      for (const palette of [...this.palettes])
-        palette.close();
+      for (const overlay of [...this.overlays])
+        overlay.close();
       for (const view of [...this.badgedViews])
         this.host.setViewBadge(view, null);
       this.badgedViews.clear();
