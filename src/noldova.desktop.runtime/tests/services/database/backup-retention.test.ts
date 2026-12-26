@@ -67,6 +67,62 @@ export class BackupRetentionTests {
   }
 
   @TestMethod
+  public async comparesTheDailyBackupWithTheHighestNumberByItsOwnTimeAfterTheClockWasSetBack(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const [before, corrected] = ["notes-daily-1-20260610T080910Z.sqlite", "notes-daily-2-20260605T080910Z.sqlite"];
+    const [update, migration] = ["notes-before-update-20260606T080910Z.sqlite", "notes-before-migration-1-20260604T080910Z.sqlite"];
+    for (const name of [before, corrected, update, migration])
+      await BackupRetentionTests.writeBackupAsync(folder.path, name);
+
+    const listed = await BackupRetention.listOwnCheckedAsync(folder.path, "notes");
+    const moment = await BackupRetention.findCheckedMomentAsync(folder.path, "notes");
+
+    Assert.areEqual([update, corrected, before, migration].join(","), listed.map(t => t.name).join(","));
+    Assert.areEqual("2026-06-06T08:09:10.000Z", moment?.toISOString());
+  }
+
+  @TestMethod
+  public async findsNoTimeWithoutABackupsFolderAndMakesNone(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const missing = path.join(folder.path, "backups");
+
+    Assert.isNull(await BackupRetention.findCheckedMomentAsync(missing, "notes"));
+    Assert.isFalse(existsSync(missing));
+  }
+
+  @TestMethod
+  public async keepsEveryBackupWhileItLooksForTheNewestCheckedOne(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const names = ["notes-before-migration-1-20261002T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite"];
+    for (const name of names)
+      await BackupRetentionTests.writeBackupAsync(folder.path, name);
+    const output = new TextOutputFixture();
+    const matchesAsync = BackupRecord.matchesAsync;
+    let isRemoving = false;
+    const reading = mock.method(BackupRecord, "matchesAsync", async (...values: Parameters<typeof BackupRecord.matchesAsync>): Promise<boolean> => {
+      if (!isRemoving) {
+        isRemoving = true;
+        await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set(["notes"]));
+      }
+      return matchesAsync(...values);
+    });
+    let moment: Date | null;
+    try {
+      moment = await BackupRetention.findCheckedMomentAsync(folder.path, "notes");
+    }
+    finally {
+      reading.mock.restore();
+    }
+    const kept = (await readdir(folder.path)).sort().join(",");
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set(["notes"]));
+
+    Assert.areEqual("2026-10-03T08:09:10.000Z", moment?.toISOString());
+    Assert.areEqual(BackupRetentionTests.list([".backup-guard"], names), kept);
+    Assert.areEqual(`The runtime kept the older backups in ${folder.path}, since a backup there was still running.\n`, output.text);
+    Assert.areEqual(BackupRetentionTests.list([".backup-guard"], names.filter(t => !t.includes("20261001"))), (await readdir(folder.path)).sort().join(","));
+  }
+
+  @TestMethod
   public async keepsTheBackupsThisStartMadeOverOnesDatedAfterThem(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const made = path.join(folder.path, "desktop-before-migration-3-20261019T115950Z.sqlite");

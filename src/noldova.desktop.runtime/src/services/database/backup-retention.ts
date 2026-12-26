@@ -38,6 +38,18 @@ export class BackupRetention {
     return Object.isUndefined(newest) ? null : path.join(folder, newest.name);
   }
 
+  public static async findCheckedMomentAsync(folder: string, owner: string): Promise<Date | null> {
+    if (!await FilePresence.existsAsync(folder))
+      return null;
+    const guard = await BackupGuard.holdWhenFreeAsync(folder);
+    try {
+      return (await BackupRetention.listOwnCheckedAsync(folder, owner)).at(0)?.moment ?? null;
+    }
+    finally {
+      guard.release();
+    }
+  }
+
   public static listOwnCheckedAsync(folder: string, owner: string): Promise<readonly BackupFileName[]> {
     return BackupRetention.listCheckedAsync(
       folder, [`${owner}${Resources.backupInfix}`, Resources.formatUpdateBackupSeries(owner), Resources.formatDailyBackupSeries(owner)]);
@@ -50,7 +62,14 @@ export class BackupRetention {
         if (!Object.isNull(parsed) && await BackupRetention.isVerifiedAsync(path.join(folder, name)))
           found.push(parsed);
     const daily = found.filter(t => t.isDaily).sort((a, b) => b.compareNumber(a));
-    return found.sort((a, b) => b.compare(a)).flatMap(t => t.isDaily ? daily.splice(0, 1) : [t]);
+    const others = found.filter(t => !t.isDaily).sort((a, b) => b.compare(a));
+    const listed: BackupFileName[] = [];
+    for (const other of others) {
+      for (let next = daily.at(0); !Object.isUndefined(next) && next.compare(other) > 0; next = daily.at(0))
+        listed.push(...daily.splice(0, 1));
+      listed.push(other);
+    }
+    return [...listed, ...daily];
   }
 
   public static async findOwnAsync(file: string): Promise<BigIntStats | null> {

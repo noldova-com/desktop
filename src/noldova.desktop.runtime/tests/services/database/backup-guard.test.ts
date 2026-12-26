@@ -8,6 +8,7 @@
 
 import { readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -54,6 +55,50 @@ export class BackupGuardTests {
 
     Assert.isNull(refused);
     Assert.isTrue(alone?.isHeld ?? false);
+  }
+
+  @TestMethod
+  public async holdsWhenTheFolderIsFreeAgainAndNeverStopsTheThreadUntilThen(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const alone = await BackupGuard.holdAloneAsync(folder.path);
+    const holdAsync = BackupGuard.holdAsync.bind(BackupGuard);
+    const waits: (number | undefined)[] = [];
+    const holding = mock.method(BackupGuard, "holdAsync", async (place: string, wait?: number): Promise<BackupGuard> => {
+      waits.push(wait);
+      try {
+        return await holdAsync(place, wait);
+      }
+      catch (error) {
+        alone?.release();
+        throw error;
+      }
+    });
+
+    try {
+      using shared = await BackupGuard.holdWhenFreeAsync(folder.path);
+
+      Assert.isTrue(shared.isHeld);
+      Assert.areEqual("0,0", waits.join(","));
+    }
+    finally {
+      holding.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async triesADamagedGuardOnlyOnceWhenItWaitsForAFreeFolder(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    await writeFile(path.join(folder.path, ".backup-guard"), "This is plain text, not a SQLite database, and it is long enough to have a header.");
+    const holding = mock.method(BackupGuard, "holdAsync");
+
+    try {
+      await Assert.throwsAsync(() => BackupGuard.holdWhenFreeAsync(folder.path), RuntimeException);
+
+      Assert.areEqual(1, holding.mock.callCount());
+    }
+    finally {
+      holding.mock.restore();
+    }
   }
 
   @TestMethod

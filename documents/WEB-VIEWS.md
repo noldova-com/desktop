@@ -23,7 +23,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
+| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
@@ -37,6 +37,8 @@ The window part reaches its views through `context.webViews`.
 | `handle.subscribe(listener)` | Reports the view's events, below, and returns a release. |
 | `handle.watchDismissal(listener)` | Waits for the person's next [click or Escape in the page](#closing-something-open-over-a-page), once, and returns a release. |
 | `handle.watchLink(listener)` | Tells [the link the person points at](#the-link-the-person-points-at), and `null` once there is none, and returns a release. |
+| `handle.sleepAsync()` | Ends the page of a view that isn't in use and [keeps its session](#a-sleeping-view), or tells why the view stays awake. |
+| `handle.findAwakeReasonAsync()` | Tells what speaks against [sleep](#a-sleeping-view), or `null`, and changes nothing. |
 | `handle.close()` | Ends the view and its pending calls. |
 
 - Closing the pane, or deactivating the window part, closes its views.
@@ -151,7 +153,9 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A click or key in the older page alone, the person's or the relay's, is no such choice, nor is a move within that page, such as to one of its fragments or by `history.pushState`, nor a load the page starts by itself, as a page that forwards does: the address asked for last still opens.
   When a page is already on show as the host loads the address, the engine lets a load that page starts by itself in the next seconds take the address's place, since Electron's `loadURL` counts as a click in the page on show; that goes for the older page and the second load too.
   When the app's own `IWebViewSession` tells no `isBlocked`, the third value of `onRequestEnded`'s listener after the view's id, the view learns of the drop only once the older page has stopped loading.
-  An address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
+  An address a person types or an agent asks for after the restore loads on top of the restored entries.
+  One that comes before it loads on top of the kept entries too when it [counts as a press](#who-decides-on-a-download) and the window part has made the opening navigation; Back then leads to the kept page, judged as any other navigation, and the entries after that page go, as with any new address.
+  Any other address that comes before it loads instead of the session, which then isn't restored.
   An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
 - A page that stopped responding, such as one in a script that never ends, doesn't hold back what the person asks for: an address that [counts as a press](#who-decides-on-a-download), and a reload, back or forward from the window part.
   While such a load is under way, the host asks the page every half second whether it still answers.
@@ -164,7 +168,10 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A load the runtime part asks for, or the page itself, never ends anything, and without a load nothing is asked or ended.
   A newer load, a stop, closing the view and the runtime part [taking control](#a-controlled-view-keeps-painting) of it end the asking too.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
-  When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
+  When the page may not open any more, the asked URL loads instead, and the session is used up; when the opening navigation counts as a press, the URL loads on top of the kept entries, as above.
+  When the asked URL may not open either, the call is answered `Refused`, nothing loads and the session stays with the view: the next opening navigation, or a call of the relay's `sendAsync`, is judged anew, so a module that asks the person first gets the page back with its Back and Forward entries once it has allowed it.
+  An address asked for meanwhile that may open loads as one that comes before the restore, as above.
+  When the engine can't restore the entries, the kept page's address loads without them.
   The main log says which.
   Back and Forward to a restored entry are judged as any other navigation.
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
@@ -202,6 +209,46 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   It stays when the window reloads, when the app quits and when the module's window part ends.
   On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
 
+### A sleeping view
+
+`handle.sleepAsync()` ends the page of a view that nobody uses, to give back its memory, and keeps its session.
+Which views sleep, and when, is the module's decision; the main process decides whether the page may end.
+
+- The answer `Asleep` means the page is gone and the view is closed: the module gets its `Closed` event first.
+  To wake it, the module opens a view with the same `sessionKey` and calls the opening navigation, as after a restart; the page loads again, with its Back and Forward entries and its scroll position.
+  What only the page's scripts held is lost, and so is the text of a page that held [a password or a card](#a-kept-session).
+- Any other answer says why the view stays awake, the first reason found:
+
+| Answer | The view stays awake because |
+|---|---|
+| `Shown` | It shows in a window. |
+| `NoSession` | It was opened without a `sessionKey`, or its profile or window can't keep a session. |
+| `NoPage` | It has no page yet, or the page or a frame of it still loads. |
+| `Sound` | The page plays sound. |
+| `DevicesInUse` | The page was allowed to use the camera or the microphone. |
+| `Sending` | A request that sends something, such as an upload, has no answer yet. |
+| `PopUp` | A pop-up of the page is open. |
+| `Question` | A box, a permission question, or a download's question where to save it waits for the person. |
+| `DeveloperTools` | The page's developer tools are open. |
+| `UnsavedPdf` | The person changed a PDF and hasn't saved it, or the PDF didn't answer within 2 seconds. |
+| `TypedText` | A field or an editable area holds typed text, or a file field a chosen file. |
+| `RefusesToClose` | The person has used the page, and it asks before it closes, with `beforeunload`. The person sees no question. The engine hears no refusal from a page whose `sandbox` rule allows no dialogs, so such a page falls asleep. |
+| `Unclear` | A frame didn't answer within a second, or the page was used or changed while it was checked. |
+
+- `handle.findAwakeReasonAsync()` finds the same reasons without ending anything, such as to show a menu row as unavailable.
+  It can't ask the page with `beforeunload`, which the page would notice, so `sleepAsync()` may still answer `RefusesToClose`.
+- The page is asked with `beforeunload` last, once nothing else speaks against it, so a page that refuses has run that handler and is otherwise untouched.
+- Whether the view shows, and whether a download asks where to save it, is looked at again right before the page is asked.
+- When the page starts to load another address before it has left, the view stays awake, with the answer `RefusesToClose`.
+- Typed text counts until its field is empty, has its first value again or is out of the page, since the host can't tell whether a page's script has sent it.
+  Text typed in a closed shadow root can't be read, so any input there counts for as long as the element that holds the root is in the page.
+  The page's own script world tells the main process only whether there is such text, never the text.
+  What a page draws itself without a field or an editable area, such as on a canvas, isn't seen.
+  For a PDF, only a change to the document counts, not what is typed in the viewer's own fields, such as the page number.
+- The session of a sleeping view is a kept one: taking pages out, clearing the profile, and closing the pane or its window reach it as any other.
+- Where the system protects no secrets, or a file can't be written, the session stays in memory instead, for one opening, and ends with the app.
+  Nothing is then written, and taking pages out reaches the memory even when the call fails for the files.
+
 ### A copy of another view's history
 
 A view can open with the history of another open view, as a browser duplicates a tab: with its Back and Forward entries, its place among them, its scroll position and the text of its form fields.
@@ -211,13 +258,13 @@ A view can open with the history of another open view, as a browser duplicates a
 - The opening navigation, `handle.navigateAsync(url, { isOpening: true })`, then loads the copied page and answers `Started`, as it restores [a kept session](#a-kept-session).
   The new view loads the page itself, and the other view stays as it is: its page isn't loaded again, and what plays there goes on.
   The URL loads instead when there is nothing to copy, such as before the other view's first page, or when the copied page may not open.
-  A copied page on this computer or its network opens only when the opening navigation says `opensLocal`.
+  A copied page on this computer or its network opens only when the opening navigation says `opensLocal` and names exactly its address.
 - When an agent has controlled the other view, the opening navigation says `keepsAsking` too, since the copy doesn't know it; [Asking the person for a page](#asking-the-person-for-a-page) says what that does.
 - Form text is copied only from a view that opened with `keepsFormText` or a `sessionKey`, and only as far as a kept session would keep it, so a password, a one-time code or a card's details never are.
   A page that a form's POST loaded is copied with its address alone, so its form isn't sent again.
 - The engine notes what a person types about a second later, so text typed right before the copy can be missing in it.
 - The copy holds what a kept session holds: the 50 entries around the current one, and only the current one's address, title and scroll position when they are over 1 MiB.
-  An entry from before the profile was cleared isn't copied.
+  An entry from before the profile was cleared isn't copied, nor is one taken out of the kept sessions, or the state of another entry that names it.
 - The copy goes from view to view in the main process's memory.
   Nothing of it is written, and no window, module or page can read it.
 
@@ -459,9 +506,12 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 |---|---|
 | `SiteData` | What the sites saved: the cookies, the storage, the cache and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
 | `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. |
+| `SavedFiles` | The pictures, scripts and other files in the profile's [HTTP cache](#the-http-cache) and the engine's compiled copies of the scripts, which go with `SiteData` too. |
 
 - With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
 - With `Permissions` alone, the sites keep what they saved, no call ends and no view raises `ProfileCleared`.
+- With `SavedFiles` alone, the sites keep everything else they saved and the person's answers, no call ends and no view raises `ProfileCleared`.
+  An open page stays as it is, and the files it needs next come from the site again.
 - A call that can't clear all it was asked for fails as `Unavailable`, and has cleared what it could.
 
 ### Events
@@ -482,7 +532,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `LoadFailed` | The address, the engine's code and its description. |
 | `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
 | `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
-| `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
+| `NavigationRefused` | The address, its origin, whether a redirect led there, `fromPress` and, only when it applies, `isUnreachable`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `PopUpRefused` | The `origin` of the page a [pop-up](#pop-ups) was refused as it moved on to a site the view doesn't allow, which closed the pop-up; only the window part gets it. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
@@ -528,6 +578,10 @@ The load can still fail, and the event gives no permission to any destination al
 - Each main-frame navigation the page starts, allowed or refused, uses up the view's one activation, so a new window the page asks for after it gets `fromPress: false`, as [New windows](#new-windows) says; a frame's navigation doesn't.
 - Input the runtime part relays never gives one, and Escape or a modifier key alone gives none, as for new windows.
 - The protocol accepts an event without it until 0.1.0, read as `false`; the host always sends it.
+
+`NavigationRefused` also holds `isUnreachable`, always `true`, when the view may open the address's site, but its name wasn't found or leads to this computer or its network, so a module can say why the site didn't open.
+The `Refused` answer to a load, a move through the history or a reload carries it by the same rule.
+A refusal without it had another reason, such as an address outside the view's allowed origins, also when they changed before the event went out, or a name that ends in `.local`, which the host doesn't look up unless they hold its origin.
 
 ### A frame's refused navigation
 
@@ -941,9 +995,12 @@ A profile's sites open faster the second time, since the engine keeps their pict
 - On Windows the engine starts to keep that size about five and a half minutes after the cache opens.
   Until then the cache can grow past it, and one that is more than 80 MB over its size is emptied at the next start.
 - Clearing a profile clears its cache too, as does a change, while the app runs, of the privacy settings that apply to requests, and `clearSiteDataAsync` clears what the site stored there.
+- The engine keeps compiled copies of the scripts beside the cache, so a page's scripts start faster; clearing the profile, its saved files or one site removes those of every site.
 - The cache starts empty when the app's last run didn't end with a quit, such as after a crash.
 - The files on the disk aren't encrypted.
 - An app whose own switches turn off the feature that keeps the sites apart has no cache.
+- A page that comes back from the view's history, such as a [kept page](#a-kept-session), can be a stored answer of any age, as in any browser.
+  An address that loads on top of kept pages isn't one of these: until it has loaded, its page and the page's files are asked of the site anew, and the new answers replace the stored ones.
 
 ### Sites the person uses
 
@@ -1328,7 +1385,8 @@ A page from the internet still can't reach it.
   Back, Forward and Reload from the window part count too, for the address in the view's history.
   An address a refused redirect led to never comes into the history, so they don't open it.
   This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.
-  A navigation from the runtime part and a restored session never do, so a kept session whose page is a local one isn't restored.
+  A navigation from the runtime part never does, and a restored session does in one case only: when the opening navigation has `opensLocal` and names exactly the address of the kept page.
+  That page would load anyway then, so it comes back with its Back and Forward entries; Back and Forward to another local address among them are judged as in any view.
 - It counts for IP addresses and for `localhost` and the names under it, never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
 - It counts for that one load, and then for the page it shows: the page, with its frames and workers of the same origin, may load from that origin and move within it, until the view shows another site.
   The host goes by the origin that sent a request, not by the page the view shows, so a page that is being left gets nothing from it, and neither does a frame from another site, another port of the same host or a pop-up.

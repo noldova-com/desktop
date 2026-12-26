@@ -287,6 +287,23 @@ describe("TabGroupComponent", () => {
         }
       });
 
+  it("dims a document's tab for the reason its module gives, without its Close, and names the reason after the title, until the module takes it back", async () => {
+    await renderAsync();
+    showLooks();
+    const labels = TestBed.inject(TabLabelService);
+    const plan = tabOf(LayoutFixture.plan.key);
+    const read = (): readonly unknown[] => [plan.getAttribute("aria-label")?.includes(", asleep"),
+      ...[".nol-tab-image", ".nol-tab-label", ".nol-tab-close"].map(t => getComputedStyle(find(plan, t)).opacity)];
+    const before = read();
+    labels.setLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan).updated({ dimmed: "asleep" }));
+    update();
+    const dimmed = read();
+    labels.setLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan).updated({ dimmed: null }));
+    update();
+
+    expect([dimmed.slice(0, 3), dimmed[3] === before[3], read()]).toEqual([[true, "0.6", "0.6"], true, before]);
+  });
+
   for (const theme of AppearanceFixture.themes)
     for (const mode of AppearanceFixture.modes)
       it(`shows a working document's spinner before its title and keeps its Close, while a working view keeps its spinner at the end, with the ${theme.id} theme in ${mode} mode`, async () => {

@@ -11,7 +11,7 @@ import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AgentControlState, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
-  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewZooms
+  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer, WebViewZooms
 } from "@noldova/desktop.protocol";
 import type { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -554,6 +554,16 @@ export interface IDocumentOptions {
   readonly tooltip?: string;
 
   /**
+   * Why the tab is dimmed, such as "asleep" for a page that gave its memory
+   * back until the person selects it: its image, glyph and title are drawn
+   * at 60 %, its Close is not, and the reason joins the tab's accessible
+   * name right after the title. The window doesn't keep it for the next
+   * start. Left out, an open document keeps it, and one that isn't open has
+   * none. It must not be blank.
+   */
+  readonly dimmed?: string;
+
+  /**
    * Ignored: a document tab no longer carries an underline. It goes at the
    * next minor version.
    *
@@ -766,6 +776,12 @@ export interface IDocumentUpdate {
    * removes it.
    */
   readonly tooltip?: string | null;
+
+  /**
+   * Why the tab is dimmed, as {@link IDocumentOptions.dimmed} describes it;
+   * null draws it as usual.
+   */
+  readonly dimmed?: string | null;
 
   /**
    * Ignored: a document tab no longer carries an underline. It goes at the
@@ -1363,7 +1379,8 @@ export interface IWebViewHandle {
 
   /**
    * Whether the view is closed: by {@link IWebViewHandle.close}, its pane
-   * closing, the part deactivating, or the main process ending it.
+   * closing, the part deactivating, the main process ending it, or
+   * {@link IWebViewHandle.sleepAsync} once the view sleeps.
    */
   readonly isClosed: boolean;
 
@@ -1904,6 +1921,52 @@ export interface IWebViewHandle {
    * ```
    */
   watchLink(listener: (link: IWebViewLink | null) => void): () => void;
+
+  /**
+   * Ends the page of a view that isn't in use, to give back its memory, and
+   * keeps the view's session. Once it sleeps, the view is closed, as after
+   * `Closed`; opening it again with the same `sessionKey` brings back its page
+   * with its Back and Forward entries and its scroll position. Where the
+   * system protects no secrets, the session stays in memory until the app
+   * quits. A view stays awake while it shows, plays sound, sends something,
+   * holds typed text or waits for the person; the page is then left as it was,
+   * apart from its `beforeunload`, which ran when the answer is
+   * `RefusesToClose`.
+   *
+   * @returns Whether the view sleeps, or why it stays awake.
+   * @throws {WebViewClosedException} When the view is closed, also when it
+   * closes meanwhile.
+   * @example
+   * ```ts
+   * import { WebViewSleepAnswer } from "@noldova/desktop.protocol";
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function freeAsync(view: IWebViewHandle): Promise<boolean> {
+   *   return await view.sleepAsync() === WebViewSleepAnswer.Asleep;
+   * }
+   * ```
+   */
+  sleepAsync(): Promise<WebViewSleepAnswer>;
+
+  /**
+   * Finds what speaks against putting the view to sleep, and changes nothing,
+   * such as to show a menu row as unavailable. The page isn't asked whether it
+   * lets itself be closed, so {@link IWebViewHandle.sleepAsync} may still
+   * answer `RefusesToClose` afterwards, or a reason that came up meanwhile.
+   *
+   * @returns The first reason found, or null when nothing speaks against it.
+   * @throws {WebViewClosedException} When the view is closed, also when it
+   * closes meanwhile.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function maySleepAsync(view: IWebViewHandle): Promise<boolean> {
+   *   return await view.findAwakeReasonAsync() === null;
+   * }
+   * ```
+   */
+  findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null>;
 
   /**
    * Ends the view and its pending calls; nothing happens once it is closed.
@@ -4834,9 +4897,11 @@ export interface IWebViewOpenOptions {
    * session is kept under the key, {@link IWebViewHandle.navigateAsync} with
    * {@link IWebViewNavigateOptions.isOpening} restores it instead of loading
    * the given URL, which loads when the session's page may not open any more.
-   * A navigation without it loads its own URL and leaves the session
-   * unrestored. The host drops the session when the view or its pane closes or the profile is
-   * cleared; nothing is kept when left out.
+   * A navigation without it loads its own URL. Either URL loads on top of the
+   * session's entries when its navigation counts as a press and the opening
+   * one was made, so Back leads to them, and otherwise in place of the
+   * session. The host drops the session when the view or its pane closes or
+   * the profile is cleared; nothing is kept when left out.
    */
   readonly sessionKey?: string;
 

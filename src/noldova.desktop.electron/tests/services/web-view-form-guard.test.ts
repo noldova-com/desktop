@@ -325,6 +325,36 @@ export class WebViewFormGuardTests {
   }
 
   @TestMethod
+  @TestData("nothing", "null")
+  @TestData("page", "TypedText")
+  @TestData("frame", "TypedText")
+  @TestData("silent", "Unclear")
+  @TestData("late", "Unclear")
+  @TestData("unwatched", "Unclear")
+  public async findsTextThatWasTypedInThePageOrAFrameAndCantTellWithoutEachFramesAnswer(way: string, expected: string): Promise<void> {
+    const harness = new FormHarness();
+    const child = new FakeFormFrame("child", "load-2");
+    harness.page.add(child);
+    harness.page.main.isUnsent = way === "page";
+    child.isUnsent = way === "frame";
+    if (way === "silent")
+      child.state = null;
+    if (way === "late")
+      child.answer = Promise.withResolvers<void>().promise;
+    if (way === "unwatched")
+      harness.guest.frames = [1, 2, 3];
+
+    const asked = harness.guard.findUnsentAsync(harness.guest);
+    if (way === "late") {
+      await yieldTurn();
+      harness.clock.advance(1000);
+    }
+
+    Assert.areEqual(expected, String(await asked));
+    Assert.areEqual(0, harness.clock.pending);
+  }
+
+  @TestMethod
   public async logsWhatItCouldntWatchUnlessThePageOrFrameHadGone(): Promise<void> {
     const harness = new FormHarness();
     await yieldTurn();

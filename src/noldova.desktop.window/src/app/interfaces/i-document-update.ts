@@ -18,5 +18,6 @@ export interface IDocumentUpdate {
   readonly status?: IDocumentStatus | null;
   readonly marker?: IDocumentMarker | null;
   readonly tooltip?: string | null;
+  readonly dimmed?: string | null;
   readonly underline?: string | null;
 }

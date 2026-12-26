@@ -28,16 +28,14 @@ export class WebViewSessionKeeper {
 
   public readonly saved: WebViewSavedSession | null;
   public readonly keepsFormText: boolean;
-  public readonly isCopy: boolean;
 
   public constructor(record: WebViewSessionRecord | null, saved: WebViewSavedSession | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    keepsFormText: boolean = !Object.isNull(record), isCopy: boolean = false) {
+    keepsFormText: boolean = !Object.isNull(record)) {
     this.record = record;
     this.saved = saved;
     this.shown = saved;
     this.waitAsync = waitAsync;
     this.keepsFormText = keepsFormText;
-    this.isCopy = isCopy;
   }
 
   public get name(): string | null {
@@ -57,6 +55,17 @@ export class WebViewSessionKeeper {
 
   public saveLast(history: WebViewHistory | null): void {
     this.save(Object.isNull(history) ? null : new WebViewSavedSession(history, null));
+  }
+
+  public async sleepAsync(read: WebViewSavedSession): Promise<void> {
+    if (Object.isNull(this.record) || this.abort.signal.aborted)
+      return;
+    const kept = this.withKnownScroll(read).after(this.cleared, this.revisited, this.search);
+    this.stop();
+    if (Object.isNull(kept))
+      this.record.drop();
+    else
+      await this.record.writeAsleepAsync(kept);
   }
 
   public copy(session: WebViewSavedSession): WebViewSavedSession | null {

@@ -12,6 +12,7 @@ export class Resources {
   public static readonly allowMethod: string = "pages.allow";
   public static readonly navigateMethod: string = "pages.navigate";
   public static readonly clearMethod: string = "pages.clear";
+  public static readonly clearFilesMethod: string = "pages.clearFiles";
   public static readonly forgetMethod: string = "pages.forget";
   public static readonly mainProfile: string = "main";
   public static readonly hostsField: string = "hosts";

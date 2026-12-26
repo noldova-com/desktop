@@ -7,6 +7,7 @@
  */
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
+import { WebViewSleepAnswer } from "@noldova/desktop.protocol";
 import type { NavigationEntry } from "electron";
 
 import { WebViewFormState } from "../enums/web-view-form-state.js";
@@ -113,6 +114,14 @@ export class WebViewFormGuard {
     return this.keep(history, state === WebViewFormState.Clean && !page.isUnknown);
   }
 
+  public async findUnsentAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.webViewFormTimeout, abort.signal).then(() => WebViewSleepAnswer.Unclear, () => WebViewSleepAnswer.Unclear);
+    const answer = await Promise.race([this.askUnsentAsync(guest).catch(() => WebViewSleepAnswer.Unclear), late]);
+    abort.abort();
+    return answer;
+  }
+
   public keepJudged(history: WebViewHistory): WebViewHistory {
     return this.isOn ? this.keep(history, false) : history;
   }
@@ -162,15 +171,27 @@ export class WebViewFormGuard {
     return states.every(t => t === WebViewFormState.Clean) && frames.length === guest.readFrameIds().length ? WebViewFormState.Clean : WebViewFormState.Unknown;
   }
 
-  private async askFrameAsync(guest: IWebViewContents, page: WebViewFormDocument, frame: WebViewFormFrame): Promise<WebViewFormState> {
+  private async askUnsentAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
+    const frames = await this.readFramesAsync(guest);
+    const unsent = await Promise.all(frames.map(async t => (await this.askScriptAsync(guest, t)).readBoolean(Resources.isUnsentField)));
+    if (unsent.includes(true))
+      return WebViewSleepAnswer.TypedText;
+    return frames.length === guest.readFrameIds().length ? null : WebViewSleepAnswer.Unclear;
+  }
+
+  private async askScriptAsync(guest: IWebViewContents, frame: WebViewFormFrame): Promise<JsonReader> {
     const session = frame.session ?? undefined;
     const world = JsonReader.fromValue(await guest.debugger.sendCommand(Resources.createIsolatedWorldMethod,
       { [Resources.frameIdField]: frame.id, [Resources.worldNameField]: Resources.formWorld }, session));
-    const reply = JsonReader.fromValue(await guest.debugger.sendCommand(Resources.evaluateMethod, {
+    return JsonReader.fromValue(await guest.debugger.sendCommand(Resources.evaluateMethod, {
       [Resources.contextIdField]: world.readInteger(Resources.executionContextIdField),
       [Resources.expressionField]: Resources.formReadScript,
       [Resources.returnByValueField]: true
     }, session)).readObject(Resources.resultField).readObject(Resources.valueField);
+  }
+
+  private async askFrameAsync(guest: IWebViewContents, page: WebViewFormDocument, frame: WebViewFormFrame): Promise<WebViewFormState> {
+    const reply = await this.askScriptAsync(guest, frame);
     const state = reply.readString(Resources.stateField);
     page.scripts.add(reply.readString(Resources.scriptField));
     if (state === WebViewFormState.Secret)

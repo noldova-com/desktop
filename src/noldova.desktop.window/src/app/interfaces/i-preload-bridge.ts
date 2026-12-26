@@ -107,6 +107,7 @@ export interface IPreloadBridge {
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;
   closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
   checkWebViewPage(moduleId: string, view: string, isLast: boolean): Promise<unknown>;
+  sleepWebView(moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown>;
   keepWebViewPanes(panes: readonly JsonObject[]): void;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;
@@ -122,6 +123,7 @@ export interface IPreloadBridge {
   answerWebViewBox(moduleId: string, view: string, answer: JsonObject): void;
   watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void;
   watchWebViewLink(moduleId: string, view: string, isWatched: boolean): void;
+  setWebViewShown(moduleId: string, view: string, isShown: boolean): void;
   logModule(moduleId: string, message: string): void;
   logError(moduleId: string | null, text: string): void;
   writeStartupPhase(phase: string, at: number): void;

@@ -189,6 +189,7 @@ class Preload {
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),
       closeWebView: (moduleId: string, view: string, keepsSession?: boolean): void => this.send("webViewClose", moduleId, view, keepsSession),
       checkWebViewPage: (moduleId: string, view: string, isLast: boolean): Promise<unknown> => this.invokeAsync("webViewPageCheck", moduleId, view, isLast),
+      sleepWebView: (moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown> => this.invokeAsync("webViewSleep", moduleId, view, isOnlyAsked),
       keepWebViewPanes: (panes: readonly unknown[]): void => this.send("webViewPanes", panes),
       keepWebViews: (views: readonly (readonly [string, string])[]): unknown => this.sendSync("webViewKeep", views),
       expectWebView: (moduleId: string, view: string): unknown => this.sendSync("webViewExpect", moduleId, view),
@@ -204,6 +205,7 @@ class Preload {
       answerWebViewBox: (moduleId: string, view: string, answer: unknown): void => this.send("webViewBox", moduleId, view, answer),
       watchWebViewDismissal: (moduleId: string, view: string, watch: unknown): void => this.send("webViewDismissal", moduleId, view, watch),
       watchWebViewLink: (moduleId: string, view: string, isWatched: unknown): void => this.send("webViewLink", moduleId, view, isWatched),
+      setWebViewShown: (moduleId: string, view: string, isShown: unknown): void => this.send("webViewShown", moduleId, view, isShown),
       logModule: (moduleId: string, message: string): void => this.send("moduleLog", moduleId, message),
       logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text),
       writeStartupPhase: (phase: string, at: number): void => this.send("startupPhase", phase, at)

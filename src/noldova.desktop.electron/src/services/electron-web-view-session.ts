@@ -143,15 +143,21 @@ export class ElectronWebViewSession implements IWebViewSession {
   public async clearStorageDataAsync(): Promise<void> {
     try {
       await this.profile.clearStorageData();
-      await this.profile.clearCache();
+      await this.clearFilesAsync();
     }
     catch (error) {
       throw new ProfileNotClearedException(new ExceptionOptions(error));
     }
   }
 
-  public clearSiteDataAsync(origin: string): Promise<void> {
-    return this.clearOriginAsync(origin, Resources.siteDataTypes);
+  public async clearSiteDataAsync(origin: string): Promise<void> {
+    await this.clearOriginAsync(origin, Resources.siteDataTypes);
+    try {
+      await this.clearCompiledScriptsAsync();
+    }
+    catch (error) {
+      throw new ProfileNotClearedException(new ExceptionOptions(error));
+    }
   }
 
   public async clearAnswersAsync(origin: string | null): Promise<void> {
@@ -160,7 +166,7 @@ export class ElectronWebViewSession implements IWebViewSession {
       return;
     }
     try {
-      await this.profile.clearCache();
+      await this.clearFilesAsync();
     }
     catch (error) {
       throw new ProfileNotClearedException(new ExceptionOptions(error));
@@ -169,6 +175,15 @@ export class ElectronWebViewSession implements IWebViewSession {
 
   public openStorageReader(): IWebViewStorageReader {
     return new WebViewStorageReader(async () => (await this.profile.cookies.get({})).map(t => t.domain ?? String.empty), () => new ElectronWebViewStoragePage(this.profile));
+  }
+
+  private async clearFilesAsync(): Promise<void> {
+    await this.profile.clearCache();
+    await this.clearCompiledScriptsAsync();
+  }
+
+  private clearCompiledScriptsAsync(): Promise<void> {
+    return this.profile.clearCodeCaches({ urls: [] });
   }
 
   private async clearOriginAsync(origin: string, dataTypes: typeof Resources.siteDataTypes): Promise<void> {

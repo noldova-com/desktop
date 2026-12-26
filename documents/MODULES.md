@@ -268,6 +268,7 @@ The runtime decides which modules are active, and the window and the command lin
   Database calls are synchronous and every client shares one runtime, so queries stay short and long work happens outside them.
 - A part whose statements need a function of its own, such as one that reads values it stores packed, adds it with its database's `addFunction` each time it activates.
   Only statements can call it, never an index, a trigger, a view or a generated column, since the runtime also opens the file without it, to check a backup.
+- A part that is about to change much of what it stores can wait for a checked backup first: its database's `findCheckedBackupAsync()` says when the newest one was made, or `null` without one.
 - A part that deletes much, such as all of one record's rows, then calls its database's `reclaimSpaceAsync`, outside any transaction, so the file gives the freed space back to the disk.
   Parts of the deleted text can stay in the file after that.
   When a person asks for their data to be gone, such as when they clear a history, the part calls `backgroundSaves.eraseDeletedAsync` after the delete and says that the data is gone only when it answers `Erased`; [RUNTIME.md](RUNTIME.md#state) says what it costs and what it doesn't cover.

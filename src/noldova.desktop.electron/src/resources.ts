@@ -90,6 +90,7 @@ export class Resources {
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
   public static readonly webViewPageCheckChannel: string = "desktop:webViewPageCheck";
+  public static readonly webViewSleepChannel: string = "desktop:webViewSleep";
   public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
@@ -112,6 +113,7 @@ export class Resources {
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
   public static readonly webViewLinkChannel: string = "desktop:webViewLink";
+  public static readonly webViewShownChannel: string = "desktop:webViewShown";
   public static readonly webViewBoxChannel: string = "desktop:webViewBox";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
@@ -859,6 +861,7 @@ export class Resources {
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
+  public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly permissionsField: string = "permissions";
   public static readonly canRememberField: string = "canRemember";
   public static readonly fromLinkField: string = "fromLink";
@@ -1087,6 +1090,8 @@ export class Resources {
   }, { capture: true, passive: true });
 })();`;
   public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
+  public static readonly isUnsentField: string = "isUnsent";
+  public static readonly methodsWithoutBody: readonly string[] = ["GET", "HEAD", "OPTIONS"];
   public static readonly formReadScript: string = "noldovaForms()";
   public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
   public static readonly formSecretTokens: readonly string[] = ["one-time-code", "current-password", "new-password"];
@@ -1107,6 +1112,9 @@ export class Resources {
   const passwords = new WeakSet();
   const edited = new WeakSet();
   const names = new Set();
+  const typed = new Set();
+  const sealed = new WeakSet();
+  const isLate = body?.hasChildNodes() === true;
   let state = body?.hasChildNodes() ? "Unknown" : "Clean";
   const tell = () => {
     if (state !== "Secret")
@@ -1183,8 +1191,24 @@ export class Resources {
     }
     return { state: ["Secret", "Unknown"].find(t => states.includes(t)) ?? "Clean", hasControl, hasEditable };
   };
+  const noteTyped = (event, field) => {
+    if (!event.isTrusted || event.type !== "input" || !(field instanceof Element))
+      return;
+    const isArea = isEditable(field);
+    if (!isArea && !/^(?:input|textarea|select|button)$/.test(field.localName))
+      sealed.add(field);
+    if ((isArea || sealed.has(field) || isText(field) || field instanceof HTMLInputElement && field.type === "file") && ![...typed].some(ref => ref.deref() === field))
+      typed.add(new WeakRef(field));
+  };
+  const holdsTyped = node => sealed.has(node)
+    || (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ? node.value !== "" && node.value !== node.defaultValue : node.textContent.trim() !== "");
+  const hasUnsent = () => {
+    [...typed].filter(ref => ref.deref() === undefined).forEach(ref => typed.delete(ref));
+    return [...typed].map(ref => ref.deref()).some(node => node?.isConnected === true && holdsTyped(node)) || isLate && elementsOf(document).some(node => (isText(node) || isEditable(node)) && holdsTyped(node));
+  };
   const hear = event => {
     const [field, ...around] = event.composedPath();
+    noteTyped(event, field);
     if (field instanceof Element && isEditable(field))
       around.filter(node => node instanceof Element && isControl(node)).forEach(node => edited.add(node));
     if (state !== "Secret" && isText(field) && (isSecret(field) || /^\\d{1,6}$/.test(field.value) && hasRow(elementsOf(field.getRootNode()).filter(isText))))
@@ -1208,7 +1232,7 @@ export class Resources {
     const found = state === "Secret" ? state : scan(document).state;
     if (found === "Secret")
       state = found;
-    return { script, state: state === "Clean" ? found : state };
+    return { script, state: state === "Clean" ? found : state, isUnsent: document !== page || hasUnsent() };
   };
 })()`;
   public static readonly printWorld: string = "noldova.prints";
@@ -1705,10 +1729,12 @@ export class Resources {
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
     webViewPageCheck: Resources.webViewPageCheckChannel,
+    webViewSleep: Resources.webViewSleepChannel,
     webViewPanes: Resources.webViewPanesChannel,
     webViewBox: Resources.webViewBoxChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
     webViewLink: Resources.webViewLinkChannel,
+    webViewShown: Resources.webViewShownChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,
@@ -2799,6 +2825,10 @@ export class Resources {
 
   public static formatWebViewSessionRefused(module: string, view: string): string {
     return `Web view ${view} of ${module} did not restore its kept session, as its page is not one the view may open now.`;
+  }
+
+  public static formatWebViewSessionNotBehind(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not put its kept history behind the address it opens, so it loads the address alone: ${error}`;
   }
 
   public static formatWebViewSessionNotRestored(module: string, view: string, error: string): string {

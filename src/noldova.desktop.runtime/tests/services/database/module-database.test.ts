@@ -19,6 +19,7 @@ import {
   ModuleDatabase, RuntimeException, SaveNotFlushedException, StartProgress, UnknownSchemaException, UpdateBackup
 } from "@noldova/desktop.runtime";
 
+import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
@@ -547,6 +548,27 @@ export class ModuleDatabaseTests {
     Assert.areEqual(0, lookedBefore);
     Assert.areEqual(madeAt, after?.toISOString() ?? null);
     Assert.areEqual(1, looked);
+  }
+
+  @TestMethod
+  public async findsTheBackupFromBeforeAMigrationOnlyOnceItPassedItsCheck(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const output = new TextOutputFixture();
+    const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], ModuleDatabaseTests.UPDATED, output);
+    const beforeAny = await created.findCheckedBackupAsync();
+    created.close();
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, output);
+    const backup = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
+    await rm(`${backup}-record`, { force: true });
+
+    const unchecked = await database.findCheckedBackupAsync();
+    await BackupRecord.writeAsync(backup, output);
+    const checked = await database.findCheckedBackupAsync();
+
+    Assert.isNull(beforeAny);
+    Assert.isNull(unchecked);
+    Assert.areEqual("2026-10-02T08:09:10.000Z", checked?.toISOString());
   }
 
   @TestMethod

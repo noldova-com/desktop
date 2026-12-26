@@ -463,6 +463,7 @@ export class Resources {
   public static readonly hadRecentInputField: string = "hadRecentInput";
   public static readonly dispositionField: string = "disposition";
   public static readonly fromPressField: string = "fromPress";
+  public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly requestField: string = "request";
   public static readonly paramsField: string = "params";
@@ -623,6 +624,7 @@ export class Resources {
   public static readonly profileKeyInvalid: string = "A profile key is a lowercase letter or digit followed by up to 63 lowercase letters, digits and hyphens.";
   public static readonly webViewFailureInvalid: string = "A web view's failure carries an engine code, a whole number, only when it is a protocol failure, and a protocol failure carries its message.";
   public static readonly webViewNavigationInvalid: string = "A web view's answer carries the refused origin exactly when it is a refusal.";
+  public static readonly webViewNavigationUnreachableInvalid: string = "Only a refusal can say that the site is unreachable.";
   public static readonly webViewDownloadIdInvalid: string = "A download's id must not be blank.";
   public static readonly webViewDownloadNameInvalid: string = "A download's file name must not be blank.";
   public static readonly webViewDownloadBytesInvalid: string = "A download's received and total bytes are whole numbers, 0 or more; a total of 0 means it isn't known.";

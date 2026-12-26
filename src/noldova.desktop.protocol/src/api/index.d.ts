@@ -581,6 +581,81 @@ export declare enum WebViewPermissionAnswer {
 }
 
 /**
+ * What a web view answers when its module asks it to sleep: that it sleeps, or the first reason found to stay awake.
+ */
+export declare enum WebViewSleepAnswer {
+  /**
+   * The page has ended and the view is closed; opening it again with the same `sessionKey` brings it back.
+   */
+  Asleep = "Asleep",
+
+  /**
+   * The view shows in a window.
+   */
+  Shown = "Shown",
+
+  /**
+   * The view was opened without a `sessionKey`, so nothing could bring it back.
+   */
+  NoSession = "NoSession",
+
+  /**
+   * The view has no page yet, or the page or a part of it still loads.
+   */
+  NoPage = "NoPage",
+
+  /**
+   * The page plays sound.
+   */
+  Sound = "Sound",
+
+  /**
+   * The page was allowed to use the camera or the microphone.
+   */
+  DevicesInUse = "DevicesInUse",
+
+  /**
+   * The page still sends something, such as an upload.
+   */
+  Sending = "Sending",
+
+  /**
+   * A pop-up of the page is open.
+   */
+  PopUp = "PopUp",
+
+  /**
+   * A question of the page waits for the person, such as a box, a permission or where to save a download.
+   */
+  Question = "Question",
+
+  /**
+   * The page's developer tools are open.
+   */
+  DeveloperTools = "DeveloperTools",
+
+  /**
+   * The person changed a PDF and hasn't saved it.
+   */
+  UnsavedPdf = "UnsavedPdf",
+
+  /**
+   * A field or an editable area of the page holds text that was typed there, or a file field a chosen file.
+   */
+  TypedText = "TypedText",
+
+  /**
+   * The page asks before it closes. The person saw no question.
+   */
+  RefusesToClose = "RefusesToClose",
+
+  /**
+   * The page changed, was used or didn't answer in time while it was checked.
+   */
+  Unclear = "Unclear"
+}
+
+/**
  * What a module can clear of a profile by itself.
  */
 export declare enum WebViewDataKind {
@@ -592,7 +667,12 @@ export declare enum WebViewDataKind {
   /**
    * What the person chose for the sites' permissions, such as the camera, with an `AllowOnce` that still counts and the questions that are open.
    */
-  Permissions = "Permissions"
+  Permissions = "Permissions",
+
+  /**
+   * The sites' pictures, scripts and other files in the profile's HTTP cache and the engine's compiled copies of the scripts, which go with `SiteData` too.
+   */
+  SavedFiles = "SavedFiles"
 }
 
 /**
@@ -822,7 +902,8 @@ export declare enum WebViewEventKind {
   LoadFailed = "LoadFailed",
 
   /**
-   * The origin check refused a navigation of the view's main frame; its details are the `address`, its `origin`, `isRedirect` and `fromPress`.
+   * The origin check refused a navigation of the view's main frame; its details are the `address`, its `origin`, `isRedirect`, `fromPress` and, only for an address the
+   * view may open whose name wasn't found or leads to this computer or its network, `isUnreachable`, `true`.
    * `fromPress` is `true` only for the navigation that is a link's own activation by the person's press: their click on an `a[href]` or `area[href]`
    * in the main frame, whose default the page didn't prevent, to that link's address, within 5 seconds of their own press, read from the same
    * record as `NewWindowRequested.fromLink`; a script's navigation, even right after the person's click on something else, a form, a second
@@ -5112,7 +5193,7 @@ export declare class WebViewInfo {
 
 /**
  * How a view answered a load, a move through its history, a reload or a stop, as the window bridge and the runtime's
- * controls return it; a refusal carries the origin the check refused, and no other answer does.
+ * controls return it; a refusal carries the origin the check refused and says whether only its name was the reason, and no other answer does.
  */
 export declare class WebViewNavigation {
   /**
@@ -5126,11 +5207,18 @@ export declare class WebViewNavigation {
   public readonly origin: string | null;
 
   /**
+   * Whether the view may open the refused site, but its name wasn't found or leads to this computer or its network, as `isUnreachable` of a
+   * `NavigationRefused` event says; an answer without it reads as `false`.
+   */
+  public readonly isUnreachable: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param kind The kind.
    * @param origin The refused origin, for a refusal only; `null` by default.
-   * @throws ArgumentException synchronously when a refusal lacks its origin, or another kind has one.
+   * @param isUnreachable Whether the view may open the site and only its name was the reason, for a refusal only; `false` by default.
+   * @throws ArgumentException synchronously when a refusal lacks its origin, or another kind has one or is unreachable.
    *
    * @example
    * ```ts
@@ -5139,7 +5227,7 @@ export declare class WebViewNavigation {
    * export const answer: WebViewNavigation = new WebViewNavigation(WebViewNavigationKind.Refused, "https://example.net");
    * ```
    */
-  public constructor(kind: WebViewNavigationKind, origin?: string | null);
+  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean);
 
   /**
    * Reads an answer from its wire form.
