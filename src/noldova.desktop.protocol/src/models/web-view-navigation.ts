@@ -15,18 +15,22 @@ import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class WebViewNavigation {
-  private static readonly FIELDS: readonly string[] = [Resources.kindField, Resources.originField];
+  private static readonly FIELDS: readonly string[] = [Resources.kindField, Resources.originField, Resources.isUnreachableField];
   private static readonly KINDS: readonly WebViewNavigationKind[] = Object.values(WebViewNavigationKind);
 
   public readonly kind: WebViewNavigationKind;
   public readonly origin: string | null;
+  public readonly isUnreachable: boolean;
 
-  public constructor(kind: WebViewNavigationKind, origin: string | null = null) {
+  public constructor(kind: WebViewNavigationKind, origin: string | null = null, isUnreachable: boolean = false) {
     if ((kind === WebViewNavigationKind.Refused) !== !Object.isNull(origin))
       throw new ArgumentException(Resources.webViewNavigationInvalid, Resources.originField);
+    if (isUnreachable && kind !== WebViewNavigationKind.Refused)
+      throw new ArgumentException(Resources.webViewNavigationUnreachableInvalid, Resources.isUnreachableField);
 
     this.kind = kind;
     this.origin = origin;
+    this.isUnreachable = isUnreachable;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewNavigation {
@@ -34,10 +38,15 @@ export class WebViewNavigation {
     WireContract.requireKnownFields(reader, WebViewNavigation.FIELDS);
     return WireContract.create(reader, () => new WebViewNavigation(
       reader.readOneOf(Resources.kindField, WebViewNavigation.KINDS),
-      reader.hasField(Resources.originField) ? reader.readString(Resources.originField) : null));
+      reader.hasField(Resources.originField) ? reader.readString(Resources.originField) : null,
+      reader.hasField(Resources.isUnreachableField) && reader.readBoolean(Resources.isUnreachableField)));
   }
 
   public toJson(): JsonObject {
-    return { [Resources.kindField]: this.kind, ...Object.isNull(this.origin) ? {} : { [Resources.originField]: this.origin } };
+    return {
+      [Resources.kindField]: this.kind,
+      ...Object.isNull(this.origin) ? {} : { [Resources.originField]: this.origin },
+      ...this.isUnreachable ? { [Resources.isUnreachableField]: true } : {}
+    };
   }
 }

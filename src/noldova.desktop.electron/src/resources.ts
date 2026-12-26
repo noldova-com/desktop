@@ -844,6 +844,7 @@ export class Resources {
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
+  public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly permissionsField: string = "permissions";
   public static readonly canRememberField: string = "canRemember";
   public static readonly fromLinkField: string = "fromLink";
