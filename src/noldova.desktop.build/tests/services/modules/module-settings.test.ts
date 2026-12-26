@@ -334,7 +334,30 @@ export class ModuleSettingsTests {
     const messages = await ModuleSettingsTests.failEachAsync(["Always", null, true, ["PermissionsModule"]].map(t => ModuleSettingsTests.define({ shownWith: t })));
 
     Assert.areEqual(JSON.stringify(settings), JSON.stringify(read.settings));
-    Assert.areEqual(ModuleSettingsTests.repeat(4, `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule or NoBrowserModule.`).join("\n"), messages.join("\n"));
+    Assert.areEqual(ModuleSettingsTests.repeat(4,
+      `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule or NoBrowserModule or BrowserModule.`).join("\n"), messages.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsTheConditionAnOptionShowsWithAndRefusesAnUnknownOneOrSuchAnOptionAsTheDefault(): Promise<void> {
+    const options = [{ value: "Keep", title: "Keep it" }, { value: "Close", title: "Close the window", shownWith: "BrowserModule" }];
+    const define = (choices: readonly unknown[], value: string): Readonly<Record<string, unknown>> =>
+      ModuleSettingsTests.define({ type: { kind: "Choice", options: choices }, default: value });
+    const settings = [define(options, "Keep")];
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings }) });
+
+    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME]));
+    const unknown = await ModuleSettingsTests.failEachAsync(["Always", null, ["BrowserModule"]]
+      .map(t => define([...options, { value: "Other", title: "Other", shownWith: t }], "Keep")));
+    const refused = await ModuleSettingsTests.failEachAsync([define(options, "Close")]);
+    const marked = await ModuleSettingsTests.failEachAsync([define([...options, { value: "Other", title: "Other", hidden: true }], "Keep")]);
+
+    Assert.areEqual(JSON.stringify(settings), JSON.stringify(read.settings));
+    Assert.areEqual(ModuleSettingsTests.repeat(3,
+      `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule or NoBrowserModule or BrowserModule.`).join("\n"), unknown.join("\n"));
+    Assert.areEqual(`${ModuleSettingsTests.FIRST}a default other than an option with shownWith, which not every app shows.`, refused.join("\n"));
+    Assert.areEqual(`${ModuleSettingsTests.FIRST}a choice type with options, each with a distinct value, empty or not blank, and a title that is not blank.`,
+      marked.join("\n"));
   }
 
   @TestMethod

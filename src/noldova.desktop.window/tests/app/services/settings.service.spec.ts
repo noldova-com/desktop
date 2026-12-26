@@ -139,6 +139,26 @@ describe("SettingsService", () => {
     expect(names()).toEqual([]);
   });
 
+  it("takes a hidden option for the setting's default where another setting goes with it, while the stored value stays for its part", async () => {
+    const last = QualifiedName.parse("notes.last");
+    const page = QualifiedName.parse("notes.page");
+    const tune = QualifiedName.parse("notes.tune");
+    const options = [new SettingOption("Page", "A page"), new SettingOption("Close", "Close the window", SettingCondition.BrowserModule, true)];
+    const choice = new SettingDefinition(last, "Last note", "What happens then.", SettingType.choice(options), "Page", SettingLocality.Shared, [], "Notes",
+      "Start");
+    const shown = new SettingDefinition(page, "Page", "The page that opens.", SettingType.text(10), "", SettingLocality.Shared, [], "Notes", "Start", null,
+      new SettingMatch(last, "Page"));
+    const closing = new SettingDefinition(tune, "Tune", "What plays.", SettingType.text(10), "", SettingLocality.Shared, [], "Notes", "Start", null,
+      new SettingMatch(last, "Close"));
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([choice, shown, closing], [new SettingEntry(last, "Close", true)]).toJson() });
+
+    await service.loadAsync();
+
+    expect(service.definitions().map(t => t.name.text)).toEqual(["notes.last", "notes.page"]);
+    expect(service.definitions()[0]?.type.options.map(t => [t.shownWith, t.isHidden])).toEqual([[null, false], [SettingCondition.BrowserModule, true]]);
+    expect(service.read("notes.last")).toBe("Close");
+  });
+
   it("asks the runtime to set and reset a value, for the application or a scope", async () => {
     const scope = new SettingScope(QualifiedName.parse("chat.conversation"), "c1");
 
