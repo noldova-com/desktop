@@ -11,20 +11,28 @@ Each version's section is written by the pull request that changes the version, 
 - Each web view profile has an HTTP cache of its own, so a site opens faster when the person comes back to it, also after a restart (#1482).
   The app's manifest can name its size, `desktop.product.webCacheSize`, in megabytes from 10 to 1000; without it a profile's cache may take 100.
   Clearing a profile or a site clears its files too, and the answers of local addresses, and those that came through a proxy, are never stored.
+  An app's own test doubles must add `cacheSize` to `IWebViewEngine`, and `onResponseStarted` and `clearAnswersAsync` to `IWebViewSession`.
 - On a Mac, a swipe sideways with two fingers over a web view reaches a module that has `"history": true` as a `History` event too, with an arrow that shows before it which way it goes (#1473).
+  A test double of `IWindowContents` that lists the events of `on` must add `input-event`.
 - `historyOf` in `openAsync` opens a view with a copy of another open view's history, its place in it and its scroll position, as a browser duplicates a tab (#1453).
+  The copied page loads with `handle.navigateAsync(url, { isOpening: true })`, with `keepsAsking` too when an agent has controlled the other view, and with `opensLocal` for a page on this computer or its network; without `isOpening` the URL loads instead.
+  Form text comes along only from a view opened with `keepsFormText` or a `sessionKey`.
+  "A copy of another view's history" in `WEB-VIEWS.md` has the rules.
 - `handle.setZoomsAsync(zooms)` gives a view the zoom of each site, which a page has from its first frame on, and the zoom the reset keys go back to (#1459).
   The `Zoom` event says with `bySite` that the page's site brought the zoom.
   An app's own test double of `IWebViewHandle` must add `setZoomsAsync`.
 - While the person has paused a page in its developer tools, an agent's input fails at once with the new `WebViewFailureKind.PagePaused`, instead of waiting (#1472).
+  A module that handles each kind of failure must add this one.
   `webViews.json` can no longer declare methods of the `Debugger` domain.
 - A key an agent sends never counts as the person's (#1472).
 - Back is no longer active on the first page a web view shows, where it led to the empty page a view starts at (#1488).
+  An app's own test double of `IWebViewContents` must add `removeHistoryEntry`.
 - Web views have no `navigator.serviceWorker`, so a site no longer waits for a service worker that never starts (#1481).
 
 **Windows**
 
 - `WindowPartTokens.windowInFront` tells a window part whether the app's window it is in is in front, also while the focus is in a web view (#1489).
+  A test double of `IMainProcessWindow` that lists the events of `on` must add `blur`.
 
 **Runtime**
 
