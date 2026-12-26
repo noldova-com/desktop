@@ -534,6 +534,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (isPristine)
       guest.startProcess();
     this.listen(guest);
+    OpenWebView.forgetStart(guest);
     const details = this.readState(guest);
     this.state = JSON.stringify(details);
     if (![String.empty, Resources.blankPage].includes(guest.getURL()))

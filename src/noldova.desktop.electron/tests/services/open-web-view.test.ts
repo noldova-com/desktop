@@ -865,6 +865,25 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("about:blank,https://example.com/1", "https://example.com/1", false)
+  @TestData("about:blank,https://example.com/1,https://example.com/2", "https://example.com/1,https://example.com/2", true)
+  public async takesTheEmptyStartOutOfTheHistoryOfAGuestThatAlreadyShowsItsFirstPageBeforeItsFirstState(before: string, after: string, canGoForward: boolean): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const { contents } = harness;
+    contents.show("https://example.com/1", "One");
+    contents.history = before.split(",");
+    contents.index = 1;
+
+    await harness.open.bindAsync(contents);
+
+    Assert.areEqual(after, contents.history.join(","));
+    Assert.areEqual(0, contents.index);
+    Assert.areEqual(
+      `State {"address":"https://example.com/1","title":"One","isLoading":false,"canGoBack":false,"canGoForward":${canGoForward}}`,
+      harness.describe().split("|").filter(t => t.startsWith("State ")).join("|"));
+  }
+
+  @TestMethod
   public async reportsTheStateOfAGuestItBindsOnlyWhenItIsAlreadyAtAPageOnceAndThenOnlyItsChangesWithoutALogLine(): Promise<void> {
     const blank = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
     const empty = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
