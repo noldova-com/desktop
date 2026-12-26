@@ -4,6 +4,35 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.86
+
+**Web views**
+
+- A typed address loads again while another tab's page, or a frame in it, has crashed, and a page with a crashed frame no longer ends the app (#1461).
+- Web workers from a `data:` address and workers that a worker starts run, and can load what their page may load (#1447).
+- Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way (#1437).
+- `handle.watchLink(listener)` tells a window part the address of the link the person points at or reached with the keyboard in a web view, also in its frames, with the mouse's place, so the part can show where the link goes (#1438).
+- `clearProfileAsync(profileKey, kinds?)` takes the kinds of data to clear, `WebViewDataKind.SiteData` and `WebViewDataKind.Permissions`, so a module can clear what sites saved and keep the person's answers to them (#1442).
+  Without them it clears everything, as before.
+- When a page takes the focus while a module works in it, the focus goes back to where the person went last, and a dock that hides afterwards gives it back to the person's place too (#1445).
+- After a restart, every open tab keeps its Back and Forward list, however many tabs are open (#1452).
+  The limit of 200 kept sessions for each module counts only those that belong to no open tab.
+
+**Windows**
+
+- `IWindowPartContext` has the new `openDialogAsync(load, initialFocus?)`, with which a part's command opens a small dialog of the part's own (#1448).
+  An app's own test double must add it.
+
+**Runtime**
+
+- An app that quits right after it opened no longer leaves its runtime running for another 30 seconds (#1446).
+
+**Browser apps**
+
+- An app that names a `browserModule` can be the system's default browser for HTTP and HTTPS links (#1439).
+  The module's window part gets each link through `openBrowserLink(address)`, and learns through `defaultBrowserChanged(http, https, askAsync)` whether the app is the default and how to ask for it.
+  Installing the app leaves the choice to the person.
+
 ## 0.0.85
 
 **Web views**
