@@ -1843,13 +1843,14 @@ describe("WebViewService", () => {
 
     it("tells around the page that it has the focus when the window only loses its own to it, and not while an input holds the person's place elsewhere until they press in the page", async () => {
       const handle = await focusableAsync();
-      const heard: (EventTarget | null)[] = [];
-      const hear = (event: Event): number => heard.push(event.target);
+      const heard: Event[] = [];
+      const isGuest = (event: Event): boolean => event.target === handle.guest;
+      const hear = (event: Event): void => void (isGuest(event) && heard.push(event));
       const hideOwn = (event: Event): void => {
-        if (event.isTrusted)
+        if (event.isTrusted && isGuest(event))
           event.stopPropagation();
       };
-      document.addEventListener("focusin", hideOwn, true);
+      window.addEventListener("focusin", hideOwn, true);
       host.addEventListener("focusin", hear);
       try {
         person.focus();
@@ -1869,10 +1870,10 @@ describe("WebViewService", () => {
         input(handle, WebViewInputKind.Press);
 
         expect([elsewhere, pressed, moved, held, heard.length]).toEqual([0, 1, 2, 2, 3]);
-        expect(heard.every(t => t === handle.guest)).toBe(true);
+        expect(heard.some(t => t.isTrusted)).toBe(false);
       }
       finally {
-        document.removeEventListener("focusin", hideOwn, true);
+        window.removeEventListener("focusin", hideOwn, true);
         host.removeEventListener("focusin", hear);
       }
     });

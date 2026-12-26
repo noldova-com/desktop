@@ -457,8 +457,8 @@ describe("TabContentComponent", () => {
 
   it("moves an asked focus into its web view before its first control, and on from that control into a view that shows later, and then back where it was", async () => {
     const tab = new ViewTab("notes.board");
-    const focus = TestBed.inject(TabFocusService);
     const page = await BandPageFixture.renderFieldsAsync(host);
+    const focus = TestBed.inject(TabFocusService);
     const content = DomFixture.present(page.first.parentElement);
     const view = content.appendChild(document.createElement("div"));
     view.className = "nol-web-view-guest";
@@ -485,8 +485,8 @@ describe("TabContentComponent", () => {
 
   it("moves an asked focus into its web view when nothing in it had the focus yet", async () => {
     const tab = new ViewTab("notes.board");
-    const focus = TestBed.inject(TabFocusService);
     const page = await BandPageFixture.renderFieldsAsync(host);
+    const focus = TestBed.inject(TabFocusService);
     const view = DomFixture.present(page.first.parentElement).appendChild(document.createElement("div"));
     view.className = "nol-web-view-guest";
     view.tabIndex = -1;

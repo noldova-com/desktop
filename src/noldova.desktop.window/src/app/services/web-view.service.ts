@@ -79,6 +79,7 @@ export class WebViewService {
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
+  private lastEntered: EventTarget | null = null;
   private readonly fullScreenPageValue: WritableSignal<FullScreenPage | null> = signal(null);
 
   public readonly fullScreenPage: Signal<FullScreenPage | null> = this.fullScreenPageValue.asReadonly();
@@ -115,7 +116,10 @@ export class WebViewService {
         this.resizeHeld(handle);
     };
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
-    const follow = (event: FocusEvent): void => this.followPersonFocus(event.target);
+    const follow = (event: FocusEvent): void => {
+      this.lastEntered = event.target;
+      this.followPersonFocus(event.target);
+    };
     this.document.addEventListener(Resources.focusInEvent, follow, true);
     const { defaultView } = this.document;
     const tell = (): void => this.tellFocus();
@@ -343,7 +347,7 @@ export class WebViewService {
 
   private tellFocus(): void {
     const handle = [...this.handles.values()].find(t => t.guest === this.document.activeElement);
-    if (!Object.isUndefined(handle) && (handle.agentInputs === 0 || Object.isNull(handle.keptFocus)))
+    if (!Object.isUndefined(handle) && handle.guest !== this.lastEntered && (handle.agentInputs === 0 || Object.isNull(handle.keptFocus)))
       handle.guest.dispatchEvent(new FocusEvent(Resources.focusInEvent, { bubbles: true }));
   }
 

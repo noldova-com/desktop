@@ -2086,7 +2086,7 @@ test.describe("web views", () => {
       await expect.poll(() => readFirstViewAsync(mainProcess, "document.querySelector(\"#first\").value"), { message: "The page's field didn't hear the key." }).toBe("a");
 
       await leaveAsync();
-      await window.keyboard.press("Control+Tab");
+      await window.keyboard.press("Control+Shift+Tab");
       await expect.poll(focused, { message: "The key that switches tabs didn't give the page the keyboard back." }).toBe("page");
 
       await address.click();
