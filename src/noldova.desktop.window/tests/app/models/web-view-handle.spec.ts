@@ -11,7 +11,7 @@ import { Component, ErrorHandler, Injector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { QualifiedName, WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewInfo, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewInfo, WebViewPane, WebViewZooms } from "@noldova/desktop.protocol";
 
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
@@ -159,6 +159,16 @@ describe("WebViewHandle", () => {
       "find notes 1 {\"text\":\"plan\",\"matchCase\":false}", "find notes 1 {\"text\":\"Plan\",\"matchCase\":true}", "find notes 1 \"next\"", "find notes 1 \"previous\"",
       "find notes 1 {\"text\":\"\",\"matchCase\":false}"
     ]);
+  });
+
+  it("gives the view the zooms of sites through the main process, and rejects once the view is closed", async () => {
+    const view = handle();
+
+    await view.setZoomsAsync(new WebViewZooms(1.1, new Map([["docs.example.com", 1.5]])));
+    view.close();
+
+    await expect(view.setZoomsAsync(new WebViewZooms(1))).rejects.toThrowError();
+    expect(bridge.webViewCalls.filter(t => t.startsWith("zoom"))).toEqual(["zoom notes 1 {\"usual\":1.1,\"hosts\":{\"docs.example.com\":1.5}}"]);
   });
 
   it.each([Number.NaN, 0, -1, Number.POSITIVE_INFINITY])("refuses the zoom factor %d without asking the main process", async factor => {

@@ -41,6 +41,106 @@ export class ModuleDatabaseTests {
   private static readonly TAGS: Migration = new Migration("create-tags", ["CREATE TABLE tags (note INTEGER NOT NULL, tag TEXT NOT NULL) STRICT"]);
 
   @TestMethod
+  public async runsAFunctionOfTheModulesOwnInItsStatements(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", [ModuleDatabaseFixture.NOTES]);
+    database.run("INSERT INTO notes (title) VALUES ('plan'), ('list')");
+
+    database.addFunction("joined", (left, right) => `${String(left)}-${String(right)}`);
+    database.run("UPDATE notes SET title = joined(title, id) WHERE joined(title, 'x') = 'plan-x'");
+    const titles = database.readAll("SELECT joined(title, NULL) AS title FROM notes ORDER BY id").map(t => t["title"]);
+
+    Assert.areEqual("plan-1-null,list-null", titles.join(","));
+  }
+
+  @TestMethod
+  public async throwsFromAStatementWhatTheModulesFunctionThrows(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", [ModuleDatabaseFixture.NOTES]);
+    const failure = new RuntimeException("Not packed.");
+    database.addFunction("unpacked", _value => {
+      throw failure;
+    });
+
+    const thrown = Assert.throws(() => database.transaction(() => {
+      database.run("INSERT INTO notes (title) VALUES ('plan')");
+      database.read("SELECT unpacked(title) FROM notes");
+    }), RuntimeException);
+
+    Assert.areEqual(failure, thrown);
+    Assert.areEqual(0, database.readAll("SELECT id FROM notes").length);
+  }
+
+  @TestMethod
+  @TestData(11)
+  @TestData(26)
+  @TestData(266)
+  public async takesNoErrorOfTheModulesFunctionForAFailureOfTheDatabase(errcode: number): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const met: DatabaseDamagedException[] = [];
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", [ModuleDatabaseFixture.NOTES], undefined, undefined, undefined, undefined, "Notes", t => met.push(t));
+    database.run("INSERT INTO notes (title) VALUES ('plan')");
+    const failure = SqliteIoFailureFixture.create(errcode);
+    database.addFunction("unpacked", (_value, _format) => {
+      throw failure;
+    });
+    const statement = "SELECT unpacked(title, 'zstd') FROM notes";
+
+    const thrown = [
+      Assert.throws(() => database.read(statement), Error),
+      Assert.throws(() => database.readAll(statement), Error),
+      Assert.throws(() => database.run("UPDATE notes SET title = unpacked(title, 'zstd')"), Error),
+      Assert.throws(() => database.runUnflushed("UPDATE notes SET title = unpacked(title, 'zstd')"), Error),
+      Assert.throws(() => database.transaction(() => {
+        database.run("INSERT INTO notes (title) VALUES ('list')");
+        database.read(statement);
+      }), Error)
+    ];
+
+    Assert.isTrue(thrown.every(t => t === failure));
+    Assert.areEqual(0, met.length);
+    Assert.areEqual("plan", database.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+  }
+
+  @TestMethod
+  public async throwsWhatTheModulesFunctionThrowsAlsoWhenItIsNoError(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", [ModuleDatabaseFixture.NOTES]);
+    const caught: unknown[] = [];
+    database.addFunction("unpacked", () => {
+      throw "Not packed.";
+    });
+
+    try {
+      database.read("SELECT unpacked()");
+    }
+    catch (error) {
+      caught.push(error);
+    }
+
+    Assert.areEqual("Not packed.", caught.join(","));
+  }
+
+  @TestMethod
+  @TestData("CREATE INDEX byInitial ON notes (initial(title))", "SELECT id FROM notes")
+  @TestData("CREATE VIEW initials AS SELECT initial(title) AS initial FROM notes", "SELECT initial FROM initials")
+  @TestData("CREATE TRIGGER named AFTER INSERT ON notes BEGIN UPDATE notes SET title = initial(title); END", "INSERT INTO notes (title) VALUES ('plan')")
+  @TestData("ALTER TABLE notes ADD COLUMN first TEXT AS (initial(title)) VIRTUAL", "SELECT first FROM notes")
+  @TestData("CREATE TABLE named (title TEXT NOT NULL, first TEXT AS (initial(title)) STORED)", "INSERT INTO named (title) VALUES ('plan')")
+  public async keepsTheModulesFunctionOutOfTheSchema(change: string, use: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", [ModuleDatabaseFixture.NOTES]);
+    database.addFunction("initial", title => String(title).slice(0, 1));
+
+    const thrown = Assert.throws(() => {
+      database.run(change);
+      database.run(use);
+    }, Error);
+
+    Assert.isTrue(thrown.message.includes("unsafe use of initial()"), thrown.message);
+  }
+
+  @TestMethod
   public async createsTheDatabaseInTheModulesFolderAndReopensItWithItsData(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);

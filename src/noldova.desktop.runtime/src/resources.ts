@@ -767,6 +767,8 @@ export class Resources {
   public static readonly updateFeedField: string = "updateFeed";
   public static readonly permissionsModuleField: string = "permissionsModule";
   public static readonly browserModuleField: string = "browserModule";
+  public static readonly webCacheSizeField: string = "webCacheSize";
+  public static readonly defaultWebCacheSize: number = 100;
   public static readonly installFolderField: string = "installFolder";
   public static readonly manyWindowsField: string = "manyWindows";
   public static readonly windowOpacityField: string = "windowOpacity";

@@ -70,7 +70,7 @@ export class WebViewEvent {
     [WebViewEventKind.Key]: new Map([[Resources.nameField, WebViewEvent.TEXT]]),
     [WebViewEventKind.WatchedKey]: new Map([[Resources.nameField, WebViewEvent.TEXT], [Resources.isDownField, WebViewEvent.FLAG]]),
     [WebViewEventKind.History]: new Map([[Resources.actionField, WebViewEvent.MOVE]]),
-    [WebViewEventKind.Zoom]: new Map([[Resources.factorField, WebViewEvent.FACTOR]]),
+    [WebViewEventKind.Zoom]: new Map([[Resources.factorField, WebViewEvent.FACTOR], [Resources.bySiteField, WebViewEvent.FLAG_OR_ABSENT]]),
     [WebViewEventKind.Found]: new Map([[Resources.matchesField, WebViewEvent.COUNT], [Resources.activeField, WebViewEvent.COUNT]]),
     [WebViewEventKind.Favicon]: new Map([[Resources.imageField, WebViewEvent.ICON]]),
     [WebViewEventKind.Controlled]: new Map([[Resources.isControlledField, WebViewEvent.FLAG]]),

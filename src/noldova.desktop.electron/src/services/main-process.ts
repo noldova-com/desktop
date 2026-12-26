@@ -467,9 +467,11 @@ export class MainProcess {
 
   private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
     const app = electron.app;
-    if (MainProcess.readPartitioned(process, log))
-      MainProcess.addFeature(app, Resources.enableFeaturesSwitch, Resources.partitionConnectionsFeature);
-    const disabled = Resources.formatFeatureList(Resources.failureReportsFeature, Resources.localNameFeature);
+    MainProcess.addFeature(app, Resources.enableFeaturesSwitch, MainProcess.readPartitioned(process, log)
+      ? Resources.formatFeatureList(Resources.splitCacheFeature, Resources.partitionConnectionsFeature) : Resources.splitCacheFeature);
+    if (!app.commandLine.hasSwitch(Resources.cacheSizeSwitch))
+      app.commandLine.appendSwitch(Resources.cacheSizeSwitch, String(electron.webViews.cacheSize * Resources.bytesPerMegabyte));
+    const disabled = [Resources.failureReportsFeature, Resources.localNameFeature, Resources.looseCacheMatchFeature].reduce((t, u) => Resources.formatFeatureList(t, u));
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
       ? Resources.formatFeatureList(disabled, Resources.secretPortalFeature) : disabled);
     MainProcess.refuseCallNames(app);
@@ -520,7 +522,7 @@ export class MainProcess {
       });
     app.on(Resources.beforeQuitEvent, (event: IPreventableEvent) => this.beforeQuit(event));
     app.on(Resources.windowAllClosedEvent, () => {
-      if (!this.keepsRunningWithoutWindows())
+      if (!this.phase.isExiting && !this.keepsRunningWithoutWindows())
         app.quit();
     });
     if (this.options.settings.platform === Resources.linuxPlatform) {
@@ -725,6 +727,8 @@ export class MainProcess {
     window.webContents.on(Resources.beforeMouseEvent, (_event, input) =>
       this.webViews.host.noteWindowPress(contentsId, input, () => window.webContents.executeJavaScript(Resources.pressOrderScript)));
     window.webContents.on(Resources.beforeInputEvent, (_event, input) => this.webViews.host.noteWindowKey(contentsId, input));
+    if (this.options.settings.platform === Resources.macPlatform)
+      window.webContents.on(Resources.inputEvent, (_event, input) => this.webViews.host.noteWindowScroll(contentsId, input.type));
     window.on(Resources.appCommandEvent, (_event, command) => {
       if (this.options.settings.platform === Resources.windowsPlatform)
         this.tellHistoryPress(open, contentsId, Resources.historyCommands.get(command));
@@ -908,7 +912,7 @@ export class MainProcess {
     this.webViews.sessions.settle(() => {
       for (const open of this.windows.all)
         open.closeNow();
-      this.options.electron.app.quit();
+      this.webViews.host.settleCaches(() => this.options.electron.app.quit());
     });
   }
 
@@ -951,10 +955,10 @@ export class MainProcess {
     this.startup.close();
     this.webViews.host.saveSessions();
     this.release();
-    this.webViews.sessions.settle(() => {
+    this.webViews.sessions.settle(() => this.webViews.host.settleCaches(() => {
       this.options.log.flush();
       void this.options.log.closeAsync().then(() => this.options.electron.app.exit(Resources.quitExitCode));
-    });
+    }));
   }
 
   private release(): void {

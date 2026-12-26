@@ -28,6 +28,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
+| `handle.setZoomsAsync(zooms)` | Gives the view the zoom its pages open at and that of each host that has its own, a [`WebViewZooms`](#zoom-and-find); the page it shows keeps its zoom. |
 | `handle.zoomInAsync()`, `handle.zoomOutAsync()` | Step the zoom to the next or previous of 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 and 500%; returns the zoom. |
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
 | `handle.findNextAsync()`, `handle.findPreviousAsync()` | Move the running search to its next or previous match, wrapping at the ends; without one they return `{ matches: 0, active: 0, isTimedOut: false, isEnded: false }`. |
@@ -281,9 +282,13 @@ A page that asks for full screen, such as from a video's button, fills the displ
 ### Zoom and find
 
 - Each view keeps its own zoom: it holds across the view's navigations, to another site or after a crash too, since the view puts it back whenever a new page comes without it; two views of the same site keep theirs apart, every view starts at 1, and nothing of it is kept once the view closes.
-- The person zooms a focused view as in a browser: Ctrl, or Cmd on macOS, with `=`, `+` or the numpad's plus steps in, with `-` or the numpad's minus steps out, and with `0` or the numpad's 0 resets; turning the mouse wheel to zoom, as the engine reports it, steps too.
+- A module that remembers the zoom of each site gives the view a `WebViewZooms` with `setZoomsAsync`: `usual`, the zoom of a page whose host has none of its own, and `hosts`, the zoom of each host that has one, by its exact name.
+  When a page of another host than the last one's comes, the host gives the view that page's zoom as the page starts, before its first frame; a page of the same host keeps the view's zoom.
+  Without `hosts`, the view keeps one zoom across its navigations, as above.
+  New zooms change no page that is already shown, so a module that wants one to follow calls `setZoomAsync` for it.
+- The person zooms a focused view as in a browser: Ctrl, or Cmd on macOS, with `=`, `+` or the numpad's plus steps in, with `-` or the numpad's minus steps out, and with `0` or the numpad's 0 resets, to the `usual` zoom of the view's `WebViewZooms` or else to 100%; turning the mouse wheel to zoom, as the engine reports it, steps too.
   These keys are judged after the keys the module declares and the app's shortcuts, below, so a person's binding or a module's own key wins, and a held key keeps zooming.
-- Every change of zoom, by a call, a key or the wheel, raises a `Zoom` event with the `factor`, and every finished search a `Found` event with `matches` and `active`; both reach the window part alone, through `handle.subscribe`.
+- Every change of zoom, by a call, a key or the wheel, raises a `Zoom` event with the `factor`, and with `bySite` when the zoom came with a page of another host, and every finished search a `Found` event with `matches` and `active`; both reach the window part alone, through `handle.subscribe`.
 - `findAsync("")` ends the running search and returns `{ matches: 0, active: 0, isTimedOut: false, isEnded: false }`, since the engine searches no empty text; a navigation of the page, a crash or a newer search ends the search too, and a search ended before the engine finished it returns `{ matches: 0, active: 0, isTimedOut: false, isEnded: true }` and raises no `Found` event, so the module tells the person the search stopped rather than that nothing matched.
   A search the engine hasn't finished within 10 seconds returns `{ matches: 0, active: 0, isTimedOut: true, isEnded: false }` and raises no `Found` event, so the module tells the person the search timed out rather than that nothing matched.
 - A crashed view keeps its zoom and doesn't change it, and its searches, `findAsync("")` too, return `{ matches: 0, active: 0, isTimedOut: false, isEnded: true }`, since its page can't be searched, until it is navigated again.
@@ -300,6 +305,7 @@ A view with nothing to go back or forward to stays where it is.
   - The mouse's back and forward buttons, let go over the page, a frame in it or the pane around it.
   - `Alt+ArrowLeft` and `Alt+ArrowRight` on Windows and Linux, `Mod+BracketLeft` and `Mod+BracketRight` on macOS, while the page or its pane has the focus; a key held down counts once.
   - Windows' own back and forward commands, which some keyboards and mouse programs send, and macOS's swipe between pages.
+  - On macOS, a swipe sideways with two fingers over the page, as below.
 - The pane under the mouse moves, and for a key the pane with the focus.
   With the mouse over no pane that has `history`, a button, a command or a swipe does nothing.
   A pane that shows several views gets the event for the one it shows.
@@ -311,6 +317,16 @@ A view with nothing to go back or forward to stays where it is.
   For two seconds after an agent's press of the same key or button, and when one comes before the page answered, it isn't clear whose press the page answers, so the view stays where it is.
   When the person presses twice before the page answered and it handles the first, the view stays where it is for both.
   A press whose page is left before it answered does nothing, and neither does a button let go on another page than the one it was pressed on.
+- A swipe with two fingers goes one page back or forward once it is 200 pixels long and its scroll ends, and a round arrow at the page's side shows before that that it will.
+  The engine doesn't tell when the fingers lift, so the scroll that follows a quick swipe by itself has to end first.
+  Going back under that length takes the arrow away, and the view stays where it is.
+  It counts only when it is mostly sideways, and when nothing under the pointer can scroll further that way as it begins; over a frame, the pages around it count too.
+  A page that reaches its edge during the swipe keeps it; only the next one moves the view.
+  A page keeps it by calling `preventDefault` for its `wheel` events, or with an `overscroll-behavior-x` other than `auto`.
+  With no page to go to there is no arrow and nothing happens, and neither does it when macOS's own setting for swiping between pages is off.
+  Two quick swipes one after the other can go one page only, since the second is lost while the page changes.
+  For two seconds after an agent's input to the view, no swipe counts.
+  The script only listens and never holds a scroll back.
 - In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.
 - A press that the runtime part sends through the [relay](#the-relay) is never the person's, so it sends no event.
 
@@ -461,12 +477,12 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Key` | The name of a key the module declares, which the person pressed in the view; only the window part gets it. |
 | `History` | The `action`, `Back` or `Forward`, that the person asked for in a pane that [moves through its own history](#back-and-forward-in-a-pane); only the window part gets it. |
 | `WatchedKey` | A [watched key](#keys-from-a-view)'s `name` and whether it went down or up, `isDown`, for a press outside a text field; only the window part gets it. |
-| `Zoom` | The view's new zoom `factor`; only the window part gets it. |
+| `Zoom` | The view's new zoom `factor`, and `bySite`, true when it is the zoom of the host whose page came, not the person's or a call's; only the window part gets it. |
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
 | `DeveloperTools` | `isOpen`, as the window of the view's [developer tools](#developer-tools) opens and closes; only the window part gets it. |
-| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, and `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent; sent when the view binds a page already at an address and whenever any of them changes. |
+| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, and `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent; sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
 | `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
@@ -900,7 +916,7 @@ The main process applies them to every page of the profile's views; no setting c
   The [kept sessions](#a-kept-session) of views that showed the site stay too, with the text of their form fields, until they are dropped as that section says, such as when the profile is cleared or the view closes.
 - `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
   The engine takes it only as the app starts and for the whole app, so it is a declaration and no setting, and one module that declares it is enough.
-- The host already keeps no HTTP cache for a view's profile, and [its WebRTC policy](#the-hosts-defaults) already sends nothing around a proxy, so neither has a setting.
+- [The HTTP cache](#the-http-cache) is each profile's own, and [the host's WebRTC policy](#the-hosts-defaults) already sends nothing around a proxy, so neither has a setting.
 
 The limits:
 
@@ -918,6 +934,21 @@ The limits:
   Until then it has the cookie setting and the signal of the page that loads, and its new frames of the same site can go without its script, but never run another page's.
 - The engine holds each new frame until the host has sent its settings, except a sandboxed `srcdoc` frame without `allow-same-origin`, which starts at once and takes them a moment later, so its first scripts can run without them.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
+
+### The HTTP cache
+
+A profile's sites open faster the second time, since the engine keeps their pictures, scripts and other files, as each site allows, and answers the next request with them.
+
+- Each profile has a cache of its own, in its own folder; a profile that is kept only in memory has its cache there too.
+- Only an answer that passed the host's address check is stored, so the answers of local addresses, and those that came through a proxy, aren't.
+- Each site has its own part, so a page can't tell from a file's speed which other sites the person opened.
+- The app names its size with [`webCacheSize`](BUILD.md), one value for each of its profiles.
+- On Windows the engine starts to keep that size about five and a half minutes after the cache opens.
+  Until then the cache can grow past it, and one that is more than 80 MB over its size is emptied at the next start.
+- Clearing a profile clears its cache too, as does a change, while the app runs, of the privacy settings that apply to requests, and `clearSiteDataAsync` clears what the site stored there.
+- The cache starts empty when the app's last run didn't end with a quit, such as after a crash.
+- The files on the disk aren't encrypted.
+- An app whose own switches turn off the feature that keeps the sites apart has no cache.
 
 ### Sites the person uses
 

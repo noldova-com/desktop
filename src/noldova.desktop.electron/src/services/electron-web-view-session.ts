@@ -66,14 +66,18 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onHeadersReceived((details, callback) => listener(details, callback));
   }
 
+  public onResponseStarted(listener: (response: IWebViewRequest) => void): void {
+    this.profile.webRequest.onResponseStarted(details => listener(details));
+  }
+
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.profile.webRequest.onBeforeRedirect(details => listener(details));
   }
 
-  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean, isBlocked: boolean) => void): void {
-    this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id, false, false));
+  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean, isBlocked: boolean, error: string | null) => void): void {
+    this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id, false, false, null));
     this.profile.webRequest.onErrorOccurred(details => listener(details.webContentsId, details.id, details.error === Resources.abortedRequestError,
-      details.error === Resources.blockedRequestError));
+      details.error === Resources.blockedRequestError, details.error));
   }
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {
@@ -146,9 +150,17 @@ export class ElectronWebViewSession implements IWebViewSession {
     }
   }
 
-  public async clearSiteDataAsync(origin: string): Promise<void> {
+  public clearSiteDataAsync(origin: string): Promise<void> {
+    return this.clearOriginAsync(origin, Resources.siteDataTypes);
+  }
+
+  public async clearAnswersAsync(origin: string | null): Promise<void> {
+    if (!Object.isNull(origin)) {
+      await this.clearOriginAsync(origin, Resources.answerDataTypes);
+      return;
+    }
     try {
-      await this.profile.clearData({ origins: [origin], dataTypes: [...Resources.siteDataTypes] });
+      await this.profile.clearCache();
     }
     catch (error) {
       throw new ProfileNotClearedException(new ExceptionOptions(error));
@@ -157,5 +169,14 @@ export class ElectronWebViewSession implements IWebViewSession {
 
   public openStorageReader(): IWebViewStorageReader {
     return new WebViewStorageReader(async () => (await this.profile.cookies.get({})).map(t => t.domain ?? String.empty), () => new ElectronWebViewStoragePage(this.profile));
+  }
+
+  private async clearOriginAsync(origin: string, dataTypes: typeof Resources.siteDataTypes): Promise<void> {
+    try {
+      await this.profile.clearData({ origins: [origin], dataTypes: [...dataTypes] });
+    }
+    catch (error) {
+      throw new ProfileNotClearedException(new ExceptionOptions(error));
+    }
   }
 }

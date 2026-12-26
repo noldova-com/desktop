@@ -18,6 +18,7 @@
     { "name": "next", "keys": ["F9"] },
     { "name": "previous", "keys": ["Shift+F9"] },
     { "name": "mark", "keys": ["Shift+F8"] },
+    { "name": "zooms", "keys": ["Mod+F7"] },
     { "name": "tools", "keys": ["F12"] }
   ],
   "watchedKeys": [{ "name": "pan", "keys": ["Space"] }],

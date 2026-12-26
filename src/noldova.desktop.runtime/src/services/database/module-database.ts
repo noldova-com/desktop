@@ -7,6 +7,7 @@
  */
 
 import path from "node:path";
+import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -79,6 +80,10 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
   public async findRestorableAsync(): Promise<Date | null> {
     const madeAt = await this.findBackupAsync();
     return Object.isNull(madeAt) ? null : new Date(madeAt);
+  }
+
+  public addFunction(name: string, action: (...values: SQLOutputValue[]) => SQLInputValue): void {
+    this.define(name, action);
   }
 
   private static async explainSpaceAsync(error: unknown, directory: DataDirectory, file: string): Promise<unknown> {

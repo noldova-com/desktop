@@ -2187,6 +2187,10 @@ export class Resources {
   public static readonly productWindowsSigningField: string = "windowsSigning";
   public static readonly productPermissionsModuleField: string = "permissionsModule";
   public static readonly productBrowserModuleField: string = "browserModule";
+  public static readonly productWebCacheSizeField: string = "webCacheSize";
+  public static readonly productWebCacheSizeLeast: number = 10;
+  public static readonly productWebCacheSizeMost: number = 1000;
+  public static readonly productWebCacheSizeExpected: string = "a whole number of megabytes from 10 to 1000";
   public static readonly productDescriptionField: string = "description";
   public static readonly productWebsiteField: string = "website";
   public static readonly productReleasesField: string = "releases";

@@ -4360,7 +4360,12 @@ export interface IWebViewEngine {
   readonly userAgent: string;
 
   /**
-   * Reads a profile's session, persistent and without an HTTP cache, so every response comes from the network.
+   * How many megabytes the HTTP cache of each profile may take on disk, as the app's product says.
+   */
+  readonly cacheSize: number;
+
+  /**
+   * Reads a profile's session, persistent and with an HTTP cache of its own, unless the app's own switches turn off the feature that keeps the cache apart for each site.
    *
    * @param partition The profile's partition, `persist:<module>.<profile key>`, or without `persist:` for a session kept only in memory.
    * @returns The session; reading the same partition again returns the same profile.
@@ -4444,6 +4449,22 @@ export interface IWebViewEngine {
    * ```
    */
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
+
+  /**
+   * Reads whether the person's system lets a swipe with two fingers move between pages, as macOS' own setting says.
+   * An engine without it counts as one whose system doesn't.
+   *
+   * @returns Whether such a swipe goes back or forward.
+   * @example
+   * ```ts
+   * import type { IWebViewEngine } from "@noldova/desktop.electron";
+   *
+   * export function maySwipe(engine: IWebViewEngine): boolean {
+   *   return engine.swipesHistory?.() === true;
+   * }
+   * ```
+   */
+  swipesHistory?(): boolean;
 
   /**
    * Opens the developer tools of a `<webview>` page in a window of their own, hidden, which loads nothing but the tools.
@@ -4998,6 +5019,21 @@ export interface IWebViewContents {
    * ```
    */
   readHistoryEntry(offset: number): string | null;
+
+  /**
+   * Takes an entry out of the history, so the page never moves there; the current one stays.
+   *
+   * @param offset How far back, negative, or forward, positive, the entry is from the current one.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function forgetPrevious(contents: IWebViewContents): void {
+   *   contents.removeHistoryEntry(-1);
+   * }
+   * ```
+   */
+  removeHistoryEntry(offset: number): void;
 
   /**
    * Reads the id that a frame of the page keeps while it exists, which its requests and navigations carry.
@@ -6032,6 +6068,13 @@ export interface IWebViewSession extends ISpellCheckHost {
   onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void;
 
   /**
+   * Listens for a response whose body begins, one from the session's HTTP cache too, which can no longer be cancelled.
+   *
+   * @param listener Receives the request, with the address its response came from when the engine knows it, and whether the response came from the cache.
+   */
+  onResponseStarted(listener: (response: IWebViewRequest) => void): void;
+
+  /**
    * Listens for a response that redirects a request.
    *
    * @param listener Receives the redirect, with the address the response came from when the engine knows it.
@@ -6041,9 +6084,9 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Reports the end of a request after its redirects, including a cancellation or network error.
    *
-   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed, and whether the engine or a request handler blocked it, as the engine does to a page load it drops for an older page. A session that leaves one of the last two out says it wasn't so.
+   * @param listener Receives the page's id when known, the request's id and whether it was given up, such as by a page that stopped loading, rather than answered in full or failed, and whether the engine or a request handler blocked it, as the engine does to a page load it drops for an older page. A session that leaves one of these two out says it wasn't so. The last is the engine's name of the error the request ended with, such as `net::ERR_ABORTED`, and null for a request answered in full.
    */
-  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void): void;
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.
@@ -6147,6 +6190,23 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   clearSiteDataAsync(origin: string): Promise<void>;
+
+  /**
+   * Clears the answers the HTTP cache stored for one origin, also those stored under another site's pages, or for every site, and leaves cookies and storage.
+   *
+   * @param origin The origin, such as `https://example.com`; `null` for every site.
+   * @returns A promise that settles once they are cleared.
+   * @throws ProfileNotClearedException asynchronously when the engine can't clear them.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function forgetAnswersAsync(session: IWebViewSession): Promise<void> {
+   *   return session.clearAnswersAsync("https://example.com");
+   * }
+   * ```
+   */
+  clearAnswersAsync(origin: string | null): Promise<void>;
 
   /**
    * Opens a reader of what the sites of the session store, with which the host answers a module's `findStoredSitesAsync`.
@@ -6262,6 +6322,11 @@ export interface IWebViewRequest {
    * The IP address its response came from, once a response has arrived and the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * Whether its response came from the session's HTTP cache, whose `ip` is then the address it was stored from; left out before the response's body begins.
+   */
+  readonly fromCache?: boolean;
 
   /**
    * The response's status, such as `200`; left out before there is one.
@@ -6522,6 +6587,26 @@ export interface IWindowContents {
    * ```
    */
   on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;
+
+  /**
+   * Listens for each input the window's page got, a scroll's beginning and end over a web view's page that didn't take it included.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event and the input.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function countScrolls(contents: IWindowContents, count: () => void): void {
+   *   contents.on("input-event", (_event, input) => {
+   *     if (input.type === "gestureScrollEnd")
+   *       count();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "input-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
 
   /**
    * Listens for the page asking for a context menu, which Electron reports only when the page did not cancel the

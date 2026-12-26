@@ -59,7 +59,7 @@ export class WebViewFrameSessionsTests {
 
   @TestMethod
   public async listensForHistoryPressesInAFrameBeforeItRunsWhenItsPaneTakesThem(): Promise<void> {
-    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), "0");
     this.printGuard.start(this.guest);
     sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${WebViewFrameSessionsTests.RUN}`));
@@ -71,7 +71,7 @@ export class WebViewFrameSessionsTests {
 
   @TestMethod
   public async listensForHistoryPressesInEveryDocumentAPageOrAFrameShowsAndLogsOneItCantHearUnlessItHasGone(): Promise<void> {
-    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), "0");
     const show = (id: string, session: string): void =>
       sessions.receive(this.guest, "Page.frameNavigated", { frame: { id, url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, session);
     show("frame-1", String.empty);
@@ -344,6 +344,34 @@ export class WebViewFrameSessionsTests {
     await yieldTurn();
 
     Assert.areEqual("Web view 1 has a page or a frame that takes dropped files, or tells of none it refuses: Error: refused", this.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData("nothing", true, "false")
+  @TestData("nothing", false, "true")
+  @TestData("the frame leaves", true, "true")
+  @TestData("its session ends", true, "true")
+  @TestData("a reset", true, "true")
+  public async asksThePagesAroundAFrameThatTheyShowWhetherTheyKeepAScrollUntilTheFrameHasGone(way: string, hasSwipes: boolean, expected: string): Promise<void> {
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), "0", hasSwipes);
+    const { replies } = this.guest.debugger;
+    replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    replies.set("DOM.getFrameOwner", () => Promise.resolve({ backendNodeId: 4 }));
+    replies.set("DOM.resolveNode", () => Promise.resolve({ object: { objectId: "owner" } }));
+    replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: false } }));
+    const move = { sideways: -20, down: 0, isFree: true, isInner: true, session: "a", context: 7 };
+    sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "main", url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, String.empty);
+    sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "child", parentId: "main", url: "https://other.example/" } }, WebViewFrameSessionsTests.PAGE, "a");
+    await yieldTurn();
+
+    if (way === "the frame leaves")
+      sessions.receive(this.guest, "Page.frameDetached", { frameId: "child", reason: "remove" }, WebViewFrameSessionsTests.PAGE, "a");
+    if (way === "its session ends")
+      sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    if (way === "a reset")
+      sessions.reset();
+
+    Assert.areEqual(expected, String(await sessions.keepsSidewaysAsync(this.guest, move, 0)));
   }
 
   private async attachAsync(session: string): Promise<string> {

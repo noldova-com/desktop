@@ -519,7 +519,7 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.setDeveloperToolsLook(look.toJson());
   }
 
-  public async zoomWebViewAsync(moduleId: string, view: string, change: string | number | null): Promise<number | null> {
+  public async zoomWebViewAsync(moduleId: string, view: string, change: string | number | JsonObject | null): Promise<number | null> {
     const factor = await this.bridge.zoomWebView(moduleId, view, change);
     return Object.isNumber(factor) && Number.isFinite(factor) ? factor : null;
   }
@@ -722,12 +722,18 @@ export class PreloadBridgeService extends ClipboardWriter {
         ...kind === WebViewInputKind.Link ? { link: PreloadBridgeService.readWebViewLink(json.readNullableObject(nameof<IWebViewInput>(t => t.link))) } : {},
         ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: json.readBoolean(nameof<IWebViewInput>(t => t.offersDebianPackage)) } : {},
         ...kind === WebViewInputKind.Box ? { box: PageBox.fromJson(json.readObject(nameof<IWebViewInput>(t => t.box))) } : {},
-        ...kind === WebViewInputKind.BoxEnded ? { id: json.readInteger(nameof<IWebViewInput>(t => t.id)) } : {}
+        ...kind === WebViewInputKind.BoxEnded ? { id: json.readInteger(nameof<IWebViewInput>(t => t.id)) } : {},
+        ...kind === WebViewInputKind.Swipe ? { action: PreloadBridgeService.readSwipe(json) } : {}
       };
     }
     catch {
       return null;
     }
+  }
+
+  private static readSwipe(json: JsonReader): WebViewAction | null {
+    const field = nameof<IWebViewInput>(t => t.action);
+    return Object.isNull(json.readNullableString(field)) ? null : json.readOneOf(field, [WebViewAction.Back, WebViewAction.Forward]);
   }
 
   private static readWebViewLink(json: JsonReader | null): IWebViewLink | null {

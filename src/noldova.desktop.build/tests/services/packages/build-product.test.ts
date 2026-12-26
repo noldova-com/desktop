@@ -46,6 +46,7 @@ export class BuildProductTests {
       Assert.isNull(product.readValue("windowsPublisher"));
       Assert.isFalse(product.hasField("permissionsModule"));
       Assert.isFalse(product.hasField("browserModule"));
+      Assert.isFalse(product.hasField("webCacheSize"));
       Assert.isFalse(product.hasField("installFolder"));
       Assert.isFalse(product.hasField("manyWindows"));
       Assert.isFalse(product.hasField("windowOpacity"));
@@ -59,7 +60,7 @@ export class BuildProductTests {
 
   @TestMethod
   public async takesAPackagedVariantsFeedOrElseTheProductsAsync(): Promise<void> {
-    const root = await BuildProductTests.createRootAsync({ permissionsModule: "permissions", browserModule: "browser", installFolder: "Sample", about: { website: "https://sample.example/" }, manyWindows: true, windowOpacity: true });
+    const root = await BuildProductTests.createRootAsync({ permissionsModule: "permissions", browserModule: "browser", webCacheSize: 250, installFolder: "Sample", about: { website: "https://sample.example/" }, manyWindows: true, windowOpacity: true });
     try {
       const output = path.join(root, "out");
       const product = new BuildProduct(root);
@@ -73,6 +74,7 @@ export class BuildProductTests {
       Assert.areEqual(BuildProductTests.RELEASE_FEED, productFeed.readValue("updateFeed"));
       Assert.areEqual("permissions", productFeed.readString("permissionsModule"));
       Assert.areEqual("browser", productFeed.readString("browserModule"));
+      Assert.areEqual(250, productFeed.readValue("webCacheSize"));
       Assert.areEqual("Sample", productFeed.readString("installFolder"));
       Assert.areEqual(true, productFeed.readValue("manyWindows"));
       Assert.areEqual(true, productFeed.readValue("windowOpacity"));

@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import {
   WebViewAction, type WebViewAnswered, WebViewCutAddress, WebViewDeclaration, WebViewDownloadRules, WebViewDownloads, type WebViewEvent,
   WebViewEventKind, WebViewInfo, WebViewInjection, WebViewPane, WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewPrivacy,
-  WebViewSitePermission, WebViewThirdPartyCookies
+  WebViewSitePermission, WebViewThirdPartyCookies, WebViewZooms
 } from "@noldova/desktop.protocol";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
@@ -103,6 +103,7 @@ class OpenWebViewHarness {
   public readonly dismissals: string[] = [];
   public readonly links: string[] = [];
   public readonly boxes: string[] = [];
+  public readonly swipes: string[] = [];
   public readonly logs: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly popUps: IPopUpWindow[] = [];
@@ -116,6 +117,8 @@ class OpenWebViewHarness {
   public privacy: WebViewPrivacy | null = null;
   public isLost: boolean = false;
   public isAnswerHeld: boolean = false;
+  public isSwiping: boolean = true;
+  public failsSwiping: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
   public askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]> = () => Promise.resolve([]);
   public readonly permissions: WebViewPermissionBook = new WebViewPermissionBook(null, "browser", t => this.logs.push(t));
@@ -140,6 +143,8 @@ class OpenWebViewHarness {
         this.inputs.push(t);
         if (t === "Box" || t === "BoxEnded")
           this.boxes.push(`${t} ${JSON.stringify(details)}`);
+        else if (t === "Swipe")
+          this.swipes.push(String(details?.["action"]));
         else if (t === "Link")
           this.links.push(OpenWebViewHarness.describeLink(details?.["link"]));
         else if (!Object.isUndefined(details))
@@ -150,7 +155,7 @@ class OpenWebViewHarness {
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal), isKept),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
-      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal);
+      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal, () => this.readSwiping());
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -181,6 +186,12 @@ class OpenWebViewHarness {
 
   public describe(): string {
     return this.events.map(t => `${t.kind} ${JSON.stringify(t.details)}`).join("|");
+  }
+
+  private readSwiping(): boolean {
+    if (this.failsSwiping)
+      throw new Error("Only a Mac has this setting.");
+    return this.isSwiping;
   }
 
   private report(event: WebViewEvent): void {
@@ -833,6 +844,43 @@ export class OpenWebViewTests {
     Assert.areEqual("1.3", harness.contents.debugger.versions.join(","));
     Assert.areEqual(0, later.contents.debugger.versions.length);
     Assert.isNull(harness.open.contents);
+  }
+
+  @TestMethod
+  @TestData("about:blank", "https://example.com/1", "https://example.com/1", false)
+  @TestData("about:blank,https://example.com/1", "https://example.com/2", "https://example.com/1,https://example.com/2", true)
+  @TestData("https://example.com/1,about:blank", "https://example.com/2", "https://example.com/1,about:blank,https://example.com/2", true)
+  @TestData("https://example.com/1", "https://example.com/2", "https://example.com/1,https://example.com/2", true)
+  public async takesTheEmptyPageAViewStartsAtOutOfItsHistoryOnceAPageShows(before: string, url: string, after: string, canGoBack: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents } = harness;
+    contents.history = before.split(",");
+    contents.index = contents.history.length - 1;
+    contents.emit("did-stop-loading");
+
+    contents.show(url);
+
+    Assert.areEqual(after, contents.history.join(","));
+    Assert.areEqual(1, harness.describe().split("|").filter(t => t.startsWith("State ") && t.includes(url) && t.includes(`"canGoBack":${canGoBack}`)).length);
+  }
+
+  @TestMethod
+  @TestData("about:blank,https://example.com/1", "https://example.com/1", false)
+  @TestData("about:blank,https://example.com/1,https://example.com/2", "https://example.com/1,https://example.com/2", true)
+  public async takesTheEmptyStartOutOfTheHistoryOfAGuestThatAlreadyShowsItsFirstPageBeforeItsFirstState(before: string, after: string, canGoForward: boolean): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const { contents } = harness;
+    contents.show("https://example.com/1", "One");
+    contents.history = before.split(",");
+    contents.index = 1;
+
+    await harness.open.bindAsync(contents);
+
+    Assert.areEqual(after, contents.history.join(","));
+    Assert.areEqual(0, contents.index);
+    Assert.areEqual(
+      `State {"address":"https://example.com/1","title":"One","isLoading":false,"canGoBack":false,"canGoForward":${canGoForward}}`,
+      harness.describe().split("|").filter(t => t.startsWith("State ")).join("|"));
   }
 
   @TestMethod
@@ -2254,6 +2302,101 @@ export class OpenWebViewTests {
     await OpenWebViewTests.tellHistoryAsync(harness, "back", false);
 
     Assert.areEqual("|History {\"action\":\"Back\"}", `${whileBothWereOpen}|${harness.describe()}`);
+  }
+
+  @TestMethod
+  @TestData(-1, "Back", "", false)
+  @TestData(1, "Forward", "", false)
+  @TestData(-1, "Back", "other", false)
+  @TestData(1, "Forward", "other", false)
+  @TestData(-1, "", "other", true)
+  public async goesOneStepForASwipeOverThePageOrAFrameUnlessThePageAroundTheFrameKeepsIt(direction: number, action: string, session: string, isKept: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    await OpenWebViewTests.showFramesAsync(harness);
+    harness.contents.debugger.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: isKept } }));
+
+    OpenWebViewTests.scroll(harness, "Begin");
+    OpenWebViewTests.scroll(harness, session === String.empty ? "Update" : "End");
+    harness.open.noteWindowScroll("gestureScrollBegin");
+    for (const size of [90, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5, 4, 3]) {
+      OpenWebViewTests.swipe(harness, size * direction, session);
+      await OpenWebViewTests.drainAsync();
+    }
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    const beforeTheEnd = harness.describe();
+    if (session === String.empty)
+      OpenWebViewTests.scroll(harness, "End");
+    harness.open.noteWindowScroll("gestureScrollUpdate");
+    harness.open.noteWindowScroll("gestureScrollEnd");
+    harness.waits.elapse(100);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(String.empty, beforeTheEnd);
+    Assert.areEqual(action === String.empty ? String.empty : `History {"action":"${action}"}`, harness.describe());
+    Assert.areEqual(action === String.empty ? String.empty : `${action},null`, harness.swipes.join(","));
+  }
+
+  @TestMethod
+  @TestData(false, 3000, true)
+  @TestData(true, 3000, false)
+  @TestData(true, 0, true)
+  public async goesNowhereForASwipeWhenTheSystemsSettingIsOffThereIsNoPageOrAnAgentSentInputJustBefore(isSwiping: boolean, time: number, hasPages: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    harness.isSwiping = isSwiping;
+    harness.contents.history = ["https://example.com/1", "https://example.com/2"];
+    harness.contents.index = hasPages ? 1 : 0;
+    await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
+    harness.time = time;
+
+    OpenWebViewTests.scroll(harness, "Begin");
+    OpenWebViewTests.swipe(harness, -300);
+    OpenWebViewTests.scroll(harness, "End");
+    harness.waits.elapse(100);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("|", `${harness.describe()}|${harness.swipes.join(",")}`);
+  }
+
+  @TestMethod
+  public async dropsASwipeInAFrameWhenThePageAroundItCantBeAsked(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    await OpenWebViewTests.showFramesAsync(harness);
+    harness.contents.debugger.replies.set("DOM.getFrameOwner", () => Promise.reject(new Error("The page has gone.")));
+
+    OpenWebViewTests.scroll(harness, "Begin");
+    OpenWebViewTests.swipe(harness, -300, "other");
+    await OpenWebViewTests.drainAsync();
+    OpenWebViewTests.scroll(harness, "End");
+    harness.waits.elapse(100);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("|", `${harness.describe()}|${harness.swipes.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData("win32")
+  @TestData("linux")
+  public async readsNoSettingOfAMacsForAScrollOnAnotherSystem(platform: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, platform).startAsync();
+    harness.failsSwiping = true;
+
+    OpenWebViewTests.scroll(harness, "Begin");
+    OpenWebViewTests.swipe(harness, -300);
+    OpenWebViewTests.scroll(harness, "End");
+    harness.waits.elapse(100);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("|", `${harness.describe()}|${harness.swipes.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData("darwin", true)
+  @TestData("linux", false)
+  public async followsTheScrollsOfItsPagesOnlyOnAMac(platform: string, expected: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, platform).startAsync();
+
+    Assert.areEqual(expected, harness.contents.debugger.sent.some(t => String(Reflect.get(t.params, "source")).includes("addEventListener(\"wheel\"")));
   }
 
   @TestMethod
@@ -3921,6 +4064,33 @@ export class OpenWebViewTests {
 
     Assert.areEqual("true,true,true,true,false", prevented.join(","));
     Assert.areEqual("Zoom {\"factor\":1.1}|Zoom {\"factor\":1}|Zoom {\"factor\":0.9}|Zoom {\"factor\":1}", harness.describe());
+  }
+
+  @TestMethod
+  public async opensAPageOfAnotherHostAtItsHostsZoomAndResetsToTheUsual(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const zooms: number[] = [];
+    const show = (url: string): void => {
+      harness.contents.show(url);
+      zooms.push(harness.open.zoom);
+    };
+
+    zooms.push(harness.open.useZooms(new WebViewZooms(1.1, new Map([["example.com", 1.5]]))));
+    show("https://example.com/");
+    harness.open.setZoom(2);
+    show("https://example.com/again");
+    show("https://docs.example.com/");
+    show("https://example.com/");
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("0", "Digit0", true));
+    harness.open.useZooms(new WebViewZooms(0.9));
+    show("https://example.org/");
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("0", "Digit0", true));
+
+    Assert.areEqual("1,1.5,2,1.1,1.5,1.1", zooms.join(","));
+    Assert.areEqual([
+      "Zoom {\"factor\":1.5,\"bySite\":true}", "Zoom {\"factor\":2}", "Zoom {\"factor\":1.1,\"bySite\":true}", "Zoom {\"factor\":1.5,\"bySite\":true}", "Zoom {\"factor\":1.1}", "Zoom {\"factor\":0.9}"
+    ].join("|"), harness.describe().split("|").filter(t => t.startsWith("Zoom")).join("|"));
+    Assert.areEqual("zoom 1.5,zoom 2,zoom 1.1,zoom 1.5,zoom 1.1,zoom 0.9", harness.contents.calls.filter(t => t.startsWith("zoom")).join(","));
   }
 
   @TestMethod
@@ -8274,6 +8444,27 @@ export class OpenWebViewTests {
 
   private static async tellHistoryAsync(harness: OpenWebViewHarness, press: string, isTaken: boolean, session: string = String.empty): Promise<void> {
     harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ press, isTaken }) }, session);
+    await OpenWebViewTests.drainAsync();
+  }
+
+  private static scroll(harness: OpenWebViewHarness, phase: string): void {
+    harness.contents.emit("input-event", {}, { type: `gestureScroll${phase}` });
+  }
+
+  private static swipe(harness: OpenWebViewHarness, sideways: number, session: string = String.empty): void {
+    const isInner = session !== String.empty;
+    harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ sideways, down: 0, isFree: true, isInner }) }, session);
+  }
+
+  private static async showFramesAsync(harness: OpenWebViewHarness): Promise<void> {
+    const { contents } = harness;
+    contents.history = ["https://example.com/1", "https://example.com/2", "https://example.com/3"];
+    contents.index = 1;
+    contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 1 }));
+    contents.debugger.replies.set("DOM.getFrameOwner", () => Promise.resolve({ backendNodeId: 4 }));
+    contents.debugger.replies.set("DOM.resolveNode", () => Promise.resolve({ object: { objectId: "owner" } }));
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "main", url: "https://example.com/2" } });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "child", parentId: "main", url: "https://other.example/" } }, "other");
     await OpenWebViewTests.drainAsync();
   }
 

@@ -23,7 +23,8 @@ export class FakeModuleDatabaseTests {
     backgroundSaves: ["property", t => t.backgroundSaves],
     restoredFrom: ["property", t => t.restoredFrom],
     settleRestored: ["answered", t => t.settleRestored?.()],
-    findRestorableAsync: ["answered", t => t.findRestorableAsync?.()]
+    findRestorableAsync: ["answered", t => t.findRestorableAsync?.()],
+    addFunction: ["answered", t => t.addFunction?.("initial", u => String(u).slice(0, 1))]
   };
 
   @TestMethod

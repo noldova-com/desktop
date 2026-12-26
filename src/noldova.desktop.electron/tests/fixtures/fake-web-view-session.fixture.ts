@@ -22,8 +22,9 @@ export class FakeWebViewSession implements IWebViewSession {
   private requestListener: ((request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void) | null = null;
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void) | null = null;
+  private startedListener: ((response: IWebViewRequest) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
-  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean) => void) | null = null;
+  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void) | null = null;
   public checkHandler: ((contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly userAgents: string[] = [];
@@ -43,12 +44,14 @@ export class FakeWebViewSession implements IWebViewSession {
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
   public readonly clearedSites: string[] = [];
+  public readonly clearedAnswers: string[] = [];
   public readonly storage: FakeWebViewStorageReader = new FakeWebViewStorageReader();
   public folder: string | null = null;
   public readonly spellCalls: string[] = [];
   public isSpellChecking: boolean = true;
   public takesWords: boolean = true;
   public clearFailure: Error | null = null;
+  public clearHold: Promise<void> = Promise.resolve();
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
 
   public readonly onRequestEnded?: NonNullable<IWebViewSession["onRequestEnded"]>;
@@ -94,12 +97,16 @@ export class FakeWebViewSession implements IWebViewSession {
     this.responseListener = listener;
   }
 
+  public onResponseStarted(listener: (response: IWebViewRequest) => void): void {
+    this.startedListener = listener;
+  }
+
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.redirectListener = listener;
   }
 
-  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean): void {
-    this.endedListener?.(webContentsId, requestId, isAborted, isBlocked);
+  public endRequest(webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null): void {
+    this.endedListener?.(webContentsId, requestId, isAborted, isBlocked, error);
   }
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {
@@ -162,12 +169,17 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public clearStorageDataAsync(): Promise<void> {
     this.clears += 1;
-    return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+    return this.finishClearAsync();
   }
 
   public clearSiteDataAsync(origin: string): Promise<void> {
     this.clearedSites.push(origin);
-    return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+    return this.finishClearAsync();
+  }
+
+  public clearAnswersAsync(origin: string | null): Promise<void> {
+    this.clearedAnswers.push(origin ?? "every site");
+    return this.finishClearAsync();
   }
 
   public openStorageReader?: () => FakeWebViewStorageReader = () => this.storage;
@@ -198,14 +210,21 @@ export class FakeWebViewSession implements IWebViewSession {
     return new Promise(resolve => this.responseListener?.(request, resolve));
   }
 
-  public sendHeaders(request: IWebViewRequest): boolean {
-    return this.answerHeaders(request)?.cancel === false;
+  public async sendHeadersAsync(request: IWebViewRequest): Promise<boolean> {
+    return (await this.answerHeadersAsync(request))?.cancel === false;
   }
 
-  public answerHeaders(request: IWebViewRequest): IWebViewHeadersAnswer | null {
-    const answers: IWebViewHeadersAnswer[] = [];
-    this.headersListener?.(request, t => answers.push(t));
-    return answers[0] ?? null;
+  public answerHeadersAsync(request: IWebViewRequest): Promise<IWebViewHeadersAnswer | null> {
+    return new Promise(resolve => {
+      if (Object.isNull(this.headersListener))
+        resolve(null);
+      else
+        this.headersListener(request, resolve);
+    });
+  }
+
+  public startResponse(response: IWebViewRequest): void {
+    this.startedListener?.(response);
   }
 
   public redirect(redirect: IWebViewRedirect): void {
@@ -252,5 +271,11 @@ export class FakeWebViewSession implements IWebViewSession {
     if (icon instanceof Error)
       throw icon;
     return Object.isUndefined(icon) || icon.length > byteLimit ? null : icon;
+  }
+
+  private async finishClearAsync(): Promise<void> {
+    await this.clearHold;
+    if (!Object.isNull(this.clearFailure))
+      throw this.clearFailure;
   }
 }

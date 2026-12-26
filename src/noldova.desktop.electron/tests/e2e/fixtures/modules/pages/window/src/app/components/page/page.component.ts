@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 
 import {
-  QualifiedName, type WebViewDownload, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission
+  QualifiedName, type WebViewDownload, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewZooms
 } from "@noldova/desktop.protocol";
 import { type IWebViewHandle, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
@@ -28,6 +28,7 @@ import { ShownView } from "./shown-view";
 export class PageComponent {
   private static readonly PROFILE_KEY: string = "main";
   private static readonly VIEW_COUNT: number = 2;
+  private static readonly ZOOMS: WebViewZooms = new WebViewZooms(1.25, new Map([["localhost", 1.5], ["a.localhost", 1.5]]));
   private static readonly SEARCHES: ReadonlyMap<string, string> = new Map([["find", "Second"], ["findLetter", "e"], ["findMissing", "Nowhere"]]);
   private static readonly CHOICES: ReadonlyMap<string, WebViewDownloads> = new Map([
     ["saving", WebViewDownloads.ToDownloads], ["asking", WebViewDownloads.Ask], ["waiting", WebViewDownloads.ToDownloads]
@@ -36,6 +37,7 @@ export class PageComponent {
   private static readonly KEEPING: string = "keeping";
   private static readonly COPY: string = "copy";
   private static readonly INSPECTING: string = "inspecting";
+  private static readonly OTHER: string = "other";
   private static keepingView: string | undefined = undefined;
   private static readonly STEPS: readonly string[] = ["next", "previous"];
 
@@ -155,7 +157,7 @@ export class PageComponent {
       this.keep(download);
     const pane = new WebViewPane(QualifiedName.parse(this.paneName), this.instance());
     for (let index = 0; index < PageComponent.VIEW_COUNT; index++) {
-      const handle = await this.context.webViews.openAsync(pane, PageComponent.PROFILE_KEY, {
+      const handle = await this.context.webViews.openAsync(pane, this.instance() === PageComponent.OTHER ? PageComponent.OTHER : PageComponent.PROFILE_KEY, {
         name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse,
         ...this.instance() === PageComponent.WAITING ? { downloadsWait: true, downloadsNeedPermit: true } : {},
         ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}` } : {},
@@ -191,6 +193,8 @@ export class PageComponent {
       void this.handles[1]?.navigateAsync(address);
     if (event.kind === WebViewEventKind.History)
       this.moveAsync(id, String(event.details["action"])).catch((error: unknown) => this.failure.set(`The move failed: ${String(error)}`));
+    if (key === "zooms")
+      Promise.all(this.handles.map(t => t.setZoomsAsync(PageComponent.ZOOMS))).then(() => this.layer.set("zooms"), (error: unknown) => this.failure.set(`The zooms failed: ${String(error)}`));
     if (key === "tools")
       this.toggleToolsAsync(id).catch((error: unknown) => this.failure.set(`The developer tools failed: ${String(error)}`));
     if (key === "mark")
