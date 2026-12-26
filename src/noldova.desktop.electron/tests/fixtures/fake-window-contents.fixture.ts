@@ -165,6 +165,10 @@ export class FakeWindowContents implements IWindowContents {
     this.listeners.emit("before-mouse-event", new FakePreventableEvent(), { type, button, clickCount: 1, x, y });
   }
 
+  public scroll(phase: string): void {
+    this.listeners.emit("input-event", {}, { type: `gestureScroll${phase}` });
+  }
+
   public navigateFrame(url: string): boolean {
     const navigation = Object.assign(new FakePreventableEvent(), { url, isMainFrame: false, frame: null });
     this.listeners.emit("will-frame-navigate", navigation);

@@ -86,6 +86,7 @@ import { WebViewFrameTyping } from "./web-view-frame-typing.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewHistoryPress } from "./web-view-history-press.js";
+import { WebViewHistorySwipe } from "./web-view-history-swipe.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewLinkWatch } from "./web-view-link-watch.js";
 import { WebViewMenu } from "./web-view-menu.js";
@@ -241,6 +242,9 @@ export class OpenWebView implements IWebViewPressTarget {
   private historyRestored: Promise<void> = Promise.resolve();
   private watchedDown: Map<string, HeldWatchedKey> = new Map();
   private readonly historyPress: WebViewHistoryPress;
+  private readonly historySwipe: WebViewHistorySwipe;
+  private readonly historyScript: string | null;
+  private readonly swipesHistory: () => boolean;
   private historyButton: string | null = null;
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
@@ -294,7 +298,8 @@ export class OpenWebView implements IWebViewPressTarget {
     sites: SiteGate,
     permissions: WebViewPermissionBook,
     askSystemAsync: (permission: WebViewPermission) => Promise<boolean>,
-    offersLocal: boolean = false) {
+    offersLocal: boolean,
+    swipesHistory: () => boolean) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -309,6 +314,10 @@ export class OpenWebView implements IWebViewPressTarget {
     this.platform = platform;
     this.waitAsync = waitAsync;
     this.historyPress = new WebViewHistoryPress(waitAsync, now);
+    this.historySwipe = new WebViewHistorySwipe(() => this.maySwipe(), t => this.canStep(t),
+      t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), waitAsync, Date.now);
+    this.historyScript = OpenWebView.historyScriptOf(declaration.history, platform === Resources.macPlatform);
+    this.swipesHistory = swipesHistory;
     this.now = now;
     this.downloads = new WebViewDownloadGate(now);
     this.lost = lost;
@@ -322,7 +331,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.openPopUp = openPopUp;
     this.pressOrder = pressOrder;
     this.sites = sites;
-    this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log, declaration.history);
+    this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log, this.historyScript, declaration.history && platform === Resources.macPlatform);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving,
       (guest, method, params, noteSent) => this.typeAsync(guest, method, params, noteSent));
@@ -542,6 +551,13 @@ export class OpenWebView implements IWebViewPressTarget {
     if (!isPristine)
       await this.startAsync(guest, false, count, policy);
     return true;
+  }
+
+  public noteWindowScroll(type: string): void {
+    if (type === Resources.gestureScrollBeginType)
+      this.historySwipe.beginInWindow();
+    if (type === Resources.gestureScrollEndType)
+      this.historySwipe.settleInWindow();
   }
 
   public setAllowedOrigins(origins: readonly string[], allowPublicNavigation: boolean = false): void {
@@ -1347,6 +1363,7 @@ export class OpenWebView implements IWebViewPressTarget {
       this.relays += 1;
       this.menu.noteAgentInput();
       this.lastRelay = this.now();
+      this.historySwipe.stop();
     }
     if (isInput || Resources.linkMovingMethods.includes(method))
       this.link.noteAgent();
@@ -1835,8 +1852,8 @@ export class OpenWebView implements IWebViewPressTarget {
         await guest.debugger.sendCommand(Resources.addScriptMethod,
           { [Resources.sourceField]: Resources.accessKeyScript, [Resources.worldNameField]: Resources.accessKeyWorld, [Resources.runImmediatelyField]: true });
       }
-      if (this.declaration.history)
-        await WebViewHistoryPress.hearAsync(guest);
+      if (!Object.isNull(this.historyScript))
+        await WebViewHistoryPress.hearAsync(guest, this.historyScript);
       for (const enabled of [...this.enabledDomains.values()])
         await guest.debugger.sendCommand(enabled.method, enabled.params);
       this.pause.join(guest);
@@ -2615,6 +2632,10 @@ export class OpenWebView implements IWebViewPressTarget {
       this.noteInput(input);
     if (input.type === Resources.gestureScrollUpdateType)
       this.dropHeld();
+    if (input.type === Resources.gestureScrollBeginType)
+      this.historySwipe.begin();
+    if (input.type === Resources.gestureScrollEndType)
+      this.historySwipe.settle();
     if (input.type !== Resources.mouseUpType)
       return;
     if (this.relayedReleases.length > 0)
@@ -2665,6 +2686,22 @@ export class OpenWebView implements IWebViewPressTarget {
   private leaveHistoryPresses(): void {
     this.historyButton = null;
     this.historyPress.leavePage();
+    this.historySwipe.stop();
+  }
+
+  private static historyScriptOf(isHeard: boolean, isMac: boolean): string | null {
+    if (!isHeard)
+      return null;
+    return isMac ? `${Resources.historyScript}\n${Resources.historySwipeScript}` : Resources.historyScript;
+  }
+
+  private canStep(action: WebViewAction): boolean {
+    const guest = this.guest;
+    return !Object.isNull(guest) && !guest.isDestroyed() && (action === WebViewAction.Back ? guest.canGoBack() : guest.canGoForward());
+  }
+
+  private maySwipe(): boolean {
+    return this.platform === Resources.macPlatform && this.declaration.history && (Object.isUndefined(this.lastRelay) || this.now() - this.lastRelay >= Resources.historyPressMemory) && this.swipesHistory();
   }
 
   private hearHistoryButton(guest: IWebViewContents, input: IWebViewPointerEvent, isAgents: boolean): void {
@@ -2838,6 +2875,11 @@ export class OpenWebView implements IWebViewPressTarget {
   }
 
   private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
+    const swipe = WebViewHistorySwipe.read(method, params, sessionId);
+    if (!Object.isNull(swipe)) {
+      this.historySwipe.move(swipe, t => this.frameSessions.keepsSidewaysAsync(guest, swipe, t));
+      return;
+    }
     if (this.historyPress.receive(method, params))
       return;
     this.pause.receive(guest, method, params);

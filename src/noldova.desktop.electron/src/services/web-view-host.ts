@@ -258,7 +258,7 @@ export class WebViewHost {
       allowsInspect ? async (x, y) => await this.toolsOf(open)?.inspectAsync(x, y) === true : null, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
-      t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule);
+      t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true);
     if (this.clearsOf(profile.id) !== clears)
       WebViewHost.clearView(open, WebViewHost.DATA_KINDS);
     for (const removal of opening.removals)
@@ -478,6 +478,12 @@ export class WebViewHost {
 
   public noteWindowKey(windowId: number, input: IWebViewInput): void {
     this.pressOrders.get(windowId)?.noteKey(input);
+  }
+
+  public noteWindowScroll(windowId: number, type: string): void {
+    for (const open of this.views.values())
+      if (open.windowId === windowId)
+        open.noteWindowScroll(type);
   }
 
   public forgetWindowKeys(windowId: number): void {

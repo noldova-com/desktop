@@ -40,6 +40,7 @@ import { DeveloperToolsLookFixture } from "../fixtures/developer-tools-look.fixt
 import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
+import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
@@ -2893,6 +2894,66 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(true, "Back")
+  @TestData(false, "")
+  @TestData(null, "")
+  public async movesAPaneByASwipeOnlyWhereTheEngineSaysTheMacsSettingIsOn(setting: boolean | null, expected: string): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ history: true }) }, "darwin");
+    if (!Object.isNull(setting))
+      Reflect.set(electron.webViews, "swipesHistory", () => setting);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", "darwin");
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.history = ["https://example.com/1", "https://example.com/2"];
+    contents.index = 1;
+
+    contents.emit("input-event", {}, { type: "gestureScrollBegin" });
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ sideways: -300, down: 0, isFree: true, isInner: false }) });
+    contents.emit("input-event", {}, { type: "gestureScrollEnd" });
+    electron.webViews.clock.advance(100);
+    for (let turn = 0; turn < 10; turn++)
+      await Promise.resolve();
+
+    Assert.areEqual(expected, WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "History").map(t => WebViewHostTests.details(t)["action"]).join(","));
+  }
+
+  @TestMethod
+  @TestData("darwin", "Back")
+  @TestData("linux", "")
+  public async endsASwipeOverAnotherSitesFrameWithItsWindowsScroll(platform: string, expected: string): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ history: true }) }, platform);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.swipeInFrameAsync(electron, platform);
+    const beforeTheEnd = WebViewHostTests.historyOf(window);
+
+    window.webContents.scroll("End");
+    await WebViewHostTests.passAsync(electron, 100);
+
+    Assert.areEqual(`|${expected}`, `${beforeTheEnd}|${WebViewHostTests.historyOf(window)}`);
+  }
+
+  @TestMethod
+  public async endsNoSwipeWithTheScrollOfAnotherWindow(): Promise<void> {
+    const electron = new FakeElectron();
+    const dock = new FakeDockHost();
+    electron.app.dock = dock;
+    const process = new FakeMainProcessEnvironment("darwin");
+    process.webViews = new Map([["browser", WebViewDeclaration.fromJson({ history: true })]]);
+    await MainProcessStartFixture.startReadyAsync("darwin", new FakeRuntimeLauncher(new FakeRuntimeConnection()), electron, undefined, process, undefined, undefined, null, true);
+    MainProcessStartFixture.click(electron.menu.templates.find(t => t === dock.menus[0])?.find(t => t.label === "New Window"));
+    await Condition.waitAsync(() => electron.windows.length === 2);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.swipeInFrameAsync(electron, "darwin");
+
+    electron.windows[1]?.webContents.scroll("End");
+    await WebViewHostTests.passAsync(electron, 100);
+    const afterTheOther = WebViewHostTests.historyOf(window);
+    window.webContents.scroll("End");
+    await WebViewHostTests.passAsync(electron, 100);
+
+    Assert.areEqual("|Back", `${afterTheOther}|${WebViewHostTests.historyOf(window)}`);
+  }
+
+  @TestMethod
   @TestData("linux")
   @TestData("darwin")
   public async givesThePaneItsDeclaredKeyAheadOfAnAppShortcutOnTheSameKeyAndItsLoadingKeyOnlyWhileThePageLoads(platform: string): Promise<void> {
@@ -4823,6 +4884,29 @@ export class WebViewHostTests {
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
+  }
+
+  private static async swipeInFrameAsync(electron: FakeElectron, platform: string): Promise<void> {
+    Reflect.set(electron.webViews, "swipesHistory", () => true);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", platform);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.history = ["https://example.com/1", "https://example.com/2"];
+    contents.index = 1;
+    contents.emit("input-event", {}, { type: "gestureScrollBegin" });
+    contents.emit("input-event", {}, { type: "gestureScrollEnd" });
+    MainProcessStartFixture.firstWindow(electron).webContents.scroll("Begin");
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ sideways: -300, down: 0, isFree: true, isInner: false }) });
+    await WebViewHostTests.passAsync(electron, 100);
+  }
+
+  private static async passAsync(electron: FakeElectron, milliseconds: number): Promise<void> {
+    electron.webViews.clock.advance(milliseconds);
+    for (let turn = 0; turn < 10; turn++)
+      await Promise.resolve();
+  }
+
+  private static historyOf(window: FakeMainProcessWindow): string {
+    return WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "History").map(t => WebViewHostTests.details(t)["action"]).join(",");
   }
 
   private static async startAsync(declarations: Readonly<Record<string, WebViewDeclaration>> = { browser: WebViewHostTests.DECLARATION }, platform: string = "linux",

@@ -23,19 +23,20 @@ export class WebViewHistoryPress {
     this.now = now;
   }
 
-  public static hearAsync(guest: IWebViewContents, session?: string): Promise<unknown> {
+  public static hearAsync(guest: IWebViewContents, script: string, session?: string): Promise<unknown> {
     return Promise.all([
       guest.debugger.sendCommand(Resources.addBindingMethod, Resources.historyBindingParams, session),
       guest.debugger.sendCommand(Resources.addScriptMethod,
-        { [Resources.sourceField]: Resources.historyScript, [Resources.worldNameField]: Resources.historyWorld, [Resources.runImmediatelyField]: true }, session)
+        { [Resources.sourceField]: script, [Resources.worldNameField]: Resources.historyWorld, [Resources.runImmediatelyField]: true }, session)
     ]);
   }
 
-  public static hearFrameAsync(guest: IWebViewContents, frame: string, session?: string): Promise<unknown> {
-    return Promise.all([
+  public static async hearFrameAsync(guest: IWebViewContents, frame: string, session?: string): Promise<unknown> {
+    const [world] = await Promise.all([
       guest.debugger.sendCommand(Resources.createIsolatedWorldMethod, { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.historyWorld }, session),
       guest.debugger.sendCommand(Resources.addBindingMethod, Resources.historyBindingParams, session)
     ]);
+    return world;
   }
 
   public noteOther(press: string): void {

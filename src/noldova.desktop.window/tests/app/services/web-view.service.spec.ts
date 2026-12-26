@@ -13,7 +13,7 @@ import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import {
-  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewHistoryRules, WebViewNavigationKind, WebViewPane,
+  QualifiedName, WebViewAction, WebViewDownload, WebViewDownloadRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewHistoryRules, WebViewNavigationKind, WebViewPane,
   WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
@@ -1538,6 +1538,29 @@ describe("WebViewService", () => {
         expect([held, next]).toEqual([[0, 1, 1, 0, 0], [0, 0, 0, 0, 0]]);
       });
     });
+  });
+
+  it("shows a swipe's arrow over the page's side it goes to until the swipe ends, the view is hidden or closes, and none over a hidden view", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    const arrows = (): readonly HTMLElement[] => [...handle.frame.querySelectorAll<HTMLElement>(".nol-swipe-arrow")];
+    const swipe = (action: WebViewAction | null): readonly string[] => {
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Swipe, action });
+      TestBed.tick();
+      return arrows().map(t => t.textContent);
+    };
+
+    const hidden = swipe(WebViewAction.Back);
+    handle.show();
+    const shown = [swipe(WebViewAction.Back), swipe(WebViewAction.Forward), swipe(null), swipe(WebViewAction.Back)];
+    handle.hide();
+    const hiddenAgain = arrows().length;
+    handle.show();
+    const back = [arrows().length, swipe(WebViewAction.Back).length];
+    handle.close();
+
+    expect([hidden, shown]).toEqual([[], [["arrow_back"], ["arrow_forward"], [], ["arrow_back"]]]);
+    expect([hiddenAgain, back, arrows().length]).toEqual([0, [0, 1], 0]);
   });
 
   it("says in a line above the page that the keyring protects nothing, once, gives the page the rest and all of it again once the person closes the line, and leaves the line out of full screen", async () => {
