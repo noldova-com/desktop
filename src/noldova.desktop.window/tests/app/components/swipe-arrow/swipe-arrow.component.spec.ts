@@ -16,7 +16,10 @@ describe("SwipeArrowComponent", () => {
   async function renderAsync(action: WebViewAction): Promise<ComponentFixture<SwipeArrowComponent>> {
     const fixture = TestBed.createComponent(SwipeArrowComponent);
     fixture.componentRef.setInput("action", action);
-    Object.assign(DomFixture.host(fixture).style, { position: "absolute", width: "400px", height: "200px" });
+    const { style } = DomFixture.host(fixture);
+    Object.assign(style, { position: "absolute", width: "400px", height: "200px" });
+    style.setProperty("--nol-space-4", "16px");
+    style.setProperty("--nol-icon", "20px");
     await fixture.whenStable();
     return fixture;
   }
@@ -31,8 +34,8 @@ describe("SwipeArrowComponent", () => {
     const box = host.querySelector(".nol-swipe-arrow")?.getBoundingClientRect() ?? new DOMRect();
 
     expect([host.getAttribute("aria-hidden"), host.textContent.trim()]).toEqual(["true", glyph]);
-    expect(box.left - frame.left < frame.right - box.right).toBe(isLeft);
+    expect(isLeft ? box.left - frame.left : frame.right - box.right).toBeCloseTo(16, 0);
     expect(Math.abs((box.top + box.bottom - frame.top - frame.bottom) / 2)).toBeLessThan(1);
-    expect(box.width).toBe(box.height);
+    expect([box.width, box.height]).toEqual([50, 50]);
   });
 });
