@@ -10,8 +10,8 @@ import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-even
 import { Resources } from "../resources.js";
 
 export class WebViewPoint {
-  private readonly x: number;
-  private readonly y: number;
+  public readonly x: number;
+  public readonly y: number;
 
   public constructor(x: number, y: number) {
     this.x = x;
@@ -20,6 +20,10 @@ export class WebViewPoint {
 
   public isOnScreenAt(input: IWebViewPointerEvent): boolean {
     return Object.isUndefined(input.globalX) || Object.isUndefined(input.globalY) || this.isNear(input.globalX, input.globalY);
+  }
+
+  public isBeside(other: WebViewPoint): boolean {
+    return this.isNear(other.x, other.y);
   }
 
   public isAt(input: IWebViewPointerEvent): boolean {

@@ -23,6 +23,8 @@ import { WebViewClosedException } from "../exceptions/web-view-closed.exception.
 import { WebViewNotOpenedException } from "../exceptions/web-view-not-opened.exception.js";
 import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
+import type { IWebViewLink } from "../interfaces/i-web-view-link.js";
+import type { IWebViewPoint } from "../interfaces/i-web-view-point.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
@@ -238,6 +240,10 @@ export class WebViewService {
     this.bridge.watchWebViewDismissal(handle.moduleId, handle.id, watch);
   }
 
+  public watchLink(handle: WebViewHandle, isWatched: boolean): void {
+    this.bridge.watchWebViewLink(handle.moduleId, handle.id, isWatched);
+  }
+
   public close(handle: WebViewHandle): void {
     this.end(handle, false);
   }
@@ -364,6 +370,10 @@ export class WebViewService {
       return;
     if (!Object.isUndefined(input.dismissal)) {
       this.dismiss(handle, input.dismissal);
+      return;
+    }
+    if (!Object.isUndefined(input.link)) {
+      this.tellLink(handle, input.link);
       return;
     }
     if (!Object.isUndefined(input.box)) {
@@ -525,6 +535,24 @@ export class WebViewService {
       catch (error) {
         this.errors.handleError(error);
       }
+  }
+
+  private tellLink(handle: WebViewHandle, link: IWebViewLink | null): void {
+    const inView = Object.isNull(link) ? null : { address: link.address, pointer: WebViewService.pointInView(handle, link.pointer) };
+    for (const listener of handle.linkListeners)
+      try {
+        listener(inView);
+      }
+      catch (error) {
+        this.errors.handleError(error);
+      }
+  }
+
+  private static pointInView(handle: WebViewHandle, point: IWebViewPoint | null): IWebViewPoint | null {
+    if (Object.isNull(point))
+      return null;
+    const box = handle.guest.getBoundingClientRect();
+    return { x: point.x - box.left, y: point.y - box.top };
   }
 
   private press(handle: WebViewHandle, event: MouseEvent): void {

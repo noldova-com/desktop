@@ -34,6 +34,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.endFind()` | Ends the running search and clears its highlights. |
 | `handle.subscribe(listener)` | Reports the view's events, below, and returns a release. |
 | `handle.watchDismissal(listener)` | Waits for the person's next [click or Escape in the page](#closing-something-open-over-a-page), once, and returns a release. |
+| `handle.watchLink(listener)` | Tells [the link the person points at](#the-link-the-person-points-at), and `null` once there is none, and returns a release. |
 | `handle.close()` | Ends the view and its pending calls. |
 
 - Closing the pane, or deactivating the window part, closes its views.
@@ -311,6 +312,21 @@ While a page has the focus, its clicks and keys go to the page alone, so the win
 - A click or key the runtime part sends to the page counts for neither, nor does a script's.
   While a tap gesture the runtime part sent is still on its way, the host can't tell the person's press apart and counts none.
 - The part learns that the person clicked or pressed Escape, not where, and nothing of any other key.
+
+### The link the person points at
+
+`handle.watchLink(listener)` tells the window part the address of the link under the person's mouse, or of the one they reached with the keyboard, such as with Tab, in the page or any of its frames, so the part can show where the link goes.
+The link is an `address` and a `pointer`, the last place of the person's mouse in the view, `x` and `y` in CSS pixels from its top-left corner, or `null` when that isn't known.
+It tells the link again as the mouse moves over it, so what shows the address can keep out of the mouse's way.
+It tells `null` once there is none: the mouse or the focus left the link, or the page went away or crashed.
+
+- The host listens only while a part does, sends the newest link at most once every 16 ms, and tells only the view's own window; the link is never logged, saved or sent to the runtime part.
+- An agent's mouse and focus don't count: once the runtime part sends an `Input` call, `DOM.focus`, `Runtime.evaluate` or `Runtime.callFunctionOn`, a new address counts only after the person moves the mouse, turns the wheel or presses something in the page.
+  The link the call itself brought stays uncounted until the person presses something in the page, the link is gone or the page is another, since the engine names a focused link again each time the mouse leaves another one.
+- The address is the page's own text, as the engine gives it, such as `https://example.com/a`, `mailto:` or `javascript:`; the part shows it as text and never loads it.
+  One longer than 4,096 characters has its middle replaced by `…`.
+- The engine doesn't say when the mouse leaves a link in a frame of another site, so the host drops that link itself once the mouse is outside the frame, or the frame shows another document, and tells it again when the mouse comes back.
+- A stated limit: the engine reports a link the page's own script focuses like one the person reached with the keyboard, so that one counts too.
 
 ## The runtime's controls
 

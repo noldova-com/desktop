@@ -35,6 +35,8 @@ import type { IOpenedWebView } from "../interfaces/i-opened-web-view.js";
 import type { IPreloadBridge } from "../interfaces/i-preload-bridge.js";
 import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
+import type { IWebViewLink } from "../interfaces/i-web-view-link.js";
+import type { IWebViewPoint } from "../interfaces/i-web-view-point.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import { BuildInfo } from "../models/build-info.js";
 import { ClipboardImage } from "../models/clipboard-image.js";
@@ -578,6 +580,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.watchWebViewDismissal(moduleId, view, watch);
   }
 
+  public watchWebViewLink(moduleId: string, view: string, isWatched: boolean): void {
+    this.bridge.watchWebViewLink(moduleId, view, isWatched);
+  }
+
   public logModule(moduleId: string, message: string): void {
     this.bridge.logModule(moduleId, message);
   }
@@ -659,6 +665,7 @@ export class PreloadBridgeService extends ClipboardWriter {
         view: json.readString(nameof<IWebViewInput>(t => t.view)),
         kind,
         ...kind === WebViewInputKind.Dismissed ? { dismissal: PreloadBridgeService.readWebViewDismissed(json.readObject(nameof<IWebViewInput>(t => t.dismissal))) } : {},
+        ...kind === WebViewInputKind.Link ? { link: PreloadBridgeService.readWebViewLink(json.readNullableObject(nameof<IWebViewInput>(t => t.link))) } : {},
         ...kind === WebViewInputKind.SitesHeld ? { offersDebianPackage: json.readBoolean(nameof<IWebViewInput>(t => t.offersDebianPackage)) } : {},
         ...kind === WebViewInputKind.Box ? { box: PageBox.fromJson(json.readObject(nameof<IWebViewInput>(t => t.box))) } : {},
         ...kind === WebViewInputKind.BoxEnded ? { id: json.readInteger(nameof<IWebViewInput>(t => t.id)) } : {}
@@ -667,6 +674,16 @@ export class PreloadBridgeService extends ClipboardWriter {
     catch {
       return null;
     }
+  }
+
+  private static readWebViewLink(json: JsonReader | null): IWebViewLink | null {
+    if (Object.isNull(json))
+      return null;
+    const pointer = json.readNullableObject(nameof<IWebViewLink>(t => t.pointer));
+    return {
+      address: json.readString(nameof<IWebViewLink>(t => t.address)),
+      pointer: Object.isNull(pointer) ? null : { x: pointer.readNumber(nameof<IWebViewPoint>(t => t.x)), y: pointer.readNumber(nameof<IWebViewPoint>(t => t.y)) }
+    };
   }
 
   private static readWebViewDismissed(json: JsonReader): IWebViewDismissed {
@@ -811,6 +828,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pressWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewBox))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewDismissal))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewLink))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));

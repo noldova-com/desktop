@@ -4726,6 +4726,59 @@ test.describe("web views", () => {
     }
   });
 
+  test("a module hears the address of the link the person points at or reached with the keyboard, also in a frame of another site, and that it is gone, and none an agent's mouse or focus reached", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/link-frame`)}`;
+      const watch = window.locator("[data-fixture-button=pages-watch-links]");
+      await openFullScreenPageAsync(window, origin);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Framed");
+      await watch.dispatchEvent("click");
+      await expect(watch).toHaveAttribute("data-links", "none ");
+      const box = await readViewBoxAsync(window);
+      if (Object.isNull(box))
+        throw new Error("The page's view has no box.");
+      let moves = 0;
+      const pointAsync = (x: number, y: number, heard: string): Promise<void> => expect(async () => {
+        moves += 1;
+        await window.mouse.move(box.x + x + moves % 2, box.y + y);
+        await expect(watch).toHaveAttribute("data-links", heard, { timeout: 500 });
+        if (!heard.endsWith("none "))
+          await expect(watch).toHaveAttribute("data-place", `${x + moves % 2} ${y}`, { timeout: 500 });
+      }).toPass({ timeout: 20_000 });
+
+      const framed = `none ${frameOrigin}/first none `;
+      const afterFrame = `${framed}${frameOrigin}/first none `;
+      await pointAsync(30, 70, `none ${frameOrigin}/first `);
+      await pointAsync(30, 10, framed);
+      await pointAsync(31, 70, `${framed}${frameOrigin}/first `);
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Links");
+      await pointAsync(25, 25, `${afterFrame}${origin}/first `);
+      await pointAsync(75, 25, `${afterFrame}${origin}/first none `);
+      await requestAsync(window, "pages.move", { view: 0, x: 25, y: 25 });
+      await requestAsync(window, "pages.focus", { view: 0, id: "l" });
+      await requestAsync(window, "pages.move", { view: 0, x: 75, y: 25 });
+      await pointAsync(125, 25, `${afterFrame}${origin}/first none ${origin}/second `);
+      await pointAsync(75, 25, `${afterFrame}${origin}/first none ${origin}/second none `);
+
+      await pressInFirstViewAsync(mainProcess, "Tab", []);
+      const reached = `${afterFrame}${origin}/first none ${origin}/second none ${origin}/second `;
+      await expect(watch).toHaveAttribute("data-links", reached);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(watch).toHaveAttribute("data-links", `${reached}none `);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a page can't hold the person's pointer", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();

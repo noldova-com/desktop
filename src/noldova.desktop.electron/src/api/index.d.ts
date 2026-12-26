@@ -5432,6 +5432,15 @@ export interface IWebViewContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "page-favicon-updated", listener: (event: unknown, favicons: string[]) => void): unknown;
+
+  /**
+   * Listens for the address of the link under the mouse or with the keyboard's focus, in the page or one of its frames.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event and the link's address, empty once there is none.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "update-target-url", listener: (event: unknown, url: string) => void): unknown;
 }
 
 /**

@@ -12,6 +12,7 @@ import type { WebViewDownloads, WebViewEvent, WebViewNavigation, WebViewPane, We
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IWebViewFindOptions } from "./i-web-view-find-options.js";
 import type { IWebViewFound } from "./i-web-view-found.js";
+import type { IWebViewLink } from "./i-web-view-link.js";
 import type { IWebViewLayer } from "./i-web-view-layer.js";
 import type { IWebViewNavigateOptions } from "./i-web-view-navigate-options.js";
 
@@ -45,5 +46,6 @@ export interface IWebViewHandle {
   endFind(): void;
   subscribe(listener: (event: WebViewEvent) => void): () => void;
   watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;
+  watchLink(listener: (link: IWebViewLink | null) => void): () => void;
   close(): void;
 }

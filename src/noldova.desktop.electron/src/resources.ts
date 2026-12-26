@@ -110,6 +110,7 @@ export class Resources {
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
+  public static readonly webViewLinkChannel: string = "desktop:webViewLink";
   public static readonly webViewBoxChannel: string = "desktop:webViewBox";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
@@ -140,6 +141,7 @@ export class Resources {
   public static readonly zoomChangedEvent: "zoom-changed" = "zoom-changed";
   public static readonly consoleMessageEvent: "console-message" = "console-message";
   public static readonly pageFaviconUpdatedEvent: "page-favicon-updated" = "page-favicon-updated";
+  public static readonly updateTargetUrlEvent: "update-target-url" = "update-target-url";
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
   public static readonly isControlledField: string = "isControlled";
@@ -747,6 +749,13 @@ export class Resources {
   public static readonly inputRefocusKind: string = "Refocus";
   public static readonly inputTopEdgeKind: string = "TopEdge";
   public static readonly inputDismissedKind: string = "Dismissed";
+  public static readonly inputLinkKind: string = "Link";
+  public static readonly linkField: string = "link";
+  public static readonly linkPointerField: string = "pointer";
+  public static readonly linkAddressInterval: number = 16;
+  public static readonly linkAddressLimit: number = 4096;
+  public static readonly linkAddressCut: string = "…";
+  public static readonly linkMovingMethods: readonly string[] = ["DOM.focus", "Runtime.evaluate", "Runtime.callFunctionOn"];
   public static readonly inputSitesHeldKind: string = "SitesHeld";
   public static readonly offersDebianPackageField: string = "offersDebianPackage";
   public static readonly inputSitesLeftKind: string = "SitesLeft";
@@ -1538,6 +1547,7 @@ export class Resources {
     webViewPanes: Resources.webViewPanesChannel,
     webViewBox: Resources.webViewBoxChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
+    webViewLink: Resources.webViewLinkChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,

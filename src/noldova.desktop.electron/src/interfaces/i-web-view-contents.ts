@@ -106,4 +106,5 @@ export interface IWebViewContents {
   on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;
   on(event: "console-message", listener: (event: IWebViewConsoleMessage) => void): unknown;
   on(event: "page-favicon-updated", listener: (event: unknown, favicons: string[]) => void): unknown;
+  on(event: "update-target-url", listener: (event: unknown, url: string) => void): unknown;
 }

@@ -24,6 +24,7 @@ import { PageBoxKind } from "../../../src/app/enums/page-box-kind";
 import { WebViewInputKind } from "../../../src/app/enums/web-view-input-kind";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import { WebViewNotOpenedException } from "../../../src/app/exceptions/web-view-not-opened.exception";
+import type { IWebViewLink } from "../../../src/app/interfaces/i-web-view-link";
 import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
@@ -1923,6 +1924,89 @@ describe("WebViewService", () => {
 
       expect(heard).toEqual([]);
       expect(calls()).toEqual(["dismissal notes 1 1"]);
+    });
+  });
+
+  describe("the link the person points at in a page", () => {
+    function tell(handle: WebViewHandle, link: string | null): void {
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Link, link: Object.isNull(link) ? null : { address: link, pointer: null } });
+    }
+
+    function calls(): string[] {
+      return bridge.webViewCalls.filter(t => t.startsWith("link"));
+    }
+
+    it("tells each listener the address and that it is gone, and asks the main process once for several until the last one ends", async () => {
+      const handle = await openAsync();
+      const heard: string[] = [];
+
+      const releases = ["first", "second"].map(name => handle.watchLink(t => heard.push(`${name} ${String(t?.address)}`)));
+      tell(handle, "https://example.com/a");
+      releases[0]?.();
+      releases[0]?.();
+      tell(handle, null);
+      const whileOne = calls();
+      releases[1]?.();
+      tell(handle, "https://example.com/b");
+      handle.watchLink(t => heard.push(`third ${String(t?.address)}`));
+
+      expect(heard).toEqual(["first https://example.com/a", "second https://example.com/a", "second undefined"]);
+      expect(whileOne).toEqual(["link notes 1 true"]);
+      expect(calls()).toEqual(["link notes 1 true", "link notes 1 false", "link notes 1 true"]);
+    });
+
+    it("tells where in the view the person's mouse is, wherever the view is in its window, and no place when none is known", async () => {
+      const handle = await openAsync();
+      const heard: (IWebViewLink | null)[] = [];
+      vi.spyOn(handle.guest, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 40, 600, 300));
+
+      handle.watchLink(t => heard.push(t));
+      for (const pointer of [{ x: 130, y: 320.5 }, null])
+        bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Link, link: { address: "https://example.com/a", pointer } });
+
+      expect(heard).toEqual([{ address: "https://example.com/a", pointer: { x: 30, y: 280.5 } }, { address: "https://example.com/a", pointer: null }]);
+    });
+
+    it("counts a listener given twice as two", async () => {
+      const handle = await openAsync();
+      const heard: (string | undefined)[] = [];
+      const listener = (link: IWebViewLink | null): void => void heard.push(link?.address);
+
+      handle.watchLink(listener)();
+      const release = handle.watchLink(listener);
+      handle.watchLink(listener);
+      release();
+      tell(handle, "https://example.com/a");
+
+      expect(heard).toEqual(["https://example.com/a"]);
+    });
+
+    it("tells the other listeners when one throws, and reports its error", async () => {
+      const handle = await openAsync();
+      const fault = new Error("The label is gone.");
+      const heard: (string | undefined)[] = [];
+
+      handle.watchLink(() => {
+        throw fault;
+      });
+      handle.watchLink(t => heard.push(t?.address));
+      tell(handle, "https://example.com/a");
+
+      expect([heard, errors]).toEqual([["https://example.com/a"], [fault]]);
+    });
+
+    it("ends without a call as the view closes, and a closed view starts none", async () => {
+      const handle = await openAsync();
+      const heard: (string | undefined)[] = [];
+
+      const release = handle.watchLink(t => heard.push(t?.address));
+      handle.close();
+      release();
+      tell(handle, "https://example.com/a");
+      handle.watchLink(t => heard.push(t?.address))();
+
+      expect(heard).toEqual([]);
+      expect(calls()).toEqual(["link notes 1 true"]);
     });
   });
 });
