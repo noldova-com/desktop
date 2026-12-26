@@ -537,6 +537,7 @@ export class OpenWebView implements IWebViewPressTarget {
     if (isPristine)
       guest.startProcess();
     this.listen(guest);
+    OpenWebView.forgetStart(guest);
     const details = this.readState(guest);
     this.state = JSON.stringify(details);
     if (![String.empty, Resources.blankPage].includes(guest.getURL())) {
@@ -2828,12 +2829,18 @@ export class OpenWebView implements IWebViewPressTarget {
     const guest = this.guest;
     if (this.isCrashed || Object.isNull(guest) || guest.isDestroyed())
       return;
+    OpenWebView.forgetStart(guest);
     const details = this.readState(guest);
     const state = JSON.stringify(details);
     if (state === this.state)
       return;
     this.state = state;
     this.emit(WebViewEventKind.State, details);
+  }
+
+  private static forgetStart(guest: IWebViewContents): void {
+    if (guest.readHistoryEntry(-1) === Resources.blankPage && Object.isNull(guest.readHistoryEntry(-2)))
+      guest.removeHistoryEntry(-1);
   }
 
   private crash(): void {

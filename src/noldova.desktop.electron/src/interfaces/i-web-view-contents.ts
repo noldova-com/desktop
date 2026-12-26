@@ -43,6 +43,7 @@ export interface IWebViewContents {
   canGoBack(): boolean;
   canGoForward(): boolean;
   readHistoryEntry(offset: number): string | null;
+  removeHistoryEntry(offset: number): void;
   readHistory(): WebViewHistory;
   readFrameId(processId: number, routingId: number): number | null;
   readFrameIds(): readonly number[];

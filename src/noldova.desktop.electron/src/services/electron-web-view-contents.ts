@@ -86,6 +86,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     return index >= 0 && index < this.history.length() ? this.history.getEntryAtIndex(index).url : null;
   }
 
+  public removeHistoryEntry(offset: number): void {
+    this.history.removeEntryAtIndex(this.history.getActiveIndex() + offset);
+  }
+
   public readHistory(): WebViewHistory {
     return new WebViewHistory(this.history.getAllEntries(), this.history.getActiveIndex());
   }

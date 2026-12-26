@@ -5016,6 +5016,21 @@ export interface IWebViewContents {
   readHistoryEntry(offset: number): string | null;
 
   /**
+   * Takes an entry out of the history, so the page never moves there; the current one stays.
+   *
+   * @param offset How far back, negative, or forward, positive, the entry is from the current one.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function forgetPrevious(contents: IWebViewContents): void {
+   *   contents.removeHistoryEntry(-1);
+   * }
+   * ```
+   */
+  removeHistoryEntry(offset: number): void;
+
+  /**
    * Reads the id that a frame of the page keeps while it exists, which its requests and navigations carry.
    *
    * @param processId The id of the frame's process.

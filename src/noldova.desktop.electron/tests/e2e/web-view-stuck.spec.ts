@@ -29,7 +29,7 @@ test("the person reloads or leaves a page that stopped responding, and its histo
 
   expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
   await stuck.expectShownAsync(0, "again");
-  expect(await stuck.readHistoryAsync(0)).toEqual(["blank", "/calm", "/again"]);
+  expect(await stuck.readHistoryAsync(0)).toEqual(["/calm", "/again"]);
 
   await stuck.hangAsync(0);
   expect(await stuck.loadAsync(0, stuck.format("site", "/leave"))).toEqual({ kind: "Started" });
@@ -40,7 +40,7 @@ test("the person reloads or leaves a page that stopped responding, and its histo
   expect(await stuck.actAsync(0, "Back")).toEqual({ kind: "Started" });
   await stuck.expectShownAsync(0, "leave");
 
-  expect(await stuck.readHistoryAsync(0)).toEqual(["blank", "/calm", "/again", "/leave", "/loop"]);
+  expect(await stuck.readHistoryAsync(0)).toEqual(["/calm", "/again", "/leave", "/loop"]);
   expect(await stuck.readKindsAsync()).not.toContain("Crashed");
   expect(mainProcess.acceptFailures(endedProcess)).toHaveLength(4);
   await mainProcess.checkpointAsync("web-view-stuck");

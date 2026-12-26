@@ -244,6 +244,27 @@ test.describe("a pane that moves through its own history", () => {
     await mainProcess.checkpointAsync("web-view-history-buttons");
   });
 
+  test("stays at the first page the pane showed, since the empty page a view starts at isn't in its history", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    for (const title of ["Two", "One"]) {
+      await expectHearsAsync(mainProcess);
+      await pressInPageAsync(mainProcess, "back");
+      await expectShownAsync(mainProcess, title);
+    }
+
+    await expectHearsAsync(mainProcess);
+    await pressInPageAsync(mainProcess, "back");
+    if (ShellKeysFixture.isMac) {
+      await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+      await endSwipeAsync(mainProcess);
+      await expectShownAsync(mainProcess, "One");
+    }
+    await pressInPageAsync(mainProcess, "forward");
+
+    await expectShownAsync(mainProcess, "Two");
+    await mainProcess.checkpointAsync("web-view-history-first");
+  });
+
   test("goes one page back or forward for a swipe with two fingers on a Mac, unless it comes back, the page scrolls sideways itself or the Mac's setting is off", async ({ mainProcess, server }) => {
     test.skip(!ShellKeysFixture.isMac, "Only macOS has this swipe.");
     await openAsync(mainProcess, server);
