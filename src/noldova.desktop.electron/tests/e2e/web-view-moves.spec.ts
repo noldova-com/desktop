@@ -78,6 +78,7 @@ async function dropAsync(window: Page, key: string, groupKey: string, direction:
   await TabDragFixture.dragOntoPlateAsync(window, key, groupKey, direction);
   await window.mouse.up();
   await expect.poll(() => TabDragFixture.tabKeysOf(TabDragFixture.groupOf(window, key))).toEqual(keys);
+  await expect(TabDragFixture.tab(window, key)).toBeVisible();
 }
 
 test.describe("a web page whose tab moves", () => {
@@ -132,12 +133,9 @@ test.describe("a web page whose tab moves", () => {
     await dropAsync(window, pageKey, secondNote, "Bottom", [pageKey]);
     await checkAsync("below another group");
     for (let round = 0; round < 3; round++) {
-      await TabDragFixture.dragOntoPlateAsync(window, pageKey, firstNote, "Center");
-      await window.mouse.up();
-      await TabDragFixture.dragOntoPlateAsync(window, pageKey, secondNote, "Center");
-      await window.mouse.up();
+      await dropAsync(window, pageKey, firstNote, "Center", [firstNote, pageKey]);
+      await dropAsync(window, pageKey, secondNote, "Center", [secondNote, pageKey]);
     }
-    await expect.poll(() => TabDragFixture.tabKeysOf(TabDragFixture.groupOf(window, pageKey))).toEqual([secondNote, pageKey]);
     await checkAsync("quick moves");
     await mainProcess.checkpointAsync("web-view-moved");
     await sessions.runAsync<null>("history.back(), null");
