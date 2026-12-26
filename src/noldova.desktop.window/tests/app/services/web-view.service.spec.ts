@@ -1087,8 +1087,8 @@ describe("WebViewService", () => {
     TestBed.tick();
 
     expect(bridge.webViewCalls).toEqual([
-      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 history tab-1 true 7", "close notes 1",
-      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 history tab-2 false ", "close notes 2"
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 history tab-1 true 7 false", "close notes 1",
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 history tab-2 false  false", "close notes 2"
     ]);
   });
 
