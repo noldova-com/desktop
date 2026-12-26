@@ -9,6 +9,7 @@ import "@noldova/context.core";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
@@ -16,6 +17,7 @@ import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
+import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { TrayFixture } from "../fixtures/tray.fixture.js";
@@ -171,6 +173,35 @@ export class LauncherEntriesTests {
 
     Assert.isTrue(listed);
     Assert.areEqual(String.empty, fixture.rows.filter(t => t === "Ring" || t === "Late").join(","));
+  }
+
+  @TestMethod
+  @TestData(false, "")
+  @TestData(true, "Stop")
+  public async showsNoEntriesOfARuntimeThatWentBeforeTheFirstWindow(isReplaced: boolean, expected: string): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    const saved = Promise.withResolvers<JsonObject | null>();
+    const next = new FakeRuntimeConnection();
+    next.answers.set("desktop.launcherEntries", Response.success("r", { entries: [TrayFixture.entry("clock.stop", "Stop")], sequence: 1 }));
+    fixture.files.windowList.heldReads.push(saved.promise);
+    fixture.launcher.answerNext(isReplaced ? next : new Promise<FakeRuntimeConnection>(() => undefined));
+    await MainProcessStartFixture.startAsync(fixture.electron, fixture.process, fixture.launcher, undefined, fixture.files, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, null, true);
+    await fixture.electron.app.becomeReadyAsync();
+    await Condition.waitAsync(() => fixture.launcher.connections.length === 1);
+    await setImmediate();
+
+    fixture.send("launcherEntries", { entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 5 });
+    fixture.launcher.listener?.onDisconnected(null);
+    await Condition.waitAsync(() => fixture.launcher.listeners.length === 2);
+    await setImmediate();
+    const before = fixture.electron.windows.length;
+    saved.resolve(null);
+    await Condition.waitAsync(() => fixture.electron.windows.length > 0 && next.calls.includes("desktop.launcherEntries") === isReplaced);
+    await setImmediate();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(expected, fixture.rows.filter(t => t === "Ring" || t === "Stop").join(","));
   }
 
   @TestMethod

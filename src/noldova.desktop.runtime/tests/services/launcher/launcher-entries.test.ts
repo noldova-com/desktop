@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRun, LauncherEntry, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, Event, FrameWriter, LauncherEntry, QualifiedName, ShellEvents } from "@noldova/desktop.protocol";
 import { LauncherEntries } from "@noldova/desktop.runtime";
 
 @TestClass
@@ -68,6 +68,28 @@ export class LauncherEntriesTests {
     Assert.areEqual(10, full.length);
     Assert.areEqual("notes.new", full[9]?.name.text);
     Assert.areEqual("notes.new,notes.find", LauncherEntriesTests.names(entries));
+  }
+
+  @TestMethod
+  public fitsAFullListOfTheLongestEntriesInOneMessageAlsoOnceAnEarlierModuleGoes(): void {
+    const frames: string[] = [];
+    const writer = new FrameWriter();
+    const entries: LauncherEntries = new LauncherEntries(["terminal", "notes"], () => frames.push(writer.write(new Event(ShellEvents.launcherEntries, entries.report.toJson()))));
+    const list = (owner: string): readonly LauncherEntry[] => Array.from({ length: 10 }, (_, t) => LauncherEntriesTests.longest(`${owner}.entry${t}`));
+
+    entries.set("terminal", list("terminal"));
+    entries.set("notes", list("notes"));
+    entries.set("terminal", list("terminal").slice(1));
+    entries.clear("terminal");
+
+    Assert.areEqual(4, frames.length);
+    Assert.isTrue(frames.every(t => t.length > 10 * 65_536));
+    Assert.areEqual(Array.from({ length: 10 }, (_, t) => `notes.entry${t}`).join(","), LauncherEntriesTests.names(entries));
+  }
+
+  private static longest(name: string): LauncherEntry {
+    const create = (text: string): LauncherEntry => new LauncherEntry(QualifiedName.parse(name), "New", new CommandRun(QualifiedName.parse(name), { text }));
+    return create("a".repeat(65_536 - JSON.stringify(create(String.empty).toJson()).length));
   }
 
   private static entry(name: string): LauncherEntry {

@@ -814,7 +814,7 @@ export class MainProcess {
   private forward(event: Event): void {
     if (this.phase.hasPassedBarrier)
       this.events.forward(event);
-    else
+    else if (event.name.text !== ShellEvents.launcherEntries.text)
       this.earlyEvents.push(event);
   }
 

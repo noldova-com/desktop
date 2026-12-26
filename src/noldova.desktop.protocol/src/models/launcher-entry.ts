@@ -23,13 +23,15 @@ export class LauncherEntry {
 
   public constructor(name: QualifiedName, title: string, open: CommandRun, image: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(title, Resources.titleField);
-    if (!Object.isNull(image) && (image.length > Resources.launcherImageLengthLimit || !Resources.webViewIconPattern.test(image)))
+    if (!Object.isNull(image) && (image.length > Resources.launcherImageLengthLimit || !Resources.webViewIconPattern.test(image) || !Resources.launcherImagePattern.test(image)))
       throw new ArgumentException(Resources.launcherImageInvalid, Resources.imageField);
 
     this.name = name;
     this.title = title;
     this.open = open;
     this.image = image;
+    if (JSON.stringify(this.toJson()).length > Resources.launcherEntryLengthLimit)
+      throw new ArgumentException(Resources.launcherEntryTooLong, Resources.openField);
   }
 
   public static fromJson(value: unknown, path?: string): LauncherEntry {
