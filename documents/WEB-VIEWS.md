@@ -210,7 +210,8 @@ A view can open with the history of another open view, as a browser duplicates a
   A page that a form's POST loaded is copied with its address alone, so its form isn't sent again.
 - The copy holds what a kept session holds: the 50 entries around the current one, and only the current one's address, title and scroll position when they are over 1 MiB.
   An entry from before the profile was cleared isn't copied.
-- The copy goes from view to view in the main process's memory. Nothing of it is written, and no window, module or page can read it.
+- The copy goes from view to view in the main process's memory.
+  Nothing of it is written, and no window, module or page can read it.
 
 ### Layers over a view
 

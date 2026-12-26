@@ -13,7 +13,7 @@ import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import {
-  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewHistoryRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane,
+  QualifiedName, WebViewDownload, WebViewDownloadRules, WebViewHistoryRules, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewHistoryRules, WebViewNavigationKind, WebViewPane,
   WebViewPermissionAnswer
 } from "@noldova/desktop.protocol";
 
@@ -893,9 +893,9 @@ describe("WebViewService", () => {
   });
 
   it("asks the main process to keep a view's session under the key it opens with, and to drop it when the view or its pane closes", async () => {
-    const first = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), "tab-1", TestBed.inject(Injector));
+    const first = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules("tab-1"), TestBed.inject(Injector));
     first.close();
-    await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), "tab-2", TestBed.inject(Injector));
+    await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules("tab-2"), TestBed.inject(Injector));
     TestBed.inject(LayoutService).close(plan);
     TestBed.tick();
 

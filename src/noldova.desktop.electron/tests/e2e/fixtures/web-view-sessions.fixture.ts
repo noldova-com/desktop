@@ -132,7 +132,7 @@ export class WebViewSessionsFixture {
     const window = this.mainProcess.window;
     await CommandSearchFixture.searchAsync(window, "Copy the keeping page");
     await window.keyboard.press("Enter");
-    const page = window.locator("[data-fixture-content=pages-view-0]").filter({ visible: true });
+    const page = window.locator("nol-pages-page").filter({ has: window.locator("[data-fixture-content=pages-page-copy]") }).locator("[data-fixture-content=pages-view-0]");
     await expect(window.locator("[data-fixture-content=pages-page-copy]")).toBeVisible();
     await expect(page).toHaveAttribute("data-view", /./);
     await PageBridgeFixture.payloadAsync(window, "pages.allow", [this.origin, this.otherOrigin]);
