@@ -65,6 +65,12 @@ export class WebViewSavedSession {
     return new WebViewSavedSession(new WebViewHistory(rest, earlier.length), this.scroll);
   }
 
+  public leadTo(url: string): WebViewHistory {
+    const { entries, index, currentUrl } = this.history;
+    const earlier = entries.slice(0, url === currentUrl ? index : index + 1);
+    return new WebViewHistory([...earlier, { url, title: String.empty }], earlier.length);
+  }
+
   public withActiveOnly(): WebViewSavedSession {
     const active = this.history.entries.slice(this.history.index, this.history.index + 1).map(t => WebViewSavedSession.withoutState(t));
     return new WebViewSavedSession(new WebViewHistory(active, 0), this.scroll);

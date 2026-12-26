@@ -11,7 +11,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from "node:path";
 
 import "@noldova/context.core";
-import { expect, type Locator } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator } from "@playwright/test";
 import type { WebContents } from "electron";
 
 import { CommandSearchFixture } from "./command-search.fixture.ts";
@@ -74,7 +74,11 @@ export class WebViewSessionsFixture {
   public async standInAsync(): Promise<void> {
     if (process.platform !== "linux" || await this.isProtectedAsync())
       return;
-    await this.mainProcess.prepareStartsAsync(t => t.evaluate(({ safeStorage }) => {
+    await this.mainProcess.prepareStartsAsync(WebViewSessionsFixture.protectAsync);
+  }
+
+  public static protectAsync(this: void, application: ElectronApplication): Promise<void> {
+    return application.evaluate(({ safeStorage }) => {
       const mark = "stand-in:";
       safeStorage.isAsyncEncryptionAvailable = () => Promise.resolve(true);
       safeStorage.encryptStringAsync = text => Promise.resolve(Buffer.from(mark + Buffer.from(text).toString("base64")));
@@ -84,7 +88,7 @@ export class WebViewSessionsFixture {
           return Promise.reject(new Error("The stand-in store didn't write this."));
         return Promise.resolve({ result: Buffer.from(text.slice(mark.length), "base64").toString(), shouldReEncrypt: false });
       };
-    }));
+    });
   }
 
   public runAsync<T>(script: string, place: number = 0): Promise<T> {
@@ -100,10 +104,10 @@ export class WebViewSessionsFixture {
     return this.runAsync<IPageState>("({ title: document.title, scroll: Math.round(scrollY), text: document.getElementById('note')?.value ?? '' })", place);
   }
 
-  public async readPagesAsync(place: number = 0): Promise<readonly string[]> {
+  public async readPagesAsync(place: number = 0, origins: readonly string[] = [this.origin]): Promise<readonly string[]> {
     const addresses = await this.mainProcess.application.evaluate(({ webContents }, index) =>
       webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index]?.navigationHistory.getAllEntries().map(t => t.url) ?? [], place);
-    return addresses.filter(t => t.startsWith(this.origin)).map(t => new URL(t).pathname);
+    return addresses.filter(t => origins.some(u => t.startsWith(u))).map(t => new URL(t).pathname);
   }
 
   public async listAsync(): Promise<readonly string[]> {
@@ -123,9 +127,14 @@ export class WebViewSessionsFixture {
     await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.navigate", { view: 0, url: `${this.origin}/${page}` });
   }
 
-  public async openAsync(page: string): Promise<void> {
+  public async openAsync(page: string, opensLocal: boolean = false): Promise<void> {
     const view = await this.title.getAttribute("data-view") ?? String.empty;
-    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, url]) => t.navigateWebView("pages", id, url, true), [view, `${this.origin}/${page}`] as const);
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, url, isLocal]) => t.navigateWebView("pages", id, url, true, false, false, isLocal), [view, `${this.origin}/${page}`, opensLocal] as const);
+  }
+
+  public async typeAsync(url: string): Promise<void> {
+    const view = await this.title.getAttribute("data-view") ?? String.empty;
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, address]) => t.navigateWebView("pages", id, address, false, true), [view, url] as const);
   }
 
   public async copyAsync(): Promise<void> {
