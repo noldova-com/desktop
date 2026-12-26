@@ -672,6 +672,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Tray
 
 - The main process shows the app's icon in the Windows notification area, the macOS menu bar or the Linux tray while the device setting `desktop.trayIcon` is on: on by default on Windows and Linux, off on macOS.
+  An app may give its own default for every system in its `desktop.settingDefaults`, as [BUILD.md](BUILD.md) says, such as an app that ends with its last window; a choice the person made wins over it.
   On Linux the icon shows only while a tray host is registered on the session bus.
 - On Windows and Linux the icon follows the system's theme as the window's icon does, and a state without a light icon keeps its dark one.
 - The icon shows whether work is running and whether notifications are unread, and its menu lists what waits for the person, how much work is running, the newest unread notifications, Stop agents, opening the app, Turn on or Turn off Do not disturb for this device, and quitting.

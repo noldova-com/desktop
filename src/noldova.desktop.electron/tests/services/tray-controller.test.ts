@@ -375,6 +375,24 @@ export class TrayControllerTests {
   }
 
   @TestMethod
+  public async showsNoIconBeforeTheSettingIsReadAndQuitsWithTheLastWindowInAnAppWhoseDefaultIsOffUnlessTheDeviceRemembersItOn(): Promise<void> {
+    const fresh = new TrayFixture("win32");
+    const remembering = new TrayFixture("win32");
+    remembering.files.state.kept = { trayIcon: true };
+    for (const fixture of [fresh, remembering]) {
+      fixture.connection.deferred.set("desktop.readSetting", () => Promise.withResolvers<Response>().promise);
+      await fixture.startAsync(undefined, null, true, true, false);
+    }
+    const icons = [fresh, remembering].map(t => t.electron.tray.trays.length);
+
+    for (const fixture of [fresh, remembering])
+      fixture.electron.app.emit("window-all-closed");
+
+    Assert.areEqual("0,1", icons.join());
+    Assert.areEqual("true,false", [fresh, remembering].map(t => t.electron.app.calls.some(u => u.startsWith("quit"))).join());
+  }
+
+  @TestMethod
   public async ignoresARememberedSettingThatIsNotOnOrOff(): Promise<void> {
     const fixture = new TrayFixture("win32");
     fixture.files.state.kept = { trayIcon: "on" };

@@ -12806,8 +12806,8 @@ export declare class ProductInfo {
   public readonly hasWindowOpacity: boolean;
 
   /**
-   * The app's defaults for its modules' settings, by setting name, from `desktop.settingDefaults`;
-   * empty when the app gives none, and each module's own default then holds.
+   * The app's defaults for its modules' settings and for `desktop.trayIcon`, by setting name, from `desktop.settingDefaults`;
+   * empty when the app gives none, and each setting's own default then holds.
    */
   public readonly settingDefaults: ReadonlyMap<string, JsonValue>;
 
@@ -15975,7 +15975,7 @@ export declare class ShellSettings {
   /**
    * The shell's setting definitions, in the order Settings shows them. The tray icon's title names the place the
    * platform shows it, the notification area on Windows, the menu bar on macOS and the tray elsewhere, and it is on
-   * by default except on macOS. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as
+   * or off by default as {@link ShellSettings.isTrayIconOnByDefault} says. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as
    * a slider, defaulting to 100, follows the Theme group's other settings only for an app whose product turns on
    * `windowOpacity`. Check for updates says that modules follow the same choice only when one looks for newer tools.
    *
@@ -15992,6 +15992,22 @@ export declare class ShellSettings {
    * ```
    */
   public static definitionsFor(platform: string, info?: ProductInfo, hasToolUpdates?: boolean): readonly SettingDefinition[];
+
+  /**
+   * Whether the tray icon shows until the person chooses: as the app's `desktop.settingDefaults` says for `desktop.trayIcon`,
+   * and in an app that says nothing, everywhere except on macOS.
+   *
+   * @param platform The platform, as `process.platform` names it.
+   * @param info The app's product, {@link ProductInfo.current} by default.
+   * @returns Whether the tray icon is on by default.
+   * @example
+   * ```ts
+   * import { ShellSettings } from "@noldova/desktop.runtime";
+   *
+   * export const isOn: boolean = ShellSettings.isTrayIconOnByDefault(process.platform);
+   * ```
+   */
+  public static isTrayIconOnByDefault(platform: string, info?: ProductInfo): boolean;
 }
 
 /**

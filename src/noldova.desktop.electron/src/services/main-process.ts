@@ -301,7 +301,8 @@ export class MainProcess {
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
     tray: readonly ProductTrayItem[] | null = null,
     isManyWindows: boolean = false,
-    offersAgentControl: boolean = true): Promise<void> {
+    offersAgentControl: boolean = true,
+    isTrayIconOnByDefault: boolean = process.platform !== Resources.macPlatform): Promise<void> {
     const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
@@ -409,6 +410,7 @@ export class MainProcess {
       updateLock: createUpdateLock(installation, t => log.write(t)),
       tray,
       offersAgentControl,
+      isTrayIconOnByDefault,
       readDeviceAsync,
       createDeviceFile,
       createPathCommand,
