@@ -157,6 +157,13 @@ function swipeInPageAsync(mainProcess: MainProcessFixture, amounts: readonly num
   }, [x, ...amounts]);
 }
 
+async function swipeToArrowAsync(mainProcess: MainProcessFixture, amount: number, glyph: string): Promise<void> {
+  await expect.poll(async () => {
+    await swipeInPageAsync(mainProcess, [amount]);
+    return mainProcess.window.locator(".nol-swipe-arrow").allTextContents();
+  }, { message: "the arrow shows before the swipe ends", intervals: [10] }).toEqual([glyph]);
+}
+
 async function endSwipeAsync(mainProcess: MainProcessFixture): Promise<void> {
   await readFramesAsync(mainProcess, "globalThis.swipedAt = performance.now()");
   await expect.poll(() => readFramesAsync(mainProcess, "performance.now() - globalThis.swipedAt > 400"), { message: "the next scroll is a swipe of its own" }).toEqual([true, true]);
@@ -231,8 +238,9 @@ test.describe("a pane that moves through its own history", () => {
     await openAsync(mainProcess, server);
 
     await expectHearsAsync(mainProcess);
-    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await swipeToArrowAsync(mainProcess, -90, "arrow_back");
     await expectShownAsync(mainProcess, "Two");
+    await expect(mainProcess.window.locator(".nol-swipe-arrow")).toHaveCount(0);
     await expectHearsAsync(mainProcess);
     await swipeInPageAsync(mainProcess, [90, 90, 90]);
     await expectShownAsync(mainProcess, "Three");

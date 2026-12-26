@@ -31,6 +31,7 @@ import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
 import { KeyringNoticeComponent } from "../components/keyring-notice/keyring-notice.component.js";
 import { PageBoxComponent } from "../components/page-box/page-box.component.js";
 import { SitesNoticeComponent } from "../components/sites-notice/sites-notice.component.js";
+import { SwipeArrowComponent } from "../components/swipe-arrow/swipe-arrow.component.js";
 import { EditTarget } from "../models/edit-target.js";
 import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
@@ -392,6 +393,10 @@ export class WebViewService {
       this.showPageBox(handle, input.box);
       return;
     }
+    if (!Object.isUndefined(input.action)) {
+      this.showSwipeArrow(handle, input.action);
+      return;
+    }
     if (input.kind === WebViewInputKind.BoxEnded) {
       if (handle.pageBox?.id === input.id)
         this.closePageBox(handle);
@@ -470,6 +475,17 @@ export class WebViewService {
     handle.keyringNotice = notice;
     WebViewService.style(handle.frame, Resources.webViewLineFrameStyle);
     WebViewService.style(handle.guest, Resources.webViewLineGuestStyle);
+  }
+
+  private showSwipeArrow(handle: WebViewHandle, action: WebViewAction | null): void {
+    handle.swipeArrow?.close();
+    if (Object.isNull(action) || !handle.isShown)
+      return;
+    const arrow = new WebViewLayer(handle.frame, SwipeArrowComponent, handle.injector, this.application, () => {
+      handle.swipeArrow = null;
+    });
+    arrow.componentRef.setInput(nameof<SwipeArrowComponent>(t => t.action), action);
+    handle.swipeArrow = arrow;
   }
 
   private showPageBox(handle: WebViewHandle, box: PageBox): void {
@@ -758,6 +774,7 @@ export class WebViewService {
     if (!isShown) {
       this.leaveFullScreen(handle);
       this.hidePageBox(handle);
+      handle.swipeArrow?.close();
     }
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
@@ -812,6 +829,7 @@ export class WebViewService {
     handle.sitesNotice?.close();
     handle.keyringNotice?.close();
     handle.pageBox?.layer.close();
+    handle.swipeArrow?.close();
     handle.frame.remove();
     if (handle.isControlled)
       this.paint(handle.tab);

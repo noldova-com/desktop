@@ -1120,6 +1120,18 @@ describe("PreloadBridgeService", () => {
     expect(heard).toEqual(["SitesHeld true", "SitesHeld false", "SitesLeft undefined"]);
   });
 
+  it("passes on a swipe's way and its end, skipping one that says neither", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: string[] = [];
+
+    service.onWebViewInput(t => heard.push(`${t.kind} ${t.action}`));
+    for (const action of ["Back", "Forward", null, "Reload", 1, undefined])
+      bridge.publishWebViewInput({ module: "browser", view: "3", kind: "Swipe", action });
+
+    expect(heard).toEqual(["Swipe Back", "Swipe Forward", "Swipe null"]);
+  });
+
   it("passes on a page's box and its end, skipping one that isn't whole, and gives its answer through the bridge", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
