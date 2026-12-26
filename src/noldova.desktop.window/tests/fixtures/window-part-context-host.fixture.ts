@@ -383,13 +383,16 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public openDialog<T>(component: Type<T>, initialFocus?: string): IWindowDialog<T> {
     const index = ++this.dialogCount;
     this.calls.push(`dialog ${index} ${initialFocus ?? "-"}`);
-    const closed = Promise.withResolvers<void>();
+    let resolveClosed: () => void = () => undefined;
+    const closed = new Promise<void>(resolve => {
+      resolveClosed = resolve;
+    });
     return {
       componentRef: createComponent(component, { environmentInjector: TestBed.inject(EnvironmentInjector) }),
-      closed: closed.promise,
+      closed,
       close: () => {
         this.calls.push(`close dialog ${index}`);
-        closed.resolve();
+        resolveClosed();
       }
     };
   }

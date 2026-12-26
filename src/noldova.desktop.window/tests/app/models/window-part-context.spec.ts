@@ -1123,10 +1123,12 @@ describe("WindowPartContext", () => {
 
   it("creates no dialog whose component loads after its part is withdrawn, and rejects with what the loading throws", async () => {
     await expect(context.openDialogAsync(() => Promise.reject(new Error("no dialog")))).rejects.toThrowError("no dialog");
-    const loaded = Promise.withResolvers<typeof ListComponent>();
-    const late = context.openDialogAsync(() => loaded.promise);
+    let release: () => void = () => undefined;
+    const late = context.openDialogAsync(() => new Promise<typeof ListComponent>(resolve => {
+      release = () => resolve(ListComponent);
+    }));
     context.withdraw();
-    loaded.resolve(ListComponent);
+    release();
 
     expect(await late).toBeNull();
     expect(host.calls).toEqual(["refresh"]);
