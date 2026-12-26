@@ -293,6 +293,7 @@ A view with nothing to go back or forward to stays where it is.
   A page keeps it by calling `preventDefault` for its `wheel` events, or with an `overscroll-behavior-x` other than `auto`.
   With no page to go to there is no arrow and nothing happens, and neither does it when macOS's own setting for swiping between pages is off.
   Over a frame of another site the engine doesn't tell when the fingers lift, so there it goes once the scroll slows down; a swipe that rests before the lift does nothing there.
+  Two quick swipes one after the other can go one page only, since the second is lost while the page changes.
   For two seconds after an agent's input to the view, no swipe counts.
   The script only listens and never holds a scroll back.
 - In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.
