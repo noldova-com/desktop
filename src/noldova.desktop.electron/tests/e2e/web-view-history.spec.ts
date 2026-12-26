@@ -74,12 +74,10 @@ function paneOf(mainProcess: MainProcessFixture, view: number): Locator {
 
 async function openAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
   const window = mainProcess.window;
-  const origin = readOrigin(server);
   await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
   await runCommandAsync(window, "Open the page", "desktop.commands/pages.openPage");
   await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
-  await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin, origin.replace(host, "localhost")]);
-  await visitAsync(mainProcess, origin, 0);
+  await visitAsync(mainProcess, readOrigin(server), 0);
 }
 
 async function openBesideAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
@@ -100,6 +98,7 @@ async function runCommandAsync(window: Page, title: string, name: string): Promi
 }
 
 async function visitAsync(mainProcess: MainProcessFixture, origin: string, view: number): Promise<void> {
+  await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", [origin, origin.replace(host, "localhost")]);
   for (const title of titles) {
     await clickPageAsync(mainProcess, view);
     expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view, url: `${origin}/${title}?${view}` })).toEqual({ kind: "Started", origin: null });
@@ -139,7 +138,7 @@ async function expectHearsAsync(mainProcess: MainProcessFixture, view: number = 
         await shown?.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: 30 });
     }, [view, inPage, inFrame] as const);
     return await readFramesAsync(mainProcess, "globalThis.hears === true", view);
-  }, { message: "the page and its frame take the mouse's input, which the engine drops until they painted" }).toEqual([true, true]);
+  }, { message: "the page and its frame take the person's input, which the engine drops until they painted" }).toEqual([true, true]);
 }
 
 function pressInPageAsync(mainProcess: MainProcessFixture, button: Button, x: number = inPage, view: number = 0): Promise<void> {
@@ -236,6 +235,7 @@ test.describe("a pane that moves through its own history", () => {
 
   test("takes no other key for one of these, whichever of them the page handles", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
+    await expectHearsAsync(mainProcess);
     await clickPageAsync(mainProcess);
     await readFramesAsync(mainProcess, "globalThis.isHolding = true");
 

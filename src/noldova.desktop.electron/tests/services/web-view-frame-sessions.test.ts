@@ -74,13 +74,14 @@ export class WebViewFrameSessionsTests {
   @TestMethod
   public async listensForHistoryPressesInEveryDocumentAPageOrAFrameShowsAndLogsOneItCantHearUnlessItHasGone(): Promise<void> {
     const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
-    const heard = (): readonly string[] => this.guest.debugger.framed.filter(t => t.endsWith("Runtime.removeBinding"));
+    const countOf = (sent: readonly string[], command: string): number => sent.filter(t => t === command).length;
     const show = (id: string, session: string): void =>
       sessions.receive(this.guest, "Page.frameNavigated", { frame: { id, url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, session);
     show("frame-1", String.empty);
     show("frame-2", "a");
     this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "frame-3", url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, String.empty);
-    const all = heard().join(",");
+    const { framed } = this.guest.debugger;
+    const heard = `${countOf(this.guest.debugger.methods(), "Runtime.removeBinding")} ${countOf(framed, "a Runtime.removeBinding")}`;
 
     for (const reason of ["No frame for given id found", "Session with given id not found.", "Broken"]) {
       this.guest.debugger.replies.set("Runtime.removeBinding", () => Promise.reject(new Error(reason)));
@@ -88,7 +89,7 @@ export class WebViewFrameSessionsTests {
     }
     await Condition.waitAsync(() => this.logs.length > 0);
 
-    Assert.areEqual("Runtime.removeBinding,a Runtime.removeBinding", all);
+    Assert.areEqual("2 1", heard);
     Assert.areEqual("Web view 1 doesn't hear whether a page handles the presses for its history: Error: Broken", this.logs.join("|"));
   }
 
