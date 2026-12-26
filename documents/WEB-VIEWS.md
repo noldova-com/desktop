@@ -343,7 +343,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 
 | `WebViewDataKind` | What goes |
 |---|---|
-| `SiteData` | What the sites saved: the cookies, the storage and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
+| `SiteData` | What the sites saved: the cookies, the storage, the cache and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
 | `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. |
 
 - With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.

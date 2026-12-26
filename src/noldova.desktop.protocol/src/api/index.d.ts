@@ -585,7 +585,7 @@ export declare enum WebViewPermissionAnswer {
  */
 export declare enum WebViewDataKind {
   /**
-   * What the sites saved: the cookies, the storage and the sessions the host keeps for a restart.
+   * What the sites saved: the cookies, the storage, the cache and the sessions the host keeps for a restart.
    */
   SiteData = "SiteData",
 

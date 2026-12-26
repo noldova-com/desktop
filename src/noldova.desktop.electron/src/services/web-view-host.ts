@@ -569,7 +569,7 @@ export class WebViewHost {
     }
     for (const open of views)
       WebViewHost.clearView(open, kinds);
-    const clears = await Promise.all(kinds.map(t => t === WebViewDataKind.SiteData ? this.clearSitesAsync(command.module, profileKey) : this.forgetPermissionsAsync(command.module, profileKey)));
+    const clears = await Promise.all(kinds.map(t => this.clearKindAsync(t, command.module, profileKey)));
     if (clears.includes(false))
       return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
     if (kinds.includes(WebViewDataKind.SiteData))
@@ -583,6 +583,15 @@ export class WebViewHost {
       open.forgetPermissions();
     if (kinds.includes(WebViewDataKind.SiteData))
       open.clearProfile();
+  }
+
+  private clearKindAsync(kind: WebViewDataKind, module: string, profileKey: string): Promise<boolean> {
+    switch (kind) {
+      case WebViewDataKind.SiteData:
+        return this.clearSitesAsync(module, profileKey);
+      case WebViewDataKind.Permissions:
+        return this.forgetPermissionsAsync(module, profileKey);
+    }
   }
 
   private async clearSitesAsync(module: string, profileKey: string): Promise<boolean> {
