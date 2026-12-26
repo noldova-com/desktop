@@ -42,7 +42,8 @@ export class LayoutKeeper {
     if (Object.isNull(open))
       return RuntimeRequests.fail(FailureCode.Unauthorized, Resources.untrustedRequest);
     const window = open.key;
-    await this.written.get(window);
+    const written = this.written.get(window);
+    await written;
     const failure = this.failures.get(window);
     if (!Object.isUndefined(failure))
       this.log(Resources.formatLayoutReadAfterFailedWrite(failure));
@@ -51,7 +52,12 @@ export class LayoutKeeper {
     if (Object.isNull(device))
       return RuntimeRequests.fail(FailureCode.Unavailable, Resources.deviceNotIdentified);
     const response = await this.runtime.callAsync(ShellMethods.readWindowLayout, new WindowStateKey(device, window).toJson());
-    return response.hasFailed ? response.toJson() : { [Resources.payloadField]: WindowStateValue.fromJson(response.payload).value };
+    if (response.hasFailed)
+      return response.toJson();
+    const { value } = WindowStateValue.fromJson(response.payload);
+    if (this.written.get(window) === written)
+      this.noteDocuments(window, value);
+    return { [Resources.payloadField]: value };
   }
 
   public writeAsync(event: IIpcEvent, layout: unknown): Promise<JsonObject> {
@@ -62,10 +68,7 @@ export class LayoutKeeper {
     if (Object.isUndefined(value))
       return Promise.resolve(RuntimeRequests.fail(FailureCode.InvalidMessage, Resources.layoutNotObject));
     const window = open.key;
-    if (LayoutKeeper.isWithoutDocuments(value))
-      this.withoutDocuments.add(window);
-    else
-      this.withoutDocuments.delete(window);
+    this.noteDocuments(window, value);
     const write = this.afterWrites(window).then(() => this.keepAsync(window, value));
     this.written.set(window, write.then(() => undefined, (error: unknown) => {
       this.failures.set(window, String(error));
@@ -78,6 +81,13 @@ export class LayoutKeeper {
     const forget = this.afterWrites(window).then(() => this.forgetNowAsync(window));
     this.written.set(window, forget);
     return forget;
+  }
+
+  private noteDocuments(window: string, layout: JsonObject | null): void {
+    if (Object.isNull(layout) || LayoutKeeper.isWithoutDocuments(layout))
+      this.withoutDocuments.add(window);
+    else
+      this.withoutDocuments.delete(window);
   }
 
   private afterWrites(window: string): Promise<void> {

@@ -9,20 +9,23 @@
 import "@noldova/context.core";
 import type { Locator, Page } from "@playwright/test";
 
-import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 
 function note(window: Page, id: number): Locator {
   return window.locator(`nol-tab[data-tab-key="document/notes.note/${id}"]`);
 }
 
-async function closeWithoutNotesAsync(mainProcess: MainProcessFixture, window: Page): Promise<void> {
+async function closeNotesAsync(window: Page): Promise<void> {
   for (const id of [2, 1]) {
     await note(window, id).focus();
     await window.keyboard.press("ControlOrMeta+KeyW");
     await expect(note(window, id)).toHaveCount(0);
   }
-  await mainProcess.closeWindowsBesideAsync([]);
+}
+
+async function expectWithoutNotesAsync(window: Page): Promise<void> {
+  await expect(window.locator("nol-status-bar")).toContainText("2 notes");
+  await expect(window.locator("nol-tab[data-tab-key^=\"document/\"]")).toHaveCount(0);
 }
 
 test.describe("the Dock icon after the last window closed without a document", () => {
@@ -30,13 +33,14 @@ test.describe("the Dock icon after the last window closed without a document", (
 
   test("brings the closed window back, and its New Window opens one that the next start opens alone", async ({ mainProcess }) => {
     await expect(note(mainProcess.window, 2)).toBeVisible();
-    await closeWithoutNotesAsync(mainProcess, mainProcess.window);
+    await closeNotesAsync(mainProcess.window);
+    await mainProcess.reopenAsync();
+    await expectWithoutNotesAsync(mainProcess.window);
+    await mainProcess.closeWindowsBesideAsync([]);
 
     const returned = mainProcess.application.waitForEvent("window");
     await mainProcess.application.evaluate(({ app }) => app.emit("activate"));
-    const window = await returned;
-    await expect(window.locator("nol-status-bar")).toContainText("2 notes");
-    await expect(window.locator("nol-tab[data-tab-key^=\"document/\"]")).toHaveCount(0);
+    await expectWithoutNotesAsync(await returned);
     expect(await mainProcess.readWindowIdsAsync()).toHaveLength(1);
     await mainProcess.closeWindowsBesideAsync([]);
 
