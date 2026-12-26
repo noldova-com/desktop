@@ -81,19 +81,21 @@ export class LiveViewService {
       return view.ref.instance;
     const from = view.slot;
     this.forget(view);
+    if (!slot.isConnected)
+      this.endMove(view);
     if (view.isConcealed)
       LiveViewService.changesOf(view).reattach();
     if (view.slot === slot)
       view.reveal();
     else {
-      const isKept = view.isWaiting && slot.isConnected;
       if (!Object.isNull(view.slot)) {
-        if (!isKept)
+        if (!view.isWaiting)
           this.prepareLeave(tab);
         view.leave();
       }
-      for (const listener of isKept ? [] : [...this.enterListeners])
-        listener(tab, view.element);
+      if (!view.isWaiting)
+        for (const listener of [...this.enterListeners])
+          listener(tab, view.element);
       view.enter(slot);
     }
     if (from !== slot)
@@ -154,13 +156,22 @@ export class LiveViewService {
     const slot = view.slot;
     if (Object.isNull(slot) || !view.isWaiting)
       return;
-    if (!slot.isConnected)
-      this.prepareLeave(view.tab);
+    if (!slot.isConnected) {
+      this.endMove(view);
+      return;
+    }
     view.enter(slot);
     if (view.isConcealed)
       return;
     view.place();
     view.restore();
+  }
+
+  private endMove(view: LiveView): void {
+    if (!view.isWaiting)
+      return;
+    this.prepareLeave(view.tab);
+    view.stopWaiting();
   }
 
   private removeWhere(test: (view: LiveView) => boolean): void {

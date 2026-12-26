@@ -75,6 +75,11 @@ export class LiveView {
     this.waitingPlace = place;
   }
 
+  public stopWaiting(): void {
+    this.waitingPlace?.remove();
+    this.waitingPlace = null;
+  }
+
   public conceal(): void {
     this.keepPlace();
     this.element.inert = true;
@@ -93,11 +98,11 @@ export class LiveView {
   }
 
   public enter(slot: HTMLElement): void {
-    if (this.isWaiting && slot.isConnected)
+    if (this.isWaiting)
       slot.moveBefore(this.element, null);
     else
       slot.append(this.element);
-    this.endWait();
+    this.stopWaiting();
     this.slotValue = slot;
     for (const element of this.offsets.keys())
       this.lost.add(element);
@@ -149,15 +154,10 @@ export class LiveView {
 
   public dispose(): void {
     this.cancelRead();
-    this.endWait();
+    this.stopWaiting();
     this.scrolled.clear();
     this.lost.clear();
     this.placed.clear();
-  }
-
-  private endWait(): void {
-    this.waitingPlace?.remove();
-    this.waitingPlace = null;
   }
 
   private uncover(): void {

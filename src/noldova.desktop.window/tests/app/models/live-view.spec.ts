@@ -12,6 +12,7 @@ import type { TabContentComponent } from "../../../src/app/components/tab-conten
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { LiveView } from "../../../src/app/models/live-view";
 import { DomFixture } from "../../fixtures/dom.fixture";
+import { MovedPageFixture } from "../../fixtures/moved-page.fixture";
 
 describe("LiveView", () => {
   let element: HTMLElement;
@@ -437,5 +438,75 @@ describe("LiveView", () => {
 
     expect(calls).toEqual([["scroll", true, { capture: true, passive: true }]]);
     expect(contexts).toEqual([root]);
+  });
+
+  it("waits in a place of its own, as large as its slot, while its slot goes, and comes into the next one without its page having left", () => {
+    const page = MovedPageFixture.addTo(element);
+    const field = DomFixture.oneOf(element, "textarea", HTMLTextAreaElement);
+    first.style.cssText = "width: 300px; height: 100px";
+    view.enter(first);
+    field.focus();
+    scroll(element, 80);
+    const box = first.getBoundingClientRect();
+
+    view.wait();
+    view.wait();
+    const place = DomFixture.one(document.body, ".nol-tab-content-place");
+    const waiting = [view.isWaiting, element.parentElement, place.getBoundingClientRect().toJSON()];
+    first.remove();
+    view.leave();
+    view.enter(second);
+    view.place();
+    view.restore();
+
+    expect(waiting).toEqual([true, place, box.toJSON()]);
+    expect([view.isWaiting, element.parentElement, document.querySelector(".nol-tab-content-place"), page.calls]).toEqual([false, second, null, ["in", "moved", "moved"]]);
+    expect([element.scrollTop, document.activeElement]).toEqual([80, field]);
+  });
+
+  it("waits hidden when it was concealed, and keeps the focus it had then", () => {
+    MovedPageFixture.addTo(element);
+    const field = DomFixture.oneOf(element, "textarea", HTMLTextAreaElement);
+    view.enter(first);
+    field.focus();
+    view.conceal();
+    field.blur();
+
+    view.wait();
+    const waiting = [view.isWaiting, view.isConcealed];
+    view.leave();
+    view.enter(second);
+    view.place();
+    view.restore();
+
+    expect([waiting, document.activeElement]).toEqual([[true, true], field]);
+  });
+
+  it("doesn't wait out of a slot, out of the page, without a web view, or where the engine can't move a web view in place", () => {
+    const waits = (): boolean => {
+      view.wait();
+      return view.isWaiting;
+    };
+    const withoutPage = [waits(), (view.enter(first), waits())];
+    MovedPageFixture.addTo(element);
+    MovedPageFixture.define(undefined);
+    const undefinedType = waits();
+    MovedPageFixture.define(class extends HTMLElement {});
+    const typeWithoutCall = waits();
+    MovedPageFixture.define(MovedPageFixture);
+    first.remove();
+    const outOfPage = waits();
+
+    expect([...withoutPage, undefinedType, typeWithoutCall, outOfPage]).toEqual([false, false, false, false, false]);
+  });
+
+  it("takes its content out with the place it waits in", () => {
+    MovedPageFixture.addTo(element);
+    view.enter(first);
+    view.wait();
+
+    view.dispose();
+
+    expect([view.isWaiting, element.isConnected, document.querySelector(".nol-tab-content-place")]).toEqual([false, false, null]);
   });
 });

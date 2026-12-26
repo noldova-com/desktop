@@ -19,8 +19,8 @@ const pageKey = "document/pages.page/keeping";
 const firstNote = "document/notes.note/1";
 const secondNote = "document/notes.note/2";
 const fill = `globalThis.isSame = true;
-  document.getElementById("note").value = "half filled";
   document.getElementById("note").focus();
+  document.execCommand("insertText", false, "half filled");
   scrollTo(0, 700);
   document.title`;
 const read = "({ isSame: globalThis.isSame === true, text: document.getElementById('note')?.value, scroll: Math.round(scrollY), focused: document.activeElement?.id })";
@@ -39,10 +39,12 @@ const film = `(async () => {
   tone.start();
   const recorder = new MediaRecorder(new MediaStream([...canvas.captureStream(30).getTracks(), ...output.stream.getTracks()]), { mimeType: "video/webm" });
   const parts = [];
-  recorder.ondataavailable = t => parts.push(t.data);
+  recorder.ondataavailable = t => {
+    if (parts.push(t.data) === 15)
+      recorder.stop();
+  };
   const ended = new Promise(resolve => recorder.onstop = resolve);
-  recorder.start();
-  setTimeout(() => recorder.stop(), 1500);
+  recorder.start(100);
   await ended;
   clearInterval(painting);
   await sound.close();
@@ -51,7 +53,7 @@ const film = `(async () => {
   video.src = URL.createObjectURL(new Blob(parts, { type: "video/webm" }));
   globalThis.film = video;
   globalThis.stops = [];
-  for (const name of ["pause", "emptied", "waiting", "error"])
+  for (const name of ["pause", "emptied", "error"])
     video.addEventListener(name, () => stops.push(name));
   document.body.prepend(video);
   await video.play();
@@ -109,10 +111,12 @@ test.describe("a web page whose tab moves", () => {
     const window = await openAsync(mainProcess);
     const checkAsync = async (step: string): Promise<void> => {
       await expect.poll(() => sessions.runAsync(read), step).toEqual(kept);
-      const [page, tab] = [await window.locator("webview").first().boundingBox(), await TabDragFixture.groupOf(window, pageKey).boundingBox()];
-      expect(page?.x, step).toBeGreaterThanOrEqual(tab?.x ?? Number.NaN);
-      expect((page?.x ?? 0) + (page?.width ?? 0), step).toBeLessThanOrEqual((tab?.x ?? 0) + (tab?.width ?? 0));
-      await expect.poll(() => sessions.runAsync("innerWidth"), step).toBe(Math.round(page?.width ?? 0));
+      await expect.poll(async () => {
+        const [page, group] = [await window.locator("webview").first().boundingBox(), await TabDragFixture.groupOf(window, pageKey).boundingBox()];
+        if (Object.isNull(page) || Object.isNull(group))
+          return false;
+        return page.x >= group.x && page.x + page.width <= group.x + group.width && await sessions.runAsync("innerWidth") === Math.round(page.width);
+      }, `${step}: the page fills its group`).toBe(true);
       await expect(window.locator(".nol-tab-content-place")).toHaveCount(0);
       expect(requests, step).toEqual([]);
     };
@@ -151,7 +155,7 @@ test.describe("a web page whose tab moves", () => {
     await dropAsync(window, pageKey, firstNote, "Center", [firstNote, secondNote, pageKey]);
 
     await expect.poll(() => sessions.runAsync<number>("film.getVideoPlaybackQuality().totalVideoFrames")).toBeGreaterThan(before + 10);
-    expect(await sessions.runAsync("({ paused: film.paused, stops: stops.filter(t => t !== 'waiting') })")).toEqual({ paused: false, stops: [] });
+    expect(await sessions.runAsync("({ paused: film.paused, stops })")).toEqual({ paused: false, stops: [] });
     expect(await isHeardAsync(mainProcess)).toBe(true);
     expect(requests).toEqual([]);
   });
@@ -162,6 +166,11 @@ test.describe("a web page whose tab moves", () => {
     });
     await mainProcess.window.reload();
     const window = await openAsync(mainProcess);
+    await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => {
+      const history = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.navigationHistory;
+      const state = history?.getAllEntries()[history.getActiveIndex()]?.pageState;
+      return Buffer.from(state ?? "", "base64").includes(Buffer.from("half filled", "utf16le"));
+    })).toBe(true);
 
     await dropAsync(window, pageKey, firstNote, "Right", [pageKey]);
 

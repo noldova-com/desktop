@@ -493,6 +493,36 @@ export class PreloadTests {
     Assert.areEqual(0, electron.count(channel));
   }
 
+  @TestMethod
+  public letsTheWebViewElementMoveInPlaceAndLeavesEveryOtherElementAsItIs(): void {
+    const defined: string[] = [];
+    class Registry {
+      public define(name: string, type: { readonly prototype: object }, options?: object): void {
+        defined.push([name, "connectedMoveCallback" in type.prototype, JSON.stringify(options)].join(" "));
+      }
+    }
+    const { define } = Registry.prototype;
+    const [script] = FakePreloadElectron.load().ran;
+    Assert.isDefined(script);
+    Object.defineProperty(globalThis, "CustomElementRegistry", { configurable: true, value: Registry });
+    try {
+      script.func(...script.args);
+      const registry = new Registry();
+      registry.define("nol-other", class {}, { extends: "p" });
+      const isWaiting = Registry.prototype.define !== define;
+      class Page {}
+      registry.define("webview", Page);
+
+      Assert.areEqual("nol-other false {\"extends\":\"p\"},webview true ", defined.join(","));
+      Assert.isTrue(isWaiting);
+      Assert.isTrue(Registry.prototype.define === define);
+      Assert.isUndefined(Reflect.apply(Reflect.get(Page.prototype, "connectedMoveCallback"), new Page(), []));
+    }
+    finally {
+      Reflect.deleteProperty(globalThis, "CustomElementRegistry");
+    }
+  }
+
   private static invoke(method: unknown, ...values: unknown[]): unknown {
     if (!(method instanceof Function))
       throw new TypeError(String(method));
