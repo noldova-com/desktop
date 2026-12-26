@@ -304,7 +304,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.sites = sites;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
-    this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving, (guest, method, params) => OpenWebView.relayAsync(guest, method, params));
+    this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving, (guest, method, params) => this.typeAsync(guest, method, params));
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, () => this.noteFilesGiven(), log);
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
       () => new WebViewPermissionState(this.readOrigin(), this.isControlAsked, !Object.isNull(this.popUp), this.isPagePressed(), this.pressCount, this.relays),
@@ -2399,10 +2399,10 @@ export class OpenWebView implements IWebViewPressTarget {
       ? Resources.heldMouseTypes.find(t => Resources.mouseCommandTypes[t] === params[Resources.typeField])
       : undefined;
     if (Object.isUndefined(type))
-      return OpenWebView.relayAsync(guest, method, params);
+      return guest.debugger.sendCommand(method, params);
     const button = params[Resources.buttonField];
     const sent = this.mouseReports.expectAgents(type, Object.isString(button) ? String(button) : Resources.noMouseButton);
-    return OpenWebView.relayAsync(guest, method, params).finally(() => this.mouseReports.forget(sent));
+    return guest.debugger.sendCommand(method, params).finally(() => this.mouseReports.forget(sent));
   }
 
   private dropHeld(): void {
@@ -2842,18 +2842,26 @@ export class OpenWebView implements IWebViewPressTarget {
       .then(evaluated => OpenWebView.readObject(OpenWebView.readObject(evaluated)?.[Resources.resultField])?.[Resources.valueField], () => undefined);
   }
 
-  private static async relayAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
+  private async typeAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
     if (method === Resources.insertTextMethod) {
       await guest.insertText(WebViewKeyInput.readTyped(params));
       return {};
     }
-    if (method !== Resources.dispatchKeyEventMethod)
-      return guest.debugger.sendCommand(method, params);
     const events = WebViewKeyInput.readPressed(params);
     OpenWebView.expectKeys(guest);
     for (const event of events)
       guest.sendInputEvent(event);
+    if (this.focus.isHeld && WebViewKeyInput.endsStroke(events))
+      await this.untilKeysHandledAsync(guest);
     return {};
+  }
+
+  private async untilKeysHandledAsync(guest: IWebViewContents): Promise<void> {
+    const navigated = Promise.withResolvers<void>();
+    this.navigationWaits.add(navigated.resolve);
+    const handled = OpenWebView.afterRendererAsync(guest, guest.debugger.sendCommand(Resources.dispatchKeyEventMethod, Resources.silentKey)).catch(() => undefined);
+    await Promise.race([handled, navigated.promise]);
+    this.navigationWaits.delete(navigated.resolve);
   }
 
   private static isSameStroke(relayed: IKeyStroke, pressed: IKeyStroke): boolean {
