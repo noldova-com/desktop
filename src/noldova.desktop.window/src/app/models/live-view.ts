@@ -24,6 +24,7 @@ export class LiveView {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private focused: HTMLElement | null = null;
   private slotValue: HTMLElement | null = null;
+  private waitingPlace: HTMLElement | null = null;
   private isInPlace: boolean = true;
   private isConcealedValue: boolean = false;
 
@@ -48,6 +49,32 @@ export class LiveView {
     return this.isConcealedValue;
   }
 
+  public get isWaiting(): boolean {
+    return !Object.isNull(this.waitingPlace);
+  }
+
+  public get keepsPages(): boolean {
+    const type = this.element.ownerDocument.defaultView?.customElements.get(Resources.webViewElement);
+    return this.element.isConnected && Resources.moveBeforeMethod in this.element && !Object.isUndefined(type) && Resources.movedCallback in type.prototype
+      && !Object.isNull(this.element.querySelector(Resources.webViewElement));
+  }
+
+  public wait(): void {
+    const slot = this.slotValue;
+    if (Object.isNull(slot) || this.isWaiting || !this.keepsPages)
+      return;
+    if (!this.isConcealedValue)
+      this.keepPlace();
+    const { left, top, width, height } = slot.getBoundingClientRect();
+    const place = this.element.ownerDocument.createElement(Resources.divElement);
+    place.className = Resources.tabContentPlaceClass;
+    for (const [name, value] of Object.entries({ ...Resources.tabContentPlaceStyle, left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }))
+      place.style.setProperty(name, value);
+    this.element.ownerDocument.body.append(place);
+    place.moveBefore(this.element, null);
+    this.waitingPlace = place;
+  }
+
   public conceal(): void {
     this.keepPlace();
     this.element.inert = true;
@@ -57,15 +84,20 @@ export class LiveView {
   }
 
   public leave(): void {
-    if (!this.isConcealedValue)
+    if (!this.isConcealedValue && !this.isWaiting)
       this.keepPlace();
     this.uncover();
-    this.element.remove();
+    if (!this.isWaiting)
+      this.element.remove();
     this.slotValue = null;
   }
 
   public enter(slot: HTMLElement): void {
-    slot.append(this.element);
+    if (this.isWaiting && slot.isConnected)
+      slot.moveBefore(this.element, null);
+    else
+      slot.append(this.element);
+    this.endWait();
     this.slotValue = slot;
     for (const element of this.offsets.keys())
       this.lost.add(element);
@@ -117,9 +149,15 @@ export class LiveView {
 
   public dispose(): void {
     this.cancelRead();
+    this.endWait();
     this.scrolled.clear();
     this.lost.clear();
     this.placed.clear();
+  }
+
+  private endWait(): void {
+    this.waitingPlace?.remove();
+    this.waitingPlace = null;
   }
 
   private uncover(): void {

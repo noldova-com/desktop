@@ -2139,7 +2139,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("a module's web view binds again and answers the runtime part's relayed calls after its tab moves to another group, into a dialog and back, and after its view moves to another dock, each time restoring the page it showed with what was typed and its scroll, but not its script's state", async ({ mainProcess }) => {
+  test("a module's web view binds again and answers the runtime part's relayed calls after its tab moves to another group, into a dialog and back, and after its view moves to another dock, each time showing the page it showed with what was typed and its scroll, and with its script's state unless it was in the dialog", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const pageKey = "document/pages.page/1";
     const noteKey = "document/notes.note/1";
@@ -2152,9 +2152,9 @@ test.describe("web views", () => {
       await expect.poll(() => runInViewAtAsync(mainProcess, url, formScript)).toEqual([text, 1200, true]);
       await expect.poll(() => holdsPageStateAsync(mainProcess, url, text)).toBe(true);
     };
-    const restoredAsync = async (id: string | null, url: string, text: string): Promise<void> => {
+    const restoredAsync = async (id: string | null, url: string, text: string, isSame: boolean = false): Promise<void> => {
       try {
-        await expect.poll(() => runInViewAtAsync(mainProcess, url, formScript)).toEqual([text, 1200, false]);
+        await expect.poll(() => runInViewAtAsync(mainProcess, url, formScript)).toEqual([text, 1200, isSame]);
       }
       catch (error) {
         throw new Error(`${String(error)}\nThe main process said of web views' scroll:\n${mainProcess.diagnostics.join("\n")}`, { cause: error });
@@ -2181,7 +2181,7 @@ test.describe("web views", () => {
       await TabDragFixture.dragOntoPlateAsync(window, pageKey, noteKey, "Right");
       await window.mouse.up();
       await expect.poll(() => TabDragFixture.tabKeysOf(TabDragFixture.groupOf(window, pageKey))).toEqual([pageKey]);
-      await restoredAsync(pageId, pageUrl, "before");
+      await restoredAsync(pageId, pageUrl, "before", true);
       await typeAsync(0, pageUrl, "group");
 
       await runAsync("Show the page in a dialog");
@@ -2206,7 +2206,7 @@ test.describe("web views", () => {
       await window.getByRole("menuitem", { name: "Dock", exact: true }).click();
       await window.getByRole("menuitem", { name: "Dock at the bottom" }).click();
       await expect(window.locator(`nol-tab-group[data-side=Bottom] nol-tab[data-tab-key="${sideKey}"]`)).toHaveCount(1);
-      await restoredAsync(sideId, sideUrl, "docked");
+      await restoredAsync(sideId, sideUrl, "docked", true);
       await typeAsync(2, sideUrl, "bottom");
 
       expect(await requestAsync(window, "pages.capture", 2)).toBeGreaterThan(0);

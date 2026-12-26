@@ -12,6 +12,7 @@ import { ApplicationRef, ChangeDetectorRef, DestroyRef, EnvironmentInjector, Inj
 import "@noldova/context.core";
 
 import { TabContentComponent } from "../components/tab-content/tab-content.component.js";
+import type { Layout } from "../models/layout/layout.js";
 import type { Tab } from "../models/layout/tab.js";
 import { LiveView } from "../models/live-view.js";
 import { LayoutService } from "./layout.service.js";
@@ -48,7 +49,9 @@ export class LiveViewService {
         this.removeWhere(t => (Object.isNull(t.slot) || t.isConcealed) && !layout.isOpen(t.tab));
       });
     });
-    inject(DestroyRef).onDestroy(() => this.removeWhere(() => true));
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(this.layout.onChange((from, to) => this.keepMoving(from, to)));
+    destroyRef.onDestroy(() => this.removeWhere(() => true));
   }
 
   public onLeave(listener: (tab: Tab) => void): () => void {
@@ -59,6 +62,10 @@ export class LiveViewService {
   public onEnter(listener: (tab: Tab, element: HTMLElement) => void): () => void {
     this.enterListeners.add(listener);
     return () => this.enterListeners.delete(listener);
+  }
+
+  public isMoving(tab: Tab): boolean {
+    return this.views.get(tab.key)?.isWaiting === true;
   }
 
   public prepareLeave(tab: Tab): void {
@@ -79,11 +86,13 @@ export class LiveViewService {
     if (view.slot === slot)
       view.reveal();
     else {
+      const isKept = view.isWaiting && slot.isConnected;
       if (!Object.isNull(view.slot)) {
-        this.prepareLeave(tab);
+        if (!isKept)
+          this.prepareLeave(tab);
         view.leave();
       }
-      for (const listener of [...this.enterListeners])
+      for (const listener of isKept ? [] : [...this.enterListeners])
         listener(tab, view.element);
       view.enter(slot);
     }
@@ -129,6 +138,29 @@ export class LiveViewService {
 
   public destroy(owns: (tab: Tab) => boolean): void {
     this.removeWhere(t => owns(t.tab));
+  }
+
+  private keepMoving(from: Layout, to: Layout): void {
+    const kept = from.groups.map(t => t.id).filter(t => !Object.isNull(to.group(t)));
+    const isReordered = to.groups.map(t => t.id).filter(t => !Object.isNull(from.group(t))).join() !== kept.join();
+    const moving = [...this.views.values()].filter(t => to.isOpen(t.tab) && (isReordered || from.groupOf(t.tab)?.id !== to.groupOf(t.tab)?.id));
+    for (const view of moving)
+      view.wait();
+    if (moving.some(t => t.isWaiting))
+      afterNextRender({ mixedReadWrite: () => moving.forEach(t => this.settleMove(t)) }, { injector: this.environment });
+  }
+
+  private settleMove(view: LiveView): void {
+    const slot = view.slot;
+    if (Object.isNull(slot) || !view.isWaiting)
+      return;
+    if (!slot.isConnected)
+      this.prepareLeave(view.tab);
+    view.enter(slot);
+    if (view.isConcealed)
+      return;
+    view.place();
+    view.restore();
   }
 
   private removeWhere(test: (view: LiveView) => boolean): void {

@@ -16,6 +16,11 @@ import { PreloadSettings } from "../../src/models/preload-settings.js";
 import { FakeStorage } from "./fake-storage.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
+interface IMainWorldScript {
+  readonly func: (...values: readonly unknown[]) => void;
+  readonly args: readonly unknown[];
+}
+
 export class FakePreloadElectron {
   private static readonly STORAGE: string = "localStorage";
   private static readonly ARGUMENT: string = new PreloadSettings(null, false, "main", false, false).toArgument();
@@ -23,6 +28,7 @@ export class FakePreloadElectron {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private readonly exposed: Map<string, Record<string, unknown>> = new Map();
 
+  public readonly ran: IMainWorldScript[] = [];
   public readonly paths: Map<object, string> = new Map();
   public readonly failures: Map<object, Error> = new Map();
   public readonly sent: unknown[][] = [];
@@ -33,6 +39,9 @@ export class FakePreloadElectron {
   public readonly contextBridge: object = {
     exposeInMainWorld: (name: string, api: Record<string, unknown>): void => {
       this.exposed.set(name, api);
+    },
+    executeInMainWorld: (script: IMainWorldScript): void => {
+      this.ran.push(script);
     }
   };
 

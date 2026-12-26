@@ -89,7 +89,7 @@ export class WebViewService {
     destroyRef.onDestroy(this.bridge.onWebViewEvent(t => this.receive(t)));
     const menuBar = inject(MenuBarService);
     destroyRef.onDestroy(this.bridge.onWebViewShortcut(t => commands.dispatch(t) || menuBar.openByKey(t)));
-    destroyRef.onDestroy(this.layout.onChange((from, to) => this.keep(t => WebViewService.moves(t.tab, from, to))));
+    destroyRef.onDestroy(this.layout.onChange((from, to) => this.keep(t => WebViewService.moves(t.tab, from, to) && !this.liveViews.isMoving(t.tab))));
     destroyRef.onDestroy(this.liveViews.onLeave(tab => this.keep(t => t.tab.key === tab.key)));
     destroyRef.onDestroy(this.liveViews.onEnter((tab, element) => this.expect(tab, element)));
     destroyRef.onDestroy(this.bridge.onWebViewInput(t => this.receiveInput(t)));

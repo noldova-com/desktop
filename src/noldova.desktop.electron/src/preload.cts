@@ -24,6 +24,8 @@ class Preload {
   private static readonly HEX_WIDTH: number = 2;
   private static readonly HEX_PAD: string = "0";
   private static readonly NO_SEPARATOR: string = "";
+  private static readonly PAGE_ELEMENT: string = "webview";
+  private static readonly MOVED_CALLBACK: string = "connectedMoveCallback";
   private static readonly STORAGE_MOVED_KEY: string = "desktop.fileOriginStorageMoved";
   private static readonly STORAGE_MOVED: string = "true";
   private static readonly STORAGE_NOT_MOVED: string = "The window's localStorage under file:// couldn't be copied: ";
@@ -81,6 +83,23 @@ class Preload {
     catch (error: unknown) {
       this.send("windowError", null, `${Preload.STORAGE_NOT_MOVED}${String(error)}`);
     }
+  }
+
+  public keepMovedPages(): void {
+    electron.contextBridge.executeInMainWorld({
+      args: [Preload.PAGE_ELEMENT, Preload.MOVED_CALLBACK],
+      func: (element: string, callback: string): void => {
+        const { prototype } = CustomElementRegistry;
+        const define = prototype.define;
+        prototype.define = function (name: string, type: CustomElementConstructor, options?: ElementDefinitionOptions): void {
+          if (name === element) {
+            prototype.define = define;
+            Reflect.set(type.prototype, callback, () => undefined);
+          }
+          define.call(this, name, type, options);
+        };
+      }
+    });
   }
 
   public expose(): void {
@@ -306,4 +325,5 @@ class Preload {
 const preload = new Preload(process.argv);
 preload.startPage();
 preload.takeFileOriginStorage();
+preload.keepMovedPages();
 preload.expose();
