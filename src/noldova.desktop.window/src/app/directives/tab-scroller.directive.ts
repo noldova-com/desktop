@@ -28,6 +28,7 @@ export class TabScrollerDirective {
   private readonly isCompactValue: WritableSignal<boolean> = signal(false);
   private readonly observer: ResizeObserver;
   private observed: readonly HTMLElement[] = [];
+  private heldFocus: HTMLElement | null = null;
   private measured: readonly unknown[] = [];
   private revealed: readonly unknown[] = [];
   private actionsWidth: number = Number.NaN;
@@ -42,7 +43,7 @@ export class TabScrollerDirective {
   public readonly rowCount = input<number>(0, { alias: "nolTabScrollerRows" });
   public readonly shrinks = input<boolean>(false, { alias: "nolTabScrollerShrinks" });
   public readonly row = input<HTMLElement | null>(null, { alias: "nolTabScrollerRow" });
-  public readonly focusLeaving = output();
+  public readonly focusReleased = output();
   public readonly isOverflowing: Signal<boolean> = this.isOverflowingValue.asReadonly();
   public readonly isCompact: Signal<boolean> = this.isCompactValue.asReadonly();
 
@@ -63,17 +64,19 @@ export class TabScrollerDirective {
     });
     afterRenderEffect(() => {
       const frame = this.frame();
-      const view = [frame.group.active?.key, frame.bounds.width, this.isOverflowingValue(), appearance.typography()];
+      const view = [frame.group.active?.key, frame.bounds.width, this.isOverflowingValue(), this.isCompactValue(), appearance.typography()];
       const buttons = [this.rowCount(), appearance.typography(), this.shrinks()];
       const isStale = buttons.some((t, index) => t !== this.measured[index]);
       this.measured = buttons;
       if (isStale && this.isOverflowingValue()) {
+        this.holdFocus(this.isCompactValue());
         this.isOverflowingValue.set(false);
         return;
       }
       const wasActiveWhole = this.isActiveWhole && this.host.scrollLeft === this.followedScroll;
       const isMoved = this.measureActions();
-      this.measureTabs();
+      if (!this.measureTabs())
+        this.restoreFocus();
       if (isMoved || wasActiveWhole || view.some((t, index) => t !== this.revealed[index]))
         this.reveal();
       this.revealed = view;
@@ -136,7 +139,7 @@ export class TabScrollerDirective {
     thumb.style.insetInlineStart = Resources.formatPixels(Math.abs(this.host.scrollLeft) * view / content);
   }
 
-  private measureTabs(): void {
+  private measureTabs(): boolean {
     const tabs = [...this.host.querySelectorAll<HTMLElement>(Resources.tabKeySelector)];
     this.observed.filter(t => !tabs.includes(t)).forEach(t => this.observer.unobserve(t));
     tabs.filter(t => !this.observed.includes(t)).forEach(t => this.observer.observe(t));
@@ -148,11 +151,12 @@ export class TabScrollerDirective {
     const room = this.viewWidth() - start - this.unfoldedWidth + (isShrinking ? this.actionsWidth : 0);
     const isCompact = this.isRowCompact();
     const overflows = isCompact || tabsWidth > room + TabScrollerDirective.TOLERANCE;
-    if (this.isFocusLeaving(isCompact, overflows))
-      this.focusLeaving.emit();
+    const isChanged = isCompact !== this.isCompactValue() || overflows !== this.isOverflowingValue();
+    if (isChanged)
+      this.holdFocus(isCompact);
     this.isCompactValue.set(isCompact);
-    if (overflows !== this.isOverflowingValue())
-      this.isOverflowingValue.set(overflows);
+    this.isOverflowingValue.set(overflows);
+    return isChanged;
   }
 
   private isRowCompact(): boolean {
@@ -161,10 +165,27 @@ export class TabScrollerDirective {
     return !Object.isNull(row) && row.getBoundingClientRect().width <= Resources.compactTabRowRem * rem;
   }
 
-  private isFocusLeaving(isCompact: boolean, overflows: boolean): boolean {
+  private holdFocus(isCompact: boolean): void {
     const focused = this.host.ownerDocument.activeElement;
-    const isOnList = this.actionBar().contains(focused);
-    return isCompact ? this.row()?.contains(focused) === true && !isOnList : !overflows && this.isOverflowingValue() && isOnList;
+    if (focused instanceof HTMLElement && this.row()?.contains(focused) === true && (isCompact || this.actionBar().contains(focused)))
+      this.heldFocus = focused;
+  }
+
+  private restoreFocus(): void {
+    const held = this.heldFocus;
+    this.heldFocus = null;
+    if (Object.isNull(held) || held.checkVisibility({ visibilityProperty: true }) || this.isFocusElsewhere())
+      return;
+    const list = this.actionBar().querySelector<HTMLElement>(Resources.tabListButtonSelector);
+    if (Object.isNull(list))
+      this.focusReleased.emit();
+    else
+      list.focus({ preventScroll: true });
+  }
+
+  private isFocusElsewhere(): boolean {
+    const { activeElement, body } = this.host.ownerDocument;
+    return activeElement !== body && this.row()?.contains(activeElement) !== true;
   }
 
   private measureActions(): boolean {

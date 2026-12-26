@@ -12,6 +12,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import { ModuleState, NotificationState } from "@noldova/desktop.protocol";
+import { AppearanceService, Typography } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { WindowRowComponent } from "../../../../src/app/components/window-row/window-row.component";
@@ -105,12 +106,13 @@ describe("The tab rows of a split window with browser-style document tabs", () =
     initial: Layout = split(),
     tabStyle: string = "browser",
     isElevated: boolean = false,
-    views: ViewRegistry = registry
+    views: ViewRegistry = registry,
+    panelActions: boolean = false
   ): Promise<void> {
     TestBed.configureTestingModule({
       providers: [{
         provide: BuildTokens.titleBar,
-        useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle, panelActions: false, leftDock: false, navigation: false }
+        useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle, panelActions, leftDock: false, navigation: false }
       }]
     });
     PreloadBridgeFixture.install(platform).isElevated = isElevated;
@@ -367,6 +369,55 @@ describe("The tab rows of a split window with browser-style document tabs", () =
 
     const compact = [false, false, true, "list", true];
     expect(seen).toEqual([[true, true, false, "tab", true], compact, compact, [true, true, false, "tab", true]]);
+  });
+
+  it("keeps the focus in a narrow group's row while its list takes the place of the Panel actions, is drawn again, and gives way to them", async () => {
+    await renderAsync("win32", split(), "browser", false, registry, true);
+    const actions = DomFixture.one(host, ".nol-window-row-actions");
+    const room = boxOf(bar(todo)).width;
+    const resizeAsync = async (rem: number | null): Promise<void> => {
+      actions.style.flex = Object.isNull(rem) ? "0 0 0px" : `0 0 ${room - AppearanceFixture.toPixels(rem)}px`;
+      await settleAsync();
+      await settleAsync();
+    };
+    const list = (): Element | null => bar(todo).querySelector(".nol-tab-group-overflow");
+    DomFixture.one(bar(todo), ".nol-tab-group-menu").focus();
+    await resizeAsync(4);
+    const drawn = [DomFixture.present(list())];
+    expect(document.activeElement).toBe(drawn[0]);
+
+    TestBed.inject(AppearanceService).setTypography(new Typography(15));
+    await settleAsync();
+    await settleAsync();
+    drawn.push(DomFixture.present(list()));
+    expect(document.activeElement).toBe(drawn[1]);
+    TestBed.inject(CommandService).setCommands([]);
+    await settleAsync();
+    await settleAsync();
+    drawn.push(DomFixture.present(list()));
+    expect(document.activeElement).toBe(drawn[2]);
+    expect(new Set(drawn).size).toBe(3);
+
+    await resizeAsync(null);
+    expect(list()).toBeNull();
+    expect(document.activeElement).toBe(DomFixture.tabOf(host, todo));
+  });
+
+  it("leaves the focus where the person took it while a group's row changes to its list", async () => {
+    await renderAsync("win32");
+    const actions = DomFixture.one(host, ".nol-window-row-actions");
+    const elsewhere = document.createElement("input");
+    host.append(elsewhere);
+    DomFixture.tabOf(host, todo).focus();
+    const observer = new ResizeObserver(() => elsewhere.focus());
+    observer.observe(actions);
+    actions.style.flex = `0 0 ${boxOf(bar(todo)).width - AppearanceFixture.toPixels(4)}px`;
+    await settleAsync();
+    await settleAsync();
+    observer.disconnect();
+
+    expect(bar(todo).querySelector(".nol-tab-group-overflow")).not.toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("folds the menus into their button when they would take a narrow first group's tabs, and unfolds them once the group is wide again", async () => {

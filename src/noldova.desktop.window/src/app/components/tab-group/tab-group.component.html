@@ -24,7 +24,7 @@ LICENSE file in the root directory of this source tree.
       (focusin)="layout.focusGroup(group().id)">
       @if (isBrowserStyle()) {
         <div class="nol-tab-group-scroller" [style.--nol-tab-group-count]="group().tabs.length" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()"
-          [nolTabScrollerRows]="rowActions().length" [nolTabScrollerShrinks]="true" [nolTabScrollerRow]="barElement" (focusLeaving)="keepFocus()">
+          [nolTabScrollerRows]="rowActions().length" [nolTabScrollerShrinks]="true" [nolTabScrollerRow]="barElement" (focusReleased)="keepFocus()">
           <ng-container [ngTemplateOutlet]="strip" />
         </div>
         <span class="nol-tab-group-row-end" [class.nol-drop-line-before]="isDropAtEnd()">
