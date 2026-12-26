@@ -87,4 +87,13 @@ describe("the UI workflows' shards", () => {
     assert.deepEqual(named, formatRun(folder, "--shard=1/2", "quit.spec.ts"));
     assert.deepEqual(few, [formatRun(folder, "--shard=1/2"), formatRun(folder, "--shard=2/2")]);
   });
+
+  it("leaves a shard past the last one to Playwright, which refuses it, rather than running every spec", async () => {
+    await using folder = await UiWorkflowsFolderFixture.createAsync();
+    await folder.addSpecsAsync(["quit.spec.ts", "tray-quit.spec.ts", "web-views.spec.ts", "docking.spec.ts"]);
+
+    await folder.runWorkflowsAsync(["--shard=4/3"]);
+
+    assert.deepEqual(folder.ran.slice(-2), formatRun(folder, "--shard=4/3"));
+  });
 });

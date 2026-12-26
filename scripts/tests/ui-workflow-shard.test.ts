@@ -58,7 +58,7 @@ describe("a shard of the UI workflows", () => {
     assert.deepEqual([find("quit.spec.ts"), find("nested/quit.spec.ts")], [[0, 4], [3, 7]]);
   });
 
-  for (const names of [[], ["--shard=1/1"], ["--shard=0/3"], ["quit.spec.ts"], ["--shard=1/3", "quit.spec.ts"], ["--shard=1/3", "--headed"]])
+  for (const names of [[], ["--shard=1/1"], ["--shard=0/3"], ["--shard=4/3"], ["quit.spec.ts"], ["--shard=1/3", "quit.spec.ts"], ["--shard=1/3", "--headed"]])
     it(`is none for ${JSON.stringify(names)}`, () => {
       assert.equal(UiWorkflowShard.find(names), null);
     });

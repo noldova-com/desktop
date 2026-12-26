@@ -23,7 +23,10 @@ export class UiWorkflowShard {
   public static find(playwrightArguments: readonly string[]): UiWorkflowShard | null {
     const [option, ...others] = playwrightArguments;
     const match = others.length === 0 ? UiWorkflowsResources.shardPattern.exec(option ?? String.empty) : null;
-    return Object.isNull(match) ? null : new UiWorkflowShard(Number(match[1]), Number(match[2]));
+    if (Object.isNull(match))
+      return null;
+    const shard = new UiWorkflowShard(Number(match[1]), Number(match[2]));
+    return shard.part <= shard.count ? shard : null;
   }
 
   public choose(specs: readonly string[], seconds: ReadonlyMap<string, number>, builds: readonly UiWorkflowBuild[]): readonly string[] {
