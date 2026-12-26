@@ -6796,11 +6796,16 @@ export interface ITray {
 }
 
 /**
- * The system's light or dark theme, as Electron's `nativeTheme` provides it.
+ * The light or dark theme of the system and of the app's pages, as Electron's `nativeTheme` provides it.
  */
 export interface IThemeHost {
   /**
-   * Whether the system asks applications for dark colors.
+   * The look every page of the app is told, and the engine's own menus take: the system's, or always light or dark.
+   */
+  themeSource: "system" | "light" | "dark";
+
+  /**
+   * Whether applications are asked for dark colors: by the system while `themeSource` is `system`, and otherwise by `themeSource`.
    */
   readonly shouldUseDarkColors: boolean;
 
@@ -8432,6 +8437,100 @@ export declare class DeviceIdentityException extends ElectronException {
    * ```
    */
   public constructor(file: string, options?: ExceptionOptions);
+}
+
+/**
+ * The engine's theme, whose `shouldUseDarkColors` stays on the Linux desktop's own look while `themeSource` gives the app's pages another one.
+ * On Linux the engine no longer tells the desktop's look then, so this asks the settings portal on the session bus, through `/usr/bin/gdbus`, and
+ * asks again whenever the portal signals a change. Without an answer it keeps the look the engine told last. While `themeSource` is `system`, and always on
+ * Windows and macOS, it gives what the engine tells and runs nothing.
+ */
+export declare class DesktopTheme implements IThemeHost {
+  /**
+   * Creates the theme; it asks the desktop nothing until `themeSource` gives the pages a look of the app's own.
+   *
+   * @param theme The engine's theme, such as Electron's `nativeTheme`.
+   * @param platform The platform, as `process.platform` names it.
+   * @param programs Runs `gdbus`.
+   * @param environment The environment `gdbus` runs in, which names the session bus.
+   * @param delayAsync Waits the given milliseconds before the monitor starts again.
+   * @example
+   * ```ts
+   * import { nativeTheme } from "electron";
+   *
+   * import { ChildProgramHost, DesktopTheme } from "@noldova/desktop.electron";
+   *
+   * export const theme: DesktopTheme = new DesktopTheme(nativeTheme, process.platform, new ChildProgramHost(process.platform, 5000), process.env,
+   *   t => new Promise<void>(resolve => setTimeout(resolve, t)));
+   * ```
+   */
+  public constructor(theme: IThemeHost, platform: string, programs: IProgramHost, environment: NodeJS.ProcessEnv, delayAsync: (milliseconds: number) => Promise<void>);
+
+  /**
+   * The look every page of the app is told, and the engine's own menus take: the system's, or always light or dark.
+   */
+  public get themeSource(): "system" | "light" | "dark";
+
+  /**
+   * Tells the pages another look, and on Linux starts or stops asking the desktop for its own.
+   */
+  public set themeSource(source: "system" | "light" | "dark");
+
+  /**
+   * Whether applications are asked for dark colors; on Linux by the desktop, whatever `themeSource` is.
+   */
+  public get shouldUseDarkColors(): boolean;
+
+  /**
+   * Whether the system's own surfaces, such as the Windows taskbar, are dark.
+   */
+  public get shouldUseDarkColorsForSystemIntegratedUI(): boolean;
+
+  /**
+   * Listens for a change of the theme, also of the Linux desktop's own look that the engine doesn't tell.
+   *
+   * @param event The event's name.
+   * @param listener Called each time the theme changes.
+   * @example
+   * ```ts
+   * import type { DesktopTheme } from "@noldova/desktop.electron";
+   *
+   * export function follow(theme: DesktopTheme, paint: (isDark: boolean) => void): void {
+   *   theme.on("updated", () => paint(theme.shouldUseDarkColors));
+   * }
+   * ```
+   */
+  public on(event: "updated", listener: () => void): void;
+
+  /**
+   * Stops a listener that `on` added.
+   *
+   * @param event The event's name.
+   * @param listener The listener to stop.
+   * @example
+   * ```ts
+   * import type { DesktopTheme } from "@noldova/desktop.electron";
+   *
+   * export function stop(theme: DesktopTheme, listener: () => void): void {
+   *   theme.off("updated", listener);
+   * }
+   * ```
+   */
+  public off(event: "updated", listener: () => void): void;
+
+  /**
+   * Stops asking the desktop for good, as the app quits.
+   *
+   * @example
+   * ```ts
+   * import type { DesktopTheme } from "@noldova/desktop.electron";
+   *
+   * export function close(theme: DesktopTheme): void {
+   *   theme.release();
+   * }
+   * ```
+   */
+  public release(): void;
 }
 
 /**

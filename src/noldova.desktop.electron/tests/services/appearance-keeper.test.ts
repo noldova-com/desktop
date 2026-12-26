@@ -95,6 +95,22 @@ export class AppearanceKeeperTests {
   }
 
   @TestMethod
+  public async tellsItsPagesTheLookTheAppLastShowedFromTheStartAndThenEachOneItsWindowTakesOrElseTheComputers(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    files.appearance.kept = { "desktop.mode": "Dark" };
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, undefined, files);
+    const told: string[] = [electron.theme.themeSource];
+
+    for (const preferences of [{ "desktop.mode": "Light" }, { "desktop.mode": "System" }, { "desktop.mode": "Dark" }, {}]) {
+      electron.ipcMain.send("desktop:keepAppearance", MainProcessStartFixture.trustedEvent("linux"), preferences);
+      told.push(electron.theme.themeSource);
+    }
+
+    Assert.areEqual("dark,light,system,dark,system", told.join());
+    Assert.areEqual("system", (await MainProcessStartFixture.startReadyAsync("linux")).theme.themeSource);
+  }
+
+  @TestMethod
   public async opensItsWindowInTheDefaultAppearanceWhenTheLastOneCannotBeReadAndReportsOneItCannotKeep(): Promise<void> {
     const files = new FakeDeviceFiles();
     files.appearance.readFailure = new SyntaxError("Unexpected end of JSON input");

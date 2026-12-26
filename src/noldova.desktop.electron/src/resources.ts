@@ -1616,6 +1616,11 @@ export class Resources {
   public static readonly closeEvent: "close" = "close";
   public static readonly closedEvent: "closed" = "closed";
   public static readonly themeUpdatedEvent: "updated" = "updated";
+  public static readonly systemThemeSource: "system" = "system";
+  public static readonly lightThemeSource: "light" = "light";
+  public static readonly darkThemeSource: "dark" = "dark";
+  public static readonly lightMode: string = "Light";
+  public static readonly darkMode: string = "Dark";
   public static readonly clickEvent: "click" = "click";
   public static readonly showEvent: "show" = "show";
   public static readonly hideEvent: "hide" = "hide";
@@ -1860,9 +1865,17 @@ export class Resources {
   ];
   public static readonly trayHostMonitorArguments: readonly string[] = ["monitor", "--session", "--dest", "org.kde.StatusNotifierWatcher"];
   public static readonly trayHostRegisteredAnswer: string = "(<true>,)";
-  public static readonly trayMonitorFirstDelay: number = 1000;
-  public static readonly trayMonitorLongestDelay: number = 60_000;
-  public static readonly trayMonitorDelayGrowth: number = 2;
+  public static readonly desktopLookQueryArguments: readonly string[] = [
+    "call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
+    "--method", "org.freedesktop.portal.Settings.Read", "org.freedesktop.appearance", "color-scheme"
+  ];
+  public static readonly desktopLookMonitorArguments: readonly string[] = [
+    "monitor", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop"
+  ];
+  public static readonly desktopLookDarkAnswer: string = "(<<uint32 1>>,)";
+  public static readonly busMonitorFirstDelay: number = 1000;
+  public static readonly busMonitorLongestDelay: number = 60_000;
+  public static readonly busMonitorDelayGrowth: number = 2;
   public static readonly windowLogLimit: number = 65536;
   public static readonly windowErrorBurst: number = 10;
   public static readonly windowErrorPeriod: number = 60000;

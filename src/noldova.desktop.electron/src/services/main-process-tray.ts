@@ -47,7 +47,7 @@ export class MainProcessTray {
       (options.tray ?? Resources.defaultTrayItems).filter(t => options.offersAgentControl || t.item !== Resources.trayAgentsItem), t => log.write(t),
       t => parts.followTrayIcon(t));
     if (process.platform !== Resources.macPlatform)
-      electron.theme.on(Resources.themeUpdatedEvent, () => this.tray.followTheme());
+      icons.theme.on(Resources.themeUpdatedEvent, () => this.tray.followTheme());
     this.hosts = new TrayHostWatcher(process.platform, process.programs, process.env, t => delay(t, undefined, { ref: false }), t => this.refresher.changeHost(t));
     this.icon = new DeviceSettingFollower(ShellSettings.trayIcon, process.platform !== Resources.macPlatform, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       t => this.refresher.followTrayIconSetting(t), t => log.write(t));

@@ -616,6 +616,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On an earlier Windows, under X11, or when no part asks, the window keeps its opaque background, and the page reads from the preload whether the system can draw it translucent, so `isWindowTranslucent` stays false there.
 - On Windows and Linux the window's icon follows the system's theme, and changes with it: the light icon on a dark taskbar and the dark one on a light taskbar, read on Windows from the taskbar's own setting.
   An app whose icons folder has no light icon keeps the dark one; the program file's icon, which a pinned taskbar entry shows, and the macOS Dock's icon don't change.
+  On Linux the engine no longer tells the desktop's look while the app shows Light or Dark of its own, so the main process then asks the desktop itself, with `gdbus` and the settings portal, and follows its changes: the window's icon and the tray's stay on the desktop's look.
+  A desktop without that portal, or a device without `gdbus`, keeps the look the engine told last, until the app follows the system again or restarts.
   Under Wayland the compositor decides the window's icon: one that doesn't let an app set it, such as GNOME's, shows the icon of the app's desktop entry whatever the theme, while the tray's icon still follows it.
   On an installed Windows build the taskbar button keeps the icon of the app's Start menu shortcut, since Windows takes a button's icon from the shortcut registered for the app's ID rather than from the window.
 - The window shows once its appearance is painted and its saved bounds are applied, or at once with its startup state when the runtime refuses or takes more than two seconds.

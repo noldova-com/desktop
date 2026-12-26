@@ -67,6 +67,7 @@ import { AppImageEnvironment } from "./app-image-environment.js";
 import { AppSurfaceFeed } from "./app-surface-feed.js";
 import { AppearanceKeeper } from "./appearance-keeper.js";
 import { ApplicationMenu } from "./application-menu.js";
+import { DesktopTheme } from "./desktop-theme.js";
 import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
 import { FileOriginStorage } from "./file-origin-storage.js";
@@ -164,7 +165,7 @@ export class MainProcess {
     this.device = new KnownDevice();
     this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.write(t)),
       t => log.write(t), options.timeline.isOn);
-    this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, t => log.write(t));
+    this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, options.theme, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost: IUpdateHost = {
       processId: process.processId,
@@ -365,7 +366,8 @@ export class MainProcess {
     const presence = process.presence;
     const deviceFolder = MainProcess.locateDeviceFolder(process, argv);
     const installation = new Installation(Installation.locate(deviceFolder, program, process.platform), t => presence.isRunningAsync(t));
-    const icons = await AppIcons.locateAsync(join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.iconFolderSegments), process.platform, electron.theme);
+    const theme = new DesktopTheme(electron.theme, process.platform, process.programs, process.env, t => delay(t, undefined, { ref: false }));
+    const icons = await AppIcons.locateAsync(join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.iconFolderSegments), process.platform, theme);
     const taskbar = await TaskbarIdentity.createAsync(isPackaged, process.execPath, icons.window, fileURLToPath(moduleUrl), argv, process.workingDirectory);
     if (handedOver.length > 0)
       log.writeKept(Resources.formatRestartArgumentsTaken(handedOver));
@@ -396,6 +398,7 @@ export class MainProcess {
       log,
       timeline,
       launcher: createLauncher(launchSettings, installation, t => log.write(t)),
+      theme,
       icons,
       spelling,
       sites,
@@ -882,6 +885,7 @@ export class MainProcess {
     this.webViews.downloads.release();
     this.updates.stop();
     this.trays.release();
+    this.options.theme.release();
     this.awake.disconnect();
   }
 
