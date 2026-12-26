@@ -69,6 +69,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public closeAnswer: string = "True";
   public restoresShortcut: boolean = true;
   public endsWithWindow: boolean = false;
+  public windowExitCode: number = 0;
   public uninstallKeepsShortcut: boolean = false;
   public updateTakesOthers: boolean = false;
   public installFolder: string | null = null;
@@ -209,7 +210,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
 
   private async closeWindowAsync(): Promise<ProcessResult> {
     if (this.endsWithWindow)
-      this.main?.exit(0);
+      this.main?.exit(this.windowExitCode);
     else if (this.restoresShortcut && !Object.isNull(this.shortcut))
       await writeFile(this.shortcut, this.program);
     return SmokeRunnerFixture.succeed(`${this.closeAnswer}\r\n`);

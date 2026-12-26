@@ -323,6 +323,74 @@ export class PackageSmokeTests {
   }
 
   @TestMethod
+  public async smokesAWindowsAppWhoseTrayIconIsOffToItsEndWithItsLastWindowAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createTrayAppAsync(false);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.endsWithWindow = true;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    const shortcut = PackageSmokeTests.shortcutIn(parent.path);
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(result.output.endsWith([
+      Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentPowerShell, "1.2.3", result.data),
+      "The app starts with its tray icon off, and its main process ended with its last window.\n",
+      Resources.smokeRuntimeStopped,
+      Resources.formatOutputLine(Resources.formatShortcutRemoved(shortcut)),
+      Resources.formatOutputLine(Resources.formatShortcutUpdated(shortcut)),
+      Resources.formatSmokePathHolds(Resources.smokePathHoldsAgainIntro, path.join(parent.path, "local", "Programs", SmokeRunnerFixture.SLUG, "bin")),
+      Resources.formatOutputLine(Resources.formatOtherShortcutsKept([shortcut])),
+      Resources.smokeUninstalled
+    ].join(String.empty)), result.output);
+    Assert.isFalse(runner.captured.some(t => t.includes(" quit")), runner.captured.join("\n"));
+  }
+
+  @TestMethod
+  public async refusesAWindowsAppWhoseTrayIconIsOffThatDoesNotEndWellWithItsLastWindowAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createTrayAppAsync(false);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const staying = new SmokeRunnerFixture();
+    const open = new SmokeRunnerFixture();
+    open.closeAnswer = "False";
+    const failing = new SmokeRunnerFixture();
+    failing.endsWithWindow = true;
+    failing.windowExitCode = 7;
+    const outliving = new SmokeRunnerFixture();
+    outliving.endsWithWindow = true;
+    outliving.runtimeEndsWithMain = false;
+    const smokeAsync = (runner: SmokeRunnerFixture): Promise<{ readonly exitCode: number; readonly output: string }> => PausedClockFixture.withoutPausesAsync(
+      () => PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path)), Resources.smokePollInterval);
+
+    const stayed = await smokeAsync(staying);
+    const refused = await smokeAsync(open);
+    const failed = await smokeAsync(failing);
+    const outlived = await smokeAsync(outliving);
+
+    Assert.areEqual(1, stayed.exitCode);
+    Assert.isTrue(stayed.output.includes("The app starts with its tray icon off, but its main process did not exit within 30000 ms after its last window closed:\n"), stayed.output);
+    Assert.areEqual(1, refused.exitCode);
+    Assert.isTrue(refused.output.includes("The app starts with its tray icon off, so it must end with its last window, but its window wasn't closed, as powershell.exe exited with 0: False"),
+      refused.output);
+    Assert.areEqual(1, failed.exitCode);
+    Assert.isTrue(failed.output.includes(`The main process quit but ${Resources.formatProcessExited(7)}:\n`), failed.output);
+    Assert.areEqual(1, outlived.exitCode);
+    Assert.isTrue(outlived.output.includes(`The runtime, process ${SmokeRunnerFixture.RUNTIME}, did not stop within`), outlived.output);
+  }
+
+  @TestMethod
+  public async checksTheNotificationOfAWindowsAppThatTurnsItsTrayIconOnAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createTrayAppAsync(true);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatShortcutRestored(PackageSmokeTests.shortcutIn(parent.path))) + Resources.smokeMainQuit), result.output);
+  }
+
+  @TestMethod
   public async updatesAWindowsAppThatNamesAFolderInPlaceAndLeavesAShortcutOfItsNameToAnotherProgramAsync(): Promise<void> {
     await using app = await InstalledAppFixture.createAsync({ installFolder: "Sample Makers" });
     await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
@@ -1790,6 +1858,16 @@ export class PackageSmokeTests {
     await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
     await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
     await app.writeAppFileAsync(PackageSmokeTests.APP_IMAGE, "package");
+    return app;
+  }
+
+  private static async createTrayAppAsync(isTrayIconOn: boolean): Promise<InstalledAppFixture> {
+    const app = await PackageSmokeTests.createAppAsync();
+    const manifest = JsonReader.parse(await readFile(path.join(app.path, "package.json"), "utf8"));
+    await app.writeAppFileAsync("package.json", JSON.stringify({
+      ...manifest.toJson(),
+      desktop: { ...manifest.readObject("desktop").toJson(), settingDefaults: { "desktop.trayIcon": isTrayIconOn } }
+    }));
     return app;
   }
 

@@ -1976,6 +1976,7 @@ export class Resources {
   public static readonly commandLineOption: string = "--command-line";
   public static readonly smokeMomentReplaced: string = "after the AppImage was replaced";
   public static readonly smokeMainQuit: string = "The main process quit.\n";
+  public static readonly smokeMainEndedWithWindow: string = "The app starts with its tray icon off, and its main process ended with its last window.\n";
   public static readonly smokeRuntimeStopped: string = "The runtime stopped once idle.\n";
   public static readonly smokeUninstalled: string = "Uninstalled: the program and its command are gone, and the user's Path is as it was before the install.\n";
   public static readonly smokeCookiesOn: string = "on, for the app's web views";
@@ -3291,7 +3292,7 @@ export class Resources {
   }
 
   public static formatShortcutRemoved(shortcut: string): string {
-    return `The uninstall after the notification removed ${shortcut}.`;
+    return `The uninstall removed ${shortcut}.`;
   }
 
   public static formatShortcutNotRestored(shortcut: string, reason: string, log: string): string {
@@ -3300,6 +3301,10 @@ export class Resources {
 
   public static formatShortcutRestored(shortcut: string): string {
     return `The app's first notification, after its window closed, kept its one Start menu entry, ${shortcut}.`;
+  }
+
+  public static formatLastWindowNotClosed(reason: string, log: string): string {
+    return `The app starts with its tray icon off, so it must end with its last window, but ${reason}${Resources.lineSeparator}${log}`;
   }
 
   public static formatWindowNotClosed(exitCode: number | null, output: string): string {
@@ -4821,6 +4826,10 @@ export class Resources {
 
   public static formatSmokeMainDidNotExit(slug: string, tail: string): string {
     return `The main process did not exit within ${Resources.smokeQuitLimit} ms after ${slug} quit said it quit:\n${tail}`;
+  }
+
+  public static formatSmokeMainOutlivedWindow(tail: string): string {
+    return `The app starts with its tray icon off, but its main process did not exit within ${Resources.smokeQuitLimit} ms after its last window closed:\n${tail}`;
   }
 
   public static formatSmokeMainQuitBadly(ending: string, tail: string): string {
