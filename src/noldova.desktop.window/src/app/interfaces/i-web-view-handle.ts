@@ -21,6 +21,7 @@ export interface IWebViewHandle {
   readonly profileKey: string;
   readonly isClosed: boolean;
   readonly isFullScreen: boolean;
+  readonly hasDeveloperTools: boolean;
 
   mount(host: HTMLElement): void;
   show(): void;
@@ -43,6 +44,8 @@ export interface IWebViewHandle {
   findNextAsync(): Promise<IWebViewFound>;
   findPreviousAsync(): Promise<IWebViewFound>;
   endFind(): void;
+  openDeveloperToolsAsync(): Promise<boolean>;
+  closeDeveloperToolsAsync(): Promise<void>;
   subscribe(listener: (event: WebViewEvent) => void): () => void;
   watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;
   close(): void;

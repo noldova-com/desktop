@@ -326,9 +326,9 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloadRules, sessionKey: string | null): Promise<IOwnedWebView> {
+    downloads: WebViewDownloadRules, sessionKey: string | null, allowsDeveloperTools: boolean = false): Promise<IOwnedWebView> {
     const injector = this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active)));
-    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, sessionKey, injector);
+    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, sessionKey, injector, allowsDeveloperTools);
   }
 
   public onWebViewDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void {

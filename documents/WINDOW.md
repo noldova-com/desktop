@@ -378,7 +378,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
   - `desktop.link`: `desktop.linkOpen`.
   - `desktop.selection`: `desktop.selectionCopy`.
-  - `desktop.page`: `desktop.pageLink`, `desktop.pagePicture`, `desktop.pageMedia`, `desktop.pageMediaAddress`, `desktop.pageSpelling`, `desktop.pageEditing` and `desktop.pageAddress`.
+  - `desktop.page`: `desktop.pageLink`, `desktop.pagePicture`, `desktop.pageMedia`, `desktop.pageMediaAddress`, `desktop.pageSpelling`, `desktop.pageEditing`, `desktop.pageAddress` and `desktop.pageInspect`.
   - `desktop.layoutMenu`: `desktop.layoutDocks`, `desktop.layoutViews` and `desktop.layoutReset`; the window row shows no layout button when the menu has no rows, and none on macOS when the app sets `hideMacLayoutButton`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
   - `desktop.panels`, the View menu's Panels: `desktop.panelList`.
   - `desktop.toolbars`: `desktop.toolbarList`; `desktop.toolbar`: `desktop.toolbarMove`, `desktop.toolbarHide` and `desktop.toolbarsSubmenu`.

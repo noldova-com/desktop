@@ -905,6 +905,23 @@ describe("WebViewService", () => {
     ]);
   });
 
+  it("tells the look for the developer tools and lets the person inspect only a view opened with them, and follows whether they are open", async () => {
+    await openAsync();
+    const before = bridge.developerToolsLooks.length;
+    const handle = await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), null, TestBed.inject(Injector), true);
+    const heard: boolean[] = [];
+    handle.subscribe(() => heard.push(handle.hasDeveloperTools));
+
+    for (const isOpen of [true, false])
+      bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "DeveloperTools", details: { isOpen } });
+
+    expect([before, bridge.developerToolsLooks.length]).toEqual([0, 1]);
+    expect(bridge.webViewCalls).toEqual([
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1", "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 with developer tools"
+    ]);
+    expect(heard).toEqual([true, false]);
+  });
+
   it("keeps a view's session when its part lets go of it", async () => {
     const handle = await openAsync();
 
