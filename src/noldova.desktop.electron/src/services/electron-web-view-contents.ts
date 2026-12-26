@@ -221,6 +221,17 @@ export class ElectronWebViewContents implements IWebViewContents {
     return await this.page.focusedFrame?.executeJavaScript(Resources.editableFocusScript) === true;
   }
 
+  public async hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean> {
+    const found = Promise.withResolvers<boolean>();
+    const asked = this.page.mainFrame.framesInSubtree.map(async t => {
+      const links = await t.executeJavaScript(Resources.pointedLinksScript);
+      if (Array.isArray(links) && links.some(u => Array.isArray(u) && u[0] === address && (isFocusCounted || u[1] === true)))
+        found.resolve(true);
+    });
+    void Promise.allSettled(asked).then(() => found.resolve(false));
+    return await found.promise;
+  }
+
   public insertText(text: string): Promise<void> {
     return this.page.insertText(text);
   }
@@ -301,5 +312,9 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public on<TValues extends unknown[]>(event: string, listener: (...values: TValues) => void): unknown {
     return this.events.on(event, listener);
+  }
+
+  public removeListener<TValues extends unknown[]>(event: string, listener: (...values: TValues) => void): unknown {
+    return this.events.removeListener(event, listener);
   }
 }

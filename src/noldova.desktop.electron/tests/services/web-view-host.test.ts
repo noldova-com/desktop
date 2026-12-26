@@ -102,8 +102,8 @@ class SessionHostHarness {
     return guest;
   }
 
-  public clearAsync(): Promise<WebViewAnswered> {
-    return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1"));
+  public clearAsync(value: JsonValue = "workspace-1"): Promise<WebViewAnswered> {
+    return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, value));
   }
 
   public settleAsync(): Promise<void> {
@@ -2675,6 +2675,31 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async tellsOnlyTheViewsOwnWindowTheAddressOfALinkAndOnlyWhileThatWindowWatches(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("linux", window.id);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const watch = (event: typeof trusted, module: string, value: unknown): void => electron.ipcMain.send("desktop:webViewLink", event, module, "1", value);
+    const sent = (): readonly unknown[] => window.webContents.sent.filter(t => t[0] === "desktop:webViewInput").map(t => t[1]);
+
+    watch(MainProcessStartFixture.trustedEvent("linux", window.id + 1), "browser", true);
+    watch(trusted, "notes", true);
+    for (const refused of ["true", 1, null, undefined])
+      watch(trusted, "browser", refused);
+    contents.emit("update-target-url", {}, "https://example.com/before");
+    const before = sent().length;
+    watch(trusted, "browser", true);
+    contents.emit("update-target-url", {}, "https://example.com/a");
+    electron.webViews.clock.advance(16);
+    await Condition.waitAsync(() => sent().length === 2);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(JSON.stringify([null, { address: "https://example.com/a", pointer: null }].map(link => ({ module: "browser", view: "1", kind: "Link", link }))), JSON.stringify(sent()));
+  }
+
+  @TestMethod
   public async sendsAPressItsWindowCaughtToTheViewsPageOnlyFromThatWindowAndOnlyWhenWellFormed(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);
@@ -3835,6 +3860,41 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("all", true, true)
+  @TestData("SiteData", true, false)
+  @TestData("Permissions", false, true)
+  @TestData("SiteData,Permissions", true, true)
+  public async clearsTheKindsOfAProfileTheModuleNamesAndKeepsTheOther(kinds: string, clearsSites: boolean, clearsPermissions: boolean): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const declaration = new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, [WebViewPermission.Camera]);
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
+      const camera = { origin: "https://example.com", permission: "Camera", setting: "Allow" };
+      const isSet = await harness.host.setPermissionAsync("browser", "workspace-1", camera);
+      const guest = await harness.openAsync("tab-1");
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      harness.host.saveSessions();
+      await harness.settleAsync();
+      const before = await harness.filesAsync();
+
+      const cleared = await harness.clearAsync(kinds === "all" ? "workspace-1" : { profileKey: "workspace-1", kinds: kinds.split(",") });
+
+      const later = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
+      const kept = [harness, later].map(t => t.host.readPermissionsAsync("browser", "workspace-1"));
+      Assert.isTrue(isSet);
+      Assert.isNull(cleared.failure);
+      Assert.areEqual(clearsSites ? "1,0" : "1,1", [before, await harness.filesAsync()].join(","));
+      Assert.areEqual(clearsSites ? 1 : 0, harness.engine.session(WebViewHostTests.PARTITION).clears);
+      Assert.areEqual(clearsSites, harness.shown.some(t => t.includes("ProfileCleared")));
+      Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => clearsPermissions ? [] : [camera])), JSON.stringify(await Promise.all(kept)));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
   public async dropsTheSessionsOfPanesTheWindowNoLongerHasOpenAndRefusesAListItCantRead(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
@@ -4164,7 +4224,7 @@ export class WebViewHostTests {
     const popUp = new FakePopUpWindow(807);
     const own = ["did-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
       "found-in-page", "context-menu", "enter-html-full-screen", "leave-html-full-screen", "zoom-changed", "did-start-loading", "page-title-updated",
-      "will-prevent-unload"];
+      "will-prevent-unload", "update-target-url"];
 
     guest.contents.inputInPage("mouseDown");
     guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);

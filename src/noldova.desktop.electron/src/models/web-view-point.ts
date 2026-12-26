@@ -6,16 +6,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Rectangle } from "electron";
+
+import "@noldova/context.core";
+
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import { Resources } from "../resources.js";
 
 export class WebViewPoint {
-  private readonly x: number;
-  private readonly y: number;
+  public readonly x: number;
+  public readonly y: number;
 
   public constructor(x: number, y: number) {
     this.x = x;
     this.y = y;
+  }
+
+  public static cornerOf(bounds: Rectangle | undefined): WebViewPoint | undefined {
+    return Object.isUndefined(bounds) ? undefined : new WebViewPoint(bounds.x, bounds.y);
   }
 
   public isOnScreenAt(input: IWebViewPointerEvent): boolean {

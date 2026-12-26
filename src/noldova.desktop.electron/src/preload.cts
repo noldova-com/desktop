@@ -195,6 +195,7 @@ class Preload {
       pressWebView: (moduleId: string, view: string, press: unknown): void => this.send("webViewPress", moduleId, view, press),
       answerWebViewBox: (moduleId: string, view: string, answer: unknown): void => this.send("webViewBox", moduleId, view, answer),
       watchWebViewDismissal: (moduleId: string, view: string, watch: unknown): void => this.send("webViewDismissal", moduleId, view, watch),
+      watchWebViewLink: (moduleId: string, view: string, isWatched: unknown): void => this.send("webViewLink", moduleId, view, isWatched),
       logModule: (moduleId: string, message: string): void => this.send("moduleLog", moduleId, message),
       logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text),
       writeStartupPhase: (phase: string, at: number): void => this.send("startupPhase", phase, at)

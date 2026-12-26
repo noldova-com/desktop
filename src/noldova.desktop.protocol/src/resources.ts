@@ -444,6 +444,7 @@ export class Resources {
   public static readonly isPdfHiddenField: string = "isPdfHidden";
   public static readonly originField: string = "origin";
   public static readonly originsField: string = "origins";
+  public static readonly kindsField: string = "kinds";
   public static readonly webViewStoredSitesLimit: number = 100;
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
@@ -667,7 +668,7 @@ export class Resources {
   }
 
   public static formatWebViewValueInvalid(action: string): string {
-    return `A web view command's value doesn't fit its action ${action}: an address for navigate, origins for setAllowedOrigins, a profile key for clearProfile, a method with its params and timeoutMilliseconds for send, a boolean for setControlled and setFiltered, a profile key with its privacy for setPrivacy, with an origin for clearSiteData or with 1 to 100 origins for findStoredSites, and none otherwise.`;
+    return `A web view command's value doesn't fit its action ${action}: an address for navigate, origins for setAllowedOrigins, a profile key, alone or with the kinds to clear, for clearProfile, a method with its params and timeoutMilliseconds for send, a boolean for setControlled and setFiltered, a profile key with its privacy for setPrivacy, with an origin for clearSiteData or with 1 to 100 origins for findStoredSites, and none otherwise.`;
   }
 
   public static formatFieldPath(path: string, field: string): string {

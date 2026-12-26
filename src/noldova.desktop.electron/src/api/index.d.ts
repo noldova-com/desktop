@@ -4227,7 +4227,7 @@ export interface IWebViewEngine {
   readSession(partition: string): IWebViewSession;
 
   /**
-   * Sets the user agent of pop-ups and of scripts in shared workers, which the engine keeps once for the whole app and not for each session.
+   * Sets the user agent of pop-ups, which the engine keeps once for the whole app and not for each session.
    * The app's own windows and requests keep theirs.
    *
    * @param userAgent The user agent.
@@ -5066,6 +5066,16 @@ export interface IWebViewContents {
   isEditableFocusedAsync(): Promise<boolean>;
 
   /**
+   * Asks the page and its frames whether the mouse is over a link with this address, or the keyboard's focus is in one. The
+   * frames give their own links and never hear the address.
+   *
+   * @param address The link's whole address.
+   * @param isFocusCounted Whether a link with the keyboard's focus counts too, not only one under the mouse.
+   * @returns A promise of whether a frame has such a link now; a frame that can't answer counts as none.
+   */
+  hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean>;
+
+  /**
    * Types text into the page's focused element, whichever page has the keyboard focus.
    *
    * @param text The text to type.
@@ -5432,6 +5442,24 @@ export interface IWebViewContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "page-favicon-updated", listener: (event: unknown, favicons: string[]) => void): unknown;
+
+  /**
+   * Listens for the address of the link under the mouse or with the keyboard's focus, in the page or one of its frames.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event and the link's address, empty once there is none.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "update-target-url", listener: (event: unknown, url: string) => void): unknown;
+
+  /**
+   * Stops listening for the address of the link under the mouse or with the keyboard's focus.
+   *
+   * @param event The event's name.
+   * @param listener The listener that was given to `on`.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  removeListener(event: "update-target-url", listener: (event: unknown, url: string) => void): unknown;
 }
 
 /**

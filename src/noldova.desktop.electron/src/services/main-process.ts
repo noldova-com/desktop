@@ -470,6 +470,7 @@ export class MainProcess {
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
       ? Resources.formatFeatureList(disabled, Resources.secretPortalFeature) : disabled);
     MainProcess.refuseCallNames(app);
+    MainProcess.addFeature(app, Resources.disableBlinkFeaturesSwitch, Resources.absentPageFeatures);
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
       return false;
@@ -1019,7 +1020,6 @@ export class MainProcess {
   }
 
   private static refuseBluetooth(app: IApplicationHost): void {
-    MainProcess.addFeature(app, Resources.disableBlinkFeaturesSwitch, Resources.webBluetoothFeature);
     app.on(Resources.webContentsCreatedEvent, (_event, contents) => contents.on(Resources.selectBluetoothDeviceEvent, (event, _devices, choose) => {
       event.preventDefault();
       choose(String.empty);
