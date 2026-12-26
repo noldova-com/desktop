@@ -173,21 +173,22 @@ function pressKeyInPageAsync(mainProcess: MainProcessFixture, action: Button, is
   }, [action, isOther] as const);
 }
 
-function tellFromSystemAsync(mainProcess: MainProcessFixture, event: "app-command" | "swipe", value: string, x: number, y: number): Promise<void> {
-  return mainProcess.application.evaluate(({ BrowserWindow, screen }, [name, detail, left, top]) => {
+async function tellFromSystemAsync(mainProcess: MainProcessFixture, event: "app-command" | "swipe", value: string, x: number, y: number): Promise<void> {
+  const page = await mainProcess.window.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await mainProcess.application.evaluate(({ BrowserWindow, screen }, [name, detail, left, top]) => {
     const window = BrowserWindow.getAllWindows().find(t => t.isVisible());
     if (window === undefined)
       return;
     const bounds = window.getContentBounds();
     const read = screen.getCursorScreenPoint;
-    screen.getCursorScreenPoint = () => ({ x: bounds.x + left, y: bounds.y + top });
+    screen.getCursorScreenPoint = () => ({ x: bounds.x + left * bounds.width, y: bounds.y + top * bounds.height });
     try {
       window.emit(name, { preventDefault: () => undefined }, detail);
     }
     finally {
       screen.getCursorScreenPoint = read;
     }
-  }, [event, value, x, y] as const);
+  }, [event, value, x / page.width, y / page.height] as const);
 }
 
 test.describe("a pane that moves through its own history", () => {
