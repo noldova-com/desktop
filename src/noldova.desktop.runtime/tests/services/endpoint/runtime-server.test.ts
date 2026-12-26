@@ -15,7 +15,7 @@ import { inspect } from "node:util";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   BuildIdentity,
   Cancel,
@@ -125,6 +125,45 @@ export class RuntimeServerTests {
       await ended;
 
       Assert.areEqual("true|1|false", `${isWaiting}|${fixture.server.connectingCount}|${second.isClosed}`);
+    });
+  }
+
+  @TestMethod
+  @TestData("wrong token")
+  @TestData("no handshake")
+  @TestData("invalid frame")
+  @TestData("update")
+  @TestData("second message")
+  @TestData("stop")
+  public waitsNoLongerForAConnectionItRefusedWhosePeerKeepsItsSideOpen(reason: string): Promise<void> {
+    return RuntimeServerFixture.runAsync(undefined, async fixture => {
+      const { mainProcess } = ShellClients;
+      const { IDENTITY, TOKEN } = RuntimeServerFixture;
+      const checked = Promise.withResolvers<boolean>();
+      fixture.checkMainProcessAsync = () => checked.promise;
+      const refused = await fixture.connectAsync(true);
+      await fixture.waitUntilAsync(() => fixture.server.connectingCount === 1);
+      const ended = fixture.server.handshakesEndedAsync();
+      const isWaiting = await WaitFixture.isPendingAsync(ended);
+
+      if (reason === "wrong token")
+        refused.sendMessages(new Handshake("cli:0", IDENTITY, "another-token", "cli"));
+      else if (reason === "no handshake")
+        refused.sendMessages(new Cancel("cli:0"));
+      else if (reason === "invalid frame")
+        refused.send("{\n");
+      else if (reason === "update") {
+        fixture.server.beginUpdate(new Failure(FailureCode.Unavailable, "An update is being installed."));
+        refused.sendMessages(new Handshake("cli:0", IDENTITY, TOKEN, "cli"));
+      }
+      else if (reason === "second message")
+        refused.sendMessages(new Handshake(`${mainProcess}:0`, IDENTITY, TOKEN, mainProcess), new Cancel(`${mainProcess}:0`));
+      else
+        fixture.server.stopAdmitting();
+      await ended;
+
+      Assert.areEqual("true|1|0", `${isWaiting}|${fixture.server.sessionCount}|${fixture.server.connectingCount}`);
+      checked.resolve(false);
     });
   }
 

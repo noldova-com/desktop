@@ -12,11 +12,14 @@ import "@noldova/context.core";
 import { WebViewPermission } from "@noldova/desktop.protocol";
 import { app, session, systemPreferences, webContents, type Session } from "electron";
 
+import type { IDeveloperToolsOptions } from "../interfaces/i-developer-tools-options.js";
+import type { IDeveloperToolsWindow } from "../interfaces/i-developer-tools-window.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { Resources } from "../resources.js";
+import { ElectronDeveloperToolsWindow } from "./electron-developer-tools-window.js";
 import { ElectronWebViewContents } from "./electron-web-view-contents.js";
 import { ElectronWebViewSession } from "./electron-web-view-session.js";
 import { WebViewAttachGuard } from "./web-view-attach-guard.js";
@@ -76,6 +79,11 @@ export class ElectronWebViewEngine implements IWebViewEngine {
     if (process.platform === Resources.macPlatform)
       return systemPreferences.askForMediaAccess(device);
     return Promise.resolve(process.platform !== Resources.windowsPlatform || systemPreferences.getMediaAccessStatus(device) !== "denied");
+  }
+
+  public async openDeveloperToolsAsync(contentsId: number, options: IDeveloperToolsOptions): Promise<IDeveloperToolsWindow | null> {
+    const guest = webContents.fromId(contentsId);
+    return Object.isUndefined(guest) || guest.isDestroyed() ? null : await ElectronDeveloperToolsWindow.openAsync(guest, options);
   }
 
   public now(): number {

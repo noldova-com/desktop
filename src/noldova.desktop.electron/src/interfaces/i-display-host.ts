@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Rectangle } from "electron";
+import type { Point, Rectangle } from "electron";
 
 export interface IDisplayHost {
   getAllDisplays(): readonly { readonly workArea: Rectangle }[];
   getPrimaryDisplay(): { readonly workArea: Rectangle };
+  getCursorScreenPoint(): Point;
 }

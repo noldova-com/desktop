@@ -282,10 +282,6 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.copyImageAt(x, y);
   }
 
-  public inspectElement(x: number, y: number): void {
-    this.page.inspectElement(x, y);
-  }
-
   public async insertUserStylesAsync(styles: string): Promise<void> {
     await this.page.insertCSS(styles, { cssOrigin: Resources.userCssOrigin });
   }

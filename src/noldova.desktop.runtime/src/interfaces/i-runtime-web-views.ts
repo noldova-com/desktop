@@ -9,6 +9,7 @@
 import type { WebViewAction, WebViewDataKind, WebViewDownloadPermit, WebViewEvent, WebViewInfo, WebViewNavigation, WebViewPrivacy } from "@noldova/desktop.protocol";
 
 import type { IWebViewFilter } from "./i-web-view-filter.js";
+import type { IWebViewKeptEntries } from "./i-web-view-kept-entries.js";
 import type { IWebViewRelay } from "./i-web-view-relay.js";
 
 export interface IRuntimeWebViews {
@@ -39,6 +40,8 @@ export interface IRuntimeWebViews {
   findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]>;
 
   clearProfileAsync(profileKey: string, kinds?: readonly WebViewDataKind[]): Promise<void>;
+
+  removeKeptEntriesAsync(profileKey: string, entries?: IWebViewKeptEntries): Promise<void>;
 
   onViewEvent(listener: (event: WebViewEvent) => void): () => void;
 }

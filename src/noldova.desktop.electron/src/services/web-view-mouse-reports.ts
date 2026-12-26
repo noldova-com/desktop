@@ -24,9 +24,12 @@ export class WebViewMouseReports {
     return this.add(new WebViewSentMouse(type, button, null, true));
   }
 
+  public isAgents(input: IWebViewPointerEvent): boolean {
+    return this.find(input)?.isAgents === true;
+  }
+
   public match(input: IWebViewPointerEvent): WebViewSentMouse | null {
-    const all = this.sent.filter(t => t.is(input));
-    const sent = all.find(t => t.hasPlace) ?? all[0];
+    const sent = this.find(input);
     if (Object.isUndefined(sent))
       return null;
     if (!sent.isAgents) {
@@ -47,6 +50,11 @@ export class WebViewMouseReports {
 
   public clear(): void {
     this.sent = [];
+  }
+
+  private find(input: IWebViewPointerEvent): WebViewSentMouse | undefined {
+    const all = this.sent.filter(t => t.is(input));
+    return all.find(t => t.hasPlace) ?? all[0];
   }
 
   private add(sent: WebViewSentMouse): WebViewSentMouse {

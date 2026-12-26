@@ -383,6 +383,9 @@ export class Resources {
   public static readonly browserField: string = "browser";
   public static readonly popUpsField: string = "popUps";
   public static readonly fileUploadsField: string = "fileUploads";
+  public static readonly historyField: string = "history";
+  public static readonly webViewHistoryKeys: readonly string[] = ["Alt+ArrowLeft", "Alt+ArrowRight"];
+  public static readonly macWebViewHistoryKeys: readonly string[] = ["Mod+BracketLeft", "Mod+BracketRight"];
   public static readonly permissionsField: string = "permissions";
   public static readonly permissionField: string = "permission";
   public static readonly canRememberField: string = "canRemember";
@@ -438,6 +441,7 @@ export class Resources {
   public static readonly runningField: string = "running";
   public static readonly isLoadingField: string = "isLoading";
   public static readonly isControlledField: string = "isControlled";
+  public static readonly isOpenField: string = "isOpen";
   public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
@@ -446,6 +450,11 @@ export class Resources {
   public static readonly originsField: string = "origins";
   public static readonly kindsField: string = "kinds";
   public static readonly webViewStoredSitesLimit: number = 100;
+  public static readonly hostsField: string = "hosts";
+  public static readonly addressesField: string = "addresses";
+  public static readonly webViewKeptEntriesLimit: number = 100;
+  public static readonly webViewKeptAddressPattern: RegExp = /^https?:\/\/[^\s/]/;
+  public static readonly webViewKeptHostPrefixes: readonly string[] = ["https://", "http://"];
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
   public static readonly hadRecentInputField: string = "hadRecentInput";

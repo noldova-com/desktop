@@ -178,6 +178,9 @@ class Preload {
       actOnWebViewMenu: (moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, number, action, suggestion),
       leaveWebViewMenu: (moduleId: string, view: string, number: number): Promise<boolean> => this.askAsync("webViewMenuLeave", moduleId, view, number),
+      openDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsOpen", moduleId, view),
+      closeDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsClose", moduleId, view),
+      setDeveloperToolsLook: (look: unknown): void => this.send("developerToolsLook", look),
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),
       closeWebView: (moduleId: string, view: string, keepsSession?: boolean): void => this.send("webViewClose", moduleId, view, keepsSession),
@@ -191,6 +194,7 @@ class Preload {
       onWebViewShortcut: (listener: (stroke: unknown) => void): (() => void) => this.listen("webViewShortcut", listener),
       answerWebViewShortcut: (press: unknown, hasRun: unknown): void => this.send("webViewShortcutAnswer", press, hasRun),
       onWebViewInput: (listener: (input: unknown) => void): (() => void) => this.listen("webViewInput", listener),
+      onHistoryPress: (listener: (press: unknown) => void): (() => void) => this.listen("historyPress", listener),
       releaseWebViewFocus: (moduleId: string, view: string): void => this.send("webViewFocusRelease", moduleId, view),
       pressWebView: (moduleId: string, view: string, press: unknown): void => this.send("webViewPress", moduleId, view, press),
       answerWebViewBox: (moduleId: string, view: string, answer: unknown): void => this.send("webViewBox", moduleId, view, answer),

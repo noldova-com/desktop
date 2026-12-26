@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
+import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -107,6 +107,7 @@ export class Resources {
   public static readonly webViewShortcutChannel: string = "desktop:webViewShortcut";
   public static readonly webViewShortcutAnswerChannel: string = "desktop:webViewShortcutAnswer";
   public static readonly webViewInputChannel: string = "desktop:webViewInput";
+  public static readonly historyPressChannel: string = "desktop:historyPress";
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
@@ -123,6 +124,9 @@ export class Resources {
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
+  public static readonly developerToolsOpenChannel: string = "desktop:developerToolsOpen";
+  public static readonly developerToolsCloseChannel: string = "desktop:developerToolsClose";
+  public static readonly developerToolsLookChannel: string = "desktop:developerToolsLook";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
   public static readonly webViewZoomMinimum: number = 0.25;
@@ -361,7 +365,35 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly worldNameField: string = "worldName";
   public static readonly runImmediatelyField: string = "runImmediately";
+  public static readonly noTransportScript: string = "delete globalThis.WebTransport;";
+  public static readonly noWorkerTransportScript: string = "Object.defineProperty(globalThis, \"WebTransport\", { value: undefined, writable: false, enumerable: false, configurable: false });";
   public static readonly accessKeyWorld: string = "noldova.accessKeys";
+  public static readonly historyField: string = "history";
+  public static readonly actionField: string = "action";
+  public static readonly historyWorld: string = "noldova.history";
+  public static readonly historyBinding: string = "noldovaNoteHistory";
+  public static readonly historyPressLimit: number = 1000;
+  public static readonly historyPressMemory: number = 2000;
+  public static readonly isTakenField: string = "isTaken";
+  public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
+  public static readonly historyCommands: ReadonlyMap<string, WebViewAction> = new Map([["browser-backward", WebViewAction.Back], ["browser-forward", WebViewAction.Forward]]);
+  public static readonly historySwipes: ReadonlyMap<string, WebViewAction> = new Map([["left", WebViewAction.Back], ["right", WebViewAction.Forward]]);
+  public static readonly appCommandEvent: "app-command" = "app-command";
+  public static readonly swipeEvent: "swipe" = "swipe";
+  public static readonly historyScript: string = `(() => {
+  const tell = (press, event) => setTimeout(() => {
+    if (performance.now() - event.timeStamp < ${Resources.historyPressLimit})
+      globalThis.noldovaNoteHistory?.(JSON.stringify({ press, isTaken: event.defaultPrevented }));
+  });
+  addEventListener("keydown", event => {
+    if (event.isTrusted && !event.repeat && event.altKey !== event.metaKey && !event.ctrlKey && !event.shiftKey)
+      tell(\`\${event.altKey ? "Alt" : "Meta"}+\${event.code}\`, event);
+  }, true);
+  addEventListener("mouseup", event => {
+    if (event.isTrusted && event.button > 2)
+      tell(event.button === 3 ? "back" : "forward", event);
+  }, true);
+})();`;
   public static readonly accessKeyCodePattern: RegExp = /^(?:Key[A-Z]|Digit[0-9])$/;
   public static readonly accessKeyScript: string = `(() => {
   let decided = null;
@@ -479,11 +511,14 @@ export class Resources {
   public static readonly cookiesFile: string = "Cookies";
   public static readonly cookieMarksQuery: string = "SELECT DISTINCT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS mark FROM cookies WHERE is_persistent = 1 AND length(encrypted_value) > 0";
   public static readonly entriesField: string = "entries";
+  public static readonly hostsField: string = "hosts";
+  public static readonly addressesField: string = "addresses";
   public static readonly indexField: string = "index";
   public static readonly scrollField: string = "scroll";
   public static readonly pageStateField: string = "pageState";
   public static readonly webViewSessionsUnprotected: string =
     "This system protects no secrets, so no web view's session is kept for the next start.";
+  public static readonly webViewSessionsLocked: string = "The system's secret storage opens none of the kept sessions now.";
   public static readonly keyringAnswerLimit: number = 5_000;
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";
@@ -963,6 +998,7 @@ export class Resources {
   public static readonly formWorld: string = "noldova.forms";
   public static readonly formBinding: string = "noldovaNoteSecret";
   public static readonly formBindingParams: object = { [Resources.nameField]: Resources.formBinding, [Resources.executionContextNameField]: Resources.formWorld };
+  public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly formReadScript: string = "noldovaForms()";
   public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
   public static readonly formSecretTokens: readonly string[] = ["one-time-code", "current-password", "new-password"];
@@ -1254,6 +1290,7 @@ export class Resources {
   public static readonly updateVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?:-internal\.(0|[1-9]\d{0,8}))?$/u;
   public static readonly sha512Algorithm: string = "sha512";
   public static readonly base64Encoding: "base64" = "base64";
+  public static readonly utf16Encoding: "utf16le" = "utf16le";
   public static readonly latin1Encoding: "latin1" = "latin1";
   public static readonly lineBreak: string = "\n";
   public static readonly updateInfoInvalid: string = "The release's information is invalid.";
@@ -1570,6 +1607,9 @@ export class Resources {
     updateSaveRequest: Resources.updateSaveRequestChannel,
     updateState: Resources.updateStateChannel,
     webViewAct: Resources.webViewActChannel,
+    developerToolsClose: Resources.developerToolsCloseChannel,
+    developerToolsLook: Resources.developerToolsLookChannel,
+    developerToolsOpen: Resources.developerToolsOpenChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
     webViewPageCheck: Resources.webViewPageCheckChannel,
@@ -1593,6 +1633,7 @@ export class Resources {
     webViewMenuLeave: Resources.webViewMenuLeaveChannel,
     webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
+    historyPress: Resources.historyPressChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
     webViewOpen: Resources.webViewOpenChannel,
     webViewShortcut: Resources.webViewShortcutChannel,
@@ -1665,6 +1706,58 @@ export class Resources {
   public static readonly destroyedEvent: "destroyed" = "destroyed";
   public static readonly closeEvent: "close" = "close";
   public static readonly closedEvent: "closed" = "closed";
+  public static readonly closingEvent: "closing" = "closing";
+  public static readonly developerToolsOpenUrlEvent: "devtools-open-url" = "devtools-open-url";
+  public static readonly developerToolsPartition: string = "desktop-developer-tools";
+  public static readonly developerToolsPreloadFile: string = "../developer-tools-preload.cjs";
+  public static readonly developerToolsFontsChannel: string = "desktop:developerToolsFonts";
+  public static readonly developerToolsScheme: string = "devtools://";
+  public static readonly developerToolsSchemes: readonly string[] = [Resources.developerToolsScheme, "data:", "blob:"];
+  public static readonly developerToolsKeys: readonly string[] = ["F12", "Mod+Shift+I", "Mod+Alt+I"];
+  public static readonly developerToolsPlace: string = "developer-tools";
+  public static readonly developerToolsWidth: number = 1000;
+  public static readonly developerToolsHeight: number = 700;
+  public static readonly developerToolsLabel: string = "Developer tools";
+  public static readonly developerToolsCodeSize: string = "12px";
+  public static readonly developerToolsFonts: readonly string[] = ["--default-font-family"];
+  public static readonly developerToolsCodeFonts: readonly string[] = ["--monospace-font-family", "--source-code-font-family"];
+  public static readonly developerToolsCodeSizes: readonly string[] = ["--monospace-font-size", "--source-code-font-size"];
+  public static readonly panelColor: string = "panel";
+  public static readonly developerToolsColors: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.panelColor, [
+      "--sys-color-cdt-base-container", "--sys-color-cdt-base", "--sys-color-base", "--sys-color-base-container", "--sys-color-base-container-elevated",
+      "--sys-color-header-container", "--sys-color-surface", "--sys-color-surface1", "--sys-color-surface2", "--sys-color-surface3", "--sys-color-surface4",
+      "--sys-color-surface5"
+    ]],
+    ["hover", [
+      "--sys-color-surface-variant", "--sys-color-omnibox-container", "--sys-color-neutral-container", "--sys-color-tonal-container",
+      "--sys-color-state-hover-on-subtle", "--sys-color-state-hover-on-prominent", "--sys-color-state-focus-highlight"
+    ]],
+    ["text", ["--sys-color-on-base", "--sys-color-on-surface", "--sys-color-on-tonal-container"]],
+    ["text-muted", ["--sys-color-on-surface-secondary", "--sys-color-on-surface-subtle"]],
+    ["accent", ["--sys-color-primary", "--sys-color-primary-bright", "--sys-color-state-focus-ring"]],
+    ["border", ["--sys-color-divider", "--sys-color-divider-prominent", "--sys-color-neutral-outline", "--sys-color-outline"]],
+    ["code-keyword", ["--sys-color-token-tag", "--sys-color-token-keyword", "--sys-color-token-atom"]],
+    ["code-variable", ["--sys-color-token-attribute", "--sys-color-token-variable", "--sys-color-token-property"]],
+    ["code-string", ["--sys-color-token-attribute-value", "--sys-color-token-string"]],
+    ["code-regex", ["--sys-color-token-string-special"]],
+    ["code-number", ["--sys-color-token-number"]],
+    ["code-comment", ["--sys-color-token-comment"]],
+    ["code-type", ["--sys-color-token-type", "--sys-color-token-property-special", "--sys-color-token-builtin"]],
+    ["code-function", ["--sys-color-token-definition"]],
+    ["code-meta", ["--sys-color-token-meta"]]
+  ]);
+  public static readonly colorsField: string = "colors";
+  public static readonly fontField: string = "font";
+  public static readonly codeFontField: string = "codeFont";
+  public static readonly facesField: string = "faces";
+  public static readonly familyField: string = "family";
+  public static readonly weightField: string = "weight";
+  public static readonly styleField: string = "style";
+  public static readonly isOpenField: string = "isOpen";
+  public static readonly fontTextPattern: RegExp = /^[\p{L}\p{N} _.,"'%-]{1,500}$/u;
+  public static readonly invalidFont: string = "A font's name, weight and style are short plain text.";
+  public static readonly invalidDeveloperToolsLook: string = "The look for the developer tools is not valid.";
   public static readonly themeUpdatedEvent: "updated" = "updated";
   public static readonly systemThemeSource: "system" = "system";
   public static readonly lightThemeSource: "light" = "light";
@@ -3112,6 +3205,30 @@ export class Resources {
     return `The window's bounds from the runtime could not be kept on this device, so its next start waits for the runtime's: ${reason}`;
   }
 
+  public static formatDeveloperToolsTitle(page: string): string {
+    return String.isNullOrWhitespace(page) ? Resources.developerToolsLabel : `${Resources.developerToolsLabel} - ${page}`;
+  }
+
+  public static formatDeveloperToolsPlaceNotKept(failure: string): string {
+    return `The place of the developer tools' window couldn't be kept, so they open where they were before: ${failure}`;
+  }
+
+  public static formatDeveloperToolsNotOpened(failure: string): string {
+    return `The developer tools of a web view couldn't be opened: ${failure}`;
+  }
+
+  public static formatDeveloperToolsLookInvalid(windowId: number, failure: string): string {
+    return `Window ${windowId}'s look for the developer tools couldn't be read: ${failure}`;
+  }
+
+  public static formatStyle(name: string, value: string): string {
+    return `${name}: ${value} !important;`;
+  }
+
+  public static formatDeveloperToolsStyles(styles: readonly string[]): string {
+    return `:root, body, :host { ${styles.join(" ")} }`;
+  }
+
   public static formatWindowStateFile(window: string): string {
     return window === Resources.mainWindow ? Resources.windowStateFile : `window-state-${window}.json`;
   }
@@ -3633,6 +3750,10 @@ export class Resources {
     return `Web view ${view} has a page or a frame that takes dropped files, or tells of none it refuses: ${reason}`;
   }
 
+  public static formatWebViewHistoryNotHeard(view: string, reason: string): string {
+    return `Web view ${view} doesn't hear whether a page handles the presses for its history: ${reason}`;
+  }
+
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {
     return `Web view ${view} loads a frame without its settings: ${reason}`;
   }
@@ -3940,6 +4061,10 @@ export class Resources {
 
   public static formatSitePage(origin: string): string {
     return `${origin}/`;
+  }
+
+  public static formatHistoryKey(stroke: IKeyStroke): string {
+    return `${stroke.altKey ? "Alt" : "Meta"}+${stroke.code}`;
   }
 
   public static formatHostPage(host: string): string {

@@ -91,6 +91,9 @@ export interface IPreloadChannels {
   readonly webViewPermissionsClear: string;
   readonly webViewEvent: string;
   readonly webViewFind: string;
+  readonly developerToolsClose: string;
+  readonly developerToolsLook: string;
+  readonly developerToolsOpen: string;
   readonly webViewKeep: string;
   readonly webViewExpect: string;
   readonly webViewFocusRelease: string;
@@ -98,6 +101,7 @@ export interface IPreloadChannels {
   readonly webViewMenuLeave: string;
   readonly webViewPress: string;
   readonly webViewInput: string;
+  readonly historyPress: string;
   readonly webViewNavigate: string;
   readonly webViewOpen: string;
   readonly webViewShortcut: string;

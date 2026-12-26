@@ -31,7 +31,8 @@ describe("ShellMenus", () => {
       ["desktop.pageMediaAddress", false, ["desktop.copyVideoAddress", "desktop.copySoundAddress"]],
       ["desktop.pageSpelling", true, []],
       ["desktop.pageEditing", false, ["desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage"]],
-      ["desktop.pageAddress", false, ["desktop.copyPageAddress"]]
+      ["desktop.pageAddress", false, ["desktop.copyPageAddress"]],
+      ["desktop.pageInspect", false, ["desktop.inspectPage"]]
     ]);
     expect(mac.places.find(t => t.name === "desktop.page")?.isMenuBar).toBe(false);
     expect(mac.places.find(t => t.name === "desktop.field")?.isMenuBar).toBe(false);
@@ -102,6 +103,7 @@ describe("ShellMenus", () => {
       ["desktop.notifications", ["desktop.view"]],
       ["desktop.pageAddress", ["desktop.page"]],
       ["desktop.pageEditing", ["desktop.page"]],
+      ["desktop.pageInspect", ["desktop.page"]],
       ["desktop.pageLink", ["desktop.page"]],
       ["desktop.pageMedia", ["desktop.page"]],
       ["desktop.pageMediaAddress", ["desktop.page"]],

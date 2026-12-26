@@ -52,9 +52,42 @@ export class WebViewFrameSessionsTests {
     const guarded = await this.attachAsync("b");
 
     const { ADD, CHOOSERS, RUN } = WebViewFrameSessionsTests;
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
+    Assert.areEqual(`Page.enable,Target.setAutoAttach,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
+    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
     Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async listensForHistoryPressesInAFrameBeforeItRunsWhenItsPaneTakesThem(): Promise<void> {
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
+    this.printGuard.start(this.guest);
+    sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${WebViewFrameSessionsTests.RUN}`));
+
+    const scripts = this.guest.debugger.sent.filter(t => Reflect.get(t.params, "worldName") === "noldova.history");
+    Assert.areEqual("1 true", `${scripts.length} ${Reflect.get(scripts[0]?.params ?? {}, "runImmediately")}`);
+    Assert.isTrue(this.guest.debugger.methods().lastIndexOf(WebViewFrameSessionsTests.ADD) < this.guest.debugger.methods().indexOf(WebViewFrameSessionsTests.RUN));
+  }
+
+  @TestMethod
+  public async listensForHistoryPressesInEveryDocumentAPageOrAFrameShowsAndLogsOneItCantHearUnlessItHasGone(): Promise<void> {
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), true);
+    const show = (id: string, session: string): void =>
+      sessions.receive(this.guest, "Page.frameNavigated", { frame: { id, url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, session);
+    show("frame-1", String.empty);
+    show("frame-2", "a");
+    this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "frame-3", url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, String.empty);
+    const worlds = this.guest.debugger.sent.filter(t => t.method === "Page.createIsolatedWorld" && Reflect.get(t.params, "worldName") === "noldova.history");
+    const heard = worlds.map(t => Reflect.get(t.params, "frameId")).join(",");
+
+    for (const reason of ["No frame for given id found", "Session with given id not found.", "Broken"]) {
+      this.guest.debugger.replies.set("Page.createIsolatedWorld", params => Reflect.get(params, "worldName") === "noldova.history" ? Promise.reject(new Error(reason)) : Promise.resolve({}));
+      show("frame-4", String.empty);
+    }
+    await Condition.waitAsync(() => this.logs.length > 0);
+
+    Assert.areEqual("frame-1,frame-2", heard);
+    Assert.areEqual("Web view 1 doesn't hear whether a page handles the presses for its history: Error: Broken", this.logs.join("|"));
   }
 
   @TestMethod
@@ -83,7 +116,7 @@ export class WebViewFrameSessionsTests {
     navigate(String.empty, "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html");
     attach("inner", "viewer");
     attach("below", "site");
-    await Condition.waitAsync(() => ["inner", "below"].every(name => this.guest.debugger.framed.filter(t => t === `${name} ${ADD}`).length === 3));
+    await Condition.waitAsync(() => ["inner", "below"].every(name => this.guest.debugger.framed.filter(t => t === `${name} ${ADD}`).length === 4));
     this.guest.debugger.framed.splice(0);
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
 
@@ -196,7 +229,7 @@ export class WebViewFrameSessionsTests {
     await yieldTurn();
     this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 4);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
@@ -218,7 +251,7 @@ export class WebViewFrameSessionsTests {
     await yieldTurn();
     this.guest.debugger.replies.set(ADD, () => new Promise(resolve => late.push(() => resolve({ identifier: "1" }))));
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 4);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));
@@ -244,7 +277,7 @@ export class WebViewFrameSessionsTests {
     Assert.isTrue(await this.printGuard.setControlledAsync(true));
     this.guest.debugger.replies.set(ADD, () => isRefused ? Promise.reject(new Error("refused")) : new Promise(() => undefined));
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
-    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 3);
+    await Condition.waitAsync(() => this.guest.debugger.framed.filter(t => t === `a ${ADD}`).length === 4);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     this.guest.debugger.replies.set(ADD, () => Promise.resolve({ identifier: "2" }));

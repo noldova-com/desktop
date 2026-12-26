@@ -2412,6 +2412,28 @@ export declare class FakeRuntimeWebViews extends Fake<IRuntimeWebViews> implemen
   public readonly clearProfileAsync: IRuntimeWebViews["clearProfileAsync"];
 
   /**
+   * Stands in for {@link IRuntimeWebViews.removeKeptEntriesAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerRemoveKeptEntriesAsync(fake: FakeRuntimeWebViews, value: Awaited<ReturnType<IRuntimeWebViews["removeKeptEntriesAsync"]>>): void {
+   *   fake.answer("removeKeptEntriesAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly removeKeptEntriesAsync: IRuntimeWebViews["removeKeptEntriesAsync"];
+
+  /**
    * Stands in for {@link IRuntimeWebViews.onViewEvent}. Records each listener,
    * which {@link FakeRuntimeWebViews.raiseViewEvent} calls and
    * {@link Fake.activeCallsOf} lists until the disposer it returns runs; it

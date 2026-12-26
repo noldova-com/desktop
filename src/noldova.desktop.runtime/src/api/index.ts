@@ -217,6 +217,7 @@ export type { IToolSchemaValidator } from "../interfaces/i-tool-schema.validator
 export type { IToolSessionHost } from "../interfaces/i-tool-session-host.js";
 export type { IToolsContext } from "../interfaces/i-tools-context.js";
 export type { IWebViewFilter } from "../interfaces/i-web-view-filter.js";
+export type { IWebViewKeptEntries } from "../interfaces/i-web-view-kept-entries.js";
 export type { IWebViewRelay } from "../interfaces/i-web-view-relay.js";
 export { AppImageCopyRecord } from "../models/app-image-copy-record.js";
 export { AppImageSource } from "../models/app-image-source.js";

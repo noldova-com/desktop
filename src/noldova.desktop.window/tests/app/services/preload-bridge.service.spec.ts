@@ -116,6 +116,9 @@ describe("PreloadBridgeService", () => {
     actOnWebView: (): Promise<unknown> => Promise.resolve(null),
     actOnWebViewMenu: (): Promise<unknown> => Promise.resolve(true),
     leaveWebViewMenu: (): Promise<unknown> => Promise.resolve(true),
+    openDeveloperTools: (): Promise<boolean> => Promise.resolve(false),
+    closeDeveloperTools: (): Promise<boolean> => Promise.resolve(false),
+    setDeveloperToolsLook: (): void => undefined,
     zoomWebView: (): Promise<unknown> => Promise.resolve(null),
     findInWebView: (): Promise<unknown> => Promise.resolve(null),
     closeWebView: (): void => undefined,
@@ -129,6 +132,7 @@ describe("PreloadBridgeService", () => {
     onWebViewShortcut: (): (() => void) => () => undefined,
     answerWebViewShortcut: (): void => undefined,
     onWebViewInput: (): (() => void) => () => undefined,
+    onHistoryPress: (): (() => void) => () => undefined,
     releaseWebViewFocus: (): void => undefined,
     pressWebView: (): void => undefined,
     answerWebViewBox: (): void => undefined,
@@ -219,6 +223,9 @@ describe("PreloadBridgeService", () => {
     ["no actOnWebView", { ...complete, actOnWebView: null }],
     ["no actOnWebViewMenu", { ...complete, actOnWebViewMenu: null }],
     ["no leaveWebViewMenu", { ...complete, leaveWebViewMenu: null }],
+    ["no openDeveloperTools", { ...complete, openDeveloperTools: null }],
+    ["no closeDeveloperTools", { ...complete, closeDeveloperTools: null }],
+    ["no setDeveloperToolsLook", { ...complete, setDeveloperToolsLook: null }],
     ["no zoomWebView", { ...complete, zoomWebView: null }],
     ["no findInWebView", { ...complete, findInWebView: null }],
     ["no closeWebView", { ...complete, closeWebView: null }],
@@ -232,6 +239,7 @@ describe("PreloadBridgeService", () => {
     ["no onWebViewShortcut", { ...complete, onWebViewShortcut: null }],
     ["no answerWebViewShortcut", { ...complete, answerWebViewShortcut: null }],
     ["no onWebViewInput", { ...complete, onWebViewInput: null }],
+    ["no onHistoryPress", { ...complete, onHistoryPress: null }],
     ["no releaseWebViewFocus", { ...complete, releaseWebViewFocus: null }],
     ["no pressWebView", { ...complete, pressWebView: null }],
     ["no answerWebViewBox", { ...complete, answerWebViewBox: null }],
@@ -1088,6 +1096,20 @@ describe("PreloadBridgeService", () => {
 
     expect(inputs).toEqual(["browser 3 Start", "browser 3 Press"]);
     expect(bridge.webViewCalls).toEqual(["release browser 3", "press browser 3 {\"kind\":\"mouseDown\"}"]);
+  });
+
+  it("passes on each press back or forward with its place in the window, skipping one that isn't whole or asks for something else", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: string[] = [];
+
+    const stop = service.onHistoryPress(t => heard.push(`${t.action} ${t.x} ${t.y}`));
+    for (const value of [{ action: "Back", x: 0.5, y: 0.25 }, { action: "Forward", x: 0, y: 1 }, null, { action: "Reload", x: 0, y: 0 }, { action: "Back", x: "0", y: 0 }, { action: "Back", x: 0 }])
+      bridge.publishHistoryPress(value);
+    stop();
+    bridge.publishHistoryPress({ action: "Back", x: 0, y: 0 });
+
+    expect(heard).toEqual(["Back 0.5 0.25", "Forward 0 1"]);
   });
 
   it("passes on that a view's site is held, with whether a Debian package helps, skipping one that doesn't say it, and that the view left it", () => {

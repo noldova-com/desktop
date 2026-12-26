@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList
+  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellMethods, type WebViewAction, WindowClosed, WindowKeyList
 } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
@@ -184,9 +184,11 @@ export class MainProcess {
     };
     this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
     this.runtime = new RuntimeCaller(() => this.startup.connection);
-    this.placement = new WindowPlacement(
-      t => new LocalWindowStateStore(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.formatWindowStateFile(t), settings.isElevated)), u => log.write(u)),
-      this.startup, this.device, t => log.write(t));
+    const createWindowState = (window: string): LocalWindowStateStore =>
+      new LocalWindowStateStore(
+        options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.formatWindowStateFile(window), settings.isElevated)),
+        t => log.write(t));
+    this.placement = new WindowPlacement(createWindowState, this.startup, this.device, t => log.write(t));
     this.list = new WindowList(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.windowListFile, settings.isElevated)), t => log.write(t),
       settings.isManyWindows);
     this.quits = new QuitControl({
@@ -242,7 +244,8 @@ export class MainProcess {
     this.services = new MainProcessServices(options, this.windows, this.runtime, this.device);
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
       this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection), this.services.fileDialogs,
-      new KeyringNotice(process.platform, this.services.protectedStorage, this.deviceState, electron.app.commandLine, process.programs, process.env));
+      new KeyringNotice(process.platform, this.services.protectedStorage, this.deviceState, electron.app.commandLine, process.programs, process.env),
+      createWindowState(Resources.developerToolsPlace));
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t), () => this.openAbout());
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
@@ -724,6 +727,11 @@ export class MainProcess {
     window.webContents.on(Resources.beforeMouseEvent, (_event, input) =>
       this.webViews.host.noteWindowPress(contentsId, input, () => window.webContents.executeJavaScript(Resources.pressOrderScript)));
     window.webContents.on(Resources.beforeInputEvent, (_event, input) => this.webViews.host.noteWindowKey(contentsId, input));
+    window.on(Resources.appCommandEvent, (_event, command) => {
+      if (this.options.settings.platform === Resources.windowsPlatform)
+        this.tellHistoryPress(open, contentsId, Resources.historyCommands.get(command));
+    });
+    window.on(Resources.swipeEvent, (_event, direction) => this.tellHistoryPress(open, contentsId, Resources.historySwipes.get(direction)));
     window.webContents.on(Resources.renderProcessGoneEvent, () => {
       const ended = this.windows.endPage(contentsId);
       if (!Object.isNull(ended))
@@ -777,6 +785,18 @@ export class MainProcess {
     open.showUnpaintedWithin(Resources.paintShowLimit);
     void this.placement.prepareAsync(open);
     return open;
+  }
+
+  private tellHistoryPress(open: OpenWindow, contentsId: number, action: WebViewAction | undefined): void {
+    if (Object.isUndefined(action))
+      return;
+    const { x, y } = this.options.electron.screen.getCursorScreenPoint();
+    const bounds = open.window.getContentBounds();
+    this.windows.sendTo(contentsId, Resources.historyPressChannel, {
+      [Resources.actionField]: action,
+      [Resources.xField]: (x - bounds.x) / bounds.width,
+      [Resources.yField]: (y - bounds.y) / bounds.height
+    });
   }
 
   private forward(event: Event): void {
