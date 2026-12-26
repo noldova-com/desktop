@@ -139,7 +139,7 @@ export class TemporaryFolderRunnerFixture extends ProcessRunner {
       const { stdout } = !Object.isNull(this.listing)
         ? await TemporaryFolderRunnerFixture.execute(this.listing.command, [...this.listing.commandArguments], { timeout: limit })
         : process.platform === "win32"
-        ? await TemporaryFolderRunnerFixture.execute("pwsh.exe", ["-NoProfile", "-NonInteractive", "-Command", TemporaryFolderRunnerFixture.WINDOWS_PROCESSES], { timeout: limit })
+        ? await TemporaryFolderRunnerFixture.execute("pwsh.exe", ["-NoProfile", "-NonInteractive", "-Command", TemporaryFolderRunnerFixture.WINDOWS_PROCESSES], { timeout: limit, windowsHide: true })
         : await TemporaryFolderRunnerFixture.execute("ps", ["-ww", "-A", "-o", "pid=,ppid=,stat=,etime=,command="], { timeout: limit });
       return stdout.split("\n").map(t => t.trim()).filter(t => t.length > 0).map(t => {
         const [row, parent] = t.split(/\s+/);
