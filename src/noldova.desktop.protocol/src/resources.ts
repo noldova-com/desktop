@@ -472,7 +472,6 @@ export class Resources {
   public static readonly webViewZoomMaximum: number = 5;
   public static readonly webViewZoomHostsLimit: number = 5000;
   public static readonly usualField: string = "usual";
-  public static readonly hostsField: string = "hosts";
   public static readonly bySiteField: string = "bySite";
   public static readonly webViewCommandMember: string = "webViewCommand";
   public static readonly webViewAnsweredMember: string = "webViewAnswered";
