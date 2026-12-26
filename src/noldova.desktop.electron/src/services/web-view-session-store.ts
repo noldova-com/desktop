@@ -25,6 +25,8 @@ export class WebViewSessionStore {
   private readonly storage: ProtectedStorage;
   private readonly log: (text: string) => void;
   private readonly unread: Set<string> = new Set();
+  private readonly open: Map<string, ReadonlySet<string> | null> = new Map();
+  private hasWindows: boolean = false;
   private work: Promise<void> = Promise.resolve();
   private isRefusalLogged: boolean = false;
   private pending: number = 0;
@@ -71,7 +73,8 @@ export class WebViewSessionStore {
       await FolderCreation.createAsync(dirname(file));
       await writeFile(temporary, await this.storage.encryptAsync(isOver ? limited.withActiveOnly().format() : text), { mode: Resources.stagedFileMode });
       await rename(temporary, file);
-      await this.trimAsync(key.module);
+      if (!this.isOpen(key.fileName))
+        await this.trimAsync(key.module);
     });
   }
 
@@ -84,19 +87,26 @@ export class WebViewSessionStore {
   }
 
   public keepWindows(windows: readonly string[]): void {
-    const kept = windows.map(t => WebViewSessionKey.formatWindow(t));
-    this.dropWhere(t => !kept.some(u => t.startsWith(u)));
+    const kept = new Set(windows.map(t => WebViewSessionKey.formatWindow(t)));
+    for (const window of [...this.open.keys()].filter(t => !kept.has(t)))
+      this.open.delete(window);
+    for (const window of kept)
+      this.open.set(window, this.open.get(window) ?? null);
+    this.hasWindows = true;
+    this.dropWhere(t => !kept.has(WebViewSessionKey.windowOf(t)));
   }
 
   public dropWindow(window: string): void {
     const prefix = WebViewSessionKey.formatWindow(window);
+    this.open.delete(prefix);
     this.dropWhere(t => t.startsWith(prefix));
   }
 
   public keepPanes(window: string, panes: readonly WebViewPane[]): void {
     const prefix = WebViewSessionKey.formatWindow(window);
-    const kept = panes.map(t => WebViewSessionKey.formatPane(window, t));
-    this.dropWhere(t => t.startsWith(prefix) && !kept.some(u => t.startsWith(u)));
+    const kept = new Set(panes.map(t => WebViewSessionKey.formatPane(window, t)));
+    this.open.set(prefix, kept);
+    this.dropWhere(t => t.startsWith(prefix) && !kept.has(WebViewSessionKey.paneOf(t)));
   }
 
   public settle(then: () => void): void {
@@ -113,9 +123,16 @@ export class WebViewSessionStore {
     });
   }
 
+  private isOpen(name: string): boolean {
+    const panes = this.open.get(WebViewSessionKey.windowOf(name));
+    if (Object.isUndefined(panes))
+      return !this.hasWindows;
+    return Object.isNull(panes) || panes.has(WebViewSessionKey.paneOf(name));
+  }
+
   private async trimAsync(module: string): Promise<void> {
     const part = `${Resources.webViewSessionSeparator}${WebViewSessionKey.formatModule(module)}`;
-    const files = await this.listAsync(t => t.includes(part));
+    const files = await this.listAsync(t => t.includes(part) && !this.isOpen(t));
     if (files.length <= Resources.webViewSessionLimit)
       return;
     const dated = await Promise.all(files.map(async t => new WebViewSessionFile(t, (await stat(t)).mtimeMs)));

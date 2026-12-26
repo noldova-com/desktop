@@ -44,6 +44,14 @@ export class WebViewSessionKey {
     return `${WebViewSessionKey.formatWindow(window)}${WebViewSessionKey.formatModule(pane.name.owner)}${place}${Resources.webViewSessionSeparator}`;
   }
 
+  public static windowOf(fileName: string): string {
+    return fileName.slice(0, fileName.indexOf(Resources.webViewSessionSeparator) + 1);
+  }
+
+  public static paneOf(fileName: string): string {
+    return fileName.slice(0, fileName.lastIndexOf(Resources.webViewSessionSeparator) + 1);
+  }
+
   private static digest(text: string): string {
     return createHash(Resources.webViewSessionDigest).update(text).digest(Resources.hexEncoding).slice(0, Resources.webViewSessionDigestLength);
   }
