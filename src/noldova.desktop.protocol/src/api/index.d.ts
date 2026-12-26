@@ -953,6 +953,12 @@ export declare enum WebViewEventKind {
   WatchedKey = "WatchedKey",
 
   /**
+   * The person asked for the page before or after with the mouse's side buttons, a swipe or the history keys, in the pane of a view whose module
+   * declares `history`; its details are the `action`, `Back` or `Forward`. Nothing has moved yet: the pane moves the view. Only the window part gets it.
+   */
+  History = "History",
+
+  /**
    * The view's zoom changed, by the window part's call, the person's keys or the mouse wheel, or because the zooms the window part gave the view
    * have another one for the host of a page that came; its details are the `factor`, 1 for 100%, and `bySite`, true for that last one and absent
    * for the others. Only the window part gets it.
@@ -3970,6 +3976,46 @@ export declare class WebViewKey {
 }
 
 /**
+ * The keys that move a pane whose module declares `history` through its pages:
+ * `Alt+ArrowLeft` and `Alt+ArrowRight`, on macOS `Mod+BracketLeft` and
+ * `Mod+BracketRight`.
+ */
+export declare class WebViewHistoryKeys {
+  /**
+   * Lists the keys of a platform.
+   *
+   * @param platform The platform, as Node.js names it, such as `win32`.
+   * @returns The key back, then the key forward.
+   *
+   * @example
+   * ```ts
+   * import { type KeyChord, WebViewHistoryKeys } from "@noldova/desktop.protocol";
+   *
+   * export const keys: readonly KeyChord[] = WebViewHistoryKeys.keysOn("darwin");
+   * ```
+   */
+  public static keysOn(platform: string): readonly KeyChord[];
+
+  /**
+   * Finds what a press asks for.
+   *
+   * @param stroke The press.
+   * @param platform The platform, as Node.js names it, such as `win32`.
+   * @returns `Back` or `Forward`, or `null` for any other key.
+   *
+   * @example
+   * ```ts
+   * import { type IKeyStroke, WebViewAction, WebViewHistoryKeys } from "@noldova/desktop.protocol";
+   *
+   * export function isBack(stroke: IKeyStroke): boolean {
+   *   return WebViewHistoryKeys.find(stroke, "linux") === WebViewAction.Back;
+   * }
+   * ```
+   */
+  public static find(stroke: IKeyStroke, platform: string): WebViewAction | null;
+}
+
+/**
  * A key a module's pane watches in its web views without taking it: the page
  * still gets the key, and Desktop reports it going down and up as
  * `WatchedKey` events, except while a text field has focus.
@@ -4750,6 +4796,13 @@ export declare class WebViewDeclaration {
   public readonly permissions: readonly WebViewPermission[];
 
   /**
+   * Whether the module's pane moves through its pages when the person presses
+   * the mouse's back and forward buttons or the history keys in it; Desktop
+   * then sends the pane `History` events and leaves it those keys.
+   */
+  public readonly history: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -4770,6 +4823,8 @@ export declare class WebViewDeclaration {
    * default.
    * @param permissions What the pages may ask the person for; nothing by
    * default.
+   * @param history Whether the pane takes the mouse's side buttons and the
+   * history keys; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -4786,7 +4841,7 @@ export declare class WebViewDeclaration {
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
-    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[]);
+    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.

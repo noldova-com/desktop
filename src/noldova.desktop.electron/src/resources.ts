@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
+import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -107,6 +107,7 @@ export class Resources {
   public static readonly webViewShortcutChannel: string = "desktop:webViewShortcut";
   public static readonly webViewShortcutAnswerChannel: string = "desktop:webViewShortcutAnswer";
   public static readonly webViewInputChannel: string = "desktop:webViewInput";
+  public static readonly historyPressChannel: string = "desktop:historyPress";
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
@@ -366,6 +367,32 @@ export class Resources {
   public static readonly worldNameField: string = "worldName";
   public static readonly runImmediatelyField: string = "runImmediately";
   public static readonly accessKeyWorld: string = "noldova.accessKeys";
+  public static readonly historyField: string = "history";
+  public static readonly actionField: string = "action";
+  public static readonly historyWorld: string = "noldova.history";
+  public static readonly historyBinding: string = "noldovaNoteHistory";
+  public static readonly historyPressLimit: number = 1000;
+  public static readonly historyPressMemory: number = 2000;
+  public static readonly isTakenField: string = "isTaken";
+  public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
+  public static readonly historyCommands: ReadonlyMap<string, WebViewAction> = new Map([["browser-backward", WebViewAction.Back], ["browser-forward", WebViewAction.Forward]]);
+  public static readonly historySwipes: ReadonlyMap<string, WebViewAction> = new Map([["left", WebViewAction.Back], ["right", WebViewAction.Forward]]);
+  public static readonly appCommandEvent: "app-command" = "app-command";
+  public static readonly swipeEvent: "swipe" = "swipe";
+  public static readonly historyScript: string = `(() => {
+  const tell = (press, event) => setTimeout(() => {
+    if (performance.now() - event.timeStamp < ${Resources.historyPressLimit})
+      globalThis.noldovaNoteHistory?.(JSON.stringify({ press, isTaken: event.defaultPrevented }));
+  });
+  addEventListener("keydown", event => {
+    if (event.isTrusted && !event.repeat && event.altKey !== event.metaKey && !event.ctrlKey && !event.shiftKey)
+      tell(\`\${event.altKey ? "Alt" : "Meta"}+\${event.code}\`, event);
+  }, true);
+  addEventListener("mouseup", event => {
+    if (event.isTrusted && event.button > 2)
+      tell(event.button === 3 ? "back" : "forward", event);
+  }, true);
+})();`;
   public static readonly accessKeyCodePattern: RegExp = /^(?:Key[A-Z]|Digit[0-9])$/;
   public static readonly accessKeyScript: string = `(() => {
   let decided = null;
@@ -959,6 +986,7 @@ export class Resources {
   public static readonly formWorld: string = "noldova.forms";
   public static readonly formBinding: string = "noldovaNoteSecret";
   public static readonly formBindingParams: object = { [Resources.nameField]: Resources.formBinding, [Resources.executionContextNameField]: Resources.formWorld };
+  public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly formReadScript: string = "noldovaForms()";
   public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
   public static readonly formSecretTokens: readonly string[] = ["one-time-code", "current-password", "new-password"];
@@ -1589,6 +1617,7 @@ export class Resources {
     webViewMenuLeave: Resources.webViewMenuLeaveChannel,
     webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
+    historyPress: Resources.historyPressChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
     webViewOpen: Resources.webViewOpenChannel,
     webViewShortcut: Resources.webViewShortcutChannel,
@@ -3693,6 +3722,10 @@ export class Resources {
     return `Web view ${view} has a page or a frame that takes dropped files, or tells of none it refuses: ${reason}`;
   }
 
+  public static formatWebViewHistoryNotHeard(view: string, reason: string): string {
+    return `Web view ${view} doesn't hear whether a page handles the presses for its history: ${reason}`;
+  }
+
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {
     return `Web view ${view} loads a frame without its settings: ${reason}`;
   }
@@ -4000,6 +4033,10 @@ export class Resources {
 
   public static formatSitePage(origin: string): string {
     return `${origin}/`;
+  }
+
+  public static formatHistoryKey(stroke: IKeyStroke): string {
+    return `${stroke.altKey ? "Alt" : "Meta"}+${stroke.code}`;
   }
 
   public static formatHostPage(host: string): string {

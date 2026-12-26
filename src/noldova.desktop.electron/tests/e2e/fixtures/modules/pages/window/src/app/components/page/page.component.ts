@@ -185,12 +185,19 @@ export class PageComponent {
       this.findAsync(id, key).catch((error: unknown) => this.failure.set(`The search failed: ${String(error)}`));
     if (!Object.isNull(address))
       void this.handles[1]?.navigateAsync(address);
+    if (event.kind === WebViewEventKind.History)
+      this.moveAsync(id, String(event.details["action"])).catch((error: unknown) => this.failure.set(`The move failed: ${String(error)}`));
     if (key === "zooms")
       Promise.all(this.handles.map(t => t.setZoomsAsync(PageComponent.ZOOMS))).then(() => this.layer.set("zooms"), (error: unknown) => this.failure.set(`The zooms failed: ${String(error)}`));
     if (key === "tools")
       this.toggleToolsAsync(id).catch((error: unknown) => this.failure.set(`The developer tools failed: ${String(error)}`));
     if (key === "mark")
       this.markAsync(id).catch((error: unknown) => this.failure.set(`The layer failed: ${String(error)}`));
+  }
+
+  private async moveAsync(id: string, action: string): Promise<void> {
+    const handle = this.handles.find(t => t.id === id);
+    await (action === "Back" ? handle?.goBackAsync() : handle?.goForwardAsync());
   }
 
   private async toggleToolsAsync(id: string): Promise<void> {

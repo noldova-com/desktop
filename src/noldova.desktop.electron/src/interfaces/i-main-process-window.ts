@@ -61,5 +61,7 @@ export interface IMainProcessWindow {
   on(event: "hide", listener: () => void): unknown;
   on(event: "focus", listener: () => void): unknown;
   on(event: "page-title-updated", listener: (event: IPreventableEvent, title: string) => void): unknown;
+  on(event: "app-command", listener: (event: IPreventableEvent, command: string) => void): unknown;
+  on(event: "swipe", listener: (event: IPreventableEvent, direction: string) => void): unknown;
   once(event: "closed", listener: () => void): unknown;
 }

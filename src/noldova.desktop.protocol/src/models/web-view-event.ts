@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { WebViewAction } from "../enums/web-view-action.js";
 import { WebViewEventKind } from "../enums/web-view-event-kind.js";
 import { WebViewPermission } from "../enums/web-view-permission.js";
 import { Resources } from "../resources.js";
@@ -34,6 +35,7 @@ export class WebViewEvent {
   private static readonly FACTOR: (value: unknown) => boolean = t => Object.isNumber(t) && t >= Resources.webViewZoomMinimum && t <= Resources.webViewZoomMaximum;
   private static readonly ICON: (value: unknown) => boolean = t => Object.isNull(t) || (Object.isString(t) && t.length <= Resources.webViewIconLengthLimit && Resources.webViewIconPattern.test(t));
   private static readonly PERMISSION_LIST: (value: unknown) => boolean = t => Array.isArray(t) && t.length > 0 && new Set(t).size === t.length && t.every(u => WebViewEvent.PERMISSIONS.includes(String(u)));
+  private static readonly MOVE: (value: unknown) => boolean = t => t === WebViewAction.Back || t === WebViewAction.Forward;
   private static readonly DETAILS: Readonly<Record<WebViewEventKind, ReadonlyMap<string, (value: unknown) => boolean>>> = {
     [WebViewEventKind.Opened]: new Map([[Resources.paneField, WebViewEvent.OBJECT], [Resources.profileKeyField, WebViewEvent.TEXT]]),
     [WebViewEventKind.Closed]: new Map(),
@@ -67,6 +69,7 @@ export class WebViewEvent {
     [WebViewEventKind.Dropped]: new Map([[Resources.countField, WebViewEvent.WHOLE]]),
     [WebViewEventKind.Key]: new Map([[Resources.nameField, WebViewEvent.TEXT]]),
     [WebViewEventKind.WatchedKey]: new Map([[Resources.nameField, WebViewEvent.TEXT], [Resources.isDownField, WebViewEvent.FLAG]]),
+    [WebViewEventKind.History]: new Map([[Resources.actionField, WebViewEvent.MOVE]]),
     [WebViewEventKind.Zoom]: new Map([[Resources.factorField, WebViewEvent.FACTOR], [Resources.bySiteField, WebViewEvent.FLAG_OR_ABSENT]]),
     [WebViewEventKind.Found]: new Map([[Resources.matchesField, WebViewEvent.COUNT], [Resources.activeField, WebViewEvent.COUNT]]),
     [WebViewEventKind.Favicon]: new Map([[Resources.imageField, WebViewEvent.ICON]]),

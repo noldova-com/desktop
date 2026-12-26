@@ -194,6 +194,7 @@ class Preload {
       onWebViewShortcut: (listener: (stroke: unknown) => void): (() => void) => this.listen("webViewShortcut", listener),
       answerWebViewShortcut: (press: unknown, hasRun: unknown): void => this.send("webViewShortcutAnswer", press, hasRun),
       onWebViewInput: (listener: (input: unknown) => void): (() => void) => this.listen("webViewInput", listener),
+      onHistoryPress: (listener: (press: unknown) => void): (() => void) => this.listen("historyPress", listener),
       releaseWebViewFocus: (moduleId: string, view: string): void => this.send("webViewFocusRelease", moduleId, view),
       pressWebView: (moduleId: string, view: string, press: unknown): void => this.send("webViewPress", moduleId, view, press),
       answerWebViewBox: (moduleId: string, view: string, answer: unknown): void => this.send("webViewBox", moduleId, view, answer),

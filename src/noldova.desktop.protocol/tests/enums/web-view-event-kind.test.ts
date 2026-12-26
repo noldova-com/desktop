@@ -13,6 +13,6 @@ import { WebViewEventKind } from "@noldova/desktop.protocol";
 export class WebViewEventKindTests {
   @TestMethod
   public namesEveryKindByItsMember(): void {
-    Assert.areEqual("Opened,Closed,State,LoadFailed,NavigationRefused,LinkPressed,PageUsed,FrameNavigationRefused,PopUpRefused,Crashed,ProfileCleared,RequestRefused,PermissionRequested,PermissionSettled,PermissionUsed,FilesGiven,NewWindowRequested,Protocol,Dropped,Key,WatchedKey,Zoom,Found,Favicon,Controlled,FullScreen,Download,DownloadsRunning,ContextMenu,DeveloperTools", Object.values(WebViewEventKind).join(","));
+    Assert.areEqual("Opened,Closed,State,LoadFailed,NavigationRefused,LinkPressed,PageUsed,FrameNavigationRefused,PopUpRefused,Crashed,ProfileCleared,RequestRefused,PermissionRequested,PermissionSettled,PermissionUsed,FilesGiven,NewWindowRequested,Protocol,Dropped,Key,WatchedKey,History,Zoom,Found,Favicon,Controlled,FullScreen,Download,DownloadsRunning,ContextMenu,DeveloperTools", Object.values(WebViewEventKind).join(","));
   }
 }

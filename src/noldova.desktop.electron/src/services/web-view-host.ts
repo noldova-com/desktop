@@ -30,6 +30,7 @@ import {
   WebViewPermissionAnswer,
   WebViewPrivacy,
   WebViewSitePermission,
+  WebViewHistoryKeys,
   WebViewZooms,
   type IKeyStroke,
   type WebViewCommand,
@@ -101,7 +102,7 @@ export class WebViewHost {
   private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
   private static readonly ANSWERS: readonly WebViewPermissionAnswer[] = Object.values(WebViewPermissionAnswer);
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
-  private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
+  private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
     WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools];
 
@@ -267,7 +268,13 @@ export class WebViewHost {
       this.inspectable.add(open);
     open.downloads.open(rules, () => this.downloads.cancelWaiting(info.id));
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
-    return { [Resources.viewField]: info.toJson(), [Resources.partitionField]: partition, [Resources.keysField]: declaration.keys.flatMap(t => t.keysOn(this.platform).map(u => u.text)) };
+    const keys = [...declaration.keys.flatMap(t => t.keysOn(this.platform)), ...declaration.history ? WebViewHistoryKeys.keysOn(this.platform) : []];
+    return {
+      [Resources.viewField]: info.toJson(),
+      [Resources.partitionField]: partition,
+      [Resources.keysField]: keys.map(t => t.text),
+      ...declaration.history ? { [Resources.historyField]: true } : {}
+    };
   }
 
   public async attachAsync(windowId: number, module: unknown, view: unknown, contentsId: unknown): Promise<JsonObject | null> {

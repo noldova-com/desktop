@@ -1339,7 +1339,7 @@ test.describe("web views", () => {
       const byTheModule = await takeSentAsync();
 
       expect(["Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate"].map(t => byTheHost.includes(t))).toEqual([true, true, true]);
-      const hostsBindings = [["noldovaNoteLink", "noldova.linkRecord"], ["noldovaNoteFile", "noldova.files"]].map(([name, executionContextName]) => `Runtime.addBinding ${JSON.stringify({ name, executionContextName })}`);
+      const hostsBindings = [["noldovaNoteLink", "noldova.linkRecord"], ["noldovaNoteFile", "noldova.files"], ["noldovaNoteHistory", "noldova.history"]].map(([name, executionContextName]) => `Runtime.addBinding ${JSON.stringify({ name, executionContextName })}`);
       expect(byTheHost.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate" && !hostsBindings.includes(t))).toEqual([]);
       expect(byTheModule.filter(t => t.startsWith("Runtime.") && !hostsBindings.includes(t))).toEqual(["Runtime.enable", "Runtime.disable"]);
     }
