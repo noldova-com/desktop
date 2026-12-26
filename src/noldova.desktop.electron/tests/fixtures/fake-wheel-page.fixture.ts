@@ -15,12 +15,12 @@ import { Resources } from "../../src/resources.js";
 
 export class FakeWheelPage {
   private readonly page: object;
-  private timers: readonly (() => void)[] = [];
+  private readonly timers: Map<number, () => void> = new Map<number, () => void>();
+  private lastTimer: number = 0;
 
   public readonly told: string[] = [];
   public listeners: readonly ((event: object) => void)[] = [];
   public options: object = {};
-  public now: number = 0;
 
   public constructor() {
     this.page = createContext({
@@ -32,10 +32,15 @@ export class FakeWheelPage {
         this.listeners = this.listeners.filter(t => t !== listener);
       },
       devicePixelRatio: 2,
-      performance: { now: () => this.now },
       noldovaNoteWheel: (report: string) => this.told.push(report),
       setTimeout: (action: () => void) => {
-        this.timers = [...this.timers, action];
+        this.lastTimer += 1;
+        this.timers.set(this.lastTimer, action);
+        return this.lastTimer;
+      },
+      clearTimeout: (timer: number | undefined) => {
+        if (!Object.isUndefined(timer))
+          this.timers.delete(timer);
       }
     });
   }
@@ -58,9 +63,9 @@ export class FakeWheelPage {
   }
 
   public runTimers(): void {
-    const { timers } = this;
-    this.timers = [];
-    for (const run of timers)
+    const waiting = [...this.timers.values()];
+    this.timers.clear();
+    for (const run of waiting)
       run();
   }
 }

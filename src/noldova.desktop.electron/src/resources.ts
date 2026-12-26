@@ -393,39 +393,45 @@ export class Resources {
   public static readonly wheelZoomDistance: number = 100;
   public static readonly wheelZoomRests: number = 2;
   public static readonly wheelZoomEndTime: number = 150;
+  public static readonly wheelTurnInterval: number = 8;
   public static readonly wheelNotchSize: number = 120;
   public static readonly wheelNotchDrift: number = 0.05;
   public static readonly mouseWheelType: string = "mouseWheel";
   public static readonly metaKeyName: string = "Meta";
   public static readonly notchesField: string = "notches";
   public static readonly ratioField: string = "ratio";
+  public static readonly timeField: string = "time";
   public static readonly isNewField: string = "isNew";
   public static readonly wheelWorld: string = "noldova.wheel";
   public static readonly wheelBinding: string = "noldovaNoteWheel";
   public static readonly wheelScript: string = `globalThis.noldovaHoldWheel ??= (() => {
   let isHeld = false;
   let isHeard = false;
-  let last = -Infinity;
-  const isOver = at => at - last > ${Resources.wheelZoomEndTime};
+  let isOver = true;
+  let isNew = true;
+  let timer;
   const hear = event => {
-    const isNew = isOver(event.timeStamp);
-    if (!event.isTrusted || !event.cancelable || event.defaultPrevented || event.ctrlKey || isNew && (!event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)))
+    if (!event.isTrusted || !event.cancelable || event.defaultPrevented || event.ctrlKey || isOver && (!event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)))
       return;
     event.preventDefault();
-    last = event.timeStamp;
-    if (event.metaKey && event.deltaY !== 0)
-      globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, isNew }));
+    isOver = false;
+    clearTimeout(timer);
+    timer = setTimeout(end, ${Resources.wheelZoomEndTime});
+    if (!event.metaKey || event.deltaY === 0)
+      return;
+    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, isNew }));
+    isNew = false;
   };
   const leave = () => {
-    if (isHeld || !isHeard)
+    if (isHeld || !isHeard || !isOver)
       return;
-    const now = performance.now();
-    if (!isOver(now)) {
-      setTimeout(leave, last + ${Resources.wheelZoomEndTime} + 1 - now);
-      return;
-    }
     isHeard = false;
     removeEventListener("wheel", hear);
+  };
+  const end = () => {
+    isOver = true;
+    isNew = true;
+    leave();
   };
   return held => {
     isHeld = held;

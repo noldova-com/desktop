@@ -2743,7 +2743,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private hadRelay(): boolean {
-    return !Object.isUndefined(this.lastRelay) && this.now() - this.lastRelay < Resources.historyPressMemory;
+    return this.relayedInputs > 0 || !Object.isUndefined(this.lastRelay) && this.now() - this.lastRelay < Resources.historyPressMemory;
   }
 
   private noteMouseOver(): void {

@@ -4055,6 +4055,7 @@ export class OpenWebViewTests {
   @TestData("darwin", "mouseMove", "", "Zoom {\"factor\":1.1}|Zoom {\"factor\":1}")
   @TestData("darwin", "mouseWheel", "", "Zoom {\"factor\":1.1}|Zoom {\"factor\":1}")
   @TestData("darwin", "mouseMove", "an agent's input", "")
+  @TestData("darwin", "mouseMove", "an agent's input that a busy page still holds", "")
   @TestData("darwin", "mouseMove", "a crash", "")
   @TestData("darwin", "", "", "")
   @TestData("linux", "mouseMove", "", "")
@@ -4065,6 +4066,11 @@ export class OpenWebViewTests {
     await OpenWebViewTests.showFramesAsync(harness);
     if (other === "an agent's input")
       await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
+    if (other === "an agent's input that a busy page still holds") {
+      contents.debugger.replies.set("Input.dispatchMouseEvent", () => new Promise(() => undefined));
+      void harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000).catch(() => undefined);
+      harness.time += 2000;
+    }
     if (input === "mouseWheel")
       contents.emit("input-event", {}, { type: input });
     else if (input.length > 0)
@@ -4076,8 +4082,8 @@ export class OpenWebViewTests {
     harness.events.length = 0;
     const isHeard = contents.debugger.sent.some(t => String(Reflect.get(t.params, "expression")).endsWith("noldovaHoldWheel(true);"));
     for (const [down = 0, notches = 0] of isHeard ? [[-40, 1], [40, -1]] : [])
-      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches: notches / harness.open.zoom, ratio: harness.open.zoom, isNew: true }) });
-    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down: 7, notches: -0.2, ratio: 1, isNew: true }) });
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches: notches / harness.open.zoom, ratio: harness.open.zoom, time: 1000, isNew: true }) });
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down: 7, notches: -0.2, ratio: 1, time: 1000, isNew: true }) });
 
     Assert.areEqual(expected, harness.describe());
     Assert.areEqual(platform === "darwin" && input.length > 0, isHeard);

@@ -103,7 +103,7 @@ export class WebViewWheelZoomTests {
 
   @TestMethod
   public takesOnlyItsOwnReports(): void {
-    const turn = { down: 26, notches: -0.65, ratio: 2, isNew: true };
+    const turn = { down: 26, notches: -0.65, ratio: 2, time: 1000.5, isNew: true };
     const taken = [["Runtime.bindingCalled", "noldovaNoteWheel"], ["Runtime.bindingCalled", "noldovaNoteHistory"], ["Page.loadEventFired", "noldovaNoteWheel"]]
       .map(([method = String.empty, name]) => this.zoom.receive(this.guest, method, { name, payload: JSON.stringify(turn) }, String.empty));
 
@@ -117,19 +117,14 @@ export class WebViewWheelZoomTests {
     page.hold(true);
     const first = page.turn(1000, { deltaY: 40, wheelDeltaY: -120 });
     const second = page.turn(1100, { deltaY: 2 });
-    page.now = 1100;
     page.hold(false);
-    const stillHeard = page.listeners.length;
     const late = page.turn(1200, { deltaY: 5, metaKey: false });
-    page.now = 1251;
-    page.runTimers();
-    const afterALateTurn = page.listeners.length;
-    page.now = 1351;
+    const stillHeard = page.listeners.length;
     page.runTimers();
 
     Assert.areEqual("true,true,true", [first, second, late].join(","));
-    Assert.areEqual("[{\"down\":40,\"notches\":-1,\"ratio\":2,\"isNew\":true},{\"down\":2,\"notches\":0,\"ratio\":2,\"isNew\":false}]", `[${page.told.join(",")}]`);
-    Assert.areEqual("1,1,0", [stillHeard, afterALateTurn, page.listeners.length].join(","));
+    Assert.areEqual("[{\"down\":40,\"notches\":-1,\"ratio\":2,\"time\":1000,\"isNew\":true},{\"down\":2,\"notches\":0,\"ratio\":2,\"time\":1100,\"isNew\":false}]", `[${page.told.join(",")}]`);
+    Assert.areEqual("1,0", [stillHeard, page.listeners.length].join(","));
     Assert.areEqual(JSON.stringify({ passive: false }), JSON.stringify(page.options));
   }
 
@@ -137,10 +132,8 @@ export class WebViewWheelZoomTests {
   public listensOnWhenCmdGoesDownAgainBeforeTheScrollEnds(): void {
     const page = WebViewWheelZoomTests.open();
     page.turn(1000, { deltaY: 2 });
-    page.now = 1000;
     page.hold(false);
     page.hold(true);
-    page.now = 2000;
     page.runTimers();
     const held = page.listeners.length;
     page.hold(false);
@@ -162,6 +155,30 @@ export class WebViewWheelZoomTests {
     const isStopped = page.turn(1000, JSON.parse(change));
 
     Assert.areEqual("false,0", `${isStopped},${page.told.length}`);
+  }
+
+  @TestMethod
+  public takesAGapForANewScrollOnlyOnceThePageWasFreeForIt(): void {
+    const page = WebViewWheelZoomTests.open();
+    page.turn(1000);
+    const whileBusy = page.turn(1400, { metaKey: false });
+    page.turn(1800);
+    page.runTimers();
+    const withoutCmd = page.turn(2200, { metaKey: false });
+    page.turn(2300);
+
+    Assert.areEqual("true,false", [whileBusy, withoutCmd].join(","));
+    Assert.areEqual("true,false,true", page.told.map(t => /"isNew":(true|false)/.exec(t)?.[1]).join(","));
+  }
+
+  @TestMethod
+  public tellsOfANewScrollWithItsFirstTurnThatGoesSomewhere(): void {
+    const page = WebViewWheelZoomTests.open();
+    const isStopped = page.turn(1000, { deltaY: 0 });
+    page.turn(1008);
+    page.turn(1016);
+
+    Assert.areEqual("true|true,false", `${isStopped}|${page.told.map(t => /"isNew":(true|false)/.exec(t)?.[1]).join(",")}`);
   }
 
   @TestMethod

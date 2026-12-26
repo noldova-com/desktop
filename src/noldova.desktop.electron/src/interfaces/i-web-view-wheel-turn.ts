@@ -10,5 +10,6 @@ export interface IWebViewWheelTurn {
   readonly down: number;
   readonly notches: number;
   readonly ratio: number;
+  readonly time: number;
   readonly isNew: boolean;
 }
