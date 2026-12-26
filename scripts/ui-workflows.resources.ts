@@ -62,7 +62,7 @@ export class UiWorkflowsResources {
   public static readonly building: string = "Building the test build and its variants for the UI workflows...\n";
 
   public static formatSpecFilter(spec: string): string {
-    return `[\\\\/]${spec.split("/").map(t => RegExp.escape(t)).join("[\\\\/]")}$`;
+    return `[\\\\/]${`${UiWorkflowsResources.specFolder}${spec}`.split("/").map(t => RegExp.escape(t)).join("[\\\\/]")}$`;
   }
 
   public static formatShard(part: number, count: number, specs: readonly string[]): string {

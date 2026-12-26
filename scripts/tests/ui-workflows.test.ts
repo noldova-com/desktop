@@ -72,15 +72,19 @@ describe("the UI workflows' shards", () => {
     assert.deepEqual(folder.ran.slice(-2), formatRun(folder, ...specs.map(t => UiWorkflowsResources.formatSpecFilter(t))));
   });
 
-  it("leaves the split to Playwright when the run names its specs, or when a shard gets no file", async () => {
+  it("leaves the split to Playwright when the run names its specs, or for every shard when there are fewer files than shards", async () => {
     await using folder = await UiWorkflowsFolderFixture.createAsync();
     await folder.addSpecsAsync(["quit.spec.ts"]);
 
     await folder.runWorkflowsAsync(["--shard=1/2", "quit.spec.ts"]);
     const named = folder.ran.slice(-2);
-    await folder.runWorkflowsAsync(["--shard=2/2"]);
+    const few: (readonly string[])[] = [];
+    for (const shard of ["--shard=1/2", "--shard=2/2"]) {
+      await folder.runWorkflowsAsync([shard]);
+      few.push(folder.ran.slice(-2));
+    }
 
     assert.deepEqual(named, formatRun(folder, "--shard=1/2", "quit.spec.ts"));
-    assert.deepEqual(folder.ran.slice(-2), formatRun(folder, "--shard=2/2"));
+    assert.deepEqual(few, [formatRun(folder, "--shard=1/2"), formatRun(folder, "--shard=2/2")]);
   });
 });

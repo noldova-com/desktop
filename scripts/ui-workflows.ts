@@ -94,9 +94,9 @@ export class UiWorkflows {
     const specs = (await this.files.listAsync())
       .filter(t => t.startsWith(UiWorkflowsResources.specFolder) && t.endsWith(UiWorkflowsResources.specSuffix))
       .map(t => t.slice(UiWorkflowsResources.specFolder.length));
-    const chosen = shard.choose(specs, UiWorkflowsResources.specSeconds, UiWorkflowsResources.builds);
-    if (chosen.length === 0)
+    if (specs.length < shard.count)
       return playwrightArguments;
+    const chosen = shard.choose(specs, UiWorkflowsResources.specSeconds, UiWorkflowsResources.builds);
     this.output.write(UiWorkflowsResources.formatShard(shard.part, shard.count, chosen));
     return chosen.map(t => UiWorkflowsResources.formatSpecFilter(t));
   }

@@ -49,11 +49,13 @@ describe("a shard of the UI workflows", () => {
     assert.deepEqual([...UiWorkflowsResources.specSeconds.keys()].filter(t => !existsSync(path.join(UiWorkflowsResources.endToEndProject, t))), []);
   });
 
-  it("matches only the named file, on Windows paths too", () => {
-    const filter = new RegExp(UiWorkflowsResources.formatSpecFilter("nested/quit.spec.ts"), "gi");
-    const found = ["/repo/nested/quit.spec.ts", "C:\\repo\\nested\\quit.spec.ts", "/repo/nested/tray-quit.spec.ts", "/repo/nested/quit.spec.tsx"].filter(t => t.search(filter) >= 0);
+  it("matches only the named file, on Windows paths too, and not one of the same name in another folder", () => {
+    const folder = `/repo/${UiWorkflowsResources.endToEndProject}`;
+    const files = ["quit.spec.ts", "tray-quit.spec.ts", "quit.spec.tsx", "nested/quit.spec.ts"].map(t => `${folder}/${t}`);
+    const paths = [...files, ...files.map(t => `C:${t.replaceAll("/", "\\")}`)];
+    const find = (spec: string): readonly number[] => paths.flatMap((t, i) => t.search(new RegExp(UiWorkflowsResources.formatSpecFilter(spec), "gi")) >= 0 ? [i] : []);
 
-    assert.deepEqual(found, ["/repo/nested/quit.spec.ts", "C:\\repo\\nested\\quit.spec.ts"]);
+    assert.deepEqual([find("quit.spec.ts"), find("nested/quit.spec.ts")], [[0, 4], [3, 7]]);
   });
 
   for (const names of [[], ["--shard=1/1"], ["--shard=0/3"], ["quit.spec.ts"], ["--shard=1/3", "quit.spec.ts"], ["--shard=1/3", "--headed"]])
