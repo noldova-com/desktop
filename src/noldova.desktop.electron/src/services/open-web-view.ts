@@ -149,7 +149,7 @@ export class OpenWebView implements IWebViewPressTarget {
   private readonly lookupsSettled: (() => void)[] = [];
   private readonly redirects: Set<number> = new Set();
   private readonly pagePolicies: Map<number, WebViewNavigationPolicy> = new Map();
-  private isSendingRelayKeys: boolean = false;
+  private noteRelayKeySent: (() => void) | null = null;
   private accessKeyPress: IKeyStroke | null = null;
   private readonly enabledDomains: Map<string, EnabledDomain> = new Map();
   private readonly replays: IKeyStroke[] = [];
@@ -324,7 +324,8 @@ export class OpenWebView implements IWebViewPressTarget {
     this.sites = sites;
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log, declaration.history);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
-    this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving, (guest, method, params) => this.typeAsync(guest, method, params));
+    this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving,
+      (guest, method, params, noteSent) => this.typeAsync(guest, method, params, noteSent));
     this.pause = new WebViewPause(info.id, () => this.dropInput(), waitAsync, log);
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, () => this.noteFilesGiven(), log);
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
@@ -2886,7 +2887,7 @@ export class OpenWebView implements IWebViewPressTarget {
 
   private hearKey(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {
     const observed = new ObservedPreventableEvent(event);
-    if (!this.isSendingRelayKeys)
+    if (Object.isNull(this.noteRelayKeySent))
       this.watchInput(guest, input);
     this.judgeInput(guest, observed, input);
     if (observed.isPrevented || !Resources.everyFrameKeyTypes.includes(input.type))
@@ -2921,14 +2922,14 @@ export class OpenWebView implements IWebViewPressTarget {
       this.accessKeyPress = null;
     if (this.isAnswerAwaited || this.undeliveredInputs.length > 0) {
       event.preventDefault();
-      const held = new WebViewHeldInput(input, this.isSendingRelayKeys ? HeldInputKind.Relayed : HeldInputKind.Typed);
+      const held = new WebViewHeldInput(input, Object.isNull(this.noteRelayKeySent) ? HeldInputKind.Typed : HeldInputKind.Relayed, this.noteRelayKeySent);
       if (this.isAnswerAwaited)
         this.heldInputs = [...this.heldInputs, held];
       else
         this.undeliveredInputs = [...this.undeliveredInputs, held];
       return;
     }
-    if (this.isSendingRelayKeys) {
+    if (!Object.isNull(this.noteRelayKeySent)) {
       if (isDown)
         this.noteHistoryKey(stroke);
       return;
@@ -3034,7 +3035,7 @@ export class OpenWebView implements IWebViewPressTarget {
       if (heldInput.kind === HeldInputKind.Declined)
         this.replay(guest, heldInput.input);
       else
-        this.send(guest, heldInput.input, heldInput.kind === HeldInputKind.Relayed);
+        this.send(guest, heldInput.input, heldInput.noteSent);
     }
     this.noteKeysDelivered();
   }
@@ -3047,9 +3048,9 @@ export class OpenWebView implements IWebViewPressTarget {
       guest.sendInputEvent(event);
   }
 
-  private send(guest: IWebViewContents, input: IWebViewInput, isRelayed: boolean): void {
+  private send(guest: IWebViewContents, input: IWebViewInput, noteSent: (() => void) | null): void {
     const events = WebViewKeyInput.fromInput(input, this.platform);
-    if (isRelayed) {
+    if (!Object.isNull(noteSent)) {
       this.relays += 1;
       this.menu.noteAgentInput();
       this.lastRelay = this.now();
@@ -3057,22 +3058,24 @@ export class OpenWebView implements IWebViewPressTarget {
       if (Resources.keyDownInputs.includes(input.type))
         this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
       this.relayCopies += events.filter(t => Resources.personInputTypes.includes(t.type)).length;
-      this.sendRelayKeys(guest, events);
+      this.sendRelayKeys(guest, events, noteSent);
       return;
     }
     for (const event of events)
       guest.sendInputEvent(event);
   }
 
-  private sendRelayKeys(guest: IWebViewContents, events: readonly IWebViewKeyEvent[]): void {
-    this.isSendingRelayKeys = true;
+  private sendRelayKeys(guest: IWebViewContents, events: readonly IWebViewKeyEvent[], noteSent: () => void): void {
+    this.noteRelayKeySent = noteSent;
     try {
       for (const event of events)
         guest.sendInputEvent(event);
     }
     finally {
-      this.isSendingRelayKeys = false;
+      this.noteRelayKeySent = null;
     }
+    if (![...this.heldInputs, ...this.undeliveredInputs].some(t => t.noteSent === noteSent))
+      noteSent();
   }
 
   private emitRefusedNavigation(url: string, isRedirect: boolean, isFromPress: boolean): void {
@@ -3136,14 +3139,15 @@ export class OpenWebView implements IWebViewPressTarget {
       .then(evaluated => OpenWebView.readObject(OpenWebView.readObject(evaluated)?.[Resources.resultField])?.[Resources.valueField], () => undefined);
   }
 
-  private async typeAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
+  private async typeAsync(guest: IWebViewContents, method: string, params: JsonObject, noteSent: () => void): Promise<unknown> {
     if (method === Resources.insertTextMethod) {
+      noteSent();
       await guest.insertText(WebViewKeyInput.readTyped(params));
       return {};
     }
     const events = WebViewKeyInput.readPressed(params);
     OpenWebView.expectKeys(guest);
-    this.sendRelayKeys(guest, events);
+    this.sendRelayKeys(guest, events, noteSent);
     if (this.focus.isHeld && WebViewKeyInput.endsStroke(events))
       await this.untilKeysHandledAsync(guest);
     return {};

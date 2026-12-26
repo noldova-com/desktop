@@ -1230,7 +1230,28 @@ export class OpenWebViewTests {
     await OpenWebViewTests.drainAsync();
 
     Assert.areEqual("1 null PagePaused", OpenWebViewTests.describe(answer));
+    Assert.isTrue(answer.failure?.message?.includes("nothing was sent") === true);
     Assert.areEqual("keyDown k,keyDown b,char b", contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+  }
+
+  @TestMethod
+  public async saysThatAHeldKeyMayHaveReachedThePageOnceItWasSentOnBeforeThePause(): Promise<void> {
+    const harness = await OpenWebViewTests.holdRelayedKeyAsync();
+    const { contents } = harness;
+
+    const answering = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA" }, 1000);
+    await Condition.waitAsync(() => contents.inputs.length > 0);
+    await OpenWebViewTests.drainAsync();
+    contents.inputs.splice(0);
+    contents.debugger.replies.set("Runtime.evaluate", () => new Promise(() => undefined));
+    harness.answers.forEach(t => t(true));
+    await OpenWebViewTests.drainAsync();
+    contents.debugger.receive("Debugger.paused", {});
+    const answer = await answering;
+
+    Assert.areEqual("keyDown a,char a", contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+    Assert.areEqual("1 null PagePaused", OpenWebViewTests.describe(answer));
+    Assert.isTrue(answer.failure?.message?.includes("may already have reached the page") === true);
   }
 
   @TestMethod
