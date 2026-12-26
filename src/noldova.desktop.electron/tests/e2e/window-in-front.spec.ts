@@ -12,10 +12,13 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
 test.describe("a window part's signal for the app's window in front", () => {
+  test.use({ mainProcessArguments: process.platform === "linux" ? ["--password-store=gnome-libsecret"] : [] });
+
   let sessions: WebViewSessionsFixture;
 
   test.beforeEach(async ({ mainProcess }) => {
     sessions = await WebViewSessionsFixture.startAsync(mainProcess);
+    await sessions.standInAsync();
     await sessions.showTwoPagesAsync();
   });
 
@@ -34,10 +37,8 @@ test.describe("a window part's signal for the app's window in front", () => {
     await bringToFrontAsync(mainProcess);
     await expect(content).toHaveAttribute("data-in-front", "true");
 
-    const added = application.waitForEvent("window");
     await window.keyboard.press("ControlOrMeta+Shift+N");
-    const second = await added;
-    await expect(second.locator("nol-window")).toBeVisible();
+    await expect.poll(async () => (await mainProcess.readWindowIdsAsync()).length).toBe(2);
     await expect(content).toHaveAttribute("data-in-front", "false");
     await mainProcess.checkpointAsync("window-behind-another");
 
