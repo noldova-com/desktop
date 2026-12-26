@@ -8455,8 +8455,10 @@ export class OpenWebViewTests {
   }
 
   private static async linkAsync(harness: OpenWebViewHarness, name: string | null): Promise<void> {
-    if (!Object.isNull(name))
+    if (!Object.isNull(name)) {
+      harness.time += 1000;
       harness.contents.emit("update-target-url", {}, name === String.empty ? name : `https://example.com/${name}`);
+    }
     harness.waits.elapse(16);
     await yieldTurn();
   }
@@ -9949,6 +9951,7 @@ export class OpenWebViewTests {
     await harness.open.bindAsync(next);
     await OpenWebViewTests.linkAsync(harness, "old");
     const atReplacement = harness.links.join(",");
+    harness.time += 1000;
     next.emit("update-target-url", {}, "https://example.com/b");
     await OpenWebViewTests.linkAsync(harness, null);
 

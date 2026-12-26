@@ -16,9 +16,13 @@ export class WebViewLinkWatch {
   private readonly tell: (link: WebViewLink | null) => void;
   private readonly findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean> | undefined;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private readonly now: () => number;
   private isAgents: boolean = false;
   private isHeld: boolean = false;
   private isDoubted: boolean = false;
+  private isQuick: boolean = false;
+  private isUnsure: boolean = false;
+  private notedAt: number = Number.NEGATIVE_INFINITY;
   private isRefused: boolean = false;
   private isWaiting: boolean = false;
   private pointer: WebViewPoint | null = null;
@@ -26,13 +30,15 @@ export class WebViewLinkWatch {
   private link: WebViewLink | null = null;
   private told: WebViewLink | null = null;
   private turn: number = 0;
+  private naming: number = 0;
   private isWatchedValue: boolean = false;
 
   public constructor(tell: (link: WebViewLink | null) => void, findAsync: (address: string, isFocusCounted: boolean) => Promise<boolean> | undefined,
-    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
     this.tell = tell;
     this.findAsync = findAsync;
     this.waitAsync = waitAsync;
+    this.now = now;
   }
 
   public get isWatched(): boolean {
@@ -51,8 +57,14 @@ export class WebViewLinkWatch {
   public note(address: string): void {
     if (!this.isWatched)
       return;
+    const now = this.now();
+    const noted = address === String.empty ? null : address;
     this.turn += 1;
-    this.address = address === String.empty ? null : address;
+    this.isQuick = noted !== this.address && now - this.notedAt < Resources.linkQuickLimit;
+    this.isUnsure = this.isQuick;
+    this.naming += 1;
+    this.notedAt = now;
+    this.address = noted;
     this.isRefused = false;
     this.isHeld ||= this.isAgents;
     this.link = this.isAgents ? null : this.read();
@@ -61,6 +73,7 @@ export class WebViewLinkWatch {
 
   public noteAgent(): void {
     this.turn += 1;
+    this.naming += 1;
     this.isAgents = true;
     this.isHeld = true;
   }
@@ -71,6 +84,10 @@ export class WebViewLinkWatch {
     this.pointer = pointer ?? this.pointer;
     this.link = this.read();
     this.isDoubted ||= this.isHeld;
+    if (this.isQuick && !Object.isNull(pointer)) {
+      this.isQuick = false;
+      this.isUnsure = true;
+    }
     this.update();
   }
 
@@ -109,7 +126,7 @@ export class WebViewLinkWatch {
   }
 
   private get isSettled(): boolean {
-    return this.isTold && (Object.isNull(this.link) || !this.isDoubted);
+    return this.isTold && (Object.isNull(this.link) || !this.isDoubted && !this.isUnsure);
   }
 
   private read(): WebViewLink | null {
@@ -118,8 +135,11 @@ export class WebViewLinkWatch {
 
   private forget(): void {
     this.turn += 1;
+    this.naming += 1;
     this.address = null;
     this.isDoubted = false;
+    this.isQuick = false;
+    this.isUnsure = false;
     this.isRefused = false;
     this.link = null;
   }
@@ -138,13 +158,15 @@ export class WebViewLinkWatch {
 
   private async sendAsync(): Promise<void> {
     const asked = this.link;
-    if (!Object.isNull(asked) && (this.isHeld || this.isDoubted)) {
+    if (!Object.isNull(asked) && (this.isHeld || this.isDoubted || this.isUnsure)) {
       const turn = this.turn;
+      const naming = this.naming;
       const isHeld = this.isHeld;
       const isDoubted = this.isDoubted;
       this.isDoubted = false;
+      this.isUnsure = false;
       const isThere = await this.askAsync(asked.address, !isHeld);
-      if (turn !== this.turn) {
+      if (isHeld || isDoubted ? turn !== this.turn : naming !== this.naming) {
         this.isDoubted ||= isDoubted;
         this.isWaiting = false;
         this.update();

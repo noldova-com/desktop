@@ -365,7 +365,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.dismissal = new WebViewDismissal((watch, reason) =>
       this.input(Resources.inputDismissedKind, { [Resources.dismissalField]: { [Resources.dismissalWatchField]: watch, [Resources.dismissalReasonField]: reason } }));
     this.link = new WebViewLinkWatch(t => this.input(Resources.inputLinkKind, { [Resources.linkField]: t?.toJson(this.readWindowPlace() ?? null) ?? null }),
-      (t, isFocusCounted) => this.guest?.hasLinkAsync(t, isFocusCounted), waitAsync);
+      (t, isFocusCounted) => this.guest?.hasLinkAsync(t, isFocusCounted), waitAsync, now);
     this.noteTarget = (_event, url) => this.link.note(url);
     this.boxes = new WebViewBoxes(t => {
       this.leaveFullScreen();
