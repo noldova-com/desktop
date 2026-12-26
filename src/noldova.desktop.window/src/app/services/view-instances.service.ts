@@ -122,6 +122,11 @@ export class ViewInstancesService {
     this.tabFocus.focusContent(tab);
   }
 
+  public showForModule(tab: ViewTab): void {
+    this.reveal(tab);
+    this.tabFocus.focusContentForModule(tab);
+  }
+
   public hideDock(tab: ViewTab): void {
     const side = this.sideOf(tab);
     if (!Object.isNull(side))
@@ -188,6 +193,6 @@ export class ViewInstancesService {
     this.layout.close(tab);
     const next = this.layout.layout().group(group.id)?.active ?? this.layout.currentGroup().active;
     if (!Object.isNull(next))
-      this.tabFocus.focusIfLost(next);
+      this.tabFocus.focusIfLostForModule(next);
   }
 }
