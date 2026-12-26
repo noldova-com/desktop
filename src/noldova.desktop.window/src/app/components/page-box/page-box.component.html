@@ -22,7 +22,7 @@ LICENSE file in the root directory of this source tree.
     </div>
     <div class="nol-page-box-actions">
       @if (cancelLabel(); as label) {
-        <button type="button" nol-button data-nol-page-box="Cancel" [variant]="secondary" (click)="press($event, false)">{{ label }}</button>
+        <button #cancel type="button" nol-button data-nol-page-box="Cancel" [variant]="secondary" (click)="press($event, false)">{{ label }}</button>
       }
       <button #accept type="button" nol-button data-nol-page-box="Accept" (click)="press($event, true)">{{ acceptLabel() }}</button>
     </div>

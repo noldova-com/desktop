@@ -9,5 +9,6 @@
 export enum PageBoxKind {
   Message = "Message",
   Confirm = "Confirm",
-  Prompt = "Prompt"
+  Prompt = "Prompt",
+  SendAgain = "SendAgain"
 }

@@ -2777,7 +2777,7 @@ export interface IFrameNavigation extends IPreventableEvent {
 }
 
 /**
- * What a page asks for with `alert()`, `confirm()` or `prompt()`.
+ * What a box over a page is for: `alert()`, `confirm()` or `prompt()` of the page, or the host's own question.
  */
 export enum WebViewBoxKind {
   /**
@@ -2793,7 +2793,12 @@ export enum WebViewBoxKind {
   /**
    * Asks for a text, as `prompt()` does.
    */
-  Prompt = "Prompt"
+  Prompt = "Prompt",
+
+  /**
+   * The host's own question whether a reload may send the page's form again; no page asks for it.
+   */
+  SendAgain = "SendAgain"
 }
 
 /**

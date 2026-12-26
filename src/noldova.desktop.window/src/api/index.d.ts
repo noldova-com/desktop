@@ -1477,6 +1477,9 @@ export interface IWebViewHandle {
   /**
    * Loads the view's page again, after the origin check.
    *
+   * A page that came from a sent form loads only after the person agreed to
+   * send the form's data again; the answer is `Started` while they are asked.
+   *
    * @returns A promise of `Started`, or `Refused` with the origin; it rejects
    * once the view is closed.
    * @example

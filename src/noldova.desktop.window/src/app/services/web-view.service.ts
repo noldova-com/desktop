@@ -446,11 +446,13 @@ export class WebViewService {
     handle.pageBox = new ShownPageBox(box.id, layer);
     const { componentRef } = layer;
     componentRef.setInput(nameof<PageBoxComponent>(t => t.title), box.title);
-    componentRef.setInput(nameof<PageBoxComponent>(t => t.text), box.text);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.text), box.words);
     componentRef.setInput(nameof<PageBoxComponent>(t => t.preset), box.kind === PageBoxKind.Prompt ? box.preset : null);
     componentRef.setInput(nameof<PageBoxComponent>(t => t.offersStop), box.offersStop);
     componentRef.setInput(nameof<PageBoxComponent>(t => t.cancelLabel), box.kind === PageBoxKind.Message ? null : Resources.cancelLabel);
-    componentRef.setInput(nameof<PageBoxComponent>(t => t.takesFocus), this.document.activeElement === handle.guest);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.acceptLabel), box.isSendAgain ? Resources.sendAgainLabel : Resources.okLabel);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.startsAtCancel), box.isSendAgain);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.takesFocus), box.isSendAgain || this.document.activeElement === handle.guest);
     componentRef.instance.answered.subscribe(answer => {
       this.closePageBox(handle);
       this.answerPageBox(handle, box.id, answer);
