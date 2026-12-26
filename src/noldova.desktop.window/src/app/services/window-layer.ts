@@ -84,7 +84,7 @@ export class WindowLayer {
       [Resources.yField]: y,
       [Resources.widthField]: width,
       [Resources.heightField]: height,
-      [Resources.hasKeyboardField]: [...this.holds].some(t => t.takesFocus)
+      [Resources.hasKeyboardField]: this.hasKeyboard
     };
     const text = JSON.stringify(place);
     if (text === this.told)
@@ -93,7 +93,13 @@ export class WindowLayer {
     this.bridge.placeLayer(this.name, place);
   }
 
+  private get hasKeyboard(): boolean {
+    return [...this.holds].some(t => t.takesFocus);
+  }
+
   private get bounds(): DOMRectReadOnly {
+    if (this.hasKeyboard)
+      return new DOMRectReadOnly(0, 0, window.innerWidth, window.innerHeight);
     const places = [...this.holds].map(t => t.place);
     const left = Math.max(0, Math.floor(Math.min(...places.map(t => t.left))) - Resources.layerShadowRoom);
     const top = Math.max(0, Math.floor(Math.min(...places.map(t => t.top))) - Resources.layerShadowRoom);

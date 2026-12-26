@@ -98,6 +98,7 @@ export class WindowLayersTests {
   public closesTheLayersWithTheirPage(end: string): void {
     const layer = this.openMenus();
     const contents = this.window.webContents;
+    this.window.isFocusedNow = true;
 
     contents.startFrameLoading(false);
     contents.startFrameLoading(true);
@@ -109,9 +110,11 @@ export class WindowLayersTests {
     else
       this.window.close();
     this.place(true);
+    layer.release();
 
     Assert.areEqual(0, callsBefore);
     Assert.areEqual("close", layer.calls.join(","));
+    Assert.isFalse(contents.calls.includes("focus"), "a button let go after the end gives nothing back");
   }
 
   @TestMethod

@@ -84,7 +84,7 @@ export class WindowLayers {
     const layer = this.electron.createLayer(this.window);
     this.layers.set(frameName, layer);
     layer.onReleased(() => {
-      if (!this.withKeyboard.has(frameName))
+      if (this.layers.get(frameName) === layer && !this.withKeyboard.has(frameName))
         this.giveBack();
     });
     return layer.opening;

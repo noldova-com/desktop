@@ -96,7 +96,7 @@ describe("OverlayLayerService", () => {
     expect(bridge.errorsLogged).toEqual([[null, "The layer \"desktop-menus\" above the page couldn't be opened, so menus and lists stay in the page."]]);
   });
 
-  it("makes the layer as large as everything open in it with its shadow, tells the place once after the step, and hides it after the last", async () => {
+  it("makes the layer as large as the window for a menu, else as the open lists, tells the place once after the step, and hides it after the last", async () => {
     const service = await coverAsync();
 
     const menu = service.show(new DOMRectReadOnly(100.5, 60, 100, 80), true);
@@ -106,17 +106,25 @@ describe("OverlayLayerService", () => {
     const open = { left: menu?.root.style.left, top: menu?.root.style.top, width: menu?.root.style.width, height: menu?.root.style.height };
     list?.move(new DOMRectReadOnly(180, 100, 60.2, 100));
     await Promise.resolve();
+    menu?.move(new DOMRectReadOnly(20, 10, 180, 130));
+    await Promise.resolve();
     menu?.close();
     await Promise.resolve();
+    const listOnly = [list?.root.style.left, list?.root.style.top];
+    const other = service.show(new DOMRectReadOnly(100.5, 60, 100, 80), false);
+    await Promise.resolve();
+    other?.close();
     list?.close();
     await Promise.resolve();
 
     expect(inStep).toBe(0);
     expect(menu?.root).toBe(list?.root);
-    expect(open).toEqual({ left: "-76px", top: "-36px", width: `${window.innerWidth}px`, height: `${window.innerHeight}px` });
+    expect(open).toEqual({ left: "0px", top: "0px", width: `${window.innerWidth}px`, height: `${window.innerHeight}px` });
+    expect(listOnly).toEqual(["-156px", "-76px"]);
     expect(bridge.layerPlaces).toEqual([
-      ["desktop-menus", { x: 76, y: 36, width: 189, height: 188, hasKeyboard: true }],
+      ["desktop-menus", { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight, hasKeyboard: true }],
       ["desktop-menus", { x: 156, y: 76, width: 109, height: 148, hasKeyboard: false }],
+      ["desktop-menus", { x: 76, y: 36, width: 189, height: 188, hasKeyboard: false }],
       ["desktop-menus", null]
     ]);
   });
@@ -125,7 +133,7 @@ describe("OverlayLayerService", () => {
     const service = await coverAsync();
     const { innerWidth, innerHeight } = window;
 
-    const hold = service.show(new DOMRectReadOnly(-10, -10, innerWidth + 50, innerHeight + 50), true);
+    const hold = service.show(new DOMRectReadOnly(-10, -10, innerWidth + 50, innerHeight + 50), false);
     await Promise.resolve();
     if (hold !== null)
       hold.root.style.width = "1px";
@@ -136,7 +144,7 @@ describe("OverlayLayerService", () => {
       hold.root.style.width = "1px";
     window.dispatchEvent(new Event("resize"));
 
-    expect(bridge.layerPlaces).toEqual([["desktop-menus", { x: 0, y: 0, width: innerWidth, height: innerHeight, hasKeyboard: true }]]);
+    expect(bridge.layerPlaces).toEqual([["desktop-menus", { x: 0, y: 0, width: innerWidth, height: innerHeight, hasKeyboard: false }]]);
     expect([followed, hold?.root.style.width]).toEqual([`${innerWidth}px`, "1px"]);
   });
 
