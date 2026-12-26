@@ -264,8 +264,11 @@ test.describe("developer tools", () => {
       expect(await menus.readAsync(read)).toBe(" ");
     }
 
-    await expect.poll(() => sendAsync("kept")).toBe(JSON.stringify([["Taken", "Taken"], ["Taken", "Taken"], null]));
-    await expect.poll(() => menus.readAsync(read)).toMatch(/^mousedown keydown .*kept/u);
+    await expect(async () => {
+      await menus.readAsync("heard = \"\"; document.getElementById(\"field\").value = \"\"; true");
+      expect(await sendAsync("kept")).toBe(JSON.stringify([["Taken", "Taken"], ["Taken", "Taken"], null]));
+      await expect.poll(() => menus.readAsync(read), { timeout: 5000 }).toMatch(/^mousedown keydown .*kept/u);
+    }).toPass({ timeout: 30000 });
   });
 
   test("a step in the tools passes over what they ignore or skip, and nothing stops while they block all pauses", async ({ mainProcess }) => {

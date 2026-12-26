@@ -24,6 +24,7 @@ export class LauncherWatch implements Disposable {
   private readonly onGone: () => void;
   private readonly diagnostics: Writable;
   private launcher: UpdateProcess | null = null;
+  private failures: number = 0;
   private timer: NodeJS.Timeout | undefined;
   private isReached: boolean = false;
   private isDisposed: boolean = false;
@@ -44,10 +45,10 @@ export class LauncherWatch implements Disposable {
   public async checkAsync(): Promise<void> {
     if (this.isDisposed)
       return;
-    const isGone = await this.isGoneAsync().catch((error: unknown) => {
-      this.diagnostics.write(Resources.formatLauncherUnknown(String(error)));
-      return null;
-    });
+    const isGone = await this.isGoneAsync().then(t => {
+      this.failures = 0;
+      return t;
+    }, (error: unknown) => this.fail(error));
     if (this.isDisposed || Object.isNull(isGone))
       return;
     if (isGone)
@@ -59,6 +60,14 @@ export class LauncherWatch implements Disposable {
   public [Symbol.dispose](): void {
     this.isDisposed = true;
     clearTimeout(this.timer);
+  }
+
+  private fail(error: unknown): false | null {
+    this.failures++;
+    if (this.failures < Resources.launcherFailureLimit)
+      return false;
+    this.diagnostics.write(Resources.formatLauncherUnknown(String(error)));
+    return null;
   }
 
   private async isGoneAsync(): Promise<boolean | null> {
