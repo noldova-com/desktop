@@ -8,7 +8,7 @@
 
 import type { WindowOpenHandlerResponse } from "electron";
 
-import type { IContextMenuParams, IWindowContents } from "@noldova/desktop.electron";
+import type { IContextMenuParams, IWindowContents, IWindowLayerRequest } from "@noldova/desktop.electron";
 
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
 import { FakeWindowSession } from "./fake-window-session.fixture.js";
@@ -16,7 +16,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWindowContents implements IWindowContents {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
-  private openHandler: (() => WindowOpenHandlerResponse) | null = null;
+  private openHandler: ((request: IWindowLayerRequest) => WindowOpenHandlerResponse) | null = null;
 
   public readonly id: number;
   public url: string = "about:blank";
@@ -44,7 +44,7 @@ export class FakeWindowContents implements IWindowContents {
     return this;
   }
 
-  public setWindowOpenHandler(handler: () => WindowOpenHandlerResponse): void {
+  public setWindowOpenHandler(handler: (request: IWindowLayerRequest) => WindowOpenHandlerResponse): void {
     this.openHandler = handler;
   }
 
@@ -175,7 +175,7 @@ export class FakeWindowContents implements IWindowContents {
     return navigation.isPrevented;
   }
 
-  public openWindow(): WindowOpenHandlerResponse | undefined {
-    return this.openHandler?.();
+  public openWindow(url: string = "https://example.com/", frameName: string = ""): WindowOpenHandlerResponse | undefined {
+    return this.openHandler?.({ url, frameName });
   }
 }

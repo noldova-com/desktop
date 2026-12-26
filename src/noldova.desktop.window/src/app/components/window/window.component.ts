@@ -21,6 +21,7 @@ import { BuildTokens } from "../../models/build-tokens.js";
 import { ClosingService } from "../../services/closing.service.js";
 import { DialogCoverService } from "../../services/dialog-cover.service.js";
 import { FontWarmUpService } from "../../services/font-warm-up.service.js";
+import { OverlayLayerService } from "../../services/overlay-layer.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { LinkService } from "../../services/link.service.js";
 import { QuitService } from "../../services/quit.service.js";
@@ -77,6 +78,7 @@ export class WindowComponent {
     inject(AppearanceService);
     inject(AppearanceSettingsService);
     inject(SpellingService);
+    inject(OverlayLayerService);
     inject(WindowPartHostService);
     inject(RecentCommandsService);
     const destroyed = inject(DestroyRef);

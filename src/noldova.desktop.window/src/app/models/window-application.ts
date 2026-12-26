@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { type ApplicationRef, ErrorHandler, inject, provideBrowserGlobalErrorListeners } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
-import { ClipboardWriter, provideTimeFormats } from "@noldova/ui.components.angular";
+import { ClipboardWriter, provideOverlayLayer, provideTimeFormats } from "@noldova/ui.components.angular";
 
 import { WindowComponent } from "../components/window/window.component.js";
 import type { IWindowInputs } from "../interfaces/i-window-inputs.js";
@@ -20,6 +20,7 @@ import { ModuleSwitchTokens } from "./module-switch-tokens.js";
 import { ProductName } from "./product-name.js";
 import { ProductNameException } from "../exceptions/product-name.exception.js";
 import { ClosingService } from "../services/closing.service.js";
+import { OverlayLayerService } from "../services/overlay-layer.service.js";
 import { PreloadBridgeService } from "../services/preload-bridge.service.js";
 import { TimeFormatsService } from "../services/time-formats.service.js";
 import { WindowErrorHandler } from "../services/window-error-handler.js";
@@ -46,6 +47,7 @@ export class WindowApplication {
         { provide: GalleryTokens.component, useValue: inputs.gallery },
         { provide: ClipboardWriter, useExisting: PreloadBridgeService },
         { provide: ModuleSwitchTokens.saver, useExisting: ClosingService },
+        provideOverlayLayer(() => inject(OverlayLayerService)),
         provideTimeFormats(() => inject(TimeFormatsService).formats),
         ...inputs.providers ?? []
       ]

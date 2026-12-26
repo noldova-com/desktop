@@ -125,6 +125,19 @@ export class Resources {
   public static readonly webProtocols: readonly string[] = ["http:", "https:"];
   public static readonly transitionEndEvent: "transitionend" = "transitionend";
   public static readonly fontsLoadedEvent: "loadingdone" = "loadingdone";
+  public static readonly loadedFontStatus: FontFaceLoadStatus = "loaded";
+  public static readonly fontFieldSeparator: string = "|";
+  public static readonly layerAddress: string = "about:blank";
+  public static readonly menuLayer: string = "desktop-menus";
+  public static readonly layerRootElement: "div" = "div";
+  public static readonly fixedPosition: string = "fixed";
+  public static readonly layerShadowRoom: number = 24;
+  public static readonly layerPageStyles: ReadonlyMap<string, string> = new Map([["background", "transparent"], ["margin", "0"], ["overflow", "hidden"]]);
+  public static readonly importantPriority: string = "important";
+  public static readonly sheetSelector: string = "style, link[rel=stylesheet]";
+  public static readonly linkedSheetSelector: string = "link";
+  public static readonly sheetLoadEvents: readonly string[] = ["load", "error"];
+  public static readonly resizeEvent: "resize" = "resize";
   public static readonly linkSelector: string = "a[href]";
   public static readonly draggingClass: string = "nol-tab-dragging";
   public static readonly dropGroupSelector: string = "[data-drop-group]";
@@ -365,6 +378,10 @@ export class Resources {
   public static readonly fallbackField: string = "fallback";
   public static readonly xField: string = "x";
   public static readonly yField: string = "y";
+  public static readonly widthField: string = "width";
+  public static readonly heightField: string = "height";
+  public static readonly hasKeyboardField: string = "hasKeyboard";
+  public static readonly areasField: string = "areas";
   public static readonly isKeyboardField: string = "isKeyboard";
   public static readonly interfaceFontSetting: string = "desktop.interfaceFont";
   public static readonly codeFontSetting: string = "desktop.codeFont";
@@ -1720,6 +1737,10 @@ export class Resources {
 
   public static formatElevatedTitle(title: string): string {
     return `${Resources.elevatedMark}: ${title}`;
+  }
+
+  public static formatLayerNotOpened(name: string): string {
+    return `The layer "${name}" above the page couldn't be opened, so menus and lists stay in the page.`;
   }
 
   public static formatPixels(value: number): string {

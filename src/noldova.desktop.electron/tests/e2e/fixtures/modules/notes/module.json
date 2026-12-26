@@ -12,7 +12,7 @@
     "views": [
       "notes.list", "notes.outline", "notes.search", "notes.changes", "notes.tasks", "notes.bookmarks", "notes.teammates", "notes.conversation",
       "notes.timeline", "notes.references", "notes.activity", "notes.comments", "notes.reviews", "notes.history", "notes.terminal", "notes.problems",
-      "notes.output", "notes.debug", "notes.session", "notes.board"
+      "notes.output", "notes.debug", "notes.session", "notes.board", "notes.mention"
     ],
     "documents": ["notes.note", "notes.feed", "notes.wide"],
     "placeholders": ["notes.welcome"],

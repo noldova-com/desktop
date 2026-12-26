@@ -21,6 +21,7 @@ import type { WindowState } from "../models/window-state.js";
 import { Resources } from "../resources.js";
 import type { AppIcons } from "./app-icons.js";
 import type { SenderPolicy } from "./sender-policy.js";
+import { WindowLayers } from "./window-layers.js";
 import type { WindowPageServer } from "./window-page-server.js";
 
 export class WindowFactory {
@@ -33,6 +34,7 @@ export class WindowFactory {
   private readonly log: (text: string) => void;
   private readonly isTimingStartup: boolean;
   private readonly clearWindows: WeakSet<IMainProcessWindow> = new WeakSet<IMainProcessWindow>();
+  private readonly layers: WeakMap<IMainProcessWindow, WindowLayers> = new WeakMap<IMainProcessWindow, WindowLayers>();
 
   public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
     log: (text: string) => void, isTimingStartup: boolean) {
@@ -94,7 +96,7 @@ export class WindowFactory {
       if (!this.policy.isWindowUrl(navigation.url))
         navigation.preventDefault();
     });
-    contents.setWindowOpenHandler(() => ({ action: Resources.denyWindowOpen }));
+    this.layers.set(window, new WindowLayers(this.electron, window, this.policy, this.log));
     contents.setWebRTCIPHandlingPolicy(Resources.webViewRtcPolicy);
     const address = this.settings.windowUrl;
     this.pages.serveOn(contents.session);
@@ -112,6 +114,10 @@ export class WindowFactory {
     window.setBackgroundColor(isClear ? Resources.clearBackground : appearance.background);
     if (this.isWindows)
       window.setTitleBarOverlay({ color: appearance.titleBar, symbolColor: appearance.titleBarText, height: appearance.titleBarHeight });
+  }
+
+  public placeLayer(window: IMainProcessWindow, name: unknown, place: unknown): void {
+    this.layers.get(window)?.place(name, place);
   }
 
   private changeMaterial(window: IMainProcessWindow, isClear: boolean): void {

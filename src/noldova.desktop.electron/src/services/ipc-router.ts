@@ -95,6 +95,11 @@ export class IpcRouter {
     ipc.handle(Resources.readUpdateChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.readUpdate().toJson());
     ipc.handle(Resources.updateActionChannel, (event, action) => !Object.isNull(this.findTrusted(event)) && owners.actOnUpdate(action));
     ipc.handle(Resources.editChannel, (event, action) => owners.controls.edit(this.findTrusted(event), action));
+    ipc.on(Resources.layerPlaceChannel, (event, name, place) => {
+      const open = this.findTrusted(event);
+      if (!Object.isNull(open))
+        owners.placeLayer(open, name, place);
+    });
     this.listenToWebViews();
   }
 

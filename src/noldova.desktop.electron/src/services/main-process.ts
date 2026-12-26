@@ -271,6 +271,7 @@ export class MainProcess {
       actOnUpdate: t => this.updates.bridge.act(t),
       answerQuit: (open, choice) => this.answerQuit(open, choice),
       openWindowFrom: t => this.openFrom(t),
+      placeLayer: (open, name, place) => this.factory.placeLayer(open.window, name, place),
       quit: () => electron.app.quit(),
       browserDefaults: (open, moduleId, ask) => {
         const browser = this.options.electron.browser;

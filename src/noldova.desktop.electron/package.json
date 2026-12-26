@@ -75,6 +75,10 @@
         "reason": "Opens an Electron window for a page's pop-up, which loads only inside Electron; the desktop UI workflows run it."
       },
       {
+        "file": "services/electron-window-layer.ts",
+        "reason": "Adds an Electron view above a window's page, which loads only inside Electron; the desktop UI workflows run it."
+      },
+      {
         "file": "services/electron-web-view-contents.ts",
         "reason": "Adapts an Electron web contents, which loads only inside Electron; the desktop UI workflows run it."
       },

@@ -94,6 +94,21 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
+  public async placesALayerForThePageThatOpenedItOnly(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    window.webContents.openWindow("about:blank", "desktop-menus");
+    const place = { x: 1, y: 2, width: 3, height: 4, hasKeyboard: false };
+
+    electron.ipcMain.send("desktop:layerPlace", { sender: { id: 1 }, senderFrame: { url: "https://example.com/", parent: null } }, "desktop-menus", place);
+    const refused = electron.layers[0]?.calls.length;
+    electron.ipcMain.send("desktop:layerPlace", MainProcessStartFixture.trustedEvent("linux"), "desktop-menus", place);
+
+    Assert.areEqual(0, refused);
+    Assert.areEqual("show 1 2 3 4", electron.layers[0]?.calls.join(","));
+  }
+
+  @TestMethod
   @TestData("linux", "null")
   @TestData("win32", "{\"color\":\"#FFFFFF\",\"symbolColor\":\"#111111\",\"height\":35}")
   @TestData("darwin", "null")

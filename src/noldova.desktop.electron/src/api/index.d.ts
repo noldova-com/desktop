@@ -6450,6 +6450,63 @@ export interface IWebViewRedirect {
 }
 
 /**
+ * What a window's page asks to open: Electron's own details, of which the main
+ * process reads these.
+ */
+export interface IWindowLayerRequest {
+  /**
+   * The address to open.
+   */
+  readonly url: string;
+
+  /**
+   * The name the page gives what it opens.
+   */
+  readonly frameName: string;
+}
+
+/**
+ * A see-through view above a window's page and above every other view in the
+ * window. The page fills it with its own menus and lists, so they show where
+ * another view covers the page.
+ */
+export interface IWindowLayer {
+  /**
+   * What the page's request to open the layer is answered with.
+   */
+  readonly opening: WindowOpenHandlerResponse;
+
+  /**
+   * Listens for a mouse button let go in the layer.
+   *
+   * @param listener Called each time, before the layer's document gets the event.
+   */
+  onReleased(listener: () => void): void;
+
+  /**
+   * Shows the layer, above every other view.
+   *
+   * @param bounds Its place in the window's content area.
+   */
+  show(bounds: Rectangle): void;
+
+  /**
+   * Hides the layer and keeps its document.
+   */
+  hide(): void;
+
+  /**
+   * Gives the layer the keyboard.
+   */
+  focus(): void;
+
+  /**
+   * Takes the layer out of its window for good.
+   */
+  close(): void;
+}
+
+/**
  * A navigation a window's web contents start, as Electron's `did-start-navigation` event describes it.
  */
 export interface IWindowNavigation {
@@ -6664,7 +6721,7 @@ export interface IWindowContents {
   /**
    * Decides what happens when the page asks to open a window.
    *
-   * @param handler Returns the decision.
+   * @param handler Receives what the page asks for and returns the decision.
    * @example
    * ```ts
    * import type { IWindowContents } from "@noldova/desktop.electron";
@@ -6674,7 +6731,7 @@ export interface IWindowContents {
    * }
    * ```
    */
-  setWindowOpenHandler(handler: () => WindowOpenHandlerResponse): void;
+  setWindowOpenHandler(handler: (request: IWindowLayerRequest) => WindowOpenHandlerResponse): void;
 
   /**
    * Sets which routes real-time media may take.
@@ -8783,6 +8840,23 @@ export interface IElectron {
    * ```
    */
   createWindow(options: BrowserWindowConstructorOptions): IMainProcessWindow;
+
+  /**
+   * Prepares a layer above a window's page, which its page then opens.
+   *
+   * @param window The window.
+   * @returns The layer, hidden until it is shown.
+   * @example
+   * ```ts
+   * import type { IElectron, IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function allowLayer(electron: IElectron, window: IMainProcessWindow): void {
+   *   const layer = electron.createLayer(window);
+   *   window.webContents.setWindowOpenHandler(() => layer.opening);
+   * }
+   * ```
+   */
+  createLayer(window: IMainProcessWindow): IWindowLayer;
 }
 
 /**
