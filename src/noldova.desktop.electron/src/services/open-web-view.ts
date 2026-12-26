@@ -319,7 +319,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving, (guest, method, params) => this.typeAsync(guest, method, params));
-    this.pause = new WebViewPause(info.id, () => this.dropInput(), log);
+    this.pause = new WebViewPause(info.id, () => this.dropInput(), waitAsync, log);
     this.fileChooser = new WebViewFileChooser(info.id, askForFilesAsync, () => this.noteFilesGiven(), log);
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
       () => new WebViewPermissionState(this.readOrigin(), this.isControlAsked, !Object.isNull(this.popUp), this.isPagePressed(), this.pressCount, this.relays),

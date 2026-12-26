@@ -582,6 +582,8 @@ export class Resources {
   public static readonly debuggerEnableMethod: string = "Debugger.enable";
   public static readonly debuggerDisableMethod: string = "Debugger.disable";
   public static readonly setBreakpointsActiveMethod: string = "Debugger.setBreakpointsActive";
+  public static readonly setBlackboxPatternsMethod: string = "Debugger.setBlackboxPatterns";
+  public static readonly everyScript: object = { patterns: ["."], skipAnonymous: true };
   public static readonly debuggerPausedEvent: string = "Debugger.paused";
   public static readonly debuggerResumedEvent: string = "Debugger.resumed";
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
@@ -655,6 +657,7 @@ export class Resources {
   public static readonly pagePausedUnsent: string = "The person has paused the page in the developer tools, so nothing was sent. Try again once they let it go on.";
   public static readonly pagePausedSent: string = "The person paused the page in the developer tools. This may already have reached the page, so read the page again before you repeat it.";
   public static readonly pauseQuestion: string = "1";
+  public static readonly pauseQuestionTimeout: number = 2000;
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
   public static readonly webViewBatchLimit: number = 64;

@@ -15,16 +15,20 @@ import { Resources } from "../resources.js";
 export class WebViewPause {
   private readonly view: string;
   private readonly noteStop: () => void;
+  private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly log: (text: string) => void;
   private readonly frames: Set<string> = new Set();
   private readonly stopped: Set<string> = new Set();
+  private readonly silent: Set<string> = new Set();
+  private readonly questions: Map<() => void, string> = new Map();
   private isWatched: boolean = false;
   private turn: Promise<void> = Promise.resolve();
   private waiting: number = 0;
 
-  public constructor(view: string, noteStop: () => void, log: (text: string) => void) {
+  public constructor(view: string, noteStop: () => void, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
     this.view = view;
     this.noteStop = noteStop;
+    this.waitAsync = waitAsync;
     this.log = log;
   }
 
@@ -37,7 +41,7 @@ export class WebViewPause {
   }
 
   public async askAsync(guest: IWebViewContents): Promise<void> {
-    const asked = [undefined, ...this.frames].map(t => WebViewPause.askTargetAsync(guest, t));
+    const asked = [String.empty, ...this.frames].filter(t => !this.silent.has(t)).map(t => this.askTargetAsync(guest, t));
     this.turn = Promise.all([this.turn, ...asked]).then(() => undefined);
     this.waiting += 1;
     await this.turn;
@@ -47,6 +51,8 @@ export class WebViewPause {
   public watch(guest: IWebViewContents | null, isWatched: boolean): void {
     this.isWatched = isWatched;
     this.stopped.clear();
+    if (!isWatched)
+      this.endQuestions();
     if (Object.isNull(guest) || guest.isDestroyed() || !guest.debugger.isAttached())
       return;
     for (const session of [undefined, ...this.frames])
@@ -61,7 +67,7 @@ export class WebViewPause {
   public reset(): void {
     this.frames.clear();
     this.stopped.clear();
-    this.turn = Promise.resolve();
+    this.endQuestions();
   }
 
   public receive(guest: IWebViewContents, method: string, params: unknown, session: string): void {
@@ -89,6 +95,17 @@ export class WebViewPause {
   private endFrame(session: string): void {
     this.frames.delete(session);
     this.stopped.delete(session);
+    this.endQuestions(session);
+  }
+
+  private endQuestions(session: string | null = null): void {
+    for (const [end, asked] of [...this.questions])
+      if (Object.isNull(session) || asked === session)
+        end();
+    if (Object.isNull(session))
+      this.silent.clear();
+    else
+      this.silent.delete(session);
   }
 
   private async changeAsync(guest: IWebViewContents, session?: string): Promise<void> {
@@ -99,7 +116,8 @@ export class WebViewPause {
       }
       await Promise.all([
         guest.debugger.sendCommand(Resources.debuggerEnableMethod, {}, session),
-        guest.debugger.sendCommand(Resources.setBreakpointsActiveMethod, { [Resources.activeField]: false }, session)
+        guest.debugger.sendCommand(Resources.setBreakpointsActiveMethod, { [Resources.activeField]: false }, session),
+        guest.debugger.sendCommand(Resources.setBlackboxPatternsMethod, Resources.everyScript, session)
       ]);
     }
     catch (error) {
@@ -108,9 +126,27 @@ export class WebViewPause {
     }
   }
 
-  private static async askTargetAsync(guest: IWebViewContents, session?: string): Promise<void> {
+  private async askTargetAsync(guest: IWebViewContents, session: string): Promise<void> {
+    const ended = Promise.withResolvers<void>();
+    const limit = new AbortController();
+    this.questions.set(ended.resolve, session);
+    const answered = WebViewPause.sendQuestionAsync(guest, session).then(() => {
+      this.silent.delete(session);
+    });
+    if (this.frames.has(session))
+      this.waitAsync(Resources.pauseQuestionTimeout, limit.signal).then(() => {
+        this.silent.add(session);
+        ended.resolve();
+      }, () => undefined);
+    await Promise.race([answered, ended.promise]);
+    this.questions.delete(ended.resolve);
+    limit.abort();
+  }
+
+  private static async sendQuestionAsync(guest: IWebViewContents, session: string): Promise<void> {
     try {
-      await guest.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: Resources.pauseQuestion, [Resources.silentField]: true }, session);
+      await guest.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: Resources.pauseQuestion, [Resources.silentField]: true },
+        session.length === 0 ? undefined : session);
     }
     catch {
       return;

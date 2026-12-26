@@ -268,6 +268,26 @@ test.describe("developer tools", () => {
     await expect.poll(() => menus.readAsync(read)).toMatch(/^mousedown keydown .*kept/u);
   });
 
+  test("a step in the tools passes over a script on their ignore list", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const id = await mainProcess.window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    await menus.readAsync("globalThis.library = (0, eval)(\"({ run: function run(call) { return call(); } })\\n//# sourceURL=ignored-library.js\"); true");
+    expect(await tools.openAsync(id)).toBe(true);
+    await tools.waitUntilOpenAsync();
+    await tools.followStopsAsync();
+
+    await expect(async () => {
+      await menus.readAsync("setTimeout(function start() { debugger; library.run(function own() { return 1; }); }); true");
+      await expect.poll(() => tools.readStopsAsync(), { timeout: 5000 }).toContain("start");
+    }).toPass({ timeout: 30000 });
+    await tools.commandAsync("Debugger.setBlackboxPatterns", { patterns: ["ignored-library"] });
+    await tools.commandAsync("Debugger.stepOver", {});
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start");
+    await tools.commandAsync("Debugger.stepInto", {});
+    await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own");
+  });
+
   test("the tools wear the app's colors and fonts in Light and Dark, and have every variable the app sets", async ({ mainProcess }, testInfo) => {
     const tools = new DeveloperToolsFixture(mainProcess);
     const window = mainProcess.window;

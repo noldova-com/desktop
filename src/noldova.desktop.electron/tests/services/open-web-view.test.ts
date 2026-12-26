@@ -1269,6 +1269,33 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async sendsTheRelaysInputPastAFrameThatNeverAnswersWithTheToolsOpenAndAfterTheyClosed(isRemoved: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.TEXT);
+    const { debugger: target } = harness.contents;
+    target.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe", targetId: "a" } });
+    FocusPathFixture.install(target, []);
+    target.replies.set("Runtime.evaluate", (_, session) => session === "frame-1" ? new Promise(() => undefined) : Promise.resolve({}));
+    harness.open.watchPause(true);
+    const send = (call: number): Promise<WebViewAnswered> => harness.open.sendAsync(call, "Input.insertText", { text: `${call}` }, 5000);
+
+    const first = send(1);
+    await OpenWebViewTests.drainAsync();
+    const whileAsking = harness.contents.texts.length;
+    if (isRemoved)
+      target.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
+    else
+      harness.waits.elapse(2000);
+    const answers = [await first, await send(2)];
+    harness.open.watchPause(false);
+    answers.push(await send(3));
+
+    Assert.areEqual("1 {} none|2 {} none|3 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual("0 1,2,3", `${whileAsking} ${harness.contents.texts.join(",")}`);
+  }
+
+  @TestMethod
   public async letsAPictureThroughWhileThePageIsPausedAndSaysThatOneWithNoAnswerFailedForThat(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     harness.open.watchPause(true);

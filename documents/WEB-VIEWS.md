@@ -686,7 +686,11 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   A picture and a script work on; another call that gets no answer in its time limit also fails as `PagePaused` instead of `TimedOut`.
 - The host listens for a pause only while the tools are open.
   Until they close, it asks the page and its frames of other sites a harmless question before each input and again before it answers, since a pause is always reported before that answer; input waits while one of them is busy.
+  A frame that doesn't answer within 2 seconds, such as one that crashed, is left out until it answers.
+  The host ignores every script itself, so the tools' own ignore list decides where a step stops.
 - A stated limit: text whose sending meets a pause that begins just after that question goes into the field, and the page hears nothing of it.
+- A stated limit: while the tools block all pauses, as "Resume with all pauses blocked for 500 ms" does, a `debugger` statement can still stop the page, since the host's session hears it.
+  The tools then show a running page; closing them lets it go on.
 - A stated limit: when the page pauses in its own handler of an agent's input, such as at a breakpoint in a click handler, it already has that input and finishes it once the person lets it go on.
 - What the person does in them isn't held to the module's `methods` in `webViews.json`: they see and change everything in the page, as in any browser.
   A stated limit: an agent that controls the whole computer, outside the app, can press the same keys and buttons as the person.

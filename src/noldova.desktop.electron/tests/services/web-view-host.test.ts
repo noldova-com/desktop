@@ -4452,8 +4452,8 @@ export class WebViewHostTests {
     await electron.ipcMain.invoke("desktop:developerToolsClose", event, "browser", opened);
 
     Assert.areEqual(String.empty, before);
-    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive", during);
-    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.disable", readSent());
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns", during);
+    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns,Debugger.disable", readSent());
   }
 
   @TestMethod

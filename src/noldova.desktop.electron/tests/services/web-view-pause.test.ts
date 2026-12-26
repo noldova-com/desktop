@@ -12,15 +12,17 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { WebViewPause } from "../../src/services/web-view-pause.js";
+import { FakeClock } from "../fixtures/fake-clock.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 
 @TestClass
 export class WebViewPauseTests {
+  private readonly clock: FakeClock = new FakeClock();
   private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
   private readonly logs: string[] = [];
   private readonly pause: WebViewPause = new WebViewPause("1", () => {
     this.stops += 1;
-  }, t => this.logs.push(t));
+  }, (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
   private stops: number = 0;
 
   public constructor() {
@@ -45,10 +47,10 @@ export class WebViewPauseTests {
     this.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
     this.pause.watch(this.guest, false);
 
+    const watch = "Debugger.enable,Debugger.setBreakpointsActive,Debugger.setBlackboxPatterns";
     Assert.areEqual(String.empty, before);
-    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive,Debugger.enable,Debugger.setBreakpointsActive,Debugger.enable,Debugger.setBreakpointsActive"
-      + "|frame-1 Debugger.enable,frame-1 Debugger.setBreakpointsActive", watched);
-    Assert.areEqual("Debugger.enable,Debugger.setBreakpointsActive|frame-2 Debugger.enable,frame-2 Debugger.setBreakpointsActive", added);
+    Assert.areEqual(`${[watch, watch, watch].join(",")}|${watch.split(",").map(t => `frame-1 ${t}`).join(",")}`, watched);
+    Assert.areEqual(`${watch}|${watch.split(",").map(t => `frame-2 ${t}`).join(",")}`, added);
     Assert.areEqual("Debugger.disable,Debugger.disable|frame-2 Debugger.disable", this.takeSent());
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
@@ -120,15 +122,67 @@ export class WebViewPauseTests {
     const first = this.pause.askAsync(this.guest).then(() => order.push(1));
     this.guest.debugger.replies.clear();
     const second = this.pause.askAsync(this.guest).then(() => order.push(2));
-    this.pause.watch(this.guest, false);
     await yieldTurn();
     const during = `${order.length} ${this.pause.asksFirst}`;
     held.resolve({});
     await Promise.all([first, second]);
+    this.pause.watch(this.guest, false);
 
     Assert.areEqual("0 true", during);
     Assert.areEqual("1,2 false", `${order.join(",")} ${this.pause.asksFirst}`);
     Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData("the frame goes")
+  @TestData("the debugger goes")
+  @TestData("the tools close")
+  public async endsAQuestionThatGetsNoAnswerWhenItsFrameOrTheDebuggerGoesOrTheToolsClose(what: string): Promise<void> {
+    const steps = new Map<string, () => void>([
+      ["the frame goes", () => this.receive("Target.detachedFromTarget", { sessionId: "frame-1" })],
+      ["the debugger goes", () => this.pause.reset()],
+      ["the tools close", () => this.pause.watch(this.guest, false)]
+    ]);
+    this.attach("frame-1", "iframe");
+    this.attach("frame-2", "iframe");
+    this.leaveUnanswered("frame-1");
+    this.pause.watch(this.guest, true);
+
+    const asking = this.pause.askAsync(this.guest);
+    await yieldTurn();
+    const during = this.pause.asksFirst;
+    steps.get(what)?.();
+    await asking;
+    await this.pause.askAsync(this.guest);
+    this.pause.watch(this.guest, false);
+
+    Assert.areEqual("true false", `${during} ${this.pause.asksFirst}`);
+  }
+
+  @TestMethod
+  public async leavesOutAFrameThatDoesntAnswerInTimeUntilItAnswers(): Promise<void> {
+    this.attach("frame-1", "iframe");
+    const held = this.leaveUnanswered("frame-1");
+    this.pause.watch(this.guest, true);
+    const countAsked = (): number => this.guest.debugger.framed.filter(t => t === "frame-1 Runtime.evaluate").length;
+
+    const asking = this.pause.askAsync(this.guest);
+    await yieldTurn();
+    this.clock.advance(2000);
+    await asking;
+    await this.pause.askAsync(this.guest);
+    const whileSilent = countAsked();
+    held.resolve({});
+    await yieldTurn();
+    await this.pause.askAsync(this.guest);
+
+    Assert.areEqual("1 2", `${whileSilent} ${countAsked()}`);
+  }
+
+  private leaveUnanswered(session: string): PromiseWithResolvers<unknown> {
+    const held = Promise.withResolvers<unknown>();
+    this.guest.debugger.replies.set("Runtime.evaluate", (_, asked) => asked === session ? held.promise : Promise.resolve({}));
+    return held;
   }
 
   private attach(session: string, type: string): void {
