@@ -16,7 +16,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules,
+  Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDataKind, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules,
   WebViewDownloads, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
@@ -3835,9 +3835,11 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async keepsThePersonsAnswersThroughAClearOfTheProfileOnlyWhenTheModuleSaysSo(keepsPermissions: boolean): Promise<void> {
+  @TestData("all", true, true)
+  @TestData("SiteData", true, false)
+  @TestData("Permissions", false, true)
+  @TestData("SiteData,Permissions", true, true)
+  public async clearsTheKindsOfAProfileTheModuleNamesAndKeepsTheOther(kinds: string, clearsSites: boolean, clearsPermissions: boolean): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const declaration = new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, [WebViewPermission.Camera]);
@@ -3851,16 +3853,16 @@ export class WebViewHostTests {
       await harness.settleAsync();
       const before = await harness.filesAsync();
 
-      const cleared = await harness.clearAsync(keepsPermissions ? { profileKey: "workspace-1", keepsPermissions } : "workspace-1");
+      const cleared = await harness.clearAsync(kinds === "all" ? "workspace-1" : { profileKey: "workspace-1", kinds: kinds.split(",") });
 
       const later = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
       const kept = [harness, later].map(t => t.host.readPermissionsAsync("browser", "workspace-1"));
       Assert.isTrue(isSet);
       Assert.isNull(cleared.failure);
-      Assert.areEqual("1,0", [before, await harness.filesAsync()].join(","));
-      Assert.areEqual(1, harness.engine.session(WebViewHostTests.PARTITION).clears);
-      Assert.isTrue(harness.shown.some(t => t.includes("ProfileCleared")));
-      Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => keepsPermissions ? [camera] : [])), JSON.stringify(await Promise.all(kept)));
+      Assert.areEqual(clearsSites ? "1,0" : "1,1", [before, await harness.filesAsync()].join(","));
+      Assert.areEqual(clearsSites ? 1 : 0, harness.engine.session(WebViewHostTests.PARTITION).clears);
+      Assert.areEqual(clearsSites, harness.shown.some(t => t.includes("ProfileCleared")));
+      Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => clearsPermissions ? [] : [camera])), JSON.stringify(await Promise.all(kept)));
     }
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

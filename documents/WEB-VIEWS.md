@@ -329,13 +329,26 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `setPrivacyAsync(profileKey, privacy)` | Sets the profile's [privacy settings](#privacy), in place of any it had. |
 | `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
 | `findStoredSitesAsync(profileKey, origins)` | Answers which of 1 to 100 sites still store something in the profile, as [Sites the person uses](#sites-the-person-uses) says. |
-| `clearProfileAsync(profileKey, keepsPermissions?)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), forgets what the person chose for its sites unless `keepsPermissions` is `true`, and ends the pending calls of its views. |
+| `clearProfileAsync(profileKey, kinds?)` | Clears the [kinds](#clearing-a-profile) of the profile's data the module names, or all of them. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.
   The main process answers that request only once it has accepted the connection, so a request the runtime sends while the main process still attaches is answered on the new connection.
   A request with no answer after 30 seconds fails as `TimedOut`, the runtime's log names the module, and it isn't asked again until another main process connects.
 - While no main process is connected, every call fails as `Unavailable`; when its connection ends, the calls in flight fail so, and each listed view closes with a `Closed` event.
+
+### Clearing a profile
+
+`clearProfileAsync(profileKey, kinds?)` clears what the module names of these kinds, and all of them when it names none, also a kind a later version adds:
+
+| `WebViewDataKind` | What goes |
+|---|---|
+| `SiteData` | What the sites saved: the cookies, the storage and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
+| `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. |
+
+- With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
+- With `Permissions` alone, the sites keep what they saved, no call ends and no view raises `ProfileCleared`.
+- A call that can't clear all it was asked for fails as `Unavailable`, and has cleared what it could.
 
 ### Events
 
@@ -1039,7 +1052,7 @@ Location stays refused, without a question.
 - The engine takes one answer for a request of the camera and the microphone together, so the host refuses it without a question when the person blocked either.
 - `permissionsAsync`, `setPermissionAsync` and `clearPermissionsAsync` read, set and forget what the person chose for the sites of a profile, so the module can show it and the person can change it.
   A change to `Ask` or `Block` doesn't stop a camera or a microphone a page already uses, and an `AllowOnce` still counts after a change to `Ask`, two stated limits.
-  The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`, unless its `keepsPermissions` is `true`.
+  The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`, unless the [kinds](#clearing-a-profile) it names leave out `Permissions`.
   A file that makes no sense counts as empty, and one the host can't read at that moment is never written over; both leave a line in the log.
 - On macOS, the system asks the person once itself whether the app may use the camera or the microphone, after the person allowed the page; Windows has a switch for it in its settings.
   When the system says no, the page is refused, and the view raises `RequestRefused` with `systemPermission`, so the module can say where to change it.

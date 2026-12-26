@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { WebViewAction, type WebViewDeclaration, type WebViewDownloadPermit, type WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, type WebViewInfo, WebViewNavigation, type WebViewPrivacy } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewDataKind, type WebViewDeclaration, type WebViewDownloadPermit, type WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, type WebViewInfo, WebViewNavigation, type WebViewPrivacy } from "@noldova/desktop.protocol";
 
 import { ModuleDeactivatedException } from "../../exceptions/module-deactivated.exception.js";
 import { WebViewFailureException } from "../../exceptions/web-view-failure.exception.js";
@@ -108,10 +108,10 @@ export class ModuleWebViews implements IRuntimeWebViews {
     return Array.isArray(stored) ? origins.filter(t => stored.includes(t)) : [];
   }
 
-  public async clearProfileAsync(profileKey: string, keepsPermissions?: boolean): Promise<void> {
+  public async clearProfileAsync(profileKey: string, kinds?: readonly WebViewDataKind[]): Promise<void> {
     this.requireActive();
     await this.center.commandAsync(this.moduleId, WebViewAction.ClearProfile, null,
-      keepsPermissions === true ? { [Resources.webViewProfileKeyField]: profileKey, [Resources.webViewKeepsPermissionsField]: true } : profileKey);
+      Object.isUndefined(kinds) ? profileKey : { [Resources.webViewProfileKeyField]: profileKey, [Resources.webViewKindsField]: [...kinds] });
   }
 
   public onViewEvent(listener: (event: WebViewEvent) => void): () => void {

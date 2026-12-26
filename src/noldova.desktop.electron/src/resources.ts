@@ -404,7 +404,7 @@ export class Resources {
   public static readonly originField: string = "origin";
   public static readonly isPopUpField: string = "isPopUp";
   public static readonly originsField: string = "origins";
-  public static readonly keepsPermissionsField: string = "keepsPermissions";
+  public static readonly kindsField: string = "kinds";
   public static readonly dispositionField: string = "disposition";
   public static readonly refusedPageLimit: number = 64;
   public static readonly refusedPageNameLimit: number = 64;

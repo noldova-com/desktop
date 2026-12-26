@@ -23,7 +23,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WaitingItem, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDeclaration, WebViewDocument, WebViewDownloadPermit, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
+  WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDataKind, WebViewDeclaration, WebViewDocument, WebViewDownloadPermit, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -20513,19 +20513,21 @@ export interface IRuntimeWebViews {
   findStoredSitesAsync(profileKey: string, origins: readonly string[]): Promise<readonly string[]>;
 
   /**
-   * Clears a profile's cookies, storage, cache and kept sessions, forgets what
-   * the person chose for its sites, and ends the pending calls of its views.
+   * Clears a profile: what its sites saved, which ends the pending calls of
+   * its views, and what the person chose for the sites' permissions.
    *
    * @param profileKey The profile's key.
-   * @param keepsPermissions Whether what the person chose for the profile's
-   * sites stays, such as for the camera; `false` when omitted.
+   * @param kinds What to clear, at least one kind and none twice; every kind,
+   * also one a later version adds, when omitted.
    * @returns A promise that settles once the profile is cleared.
+   * @throws {ArgumentException} The promise rejects when the key or the kinds
+   * are invalid, and nothing is sent.
    * @throws {WebViewFailureException} The promise rejects when the main
    * process refuses or fails the call, or can't be reached.
    * @throws {ModuleDeactivatedException} The promise rejects once the part has
    * deactivated, and nothing is sent.
    */
-  clearProfileAsync(profileKey: string, keepsPermissions?: boolean): Promise<void>;
+  clearProfileAsync(profileKey: string, kinds?: readonly WebViewDataKind[]): Promise<void>;
 
   /**
    * Reports every event of the module's views but the relay's.

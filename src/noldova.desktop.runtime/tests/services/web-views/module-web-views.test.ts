@@ -13,7 +13,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  ShellEvents, WebViewAction, WebViewAnswered, WebViewDeclaration, WebViewDownloadPermit, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewPrivacy, WebViewRequest, WebViewResourceType, WebViewThirdPartyCookies, WebViewVerdict
+  ShellEvents, WebViewAction, WebViewAnswered, WebViewDataKind, WebViewDeclaration, WebViewDownloadPermit, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewPrivacy, WebViewRequest, WebViewResourceType, WebViewThirdPartyCookies, WebViewVerdict
 } from "@noldova/desktop.protocol";
 import {
   EventRegistry, MethodRegistry, type ModuleContext, ModuleDeclaration, PackageRuntimePartLoader, ServiceRegistry, WebViewCenter, WebViewFailureException, type WebViewProtocolEvent
@@ -45,8 +45,8 @@ export class ModuleWebViewsTests {
     const clearing = context.webViews.clearProfileAsync("workspace-1");
     const sending = context.webViews.relay.sendAsync("1", "Page.captureScreenshot", { format: "png" }, 5000);
     const browsing = context.webViews.setAllowedOriginsAsync("1", [], true);
-    const keeping = [context.webViews.clearProfileAsync("workspace-1", true), context.webViews.clearProfileAsync("workspace-1", false)];
-    const answers = [{ kind: "Refused", origin: "https://example.net" }, { kind: "NoHistory" }, null, null, null, null, null, null, { data: "AAAA" }, null, null, null];
+    const choosing = context.webViews.clearProfileAsync("workspace-1", [WebViewDataKind.SiteData]);
+    const answers = [{ kind: "Refused", origin: "https://example.net" }, { kind: "NoHistory" }, null, null, null, null, null, null, { data: "AAAA" }, null, null];
     center.answer(7, new WebViewAnswered(1, [{ id: "1", module: "notes", pane: { name: "notes.note", instance: "plan" }, profileKey: "workspace-1" }]));
     answers.forEach((t, index) => center.answer(7, new WebViewAnswered(index + 2, t)));
     const moves = [await navigating, await moving];
@@ -58,7 +58,8 @@ export class ModuleWebViewsTests {
     await clearing;
     const reply = await sending;
     await browsing;
-    await Promise.all(keeping);
+    await choosing;
+    const noKind = await Assert.throwsAsync(() => context.webViews.clearProfileAsync("workspace-1", []), ArgumentException);
     const notMove = await Assert.throwsAsync(() => context.webViews.actAsync("1", WebViewAction.List), ArgumentException);
     await yieldTurn();
 
@@ -78,8 +79,7 @@ export class ModuleWebViewsTests {
       "{\"call\":9,\"module\":\"notes\",\"action\":\"ClearProfile\",\"value\":\"workspace-1\"}",
       "{\"call\":10,\"module\":\"notes\",\"action\":\"Send\",\"view\":\"1\",\"value\":{\"method\":\"Page.captureScreenshot\",\"params\":{\"format\":\"png\"},\"timeoutMilliseconds\":5000}}",
       JSON.stringify({ call: 11, module: "notes", action: "SetPublicNavigation", view: "1", value: [] }),
-      JSON.stringify({ call: 12, module: "notes", action: "ClearProfile", value: { profileKey: "workspace-1", keepsPermissions: true } }),
-      JSON.stringify({ call: 13, module: "notes", action: "ClearProfile", value: "workspace-1" })
+      JSON.stringify({ call: 12, module: "notes", action: "ClearProfile", value: { profileKey: "workspace-1", kinds: ["SiteData"] } })
     ].join("\n"), sink.sent.map(([event]) => JSON.stringify(event.payload)).join("\n"));
   }
 

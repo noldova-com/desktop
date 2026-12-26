@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { WebViewAction } from "../enums/web-view-action.js";
+import { WebViewDataKind } from "../enums/web-view-data-kind.js";
 import { WebViewDownloadPermit } from "../enums/web-view-download-permit.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
@@ -20,6 +21,7 @@ export class WebViewCommand {
   private static readonly FIELDS: readonly string[] = [Resources.callField, Resources.moduleField, Resources.actionField, Resources.viewField, Resources.valueField];
   private static readonly SEND_FIELDS: readonly string[] = [Resources.methodField, Resources.paramsField, Resources.timeoutField];
   private static readonly ACTIONS: readonly WebViewAction[] = Object.values(WebViewAction);
+  private static readonly DATA_KINDS: readonly WebViewDataKind[] = Object.values(WebViewDataKind);
   private static readonly PERMITS: readonly WebViewDownloadPermit[] = Object.values(WebViewDownloadPermit);
   private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData, WebViewAction.FindStoredSites];
 
@@ -75,7 +77,7 @@ export class WebViewCommand {
       case WebViewAction.SetPublicNavigation:
         return Array.isArray(value) && value.every(t => Object.isString(t) && !String.isNullOrWhitespace(t));
       case WebViewAction.ClearProfile:
-        return Object.isString(value) ? Resources.profileKeyPattern.test(value) : WebViewCommand.isOfProfile(value, Resources.keepsPermissionsField, t => t === true);
+        return Object.isString(value) ? Resources.profileKeyPattern.test(value) : WebViewCommand.isOfProfile(value, Resources.kindsField, t => WebViewCommand.isKinds(t));
       case WebViewAction.Send:
         return WebViewCommand.isSend(value);
       case WebViewAction.SetControlled:
@@ -99,6 +101,10 @@ export class WebViewCommand {
       return false;
     const key: unknown = Reflect.get(value, Resources.profileKeyField);
     return Object.isString(key) && Resources.profileKeyPattern.test(key) && fits(Reflect.get(value, field));
+  }
+
+  private static isKinds(value: unknown): boolean {
+    return Array.isArray(value) && value.length > 0 && new Set(value).size === value.length && value.every(t => WebViewCommand.DATA_KINDS.some(u => u === t));
   }
 
   private static isOrigins(value: unknown): boolean {

@@ -1187,19 +1187,20 @@ export class OpenWebView implements IWebViewPressTarget {
     this.setFullScreen(false);
   }
 
-  public clearProfile(keepsPermissions: boolean): void {
+  public clearProfile(): void {
     this.saved = null;
     const guest = this.guest;
     const shown = Object.isNull(guest) || guest.isDestroyed() ? null : guest.readHistory();
     const held = [shown, this.kept].filter(t => !Object.isNull(t)).flatMap(t => t.entries.map(u => u.url));
     this.keeper.clear([...this.restored, ...held]);
     this.formGuard.forget();
-    if (!keepsPermissions) {
-      this.permissions.forgetOnce();
-      this.permissions.leave();
-    }
     this.end(WebViewFailureKind.ProfileCleared);
     this.endAttachWaits(WebViewFailureKind.ProfileCleared);
+  }
+
+  public forgetPermissions(): void {
+    this.permissions.forgetOnce();
+    this.permissions.leave();
   }
 
   public close(): void {
