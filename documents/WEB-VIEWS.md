@@ -136,6 +136,7 @@ An agent drives views the person doesn't look at, so while a view is marked cont
 - It stays visible, at full opacity, in its place and at its size, behind the shown content, and takes no pointer.
   A view behind another tab of its group keeps its tab's content painted too, since a child can't undo its parent's `opacity`; the tab's content lies under the shown tab, which then paints its card's own background, so nothing of the hidden page shows through.
   A view behind another view of its pane lies under that view.
+  A controlled view its pane doesn't show never gets the keyboard when the tab comes back, also when the person was in it last.
 - The runtime part marks the whole span with `setControlledAsync`, from the agent's first call or its opening the view until it closes the view, the person takes over or stops it, or the session ends.
   The main process keeps the mark for the view, through a move of its tab and a restart of the runtime, and tells only the window, by a `Controlled` event; closing the view ends it.
   A reload of the window closes its views, and the mark with them.
@@ -1138,7 +1139,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - A mouse press, `DOM.focus` or a script can focus one of the page's elements, which makes the view the window's focused element.
   The window gives the focus back to the element that held the focus when the call started, or takes it out of the view when nothing held it.
   For `DOM.focus` or a script, it does so at once, in the view's own `focusin`, while the call is open.
-  A press moves the window's focus to the view with no `focusin`, and the engine finishes moving the keyboard's focus after the window's `blur`, so for a press the window gives the focus back when the call ends.
+  A press moves the window's focus to the view with no `focusin`, so the window tells one itself, on the view, once it loses its own focus to the page, unless it is about to give the focus back; the engine finishes moving the keyboard's focus after the window's `blur`, so for a press the window gives the focus back when the call ends.
   When the person's focus was in the view when the call started, or the person presses in the page while it runs, the window leaves the focus there and releases the emulation once the call ends.
   The window's own code and a module's window part move the person's focus into the page with `focus()` on the view's element, such as after an address the person entered, an allowed question, a closed dialog or F6; a page or an agent never goes through that call, so the window leaves that focus there too, and a module calls it only for something the person did.
   A focus the window moves on its own for a module, into the view a module shows with `showView` or into the tab that shows once a module closed another, isn't the person's: while a call is open the window gives it back as it does the page's own.

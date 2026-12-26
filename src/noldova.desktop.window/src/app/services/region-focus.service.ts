@@ -64,7 +64,7 @@ export class RegionFocusService {
   }
 
   private remember(target: EventTarget | null): void {
-    if (!(target instanceof HTMLElement))
+    if (!(target instanceof HTMLElement) || target.matches(Resources.webViewGuestSelector))
       return;
     const region = target.closest(Resources.regionSelector);
     if (!Object.isNull(region))

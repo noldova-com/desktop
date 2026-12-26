@@ -2042,6 +2042,63 @@ test.describe("web views", () => {
     }
   });
 
+  test("a tab gives the keyboard back to its page or to the control beside it, whichever the person was in last, and to its page when they were in neither, on a click and on the keys that switch tabs", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const pageKey = "document/pages.page/1";
+    const noteKey = "document/notes.note/1";
+    const address = window.locator("[data-fixture-content=pages-address]");
+    const focused = (): Promise<string> => window.evaluate(() => {
+      const active = document.activeElement;
+      return active?.classList.contains("nol-web-view-guest") === true ? "page" : active?.getAttribute("aria-label") ?? active?.tagName ?? "none";
+    });
+    const leaveAsync = async (): Promise<void> => {
+      await TabDragFixture.tab(window, noteKey).click();
+      await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
+      await expect.poll(focused).not.toBe("page");
+    };
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/focus` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Focus - - - 0");
+      const box = await readViewBoxAsync(window);
+      if (box === null)
+        throw new Error("The page's view has no box.");
+
+      await leaveAsync();
+      await TabDragFixture.tab(window, pageKey).click();
+      await expect.poll(focused, { message: "A page nobody was in yet didn't get the keyboard." }).toBe("page");
+
+      await address.click();
+      await expect(address).toBeFocused();
+      await window.mouse.click(box.x + 60, box.y + 25);
+      await expect.poll(focused).toBe("page");
+      await leaveAsync();
+      await TabDragFixture.tab(window, pageKey).click();
+      await expect.poll(focused, { message: "A click on the tab didn't give the page the keyboard back." }).toBe("page");
+      await window.keyboard.type("a");
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.querySelector(\"#first\").value"), { message: "The page's field didn't hear the key." }).toBe("a");
+
+      await leaveAsync();
+      await window.keyboard.press("Control+Shift+Tab");
+      await expect.poll(focused, { message: "The key that switches tabs didn't give the page the keyboard back." }).toBe("page");
+
+      await address.click();
+      await leaveAsync();
+      await TabDragFixture.tab(window, pageKey).click();
+      await expect(address, "The field the person was in last didn't get the keyboard back.").toBeFocused();
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("the person's click into a view once its tab shows again, on a page that loaded behind another document, and the typing once the keyboard's focus is in the page's field, all reach the page, each of thirty times", async ({ mainProcess }) => {
     test.setTimeout(240_000);
     const window = mainProcess.window;
