@@ -1110,6 +1110,30 @@ describe("WindowPartContext", () => {
     expect(host.calls).toEqual(["palette 1", "palette 2", "close palette 1", "palette 3", "close palette 2", "refresh"]);
   });
 
+  it("opens a dialog of its own through the host with the focus it names, and closes those still open when withdrawn", async () => {
+    const first = await context.openDialogAsync(() => Promise.resolve(ListComponent));
+    const second = await context.openDialogAsync(() => Promise.resolve(ListComponent), ".notes-cancel");
+    first?.close();
+    await first?.closed;
+    context.withdraw();
+
+    expect(second?.componentRef?.instance).toBeInstanceOf(ListComponent);
+    expect(host.calls).toEqual(["dialog 1 -", "dialog 2 .notes-cancel", "close dialog 1", "close dialog 2", "refresh"]);
+  });
+
+  it("creates no dialog whose component loads after its part is withdrawn, and rejects with what the loading throws", async () => {
+    await expect(context.openDialogAsync(() => Promise.reject(new Error("no dialog")))).rejects.toThrowError("no dialog");
+    let release: () => void = () => undefined;
+    const late = context.openDialogAsync(() => new Promise<typeof ListComponent>(resolve => {
+      release = () => resolve(ListComponent);
+    }));
+    context.withdraw();
+    release();
+
+    expect(await late).toBeNull();
+    expect(host.calls).toEqual(["refresh"]);
+  });
+
   it("asks the person through the host, and answers what they answered", async () => {
     const confirmed = context.confirmAsync(new Confirmation("Delete one?", "It is deleted for good.", "Delete it"));
     host.answerQuestion(true);

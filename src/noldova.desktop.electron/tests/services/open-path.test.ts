@@ -6,13 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Response } from "@noldova/desktop.protocol";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
+import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+
+import { BrowserLinks } from "../../src/services/browser-links.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
@@ -29,6 +33,225 @@ export class OpenPathTests {
   private static readonly ELECTRON: string = "/opt/electron";
   private static readonly APP: string = "/src/app";
   private static readonly REFUSED: string = "No module opens the path";
+
+  @TestMethod
+  public async reportsAnUnavailableQueueAndKeepsOtherProfileFilesIntact(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const queue = resolve(profile.path, "pending-links");
+    await writeFile(queue, "occupied");
+    let errors = 0;
+    const links = new BrowserLinks(profile.path, () => errors++);
+    Assert.isFalse(links.keep("https://example.test/"));
+    Assert.areEqual(0, links.take().length);
+    Assert.areEqual(2, errors);
+  }
+
+  @TestMethod
+  public async readsOnlyBoundedRegularFilesAndChecksStoredLinksAgain(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const pending = resolve(profile.path, "pending-links");
+    await mkdir(resolve(pending, "directory.link"), { recursive: true });
+    await writeFile(resolve(pending, "large.link"), "https://example.test/" + "a".repeat(32768));
+    await writeFile(resolve(pending, "wrong.link"), "file:///private");
+    await writeFile(resolve(pending, "unfinished"), "https://example.test/");
+    const links = new BrowserLinks(profile.path, () => Assert.isTrue(false));
+    Assert.isTrue(links.keep("http://localhost/"));
+    Assert.areEqual("http://localhost/", links.take().join());
+    Assert.areEqual(0, links.take().length);
+  }
+
+  @TestMethod
+  public async acceptsMacLinksBeforeReadyAndWithNoWindowLeft(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const process = new FakeMainProcessEnvironment("darwin", [OpenPathTests.ELECTRON, OpenPathTests.APP, `--user-data-dir=${profile.path}`]);
+    const electron = new FakeElectron();
+    const url = "https://example.test/";
+    let receive = (_address: string): void => undefined;
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([true, false]), listen: listener => {
+      receive = listener;
+      receive(url);
+    } };
+    await MainProcessStartFixture.startReadyAsync("darwin", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(), process, new FakeDeviceFiles(), undefined, null, true);
+    const take = (id: number): string => JSON.stringify(electron.ipcMain.invoke("desktop:takeBrowserLinks", MainProcessStartFixture.trustedEvent("darwin", id), "browser"));
+    Assert.areEqual(JSON.stringify([url]), take(1));
+
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(electron, "darwin", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    receive("file:///a");
+    Assert.areEqual(1, electron.windows.length);
+    receive(url);
+    await Condition.waitAsync(() => electron.windows.length === 2);
+    Assert.areEqual(JSON.stringify([url]), take(2));
+    Assert.areEqual("[]", take(2));
+  }
+
+  @TestMethod
+  public async reportsTheUnavailableProfileQueueWithoutLoggingTheAddress(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    await writeFile(resolve(profile.path, "pending-links"), "occupied");
+    const url = "https://example.test/private";
+    const process = new FakeMainProcessEnvironment("linux", ["sample", "app", `--user-data-dir=${profile.path}`, "--open-web-link", "--", url]);
+    const electron = new FakeElectron();
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([false, false]), listen: () => undefined };
+    await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(), process);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Could not read or save a pending browser link.").length);
+    Assert.isFalse(process.errors.includes(url));
+  }
+
+  @TestMethod
+  public async holdsALinkUntilTheSandboxAllowsSitesAgain(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const url = "https://example.test/";
+    const electron = new FakeElectron();
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([true, false]), listen: () => undefined };
+    electron.app.switches.set("no-sandbox", String.empty);
+    const process = new FakeMainProcessEnvironment("linux", [OpenPathTests.ELECTRON, OpenPathTests.APP, `--user-data-dir=${profile.path}`, "--open-web-link", "--", url]);
+    await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(), process);
+    Assert.areEqual("[]", JSON.stringify(electron.ipcMain.invoke("desktop:takeBrowserLinks", MainProcessStartFixture.trustedEvent("linux", 1), "browser")));
+    const next = new BrowserLinks(profile.path, () => Assert.isTrue(false));
+    Assert.areEqual(url, next.take().join());
+    Assert.areEqual(0, next.take().length);
+  }
+
+  @TestMethod
+  @TestData(true, true, false, true)
+  @TestData(false, true, false, false)
+  @TestData(true, false, false, false)
+  @TestData(true, true, true, false)
+  public async onlyLetsTheFocusedInstalledBrowserAskAsThePerson(packaged: boolean, focused: boolean, elevated: boolean, expected: boolean): Promise<void> {
+    const requests: boolean[] = [];
+    const electron = new FakeElectron(true, packaged);
+    electron.browser = { moduleId: "browser", defaultsAsync: (ask, log) => {
+      requests.push(ask);
+      if (ask)
+        log("Cannot show the default browser settings.");
+      return Promise.resolve([false, false]);
+    }, listen: () => undefined };
+    const process = new FakeMainProcessEnvironment("win32");
+    process.elevation = elevated;
+    await MainProcessStartFixture.startReadyAsync("win32", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(), process);
+    MainProcessStartFixture.firstWindow(electron).isFocusedNow = focused;
+    const event = MainProcessStartFixture.trustedEvent("win32", 1);
+    await electron.ipcMain.invoke("desktop:browserDefaults", event, "browser", false);
+    await electron.ipcMain.invoke("desktop:browserDefaults", event, "browser", true);
+    Assert.areEqual([false, expected].join(), requests.join());
+    Assert.areEqual(expected ? 1 : 0, MainProcessStartFixture.readErrors(process, "Cannot show the default browser settings.").length);
+  }
+
+  @TestMethod
+  public async opensAnotherWindowForALinuxMenuLaunchWithoutAnAddress(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const args = ["sample", "app", `--user-data-dir=${profile.path}`];
+    const electron = new FakeElectron();
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([false, false]), listen: () => undefined };
+    const process = new FakeMainProcessEnvironment("linux", args);
+    await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(), process, new FakeDeviceFiles(), undefined, null, true);
+    electron.app.emit("second-instance", {}, [...args, "--open-web-link", "--other", "--"], profile.path);
+    await setImmediate();
+    Assert.areEqual(2, electron.windows.length);
+    Assert.isNull(await OpenPathTests.takeAsync(electron, 2, true));
+  }
+
+  @TestMethod
+  public async offersTheWaitingLinkAgainWhenThePersonCancelsQuit(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+    connection.answers.set("desktop.stop", Response.failure("r", new Failure(FailureCode.Conflict, "Busy", { descriptions: ["Indexing the project"] })));
+    const electron = new FakeElectron();
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([false, false]), listen: () => undefined };
+    const process = new FakeMainProcessEnvironment("linux", ["sample", "app", `--user-data-dir=${profile.path}`]);
+    await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection), electron, new FakeDeviceIdentity(), process);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
+    electron.app.quit();
+    await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+    await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:quitQuestion"));
+    const notices = (): number => window.webContents.sent.filter(t => t[0] === "desktop:browserLinksWaiting").length;
+    const before = notices();
+    const address = "https://example.test/during-quit";
+    const writer = new BrowserLinks(profile.path, () => Assert.isTrue(false));
+    Assert.isTrue(writer.keep(address));
+    electron.app.emit("second-instance", {}, ["sample", "--open-web-link", "--", address], profile.path);
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
+    const take = (): string => JSON.stringify(electron.ipcMain.invoke("desktop:takeBrowserLinks", event, "browser"));
+    Assert.areEqual("[]", take());
+    Assert.areEqual(before, notices());
+    electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
+    await setImmediate();
+    Assert.isTrue(notices() > before);
+    Assert.areEqual(JSON.stringify([address]), take());
+    Assert.areEqual("[]", take());
+  }
+
+  @TestMethod
+  public async leavesLinksReceivedDuringQuitForTheNextLaunch(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const args = [OpenPathTests.ELECTRON, OpenPathTests.APP, `--user-data-dir=${profile.path}`];
+    const start = async (): Promise<FakeElectron> => {
+      const electron = new FakeElectron();
+      electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([false, false]), listen: () => undefined };
+      const process = new FakeMainProcessEnvironment("linux", args);
+      await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(), process);
+      return electron;
+    };
+    const take = (app: FakeElectron): string => JSON.stringify(app.ipcMain.invoke("desktop:takeBrowserLinks", MainProcessStartFixture.trustedEvent("linux", 1), "browser"));
+    const first = await start();
+    const window = MainProcessStartFixture.firstWindow(first);
+    await MainProcessStartFixture.showAsync(first, "linux", window);
+    first.app.quit();
+    const address = "https://example.test/after-quit";
+    const writer = new BrowserLinks(profile.path, () => Assert.isTrue(false));
+    Assert.isTrue(writer.keep(address));
+    first.app.emit("second-instance", {}, ["sample", "--open-web-link", "--", address], profile.path);
+    Assert.areEqual("[]", take(first));
+    await MainProcessStartFixture.answerSaveAsync(first, "linux", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    const next = await start();
+    Assert.areEqual(JSON.stringify([address]), take(next));
+    Assert.areEqual("[]", take(next));
+  }
+
+  @TestMethod
+  public async givesEachPublishedLinkOnceToTheLastBrowserWindowOnly(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const url = "http://localhost:9000/";
+    const process = new FakeMainProcessEnvironment("linux", [OpenPathTests.ELECTRON, OpenPathTests.APP, `--user-data-dir=${profile.path}`, "--open-web-link", "--", url]);
+    const electron = new FakeElectron();
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([true, false]), listen: () => undefined };
+    await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(), process, new FakeDeviceFiles(), undefined, null, true);
+    const take = (window: number, moduleId: string): unknown =>
+      electron.ipcMain.invoke("desktop:takeBrowserLinks", MainProcessStartFixture.trustedEvent("linux", window), moduleId);
+    Assert.isNull(await OpenPathTests.takeAsync(electron, 1, true));
+    Assert.areEqual(JSON.stringify([url]), JSON.stringify(take(1, "browser")));
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
+    Assert.isNull(electron.ipcMain.invoke("desktop:browserDefaults", event, "other", true));
+    Assert.isNull(electron.ipcMain.invoke("desktop:browserDefaults", event, "browser", "yes"));
+    Assert.areEqual("[true,false]", JSON.stringify(await electron.ipcMain.invoke("desktop:browserDefaults", event, "browser", false)));
+
+    electron.app.emit("second-instance", {}, [OpenPathTests.ELECTRON, OpenPathTests.APP], profile.path);
+    await Condition.waitAsync(() => electron.windows.length === 2);
+    const active = electron.windows.at(-1);
+    const notices = (): number | undefined => active?.webContents.sent.filter(t => t[0] === "desktop:browserLinksWaiting").length;
+    const beforeFocus = notices() ?? 0;
+    active?.gainFocus();
+    Assert.areEqual(beforeFocus + 1, notices());
+    const writer = new BrowserLinks(profile.path, () => Assert.isTrue(false));
+    Assert.isFalse(writer.keep("file:///a"));
+    Assert.isTrue(writer.keep(url));
+    Assert.isTrue(writer.keep(url));
+    electron.app.emit("second-instance", {}, ["sample", "--open-web-link", "--other", "--", url], profile.path);
+
+    Assert.areEqual(2, electron.windows.length);
+    Assert.areEqual("[]", JSON.stringify(take(1, "browser")));
+    Assert.areEqual("[]", JSON.stringify(take(2, "another")));
+    Assert.areEqual("[]", JSON.stringify(await electron.ipcMain.invoke("desktop:takeBrowserLinks", { sender: { id: 2 }, senderFrame: null }, "browser")));
+    Assert.areEqual(JSON.stringify([url, url]), JSON.stringify(take(2, "browser")));
+    Assert.areEqual("[]", JSON.stringify(take(2, "browser")));
+  }
 
   @TestMethod
   public async opensANewWindowShiftedFromTheLastOneForAnotherStartAndGivesItThePathOnce(): Promise<void> {

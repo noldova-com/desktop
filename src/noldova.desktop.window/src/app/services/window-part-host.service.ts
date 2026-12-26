@@ -15,6 +15,7 @@ import {
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
   type WebViewDownloadAction, type WebViewDownloadRules, type WebViewPane, type WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
+import { DialogService } from "@noldova/ui.components.angular";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
@@ -40,6 +41,7 @@ import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
 import type { IUndoProvider } from "../interfaces/i-undo-provider.js";
 import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
+import type { IWindowDialog } from "../interfaces/i-window-dialog.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPart } from "../interfaces/i-window-part.js";
 import type { IWindowPartContext } from "../interfaces/i-window-part-context.js";
@@ -75,6 +77,7 @@ import type { StartupState } from "../models/startup-state.js";
 import type { ViewBadge } from "../models/view-badge.js";
 import type { ViewContribution } from "../models/view-contribution.js";
 import type { ViewPlace } from "../models/view-place.js";
+import { WindowDialog } from "../models/window-dialog.js";
 import { WindowPartActivation } from "../models/window-part-activation.js";
 import { WindowPartContext } from "../models/window-part-context.js";
 import type { WindowPartSource } from "../models/window-part-source.js";
@@ -146,6 +149,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
+  private readonly dialogs: DialogService = inject(DialogService);
   private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
@@ -181,6 +185,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private isTimingStartup: boolean = this.bridge.isTimingStartup;
   private isLayoutLoaded: boolean = false;
   private isActivating: boolean = true;
+  private readonly browserReads: WeakMap<WindowPartActivation, object> = new WeakMap();
   private reloading: Promise<void> = Promise.resolve();
 
   public readonly failures: Signal<readonly ModuleFailure[]> = computed(() => this.failuresValue().filter(t => !t.isTurnedOff));
@@ -200,6 +205,9 @@ export class WindowPartHostService implements IWindowPartHost {
     this.labels.register(ShellDocuments.settings.name, ShellDocuments.settingsLabel);
     this.labels.register(ShellDocuments.modules.name, ShellDocuments.modulesLabel);
     const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(this.bridge.onBrowserLinksWaiting(() => {
+      this.reloading = this.reloading.then(() => this.openBrowserLinksAsync()).catch((error: unknown) => this.errors.handleError(error));
+    }));
     destroyRef.onDestroy(this.bridge.onStartup(t => this.follow(t)));
     destroyRef.onDestroy(this.bridge.onEvent((name, payload) => this.receiveCommands(name, payload)));
     destroyRef.onDestroy(this.bridge.onNamedEvent(ShellEvents.modulesChanged.text, t => this.followModules(t)));
@@ -530,6 +538,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.overlays.open(component, this.createPartInjector(context, signal(false).asReadonly()), Resources.windowPalettePaneClass);
   }
 
+  public openDialog<T>(component: Type<T>, initialFocus?: string): IWindowDialog<T> {
+    return new WindowDialog(this.dialogs.open(component, initialFocus));
+  }
+
   public confirmAsync(question: Confirmation, signal: AbortSignal): Promise<boolean> {
     return this.confirmations.confirmAsync(question, signal);
   }
@@ -702,6 +714,37 @@ export class WindowPartHostService implements IWindowPartHost {
     this.isReady = state.isReady;
   }
 
+  private async openBrowserLinksAsync(): Promise<void> {
+    if (!this.isReady || !this.isLayoutLoaded)
+      return;
+    for (const activation of this.activations) {
+      const { context, part } = activation;
+      if (!Object.isUndefined(part.defaultBrowserChanged))
+        void this.refreshBrowserAsync(activation, false).catch((error: unknown) => this.errors.handleError(error));
+      if (Object.isUndefined(part.openBrowserLink))
+        continue;
+      const links = await this.bridge.takeBrowserLinksAsync(context.moduleId);
+      for (const link of links) {
+        try {
+          part.openBrowserLink(link);
+        }
+        catch (error) {
+          this.errors.handleError(error);
+        }
+      }
+    }
+  }
+
+  private async refreshBrowserAsync(activation: WindowPartActivation, ask: boolean): Promise<void> {
+    if (!this.activations.includes(activation))
+      return;
+    const read = {};
+    this.browserReads.set(activation, read);
+    const state = await this.bridge.browserDefaultsAsync(activation.context.moduleId, ask);
+    if (!Object.isNull(state) && this.browserReads.get(activation) === read && this.activations.includes(activation))
+      activation.part.defaultBrowserChanged?.(state.http, state.https, () => this.refreshBrowserAsync(activation, true));
+  }
+
   private followModules(payload: JsonValue): void {
     const connection = this.connection;
     this.reloading = this.reloading.then(() => this.reloadAsync(connection, ModuleStatusList.fromJson(payload))).catch((error: unknown) => this.errors.handleError(error));
@@ -759,6 +802,7 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.replayPending(openAtStart);
     await this.openPaths.takeAsync();
+    await this.openBrowserLinksAsync();
     this.waitingCommands.start();
     this.markStartup(Resources.startupLayoutRestored);
     this.isTimingStartup = false;

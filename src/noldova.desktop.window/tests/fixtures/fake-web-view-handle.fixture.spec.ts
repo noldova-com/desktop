@@ -41,6 +41,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   closeDeveloperToolsAsync: FakeMember.answered(t => t.closeDeveloperToolsAsync()),
   subscribe: FakeMember.listened(t => t.subscribe(() => undefined)),
   watchDismissal: FakeMember.listened(t => t.watchDismissal(() => undefined)),
+  watchLink: FakeMember.listened(t => t.watchLink(() => undefined)),
   close: FakeMember.told(t => t.close()),
   id: FakeMember.property(t => t.id),
   pane: FakeMember.property(t => t.pane),

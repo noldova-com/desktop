@@ -23,6 +23,8 @@ import { WebViewClosedException } from "../exceptions/web-view-closed.exception.
 import { WebViewNotOpenedException } from "../exceptions/web-view-not-opened.exception.js";
 import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
+import type { IWebViewLink } from "../interfaces/i-web-view-link.js";
+import type { IWebViewPoint } from "../interfaces/i-web-view-point.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
@@ -150,7 +152,7 @@ export class WebViewService {
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     WebViewService.showFromFirstPage(handle.guest);
     this.focusForPerson(handle);
-    handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
+    handle.guest.addEventListener(Resources.focusInEvent, event => this.noteFocus(handle, event));
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
     this.paneKeys.add(handle.id, handle.moduleId, opened.keys);
@@ -249,6 +251,10 @@ export class WebViewService {
 
   public watchDismissal(handle: WebViewHandle, watch: number | null): void {
     this.bridge.watchWebViewDismissal(handle.moduleId, handle.id, watch);
+  }
+
+  public watchLink(handle: WebViewHandle, isWatched: boolean): void {
+    this.bridge.watchWebViewLink(handle.moduleId, handle.id, isWatched);
   }
 
   public close(handle: WebViewHandle): void {
@@ -379,6 +385,10 @@ export class WebViewService {
       return;
     if (!Object.isUndefined(input.dismissal)) {
       this.dismiss(handle, input.dismissal);
+      return;
+    }
+    if (!Object.isUndefined(input.link)) {
+      this.tellLink(handle, input.link);
       return;
     }
     if (!Object.isUndefined(input.box)) {
@@ -542,6 +552,24 @@ export class WebViewService {
       }
   }
 
+  private tellLink(handle: WebViewHandle, link: IWebViewLink | null): void {
+    const inView = Object.isNull(link) ? null : { address: link.address, pointer: WebViewService.pointInView(handle, link.pointer) };
+    for (const listener of handle.linkListeners)
+      try {
+        listener(inView);
+      }
+      catch (error) {
+        this.errors.handleError(error);
+      }
+  }
+
+  private static pointInView(handle: WebViewHandle, point: IWebViewPoint | null): IWebViewPoint | null {
+    if (Object.isNull(point))
+      return null;
+    const box = handle.guest.getBoundingClientRect();
+    return { x: point.x - box.left, y: point.y - box.top };
+  }
+
   private press(handle: WebViewHandle, event: MouseEvent): void {
     if (!event.isTrusted || event.target !== handle.guest)
       return;
@@ -591,10 +619,10 @@ export class WebViewService {
   }
 
   private followPersonFocus(target: EventTarget | null): void {
-    if (!(target instanceof HTMLElement) || this.isGivingBack(target))
+    if (!(target instanceof HTMLElement) || this.automaticFocus.isRunning || this.isGivingBack(target))
       return;
     for (const handle of this.handles.values())
-      if (handle.agentInputs > 0 && Object.isNull(handle.keptFocus) && target !== handle.guest && handle.pageBox?.holds(target) !== true)
+      if (handle.agentInputs > 0 && target !== handle.guest && handle.pageBox?.holds(target) !== true)
         handle.keptFocus = target;
   }
 
@@ -602,11 +630,14 @@ export class WebViewService {
     return [...this.handles.values()].some(t => t.guest === target && t.agentInputs > 0 && !Object.isNull(t.keptFocus));
   }
 
-  private noteFocus(handle: WebViewHandle): void {
-    if (handle.agentInputs === 0)
+  private noteFocus(handle: WebViewHandle, event: Event): void {
+    if (handle.agentInputs === 0) {
       this.releaseFocus(handle);
-    else
-      this.giveFocusBack(handle);
+      return;
+    }
+    this.giveFocusBack(handle);
+    if (this.document.activeElement !== handle.guest)
+      event.stopPropagation();
   }
 
   private giveFocusBack(handle: WebViewHandle): void {

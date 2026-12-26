@@ -87,6 +87,9 @@ describe("PreloadBridgeService", () => {
     replaceMisspelling: (): Promise<boolean> => Promise.resolve(true),
     addToDictionary: (): Promise<boolean> => Promise.resolve(true),
     onNotificationOpened: (): (() => void) => () => undefined,
+    onBrowserLinksWaiting: (): (() => void) => () => undefined,
+    browserDefaults: (): Promise<unknown> => Promise.resolve(null),
+    takeBrowserLinks: (): Promise<unknown> => Promise.resolve([]),
     onCommandWaiting: (): (() => void) => () => undefined,
     onFileDialogOpened: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
@@ -133,6 +136,7 @@ describe("PreloadBridgeService", () => {
     pressWebView: (): void => undefined,
     answerWebViewBox: (): void => undefined,
     watchWebViewDismissal: (): void => undefined,
+    watchWebViewLink: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined,
     writeStartupPhase: (): void => undefined
@@ -189,6 +193,9 @@ describe("PreloadBridgeService", () => {
     ["no replaceMisspelling", { ...complete, replaceMisspelling: null }],
     ["no addToDictionary", { ...complete, addToDictionary: null }],
     ["no onNotificationOpened", { ...complete, onNotificationOpened: null }],
+    ["no onBrowserLinksWaiting", { ...complete, onBrowserLinksWaiting: null }],
+    ["no browserDefaults", { ...complete, browserDefaults: null }],
+    ["no takeBrowserLinks", { ...complete, takeBrowserLinks: null }],
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
     ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
@@ -235,6 +242,7 @@ describe("PreloadBridgeService", () => {
     ["no pressWebView", { ...complete, pressWebView: null }],
     ["no answerWebViewBox", { ...complete, answerWebViewBox: null }],
     ["no watchWebViewDismissal", { ...complete, watchWebViewDismissal: null }],
+    ["no watchWebViewLink", { ...complete, watchWebViewLink: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
     ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
@@ -340,6 +348,18 @@ describe("PreloadBridgeService", () => {
 
     expect(before).toBeNull();
     expect(await service.readLayoutAsync()).toEqual({ version: 1 });
+  });
+
+  it("reads each scheme independently and discards malformed replies to browser requests", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    vi.spyOn(bridge, "browserDefaults").mockResolvedValueOnce(null).mockResolvedValueOnce([true]).mockResolvedValueOnce([1, "yes"]);
+    expect(await service.browserDefaultsAsync("browser", false)).toBeNull();
+    expect(await service.browserDefaultsAsync("browser", false)).toBeNull();
+    expect(await service.browserDefaultsAsync("browser", false)).toEqual({ http: null, https: null });
+    vi.spyOn(bridge, "takeBrowserLinks").mockResolvedValueOnce(null).mockResolvedValueOnce([false, "https://example.test/"]);
+    expect(await service.takeBrowserLinksAsync("browser")).toEqual([]);
+    expect(await service.takeBrowserLinksAsync("browser")).toEqual(["https://example.test/"]);
   });
 
   it("rejects a layout the main process could not read or write with the runtime's failure", async () => {
@@ -1124,6 +1144,23 @@ describe("PreloadBridgeService", () => {
 
     expect(heard).toEqual(["Dismissed 2 Escape", "Press  "]);
     expect(bridge.webViewCalls).toEqual(["dismissal browser 3 2", "dismissal browser 3 null"]);
+  });
+
+  it("passes on the address of the link the person points at in a view, or null, skipping anything else, and starts and ends telling it through the bridge", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: unknown[] = [];
+    const input = { module: "browser", view: "3", kind: "Link" };
+    const address = "https://example.com/a";
+
+    service.onWebViewInput(t => heard.push(t.link));
+    for (const link of [{ address, pointer: { x: 4, y: 5.5 } }, { address, pointer: null }, null, undefined, 1, {}, address, { address }, { address, pointer: { x: 4 } }])
+      bridge.publishWebViewInput({ ...input, link });
+    service.watchWebViewLink("browser", "3", true);
+    service.watchWebViewLink("browser", "3", false);
+
+    expect(heard).toEqual([{ address, pointer: { x: 4, y: 5.5 } }, { address, pointer: null }, null]);
+    expect(bridge.webViewCalls).toEqual(["link browser 3 true", "link browser 3 false"]);
   });
 
   it("reads whether the window is in full screen, counting anything but a yes as no, and passes on each yes or no it reports", async () => {

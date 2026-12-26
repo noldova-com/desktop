@@ -76,6 +76,8 @@ import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { KeepAwakeController } from "./keep-awake-controller.js";
 import { KeyringNotice } from "./keyring-notice.js";
+import { BrowserLinks } from "./browser-links.js";
+import { LaunchLink } from "./launch-link.js";
 import { LaunchPath } from "./launch-path.js";
 import { LauncherEntries } from "./launcher-entries.js";
 import { LayoutKeeper } from "./layout-keeper.js";
@@ -270,6 +272,18 @@ export class MainProcess {
       answerQuit: (open, choice) => this.answerQuit(open, choice),
       openWindowFrom: t => this.openFrom(t),
       quit: () => electron.app.quit(),
+      browserDefaults: (open, moduleId, ask) => {
+        const browser = this.options.electron.browser;
+        if (Object.isUndefined(browser) || browser.moduleId !== moduleId || this.quits.isQuitting || this.phase.isExiting)
+          return null;
+        return browser.defaultsAsync(ask && open.window.isFocused() && this.options.isPackaged && !this.options.settings.isElevated, message => this.options.log.write(message));
+      },
+      takeBrowserLinks: (open, moduleId) => {
+        const { links, sites } = this.options;
+        if (Object.isNull(links) || electron.browser?.moduleId !== moduleId || this.windows.last !== open || !sites.isOpen || this.quits.isQuitting)
+          return [];
+        return links.take();
+      },
       takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
     });
     this.events = new RuntimeEvents(this.windows, this.device, {
@@ -319,8 +333,10 @@ export class MainProcess {
     const restartArguments = new RestartArguments(MainProcess.locateRestartFolder(process, isPackaged), program, process.platform);
     const unread: unknown[] = [];
     const kept = isPackaged ? restartArguments.read(RuntimeBuild.identity.productVersion, Date.now(), t => unread.push(t)) : [];
-    const handedOver = process.argv.some(t => Resources.handoverArguments.some(u => t.startsWith(u))) ? [] : kept;
-    const argv = [...process.argv, ...handedOver];
+    const link = LaunchLink.read(process.argv);
+    const options = link?.options ?? process.argv;
+    const handedOver = options.some(t => Resources.handoverArguments.some(u => t.startsWith(u))) ? [] : kept;
+    const argv = [...options, ...handedOver];
     const elevationFailures: string[] = [];
     const isElevated = MainProcess.readElevation(process, elevationFailures);
     const personal = DataDirectoryLocator.locate(
@@ -349,6 +365,18 @@ export class MainProcess {
       log.write(Resources.formatRunningElevated(dataDirectory.root));
     const sites = SiteGate.read(electron.app.commandLine, existsSync);
     const profileFolder = profile ?? userData ?? dataDirectory.profileFolder;
+    const links = Object.isUndefined(electron.browser) ? null : new BrowserLinks(profileFolder, () => log.write(Resources.browserLinkFailure));
+    let notify = (): void => undefined;
+    if (!Object.isNull(links)) {
+      if (process.platform === Resources.macPlatform)
+        electron.browser?.listen(address => {
+          if (links.keep(address))
+            notify();
+        });
+      if (!Object.isNull(link))
+        for (const address of link.addresses)
+          links.keep(address);
+    }
     const refused = new RefusedStart(electron.app, electron.dialog, process, log, profileFolder);
     if (!MainProcess.prepareBeforeReady(electron, process, log)) {
       await refused.endAsync();
@@ -387,6 +415,7 @@ export class MainProcess {
     const updater = MainProcess.createUpdater(readUpdateFeed, createUpdater, installation, isPackaged, dataDirectory, log, isElevated);
     timeline.mark(Resources.startupServicesCreated);
     const application = new MainProcess({
+      links,
       electron,
       process,
       argv,
@@ -419,6 +448,7 @@ export class MainProcess {
       createPathCommand,
       recordMainProcessAsync: () => recordMainProcessAsync(installation)
     });
+    notify = () => application.notifyLinks();
     recovery.attach(log, () => application.services.shellOpener.openLogFolderAsync(), () => {
       try {
         application.release();
@@ -443,6 +473,7 @@ export class MainProcess {
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
       ? Resources.formatFeatureList(disabled, Resources.secretPortalFeature) : disabled);
     MainProcess.refuseCallNames(app);
+    MainProcess.addFeature(app, Resources.disableBlinkFeaturesSwitch, Resources.absentPageFeatures);
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
       return false;
@@ -600,7 +631,22 @@ export class MainProcess {
       ScreenArea.of(screen.getPrimaryDisplay().workArea));
   }
 
+  private notifyLinks(): void {
+    if (Object.isNull(this.options.links) || this.phase.isExiting || this.isReleased || !this.phase.hasPassedBarrier)
+      return;
+    if (this.quits.flow.isQuitting) {
+      void this.quits.flow.quitAsync().then(() => this.notifyLinks());
+      return;
+    }
+    this.reopen();
+    this.windows.last?.window.webContents.send(Resources.browserLinksWaitingChannel);
+  }
+
   private startAgain(argv: readonly string[], startFolder: string): void {
+    if (!Object.isNull(this.options.links) && LaunchLink.hasPayload(argv)) {
+      this.notifyLinks();
+      return;
+    }
     if (!this.options.settings.isManyWindows || this.options.settings.platform === Resources.macPlatform) {
       this.reopen();
       return;
@@ -700,6 +746,8 @@ export class MainProcess {
     window.on(Resources.hideEvent, () => describe(window.getTitle()));
     window.on(Resources.focusEvent, () => {
       this.windows.noteFocus(contentsId, open);
+      if (!Object.isNull(this.options.links))
+        open.window.webContents.send(Resources.browserLinksWaitingChannel);
       this.list.focus(key);
       this.controls.focusWindow(contentsId);
       this.webViews.host.forgetWindowKeys(contentsId);
@@ -975,7 +1023,6 @@ export class MainProcess {
   }
 
   private static refuseBluetooth(app: IApplicationHost): void {
-    MainProcess.addFeature(app, Resources.disableBlinkFeaturesSwitch, Resources.webBluetoothFeature);
     app.on(Resources.webContentsCreatedEvent, (_event, contents) => contents.on(Resources.selectBluetoothDeviceEvent, (event, _devices, choose) => {
       event.preventDefault();
       choose(String.empty);

@@ -110,6 +110,7 @@ export class Resources {
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
+  public static readonly webViewLinkChannel: string = "desktop:webViewLink";
   public static readonly webViewBoxChannel: string = "desktop:webViewBox";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
@@ -143,6 +144,7 @@ export class Resources {
   public static readonly zoomChangedEvent: "zoom-changed" = "zoom-changed";
   public static readonly consoleMessageEvent: "console-message" = "console-message";
   public static readonly pageFaviconUpdatedEvent: "page-favicon-updated" = "page-favicon-updated";
+  public static readonly updateTargetUrlEvent: "update-target-url" = "update-target-url";
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
   public static readonly isControlledField: string = "isControlled";
@@ -267,6 +269,7 @@ export class Resources {
   public static readonly readUpdateChannel: string = "desktop:readUpdate";
   public static readonly updateActionChannel: string = "desktop:updateAction";
   public static readonly notificationOpenedChannel: string = "desktop:notificationOpened";
+  public static readonly browserLinksWaitingChannel: string = "desktop:browserLinksWaiting";
   public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
   public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
   public static readonly quitQuestionChannel: string = "desktop:quitQuestion";
@@ -278,6 +281,8 @@ export class Resources {
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
   public static readonly maximizedChannel: string = "desktop:maximized";
   public static readonly windowActionChannel: string = "desktop:windowAction";
+  public static readonly browserDefaultsChannel: string = "desktop:browserDefaults";
+  public static readonly takeBrowserLinksChannel: string = "desktop:takeBrowserLinks";
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
@@ -300,7 +305,8 @@ export class Resources {
   public static readonly imageCopyUntrusted: string = "An image was not copied: the request did not come from the window's own page.";
   public static readonly webViewAddressLimit: number = 32768;
   public static readonly webViewSchemes: readonly string[] = ["http:", "https:"];
-  public static readonly webViewSubresourceSchemes: readonly string[] = ["data:", "blob:"];
+  public static readonly dataScheme: string = "data:";
+  public static readonly webViewSubresourceSchemes: readonly string[] = [Resources.dataScheme, "blob:"];
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
   public static readonly webViewLoopbackName: string = "localhost";
   public static readonly webViewLoopbackSuffix: string = ".localhost";
@@ -407,6 +413,7 @@ export class Resources {
   public static readonly originField: string = "origin";
   public static readonly isPopUpField: string = "isPopUp";
   public static readonly originsField: string = "origins";
+  public static readonly kindsField: string = "kinds";
   public static readonly dispositionField: string = "disposition";
   public static readonly refusedPageLimit: number = 64;
   public static readonly refusedPageNameLimit: number = 64;
@@ -533,6 +540,7 @@ export class Resources {
   public static readonly webSocketResource: string = "webSocket";
   public static readonly pingToHeader: string = "ping-to";
   public static readonly cookieHeader: string = "cookie";
+  public static readonly setCookieHeader: string = "set-cookie";
   public static readonly refererHeader: string = "referer";
   public static readonly globalPrivacyControlHeader: string = "Sec-GPC";
   public static readonly globalPrivacyControlOn: string = "1";
@@ -750,6 +758,18 @@ export class Resources {
   public static readonly inputRefocusKind: string = "Refocus";
   public static readonly inputTopEdgeKind: string = "TopEdge";
   public static readonly inputDismissedKind: string = "Dismissed";
+  public static readonly inputLinkKind: string = "Link";
+  public static readonly linkField: string = "link";
+  public static readonly linkPointerField: string = "pointer";
+  public static readonly linkAddressInterval: number = 16;
+  public static readonly linkRepeatInterval: number = 100;
+  public static readonly linkAnswerLimit: number = 1000;
+  public static readonly pointedLinksScript: string = "(() => { const found = []; const roots = [document]; for (const root of roots) "
+    + "for (const element of root.querySelectorAll(':hover, :focus-within')) { if (element.shadowRoot !== null) roots.push(element.shadowRoot); "
+    + "if (element.matches(':any-link:is(:hover, :focus-visible)')) found.push([typeof element.href === 'string' ? element.href : URL.parse(element.href?.animVal, element.baseURI)?.href, element.matches(':hover')]); } return found; })()";
+  public static readonly linkAddressLimit: number = 4096;
+  public static readonly linkAddressCut: string = "…";
+  public static readonly linkMovingMethods: readonly string[] = ["DOM.focus", "Runtime.evaluate", "Runtime.callFunctionOn"];
   public static readonly inputSitesHeldKind: string = "SitesHeld";
   public static readonly offersDebianPackageField: string = "offersDebianPackage";
   public static readonly inputSitesLeftKind: string = "SitesLeft";
@@ -1429,7 +1449,7 @@ export class Resources {
   public static readonly waylandPlatform: string = "wayland";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
-  public static readonly webBluetoothFeature: string = "WebBluetooth";
+  public static readonly absentPageFeatures: string = "WebBluetooth,SharedWorker";
   public static readonly windowsIcon: string = "icon-dark.ico";
   public static readonly windowIcon: string = "icon-dark-512.png";
   public static readonly lightWindowsIcon: string = "icon-light.ico";
@@ -1481,6 +1501,7 @@ export class Resources {
     closeHold: Resources.closeHoldChannel,
     setUnsavedText: Resources.setUnsavedTextChannel,
     closeRequest: Resources.closeRequestChannel,
+    browserLinksWaiting: Resources.browserLinksWaitingChannel,
     commandWaiting: Resources.commandWaitingChannel,
     copyDetails: Resources.copyDetailsChannel,
     copyImage: Resources.copyImageChannel,
@@ -1526,6 +1547,8 @@ export class Resources {
     startupAction: Resources.startupActionChannel,
     startupPhase: Resources.startupPhaseChannel,
     startupState: Resources.startupStateChannel,
+    browserDefaults: Resources.browserDefaultsChannel,
+    takeBrowserLinks: Resources.takeBrowserLinksChannel,
     takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
@@ -1544,6 +1567,7 @@ export class Resources {
     webViewPanes: Resources.webViewPanesChannel,
     webViewBox: Resources.webViewBoxChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
+    webViewLink: Resources.webViewLinkChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,
@@ -1706,6 +1730,20 @@ export class Resources {
   public static readonly argumentQuote: string = "\"";
   public static readonly windowAllClosedEvent: "window-all-closed" = "window-all-closed";
   public static readonly activateEvent: "activate" = "activate";
+  public static readonly openUrlEvent: "open-url" = "open-url";
+  public static readonly browserProbeSuffix: string = "://example.invalid/";
+  public static readonly browserHttp: string = "http";
+  public static readonly browserHttps: string = "https";
+  public static readonly browserSettings: string = "ms-settings:defaultapps?registeredAppUser=";
+  public static readonly browserMime: string = "/usr/bin/xdg-mime";
+  public static readonly browserQuery: string = "query";
+  public static readonly browserDefault: string = "default";
+  public static readonly browserHandler: string = "x-scheme-handler/";
+  public static readonly browserDesktopFolder: string = "/usr/share/applications";
+  public static readonly browserLinksFolder: string = "pending-links";
+  public static readonly browserLinkSuffix: string = ".link";
+  public static readonly browserLinkCreate: string = "wx";
+  public static readonly browserLinkFailure: string = "Could not read or save a pending browser link.";
   public static readonly openFileEvent: "open-file" = "open-file";
   public static readonly willQuitEvent: "will-quit" = "will-quit";
   public static readonly beforeQuitEvent: "before-quit" = "before-quit";
@@ -2132,6 +2170,14 @@ export class Resources {
 
   public static get aboutTitle(): string {
     return `About ${Resources.applicationName}`;
+  }
+
+  public static formatBrowserRequestFailure(reason: string): string {
+    return `Could not ask the system to choose the default browser: ${reason}`;
+  }
+
+  public static formatBrowserLink(time: number, id: string): string {
+    return `${time}-${id}`;
   }
 
   public static formatStartupStatePhase(kind: string): string {

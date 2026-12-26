@@ -418,6 +418,25 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.openedListeners.delete(listener);
   }
 
+  public readonly browserListeners: Set<() => void> = new Set();
+  public readonly browserLinks: string[] = [];
+
+  public onBrowserLinksWaiting(listener: () => void): () => void {
+    this.browserListeners.add(listener);
+    return () => this.browserListeners.delete(listener);
+  }
+
+  public readonly browserRequests: boolean[] = [];
+
+  public browserDefaults(moduleId: string, ask: boolean): Promise<unknown> {
+    this.browserRequests.push(ask);
+    return Promise.resolve(moduleId === "browser" ? [true, ask ? null : false] : null);
+  }
+
+  public takeBrowserLinks(moduleId: string): Promise<unknown> {
+    return Promise.resolve(moduleId === "browser" ? this.browserLinks.splice(0) : []);
+  }
+
   public onCommandWaiting(listener: () => void): () => void {
     this.commandListeners.add(listener);
     return () => this.commandListeners.delete(listener);
@@ -685,6 +704,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void {
     this.webViewCalls.push(`dismissal ${moduleId} ${view} ${String(watch)}`);
+  }
+
+  public watchWebViewLink(moduleId: string, view: string, isWatched: boolean): void {
+    this.webViewCalls.push(`link ${moduleId} ${view} ${String(isWatched)}`);
   }
 
   public logModule(moduleId: string, message: string): void {

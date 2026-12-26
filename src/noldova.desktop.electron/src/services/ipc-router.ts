@@ -43,6 +43,14 @@ export class IpcRouter {
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
     ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
+    ipc.handle(Resources.browserDefaultsChannel, (event, moduleId, ask) => {
+      const open = this.findTrusted(event);
+      return Object.isNull(open) || !Object.isString(moduleId) || !Object.isBoolean(ask) ? null : owners.browserDefaults(open, moduleId, ask);
+    });
+    ipc.handle(Resources.takeBrowserLinksChannel, (event, moduleId) => {
+      const open = this.findTrusted(event);
+      return Object.isNull(open) || !Object.isString(moduleId) ? [] : owners.takeBrowserLinks(open, moduleId);
+    });
     ipc.handle(Resources.takeOpenPathChannel, (event, hasOpener) => this.takeOpenPath(event, hasOpener));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));
@@ -135,6 +143,7 @@ export class IpcRouter {
     ipc.on(Resources.webViewPressChannel, (event, module, view, press) => this.onWebView(event, false, t => views.press(t, module, view, press)));
     ipc.on(Resources.webViewBoxChannel, (event, module, view, answer) => this.onWebView(event, false, t => views.answerBox(t, module, view, answer)));
     ipc.on(Resources.webViewDismissalChannel, (event, module, view, watch) => this.onWebView(event, false, t => views.watchDismissal(t, module, view, watch)));
+    ipc.on(Resources.webViewLinkChannel, (event, module, view, isWatched) => this.onWebView(event, false, t => views.watchLink(t, module, view, isWatched)));
     ipc.on(Resources.webViewShortcutsChannel, (event, keys) => this.onWebView(event, false, t => views.setShortcuts(t, keys)));
     ipc.on(Resources.webViewShortcutAnswerChannel, (event, press, hasRun) => this.onWebView(event, false, t => views.answerShortcut(t, press, hasRun)));
   }

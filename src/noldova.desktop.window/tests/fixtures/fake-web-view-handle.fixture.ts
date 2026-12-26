@@ -14,10 +14,12 @@ import { Fake } from "@noldova/desktop.protocol/testing";
 import type { WebViewDismissal } from "../../src/app/enums/web-view-dismissal";
 import type { IWebViewHandle } from "../../src/app/interfaces/i-web-view-handle";
 import type { IWebViewLayer } from "../../src/app/interfaces/i-web-view-layer";
+import type { IWebViewLink } from "../../src/app/interfaces/i-web-view-link";
 
 export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewHandle {
   private readonly listeners: Set<(event: WebViewEvent) => void> = new Set<(event: WebViewEvent) => void>();
   private readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set<(reason: WebViewDismissal) => void>();
+  private readonly links: Set<(link: IWebViewLink | null) => void> = new Set<(link: IWebViewLink | null) => void>();
 
   public readonly mount: IWebViewHandle["mount"] = (...args) => this.tell("mount", args, this.answers.mount);
   public readonly show: IWebViewHandle["show"] = (...args) => this.tell("show", args, this.answers.show);
@@ -45,6 +47,7 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
     (...args) => this.respondAsync("closeDeveloperToolsAsync", args, this.answers.closeDeveloperToolsAsync);
   public readonly subscribe: IWebViewHandle["subscribe"] = listener => this.listen("subscribe", [listener], this.listeners, listener);
   public readonly watchDismissal: IWebViewHandle["watchDismissal"] = listener => this.listen("watchDismissal", [listener], this.dismissals, listener);
+  public readonly watchLink: IWebViewHandle["watchLink"] = listener => this.listen("watchLink", [listener], this.links, listener);
   public readonly close: IWebViewHandle["close"] = (...args) => this.tell("close", args, this.answers.close);
 
   public get id(): string {
