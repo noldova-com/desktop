@@ -369,6 +369,9 @@ export class Resources {
   public static readonly historyBinding: string = "noldovaNoteHistory";
   public static readonly historyPressLimit: number = 1000;
   public static readonly historyPressMemory: number = 2000;
+  public static readonly swipeDistance: number = 200;
+  public static readonly swipeDrift: number = 20;
+  public static readonly swipeSlowTime: number = 150;
   public static readonly isTakenField: string = "isTaken";
   public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
   public static readonly historyCommands: ReadonlyMap<string, WebViewAction> = new Map([["browser-backward", WebViewAction.Back], ["browser-forward", WebViewAction.Forward]]);
