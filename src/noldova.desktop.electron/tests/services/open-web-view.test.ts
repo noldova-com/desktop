@@ -1333,6 +1333,29 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsAYesForOnceAndAnOpenQuestionOnlyWhenThePersonsChoicesAreForgotten(isForgotten: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ permissions: ["Camera", "Microphone"] })).startAsync();
+    const { contents, open } = harness;
+    contents.origin = "https://example.com";
+    const once = open.permissions.requestAsync([WebViewPermission.Camera], OpenWebViewTests.PAGE);
+    open.permissions.answer("1", WebViewPermissionAnswer.AllowOnce);
+    const isGiven = await once;
+    const asked = open.permissions.requestAsync([WebViewPermission.Microphone], OpenWebViewTests.PAGE);
+
+    if (isForgotten)
+      open.forgetPermissions();
+    else
+      open.clearProfile();
+
+    Assert.isTrue(isGiven);
+    Assert.areEqual(!isForgotten, open.permissions.allows([WebViewPermission.Camera], OpenWebViewTests.PAGE));
+    Assert.areEqual(!isForgotten, open.permissions.answer("2", WebViewPermissionAnswer.AllowOnce));
+    Assert.areEqual(!isForgotten, await asked);
+  }
+
+  @TestMethod
   @TestData("own", true)
   @TestData("unsaid", false)
   @TestData("page", false)

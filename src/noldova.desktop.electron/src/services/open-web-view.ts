@@ -1209,10 +1209,13 @@ export class OpenWebView implements IWebViewPressTarget {
     const held = [shown, this.kept].filter(t => !Object.isNull(t)).flatMap(t => t.entries.map(u => u.url));
     this.keeper.clear([...this.restored, ...held]);
     this.formGuard.forget();
-    this.permissions.forgetOnce();
-    this.permissions.leave();
     this.end(WebViewFailureKind.ProfileCleared);
     this.endAttachWaits(WebViewFailureKind.ProfileCleared);
+  }
+
+  public forgetPermissions(): void {
+    this.permissions.forgetOnce();
+    this.permissions.leave();
   }
 
   public close(): void {
