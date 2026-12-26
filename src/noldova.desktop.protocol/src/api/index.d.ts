@@ -3588,14 +3588,16 @@ export declare class LauncherEntry {
    * @param name The entry's name, owned by its module.
    * @param title What the row says.
    * @param open The command that choosing the row runs in a window.
-   * @param image The row's icon, a PNG as a data URL of at most 21,870
-   * characters, which holds 16 KB; `null`, the default, for none.
+   * @param image The row's icon, a whole PNG of 16 by 16 pixels as a data URL
+   * of at most 21,870 characters, which holds 16 KB; `null`, the default, for
+   * none.
    * @param iconFile The full path of the `.ico` file that the jump list on
    * Windows shows, which Windows reads itself, so it lies outside `app.asar`;
    * `null`, the default, for the app's own icon.
    * @throws ArgumentException synchronously when the title is null, empty or
-   * whitespace only, the image isn't such a data URL, or the icon file isn't
-   * such a path.
+   * whitespace only, the image isn't such a data URL, the icon file isn't such
+   * a path, or the entry's wire form, its command's arguments included, has
+   * more than 65,536 characters.
    *
    * @example
    * ```ts

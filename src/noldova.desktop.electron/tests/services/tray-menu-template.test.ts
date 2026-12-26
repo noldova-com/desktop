@@ -20,6 +20,7 @@ export class TrayMenuTemplateTests {
   private static readonly LIGHT: string = "data:image/png;base64,TElHSFQ=";
   private static readonly DARK: string = "data:image/png;base64,REFSSw==";
   private static readonly FETCH: string = "data:image/png;base64,RkVUQ0g=";
+  private static readonly RING: string = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAAAAAA6mKC9AAAADUlEQVR4nGNgGAXIAAABEAABoJMRpQAAAABJRU5ErkJggg==";
 
   @TestMethod
   public async listsFiveWaitingRowsWithoutAMoreRowAndLeavesOutTheNotificationsWhenNoneIsUnread(): Promise<void> {
@@ -113,10 +114,10 @@ export class TrayMenuTemplateTests {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync(undefined, TrayMenuTemplateTests.items([{ item: "open" }, { item: "entries", icon: TrayMenuTemplateTests.LIGHT }, { item: "quit" }]));
 
-    fixture.send("launcherEntries", { entries: [TrayFixture.entry("clock.ring", "Ring & wait", TrayMenuTemplateTests.FETCH), TrayFixture.entry("clock.stop", "Stop")], sequence: 1 });
+    fixture.send("launcherEntries", { entries: [TrayFixture.entry("clock.ring", "Ring & wait", TrayMenuTemplateTests.RING), TrayFixture.entry("clock.stop", "Stop")], sequence: 1 });
 
     Assert.areEqual(JSON.stringify(["Open Noldova Desktop Sample", "Ring && wait", "Stop", "Quit Noldova Desktop Sample"]), JSON.stringify(fixture.rows));
-    Assert.areEqual(JSON.stringify(["undefined", TrayMenuTemplateTests.FETCH, TrayMenuTemplateTests.LIGHT, "undefined"]), JSON.stringify(fixture.menu.map(t => String(t.icon))));
+    Assert.areEqual(JSON.stringify(["undefined", TrayMenuTemplateTests.RING, TrayMenuTemplateTests.LIGHT, "undefined"]), JSON.stringify(fixture.menu.map(t => String(t.icon))));
   }
 
   @TestMethod

@@ -24,7 +24,7 @@ export class LauncherEntry {
 
   public constructor(name: QualifiedName, title: string, open: CommandRun, image: string | null = null, iconFile: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(title, Resources.titleField);
-    if (!Object.isNull(image) && (image.length > Resources.launcherImageLengthLimit || !Resources.webViewIconPattern.test(image)))
+    if (!Object.isNull(image) && (image.length > Resources.launcherImageLengthLimit || !Resources.webViewIconPattern.test(image) || !Resources.launcherImagePattern.test(image)))
       throw new ArgumentException(Resources.launcherImageInvalid, Resources.imageField);
     if (!Object.isNull(iconFile) && !Resources.launcherIconFilePattern.test(iconFile))
       throw new ArgumentException(Resources.launcherIconFileInvalid, Resources.iconFileField);
@@ -34,6 +34,8 @@ export class LauncherEntry {
     this.open = open;
     this.image = image;
     this.iconFile = iconFile;
+    if (JSON.stringify(this.toJson()).length > Resources.launcherEntryLengthLimit)
+      throw new ArgumentException(Resources.launcherEntryTooLong, Resources.openField);
   }
 
   public static fromJson(value: unknown, path?: string): LauncherEntry {

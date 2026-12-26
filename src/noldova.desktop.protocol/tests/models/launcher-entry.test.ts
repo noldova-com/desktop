@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -15,7 +16,8 @@ import { CommandRun, LauncherEntry, QualifiedName } from "@noldova/desktop.proto
 export class LauncherEntryTests {
   private static readonly NAME: QualifiedName = QualifiedName.parse("notes.newNote");
   private static readonly OPEN: CommandRun = new CommandRun(QualifiedName.parse("notes.create"), { kind: "list" });
-  private static readonly IMAGE: string = "data:image/png;base64,AAAA";
+  private static readonly IMAGE: string = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAAAAAA6mKC9AAAADUlEQVR4nGNgGAXIAAABEAABoJMRpQAAAABJRU5ErkJggg==";
+  private static readonly LARGE_IMAGE: string = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAAAAABWESUoAAAAEklEQVR4nGNgGAWjYBSMAuwAAAQgAAGGsz1EAAAAAElFTkSuQmCC";
 
   @TestMethod
   public keepsItsFieldsOnTheWire(): void {
@@ -39,12 +41,24 @@ export class LauncherEntryTests {
   @TestMethod
   public refusesABlankTitleAndAnImageThatIsNoSmallPng(): void {
     const create = (title: string, image: string | null): LauncherEntry => new LauncherEntry(LauncherEntryTests.NAME, title, LauncherEntryTests.OPEN, image);
-    const large = `data:image/png;base64,${"A".repeat(21_852)}`;
+    const pad = (length: number): string => `${LauncherEntryTests.IMAGE.slice(0, 54)}${"A".repeat(length - 74)}${LauncherEntryTests.IMAGE.slice(-20)}`;
 
     Assert.areEqual("title", Assert.throws(() => create(" ", null), ArgumentException).parameterName);
-    for (const image of ["", "https://notes.example/icon.png", "data:image/svg+xml;base64,AAAA", large])
+    for (const image of ["", "https://notes.example/icon.png", "data:image/svg+xml;base64,AAAA", "data:image/png;base64,", "data:image/png;base64,AAAA", LauncherEntryTests.LARGE_IMAGE,
+      LauncherEntryTests.IMAGE.slice(0, -20), LauncherEntryTests.IMAGE.replace("AAAADUlE", "AAA\nDUlE"), pad(21_874)])
       Assert.areEqual("image", Assert.throws(() => create("New note", image), ArgumentException).parameterName);
-    Assert.areEqual(21_870, create("New note", large.slice(0, -4)).image?.length);
+    Assert.areEqual(21_870, create("New note", pad(21_870)).image?.length);
+  }
+
+  @TestMethod
+  public refusesAnEntryWhoseWireFormIsTooLong(): void {
+    const create = (text: string): LauncherEntry => new LauncherEntry(LauncherEntryTests.NAME, "New note", new CommandRun(QualifiedName.parse("notes.create"), { text }));
+    const room = 65_536 - JSON.stringify(create(String.empty).toJson()).length;
+
+    const longest = create("a".repeat(room));
+
+    Assert.areEqual(65_536, JSON.stringify(longest.toJson()).length);
+    Assert.areEqual("open", Assert.throws(() => create("a".repeat(room + 1)), ArgumentException).parameterName);
   }
 
   @TestMethod

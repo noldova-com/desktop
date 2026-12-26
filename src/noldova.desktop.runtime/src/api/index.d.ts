@@ -10550,10 +10550,12 @@ export interface IRuntimePartContext {
    * import { CommandRun, LauncherEntry, QualifiedName } from "@noldova/desktop.protocol";
    * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
    *
-   * export function offerShells(context: IRuntimePartContext, shells: readonly string[]): void {
-   *   context.setLauncherEntries(shells.map(shell => new LauncherEntry(
-   *     new QualifiedName(context.moduleId, shell), `New ${shell} terminal`, new CommandRun(new QualifiedName(context.moduleId, "open"), { shell }))));
+   * export function offerShells(context: IRuntimePartContext, shells: ReadonlyMap<string, string>): void {
+   *   context.setLauncherEntries([...shells].map(([id, shell]) => new LauncherEntry(
+   *     new QualifiedName(context.moduleId, id), `New ${shell} terminal`, new CommandRun(new QualifiedName(context.moduleId, "open"), { shell }))));
    * }
+   *
+   * export const shells: ReadonlyMap<string, string> = new Map([["gitBash", "Git Bash"], ["powerShell", "pwsh.exe"]]);
    * ```
    */
   setLauncherEntries(entries: readonly LauncherEntry[]): void;
