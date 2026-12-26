@@ -1099,9 +1099,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
-- A page's own workers run, also in a frame of another site.
-  The host refuses the code that a worker loads from an address for a worker of its own, and the code of a worker from a `data:` address, so neither runs.
-  A worker that another worker starts from a `blob:` address runs.
+- A page's own workers run, also in a frame of another site, and so do a worker that another worker starts and a worker from a `data:` address.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
@@ -1142,6 +1140,12 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The module must wait for the restricted call to succeed before an agent acts.
   If the call fails, block the action.
   An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens).
+- The engine names no page for the code of a worker that another worker starts and for a `data:` worker's code, only the origin that asked.
+  Such a request goes out only when a page or pop-up of the profile shows that origin, in itself or in a frame, and every one that does would allow it: its allowed sites, the local network rule and its filter each count, so in a view an agent controls it never gets more than that view's page.
+  The same pages judge its redirects and its response, and it's refused once none of them shows the origin any more.
+  A page or frame that crashed shows no origin.
+  A `data:` worker's code is part of the page, so it needs only such a page, whatever its length, and no filter is asked about it.
+  When one of these pages blocks [third-party cookies](#privacy) for the request's site, the request goes without cookies, and its response sets none.
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   A name that ends in `.local` belongs to the local network, so the host refuses it without looking it up, unless the allowed origins hold its origin.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.

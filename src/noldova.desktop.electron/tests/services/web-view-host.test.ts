@@ -1915,6 +1915,51 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async judgesARequestThatNamesNoPageByEveryPageThatShowsTheOriginThatAsked(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { settings: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-2");
+    const [first, second, elsewhere] = [0, 1, 2].map(t => WebViewHostTests.view(electron, t).contents);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    const allowed = [...WebViewHostTests.ALLOWED, "http://192.168.1.1"];
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", allowed);
+    first?.show("https://example.com/");
+    second?.show("https://example.com/");
+    elsewhere?.show("https://example.net/");
+    const request = { url: "http://192.168.1.1/data.json", resourceType: "xhr", initiatorOrigin: "https://example.com" };
+    const ask = (id: number, initiatorOrigin: string = request.initiatorOrigin): Promise<boolean> => session.requestAsync({ ...request, id, initiatorOrigin });
+    const answered = { ...request, id: 3, statusCode: 200, ip: "192.168.1.1", responseHeaders: { "Set-Cookie": ["a=1"], "Vary": ["Origin"] } };
+
+    const disagree = await ask(1);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "2", allowed);
+    const agree = await ask(3);
+    const open = await session.answerResponseAsync(answered);
+    session.redirect({ id: 3, url: request.url, redirectURL: "https://example.com/data.json" });
+    const forwarded = await session.requestAsync({ ...request, id: 3, url: "https://example.com/data.json" });
+    const reached = await session.receiveAsync({ ...answered, url: "https://example.com/data.json", ip: "127.0.0.1" });
+    await this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: new WebViewPrivacy(WebViewThirdPartyCookies.Block).toJson() });
+    const sent = session.answerHeaders({ ...request, id: 4, requestHeaders: { Cookie: "a=1" } });
+    await ask(4);
+    const kept = await session.answerResponseAsync({ ...answered, id: 4 });
+    session.endRequest(undefined, 4);
+    const ended = await session.answerResponseAsync({ ...answered, id: 4 });
+    const others = [await ask(5, "https://example.net"), await ask(6, "https://nowhere.example")];
+    await ask(7);
+    first?.show("https://example.net/");
+    second?.show("https://example.net/");
+    const left = session.answerHeaders({ ...request, id: 7, requestHeaders: { Cookie: "a=1" } });
+
+    Assert.areEqual(JSON.stringify({ cancel: true }), JSON.stringify(left));
+    Assert.areEqual("false,true,true,false,false,false", [disagree, agree, forwarded, reached, ...others].join(","));
+    Assert.areEqual(JSON.stringify({ cancel: false }), JSON.stringify(open));
+    Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: {} }), JSON.stringify(sent));
+    Assert.areEqual(JSON.stringify({ cancel: false, responseHeaders: { Vary: ["Origin"] } }), JSON.stringify(kept));
+    Assert.areEqual(JSON.stringify({ cancel: true }), JSON.stringify(ended));
+  }
+
+  @TestMethod
   public async asksTheModulesFilterOnlyAboutRequestsItsOwnChecksAllowAndOnlyWhileTheViewIsFiltered(): Promise<void> {
     const declaration = WebViewDeclaration.fromJson({ filter: { requests: true, inject: true } });
     const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: declaration });
@@ -4073,10 +4118,12 @@ export class WebViewHostTests {
     const released = await held.answer;
     await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetFiltered, "1", false));
     const trusted = await ask(4);
+    const fromWorker = await session.requestAsync({ id: 5, url: ad, resourceType: "script", initiatorOrigin: "https://example.com" });
+    const fromElsewhere = await session.requestAsync({ id: 6, url: ad, resourceType: "script", initiatorOrigin: "https://example.net" });
 
     Assert.isFalse(blocked);
     Assert.areEqual("true", loads.join(","));
-    Assert.areEqual("true,true,true,true", [isHeld, isRefused, released, trusted].join(","));
+    Assert.areEqual("true,true,true,true,true,false", [isHeld, isRefused, released, trusted, fromWorker, fromElsewhere].join(","));
     Assert.areEqual(`1 ${ad} true,1 https://example.com/app.js true`, harness.filterCaller.requests.map(t => `${t.viewId} ${t.url} ${String(t.isPopUp)}`).join(","));
   }
 

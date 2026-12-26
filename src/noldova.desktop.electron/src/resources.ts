@@ -299,7 +299,8 @@ export class Resources {
   public static readonly imageCopyUntrusted: string = "An image was not copied: the request did not come from the window's own page.";
   public static readonly webViewAddressLimit: number = 32768;
   public static readonly webViewSchemes: readonly string[] = ["http:", "https:"];
-  public static readonly webViewSubresourceSchemes: readonly string[] = ["data:", "blob:"];
+  public static readonly dataScheme: string = "data:";
+  public static readonly webViewSubresourceSchemes: readonly string[] = [Resources.dataScheme, "blob:"];
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
   public static readonly webViewLoopbackName: string = "localhost";
   public static readonly webViewLoopbackSuffix: string = ".localhost";
@@ -533,6 +534,7 @@ export class Resources {
   public static readonly webSocketResource: string = "webSocket";
   public static readonly pingToHeader: string = "ping-to";
   public static readonly cookieHeader: string = "cookie";
+  public static readonly setCookieHeader: string = "set-cookie";
   public static readonly refererHeader: string = "referer";
   public static readonly globalPrivacyControlHeader: string = "Sec-GPC";
   public static readonly globalPrivacyControlOn: string = "1";

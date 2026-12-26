@@ -38,9 +38,39 @@ export class WebViewPrivacyHeadersTests {
   @TestData("webSocket", "wss://live.example.com/", true)
   @TestData("image", "https://example.net/", true)
   public takesTheCookieFromAWebSocketOfAnotherSiteAndLeavesTheRestToTheEngine(resourceType: string, url: string, isKept: boolean): void {
-    const answer = WebViewPrivacyHeaders.judge(new WebViewPrivacy(WebViewThirdPartyCookies.Block), { id: 1, url, resourceType, requestHeaders: { Cookie: "a=1" } }, WebViewPrivacyHeadersTests.PAGE);
+    const answer = WebViewPrivacyHeaders.judge(new WebViewPrivacy(WebViewThirdPartyCookies.Block), { id: 1, url, resourceType, webContentsId: 2, requestHeaders: { Cookie: "a=1" } },
+      WebViewPrivacyHeadersTests.PAGE);
 
     Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: isKept ? { Cookie: "a=1" } : {} }), JSON.stringify(answer));
+  }
+
+  @TestMethod
+  @TestData("https://www.example.com/", "https://live.example.com/", true)
+  @TestData("https://www.example.com/", "https://example.net/", false)
+  @TestData("https://exempt.org/", "https://example.net/", false)
+  @TestData("https://exempt.org/", "https://exempt.org/", true)
+  public takesTheCookiesFromAWorkersRequestAndAnswerWhenOneOfItsPagesBlocksThem(first: string, second: string, isKept: boolean): void {
+    const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, undefined, ["exempt.org"]);
+    const request = { id: 1, url: "https://api.example.com/", resourceType: "xhr", requestHeaders: { Accept: "*/*", Cookie: "a=1" }, responseHeaders: { "Set-Cookie": ["b=2"], "Vary": ["Origin"] } };
+
+    const sent = WebViewPrivacyHeaders.judgeAll(privacy, request, [first, second]);
+    const received = WebViewPrivacyHeaders.withoutSetCookies(privacy, request, [first, second]);
+
+    Assert.areEqual(isKept, Object.hasOwn(sent.requestHeaders ?? request.requestHeaders, "Cookie"));
+    Assert.areEqual(isKept ? "null" : JSON.stringify({ Vary: ["Origin"] }), JSON.stringify(received));
+  }
+
+  @TestMethod
+  public givesARequestTheHeadersOfAllItsPagesAndCancelsItWhenOneOfThemDoes(): void {
+    const ping = { id: 1, url: "https://example.net/ping", resourceType: "ping", requestHeaders: { "Ping-To": "https://example.net/" } };
+    const pages = ["https://exempt.org/", WebViewPrivacyHeadersTests.PAGE, "https://exempt.org/"];
+    const all = (requestHeaders: Readonly<Record<string, string>>, addresses: readonly string[]): string =>
+      JSON.stringify(WebViewPrivacyHeaders.judgeAll(WebViewPrivacyHeadersTests.STRICT, { ...ping, requestHeaders }, addresses));
+
+    Assert.areEqual(JSON.stringify({ cancel: true }), all(ping.requestHeaders, pages));
+    Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }), all({ Accept: "*/*" }, pages));
+    Assert.areEqual(JSON.stringify({ cancel: false }), all({}, []));
+    Assert.areEqual("{}", JSON.stringify(WebViewPrivacyHeaders.withoutSetCookies(WebViewPrivacyHeadersTests.STRICT, ping, pages)));
   }
 
   @TestMethod

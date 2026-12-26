@@ -119,9 +119,10 @@ export class WebViewFiltering {
     isFrameShownAsync: (frame: IWebViewFrame) => Promise<boolean>): Promise<WebViewRequest> {
     const frame = request.frame ?? null;
     const source = request.resourceType === Resources.subFrameResource ? frame?.parent ?? null : frame;
+    const workerOrigin = Object.isUndefined(request.webContentsId) && Object.isNull(source) ? request.initiatorOrigin ?? null : null;
     const [page, isShown] = await Promise.all([readPageAsync(), Object.isNull(source) ? false : isFrameShownAsync(source)]);
     return new WebViewRequest(this.view, request.url, Resources.webViewResourceTypes.get(request.resourceType) ?? WebViewResourceType.Other,
-      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? null : WebViewFiltering.readOrigin(source), this.isPopUp);
+      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? workerOrigin : WebViewFiltering.readOrigin(source), this.isPopUp);
   }
 
   private trackCuts(request: IWebViewRequest): Set<string> | null {
