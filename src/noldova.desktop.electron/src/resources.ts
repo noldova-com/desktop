@@ -146,6 +146,7 @@ export class Resources {
   public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly fullScreenPermission: string = "fullscreen";
   public static readonly copyPermission: string = "clipboard-sanitized-write";
+  public static readonly quietPermissions: readonly string[] = ["persistent-storage"];
   public static readonly clipboardReadPermission: string = "clipboard-read";
   public static readonly mediaPermission: string = "media";
   public static readonly videoMedia: string = "video";
@@ -2080,6 +2081,10 @@ export class Resources {
 
   public static get installFolder(): string | null {
     return ProductInfo.current.installFolder;
+  }
+
+  public static formatPermissionRefusedScript(name: string): string {
+    return `console.warn(${JSON.stringify(`"${name}" was refused: a page here can't use it, or only right after the person's own press in the frame that asks.`)})`;
   }
 
   public static formatTakeLinkScript(address: string): string {

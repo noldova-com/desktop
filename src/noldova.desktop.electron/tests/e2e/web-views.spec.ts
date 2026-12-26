@@ -3888,11 +3888,11 @@ test.describe("web views", () => {
       await expect(view(window, 0)).toHaveText(`Windowed ${changes}`);
       await requestAsync(window, "pages.click", { view: 0, x: 50, y: 50 });
       await expect(view(window, 0)).toHaveText(`Windowed ${changes + 2}`);
-      await expect.poll(() => eventsAsync(window)).toContain(`${id} RequestRefused`);
       expect(await readFirstViewAsync(mainProcess, "document.fullscreenElement === null")).toBe(true);
       await expect(window.locator("html")).not.toHaveAttribute("data-was-covered");
       expect(await readWindowFillAsync(mainProcess)).toEqual(before);
       expect(await eventsAsync(window)).not.toContain(`${id} FullScreen`);
+      expect(await eventsAsync(window)).not.toContain(`${id} RequestRefused`);
 
       await fillFromFirstViewAsync(mainProcess);
       await expect(window.locator("html")).toHaveAttribute("data-was-covered", "yes");

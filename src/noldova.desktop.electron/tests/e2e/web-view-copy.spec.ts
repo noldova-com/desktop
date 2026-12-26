@@ -155,7 +155,6 @@ test.describe("what a page copies", () => {
     expect(await readStatesAsync(mainProcess)).toBe("granted|granted");
     await pressAsync(mainProcess, frameLeft + tell);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError|");
-    await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.click", { view: 0, x: text, y: 15 });
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError,NotAllowedError|");
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
@@ -163,5 +162,6 @@ test.describe("what a page copies", () => {
 
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError,NotAllowedError,NotAllowedError|");
     expect(await readClipboardAsync(mainProcess)).toBe(kept);
+    expect(await countRefusalsAsync(mainProcess)).toBe(0);
   });
 });

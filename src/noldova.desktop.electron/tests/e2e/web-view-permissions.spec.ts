@@ -24,6 +24,7 @@ const look = 150;
 const give = 250;
 const read = 350;
 const frameLeft = 400;
+const blank = 450;
 const held = "made-up text from before";
 
 const test = base.extend<{ server: Server }>({
@@ -164,6 +165,30 @@ async function chooseAsync(mainProcess: MainProcessFixture, choice: string): Pro
   await expect(field).toHaveAttribute("data-choices", choice);
 }
 
+function askInPageAsync(mainProcess: MainProcessFixture, code: string): Promise<unknown> {
+  return mainProcess.application.evaluate(async ({ webContents }, asked) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    return await first?.mainFrame.executeJavaScript(asked);
+  }, code);
+}
+
+async function listenAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await mainProcess.application.evaluate(({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const lines: string[] = [];
+    Reflect.set(globalThis, "refusedLines", lines);
+    first?.on("console-message", event => {
+      const name = /^"([^"]+)" was refused: /u.exec(event.message)?.[1];
+      if (name !== undefined)
+        lines.push(name);
+    });
+  });
+}
+
+function readConsoleAsync(mainProcess: MainProcessFixture): Promise<readonly string[]> {
+  return mainProcess.application.evaluate(() => Reflect.get(globalThis, "refusedLines"));
+}
+
 async function countRefusalsAsync(mainProcess: MainProcessFixture): Promise<number> {
   const events = await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null);
   return Array.isArray(events) ? events.filter(t => String(t).endsWith(" RequestRefused")).length : 0;
@@ -256,7 +281,7 @@ test.describe("what a page may use", () => {
 
     await pressAsync(mainProcess, ask);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError");
-    await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
+    expect(await countRefusalsAsync(mainProcess)).toBe(0);
     await expect(questions(mainProcess)).toHaveCount(0);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: false });
     await pressAsync(mainProcess, give);
@@ -287,6 +312,28 @@ test.describe("what a page may use", () => {
 
     await pressAsync(mainProcess, ask);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError");
+  });
+
+  test("the person hears of what they pressed for, but never of lasting storage, and only its console tells what a page asks for by itself or on an agent's click", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    await listenAsync(mainProcess);
+
+    await askInPageAsync(mainProcess, "void addEventListener('click', () => navigator.storage.persist().then(t => got.push(String(t))), { once: true })");
+    await pressAsync(mainProcess, blank);
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("false");
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage"]);
+    expect(await countRefusalsAsync(mainProcess)).toBe(0);
+    await askInPageAsync(mainProcess, "void addEventListener('click', () => Notification.requestPermission().then(t => got.push(t)), { once: true })");
+    await pressAsync(mainProcess, blank);
+    await expect.poll(() => countRefusalsAsync(mainProcess)).toBe(1);
+    await loadAsync(mainProcess, `${originOf(server)}/again`);
+    expect(await askInPageAsync(mainProcess, "Notification.requestPermission()")).toBe("denied");
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage", "notifications"]);
+    await askInPageAsync(mainProcess, "void addEventListener('click', () => navigator.wakeLock.request('screen').catch(t => got.push(t.name)), { once: true })");
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.click", { view: 0, x: blank, y: 15 });
+    await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage", "notifications", "screen-wake-lock"]);
+
+    expect(await countRefusalsAsync(mainProcess)).toBe(1);
   });
 
   test("a yes of the person doesn't stand above a no of macOS or Windows", async ({ mainProcess, server }) => {
