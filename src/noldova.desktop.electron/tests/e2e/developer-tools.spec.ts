@@ -268,7 +268,7 @@ test.describe("developer tools", () => {
     await expect.poll(() => menus.readAsync(read)).toMatch(/^mousedown keydown .*kept/u);
   });
 
-  test("a step in the tools passes over a script on their ignore list", async ({ mainProcess }) => {
+  test("a step in the tools passes over what they ignore or skip, and nothing stops while they block all pauses", async ({ mainProcess }) => {
     const tools = new DeveloperToolsFixture(mainProcess);
     await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
     const id = await mainProcess.window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
@@ -295,6 +295,12 @@ test.describe("developer tools", () => {
     await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own,start,start");
     await tools.stepIntoPastCallerAsync();
     await expect.poll(() => tools.readStopsAsync()).toBe("start,start,own,start,start,own");
+
+    await tools.commandAsync("Debugger.setSkipAllPauses", { skip: true });
+    await tools.commandAsync("Debugger.resume", {});
+    await menus.readAsync("setTimeout(() => { debugger; globalThis.wentOn = true; }); true");
+    await expect.poll(() => menus.readAsync("globalThis.wentOn === true")).toBe(true);
+    expect(await tools.readStopsAsync()).toBe("start,start,own,start,start,own");
   });
 
   test("the tools wear the app's colors and fonts in Light and Dark, and have every variable the app sets", async ({ mainProcess }, testInfo) => {
