@@ -1966,6 +1966,32 @@ export interface IWebViewLayer<T> {
 }
 
 /**
+ * A dialog a window part opened with
+ * {@link IWindowPartContext.openDialogAsync}. It closes when
+ * {@link IWindowDialog.close} is called and when the part is withdrawn; focus
+ * then goes back to where it was, when that is still there. The component
+ * hears its own close button and Escape through the kit's dialog, and closes
+ * it.
+ */
+export interface IWindowDialog<T> {
+  /**
+   * The dialog's component, whose inputs the part sets and whose outputs it
+   * hears; nullable as in the CDK's `DialogRef`.
+   */
+  readonly componentRef: ComponentRef<T> | null;
+
+  /**
+   * Resolves once, when the dialog closes, whichever way it closes.
+   */
+  readonly closed: Promise<void>;
+
+  /**
+   * Closes the dialog; does nothing once it is closed.
+   */
+  close(): void;
+}
+
+/**
  * A palette a window part opened with
  * {@link IWindowPartContext.openBelowWindowRowAsync}, just under the window
  * row. It closes on a pointer outside it, on Escape that it doesn't handle
@@ -3968,6 +3994,32 @@ export interface IWindowPartContext {
    * ```
    */
   openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null>;
+
+  /**
+   * Opens a small modal dialog with the part's own component, whose template
+   * is the kit's `nol-dialog`, for a question that {@link confirmAsync} can't
+   * ask, such as one with choices. A component of the module that already
+   * shows opens its dialogs with the kit's `DialogService`; this is for a
+   * command, which has none. The component gets no {@link WindowPartTokens}.
+   *
+   * @param load Loads the dialog's component.
+   * @param initialFocus The selector of the element in the dialog that gets
+   * the focus; its close button when left out.
+   * @returns The dialog, or null when the part was withdrawn while the
+   * component loaded, in which case it is never created.
+   * @throws Error asynchronously, rejecting the promise, with what `load`
+   * rejects with, or with what the component throws as it is created.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function exportAsync(context: IWindowPartContext): Promise<void> {
+   *   const dialog = await context.openDialogAsync(() => import("./export-dialog.component.js").then(t => t.ExportDialogComponent), ".notes-export-cancel");
+   *   dialog?.componentRef?.instance.answered.subscribe(() => dialog.close());
+   * }
+   * ```
+   */
+  openDialogAsync<T>(load: () => Promise<Type<T>>, initialFocus?: string): Promise<IWindowDialog<T> | null>;
 
   /**
    * Asks the person to confirm what they are about to do, in a dialog with a

@@ -58,6 +58,7 @@ export type { IWebViewPoint } from "../app/interfaces/i-web-view-point.js";
 export type { IWebViewHandle } from "../app/interfaces/i-web-view-handle.js";
 export type { IWebViewLayer } from "../app/interfaces/i-web-view-layer.js";
 export type { IWebViewNavigateOptions } from "../app/interfaces/i-web-view-navigate-options.js";
+export type { IWindowDialog } from "../app/interfaces/i-window-dialog.js";
 export type { IWindowPalette } from "../app/interfaces/i-window-palette.js";
 export type { IWindowPart } from "../app/interfaces/i-window-part.js";
 export type { IWindowPartContext } from "../app/interfaces/i-window-part-context.js";
