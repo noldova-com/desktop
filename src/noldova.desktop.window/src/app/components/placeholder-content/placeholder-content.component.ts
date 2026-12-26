@@ -7,19 +7,21 @@
  */
 
 import { NgComponentOutlet } from "@angular/common";
-import { Component, ElementRef, Injector, type InputSignal, type ResourceRef, type Signal, computed, inject, input, resource, signal } from "@angular/core";
+import { Component, ElementRef, ErrorHandler, Injector, type InputSignal, type ResourceRef, type Signal, computed, inject, input, resource, signal } from "@angular/core";
 
 import "@noldova/context.core";
 
 import { ContentPadding } from "../../enums/content-padding.js";
+import { PageNotLoadedException } from "../../exceptions/page-not-loaded.exception.js";
 import type { ContributionMatch } from "../../models/contribution-match.js";
 import { ContentPaddingRef } from "../../models/content-padding-ref.js";
 import { TabContent } from "../../models/tab-content.js";
 import { WindowPartTokens } from "../../models/window-part-tokens.js";
+import { EmptyWindowComponent } from "../empty-window/empty-window.component.js";
 
 @Component({
   selector: "nol-placeholder-content",
-  imports: [NgComponentOutlet],
+  imports: [EmptyWindowComponent, NgComponentOutlet],
   templateUrl: "./placeholder-content.component.html",
   styleUrl: "./placeholder-content.component.css",
   host: {
@@ -28,6 +30,7 @@ import { WindowPartTokens } from "../../models/window-part-tokens.js";
 })
 export class PlaceholderContentComponent {
   private readonly injector: Injector = inject(Injector);
+  private readonly errors: ErrorHandler = inject(ErrorHandler);
 
   protected readonly content: ResourceRef<TabContent | undefined> = resource({
     params: () => ({ match: this.match() }),
@@ -45,7 +48,10 @@ export class PlaceholderContentComponent {
   public readonly isLoaded: Signal<boolean> = computed(() => this.content.hasValue());
 
   private async loadAsync(match: ContributionMatch): Promise<TabContent> {
-    const component = await match.loadComponent();
+    const component = await match.loadComponent().catch((error: unknown) => {
+      this.errors.handleError(Object.isNull(match.context) ? error : new PageNotLoadedException(match.context.moduleId, error));
+      throw error;
+    });
     const pagePadding = new ContentPaddingRef();
     const injector = Injector.create({
       providers: [

@@ -6,19 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type Type, inject } from "@angular/core";
+import { Component, ErrorHandler, type Type, inject } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PlaceholderContentComponent } from "../../../../src/app/components/placeholder-content/placeholder-content.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
+import { PageNotLoadedException } from "../../../../src/app/exceptions/page-not-loaded.exception";
 import type { IWindowPart } from "../../../../src/app/interfaces/i-window-part";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
 import { WindowPartContext } from "../../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../../src/app/models/window-part-source";
 import { WindowPartTokens } from "../../../../src/app/models/window-part-tokens";
+import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { WindowPartContextHostFixture } from "../../../fixtures/window-part-context-host.fixture";
+import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
 
 @Component({
   selector: "nol-test-start",
@@ -40,8 +43,17 @@ class TestWelcomeComponent {
 describe("PlaceholderContentComponent", () => {
   const context = new WindowPartContext(
     new WindowPartSource("notes", [], [], [], [], [], [], [], () => Promise.reject<IWindowPart>(new Error("unused")), ["notes.start"]), new WindowPartContextHostFixture());
+  let errors: unknown[];
   const match = (component: Type<unknown>, padding: ContentPadding = ContentPadding.Default): ContributionMatch =>
     new ContributionMatch(() => Promise.resolve(component), context, padding);
+
+  beforeEach(() => {
+    errors = [];
+    PreloadBridgeFixture.install();
+    TestBed.configureTestingModule({ providers: [WindowPartHostFixture.provide(), { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }] });
+  });
+
+  afterEach(() => PreloadBridgeFixture.remove());
 
   async function renderAsync(value: ContributionMatch): Promise<ComponentFixture<PlaceholderContentComponent>> {
     const fixture = TestBed.createComponent(PlaceholderContentComponent);
@@ -72,11 +84,25 @@ describe("PlaceholderContentComponent", () => {
     expect([element.querySelector(".start"), element.querySelector(".welcome")?.textContent]).toEqual([null, "Welcome"]);
   });
 
-  it("shows nothing, unpadded and not loaded, when its component fails to load", async () => {
+  it("says that the window can't show its content, unpadded and not loaded, when its component fails to load, reports the failure once, and shows the next one that loads", async () => {
     const fixture = await renderAsync(new ContributionMatch(() => Promise.reject(new Error("No chunk.")), context, ContentPadding.Default));
     const element = fixture.componentInstance.element;
+    const failed = [...element.querySelectorAll("nol-empty-window p")].map(t => t.textContent);
+    const states = [element.classList.contains("nol-placeholder-content-padded"), fixture.componentInstance.isLoaded()];
 
-    expect([element.children.length, element.classList.contains("nol-placeholder-content-padded"), fixture.componentInstance.isLoaded()]).toEqual([0, false, false]);
+    fixture.componentRef.setInput("match", match(TestWelcomeComponent));
+    await fixture.whenStable();
+
+    expect([failed, states]).toEqual([["This window can't show its content", "Quit Noldova Desktop Sample and open it again."], [false, false]]);
+    expect([element.querySelector("nol-empty-window"), element.querySelector(".welcome")?.textContent, fixture.componentInstance.isLoaded()]).toEqual([null, "Welcome", true]);
+    expect(errors.map(t => t instanceof PageNotLoadedException ? [t.moduleId, t.cause instanceof Error ? t.cause.message : null] : t)).toEqual([["notes", "No chunk."]]);
+  });
+
+  it("reports the loader's own error for a placeholder without a module's context", async () => {
+    const error = new Error("No chunk.");
+    await renderAsync(new ContributionMatch(() => Promise.reject(error), null, ContentPadding.Default));
+
+    expect(errors).toEqual([error]);
   });
 
   for (const theme of AppearanceFixture.themes)

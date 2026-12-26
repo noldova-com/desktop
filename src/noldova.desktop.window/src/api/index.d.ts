@@ -906,7 +906,8 @@ export interface IDocumentContributionOptions {
    * {@link PlaceholderContribution}, such as "No tab is open" with a button
    * for a new one. A placeholder a part registers wins over it, and the first
    * document in the modules' order wins over a later one. The document's
-   * {@link tabRowPlace} then shows in the empty group's tab row too. The
+   * {@link tabRowPlace} then shows in the empty group's tab row too. When it
+   * fails to load, the window says that it can't show its content. The
    * component gets what the placeholder's does, and the focus the same way.
    */
   readonly loadWhenNone?: () => Promise<Type<unknown>>;
@@ -2191,7 +2192,8 @@ export interface IWindowPartContext {
 
   /**
    * Whether any document's tab is open in the window, another module's, the
-   * Settings and the Modules included. It is false until the window has read
+   * Settings and the Modules included, but not a view moved into the middle.
+   * It is false until the window has read
    * its saved tabs, which {@link listOpenDocumentsAsync} waits for, and stays
    * true while a tab only moves.
    *

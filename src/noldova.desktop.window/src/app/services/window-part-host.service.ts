@@ -188,7 +188,7 @@ export class WindowPartHostService implements IWindowPartHost {
   public readonly isContentMissing: Signal<boolean> = computed(() => this.isUnreadValue() || this.failures().length > 0);
   public readonly agentControl: Signal<AgentControlState | null> = computed(() => this.injector.get(AgentControlService).state());
   public readonly maximizedDock: Signal<DockSide | null> = computed(() => this.layout.layout().maximizedSide);
-  public readonly hasDocuments: Signal<boolean> = computed(() => this.layout.layout().documentGroups.some(t => t.tabs.length > 0));
+  public readonly hasDocuments: Signal<boolean> = computed(() => this.layout.layout().documentGroups.some(t => t.tabs.some(u => u instanceof DocumentTab)));
   public readonly timeFormats: TimeFormatService = inject(TimeFormatService);
   public readonly isWindowTranslucent: Signal<boolean> = this.translucency.isTranslucent;
   public readonly isBrowserApp: boolean = inject(BuildTokens.isBrowserApp);
@@ -648,8 +648,10 @@ export class WindowPartHostService implements IWindowPartHost {
     ]));
     const ordered = this.moduleOrder.flatMap(t => this.activations.filter(u => u.context.moduleId === t));
     this.bars.set(ordered.flatMap(t => t.context.statusBarItems), ordered.flatMap(t => t.context.topBarActions));
-    this.placeholderValue.set([...ordered.flatMap(t => t.context.placeholders.map(u => this.matchPlaceholder(u, u.loadComponent, t))),
-      ...ordered.flatMap(t => t.context.documents.flatMap(u => Object.isNull(u.loadWhenNone) ? [] : [this.matchPlaceholder(u, u.loadWhenNone, t)]))][0] ?? null);
+    const registered = ordered.flatMap(t => t.context.placeholders.map(u => this.matchPlaceholder(u, u.loadComponent, t)));
+    const declared = registered.length > 0 ? [] : ordered.flatMap(t => t.context.documents.flatMap(u =>
+      Object.isNull(u.loadWhenNone) ? [] : [{ match: this.matchPlaceholder(u, u.loadWhenNone, t), tabRowPlace: u.tabRowPlace }])).slice(0, 1);
+    this.placeholderValue.set(registered[0] ?? declared[0]?.match ?? null);
     this.searchSourcesValue.set(ordered.flatMap(t => t.context.searchSources));
     this.setSettingsPages(this.moduleOrder.flatMap(t => this.settingsPagesOf(t)));
     const failures = this.findFailures();
@@ -674,7 +676,7 @@ export class WindowPartHostService implements IWindowPartHost {
       widths,
       this.hostLayout.collapsedDocks,
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.showsWorkDot).map(u => u.name))),
-      ordered.flatMap(t => t.context.documents.filter(u => !Object.isNull(u.loadWhenNone)).flatMap(u => u.tabRowPlace ?? []))));
+      declared.flatMap(t => t.tabRowPlace ?? [])));
   }
 
   private createPartInjector(context: IWindowPartContext, isActiveDocument: Signal<boolean>): Injector {

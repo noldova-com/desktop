@@ -149,7 +149,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Escape restores a maximized dock when it comes from inside one of the dock's groups and nothing there handled it: a handler inside that calls `preventDefault`, such as a field's own Escape, keeps the dock maximized, and so does Escape with a modifier or while a composition is open.
   A page in a web view keeps its keys, so Escape inside one never reaches the dock.
 - A window part reads which dock is maximized from its context's `maximizedDock`, a signal of the `DockSide`, or null while no dock is, so a view can tell whether the dock that holds it fills the workspace.
-- A window part reads whether any document's tab is open in its window from its context's `hasDocuments`, a signal, and closes the window as its close button does with `closeWindowAsync`, so a document's close check and text that isn't saved can still keep it open, and what the app does without a window is its own.
+- A window part reads whether any document's tab is open in its window from its context's `hasDocuments`, a signal that a view moved into the middle leaves as it is, and closes the window as its close button does with `closeWindowAsync`, so a document's close check and text that isn't saved can still keep it open, and what the app does without a window is its own.
   It names no other window, and a call while the window closes does nothing.
   A part may call it as it hears that its last document closed.
 - Each open tab has one live view, made the first time the tab shows and kept until the tab closes or its window part deactivates, so typed text, a selection or a scroll position stays when the person switches tabs, moves a tab or collapses its dock.
@@ -176,6 +176,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It takes the key before the control's own tooltip does, so one press is enough, and leaves it to a control whose menu is open, so the first Escape closes the menu and the next one leaves the band; Escape with a modifier, or while a composition is open, stays with the control.
 - While no document is open, the document group shows the placeholder one window part registers, such as a start page with ways to begin, padded like a document; without one, it shows what the first document in the modules' order declares for that with `loadWhenNone`, whose tab-row place then stays in the empty group's tab row, such as a browser's new-tab button.
   Without either, and with no view registered, it shows the product's name, with "No modules" below it only in an app without modules; while a module's part has failed it says that the window can't show its content and what the person can do, and the log has the failure.
+  A placeholder or a `loadWhenNone` component that fails to load says the same.
   It shows nothing of this before the window's parts have loaded.
   The placeholder goes when a document opens and comes back when the last one closes.
   When the last document closes and takes the focus with it, the focus moves to the placeholder's first focusable element once the placeholder shows; otherwise the placeholder leaves the focus where it is, at startup too.
