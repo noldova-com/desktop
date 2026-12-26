@@ -4196,7 +4196,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async opensAViewWithACopyOfAnotherOpenViewsHistoryAndNoneOfAViewItDoesntFindOrAfterAClear(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const source = await harness.openAsync(null, undefined, undefined, true);
     await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
     source.contents.show("https://example.com/a");
@@ -4219,7 +4219,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async opensACopyWithoutTheSiteTakenOutOfTheViewItCopies(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const source = await harness.openAsync(null, undefined, undefined, true);
     await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
     source.contents.show("https://example.org/a");
@@ -4236,7 +4236,7 @@ export class WebViewHostTests {
   @TestData(true, "state of https://example.com/a")
   @TestData(false, String.empty)
   public async copiesTheFormTextOfAViewThatKeepsItButNoneOfAPageWithASecret(keepsFormText: boolean, text: string): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const source = await harness.openAsync(null, undefined, undefined, keepsFormText);
     const page = new FakeFormPage(source.contents);
     const showAsync = async (url: string): Promise<void> => {
@@ -4260,7 +4260,7 @@ export class WebViewHostTests {
 
   @TestMethod
   public async copiesNoHistoryIntoAnotherProfileOrWindow(): Promise<void> {
-    const harness = new SessionHostHarness("missing", WebViewHostTests.createDownloads());
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const source = await harness.openAsync(null);
     await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
     source.contents.show("https://example.com/a");
