@@ -12,12 +12,14 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 
+import type { IBrowserLink } from "../interfaces/i-browser-link.js";
 import { ErrorCode } from "../models/error-code.js";
 import { Resources } from "../resources.js";
 import { LaunchLink } from "./launch-link.js";
 
 export class BrowserLinks {
   private readonly folder: string;
+  private startupFile: string | null = null;
 
   private readonly failed: () => void;
 
@@ -26,7 +28,7 @@ export class BrowserLinks {
     this.folder = join(profile, Resources.browserLinksFolder);
   }
 
-  public keep(address: string): boolean {
+  public keep(address: string, isStartup: boolean = false): boolean {
     const url = LaunchLink.validate(address);
     if (Object.isNull(url))
       return false;
@@ -34,7 +36,10 @@ export class BrowserLinks {
       mkdirSync(this.folder, { recursive: true, mode: 0o700 });
       const temporary = join(this.folder, Resources.formatBrowserLink(Date.now(), randomUUID()));
       writeFileSync(temporary, url, { flag: Resources.browserLinkCreate, mode: 0o600 });
-      renameSync(temporary, temporary + Resources.browserLinkSuffix);
+      const file = temporary + Resources.browserLinkSuffix;
+      renameSync(temporary, file);
+      if (isStartup)
+        this.startupFile ??= file;
       return true;
     }
     catch {
@@ -43,8 +48,8 @@ export class BrowserLinks {
     }
   }
 
-  public take(): string[] {
-    const links: string[] = [];
+  public take(): IBrowserLink[] {
+    const links: IBrowserLink[] = [];
     const names = this.read(() => readdirSync(this.folder)) ?? [];
     for (const name of names.sort()) {
       if (!name.endsWith(Resources.browserLinkSuffix))
@@ -58,8 +63,12 @@ export class BrowserLinks {
         unlinkSync(file);
         return value;
       });
-      if (!Object.isNull(address))
-        links.push(address);
+      if (Object.isNull(address))
+        continue;
+      if (file === this.startupFile)
+        links.unshift({ address, isStartup: true });
+      else
+        links.push({ address, isStartup: false });
     }
     return links;
   }

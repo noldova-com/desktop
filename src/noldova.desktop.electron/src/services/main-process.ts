@@ -368,14 +368,19 @@ export class MainProcess {
     const links = Object.isUndefined(electron.browser) ? null : new BrowserLinks(profileFolder, () => log.write(Resources.browserLinkFailure));
     let notify = (): void => undefined;
     if (!Object.isNull(links)) {
-      if (process.platform === Resources.macPlatform)
+      if (process.platform === Resources.macPlatform) {
+        let isStarting = true;
+        void electron.app.whenReady().then(() => {
+          isStarting = false;
+        });
         electron.browser?.listen(address => {
-          if (links.keep(address))
+          if (links.keep(address, isStarting))
             notify();
         });
+      }
       if (!Object.isNull(link))
         for (const address of link.addresses)
-          links.keep(address);
+          links.keep(address, true);
     }
     const refused = new RefusedStart(electron.app, electron.dialog, process, log, profileFolder);
     if (!MainProcess.prepareBeforeReady(electron, process, log)) {

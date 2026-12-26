@@ -2106,8 +2106,9 @@ export interface IWindowPart {
    * Only the product's browser module receives these links.
    * @param address An untrusted HTTP or HTTPS address from another program.
    * Set opensLocal and keepsAsking, leaving countsAsPress off so a saved Allow does not apply.
+   * @param isStartup True only for the first link that started the app.
    */
-  openBrowserLink?(address: string): void;
+  openBrowserLink?(address: string, isStartup?: boolean): void;
 
   /**
    * The module's id, which is its folder's name.

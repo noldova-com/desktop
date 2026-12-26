@@ -726,7 +726,7 @@ export class WindowPartHostService implements IWindowPartHost {
       const links = await this.bridge.takeBrowserLinksAsync(context.moduleId);
       for (const link of links) {
         try {
-          part.openBrowserLink(link);
+          part.openBrowserLink(link.address, link.isStartup);
         }
         catch (error) {
           this.errors.handleError(error);

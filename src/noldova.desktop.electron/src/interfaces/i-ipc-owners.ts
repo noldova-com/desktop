@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IBrowserLink } from "./i-browser-link.js";
 import type { UpdateStatus } from "../models/update-status.js";
 import type { AppSurfaceFeed } from "../services/app-surface-feed.js";
 import type { AppearanceKeeper } from "../services/appearance-keeper.js";
@@ -53,6 +54,6 @@ export interface IIpcOwners {
   openWindowFrom(open: OpenWindow): boolean;
   quit(): void;
   browserDefaults(open: OpenWindow, moduleId: string, ask: boolean): Promise<readonly (boolean | null)[]> | null;
-  takeBrowserLinks(open: OpenWindow, moduleId: string): string[];
+  takeBrowserLinks(open: OpenWindow, moduleId: string): IBrowserLink[];
   takeOpenPath(open: OpenWindow, hasOpener: unknown): string | null;
 }

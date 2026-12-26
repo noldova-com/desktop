@@ -19,11 +19,11 @@ const test = base.extend({
 });
 
 test("delivers a cold launch and a second launch to the same browser window once each", async ({ mainProcess }) => {
-  const tab = (address: string) => mainProcess.window.getByRole("tab", { name: address });
-  await expect(tab(first)).toBeVisible();
+  const tab = (address: string) => mainProcess.window.getByRole("tab", { name: address, exact: true });
+  await expect(tab(`Startup ${first}`)).toBeVisible();
   await mainProcess.launchLinkAgainAsync(second);
   await expect(tab(second)).toBeVisible();
-  await expect(tab(first)).toHaveCount(1);
+  await expect(tab(`Startup ${first}`)).toHaveCount(1);
   await expect(tab(second)).toHaveCount(1);
   expect(await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
   await mainProcess.checkpointAsync("browser-links");

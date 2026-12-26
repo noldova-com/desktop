@@ -8,6 +8,7 @@
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
+import type { IBrowserLink } from "../../src/app/interfaces/i-browser-link";
 import type { IPreloadBridge } from "../../src/app/interfaces/i-preload-bridge";
 import { WrittenStartupPhase } from "./written-startup-phase";
 
@@ -427,7 +428,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   }
 
   public readonly browserListeners: Set<() => void> = new Set();
-  public readonly browserLinks: string[] = [];
+  public readonly browserLinks: IBrowserLink[] = [];
 
   public onBrowserLinksWaiting(listener: () => void): () => void {
     this.browserListeners.add(listener);
