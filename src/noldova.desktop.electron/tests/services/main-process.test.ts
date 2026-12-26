@@ -1035,7 +1035,7 @@ export class MainProcessTests {
 
     Assert.areEqual(0, callsInBackground);
     Assert.areEqual(0, electron.notifications.created.length);
-    Assert.areEqual(JSON.stringify([{ trayIcon: true }]), JSON.stringify(files.state.writes));
+    Assert.areEqual(0, files.state.writes.length);
   }
 
   @TestMethod

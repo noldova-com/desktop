@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, NotificationState, Response, SettingValue, WorkReport } from "@noldova/desktop.protocol";
 import type { MenuItemConstructorOptions } from "electron";
@@ -371,7 +372,7 @@ export class TrayControllerTests {
     Assert.areEqual(0, beforeAnswer);
     Assert.areEqual(1, fixture.electron.tray.trays.length);
     Assert.isUndefined(fixture.electron.tray.shown);
-    Assert.areEqual(JSON.stringify([{ trayCloseHintShown: true, trayIcon: true }, { trayCloseHintShown: true, trayIcon: false }]), JSON.stringify(fixture.files.state.writes));
+    Assert.areEqual(JSON.stringify([{ trayCloseHintShown: true, trayIcon: null }, { trayCloseHintShown: true, trayIcon: false }]), JSON.stringify(fixture.files.state.writes));
   }
 
   @TestMethod
@@ -390,6 +391,45 @@ export class TrayControllerTests {
 
     Assert.areEqual("0,1", icons.join());
     Assert.areEqual("true,false", [fresh, remembering].map(t => t.electron.app.calls.some(u => u.startsWith("quit"))).join());
+  }
+
+  @TestMethod
+  public async startsWithTheAppsNewDefaultAfterAResetAndKeepsAChoiceThatEqualsTheOldOne(): Promise<void> {
+    for (const isOnBefore of [true, false]) {
+      const before = new TrayFixture("win32");
+      before.connection.answers.set("desktop.readSetting", Response.success("r", { name: "desktop.trayIcon", value: isOnBefore, isSet: false }));
+      await before.startAsync(undefined, undefined, undefined, undefined, isOnBefore);
+      const change = async (value: boolean, isSet: boolean): Promise<JsonObject | undefined> => {
+        const count = before.files.state.writes.length;
+        before.send("settingsChanged", { name: "desktop.trayIcon", device: FakeDeviceIdentity.ID, value, isSet });
+        await Condition.waitAsync(() => before.files.state.writes.length > count);
+        return before.files.state.writes.at(-1);
+      };
+      await change(!isOnBefore, true);
+      const reset = await change(isOnBefore, false);
+      const chosen = await change(isOnBefore, true);
+      const resetAgain = await change(isOnBefore, false);
+
+      Assert.areEqual(JSON.stringify([{ trayIcon: null }, { trayIcon: isOnBefore }, { trayIcon: null }]), JSON.stringify([reset, chosen, resetAgain]));
+      Assert.areEqual(!isOnBefore, await TrayControllerTests.showsBeforeTheRuntimeAnswersAsync(reset, !isOnBefore));
+      Assert.areEqual(isOnBefore, await TrayControllerTests.showsBeforeTheRuntimeAnswersAsync(chosen, !isOnBefore));
+    }
+  }
+
+  @TestMethod
+  public async takesAValueAnEarlierVersionKeptAsAChoiceUntilTheRuntimeSaysItIsNone(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    fixture.files.state.kept = { trayIcon: true };
+    const answer = Promise.withResolvers<Response>();
+    fixture.connection.deferred.set("desktop.readSetting", () => answer.promise);
+    await fixture.startAsync(undefined, undefined, undefined, undefined, false);
+
+    Assert.isDefined(fixture.electron.tray.shown);
+    answer.resolve(Response.success("r", { name: "desktop.trayIcon", value: false, isSet: false }));
+    await Condition.waitAsync(() => fixture.files.state.writes.length === 1);
+
+    Assert.isUndefined(fixture.electron.tray.shown);
+    Assert.areEqual(JSON.stringify([{ trayIcon: null }]), JSON.stringify(fixture.files.state.writes));
   }
 
   @TestMethod
@@ -623,5 +663,13 @@ export class TrayControllerTests {
 
   private static rows(electron: FakeElectron): string[] {
     return TrayControllerTests.menu(electron).map(t => t.type === "separator" ? "-" : `${t.label ?? String.empty}${t.enabled === false ? " (disabled)" : String.empty}`);
+  }
+
+  private static async showsBeforeTheRuntimeAnswersAsync(kept: JsonObject | undefined, isOnByDefault: boolean): Promise<boolean> {
+    const fixture = new TrayFixture("win32");
+    fixture.files.state.kept = kept ?? null;
+    fixture.connection.deferred.set("desktop.readSetting", () => Promise.withResolvers<Response>().promise);
+    await fixture.startAsync(undefined, undefined, undefined, undefined, isOnByDefault);
+    return !Object.isUndefined(fixture.electron.tray.shown);
   }
 }

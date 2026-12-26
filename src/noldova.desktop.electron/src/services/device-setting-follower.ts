@@ -17,15 +17,19 @@ export class DeviceSettingFollower {
   private readonly readAsync: (key: SettingKey) => Promise<Response>;
   private readonly onChange: (value: JsonValue) => void;
   private readonly log: (text: string) => void;
+  private readonly onChoice: (choice: JsonValue) => void;
   private current: JsonValue;
+  private choice: JsonValue = null;
   private generation: number = 0;
 
-  public constructor(name: QualifiedName, initial: JsonValue, readAsync: (key: SettingKey) => Promise<Response>, onChange: (value: JsonValue) => void, log: (text: string) => void) {
+  public constructor(name: QualifiedName, initial: JsonValue, readAsync: (key: SettingKey) => Promise<Response>, onChange: (value: JsonValue) => void, log: (text: string) => void,
+    onChoice: (choice: JsonValue) => void = () => undefined) {
     this.name = name;
     this.current = initial;
     this.readAsync = readAsync;
     this.onChange = onChange;
     this.log = log;
+    this.onChoice = onChoice;
   }
 
   public get value(): JsonValue {
@@ -34,6 +38,7 @@ export class DeviceSettingFollower {
 
   public startFrom(value: JsonValue): void {
     this.current = value;
+    this.choice = value;
   }
 
   public async refreshAsync(device: string | null): Promise<void> {
@@ -47,7 +52,8 @@ export class DeviceSettingFollower {
       return;
     }
     try {
-      this.set(SettingEntry.fromJson(response.payload).value);
+      const entry = SettingEntry.fromJson(response.payload);
+      this.set(entry.value, entry.isSet);
     }
     catch (error) {
       this.log(Resources.formatSettingNotRead(this.name.text, String(error)));
@@ -58,13 +64,18 @@ export class DeviceSettingFollower {
     if (change.key.name.text !== this.name.text || change.key.device !== device || !Object.isNull(change.key.scope))
       return;
     this.generation++;
-    this.set(change.value);
+    this.set(change.value, change.isSet);
   }
 
-  private set(value: JsonValue): void {
-    if (JSON.stringify(value) === JSON.stringify(this.current))
-      return;
+  private set(value: JsonValue, isSet: boolean): void {
+    const choice = isSet ? value : null;
+    const isChoiceNew = JSON.stringify(choice) !== JSON.stringify(this.choice);
+    const isValueNew = JSON.stringify(value) !== JSON.stringify(this.current);
+    this.choice = choice;
     this.current = value;
-    this.onChange(value);
+    if (isValueNew)
+      this.onChange(value);
+    if (isChoiceNew)
+      this.onChoice(choice);
   }
 }
