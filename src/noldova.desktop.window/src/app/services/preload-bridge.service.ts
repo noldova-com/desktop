@@ -38,6 +38,7 @@ import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewLink } from "../interfaces/i-web-view-link.js";
 import type { IWebViewPoint } from "../interfaces/i-web-view-point.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
+import { BrowserAssociations } from "../models/browser-associations.js";
 import { BuildInfo } from "../models/build-info.js";
 import { ClipboardImage } from "../models/clipboard-image.js";
 import { FieldMenuRequest } from "../models/field-menu-request.js";
@@ -338,6 +339,22 @@ export class PreloadBridgeService extends ClipboardWriter {
       if (Object.isString(t) && !String.isNullOrWhitespace(t))
         listener(t);
     });
+  }
+
+  public onBrowserLinksWaiting(listener: () => void): () => void {
+    return this.bridge.onBrowserLinksWaiting(listener);
+  }
+
+  public async browserDefaultsAsync(moduleId: string, ask: boolean): Promise<BrowserAssociations | null> {
+    const answer = await this.bridge.browserDefaults(moduleId, ask);
+    if (!Array.isArray(answer) || answer.length !== 2)
+      return null;
+    return new BrowserAssociations(Object.isBoolean(answer[0]) ? answer[0] : null, Object.isBoolean(answer[1]) ? answer[1] : null);
+  }
+
+  public async takeBrowserLinksAsync(moduleId: string): Promise<readonly string[]> {
+    const links = await this.bridge.takeBrowserLinks(moduleId);
+    return Array.isArray(links) ? links.filter(Object.isString) : [];
   }
 
   public onCommandWaiting(listener: () => void): () => void {
@@ -785,6 +802,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.replaceMisspelling))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.addToDictionary))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onNotificationOpened))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onBrowserLinksWaiting))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.browserDefaults))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onQuitQuestion))) &&

@@ -1260,10 +1260,10 @@ export interface IWebViewNavigateOptions {
   readonly keepsAsking?: boolean;
 
   /**
-   * Whether the person opened this very address, by typing it or by choosing a bookmark or a history row, so that it may be one on this
+   * Whether this address, typed, chosen from bookmarks or history, or received through openBrowserLink, may be on this
    * computer or its network that the allowed origins don't name. It counts only in the module that makes the app a web browser, in an app
-   * without a permissions module, and in a view open to public pages. Never set it for a link in a page, an address from another program
-   * or a tab's restored address; `false` by default.
+   * without a permissions module, and in a view open to public pages. For openBrowserLink also set keepsAsking and leave countsAsPress off.
+   * Never set it for a link in a page or a tab's restored address. Defaults to false.
    */
   readonly opensLocal?: boolean;
 }
@@ -2025,6 +2025,23 @@ export interface IWindowPalette<T> {
  * Activation stays light; a part loads heavy code when its first view opens.
  */
 export interface IWindowPart {
+  /**
+   * Receives the system associations on startup, on focus and after a choice.
+   * Only the product's browser module receives this callback.
+   * @param http Whether this app handles HTTP by default, or null if unknown.
+   * @param https Whether this app handles HTTPS by default, or null if unknown.
+   * @param askAsync Requests a choice from the system. Call only from a person's button press.
+   */
+  defaultBrowserChanged?(http: boolean | null, https: boolean | null, askAsync: () => Promise<void>): void;
+
+  /**
+   * Opens a system link in a new foreground tab after layout restoration.
+   * Only the product's browser module receives these links.
+   * @param address An untrusted HTTP or HTTPS address from another program.
+   * Set opensLocal and keepsAsking, leaving countsAsPress off so a saved Allow does not apply.
+   */
+  openBrowserLink?(address: string): void;
+
   /**
    * The module's id, which is its folder's name.
    */

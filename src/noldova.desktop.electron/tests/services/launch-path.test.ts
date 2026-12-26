@@ -11,11 +11,50 @@ import { resolve } from "node:path";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { LaunchLink } from "../../src/services/launch-link.js";
 import { LaunchPath } from "../../src/services/launch-path.js";
 
 @TestClass
 export class LaunchPathTests {
   private static readonly FOLDER: string = resolve("launch", "folder");
+
+  @TestMethod
+  public separatesALinkFromLaunchOptionsAndFiles(): void {
+    const options = ["sample", "--updated"];
+    Assert.isNull(LaunchLink.read(options));
+    for (const address of ["https://example.test/?x=--command-line#end", "http://localhost:8080/", "http://192.168.1.2/"]) {
+      const argv = [...options, "--open-web-link", "--", address];
+      const link = LaunchLink.read(argv);
+
+      Assert.areEqual(options.join(), link?.options.join());
+      Assert.areEqual(address, link?.addresses.join());
+      Assert.isNull(LaunchPath.find(argv, true, LaunchPathTests.FOLDER));
+    }
+  }
+
+  @TestMethod
+  public keepsEveryAddressFromOneLinuxLaunch(): void {
+    const addresses = ["http://localhost:8888/", "https://example.test/?q=--updated"];
+    const argv = ["sample", "--open-web-link", "--", ...addresses];
+    Assert.areEqual(addresses.join(), LaunchLink.read(argv)?.addresses.join());
+    Assert.isNull(LaunchPath.find(argv, true, LaunchPathTests.FOLDER));
+  }
+
+  @TestMethod
+  public neverUsesARejectedLinkAsAFileOrAnOption(): void {
+    const address = "https://example.test/";
+    const prefix = ["sample", "--open-web-link"];
+    const invalid = ["--command-line", "--user-data-dir=other", "file:///a", "javascript:alert(1)", "https://", "https:relative",
+      "https://user@example.test/", " https://example.test/", "https://example.test/a\nb", address + "ä".repeat(6000), address.repeat(2000)];
+    for (const tail of [[], [address], ["--"], ["--", address, "--updated"], ...invalid.map(t => ["--", t])]) {
+      const argv = [...prefix, ...tail];
+      const link = LaunchLink.read(argv);
+
+      Assert.areEqual("sample", link?.options.join());
+      Assert.areEqual(0, link?.addresses.length);
+      Assert.isNull(LaunchPath.find(argv, true, LaunchPathTests.FOLDER));
+    }
+  }
 
   @TestMethod
   public findsTheFirstArgumentAfterTheProgramAgainstTheFolderItStartedIn(): void {
