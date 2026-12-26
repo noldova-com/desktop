@@ -1734,9 +1734,10 @@ export class OpenWebViewTests {
     prevented.push(await pressAsync("Alt", "AltLeft", { main: report("d", "KeyD") }));
     prevented.push(await pressAsync("w", "KeyW", { main: report("w", "KeyW") }, true));
     reports = { main: report("n", "KeyN") };
-    const relayed = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", modifiers: 1 }, 1000);
-    prevented.push(await OpenWebViewTests.pressAltAsync(harness, "n", "KeyN"));
-    await relayed;
+    const relayed: Promise<boolean>[] = [];
+    harness.contents.onInput = () => void relayed.push(OpenWebViewTests.pressAltAsync(harness, "n", "KeyN"));
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", modifiers: 1 }, 1000);
+    prevented.push(...await Promise.all(relayed));
 
     Assert.areEqual("false,false,false,false,false,false,false,false", prevented.join(","));
     Assert.areEqual("f,d", harness.presses.join(","));
@@ -8742,6 +8743,8 @@ export class OpenWebViewTests {
   public async tellsItsWindowOfThePersonsFirstPressButOfNoOtherInputAndOfNoneTheRuntimeRelays(type: string): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const relay = (call: number, method: string, params: JsonObject): Promise<WebViewAnswered> => harness.open.sendAsync(call, method, params, 1000);
+    const taken: boolean[] = [];
+    harness.contents.onInput = () => void taken.push(harness.contents.prevent("before-input-event", OpenWebViewTests.input("Escape", "Escape", false)));
     harness.open.watchDismissal(1);
 
     for (const other of ["mouseMove", "mouseUp", "mouseWheel", "rawKeyDown"])
@@ -8752,13 +8755,12 @@ export class OpenWebViewTests {
     ];
     harness.contents.inputInPage("mouseDown");
     harness.contents.inputInPage("touchStart");
-    const takesRelayedKey = harness.contents.prevent("before-input-event", OpenWebViewTests.input("Escape", "Escape", false));
     await Promise.all(relayed);
     const relayedCount = harness.dismissals.length;
     harness.contents.inputInPage(type);
     harness.contents.inputInPage(type);
 
-    Assert.isFalse(takesRelayedKey);
+    Assert.areEqual("false", taken.join(","));
     Assert.areEqual(0, relayedCount);
     Assert.areEqual(JSON.stringify([{ watch: 1, reason: "Click" }]), `[${harness.dismissals.join(",")}]`);
   }
