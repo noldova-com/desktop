@@ -60,7 +60,7 @@ export class WebViewBoxFixture {
   public async startAsync(script: string, frame: string | null = null): Promise<void> {
     await this.mainProcess.application.evaluate(({ webContents }, [kept, code, address]) => {
       const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      const place = address === null ? guest?.mainFrame : guest?.mainFrame.framesInSubtree.find(t => t.url === address);
+      const place = address === null ? guest?.mainFrame : guest?.mainFrame.framesInSubtree.filter(Boolean).find(t => t.url === address);
       place?.executeJavaScript(code).then(t => kept.push(t), () => undefined);
     }, [this.answers, script, frame] as const);
   }

@@ -127,7 +127,7 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server, path: 
 function isFreshAsync(mainProcess: MainProcessFixture): Promise<boolean> {
   return mainProcess.application.evaluate(async ({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript("document.title === \"Asks\" && globalThis.got?.length === 0")));
+    const all = await Promise.all((first?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript("document.title === \"Asks\" && globalThis.got?.length === 0")));
     return all.length > 0 && all.every(t => t === true);
   });
 }
@@ -135,7 +135,7 @@ function isFreshAsync(mainProcess: MainProcessFixture): Promise<boolean> {
 function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
   return mainProcess.application.evaluate(async ({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript("globalThis.got?.join(\",\") ?? \"none\"")));
+    const all = await Promise.all((first?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript("globalThis.got?.join(\",\") ?? \"none\"")));
     return all.join("|");
   });
 }
