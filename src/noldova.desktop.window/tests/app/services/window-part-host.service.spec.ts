@@ -611,6 +611,14 @@ describe("WindowPartHostService", () => {
     expect(host.placeholder()).toBe(found);
   });
 
+  it("shows what a document declares for no open document in a row without its place when it declares none", async () => {
+    const document = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load, undefined, { loadWhenNone: load })));
+    const { host, layout, loads } = start([source("clock", document)], [status("clock")]);
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+
+    expect([host.placeholder()?.context?.moduleId, layout.registry().emptyRowPlaces]).toEqual(["clock", []]);
+  });
+
   it("prefers a registered placeholder to what a document declares for no open document", async () => {
     const document = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load, undefined, { tabRowPlace: "clock.tabRow", loadWhenNone: load })));
     const { host, layout, loads } = start([source("clock", document), placeholderSource(placeholderPart())], [status("clock"), status("notes")]);
