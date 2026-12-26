@@ -254,16 +254,24 @@ export class PackageSmoke {
         await this.captureScreenAsync(target, folder);
       }
 
-      if (!Object.isNull(installed.command))
-        this.output.write(Resources.formatOutputLine(await installer.createStartMenuEntry(product, product.installFolder, folder)
-          .requireRestoredAsync(installed.program, mainProcess, timers.setTimeout, () => PackageSmoke.readTailAsync(logs))));
+      const endsWithWindow = !Object.isNull(installed.command) && (await RootManifest.readSettingDefaultsAsync(this.root)).get(Resources.trayIconSetting) === false;
+      if (!Object.isNull(installed.command)) {
+        const entry = installer.createStartMenuEntry(product, product.installFolder, folder);
+        if (endsWithWindow)
+          await entry.closeLastWindowAsync(installed.program, mainProcess, () => PackageSmoke.readTailAsync(logs));
+        else
+          this.output.write(Resources.formatOutputLine(await entry.requireRestoredAsync(installed.program, mainProcess, timers.setTimeout, () => PackageSmoke.readTailAsync(logs))));
+      }
 
-      await this.quitAsync(installed, data, folder);
-      if (!await mainProcess.waitAsync(Resources.smokeQuitLimit))
-        throw new BuildException(Resources.formatSmokeMainDidNotExit(this.slug, await PackageSmoke.readTailAsync(logs)));
+      if (!endsWithWindow)
+        await this.quitAsync(installed, data, folder);
+      if (!await mainProcess.waitAsync(Resources.smokeQuitLimit)) {
+        const tail = await PackageSmoke.readTailAsync(logs);
+        throw new BuildException(endsWithWindow ? Resources.formatSmokeMainOutlivedWindow(tail) : Resources.formatSmokeMainDidNotExit(this.slug, tail));
+      }
       if (mainProcess.exitCode !== 0)
         throw new BuildException(Resources.formatSmokeMainQuitBadly(mainProcess.ending, await PackageSmoke.readTailAsync(logs)));
-      this.output.write(Resources.smokeMainQuit);
+      this.output.write(endsWithWindow ? Resources.smokeMainEndedWithWindow : Resources.smokeMainQuit);
       if (!Object.isNull(copy))
         await copy.requireOutlivesAsync(runtime, Resources.smokeMomentQuit);
     }

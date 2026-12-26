@@ -120,9 +120,9 @@ export class StartMenuEntry {
   public async requireRestoredAsync(program: string, mainProcess: StartedProcess, pauseAsync: (delay: number) => Promise<unknown>, readTailAsync: () => Promise<string>): Promise<string> {
     await this.requireAsync(program);
     await rm(this.shortcut);
-    const closed = await this.runAsync(Resources.closeWindowScript, { [Resources.mainProcessVariable]: String(mainProcess.id) });
-    if (closed.output.trim() !== Resources.windowClosedAnswer)
-      throw new BuildException(Resources.formatShortcutNotRestored(this.shortcut, Resources.formatWindowNotClosed(closed.exitCode, closed.text), await readTailAsync()));
+    const failure = await this.closeWindowAsync(mainProcess);
+    if (!Object.isNull(failure))
+      throw new BuildException(Resources.formatShortcutNotRestored(this.shortcut, failure, await readTailAsync()));
     for (let poll = 0; !existsSync(this.shortcut); poll++) {
       if (mainProcess.hasExited)
         throw new BuildException(Resources.formatShortcutNotRestored(this.shortcut, Resources.formatMainEndedWithWindow(mainProcess.ending), await readTailAsync()));
@@ -136,11 +136,23 @@ export class StartMenuEntry {
     return Resources.formatShortcutRestored(this.shortcut);
   }
 
+  public async closeLastWindowAsync(program: string, mainProcess: StartedProcess, readTailAsync: () => Promise<string>): Promise<void> {
+    await this.requireAsync(program);
+    const failure = await this.closeWindowAsync(mainProcess);
+    if (!Object.isNull(failure))
+      throw new BuildException(Resources.formatLastWindowNotClosed(failure, await readTailAsync()));
+  }
+
   public requireGone(): string {
     const left = this.shortcuts.filter(t => existsSync(t));
     if (left.length > 0)
       throw new BuildException(Resources.formatShortcutKept(left, Resources.shortcutMomentUninstalled));
     return Resources.formatShortcutRemoved(this.shortcut);
+  }
+
+  private async closeWindowAsync(mainProcess: StartedProcess): Promise<string | null> {
+    const closed = await this.runAsync(Resources.closeWindowScript, { [Resources.mainProcessVariable]: String(mainProcess.id) });
+    return closed.output.trim() === Resources.windowClosedAnswer ? null : Resources.formatWindowNotClosed(closed.exitCode, closed.text);
   }
 
   private async requireHeldUpdateAsync(earlier: string, program: string, updateWhileHeldAsync: (shortcut: string) => Promise<void>): Promise<void> {
