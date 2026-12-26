@@ -279,13 +279,24 @@ describe("WindowPartHostService", () => {
   async function startWithPalette(): Promise<{ context: WindowPartContext; row: HTMLElement; button: HTMLButtonElement }> {
     const row = document.body.appendChild(document.createElement("nol-window-row"));
     Object.assign(row.style, { position: "fixed", top: "0", left: "0", right: "0", height: "2rem", display: "block" });
+    onTestFinished(() => row.remove());
+    const button = addButton();
+    return { context: await startContextAsync(), row, button };
+  }
+
+  function addButton(): HTMLButtonElement {
     const button = document.body.appendChild(document.createElement("button"));
+    onTestFinished(() => button.remove());
+    return button;
+  }
+
+  async function startContextAsync(): Promise<WindowPartContext> {
     const { host } = start([source("notes", notesPart(log))], [status("notes")]);
     await vi.waitFor(() => expect(host.generation()).toBe(1));
     const context = host.findContribution(new ViewTab("notes.list"))?.context;
     if (Object.isNullOrUndefined(context))
       throw new Error("The notes part has no context.");
-    return { context, row, button };
+    return context;
   }
 
   function holdRead(): { read: ReturnType<typeof vi.spyOn>; release: (outcome: JsonValue | null | Error) => void } {
@@ -2518,17 +2529,17 @@ describe("WindowPartHostService", () => {
   });
 
   it("opens a window part's own dialog with the focus on the part's choice, and closes it and gives the focus back once the part is withdrawn", async () => {
-    const { context, row, button } = await startWithPalette();
+    const button = addButton();
+    const context = await startContextAsync();
     button.focus();
 
     const dialog = await context.openDialogAsync(() => Promise.resolve(ChoicesDialogComponent), ".choices-cancel");
+    onTestFinished(() => dialog?.close());
     await vi.waitFor(() => expect(document.activeElement?.className).toBe("choices-cancel"));
     const opened = dialog?.componentRef?.instance;
     context.withdraw();
     await dialog?.closed;
     const focused = document.activeElement;
-    row.remove();
-    button.remove();
 
     expect([opened instanceof ChoicesDialogComponent, focused === button, document.querySelector(".choices-cancel")]).toEqual([true, true, null]);
   });
