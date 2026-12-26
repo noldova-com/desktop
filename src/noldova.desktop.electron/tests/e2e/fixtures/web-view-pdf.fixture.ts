@@ -62,6 +62,11 @@ export class WebViewPdfFixture {
     await this.mainProcess.window.locator("webview").first().click(isForNewTab ? { modifiers: ["ControlOrMeta"] } : {});
   }
 
+  public async movePointerAsync(x: number, y: number): Promise<void> {
+    await this.mainProcess.window.locator("webview").first().hover({ position: { x, y } });
+    await this.pages.readAsync("new Promise(resolve => requestAnimationFrame(resolve)).then(() => true)");
+  }
+
   public async typeAsync(text: string): Promise<void> {
     await this.mainProcess.window.keyboard.type(text);
   }

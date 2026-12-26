@@ -19,6 +19,20 @@ export class WebViewPressRule {
     return WebViewPressRule.findAsync(asked.map(t => WebViewPressRule.wasPressedInAsync(contents, request, t)));
   }
 
+  public static findAsync(answers: readonly Promise<boolean>[]): Promise<boolean> {
+    return new Promise(resolve => {
+      const told = answers.map(t => t.then(isPressed => {
+        if (isPressed)
+          resolve(true);
+      }));
+      void Promise.all(told).then(() => resolve(false));
+    });
+  }
+
+  public static readFrames(tree: JsonReader): readonly JsonReader[] {
+    return [tree.readObject(Resources.frameField), ...WebViewPressRule.readInner(tree)];
+  }
+
   private static async wasPressedInAsync(contents: IWebViewContents, request: IWebViewPermissionRequest, session: string | undefined): Promise<boolean> {
     try {
       const tree = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.getFrameTreeMethod, {}, session)).readObject(Resources.frameTreeField);
@@ -47,20 +61,6 @@ export class WebViewPressRule {
     catch {
       return false;
     }
-  }
-
-  private static findAsync(answers: readonly Promise<boolean>[]): Promise<boolean> {
-    return new Promise(resolve => {
-      const told = answers.map(t => t.then(isPressed => {
-        if (isPressed)
-          resolve(true);
-      }));
-      void Promise.all(told).then(() => resolve(false));
-    });
-  }
-
-  private static readFrames(tree: JsonReader): readonly JsonReader[] {
-    return [tree.readObject(Resources.frameField), ...WebViewPressRule.readInner(tree)];
   }
 
   private static readInner(tree: JsonReader): readonly JsonReader[] {

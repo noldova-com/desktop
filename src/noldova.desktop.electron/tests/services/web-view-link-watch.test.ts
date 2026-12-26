@@ -23,10 +23,13 @@ export class WebViewLinkWatchTests {
   private readonly clock: FakeClock = new FakeClock();
   private readonly told: (string | null)[] = [];
   private readonly asked: string[] = [];
-  private readonly watch: WebViewLinkWatch = new WebViewLinkWatch(t => this.told.push(t?.address ?? null), (t, u) => this.findAsync(t, u), (t, signal) => this.clock.waitAsync(t, signal));
+  private readonly watch: WebViewLinkWatch = new WebViewLinkWatch(t => this.told.push(t?.address ?? null), (t, u) => this.findAsync(t, u), () => this.reached, (t, signal) => this.clock.waitAsync(t, signal), () => this.time += this.pause);
+  private time: number = 0;
+  private pause: number = 1000;
   private pointed: string = String.empty;
   private focused: string = String.empty;
   private hold: Promise<void> | null = null;
+  private reached: Promise<void> = Promise.resolve();
 
   @TestMethod
   public async tellsNothingAndWaitsForNothingWhileNobodyWatches(): Promise<void> {
@@ -47,6 +50,7 @@ export class WebViewLinkWatchTests {
   public async tellsOnlyTheNewestAddressAndAtMostOnceAFrame(): Promise<void> {
     this.watch.follow(true);
 
+    this.pointed = WebViewLinkWatchTests.FIRST;
     for (let index = 0; index < 100; index++)
       this.watch.note(`https://example.com/${index}`);
     this.watch.note(WebViewLinkWatchTests.FIRST);
@@ -56,6 +60,7 @@ export class WebViewLinkWatchTests {
     this.clock.advance(1);
     await yieldTurn();
     this.watch.note(WebViewLinkWatchTests.FIRST);
+    this.pointed = WebViewLinkWatchTests.SECOND;
     this.watch.note(WebViewLinkWatchTests.SECOND);
     await this.elapseAsync();
     this.watch.note(String.empty);
@@ -63,7 +68,7 @@ export class WebViewLinkWatchTests {
 
     Assert.areEqual(1, early);
     this.expect([null, WebViewLinkWatchTests.FIRST, WebViewLinkWatchTests.SECOND, null]);
-    Assert.areEqual("16,16,16", this.clock.waits.join(","));
+    Assert.areEqual("16,16,16", this.clock.waits.filter(t => t < 1000).join(","));
   }
 
   @TestMethod
@@ -368,7 +373,7 @@ export class WebViewLinkWatchTests {
   @TestMethod
   public async tellsTheLinkAgainOnlyOnceThePersonsPointerMovesOverItAndNothingOfAMoveWithoutALink(): Promise<void> {
     const places: string[] = [];
-    const watch = new WebViewLinkWatch(t => places.push(JSON.stringify(t?.toJson(new WebViewPoint(10, 20)) ?? null)), () => Promise.resolve(false), (t, signal) => this.clock.waitAsync(t, signal));
+    const watch = new WebViewLinkWatch(t => places.push(JSON.stringify(t?.toJson(new WebViewPoint(10, 20)) ?? null)), () => Promise.resolve(false), () => Promise.resolve(), (t, signal) => this.clock.waitAsync(t, signal), () => this.time += this.pause);
     const moveAsync = (x: number, y: number): Promise<void> => {
       watch.notePerson(new WebViewPoint(x, y));
       return this.elapseAsync();
@@ -410,8 +415,156 @@ export class WebViewLinkWatchTests {
     Assert.isTrue(cut.startsWith("https://example.com/a") && cut.endsWith("a/end") && cut.charAt(2047) === "\u2026");
   }
 
-  private async elapseAsync(): Promise<void> {
-    this.clock.advance(16);
+  @TestMethod
+  public async tellsALinkNamedRightAfterAnotherChangeOnlyWhileThePersonIsOnIt(): Promise<void> {
+    const { FIRST, SECOND } = WebViewLinkWatchTests;
+    this.pause = 999;
+    this.watch.follow(true);
+
+    this.pointed = FIRST;
+    this.watch.note(FIRST);
+    await this.elapseAsync();
+    this.watch.note(String.empty);
+    await this.elapseAsync();
+    this.pointed = String.empty;
+    this.watch.note(FIRST);
+    await this.elapseAsync();
+    const whileOff = this.told.length;
+    this.pointed = SECOND;
+    this.watch.note(SECOND);
+    await this.elapseAsync();
+
+    Assert.areEqual(3, whileOff);
+    this.expect([null, FIRST, null, SECOND]);
+  }
+
+  @TestMethod
+  public async dropsALinkNamedRightAfterAnotherChangeWhenTheEngineIsSilentAboutLeavingIt(): Promise<void> {
+    const { FIRST, SECOND } = WebViewLinkWatchTests;
+    this.watch.follow(true);
+    this.watch.note(FIRST);
+    await this.elapseAsync();
+    this.pause = 0;
+    this.pointed = SECOND;
+    this.watch.note(SECOND);
+    await this.elapseAsync();
+
+    this.pointed = String.empty;
+    this.watch.notePerson(new WebViewPoint(5, 5));
+    await this.elapseAsync(100);
+
+    this.expect([null, FIRST, SECOND, null]);
+    Assert.areEqual(2, this.asked.length);
+  }
+
+  @TestMethod
+  public async asksAboutSuchALinkAfterEveryMoveUntilTheEngineNamesAnotherChangeOneQuestionAtATimeWithAPause(): Promise<void> {
+    const { FIRST, SECOND } = WebViewLinkWatchTests;
+    this.watch.follow(true);
+    this.watch.note(FIRST);
+    await this.elapseAsync();
+    this.pause = 0;
+    this.pointed = SECOND;
+    this.watch.note(SECOND);
+    await this.elapseAsync();
+
+    for (let x = 0; x < 3; x++) {
+      this.watch.notePerson(new WebViewPoint(x, 5));
+      this.watch.notePerson(new WebViewPoint(x, 6));
+      await this.elapseAsync();
+      const early = this.asked.length;
+      await this.elapseAsync(84);
+      Assert.areEqual(`${x + 1},${x + 2}`, [early, this.asked.length].join(","));
+    }
+    this.pointed = String.empty;
+    this.watch.notePerson(null);
+    await this.elapseAsync(100);
+    const left = this.told.at(-1) ?? null;
+    this.watch.notePerson(new WebViewPoint(9, 5));
+    await this.elapseAsync(100);
+
+    Assert.isNull(left);
+    Assert.areEqual(5, this.asked.length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async asksNothingMoreOnceTheEngineNamesAChangeThePageHadTimeFor(isSameLink: boolean): Promise<void> {
+    const { FIRST, SECOND } = WebViewLinkWatchTests;
+    this.pause = 0;
+    this.pointed = SECOND;
+    this.watch.follow(true);
+    this.watch.note(FIRST);
+    this.watch.note(SECOND);
+    await this.elapseAsync();
+    this.pause = 1000;
+    this.watch.note(isSameLink ? SECOND : FIRST);
+    await this.elapseAsync();
+    const asked = this.asked.length;
+
+    this.watch.notePerson(new WebViewPoint(5, 5));
+    await this.elapseAsync(100);
+
+    Assert.areEqual("1,1", [asked, this.asked.length].join(","));
+  }
+
+  @TestMethod
+  @TestData("busy", 1)
+  @TestData("gone", 1)
+  @TestData("answered late", 0)
+  public async asksAboutALinkNamedLongAfterAnotherChangeOnlyWhenThePageWasTooBusyToAnswerSince(page: string, asked: number): Promise<void> {
+    const { FIRST, SECOND } = WebViewLinkWatchTests;
+    const answer = Promise.withResolvers<void>();
+    this.reached = answer.promise;
+    this.watch.follow(true);
+    this.watch.note(FIRST);
+    await this.elapseAsync();
+    if (page === "gone")
+      answer.reject(new Error("The page is gone."));
+    else if (page === "answered late")
+      answer.resolve();
+    await yieldTurn();
+
+    this.pointed = SECOND;
+    this.watch.note(SECOND);
+    await this.elapseAsync();
+    answer.resolve();
+
+    this.expect([null, FIRST, SECOND]);
+    Assert.areEqual(asked, this.asked.length);
+  }
+
+  @TestMethod
+  @TestData("moves")
+  @TestData("another change")
+  public async keepsTheAnswerAboutSuchALinkWhileThePersonMovesAndDropsItOnceTheEngineNamesAnotherChange(what: string): Promise<void> {
+    const { FIRST, SECOND } = WebViewLinkWatchTests;
+    const hold = Promise.withResolvers<void>();
+    this.pause = 0;
+    this.watch.follow(true);
+    this.watch.note(FIRST);
+    this.watch.note(SECOND);
+    this.watch.notePerson(new WebViewPoint(4, 5));
+    this.pointed = SECOND;
+    this.hold = hold.promise;
+    await this.elapseAsync();
+
+    if (what === "moves")
+      for (let x = 5; x < 10; x++)
+        this.watch.notePerson(new WebViewPoint(x, 5));
+    else
+      this.watch.note(String.empty);
+    hold.resolve();
+    await yieldTurn();
+    await this.elapseAsync(100);
+
+    this.expect(what === "moves" ? [null, SECOND] : [null]);
+    Assert.areEqual(what === "moves" ? 2 : 1, this.asked.length);
+  }
+
+  private async elapseAsync(milliseconds: number = 16): Promise<void> {
+    this.clock.advance(milliseconds);
     await yieldTurn();
   }
 

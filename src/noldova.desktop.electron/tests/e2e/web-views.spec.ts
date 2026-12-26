@@ -4879,6 +4879,85 @@ test.describe("web views", () => {
     }
   });
 
+  test("a module hears that a link is gone when the person goes over it and away faster than the page answers", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const watch = window.locator("[data-fixture-button=pages-watch-links]");
+      await openFullScreenPageAsync(window, origin);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Links");
+      await watch.dispatchEvent("click");
+      await expect(watch).toHaveAttribute("data-links", "none ");
+      await runInFirstViewAsync(mainProcess, "addEventListener('mousemove', t => { globalThis.pointedAt = t.clientX; }, true)");
+      const moveAsync = async (...places: readonly number[]): Promise<void> => {
+        await mainProcess.application.evaluate(({ webContents }, places) => {
+          const [page] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+          for (const x of places)
+            page?.sendInputEvent({ type: x < 0 ? "mouseLeave" : "mouseMove", x, y: 25 });
+        }, places);
+        await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.pointedAt")).toBe(places.at(-1));
+      };
+
+      for (let round = 0; round < 8; round++) {
+        await moveAsync(25);
+        await expect(watch).toHaveAttribute("data-links", / \S+\/first $/);
+        await moveAsync(-5, 26);
+        for (const x of round % 2 === 0 ? [] : [27, 28, 29])
+          await moveAsync(x);
+        await moveAsync(75);
+        await expect(watch, "The link stayed after the mouse left it.").toHaveAttribute("data-links", / none $/);
+        await moveAsync(76);
+      }
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a link in a closed shadow root is told after quick moves too, and gone once the person left it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const watch = window.locator("[data-fixture-button=pages-watch-links]");
+      await openFullScreenPageAsync(window, origin);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Links");
+      await watch.dispatchEvent("click");
+      await expect(watch).toHaveAttribute("data-links", "none ");
+      await runInFirstViewAsync(mainProcess, `{
+        addEventListener("mousemove", t => { globalThis.pointedAt = t.clientX; }, true);
+        const inner = document.createElement("section");
+        inner.attachShadow({ mode: "closed" }).innerHTML = '<a href="/closed" style="display:block;width:50px;height:50px">C</a>';
+        const outer = document.createElement("div");
+        outer.attachShadow({ mode: "closed" }).append(inner);
+        document.body.append(outer);
+      }`);
+      const moveAsync = async (...places: readonly number[]): Promise<void> => {
+        await mainProcess.application.evaluate(({ webContents }, places) => {
+          const [page] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+          for (const x of places)
+            page?.sendInputEvent({ type: "mouseMove", x, y: 25 });
+        }, places);
+        await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.pointedAt")).toBe(places.at(-1));
+      };
+
+      for (let round = 0; round < 4; round++) {
+        await moveAsync(25);
+        await expect(watch).toHaveAttribute("data-links", / \S+\/first $/);
+        await moveAsync(75, 175);
+        await expect(watch, "The link in the closed root wasn't told.").toHaveAttribute("data-links", / \S+\/closed $/);
+        await moveAsync(75);
+        await expect(watch, "The link stayed after the mouse left it.").toHaveAttribute("data-links", / none $/);
+      }
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a page can't hold the person's pointer", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();

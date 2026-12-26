@@ -76,6 +76,28 @@ test("a link in a PDF to a site the view doesn't allow is refused, and one press
   expect(await documents.readPagesAsync()).toEqual([2]);
 });
 
+test("a link in a PDF is told after quick moves too, and stays told while the mouse moves on it", async ({ mainProcess }) => {
+  await using documents = await WebViewPdfFixture.openAsync(mainProcess);
+  await documents.openDocumentAsync(PdfDocument.LINK_PATH);
+  await expect.poll(() => documents.readPagesAsync()).toEqual([2]);
+  const watch = mainProcess.window.locator("[data-fixture-button=pages-watch-links]");
+  const box = await mainProcess.window.locator("webview").first().boundingBox();
+  const [x, y] = [(box?.width ?? 0) / 2, (box?.height ?? 0) / 2];
+  await watch.dispatchEvent("click");
+  await expect(watch).toHaveAttribute("data-links", "none ");
+
+  await expect(async () => {
+    await documents.movePointerAsync(10, y);
+    await documents.movePointerAsync(x, y);
+    await expect(watch).toHaveAttribute("data-links", new RegExp(` ${PdfDocument.LINK} $`, "u"), { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await documents.movePointerAsync(10, y);
+  for (let step = 0; step < 30; step++)
+    await documents.movePointerAsync(x + step % 5, y);
+
+  await expect(watch).toHaveAttribute("data-links", new RegExp(` ${PdfDocument.LINK} $`, "u"));
+});
+
 test("a PDF shows in a person's view also while the engine hasn't confirmed the print rule", async ({ mainProcess }) => {
   await WebViewPrintFixture.withholdRuleAsync(mainProcess);
   await using documents = await WebViewPdfFixture.openAsync(mainProcess);

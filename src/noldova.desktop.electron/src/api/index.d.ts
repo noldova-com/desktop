@@ -5323,9 +5323,10 @@ export interface IWebViewContents {
    *
    * @param address The link's whole address.
    * @param isFocusCounted Whether a link with the keyboard's focus counts too, not only one under the mouse.
+   * @param sessions The debugger sessions of the page's frames that run in another process.
    * @returns A promise of whether a frame has such a link now; a frame that can't answer counts as none.
    */
-  hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean>;
+  hasLinkAsync(address: string, isFocusCounted: boolean, sessions: readonly string[]): Promise<boolean>;
 
   /**
    * Types text into the page's focused element, whichever page has the keyboard focus.

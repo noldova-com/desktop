@@ -8455,8 +8455,10 @@ export class OpenWebViewTests {
   }
 
   private static async linkAsync(harness: OpenWebViewHarness, name: string | null): Promise<void> {
-    if (!Object.isNull(name))
+    if (!Object.isNull(name)) {
+      harness.time += 1000;
       harness.contents.emit("update-target-url", {}, name === String.empty ? name : `https://example.com/${name}`);
+    }
     harness.waits.elapse(16);
     await yieldTurn();
   }
@@ -10086,7 +10088,7 @@ export class OpenWebViewTests {
     await OpenWebViewTests.linkAsync(harness, "a");
 
     Assert.areEqual(counts ? "none,b,a" : "none,b,none", harness.links.join(","));
-    Assert.areEqual(counts ? String.empty : "https://example.com/b false,https://example.com/a false", harness.contents.linkAsks.join(","));
+    Assert.areEqual(counts ? String.empty : "https://example.com/b false,https://example.com/a false", harness.contents.linkAsks.filter(t => t.endsWith("false")).join(","));
   }
 
   @TestMethod
@@ -10113,7 +10115,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("0,1,1,0,0", counts.join(","));
     Assert.areEqual("none,none,none,a", harness.links.join(","));
-    Assert.areEqual("https://example.com/a false", harness.contents.linkAsks.join(","));
+    Assert.areEqual("https://example.com/a false", harness.contents.linkAsks.filter(t => t.endsWith("false")).join(","));
   }
 
   @TestMethod
@@ -10150,6 +10152,7 @@ export class OpenWebViewTests {
     await harness.open.bindAsync(next);
     await OpenWebViewTests.linkAsync(harness, "old");
     const atReplacement = harness.links.join(",");
+    harness.time += 1000;
     next.emit("update-target-url", {}, "https://example.com/b");
     await OpenWebViewTests.linkAsync(harness, null);
 

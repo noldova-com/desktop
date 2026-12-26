@@ -370,7 +370,7 @@ export class OpenWebView implements IWebViewPressTarget {
     this.dismissal = new WebViewDismissal((watch, reason) =>
       this.input(Resources.inputDismissedKind, { [Resources.dismissalField]: { [Resources.dismissalWatchField]: watch, [Resources.dismissalReasonField]: reason } }));
     this.link = new WebViewLinkWatch(t => this.input(Resources.inputLinkKind, { [Resources.linkField]: t?.toJson(this.readWindowPlace() ?? null) ?? null }),
-      (t, isFocusCounted) => this.guest?.hasLinkAsync(t, isFocusCounted), waitAsync);
+      (t, isFocusCounted) => this.hasLinkAsync(t, isFocusCounted), t => this.hasLinkAsync(t, true), waitAsync, now);
     this.noteTarget = (_event, url) => this.link.note(url);
     this.boxes = new WebViewBoxes(t => {
       this.leaveFullScreen();
@@ -2785,6 +2785,11 @@ export class OpenWebView implements IWebViewPressTarget {
   private endPageCall(): void {
     this.openPageCalls -= 1;
     this.input(Resources.inputEndKind);
+  }
+
+  private hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean> {
+    const guest = this.guest;
+    return Object.isNull(guest) ? Promise.resolve(false) : this.frameSessions.hasLinkAsync(guest, address, isFocusCounted);
   }
 
   private hearTargets(guest: IWebViewContents | null): void {

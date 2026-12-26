@@ -69,6 +69,10 @@ export class WebViewFrameSessions {
     return WebViewPressRule.wasPressedAsync(guest, request, [...this.sessions]);
   }
 
+  public hasLinkAsync(guest: IWebViewContents, address: string, isFocusCounted: boolean): Promise<boolean> {
+    return guest.hasLinkAsync(address, isFocusCounted, [...this.sessions]);
+  }
+
   public keepsSidewaysAsync(guest: IWebViewContents, move: IWebViewSwipeMove, since: number): Promise<boolean> {
     return this.room.keepsAsync(guest, move, since);
   }
