@@ -111,12 +111,20 @@ export class WebViewCacheFixture implements AsyncDisposable {
     await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.clear", "main");
   }
 
+  public async clearFilesAsync(): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.clearFiles", "main");
+  }
+
   public async clearSiteAsync(site: string): Promise<void> {
     await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.clearSite", this.originOf(site));
   }
 
   public async saveCookieAsync(): Promise<void> {
     await this.runAsync("document.cookie = \"saved=yes; max-age=86400\"");
+  }
+
+  public readCookieAsync(): Promise<string> {
+    return this.runAsync("document.cookie");
   }
 
   public readSizeAsync(): Promise<number> {

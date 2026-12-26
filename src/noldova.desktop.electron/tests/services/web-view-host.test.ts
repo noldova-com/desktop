@@ -4339,6 +4339,8 @@ export class WebViewHostTests {
   @TestData("SiteData", true, false)
   @TestData("Permissions", false, true)
   @TestData("SiteData,Permissions", true, true)
+  @TestData("SavedFiles", false, false)
+  @TestData("SavedFiles,Permissions", false, true)
   public async clearsTheKindsOfAProfileTheModuleNamesAndKeepsTheOther(kinds: string, clearsSites: boolean, clearsPermissions: boolean): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
@@ -4367,6 +4369,34 @@ export class WebViewHostTests {
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
+  }
+
+  @TestMethod
+  @TestData("all", "1|every site")
+  @TestData("SiteData", "1|")
+  @TestData("Permissions", "0|")
+  @TestData("SavedFiles", "0|every site")
+  @TestData("SavedFiles,Permissions", "0|every site")
+  public async clearsTheSavedFilesAloneOnlyWhenTheModuleNamesThem(kinds: string, expected: string): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+
+    const cleared = await harness.clearAsync(kinds === "all" ? "workspace-1" : { profileKey: "workspace-1", kinds: kinds.split(",") });
+
+    Assert.isNull(cleared.failure);
+    Assert.areEqual(expected, [session.clears, session.clearedAnswers.join(",")].join("|"));
+  }
+
+  @TestMethod
+  public async failsWhenTheSavedFilesOfAProfileCantBeCleared(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    await harness.openAsync(null);
+    harness.engine.readSession(WebViewHostTests.PARTITION).clearFailure = new ProfileNotClearedException();
+
+    const answer = await harness.clearAsync({ profileKey: "workspace-1", kinds: ["SavedFiles"] });
+
+    Assert.areEqual("Unavailable", answer.failure?.kind);
   }
 
   @TestMethod

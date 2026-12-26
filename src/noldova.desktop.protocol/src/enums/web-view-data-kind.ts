@@ -8,5 +8,6 @@
 
 export enum WebViewDataKind {
   SiteData = "SiteData",
-  Permissions = "Permissions"
+  Permissions = "Permissions",
+  SavedFiles = "SavedFiles"
 }

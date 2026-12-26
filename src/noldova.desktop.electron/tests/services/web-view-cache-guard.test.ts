@@ -433,14 +433,16 @@ export class WebViewCacheGuardTests {
   }
 
   @TestMethod
-  public async forgetsTheCutOffAddressesOnceTheProfileIsCleared(): Promise<void> {
+  @TestData(false, "1,")
+  @TestData(true, "0,every site")
+  public async forgetsTheCutOffAddressesOnceTheProfileOrItsFilesAreCleared(isFilesAlone: boolean, expected: string): Promise<void> {
     await this.marksAsync(1);
     await this.passAsync(1);
     await this.guard.endAsync(1, WebViewCacheGuardTests.ABORTED);
 
-    await this.guard.clearDataAsync();
+    await (isFilesAlone ? this.guard.clearFilesAsync() : this.guard.clearDataAsync());
 
-    Assert.areEqual("1,false", [this.session.clears, await this.marksAsync(2)].join(","));
+    Assert.areEqual(`${expected},false`, [this.session.clears, this.session.clearedAnswers.join(","), await this.marksAsync(2)].join(","));
   }
 
   private guardOf(session: FakeWebViewSession, folder: string): WebViewCacheGuard {

@@ -715,15 +715,27 @@ export class WebViewHost {
         return this.clearSitesAsync(module, profileKey);
       case WebViewDataKind.Permissions:
         return this.forgetPermissionsAsync(module, profileKey);
+      case WebViewDataKind.SavedFiles:
+        return this.clearFilesAsync(module, profileKey);
     }
   }
 
   private async clearSitesAsync(module: string, profileKey: string): Promise<boolean> {
     const profile = await this.profiles.readAsync(module, profileKey);
-    const caches = [...new Set([profile.partition, profile.id])].map(t => this.readCache(t));
+    const caches = this.cachesOf(profile);
     const isDropped = await this.store.dropProfileAsync(profile.folder, module);
     const clears = await Promise.all(caches.map(t => WebViewHost.clearsAsync(() => t.clearDataAsync())));
     return isDropped && !clears.includes(false);
+  }
+
+  private async clearFilesAsync(module: string, profileKey: string): Promise<boolean> {
+    const caches = this.cachesOf(await this.profiles.readAsync(module, profileKey));
+    const clears = await Promise.all(caches.map(t => WebViewHost.clearsAsync(() => t.clearFilesAsync())));
+    return !clears.includes(false);
+  }
+
+  private cachesOf(profile: WebViewProfile): readonly WebViewCacheGuard[] {
+    return [...new Set([profile.partition, profile.id])].map(t => this.readCache(t));
   }
 
   private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {

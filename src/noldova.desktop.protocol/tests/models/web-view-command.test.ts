@@ -29,6 +29,7 @@ export class WebViewCommandTests {
       [WebViewAction.ClearProfile, null, "workspace-1"],
       [WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["SiteData"] }],
       [WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["Permissions", "SiteData"] }],
+      [WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["SavedFiles"] }],
       [WebViewAction.Send, "7", send],
       [WebViewAction.SetControlled, "7", true],
       [WebViewAction.SetControlled, "7", false],

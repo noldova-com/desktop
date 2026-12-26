@@ -13,6 +13,6 @@ import { WebViewDataKind } from "@noldova/desktop.protocol";
 export class WebViewDataKindTests {
   @TestMethod
   public namesEveryValue(): void {
-    Assert.areEqual("SiteData,Permissions", Object.values(WebViewDataKind).join(","));
+    Assert.areEqual("SiteData,Permissions,SavedFiles", Object.values(WebViewDataKind).join(","));
   }
 }
