@@ -22,6 +22,7 @@ import { WebViewHistoryPress } from "./web-view-history-press.js";
 import { WebViewPressRule } from "./web-view-press-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+import { WebViewSmallVideo } from "./web-view-small-video.js";
 
 export class WebViewFrameSessions {
   private readonly view: string;
@@ -126,8 +127,9 @@ export class WebViewFrameSessions {
   }
 
   private async startAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, page: string, isInPdf: boolean): Promise<void> {
-    const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), ...this.privacyGuard.startFrame(guest, controls, session),
-      WebViewAbsentRule.removeAsync(guest, session), ...Object.isNull(this.historyScript) ? [] : [WebViewHistoryPress.hearAsync(guest, this.historyScript, session)]];
+    const sent = [guest.debugger.sendCommand(Resources.pageEnableMethod, {}, session), WebViewSmallVideo.hearAsync(guest, session),
+      ...this.privacyGuard.startFrame(guest, controls, session), WebViewAbsentRule.removeAsync(guest, session),
+      ...Object.isNull(this.historyScript) ? [] : [WebViewHistoryPress.hearAsync(guest, this.historyScript, session)]];
     const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page, isInPdf);
     await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);
@@ -170,19 +172,22 @@ export class WebViewFrameSessions {
     if (!Object.isString(id))
       return;
     void WebViewFileRule.refuseDropsOnPageAsync(guest, t => this.noteDrops(t), id, this.takesFiles, session);
+    void WebViewSmallVideo.hearFrameAsync(guest, id, session).catch((error: unknown) =>
+      this.noteUnheard(String(error), t => Resources.formatWebViewVideoNotHeard(this.view, t)));
     const parent = frame[Resources.parentIdField];
     const shown = this.hasSwipes ? this.room.show(id, Object.isString(parent) ? parent : null, session ?? String.empty) : null;
     if (!Object.isNull(this.historyScript))
-      void WebViewHistoryPress.hearFrameAsync(guest, id, session).then(t => Object.isNull(shown) ? undefined : this.room.note(shown, t)).catch((error: unknown) => this.noteUnheard(String(error)));
+      void WebViewHistoryPress.hearFrameAsync(guest, id, session).then(t => Object.isNull(shown) ? undefined : this.room.note(shown, t)).catch((error: unknown) =>
+        this.noteUnheard(String(error), t => Resources.formatWebViewHistoryNotHeard(this.view, t)));
   }
 
   private noteDrops(reason: string): void {
     this.log(Resources.formatWebViewTakesDrops(this.view, reason));
   }
 
-  private noteUnheard(reason: string): void {
+  private noteUnheard(reason: string, format: (reason: string) => string): void {
     if (![...Resources.goneFrameErrors, ...Resources.goneDocumentErrors].some(t => reason.includes(t)))
-      this.log(Resources.formatWebViewHistoryNotHeard(this.view, reason));
+      this.log(format(reason));
   }
 
   private noteFailure(reason: string): void {

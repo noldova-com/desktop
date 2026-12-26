@@ -52,8 +52,8 @@ export class WebViewFrameSessionsTests {
     const guarded = await this.attachAsync("b");
 
     const { ADD, CHOOSERS, RUN } = WebViewFrameSessionsTests;
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
+    Assert.areEqual(`Page.enable,Runtime.addBinding,Target.setAutoAttach,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
+    Assert.areEqual(`Page.enable,Runtime.addBinding,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 
@@ -321,8 +321,9 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
-  @TestData({ frame: { id: "main" } }, "", "Page.createIsolatedWorld,Runtime.addBinding,Runtime.evaluate", "")
-  @TestData({ frame: { id: "inner", parentId: "main" } }, "a", "Page.createIsolatedWorld,Runtime.addBinding,Runtime.evaluate", "a Page.createIsolatedWorld,a Runtime.addBinding,a Runtime.evaluate")
+  @TestData({ frame: { id: "main" } }, "", "Page.createIsolatedWorld,Page.createIsolatedWorld,Runtime.addBinding,Runtime.addBinding,Runtime.evaluate", "")
+  @TestData({ frame: { id: "inner", parentId: "main" } }, "a", "Page.createIsolatedWorld,Page.createIsolatedWorld,Runtime.addBinding,Runtime.addBinding,Runtime.evaluate",
+    "a Page.createIsolatedWorld,a Page.createIsolatedWorld,a Runtime.addBinding,a Runtime.addBinding,a Runtime.evaluate")
   @TestData({ frame: {} }, "", "", "")
   @TestData({}, "", "", "")
   public async refusesDropsAgainOnEachPageAFrameShows(params: object, session: string, sent: string, framed: string): Promise<void> {
@@ -337,8 +338,28 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  @TestData("No frame for given id found", "")
+  @TestData("Session with given id not found.", "")
+  @TestData("Broken", "Web view 1 doesn't hear when a page's video moves to a small window or back: Error: Broken")
+  public async hearsVideosAgainInEachDocumentAndLogsOneItCantHearUnlessItHasGone(reason: string, expected: string): Promise<void> {
+    const show = (id: string, session: string): void =>
+      this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id, url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, session);
+    show("frame-1", String.empty);
+    show("frame-2", "a");
+    const worlds = this.guest.debugger.sent.filter(t => t.method === "Page.createIsolatedWorld" && Reflect.get(t.params, "worldName") === "noldova.prints");
+    const bindings = this.guest.debugger.sent.filter(t => t.method === "Runtime.addBinding" && Reflect.get(t.params, "name") === "noldovaNoteVideo");
+    this.guest.debugger.replies.set("Page.createIsolatedWorld", params => Reflect.get(params, "worldName") === "noldova.prints" ? Promise.reject(new Error(reason)) : Promise.resolve({}));
+    show("frame-3", String.empty);
+    await yieldTurn();
+
+    Assert.areEqual("frame-1,frame-2 2", `${worlds.map(t => Reflect.get(t.params, "frameId")).join(",")} ${bindings.length}`);
+    Assert.isTrue(this.guest.debugger.framed.includes("a Runtime.addBinding"));
+    Assert.areEqual(expected, this.logs.join("|"));
+  }
+
+  @TestMethod
   public async tellsWhenAPageAFrameShowsTakesDrops(): Promise<void> {
-    this.guest.debugger.replies.set("Page.createIsolatedWorld", () => Promise.reject(new Error("refused")));
+    this.guest.debugger.replies.set("Page.createIsolatedWorld", params => Reflect.get(params, "worldName") === "noldova.prints" ? Promise.resolve({}) : Promise.reject(new Error("refused")));
 
     this.sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "main" } }, WebViewFrameSessionsTests.PAGE, String.empty);
     await yieldTurn();

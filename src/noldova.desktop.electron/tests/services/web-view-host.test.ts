@@ -2688,7 +2688,7 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify([{ data: "AAAA" }, { kind: "NotAllowed" }, { kind: "NotAllowed" }, { kind: "ShortcutRefused" }, {}, { kind: "ShortcutRefused" }, {}, { kind: "NotOwned" },
       { kind: "ViewClosed" }]), JSON.stringify(answers));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
     Assert.areEqual("keyDown k,keyDown k", WebViewHostTests.view(electron, 0).contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
@@ -2920,6 +2920,50 @@ export class WebViewHostTests {
     Assert.areEqual(`${keys} true`, `${JSON.stringify(answer.toJson()["keys"])} ${answer.readBoolean("history")}`);
     Assert.areEqual(JSON.stringify([{ action: "Back" }]), JSON.stringify(pressed()));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "History"));
+  }
+
+  @TestMethod
+  @TestData("darwin", "Unknown", false, "show", "restore,focus")
+  @TestData("linux", "Unknown", false, "", "restore,focus")
+  @TestData("darwin", "Unknown", true, "", "")
+  @TestData("darwin", "Stays", false, "", "")
+  public async bringsItsWindowForwardOnlyWhenAVideoLeavesTheSmallWindowForItsPageAndThePersonIsElsewhere(platform: string, note: string, isFocused: boolean, app: string, calls: string): Promise<void> {
+    const [electron, , connection] = await WebViewHostTests.startAsync({ browser: new WebViewDeclaration() }, platform);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", platform);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+    window.isFocusedNow = isFocused;
+    window.isMinimizedNow = !isFocused;
+    window.calls.length = 0;
+    electron.app.calls.length = 0;
+
+    for (const payload of ["Entered", note])
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteVideo", executionContextId: 1, payload });
+
+    const expected = JSON.stringify([{ isOpen: true, isAskedBack: false }, { isOpen: false, isAskedBack: note === "Unknown" }]);
+    const read = (events: readonly JsonObject[]): string => JSON.stringify(events.filter(t => t["kind"] === "PictureInPicture").map(t => WebViewHostTests.details(t)));
+    Assert.areEqual(expected, read(WebViewHostTests.windowEvents(window)));
+    await Condition.waitAsync(() => WebViewHostTests.runtimeEvents(connection).filter(t => t["kind"] === "PictureInPicture").length === 2);
+    Assert.areEqual(expected, read(WebViewHostTests.runtimeEvents(connection)));
+    Assert.areEqual(app, electron.app.calls.filter(t => t === "show").join(","));
+    Assert.areEqual(calls, window.calls.filter(t => t === "restore" || t === "focus").join(","));
+  }
+
+  @TestMethod
+  public async saysThatAVideoLeftWhenItsFrameOrItsPagesConnectionEnds(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: new WebViewDeclaration() });
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const call = { name: "noldovaNoteVideo", executionContextId: 1, payload: "Entered" };
+
+    contents.debugger.receive("Runtime.bindingCalled", call, "frame-1");
+    contents.debugger.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
+    contents.debugger.receive("Runtime.bindingCalled", call);
+    contents.debugger.lose();
+
+    Assert.areEqual("true,false,true,false", WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "PictureInPicture")
+      .map(t => String(WebViewHostTests.details(t)["isOpen"])).join(","));
   }
 
   @TestMethod
@@ -4903,7 +4947,7 @@ export class WebViewHostTests {
     Assert.areEqual(String.empty, popUp.contents.heard().filter(t => !guest.contents.heard().includes(t)).join(","));
     Assert.areEqual("disable_non_proxied_udp", popUp.contents.rtcPolicy);
     Assert.areEqual(guest.contents.rtcPolicy, popUp.contents.rtcPolicy);
-    Assert.areEqual(start(guest.contents.debugger.methods()), start(popUp.contents.debugger.methods()));
+    Assert.areEqual(start(guest.contents.debugger.methods()), `Runtime.addBinding,${start(popUp.contents.debugger.methods())}`);
     Assert.isTrue(start(popUp.contents.debugger.methods()).length > 0);
   }
 

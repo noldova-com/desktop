@@ -10,6 +10,8 @@ import { FakePrintElement } from "./fake-print-element.fixture.js";
 
 export class FakePrintDocument extends EventTarget {
   public readonly commands: string[] = [];
+  public hidden: boolean = false;
+  public exits: number = 0;
 
   public get readyState(): string {
     return "complete";
@@ -17,6 +19,11 @@ export class FakePrintDocument extends EventTarget {
 
   public createElement(): FakePrintElement {
     return new FakePrintElement();
+  }
+
+  public exitPictureInPicture(): Promise<void> {
+    this.exits += 1;
+    return Promise.resolve();
   }
 
   public execCommand(command: string): boolean {

@@ -18,6 +18,7 @@ import { FakeClock } from "../fixtures/fake-clock.fixture.js";
 import { FakePrintDocument } from "../fixtures/fake-print-document.fixture.js";
 import { FakePrintElement } from "../fixtures/fake-print-element.fixture.js";
 import { FakePrintPress } from "../fixtures/fake-print-press.fixture.js";
+import { FakeSubmitEvent } from "../fixtures/fake-submit-event.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 
 @TestClass
@@ -403,6 +404,7 @@ export class WebViewPrintGuardTests {
     let shown = 0;
     const page: Record<string, unknown> = {
       document, Document: FakePrintDocument, Element: FakePrintElement, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com",
+      ...WebViewPrintGuardTests.createVideoGlobals(),
       navigator: { userActivation: { hasBeenActive: false } }, console, print: () => {
         shown += 1;
       }
@@ -441,8 +443,8 @@ export class WebViewPrintGuardTests {
     const asked: string[] = [];
     const answers: (string | null)[] = ["Ideas", String.empty, null, "Ideas"];
     const shared = { document, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com", console, navigator: { userActivation: { hasBeenActive: false } } };
-    const page = createContext({ ...shared, Document: FakePrintDocument, Element: FakePrintElement, print: () => undefined });
-    const host = createContext({ ...shared, prompt: (text: string, preset: string) => {
+    const page = createContext({ ...shared, ...WebViewPrintGuardTests.createVideoGlobals(), Document: FakePrintDocument, Element: FakePrintElement, print: () => undefined });
+    const host = createContext({ ...shared, ...WebViewPrintGuardTests.createVideoGlobals(), prompt: (text: string, preset: string) => {
       asked.push(`${text}|${preset}`);
       return answers.shift() ?? null;
     } });
@@ -482,7 +484,7 @@ export class WebViewPrintGuardTests {
     document.addEventListener("key-1.ask", () => document.dispatchEvent(Object.assign(new Event("key-1"), { relatedTarget: port })));
 
     runInNewContext(Resources.formatPrintJudgeScript("key-1", isControlled, "www.example.com", ".example.com"),
-      { document, origin, navigator: { userActivation: { hasBeenActive: isPressed } }, console: { warn: (t: unknown) => texts.push(t) }, EventTarget, Event, URL });
+      { document, origin, navigator: { userActivation: { hasBeenActive: isPressed } }, console: { warn: (t: unknown) => texts.push(t) }, EventTarget, Event, URL, ...WebViewPrintGuardTests.createVideoGlobals() });
     const isAllowed = !port.dispatchEvent(new Event("key-1", { cancelable: true }));
 
     Assert.areEqual(isRefused, !isAllowed);
@@ -496,7 +498,7 @@ export class WebViewPrintGuardTests {
   public putsThePdfViewerAwayOnceAnAgentControlsThePage(origin: string, isControlled: boolean, isAway: boolean): void {
     let count = 0;
     const document = Object.assign(new EventTarget(), { documentElement: { remove: (): void => void (count += 1) } });
-    const page = createContext({ document, origin, console, EventTarget, Event, URL });
+    const page = createContext({ document, origin, console, EventTarget, Event, URL, ...WebViewPrintGuardTests.createVideoGlobals() });
 
     runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null), page);
     const before = count;
@@ -509,7 +511,8 @@ export class WebViewPrintGuardTests {
   @TestMethod
   public takesAPdfViewerThatHasNoDocumentYet(): void {
     const page = createContext({
-      document: Object.assign(new EventTarget(), { documentElement: null }), origin: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", console, EventTarget, Event, URL
+      document: Object.assign(new EventTarget(), { documentElement: null }), origin: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", console, EventTarget, Event, URL,
+      ...WebViewPrintGuardTests.createVideoGlobals()
     });
 
     runInContext(Resources.formatPrintJudgeScript("key-1", true, null, null), page);
@@ -613,6 +616,10 @@ export class WebViewPrintGuardTests {
     runInContext(Resources.formatPdfViewerScript(), page);
 
     Assert.areEqual("engine's", runInContext("showSaveFilePicker", page));
+  }
+
+  private static createVideoGlobals(): object {
+    return { HTMLVideoElement: { prototype: { requestPictureInPicture: () => undefined } }, SubmitEvent: FakeSubmitEvent, DOMException, addEventListener: () => undefined };
   }
 
   private rules(): string {

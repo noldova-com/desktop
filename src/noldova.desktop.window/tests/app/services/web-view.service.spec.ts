@@ -1109,6 +1109,28 @@ describe("WebViewService", () => {
     expect(heard).toEqual([true, false]);
   });
 
+  it("chooses a view's tab when the person asks its page back from the small video window, and leaves the tabs alone otherwise", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const handle = await openAsync();
+    const heard: unknown[] = [];
+    handle.subscribe(t => heard.push(t.details));
+    layout.activate(todo);
+    TestBed.tick();
+    const activate = vi.spyOn(layout, "activate");
+
+    for (const [isOpen, isAskedBack] of [[true, false], [false, false], [false, true]])
+      bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "PictureInPicture", details: { isOpen, isAskedBack } });
+    const chosen = activate.mock.calls.map(([tab]) => tab.key);
+    handle.mount(host);
+    handle.show();
+    TestBed.tick();
+    bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "PictureInPicture", details: { isOpen: false, isAskedBack: true } });
+
+    expect(chosen).toEqual([plan.key]);
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveLength(4);
+  });
+
   it("keeps a view's session when its part lets go of it", async () => {
     const handle = await openAsync();
 
