@@ -68,6 +68,16 @@ for (const crashed of ["page", "frame"])
       }, `${other}/other`);
       await expect.poll(countReadableAsync).toBeLessThan(2);
 
+      const loadFrameAsync = (path: string, isNew: boolean): Promise<unknown> => mainProcess.application.evaluate(({ webContents }, [url, address, isAdded]) =>
+        webContents.getAllWebContents().find(t => t.getURL() === url)?.executeJavaScript(`new Promise(t => {
+          const frame = ${String(isAdded)} ? document.body.appendChild(document.createElement("iframe")) : document.querySelector("iframe");
+          frame.onload = () => t(true);
+          frame.src = ${JSON.stringify(address)};
+        })`), [`${other}/other`, path, isNew] as const);
+      if (crashed === "frame") {
+        expect(await loadFrameAsync(`${other}/later`, true)).toBe(true);
+        expect(await loadFrameAsync(`${inner}/again`, false)).toBe(true);
+      }
       await typeAsync("/after");
       await expect(window.locator("[data-fixture-content=pages-failure]")).toBeEmpty();
       await mainProcess.checkpointAsync(`crashed-view-${crashed}`);

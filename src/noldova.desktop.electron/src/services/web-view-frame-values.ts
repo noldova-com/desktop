@@ -11,6 +11,10 @@ export class WebViewFrameValues {
     return WebViewFrameValues.tryRead(readFrames).flatMap(frames => frames.flatMap(frame => WebViewFrameValues.tryRead(() => readValue(frame))));
   }
 
+  public static readOne<T>(readValue: () => T | null | undefined): T | null {
+    return WebViewFrameValues.tryRead(readValue)[0] ?? null;
+  }
+
   private static tryRead<T>(read: () => T): readonly T[] {
     try {
       return [read()];

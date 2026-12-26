@@ -8,11 +8,12 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { IWebViewMediaFlags, IWebViewMenuParams } from "@noldova/desktop.electron";
+import type { IWebViewMediaFlags, IWebViewMenuFrame, IWebViewMenuParams } from "@noldova/desktop.electron";
 import { WebViewMenuAction } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../src/resources.js";
 import { WebViewMenu } from "../../src/services/web-view-menu.js";
+import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
@@ -85,9 +86,18 @@ export class WebViewMenuTests {
   }
 
   @TestMethod
+  public offersNothingForAFrameThatCrashed(): void {
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
+
+    const shown = menu.show(WebViewMenuParamsFixture.create({ frame: new CrashedWebViewFrame(), isEditable: true }, { canCopy: true, canPaste: true }));
+
+    Assert.areEqual(0, shown.actions.length);
+  }
+
+  @TestMethod
   public async editsOnlyWhileTheMenusOwnFrameHasTheFocus(): Promise<void> {
-    const places: readonly (FakeWebViewMenuFrame | null)[] = [
-      new FakeWebViewMenuFrame(1, 3), null, new FakeWebViewMenuFrame(1, 2), new FakeWebViewMenuFrame(2, 3), new FakeWebViewMenuFrame(1, 4)
+    const places: readonly (IWebViewMenuFrame | null)[] = [
+      new FakeWebViewMenuFrame(1, 3), null, new FakeWebViewMenuFrame(1, 2), new FakeWebViewMenuFrame(2, 3), new FakeWebViewMenuFrame(1, 4), new CrashedWebViewFrame()
     ];
     const answers: string[] = [];
     for (const place of places) {
@@ -106,7 +116,7 @@ export class WebViewMenuTests {
       answers.push(`${ran.filter(t => t).length} of ${ran.length}, ${contents.calls.length}, ${frame.scripts.filter(t => t.includes("preventScroll")).length}`);
     }
 
-    Assert.areEqual("9 of 9, 9, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0", answers.join("|"));
+    Assert.areEqual("9 of 9, 9, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0", answers.join("|"));
   }
 
   @TestMethod

@@ -10,10 +10,10 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { WebViewCutAddress, WebViewFilterDeclaration, WebViewInjection } from "@noldova/desktop.protocol";
 
-import type { IWebViewFrame } from "../../src/interfaces/i-web-view-frame.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
@@ -33,13 +33,7 @@ export class WebViewFilteringTests {
     const page = new FakeWebViewFrame(1, "https://example.com");
     const frame = new FakeWebViewFrame(2, "https://frame.example", page);
     const moving = new FakeWebViewFrame(4, "https://before.example", page);
-    const gone: IWebViewFrame = {
-      frameTreeNodeId: 6,
-      get origin(): string {
-        throw new Error("The frame was disposed.");
-      },
-      executeJavaScript: () => Promise.resolve(null)
-    };
+    const gone = new CrashedWebViewFrame();
     const requests: IWebViewRequest[] = [
       { id: 1, url: "https://a.example/1", resourceType: "mainFrame", frame: page },
       { id: 2, url: "https://a.example/2", resourceType: "subFrame", frame },
@@ -51,16 +45,17 @@ export class WebViewFilteringTests {
       { id: 8, url: "https://a.example/8", resourceType: "script", frame: moving },
       { id: 9, url: "https://a.example/9", resourceType: "subFrame", frame: new FakeWebViewFrame(5, "https://inner.example", moving) },
       { id: 10, url: "https://a.example/10", resourceType: "script", frame: gone },
-      { id: 11, url: "https://a.example/11", resourceType: "xhr", initiatorOrigin: "https://worker.example" }
+      { id: 11, url: "https://a.example/11", resourceType: "xhr", initiatorOrigin: "https://worker.example" },
+      { id: 12, url: "https://a.example/12", resourceType: "subFrame", webContentsId: 1, frame: gone }
     ];
     this.caller.blocked.add("https://a.example/3");
-    const pages = new Map([2, 3, 4, 5, 8, 9, 10, 11].map(t => [t, WebViewFilteringTests.PAGE] as const)).set(6, String.empty);
+    const pages = new Map([2, 3, 4, 5, 8, 9, 10, 11, 12].map(t => [t, WebViewFilteringTests.PAGE] as const)).set(6, String.empty);
     const allows: boolean[] = [];
 
     for (const request of requests)
       allows.push(!(await filtering.judgeAsync(request, () => Promise.resolve(pages.get(request.id) ?? null), t => Promise.resolve(t !== moving))).cancel);
 
-    Assert.areEqual("true,true,false,true,true,true,true,true,true,true,true", allows.join(","));
+    Assert.areEqual("true,true,false,true,true,true,true,true,true,true,true,true", allows.join(","));
     Assert.areEqual([
       "1 https://a.example/2 SubFrame https://example.com https://example.com",
       "1 https://a.example/3 Script https://example.com https://frame.example",
@@ -71,7 +66,8 @@ export class WebViewFilteringTests {
       "1 https://a.example/8 Script https://example.com null",
       "1 https://a.example/9 SubFrame https://example.com null",
       "1 https://a.example/10 Script https://example.com null",
-      "1 https://a.example/11 Xhr https://example.com https://worker.example"
+      "1 https://a.example/11 Xhr https://example.com https://worker.example",
+      "1 https://a.example/12 SubFrame https://example.com null"
     ].join("|"), this.caller.requests.map(t => `${t.viewId} ${t.url} ${t.resourceType} ${t.pageOrigin} ${t.frameOrigin}`).join("|"));
   }
 

@@ -28,6 +28,13 @@ export class WebViewFrameValuesTests {
     Assert.areEqual(0, values.length);
   }
 
+  @TestMethod
+  public readsOneValueAndNothingFromAFrameThatIsMissingOrCrashed(): void {
+    const values = [() => "read", () => undefined, () => WebViewFrameValuesTests.fail()].map(t => WebViewFrameValues.readOne(t));
+
+    Assert.areEqual("read,null,null", values.map(String).join(","));
+  }
+
   private static fail(): never {
     throw new Error(WebViewFrameValuesTests.DISPOSED);
   }

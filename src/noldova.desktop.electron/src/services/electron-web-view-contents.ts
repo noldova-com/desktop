@@ -91,11 +91,12 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public readFrameId(processId: number, routingId: number): number | null {
-    return this.page.mainFrame.framesInSubtree.find(t => t.processId === processId && t.routingId === routingId)?.frameTreeNodeId ?? null;
+    return WebViewFrameValues.read(() => this.page.mainFrame.framesInSubtree, t => t.processId === processId && t.routingId === routingId ? t.frameTreeNodeId : null)
+      .find(t => !Object.isNull(t)) ?? null;
   }
 
   public readFrameIds(): readonly number[] {
-    return this.page.mainFrame.framesInSubtree.map(t => t.frameTreeNodeId);
+    return WebViewFrameValues.read(() => this.page.mainFrame.framesInSubtree, t => t.frameTreeNodeId);
   }
 
   public readFrameOrigins(): readonly string[] {
@@ -210,7 +211,7 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public readOrigin(): string {
-    return this.page.mainFrame.origin;
+    return WebViewFrameValues.readOne(() => this.page.mainFrame.origin) ?? Resources.nullOrigin;
   }
 
   public isKeyboardOnHost(): boolean {
@@ -228,7 +229,7 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public async hasLinkAsync(address: string, isFocusCounted: boolean): Promise<boolean> {
     const found = Promise.withResolvers<boolean>();
-    const asked = this.page.mainFrame.framesInSubtree.map(async t => {
+    const asked = WebViewFrameValues.read(() => this.page.mainFrame.framesInSubtree, t => t).map(async t => {
       const links = await t.executeJavaScript(Resources.pointedLinksScript);
       if (Array.isArray(links) && links.some(u => Array.isArray(u) && u[0] === address && (isFocusCounted || u[1] === true)))
         found.resolve(true);
@@ -299,7 +300,7 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public async executeJavaScriptInFrame(url: string, code: string): Promise<unknown> {
     const main = this.page.mainFrame;
-    const [frame, another] = main.framesInSubtree.filter(t => t.frameTreeNodeId !== main.frameTreeNodeId && t.url === url);
+    const [frame, another] = WebViewFrameValues.read(() => main.framesInSubtree, t => t.frameTreeNodeId !== main.frameTreeNodeId && t.url === url ? [t] : []).flat();
     return Object.isUndefined(frame) || !Object.isUndefined(another) ? null : await frame.executeJavaScript(code);
   }
 

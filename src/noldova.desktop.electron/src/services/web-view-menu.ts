@@ -16,6 +16,7 @@ import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-even
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { WebViewFrameDocument } from "../models/web-view-frame-document.js";
 import { Resources } from "../resources.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class WebViewMenu {
   private static readonly MEDIA: ReadonlyMap<string, WebViewMenuMedia> = new Map(Object.values(WebViewMenuMedia).map(t => [t.toLowerCase(), t]));
@@ -82,7 +83,7 @@ export class WebViewMenu {
 
   public show(params: IWebViewMenuParams): WebViewContextMenu {
     this.point = this.press;
-    this.documents = WebViewFrameDocument.list(params.frame);
+    this.documents = WebViewFrameValues.readOne(() => WebViewFrameDocument.list(params.frame)) ?? [];
     const media = WebViewMenu.MEDIA.get(params.mediaType) ?? null;
     const frame = params.frameURL === params.pageURL || params.frameURL.length === 0 ? null : params.frameURL;
     const mediaAddress = Object.isNull(media) ? null : WebViewMenu.readAddress(params.srcURL);
@@ -217,7 +218,7 @@ export class WebViewMenu {
 
   private static isFocusIn(guest: IWebViewContents, documents: readonly WebViewFrameDocument[]): boolean {
     const focused = guest.readFocusedFrame();
-    return !Object.isNull(focused) && documents.some(t => t.isIn(focused.processId, focused.routingId));
+    return !Object.isNull(focused) && WebViewFrameValues.readOne(() => documents.some(t => t.isIn(focused.processId, focused.routingId))) === true;
   }
 
   private static readSelection(params: IWebViewMenuParams): string {
