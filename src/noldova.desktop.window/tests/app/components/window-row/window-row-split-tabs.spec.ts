@@ -420,6 +420,42 @@ describe("The tab rows of a split window with browser-style document tabs", () =
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  for (const isRemoved of [false, true])
+    it(`leaves the focus on the new-tab button when the person takes it there ${isRemoved ? "once" : "before"} the list of its row is gone`, async () => {
+      await renderAsync("win32", withMore(todo));
+      const row = bar(todo);
+      const actions = DomFixture.one(host, ".nol-window-row-actions");
+      const list = (): HTMLElement | null => row.querySelector<HTMLElement>(".nol-tab-group-overflow");
+      actions.style.flex = `0 0 ${boxOf(row).width - AppearanceFixture.toPixels(9)}px`;
+      await settleAsync();
+      await settleAsync();
+      const button = DomFixture.one(row, ".nol-tab-row-command");
+      expect(button.checkVisibility()).toBe(true);
+      DomFixture.present(list()).focus();
+      expect(document.activeElement).toBe(list());
+
+      const moves: boolean[] = [];
+      const move = (): void => {
+        if (moves.length > 0 || Object.isNull(list()) !== isRemoved)
+          return;
+        moves.push(isRemoved);
+        button.focus();
+      };
+      const observer = isRemoved ? new MutationObserver(move) : new ResizeObserver(() => boxOf(row).width > AppearanceFixture.toPixels(10) && move());
+      if (observer instanceof MutationObserver)
+        observer.observe(row, { childList: true, subtree: true });
+      else
+        observer.observe(actions);
+      actions.style.flex = "0 0 0px";
+      await settleAsync();
+      await settleAsync();
+      observer.disconnect();
+
+      expect(moves).toEqual([isRemoved]);
+      expect(list()).toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+
   it("folds the menus into their button when they would take a narrow first group's tabs, and unfolds them once the group is wide again", async () => {
     await renderAsync("win32");
     const isFolded = (): boolean => !Object.isNull(host.querySelector(".nol-window-row-menu-bar-folded"));

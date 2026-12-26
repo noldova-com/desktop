@@ -169,7 +169,7 @@ export class TabGroupComponent {
   protected keepFocus(): void {
     const { tabs, active } = this.group();
     for (const tab of tabs.filter(t => t.equals(active)))
-      this.tabFocus.focus(tab);
+      this.tabFocus.focusTabIfLost(tab);
   }
 
   protected choose(tab: Tab): void {

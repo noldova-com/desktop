@@ -174,7 +174,7 @@ export class TabScrollerDirective {
   private restoreFocus(): void {
     const held = this.heldFocus;
     this.heldFocus = null;
-    if (Object.isNull(held) || held.checkVisibility({ visibilityProperty: true }) || this.isFocusElsewhere())
+    if (Object.isNull(held) || held.checkVisibility({ visibilityProperty: true }) || this.isFocusMoved(held))
       return;
     const list = this.actionBar().querySelector<HTMLElement>(Resources.tabListButtonSelector);
     if (Object.isNull(list))
@@ -183,9 +183,9 @@ export class TabScrollerDirective {
       list.focus({ preventScroll: true });
   }
 
-  private isFocusElsewhere(): boolean {
+  private isFocusMoved(held: HTMLElement): boolean {
     const { activeElement, body } = this.host.ownerDocument;
-    return activeElement !== body && this.row()?.contains(activeElement) !== true;
+    return activeElement !== body && activeElement !== held;
   }
 
   private measureActions(): boolean {
