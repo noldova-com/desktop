@@ -20,7 +20,17 @@ describe("PageBox", () => {
     const box = PageBox.fromJson(JsonReader.parse(JSON.stringify({ id: 3, kind, host, text: "Go on?", preset: "Untitled", offersStop: true })));
 
     expect(box.title).toBe(title);
-    expect([box.id, box.text, box.preset, box.offersStop]).toEqual([3, "Go on?", "Untitled", true]);
+    expect([box.id, box.words, box.preset, box.offersStop]).toEqual([3, "Go on?", "Untitled", true]);
+  });
+
+  it.each([
+    ["example.com", "Send the form to example.com again?"], [null, "Send the form again?"]
+  ])("asks about a form of %s in the app's own words", (host, title) => {
+    const box = PageBox.fromJson(JsonReader.parse(JSON.stringify({ id: 3, kind: "SendAgain", host, text: "", preset: "", offersStop: false })));
+
+    expect(box.title).toBe(title);
+    expect(box.words).toBe("This page came from a form you sent. If you load it again, the same data is sent again. " +
+      "That could place an order twice, for example.");
   });
 
   it("gives an answer with the box's number", () => {

@@ -1438,6 +1438,9 @@ export class Resources {
   public static readonly stopsField: string = "stops";
   public static readonly pageBoxIdPrefix: string = "nol-page-box-";
   public static readonly pageBoxPressDelay: number = 500;
+  public static readonly sendAgainLabel: string = "Send again";
+  public static readonly sendAgainText: string =
+    "This page came from a form you sent. If you load it again, the same data is sent again. That could place an order twice, for example.";
   public static readonly stopBoxesLabel: string = "Don’t show more boxes from this page";
   public static readonly webViewMatchCaseField: string = "matchCase";
   public static readonly webViewMatchesField: string = "matches";
@@ -1778,6 +1781,10 @@ export class Resources {
 
   public static formatPageBoxTitle(host: string | null, isQuestion: boolean): string {
     return `${host ?? Resources.fullScreenUnnamedSite} ${isQuestion ? "asks" : "says"}`;
+  }
+
+  public static formatSendAgainTitle(host: string | null): string {
+    return Object.isNull(host) ? "Send the form again?" : `Send the form to ${host} again?`;
   }
 
   public static formatRestoreTitle(displayName: string): string {

@@ -55,6 +55,9 @@ export class Resources {
   public static readonly startupActionChannel: string = "desktop:startupAction";
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
+  public static readonly layoutMiddleField: string = "middle";
+  public static readonly layoutDocksField: string = "docks";
+  public static readonly layoutDocumentField: string = "document";
   public static readonly requestChannel: string = "desktop:request";
   public static readonly cancelRequestChannel: string = "desktop:cancelRequest";
   public static readonly pageChannel: string = "desktop:page";
@@ -205,6 +208,8 @@ export class Resources {
   public static readonly contentTypeHeader: string = "Content-Type";
   public static readonly contentLengthHeader: string = "Content-Length";
   public static readonly getMethod: string = "GET";
+  public static readonly postMethod: string = "POST";
+  public static readonly reloadScript: string = "location.reload()";
   public static readonly notFoundStatus: number = 404;
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
   public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
@@ -3587,6 +3592,10 @@ export class Resources {
 
   public static formatWebViewStuckScriptEnded(view: string): string {
     return `Web view ${view} ends its page's running script, since the page didn't respond as the person left it.`;
+  }
+
+  public static formatWebViewFormNotSentAgain(view: string, reason: string): string {
+    return `Web view ${view} couldn't send its page's form again: ${reason}`;
   }
 
   public static formatWebViewLoadDropped(view: string): string {

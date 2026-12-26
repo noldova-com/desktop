@@ -627,7 +627,12 @@ export class MainProcess {
 
   private openNew(path: string | null): void {
     const source = this.windows.last;
+    const closed = Object.isNull(source) ? this.list.all.filter(t => this.layout.hasNoDocuments(t)) : [];
     const open = this.open(WindowList.createKey(), Object.isNull(source) ? null : this.cascadeFrom(source));
+    for (const key of closed) {
+      this.forget(key);
+      this.webViews.sessions.dropWindow(key);
+    }
     if (!Object.isNull(path))
       open.giveOpenPath(path);
   }

@@ -20300,6 +20300,10 @@ export interface IRuntimeWebViews {
   /**
    * Moves a view back or forward, or reloads or stops it.
    *
+   * While an agent controls the view, a reload of a page that came from a sent
+   * form sends nothing and answers `NoHistory`; otherwise the person is asked
+   * first, and the answer is `Started`.
+   *
    * @param id The view's id.
    * @param action `Back`, `Forward`, `Reload` or `Stop`.
    * @returns A promise of the answer: `Started`, `Refused` with the origin, or
