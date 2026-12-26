@@ -43,6 +43,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
   public readonly clearedSites: string[] = [];
+  public readonly clearedAnswers: string[] = [];
   public readonly storage: FakeWebViewStorageReader = new FakeWebViewStorageReader();
   public folder: string | null = null;
   public readonly spellCalls: string[] = [];
@@ -167,6 +168,11 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public clearSiteDataAsync(origin: string): Promise<void> {
     this.clearedSites.push(origin);
+    return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+  }
+
+  public clearAnswersAsync(origin: string): Promise<void> {
+    this.clearedAnswers.push(origin);
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
   }
 

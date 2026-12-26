@@ -146,16 +146,24 @@ export class ElectronWebViewSession implements IWebViewSession {
     }
   }
 
-  public async clearSiteDataAsync(origin: string): Promise<void> {
-    try {
-      await this.profile.clearData({ origins: [origin], dataTypes: [...Resources.siteDataTypes] });
-    }
-    catch (error) {
-      throw new ProfileNotClearedException(new ExceptionOptions(error));
-    }
+  public clearSiteDataAsync(origin: string): Promise<void> {
+    return this.clearOriginAsync(origin, Resources.siteDataTypes);
+  }
+
+  public clearAnswersAsync(origin: string): Promise<void> {
+    return this.clearOriginAsync(origin, Resources.answerDataTypes);
   }
 
   public openStorageReader(): IWebViewStorageReader {
     return new WebViewStorageReader(async () => (await this.profile.cookies.get({})).map(t => t.domain ?? String.empty), () => new ElectronWebViewStoragePage(this.profile));
+  }
+
+  private async clearOriginAsync(origin: string, dataTypes: typeof Resources.siteDataTypes): Promise<void> {
+    try {
+      await this.profile.clearData({ origins: [origin], dataTypes: [...dataTypes] });
+    }
+    catch (error) {
+      throw new ProfileNotClearedException(new ExceptionOptions(error));
+    }
   }
 }

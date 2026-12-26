@@ -5989,6 +5989,23 @@ export interface IWebViewSession extends ISpellCheckHost {
   clearSiteDataAsync(origin: string): Promise<void>;
 
   /**
+   * Clears the answers the HTTP cache stored for one origin, also those stored under another site's pages, and leaves its cookies and storage.
+   *
+   * @param origin The origin, such as `https://example.com`.
+   * @returns A promise that settles once they are cleared.
+   * @throws ProfileNotClearedException asynchronously when the engine can't clear them.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function forgetAnswersAsync(session: IWebViewSession): Promise<void> {
+   *   return session.clearAnswersAsync("https://example.com");
+   * }
+   * ```
+   */
+  clearAnswersAsync(origin: string): Promise<void>;
+
+  /**
    * Opens a reader of what the sites of the session store, with which the host answers a module's `findStoredSitesAsync`.
    * A session without it can't tell, and the host answers that question as unavailable.
    *
