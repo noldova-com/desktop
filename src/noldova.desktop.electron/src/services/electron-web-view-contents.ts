@@ -26,7 +26,7 @@ import { WebViewMouseCommand } from "../models/web-view-mouse-command.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
-import { WebViewFrameOrigins } from "./web-view-frame-origins.js";
+import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class ElectronWebViewContents implements IWebViewContents {
   private readonly page: WebContents;
@@ -99,7 +99,7 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public readFrameOrigins(): readonly string[] {
-    return WebViewFrameOrigins.read(() => this.page.mainFrame.framesInSubtree);
+    return WebViewFrameValues.read(() => this.page.mainFrame.framesInSubtree, t => t.origin);
   }
 
   public restoreHistoryAsync(history: WebViewHistory): Promise<void> {
@@ -138,7 +138,7 @@ export class ElectronWebViewContents implements IWebViewContents {
     const page = this.page.getOSProcessId();
     const host = this.page.hostWebContents;
     const others = webContents.getAllWebContents().filter(t => t.id !== this.id && t.id !== host?.id && !t.isDestroyed());
-    return others.some(t => t.mainFrame.framesInSubtree.some(frame => frame.osProcessId === page));
+    return others.some(t => WebViewFrameValues.read(() => t.mainFrame.framesInSubtree, frame => frame.osProcessId).includes(page));
   }
 
   public endProcess(): void {
