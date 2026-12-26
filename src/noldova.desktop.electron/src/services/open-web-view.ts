@@ -293,8 +293,8 @@ export class OpenWebView implements IWebViewPressTarget {
     sites: SiteGate,
     permissions: WebViewPermissionBook,
     askSystemAsync: (permission: WebViewPermission) => Promise<boolean>,
-    offersLocal: boolean = false,
-    swipesHistory: () => boolean = () => false) {
+    offersLocal: boolean,
+    swipesHistory: () => boolean) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;

@@ -2887,6 +2887,29 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(true, "Back")
+  @TestData(false, "")
+  @TestData(null, "")
+  public async movesAPaneByASwipeOnlyWhereTheEngineSaysTheMacsSettingIsOn(setting: boolean | null, expected: string): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ history: true }) }, "darwin");
+    if (!Object.isNull(setting))
+      Reflect.set(electron.webViews, "swipesHistory", () => setting);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", "darwin");
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.history = ["https://example.com/1", "https://example.com/2"];
+    contents.index = 1;
+
+    contents.emit("input-event", {}, { type: "gestureScrollBegin" });
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", payload: JSON.stringify({ sideways: -300, down: 0, at: 0, isFree: true, isNew: true }) });
+    contents.emit("input-event", {}, { type: "gestureScrollEnd" });
+    electron.webViews.clock.advance(100);
+    for (let turn = 0; turn < 10; turn++)
+      await Promise.resolve();
+
+    Assert.areEqual(expected, WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "History").map(t => WebViewHostTests.details(t)["action"]).join(","));
+  }
+
+  @TestMethod
   @TestData("linux")
   @TestData("darwin")
   public async givesThePaneItsDeclaredKeyAheadOfAnAppShortcutOnTheSameKeyAndItsLoadingKeyOnlyWhileThePageLoads(platform: string): Promise<void> {
