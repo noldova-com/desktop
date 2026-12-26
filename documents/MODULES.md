@@ -422,6 +422,7 @@ Only the window part of the module named by `browserModule` receives these optio
 - Its `onClientClosed` listener hears a window close with the window's id, its key and `isForgotten`, which is true when the app forgot the window, since it closed while others stayed open.
   The part then ends what it kept for the window's id, and drops what it kept under the key only when the window was forgotten.
   The last window closed while the app keeps running, and each window a quit closes, aren't forgotten: they come back after a restart with their keys, so their state stays.
+  The app forgets the first of these later when it held no document and the person opens a new window; no closure says so then, and the part drops its state with `onWindowKeys`.
 - A window forgotten while the runtime wasn't running, such as after the runtime ended or crashed, sends no closure the part can hear, so the part also reconciles with `onWindowKeys`.
   Its listener hears the key of every window the app will bring back, open or kept for a restart, each time the main process connects, and at once when the part listens after that; it then drops what it kept under any other key.
   Until the main process has connected, such as in a runtime the command line started alone, the listener hears nothing, so the part drops nothing.

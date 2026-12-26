@@ -38,6 +38,7 @@ import { ProductName } from "../models/product-name.js";
 import { ShownPageBox } from "../models/shown-page-box.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
+import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { CommandService } from "./command.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
@@ -64,6 +65,7 @@ export class WebViewService {
   private readonly application: ApplicationRef = inject(ApplicationRef);
   private readonly handles: Map<string, WebViewHandle> = new Map();
   private readonly downloadListeners: Map<string, Set<(download: WebViewDownload) => void>> = new Map();
+  private readonly automaticFocus: AutomaticFocusService = inject(AutomaticFocusService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
@@ -97,10 +99,13 @@ export class WebViewService {
         this.resizeHeld(handle);
     };
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
+    const follow = (event: FocusEvent): void => this.followPersonFocus(event.target);
+    this.document.addEventListener(Resources.focusInEvent, follow, true);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
       this.document.removeEventListener(Resources.fullScreenChangeEvent, change);
+      this.document.removeEventListener(Resources.focusInEvent, follow, true);
     });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
@@ -140,6 +145,7 @@ export class WebViewService {
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     WebViewService.showFromFirstPage(handle.guest);
+    this.focusForPerson(handle);
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
@@ -268,6 +274,16 @@ export class WebViewService {
     guest.setAttribute(Resources.webViewPopupsAttribute, String.empty);
     guest.setAttribute(Resources.webViewPreferencesAttribute, `${Resources.webViewMarker}${view}`);
     return guest;
+  }
+
+  private focusForPerson(handle: WebViewHandle): void {
+    const { guest } = handle;
+    const focus = guest.focus.bind(guest);
+    guest.focus = (options): void => {
+      if (!this.automaticFocus.isRunning)
+        handle.keptFocus = null;
+      focus(options);
+    };
   }
 
   private static showFromFirstPage(guest: IWebViewGuest): void {
@@ -446,11 +462,13 @@ export class WebViewService {
     handle.pageBox = new ShownPageBox(box.id, layer);
     const { componentRef } = layer;
     componentRef.setInput(nameof<PageBoxComponent>(t => t.title), box.title);
-    componentRef.setInput(nameof<PageBoxComponent>(t => t.text), box.text);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.text), box.words);
     componentRef.setInput(nameof<PageBoxComponent>(t => t.preset), box.kind === PageBoxKind.Prompt ? box.preset : null);
     componentRef.setInput(nameof<PageBoxComponent>(t => t.offersStop), box.offersStop);
     componentRef.setInput(nameof<PageBoxComponent>(t => t.cancelLabel), box.kind === PageBoxKind.Message ? null : Resources.cancelLabel);
-    componentRef.setInput(nameof<PageBoxComponent>(t => t.takesFocus), this.document.activeElement === handle.guest);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.acceptLabel), box.isSendAgain ? Resources.sendAgainLabel : Resources.okLabel);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.startsAtCancel), box.isSendAgain);
+    componentRef.setInput(nameof<PageBoxComponent>(t => t.takesFocus), box.isSendAgain || this.document.activeElement === handle.guest);
     componentRef.instance.answered.subscribe(answer => {
       this.closePageBox(handle);
       this.answerPageBox(handle, box.id, answer);
@@ -485,7 +503,7 @@ export class WebViewService {
     const hadFocus = box.hasFocus;
     box.layer.close();
     if (hadFocus && handle.isShown)
-      handle.guest.focus({ preventScroll: true });
+      this.returnFocus(handle);
   }
 
   private hidePageBox(handle: WebViewHandle): void {
@@ -520,7 +538,14 @@ export class WebViewService {
     if (this.document.activeElement !== handle.guest)
       return;
     handle.guest.blur();
-    handle.guest.focus({ preventScroll: true });
+    this.returnFocus(handle);
+  }
+
+  private returnFocus(handle: WebViewHandle): void {
+    if (Object.isNull(handle.keptFocus))
+      handle.guest.focus({ preventScroll: true });
+    else
+      this.giveFocusBack(handle);
   }
 
   private release(event: MouseEvent): void {
@@ -548,6 +573,18 @@ export class WebViewService {
     if (active === handle.guest)
       return null;
     return active instanceof HTMLElement ? active : this.document.body;
+  }
+
+  private followPersonFocus(target: EventTarget | null): void {
+    if (!(target instanceof HTMLElement) || this.isGivingBack(target))
+      return;
+    for (const handle of this.handles.values())
+      if (handle.agentInputs > 0 && Object.isNull(handle.keptFocus) && target !== handle.guest && handle.pageBox?.holds(target) !== true)
+        handle.keptFocus = target;
+  }
+
+  private isGivingBack(target: HTMLElement): boolean {
+    return [...this.handles.values()].some(t => t.guest === target && t.agentInputs > 0 && !Object.isNull(t.keptFocus));
   }
 
   private noteFocus(handle: WebViewHandle): void {

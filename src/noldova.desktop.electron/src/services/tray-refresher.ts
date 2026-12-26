@@ -78,7 +78,10 @@ export class TrayRefresher {
 
   public followTrayIconSetting(value: JsonValue): void {
     this.tray.setEnabled(value === true);
-    void this.deviceState.rememberAsync(Resources.trayIconStateKey, value);
+  }
+
+  public rememberTrayIconChoice(choice: JsonValue): void {
+    void this.deviceState.rememberAsync(Resources.trayIconStateKey, choice);
   }
 
   public changeHost(isAvailable: boolean): void {

@@ -13,14 +13,15 @@ import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Event, Failure, FailureCode, Response, ShellEvents } from "@noldova/desktop.protocol";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Event, Failure, FailureCode, Response, ShellEvents, WindowStateValue } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
+import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -145,6 +146,100 @@ export class WindowListTests {
     Assert.isFalse(connection.states.has(`writeWindowLayout:${FakeDeviceIdentity.ID}:${key}`));
     Assert.areEqual(1, files.windowStates.get(`window-state-${key}.json`)?.deletes);
     Assert.areEqual(1, connection.calls.filter(t => t === "desktop.forgetWindowState").length);
+  }
+
+  @TestMethod
+  @TestData("no document", { middle: { tabs: [] }, docks: { Left: { root: { tabs: [{ view: "notes.list" }] } } } }, false)
+  @TestData("a document", { middle: { children: [{ tabs: [] }, { tabs: [{ document: "notes.note", instance: "1" }] }] }, docks: {} }, true)
+  @TestData("a document in a dock", { middle: { tabs: [] }, docks: { Right: { root: { tabs: [{ document: "notes.note", instance: "1" }] } } } }, true)
+  @TestData("a layout it can't tell", { version: 1 }, true)
+  public async forgetsTheLastWindowOnceANewOneOpensOnlyWhenItClosedWithoutADocument(_name: string, layout: JsonObject, isKept: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const electron = new FakeElectron();
+    const dock = new FakeDockHost();
+    electron.app.dock = dock;
+    await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), electron, new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"), files);
+    const [first] = electron.windows;
+    Assert.isDefined(first);
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", MainProcessStartFixture.trustedEvent("darwin", 1), layout);
+    await WindowListTests.closeAsync(electron, "darwin", first);
+    const closed = WindowListTests.keys(files);
+
+    await WindowListTests.openFromDockAsync(electron, dock, files, isKept);
+    if (!isKept)
+      await Condition.waitAsync(() => connection.calls.includes("desktop.forgetWindowState"));
+
+    Assert.areEqual(JSON.stringify(["main"]), JSON.stringify(closed));
+    Assert.areEqual(isKept, WindowListTests.keys(files).includes("main"));
+    Assert.areEqual(isKept, connection.states.has(`writeWindowLayout:${FakeDeviceIdentity.ID}:main`));
+  }
+
+  @TestMethod
+  @TestData("no document", { middle: { tabs: [] }, docks: {} }, false)
+  @TestData("nothing saved", null, false)
+  @TestData("a document", { middle: { tabs: [{ document: "notes.note", instance: "1" }] }, docks: {} }, true)
+  public async forgetsTheLastWindowThatClosedAsItWasReadAtTheStartOnlyWhenItHadNoDocument(_name: string, layout: JsonObject | null, isKept: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    if (!Object.isNull(layout))
+      connection.states.set(`writeWindowLayout:${FakeDeviceIdentity.ID}:main`, layout);
+    const files = new FakeDeviceFiles();
+    const electron = new FakeElectron();
+    const dock = new FakeDockHost();
+    electron.app.dock = dock;
+    await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), electron, new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"), files);
+    const [first] = electron.windows;
+    Assert.isDefined(first);
+    const read = await WindowListTests.invokeAsync(electron, "desktop:readLayout", MainProcessStartFixture.trustedEvent("darwin", 1));
+    await WindowListTests.closeAsync(electron, "darwin", first);
+
+    await WindowListTests.openFromDockAsync(electron, dock, files, isKept);
+
+    Assert.areEqual(JSON.stringify({ payload: layout }), JSON.stringify(read));
+    Assert.areEqual(isKept, WindowListTests.keys(files).includes("main"));
+  }
+
+  @TestMethod
+  public async keepsTheLastWindowWhoseDocumentWasWrittenWhileAnOlderLayoutWasStillRead(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const electron = new FakeElectron();
+    const dock = new FakeDockHost();
+    electron.app.dock = dock;
+    await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), electron, new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"), files);
+    const [first] = electron.windows;
+    Assert.isDefined(first);
+    const held = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.readWindowLayout", () => held.promise);
+    const read = WindowListTests.invokeAsync(electron, "desktop:readLayout", MainProcessStartFixture.trustedEvent("darwin", 1));
+    await Condition.waitAsync(() => connection.calls.includes("desktop.readWindowLayout"));
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", MainProcessStartFixture.trustedEvent("darwin", 1),
+      { middle: { tabs: [{ document: "notes.note", instance: "1" }] }, docks: {} });
+    held.resolve(Response.success("r", new WindowStateValue({ middle: { tabs: [] }, docks: {} }).toJson()));
+    await read;
+    await WindowListTests.closeAsync(electron, "darwin", first);
+
+    await WindowListTests.openFromDockAsync(electron, dock, files, true);
+
+    Assert.isTrue(WindowListTests.keys(files).includes("main"));
+  }
+
+  @TestMethod
+  public async bringsBackTheWindowClosedWithoutADocumentWhenTheAppIsOpenedAgain(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(),
+      new FakeMainProcessEnvironment("darwin"), files);
+    const [first] = electron.windows;
+    Assert.isDefined(first);
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", MainProcessStartFixture.trustedEvent("darwin", 1), { middle: { tabs: [] }, docks: {} });
+
+    await WindowListTests.closeAsync(electron, "darwin", first);
+    electron.app.emit("activate");
+    await Condition.waitAsync(() => electron.windows.length === 2);
+
+    Assert.areEqual(JSON.stringify(["main"]), JSON.stringify(WindowListTests.keys(files)));
+    Assert.isFalse(connection.calls.includes("desktop.forgetWindowState"));
   }
 
   @TestMethod
@@ -481,6 +576,11 @@ export class WindowListTests {
     Assert.areEqual(true, electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent(platform, 1), "NewWindow"));
     await Condition.waitAsync(() => WindowListTests.keys(files).length === 3 && electron.windows.length === 3);
     return WindowListTests.keys(files)[2] ?? String.empty;
+  }
+
+  private static async openFromDockAsync(electron: FakeElectron, dock: FakeDockHost, files: FakeDeviceFiles, isKept: boolean): Promise<void> {
+    MainProcessStartFixture.click(electron.menu.templates.find(t => t === dock.menus[0])?.find(t => t.label === "New Window"));
+    await Condition.waitAsync(() => electron.windows.length === 2 && WindowListTests.keys(files).length === (isKept ? 2 : 1) && WindowListTests.keys(files).at(-1) !== "main");
   }
 
   private static payloadsOf(connection: FakeRuntimeConnection, method: string): unknown[] {

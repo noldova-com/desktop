@@ -121,6 +121,7 @@ export class WindowPartContext implements IWindowPartContext {
   public readonly timeFormats: TimeFormatService;
   public readonly agentControl: Signal<AgentControlState | null>;
   public readonly maximizedDock: Signal<DockSide | null>;
+  public readonly hasDocuments: Signal<boolean>;
   public readonly productName: string;
   public readonly windowKey: string;
   public readonly isElevated: boolean;
@@ -138,6 +139,7 @@ export class WindowPartContext implements IWindowPartContext {
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
     this.maximizedDock = host.maximizedDock;
+    this.hasDocuments = host.hasDocuments;
     this.productName = ProductName.current;
     this.windowKey = host.windowKey;
     this.isElevated = host.isElevated;
@@ -843,6 +845,13 @@ export class WindowPartContext implements IWindowPartContext {
       const unregister = this.host.registerInAppBrowser(browser, message => this.log(message));
       return this.keep(unregister);
     }));
+  }
+
+  public closeWindowAsync(): Promise<void> {
+    return untracked(async () => {
+      if (!this.isWithdrawn)
+        await this.host.closeWindowAsync();
+    });
   }
 
   public showInFolderAsync(path: string): Promise<void> {

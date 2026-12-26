@@ -30,6 +30,7 @@ export interface IWindowContents {
   on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;
   on(event: "context-menu", listener: (event: unknown, params: IContextMenuParams) => void): unknown;
   setWindowOpenHandler(handler: () => WindowOpenHandlerResponse): void;
+  setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
   send(channel: string, ...values: unknown[]): void;
   isLoading(): boolean;
   isCrashed(): boolean;

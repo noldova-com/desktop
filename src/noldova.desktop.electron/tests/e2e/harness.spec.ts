@@ -136,6 +136,7 @@ test.describe("the harness's trace", () => {
 test.describe("the workflows' checkpoints", () => {
   const reasons: ReadonlyMap<string, string> = new Map([
     ["bluetooth.spec.ts", "It asks what the pages' scripts find, which the window doesn't show."],
+    ["local-network.spec.ts", "It reads what a page's script finds and the system's list of open sockets."],
     ["copy-image.spec.ts", "It fills the clipboard, which the window doesn't show."],
     ["dock-yield.spec.ts", "Its fixture takes the checkpoints."],
     ["error-output.spec.ts", "It reads made-up output and starts no app."],
@@ -145,6 +146,7 @@ test.describe("the workflows' checkpoints", () => {
     ["main-process-answer.spec.ts", "It formats made-up answers and starts no app."],
     ["main-process-log.spec.ts", "It reads made-up logs and starts no app."],
     ["off-cursor-placement.spec.ts", "It places a made-up window and starts no app."],
+    ["page-workers.spec.ts", "It starts the app without Playwright, which takes the checkpoints."],
     ["process-control.spec.ts", "It ends made-up programs and starts no app."],
     ["refused-start.spec.ts", "Its app shows a system message box and no window."],
     ["responsible-process.spec.ts", "It asks macOS about programs, which the window doesn't show."],

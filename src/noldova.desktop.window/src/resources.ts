@@ -69,6 +69,11 @@ export class Resources {
     [PanelEdge.Bottom]: SplitAxis.Vertical
   };
   public static readonly leadingEdges: readonly PanelEdge[] = [PanelEdge.Left, PanelEdge.Top];
+  public static readonly windowEdges: readonly PanelEdge[] = [PanelEdge.Left, PanelEdge.Right, PanelEdge.Bottom];
+  public static readonly edgeSeparator: string = " ";
+  public static readonly sharedEdgeTolerance: number = 0.01;
+  public static readonly holeExtension: number = 1;
+  public static readonly zeroPixels: string = "0px";
   public static readonly layoutSaveDelay: number = 500;
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly changeEvent: string = "change";
@@ -528,6 +533,7 @@ export class Resources {
   public static readonly commandsOnlyHint: string = "Type > for commands only";
   public static readonly windowPalettePaneClass: string = "nol-window-palette-pane";
   public static readonly windowRowSelector: string = "nol-window-row";
+  public static readonly windowRowTabsSelector: string = "nol-window-row [data-drop-tabs]";
   public static readonly detailSeparator: string = " ";
   public static readonly keyboardFocusOrigin: FocusOrigin = "keyboard";
   public static readonly mouseFocusOrigin: FocusOrigin = "mouse";
@@ -806,6 +812,9 @@ export class Resources {
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
   public static readonly windowRowTabsMinimumRem: number = 10;
+  public static readonly compactTabRowRem: number = 5;
+  public static readonly tabListButtonSelector: string = ".nol-tab-group-overflow";
+  public static readonly tabRowSelector: string = ".nol-tab-group-tabs";
   public static readonly searchFieldWidthProperty: string = "--nol-window-row-search-width";
   public static readonly titleBarNameMinimumRem: number = 3;
   public static readonly windowControlsLabel: string = "Window controls";
@@ -1189,6 +1198,7 @@ export class Resources {
   public static readonly unknownNode: string = "A node is a split, with children, or a group, with tabs.";
   public static readonly appMenu: string = "desktop.app";
   public static readonly noModules: string = "No modules";
+  public static readonly contentMissing: string = "This window can't show its content";
   public static readonly copyDetailsLabel: string = "Copy details";
   public static readonly copiedLabel: string = "Copied";
   public static readonly copyPathLabel: string = "Copy path";
@@ -1438,6 +1448,9 @@ export class Resources {
   public static readonly stopsField: string = "stops";
   public static readonly pageBoxIdPrefix: string = "nol-page-box-";
   public static readonly pageBoxPressDelay: number = 500;
+  public static readonly sendAgainLabel: string = "Send again";
+  public static readonly sendAgainText: string =
+    "This page came from a form you sent. If you load it again, the same data is sent again. That could place an order twice, for example.";
   public static readonly stopBoxesLabel: string = "Don’t show more boxes from this page";
   public static readonly webViewMatchCaseField: string = "matchCase";
   public static readonly webViewMatchesField: string = "matches";
@@ -1581,6 +1594,12 @@ export class Resources {
     return `${productName} couldn't open the backups folder in its data folder. Copy details names the data folder.`;
   }
 
+  public static formatContentMissingAdvice(productName: string, isManyWindows: boolean): string {
+    return isManyWindows
+      ? `Close it and open a new one. If that doesn't help, quit ${productName} and open it again.`
+      : `Quit ${productName} and open it again.`;
+  }
+
   public static formatPartSaveUnfinishedText(productName: string): string {
     return `${productName} closed after waiting ${Resources.partSaveTimeout / 1000} seconds for it.`;
   }
@@ -1674,6 +1693,22 @@ export class Resources {
 
   public static formatPixels(value: number): string {
     return `${value}px`;
+  }
+
+  public static formatEdges(edges: readonly PanelEdge[]): string | null {
+    return edges.length === 0 ? null : edges.join(Resources.edgeSeparator);
+  }
+
+  public static formatSegmentStart(start: number, tabsStart: number, remaining: number): string {
+    return `min(${start}rem - ${tabsStart}px, 100% - ${remaining} * var(--nol-window-row-segment-minimum))`;
+  }
+
+  public static formatSegmentEnd(end: number, tabsStart: number, following: number): string {
+    return `max(100% - ${end}rem + ${tabsStart}px, ${following} * var(--nol-window-row-segment-minimum))`;
+  }
+
+  public static formatTabsMinimum(count: number): string {
+    return `calc(${count} * var(--nol-window-row-segment-minimum))`;
   }
 
   public static formatShortcutTitle(title: string, key: string): string {
@@ -1778,6 +1813,10 @@ export class Resources {
 
   public static formatPageBoxTitle(host: string | null, isQuestion: boolean): string {
     return `${host ?? Resources.fullScreenUnnamedSite} ${isQuestion ? "asks" : "says"}`;
+  }
+
+  public static formatSendAgainTitle(host: string | null): string {
+    return Object.isNull(host) ? "Send the form again?" : `Send the form to ${host} again?`;
   }
 
   public static formatRestoreTitle(displayName: string): string {

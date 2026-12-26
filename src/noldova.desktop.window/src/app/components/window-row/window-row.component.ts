@@ -27,6 +27,7 @@ import type { DocumentHeading } from "../../models/document-heading.js";
 import type { IProductTitleBar } from "../../interfaces/i-product-title-bar.js";
 import { DocumentTab } from "../../models/layout/document-tab.js";
 import { ViewTab } from "../../models/layout/view-tab.js";
+import type { WindowRowSegment } from "../../models/window-row-segment.js";
 import { BarItemsService } from "../../services/bar-items.service.js";
 import { CommandService } from "../../services/command.service.js";
 import { DialogCoverService } from "../../services/dialog-cover.service.js";
@@ -60,6 +61,7 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-full-screen]": "isFullScreen()",
     "[class.nol-window-row-with-tabs]": "documentTabs.isEnabled",
     "[class.nol-window-row-browser-tabs]": "documentTabs.isBrowserStyle",
+    "[class.nol-window-row-split-tabs]": "documentTabs.segments().length > 1",
     "[class.nol-window-row-holding-tabs]": "isHoldingTabs()",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
@@ -85,6 +87,7 @@ export class WindowRowComponent {
   private readonly nameShownValue: WritableSignal<boolean> = signal(true);
   private readonly nameRoom: WritableSignal<number | null> = signal(null);
   private readonly heldTabsWidth: WritableSignal<number | null> = signal(null);
+  private readonly tabsStart: WritableSignal<number> = signal(0);
   private readonly fontLoads: WritableSignal<number> = signal(0);
   private readonly fullScreenValue: WritableSignal<boolean> = signal(false);
   private readonly bar: Signal<ElementRef<HTMLElement> | undefined> = viewChild("bar", { read: ElementRef });
@@ -143,6 +146,10 @@ export class WindowRowComponent {
   protected readonly tabsBasis: Signal<string | null> = computed(() => {
     const width = this.heldTabsWidth();
     return Object.isNull(width) ? null : Resources.formatPixels(width);
+  });
+  protected readonly tabsMinimum: Signal<string | null> = computed(() => {
+    const count = this.documentTabs.segments().length;
+    return count > 1 ? Resources.formatTabsMinimum(count) : null;
   });
   protected readonly searchKey: Signal<string | null> = computed(() => this.commands.keyLabel(Resources.searchCommand));
   protected readonly fieldShift: Signal<string> = computed(() => Resources.formatPixels(this.shiftValue()));
@@ -205,6 +212,7 @@ export class WindowRowComponent {
     const observer = new ResizeObserver(() => this.measure());
     afterRenderEffect(() => {
       this.search.placeholder();
+      this.documentTabs.firstEnd();
       appearance.typography();
       this.fontLoads();
       observer.disconnect();
@@ -241,6 +249,14 @@ export class WindowRowComponent {
       return;
     this.heldRowWidth = this.host.getBoundingClientRect().width;
     this.heldTabsWidth.set(tabs.getBoundingClientRect().width);
+  }
+
+  protected startOf(segment: WindowRowSegment, following: number): string {
+    return Object.isNull(segment.start) ? Resources.zeroPixels : Resources.formatSegmentStart(segment.start, this.tabsStart(), following + 1);
+  }
+
+  protected endOf(segment: WindowRowSegment, following: number): string {
+    return Object.isNull(segment.end) ? Resources.zeroPixels : Resources.formatSegmentEnd(segment.end, this.tabsStart(), following);
   }
 
   protected releaseTabs(): void {
@@ -382,8 +398,12 @@ export class WindowRowComponent {
     const controls = this.controls()?.nativeElement;
     const controlsWidth = Object.isUndefined(controls) ? 0 : controls.getBoundingClientRect().width;
     const inner = this.host.getBoundingClientRect().width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
-    const room = inner - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - start.getBoundingClientRect().width - WindowRowComponent.uncutWidth(end)
-      - controlsWidth - Resources.windowRowMinimumDragRem * rem - (this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0);
+    const tabs = this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0;
+    const before = parseFloat(style.paddingLeft) + start.getBoundingClientRect().width + tabs;
+    const after = parseFloat(style.paddingRight) + WindowRowComponent.uncutWidth(end) + controlsWidth + Resources.windowRowMinimumDragRem * rem;
+    const whole = inner - before - after;
+    const firstEnd = this.documentTabs.firstEnd();
+    const room = Object.isNull(firstEnd) ? whole : Math.min(whole, firstEnd * rem - before);
     const bar = this.bar()?.nativeElement;
     const search = this.documentTabs.isBrowserStyle ? 0 : Resources.searchFieldMinimumRem * rem;
     const isFolded = !Object.isUndefined(bar) && WindowRowComponent.outerWidth(bar) > room - search;
@@ -391,6 +411,7 @@ export class WindowRowComponent {
     const menuButton = this.menuButton()?.nativeElement;
     const menu = isFolded || Object.isUndefined(bar) ? (Object.isUndefined(menuButton) ? 0 : WindowRowComponent.outerWidth(menuButton)) : WindowRowComponent.outerWidth(bar);
     this.placeIdentity(room - menu - search, rem);
+    this.tabsStart.set((this.tabs()?.nativeElement.getBoundingClientRect().left ?? 0) - this.host.getBoundingClientRect().left);
     this.shiftValue.set(this.documentTabs.isEnabled ? 0 : this.centringShift());
   }
 

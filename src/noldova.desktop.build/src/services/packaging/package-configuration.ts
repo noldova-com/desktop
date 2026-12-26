@@ -72,6 +72,13 @@ export class PackageConfiguration {
     return extensions.includes(path.extname(file).toLowerCase());
   }
 
+  private get macInfo(): Readonly<Record<string, unknown>> {
+    return Object.assign({}, ...this.devices.map(t => Resources.macDeviceReasons.get(t)), Object.isNull(this.product.browserModule) ? {} : {
+      ...Resources.macLocalNetworkReason,
+      CFBundleURLTypes: [{ CFBundleURLName: this.product.applicationId, CFBundleTypeRole: Resources.browserRole, CFBundleURLSchemes: Resources.browserSchemes }]
+    });
+  }
+
   public get fileNames(): readonly string[] {
     return this.target.listFileNames(this.product.name, this.version);
   }
@@ -232,11 +239,7 @@ export class PackageConfiguration {
             category: product.macCategory,
             artifactName,
             extraResources: [{ from: this.posixCommand, to: Resources.formatPackagedCommandPath(product.slug) }],
-            ...this.devices.length === 0 && !browser ? {} : {
-              extendInfo: Object.assign(browser ? {
-                CFBundleURLTypes: [{ CFBundleURLName: product.applicationId, CFBundleTypeRole: Resources.browserRole, CFBundleURLSchemes: Resources.browserSchemes }]
-              } : {}, ...this.devices.map(t => Resources.macDeviceReasons.get(t)))
-            },
+            ...Object.keys(this.macInfo).length === 0 ? {} : { extendInfo: this.macInfo },
             ...(this.isSigned ? {
               hardenedRuntime: true,
               entitlements: this.entitlements,

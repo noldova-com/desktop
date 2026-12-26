@@ -23,8 +23,8 @@ import { AppImageUpdater, DebUpdater, MacUpdater, NsisUpdater } from "electron-u
 
 import "@noldova/context.core";
 import {
-  AppImageSource, ChildProcessStarter, FolderProtectorFactory, type Installation, ModuleDeclarationReader, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeLauncher, SystemCommand,
-  WindowsElevation, WindowsProcessApi
+  AppImageSource, ChildProcessStarter, FolderProtectorFactory, type Installation, ModuleDeclarationReader, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeLauncher, ShellSettings,
+  SystemCommand, WindowsElevation, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
 import type { IUpdateHandoff } from "./interfaces/i-update-handoff.js";
@@ -227,4 +227,5 @@ await MainProcess.startAsync(
   (installation, log) => new UpdateCheckLock(installation.folder, async () => (await presence.stampAsync([[process.pid, Resources.clientName]]))[0] ?? null, t => presence.isRunningAsync(t), log),
   ProductInfo.current.tray,
   ProductInfo.current.isManyWindows,
-  !Object.isNull(ProductInfo.current.permissionsModule));
+  !Object.isNull(ProductInfo.current.permissionsModule),
+  ShellSettings.isTrayIconOnByDefault(process.platform));

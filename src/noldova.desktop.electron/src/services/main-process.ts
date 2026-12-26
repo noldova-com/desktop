@@ -311,7 +311,8 @@ export class MainProcess {
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
     tray: readonly ProductTrayItem[] | null = null,
     isManyWindows: boolean = false,
-    offersAgentControl: boolean = true): Promise<void> {
+    offersAgentControl: boolean = true,
+    isTrayIconOnByDefault: boolean = process.platform !== Resources.macPlatform): Promise<void> {
     const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
@@ -434,6 +435,7 @@ export class MainProcess {
       updateLock: createUpdateLock(installation, t => log.write(t)),
       tray,
       offersAgentControl,
+      isTrayIconOnByDefault,
       readDeviceAsync,
       createDeviceFile,
       createPathCommand,
@@ -460,8 +462,10 @@ export class MainProcess {
     const app = electron.app;
     if (MainProcess.readPartitioned(process, log))
       MainProcess.addFeature(app, Resources.enableFeaturesSwitch, Resources.partitionConnectionsFeature);
+    const disabled = Resources.formatFeatureList(Resources.failureReportsFeature, Resources.localNameFeature);
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
-      ? Resources.formatFeatureList(Resources.failureReportsFeature, Resources.secretPortalFeature) : Resources.failureReportsFeature);
+      ? Resources.formatFeatureList(disabled, Resources.secretPortalFeature) : disabled);
+    MainProcess.refuseCallNames(app);
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
       return false;
@@ -662,7 +666,12 @@ export class MainProcess {
 
   private openNew(path: string | null): void {
     const source = this.windows.last;
+    const closed = Object.isNull(source) ? this.list.all.filter(t => this.layout.hasNoDocuments(t)) : [];
     const open = this.open(WindowList.createKey(), Object.isNull(source) ? null : this.cascadeFrom(source));
+    for (const key of closed) {
+      this.forget(key);
+      this.webViews.sessions.dropWindow(key);
+    }
     if (!Object.isNull(path))
       open.giveOpenPath(path);
   }
@@ -994,6 +1003,11 @@ export class MainProcess {
       log.write(Resources.formatUpdaterNotCreated(String(error)));
       return { setup: null, status: new UpdateStatus(UpdateStateKind.Failed, null, null, null, Resources.updaterNotCreated, false) };
     }
+  }
+
+  private static refuseCallNames(app: IApplicationHost): void {
+    const rules = app.commandLine.getSwitchValue(Resources.hostRulesSwitch);
+    app.commandLine.appendSwitch(Resources.hostRulesSwitch, rules.length === 0 ? Resources.callNameRules : Resources.formatFeatureList(Resources.callNameRules, rules));
   }
 
   private static refuseBluetooth(app: IApplicationHost): void {

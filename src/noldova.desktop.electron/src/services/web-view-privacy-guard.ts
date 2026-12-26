@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
 import { type WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -17,8 +16,6 @@ import { WebViewPageScript } from "./web-view-page-script.js";
 import { WebViewSite } from "./web-view-site.js";
 
 export class WebViewPrivacyGuard {
-  private static readonly FRAMES: string = JSON.stringify(Resources.createAttachment(false));
-
   private readonly view: string;
   private readonly readPrivacy: () => WebViewPrivacy | null;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
@@ -30,8 +27,6 @@ export class WebViewPrivacyGuard {
   private wantedOrigin: string | null = null;
   private shown: WebViewPrivacyControls = WebViewPrivacyControls.none;
   private confirmed: WebViewPrivacyControls | null = WebViewPrivacyControls.none;
-  private attached: string | null = WebViewPrivacyGuard.FRAMES;
-  private attaching: symbol | null = null;
   private isNetworkShared: boolean = false;
   private isNetworkRefused: boolean = false;
   private readonly loading: Map<string | null, WebViewPrivacyControls> = new Map();
@@ -54,12 +49,8 @@ export class WebViewPrivacyGuard {
   }
 
   private get isSettled(): boolean {
-    return this.wanted.equals(this.confirmed) && this.attached === JSON.stringify(this.attachment) && !this.isNetworkRefused && !this.signal.hasLeftovers && !this.script.hasLeftovers
+    return this.wanted.equals(this.confirmed) && !this.isNetworkRefused && !this.signal.hasLeftovers && !this.script.hasLeftovers
       && !this.signal.isRefused && !this.script.isRefused;
-  }
-
-  private get attachment(): JsonObject {
-    return Resources.createAttachment(this.shown.reachesWorkers || this.wanted.reachesWorkers);
   }
 
   public get pageControls(): WebViewPrivacyControls {
@@ -68,7 +59,7 @@ export class WebViewPrivacyGuard {
 
   public async attachAsync(guest: IWebViewContents): Promise<void> {
     this.bind(guest);
-    await guest.debugger.sendCommand(Resources.setAutoAttachMethod, this.attachment);
+    await guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment());
   }
 
   public readPageScripts(origin: string): readonly string[] {
@@ -103,10 +94,7 @@ export class WebViewPrivacyGuard {
   public noteNavigation(guest: IWebViewContents): void {
     const url = guest.getURL();
     this.bind(guest);
-    const attachment = JSON.stringify(this.attachment);
     this.shown = this.wantedOrigin === WebViewPrivacyGuard.readOrigin(url) ? this.wanted : this.readControls(url);
-    if (JSON.stringify(this.attachment) !== attachment)
-      void this.useAsync(guest, this.wanted, this.isNetworkShared);
   }
 
   public async noteStopAsync(guest: IWebViewContents, isNetworkEnabled: boolean): Promise<void> {
@@ -125,13 +113,11 @@ export class WebViewPrivacyGuard {
     this.wantedOrigin = null;
     this.shown = WebViewPrivacyControls.none;
     this.confirmed = WebViewPrivacyControls.none;
-    this.attached = WebViewPrivacyGuard.FRAMES;
-    this.attaching = null;
     this.isNetworkRefused = false;
   }
 
   public startFrame(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string): readonly Promise<unknown>[] {
-    const sent = [guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(controls.reachesWorkers), session)];
+    const sent = [guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(), session)];
     if (controls.blocksCookies)
       sent.push(guest.debugger.sendCommand(Resources.networkEnableMethod, Resources.quietNetworkBuffers, session),
         guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(true), session));
@@ -144,7 +130,7 @@ export class WebViewPrivacyGuard {
     const script = controls.workerScript;
     const sent: Promise<unknown>[] = [];
     if (!Object.isNull(script))
-      sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(true), session));
+      sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(), session));
     if (!Object.isNull(script) && isWaiting)
       sent.push(guest.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: script, [Resources.silentField]: true }, session).then(t => this.noteEvaluation(t)));
     sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));
@@ -267,23 +253,12 @@ export class WebViewPrivacyGuard {
   private async applyAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, confirmed: WebViewPrivacyControls | null): Promise<void> {
     this.signal.removeLeftovers(guest);
     this.script.removeLeftovers(guest);
-    const sent: Promise<unknown>[] = [];
-    const attachment = this.attachment;
     const changesNetwork = (controls.isActive !== confirmed?.isActive || this.isNetworkRefused) && !this.isNetworkShared;
     this.isNetworkRefused = false;
     if (changesNetwork && controls.isActive)
       this.send(guest, Resources.networkEnableMethod, Resources.quietNetworkBuffers);
-    if (this.attached !== JSON.stringify(attachment)) {
-      const attaching = Symbol(Resources.setAutoAttachMethod);
-      this.attached = null;
-      this.attaching = attaching;
-      sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, attachment).then(() => {
-        if (this.attaching === attaching)
-          this.attached = JSON.stringify(attachment);
-      }));
-    }
-    if (controls.blocksCookies !== confirmed?.blocksCookies)
-      sent.push(guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(controls.blocksCookies)));
+    const blocked = controls.blocksCookies === confirmed?.blocksCookies ? undefined
+      : guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(controls.blocksCookies));
     if (Object.isNull(controls.signal))
       this.signal.drop(guest);
     else
@@ -294,7 +269,7 @@ export class WebViewPrivacyGuard {
       this.script.ensure(guest, controls.script);
     if (changesNetwork && !controls.isActive)
       this.send(guest, Resources.networkDisableMethod, {});
-    await Promise.all(sent);
+    await blocked;
   }
 
   private send(guest: IWebViewContents, method: string, params: object): void {

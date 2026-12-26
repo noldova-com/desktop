@@ -44,6 +44,7 @@ import type { IWindowPartContext } from "./i-window-part-context.js";
 export interface IWindowPartHost extends IWebViewDownloadsHost {
   readonly agentControl: Signal<AgentControlState | null>;
   readonly maximizedDock: Signal<DockSide | null>;
+  readonly hasDocuments: Signal<boolean>;
   readonly platform: string;
   readonly timeFormats: TimeFormatService;
   readonly windowKey: string;
@@ -88,6 +89,8 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   showView(moduleId: string, name: string): void;
 
   hideViewDock(moduleId: string, name: string, instance: string | null): void;
+
+  closeWindowAsync(): Promise<void>;
 
   growViewDock(name: string, instance: string | null, minimum: number): () => void;
   requestTranslucentWindow(moduleId: string): () => void;

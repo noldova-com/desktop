@@ -262,6 +262,21 @@ export class WebViewOriginCheckTests {
   }
 
   @TestMethod
+  @TestData("https://printer.local/", false)
+  @TestData("https://PRINTER.local./", false)
+  @TestData("wss://printer.local/socket", false)
+  @TestData("https://box.local/", true)
+  @TestData("wss://box.local/socket", true)
+  @TestData("https://box.local:8443/", false)
+  @TestData("https://local/", true)
+  @TestData("https://example.com/", true)
+  @TestData("https://127.0.0.1/", true)
+  @TestData("nowhere", false)
+  public looksUpANameOfTheLocalNetworkOnlyWhereTheAllowedOriginsHoldIt(url: string, isAllowed: boolean): void {
+    Assert.areEqual(isAllowed, new WebViewOriginCheck().allowsLookup(url, ["https://box.local"]));
+  }
+
+  @TestMethod
   public refusesARequestWhoseAddressIsUnknown(): void {
     Assert.isFalse(new WebViewOriginCheck().allowsConnection("https://example.com/", WebViewOriginCheckTests.ALLOWED, null));
   }

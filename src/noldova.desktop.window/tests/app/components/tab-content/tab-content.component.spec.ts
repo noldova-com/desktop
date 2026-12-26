@@ -177,6 +177,7 @@ describe("TabContentComponent", () => {
   const context = new WindowPartContext(new WindowPartSource("notes", [], [], [], [], [], [], [], () => Promise.reject(new Error("unused"))), {
     agentControl: signal(null),
     maximizedDock: signal(null),
+    hasDocuments: signal(false),
     platform: "linux",
     timeFormats: new FakeTimeFormats().service,
     windowKey: "main",
@@ -229,6 +230,7 @@ describe("TabContentComponent", () => {
     openLinkAsync: () => Promise.resolve(),
     showLinkMenu: () => undefined,
     registerInAppBrowser: () => () => undefined,
+    closeWindowAsync: () => Promise.resolve(),
     showInFolderAsync: () => Promise.resolve(),
     openFileAsync: () => Promise.resolve(),
     openWebViewAsync: () => Promise.reject(new Error("unused")),

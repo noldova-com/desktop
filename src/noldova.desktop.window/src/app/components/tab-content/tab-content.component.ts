@@ -161,7 +161,7 @@ export class TabContentComponent {
 
   private follow(isAsked: boolean): void {
     this.changes.disconnect();
-    if (isAsked && !this.focusInside())
+    if (isAsked && !this.tabFocus.enterContent(() => this.focusInside()))
       this.changes.observe(this.element, { childList: true, subtree: true });
   }
 
@@ -181,7 +181,7 @@ export class TabContentComponent {
     requestAnimationFrame(() => {
       this.isRetrying = false;
       if (this.tabFocus.isContentAsked(this.tab()))
-        this.focusInside();
+        this.tabFocus.enterContent(() => this.focusInside());
     });
   }
 

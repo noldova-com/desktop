@@ -24,7 +24,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
 | `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
-| `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
+| `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
@@ -214,7 +214,7 @@ A **layer** draws the part's component over the live page: an element of the win
 A page that asks for full screen, such as from a video's button, fills the display, as in a browser.
 
 - The host checks for the person's own press in the view before it lets the page in, by the one activation [New windows](#new-windows) describes: a press within the last 5 seconds that no new window or navigation used first.
-  A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused with a `RequestRefused` event of `permission`: the host ends its full screen as it starts, without the page's help.
+  A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused, as [What the person is told](#what-the-person-is-told-of-a-refusal) says: the host ends its full screen as it starts, without the page's help.
   It does so once the page has entered, or after one second when the page doesn't answer, as a page that hangs: the engine tells a page nothing of a full screen that ended before the page entered, and the page would wait for it without end and never enter full screen again.
   A frame that asks, also one of another site in a process of its own, counts as the page here: the host waits for that frame alone, by the address the engine names in the request.
   The host waits the whole second when it can't tell which frame asked, as when two frames have that address or two ask at once.
@@ -319,7 +319,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | Call | Does |
 |---|---|
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
-| `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
+| `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. While an agent controls the view, a reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) does nothing and returns `NoHistory`. |
 | `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
 | `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
 | `setDownloadsAsync(id, permit)` | Says whether the view may [download](#who-decides-on-a-download), beside the window part's choice. |
@@ -362,7 +362,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
@@ -754,11 +754,12 @@ The limits:
 
 - For a WebSocket's cookies the main process takes a host's site from the public suffix list that `tldts` brings, private suffixes such as `github.io` included, so `one.co.uk` and `two.co.uk` are two sites; a socket to another host whose site it can't tell, an IP address or a name without a known suffix, such as `intranet` or `a.localhost`, goes without them.
 - A page's script reads `document.referrer` as the page before it allowed, uncut.
-- Before a page loads, the host waits up to 2 seconds for the engine to answer two requests: the page's own cookie setting, and to attach the host to each frame of another process as it starts.
-  When the engine refuses one or doesn't answer in time, the page loads anyway, and the main process logs it.
+- Before a page loads, the host waits up to 2 seconds for the engine to take the page's own cookie setting.
+  When the engine refuses it or doesn't answer in time, the page loads anyway, and the main process logs it.
   Such a page can have some of the settings and not the others, and the host can't tell which the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
   When one navigation follows another before the engine answered, the view takes the settings of the newer one, and each page waits for them within its own 2 seconds.
-  The wait doesn't cover the settings of those frames: the host sends them to each frame once it is attached, before the frame runs, and logs a refusal.
+  The wait doesn't cover the settings of frames of another process: the host attaches to each as it starts, sends them before the frame runs, and logs a refusal.
+  The engine holds a page's workers at their start together with such frames, so the host attaches to each worker too, also without a script or a setting, and lets it run at once.
 - The host sends the engine the script behind `navigator.globalPrivacyControl` before the page loads too, but doesn't wait for the answer, since the engine gives it only once the page loads.
   When the engine refuses to add or remove that script, the page loads as it is, the main process logs it, and the view's next page asks for it again.
 - The settings change as another page's request starts, and when that load shows no page, such as a download, a `204` answer or one the person stops, the page that stays has its own back once the load has ended.
@@ -838,6 +839,9 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   The person's own keys, presses and menus do as before, also while an agent has the page.
   A stated limit: a page's own copy button that uses the older `document.execCommand("copy")` still replaces what the person copied when an agent presses it.
 - A key or text the relay sends, `Input.dispatchKeyEvent` or `Input.insertText`, goes straight to that view's page, whichever page has the person's focus, and the focus stays where it is: the page's focused field takes it and keeps its focus, so it gets no `blur`, and the person's own keys still go where the person's focus is; nothing switches the page's focus state on or off, and a key event that names no key or a type a page doesn't take, or text that is no string, fails as `Protocol`.
+  While the host keeps the page's focus state for the module, as it does from the module's first other call to the page until the module releases it or the page changes, a key up, and a key down with text, is answered only once the page has handled it, so what the module reads next is the page after that key; the page hears nothing of that wait.
+  The answer doesn't wait once the page has asked for its next document, and a page that never handles the key ends the call at its own limit, as with a click.
+  Without that focus state, and after a key down without text, the answer comes as soon as the key was sent, and so does that of a key the host holds back while the window decides on the person's key before it.
   When a frame of another site holds the page's focus, the host finds that frame and sends the key or text to it through the frame's own debugging session, so the frame's focused field takes it.
   Such a key takes its number from `windowsVirtualKeyCode`, so without it a key such as Enter or Backspace reaches the frame but edits nothing, and the call's `commands`, such as pasting, are left out.
   Its number must be a whole one from 0 to 255; with another the call fails as `Protocol`.
@@ -871,9 +875,13 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   For `DOM.focus` or a script, it does so at once, in the view's own `focusin`, while the call is open.
   A press moves the window's focus to the view with no `focusin`, and the engine finishes moving the keyboard's focus after the window's `blur`, so for a press the window gives the focus back when the call ends.
   When the person's focus was in the view when the call started, or the person presses in the page while it runs, the window leaves the focus there and releases the emulation once the call ends.
+  The window's own code and a module's window part move the person's focus into the page with `focus()` on the view's element, such as after an address the person entered, an allowed question, a closed dialog or F6; a page or an agent never goes through that call, so the window leaves that focus there too, and a module calls it only for something the person did.
+  A focus the window moves on its own for a module, into the view a module shows with `showView` or into the tab that shows once a module closed another, isn't the person's: while a call is open the window gives it back as it does the page's own.
+  Once the person then goes on elsewhere in the window while a call is still open, the window gives the focus back to the element they went to.
   The host tells the person's press from the relay's own by counting the presses the relay sends, one for a mouse `mousePressed` and one for each point of a touch `touchStart` that the previous touch event didn't list by its `id`, since the engine raises an event only for a new point, so a press that lands while the relay sends input still counts as the person's for this notice, though not for `hadRecentInput`; during another `Input` call that can press, such as `Input.synthesizeTapGesture`, a press counts as the relay's.
   The window also releases the emulation when the person's own focus enters the view with no call open; the page then really has the focus, so it sees no `blur` then either.
   A new page starts with no emulation, and when a view binds a new page, such as a moved tab's view, the host detaches from the old page, which ends its emulation.
+- A stated limit: the window can't tell the person's Tab into the page from the page's own focus, so while a call is open it gives that focus back too, also when the person had just left the page with Tab.
 - A stated limit: a key the person presses can reach the page between the view taking the focus and the window giving it back: one task of the window's renderer for `DOM.focus` or a script, and for a press, one round trip to the page's renderer and one message to the window.
   The host doesn't hold back keys to replay them afterwards: a replayed key loses an input method's composition and a dead key's accent.
 - A stated limit: the window counts a call as open from its start notice to its end notice, which the host sends after the round trip to the page's renderer; a `focusin` that reached the window after the call's end notice would count as the person's, and the focus would stay in the view.
@@ -994,7 +1002,7 @@ A page's own copy button works without a question and without a declaration.
   The press must be in the frame that copies: a press in the page gives a frame in it nothing, and a press in a frame gives the page around it nothing.
 - No agent may control the view, or have sent it input in the last 5 seconds.
 - Raw formats and reading the clipboard stay refused unless the person [allows the page to read the clipboard](#asking-the-person-for-a-page), and every such copy in a pop-up stays refused.
-- What is refused in the view raises `RequestRefused` with `permission`; a copy refused in a pop-up raises nothing.
+- A copy that is refused raises no event: the console of the view's page says so, and a copy refused in a pop-up says nothing.
 - A page that asks `navigator.permissions` about `clipboard-write` reads `granted`, so it tries; each copy is still judged by these rules.
 - The older `document.execCommand("copy")` asks the host for nothing, so these rules don't reach it, a stated limit.
 - Two frames with the same address, such as two `about:srcdoc` frames, count as one: a press in one also counts for the other, a stated limit.
@@ -1020,7 +1028,7 @@ Location stays refused, without a question.
 - A question ends without an answer when the page goes, the view closes or an agent takes control; a `PermissionSettled` event then tells the window part to take it away.
 - A page reads the clipboard only after the person's own new press in it, and never while an agent controls the view or right after an agent sent it input.
   Once the person answered, the host checks again that it's the same page and that no agent took part, and gives the page the focus back, which the engine needs before it reads.
-- While an agent controls the view, every such request is refused with `RequestRefused` and `permission`, also for what the person allowed.
+- While an agent controls the view, every such request is refused, also for what the person allowed, and only the page's console says so.
   An earlier answer doesn't count in a page an agent has controlled: until the view shows a page the person asked for, which the window part says with `countsAsPress`, the person is asked each time, and a yes holds for that one request and isn't remembered.
   The same goes for a page the view goes back to from there.
   A new view starts without this, so the module passes it on: `navigateAsync` with `keepsAsking` makes a view count as one an agent has controlled, for a tab that is restored or opened from such a view, and for a link pressed in one.
@@ -1041,14 +1049,26 @@ A page that asks anyway reaches the person.
 One that gives up at the no never asks, so a module should let the person allow a permission for a site themselves; the page reads yes once it's loaded again.
 In a view an agent has controlled, loading it again isn't enough: the page reads yes only once the person loads an address themselves, with `countsAsPress`.
 
+### What the person is told of a refusal
+
+- `RequestRefused` with `permission` comes only for a request the person caused: within 5 seconds of their own press in the frame that asks, with no agent controlling the view or having sent it input in the last 5 seconds.
+- Any other refused request, such as one a page makes while it loads or on an agent's click, raises no event.
+  The page gets its refusal as always, and its console says what was refused, for the same request and site at most [once a second](#limits) until the person's next press.
+- A request for lasting storage, `navigator.storage.persist()`, never raises the event, since the person can do nothing about it and the page goes on without it.
+- `systemPermission` always comes, since the person can change it in the system's settings.
+
 ## The host's defaults
 
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
 - The app starts with the engine's feature `NetworkErrorLogging` off, on every system, so the engine sends no server a report about a failed request.
+- It starts with `WebRtcHideLocalIpsWithMdns` off too, so a page that uses WebRTC doesn't make the engine look for devices on the local network, and macOS doesn't ask the person to allow that.
+  It also looks up no name that another person's browser made up for a call, a random id that ends in `.local`.
+  Every other name goes on as before, except one that looks like such an id: five parts joined by dashes, of at most 8, 4, 4, 4 and 12 characters, the third starting with a 4.
+  The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
-  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
+  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: such a request raises `RequestRefused`, one for a permission only [when the person's press caused it](#what-the-person-is-told-of-a-refusal), and the module tells the person and offers to open the page in their own browser.
   Electron itself refuses a connection whose certificate isn't trusted, for a page, a frame, a request, a socket and a pop-up alike; the host only reports it, as `RequestRefused` with `certificate`.
 - A view of a module that doesn't [take files](#files-for-a-page) refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
@@ -1086,6 +1106,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   If the call fails, block the action.
   An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens).
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
+  A name that ends in `.local` belongs to the local network, so the host refuses it without looking it up, unless the allowed origins hold its origin.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
 - Every response of the profile, including redirects and same-origin icons, is judged again by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads any of it; a refused page or frame shows the not-allowed page, as at the start.
   A known limit: the engine looks a name up again when it connects, and nothing judges that address before the request is sent.
@@ -1246,6 +1267,23 @@ The host answers at once, `false` for `confirm()` and `null` for `prompt()`, wit
 - A [pop-up](#pop-ups) shows the system's message box over its own window, with the site's name in it, its text cut to 15 lines and 1,000 characters.
   It has no field, and `prompt()` in a pop-up fails with an error, as in Electron.
 - The box is Noldova Desktop's own, so a module declares nothing for it, and no method of the relay answers it.
+
+### Reloading the page of a sent form
+
+A page that came from a form with `method="post"` loads again only by sending the form's data again, which can repeat an order.
+The engine starts nothing for such a reload, so the host asks the person in the same box: "Send the form to example.com again?", with **Send again** and **Cancel**, and Cancel has the focus.
+
+- The data goes to the site only after **Send again**, and once.
+  After Cancel, and when the page, its address or its rule has changed or the page has gone out of sight while the box was open, nothing is sent and the page stays as it is.
+- The person's own Reload always asks, and so does one from the runtime part, as after the person takes a view over from an agent; both return `Started` while the box is open.
+- A runtime part's Reload while an agent controls the view asks nobody and sends nothing; it returns `NoHistory`.
+- The box doesn't count as one of the page's, so the person sees it also after they told the page to show no more boxes.
+- A question that can't show, since the view is hidden, such as behind the app's own page for a load that failed, counts as a no.
+  The host reports it as `RequestRefused` with `box`, as for the page's own boxes, so the app can show the view and call Reload again.
+- When the page has stopped responding, the host ends its running script after the person's yes, so the form can be sent.
+  A page that never ends a script again right after stays as it is.
+  When the person presses Stop or goes elsewhere before that is done, nothing is sent.
+- A form whose answer leads on to an ordinary page needs no question, since that page loads again without the form.
 
 ## Printing
 

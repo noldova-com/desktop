@@ -9,4 +9,6 @@ LICENSE file in the root directory of this source tree.
 @if (content.hasValue()) {
   @let value = content.value();
   <ng-container *ngComponentOutlet="value.type; injector: value.injector; inputs: value.inputs" />
+} @else if (content.error()) {
+  <nol-empty-window [hasFailed]="true" />
 }

@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Type } from "@angular/core";
+
 export interface IDocumentContributionOptions {
   readonly tabRowPlace?: string;
   readonly isRenamable?: boolean;
   readonly showsWorkDot?: boolean;
   readonly preferredWidth?: number;
+  readonly loadWhenNone?: () => Promise<Type<unknown>>;
 }

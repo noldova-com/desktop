@@ -298,6 +298,27 @@ export class PackageConfigurationTests {
   }
 
   @TestMethod
+  public async givesAMacPackageTheReasonForTheLocalNetworkOnlyInAnAppThatIsAWebBrowser(): Promise<void> {
+    await using root = await PackageConfigurationTests.createRootAsync();
+    const browser = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, browserModule: "browser" } } }));
+    const readReasons = (product: ProductIdentity, permissions: readonly string[]): string => {
+      const mac = PackageConfigurationTests.read(new PackageConfiguration(root.path, product, "1.2.3", new PackageTarget("macos", "arm64"), path.join(root.path, "stage"),
+        path.join(root.path, "out"), path.join(root.path, "electron"), "44.5.1", true, null, true, PackageConfigurationTests.METADATA, permissions)).readObject("mac");
+      if (!mac.hasField("extendInfo"))
+        return String.empty;
+      const info = mac.readObject("extendInfo");
+      Assert.areEqual(!Object.isNull(product.browserModule), info.hasField("CFBundleURLTypes"));
+      return JSON.stringify(mac.readValue("extendInfo"), (key, value: unknown) => key === "CFBundleURLTypes" ? undefined : value);
+    };
+
+    Assert.areEqual([
+      "{\"NSLocalNetworkUsageDescription\":\"This lets you open pages on your own network, like your router's.\"}",
+      "{\"NSCameraUsageDescription\":\"Websites you allow can use your camera.\",\"NSLocalNetworkUsageDescription\":\"This lets you open pages on your own network, like your router's.\"}",
+      String.empty
+    ].join("|"), [readReasons(browser, []), readReasons(browser, ["Camera"]), readReasons(PackageConfigurationTests.PRODUCT, [])].join("|"));
+  }
+
+  @TestMethod
   public describesASignedMacPackageWithItsHardenedRuntimeAndNotarization(): void {
     const configuration = PackageConfigurationTests.create(new PackageTarget("macos", "arm64"), true, null, false);
 
