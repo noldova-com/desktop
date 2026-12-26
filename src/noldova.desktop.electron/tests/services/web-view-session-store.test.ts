@@ -236,7 +236,8 @@ export class WebViewSessionStoreTests {
       const oldest = [WebViewSessionStoreTests.key("oldest", "gone"), WebViewSessionStoreTests.tab("closed")];
       store.keepWindows(["main", "gone"]);
       store.keepPanes("main", [open.pane]);
-      store.dropWindow("gone");
+      store.keepPanes("gone", [notes.pane, WebViewSessionStoreTests.key("oldest", "gone").pane]);
+      store.keepWindows(["main"]);
       for (const key of [open, notes, ...oldest]) {
         await store.writeAsync(harness.profile("old"), key, WebViewSessionStoreTests.session("https://example.com/"));
         await utimes(join(harness.profile("old"), "noldova-web-view-sessions", key.fileName), 1, 1);
