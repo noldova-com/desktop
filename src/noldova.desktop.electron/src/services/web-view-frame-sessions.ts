@@ -11,10 +11,12 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
+import type { IWebViewSwipeMove } from "../interfaces/i-web-view-swipe-move.js";
 import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
 import { WebViewFocusedFrame } from "./web-view-focused-frame.js";
+import { WebViewFrameRoom } from "./web-view-frame-room.js";
 import { WebViewHistoryPress } from "./web-view-history-press.js";
 import { WebViewPressRule } from "./web-view-press-rule.js";
 import type { WebViewPrintGuard } from "./web-view-print-guard.js";
@@ -29,6 +31,7 @@ export class WebViewFrameSessions {
   private readonly sessions: Set<string> = new Set();
   private readonly pdfViewers: Set<string> = new Set();
   private readonly frames: Map<string, string> = new Map();
+  private readonly room: WebViewFrameRoom = new WebViewFrameRoom();
   private takesFiles: boolean = false;
 
   public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void, historyScript: string | null = null) {
@@ -63,6 +66,10 @@ export class WebViewFrameSessions {
     return WebViewPressRule.wasPressedAsync(guest, request, [...this.sessions]);
   }
 
+  public keepsSidewaysAsync(guest: IWebViewContents, move: IWebViewSwipeMove): Promise<boolean> {
+    return this.room.keepsAsync(guest, move);
+  }
+
   public get holdsPdf(): boolean {
     return this.pdfViewers.size > 0;
   }
@@ -76,6 +83,7 @@ export class WebViewFrameSessions {
     this.sessions.clear();
     this.pdfViewers.clear();
     this.frames.clear();
+    this.room.reset();
   }
 
   public receive(guest: IWebViewContents, method: string, params: unknown, page: string, session: string): void {
@@ -153,7 +161,7 @@ export class WebViewFrameSessions {
       return;
     void WebViewFileRule.refuseDropsOnPageAsync(guest, t => this.noteDrops(t), id, this.takesFiles, session);
     if (!Object.isNull(this.historyScript))
-      void WebViewHistoryPress.hearFrameAsync(guest, id, session).catch((error: unknown) => this.noteUnheard(String(error)));
+      void WebViewHistoryPress.hearFrameAsync(guest, id, session).then(t => this.room.note(frame, t, session)).catch((error: unknown) => this.noteUnheard(String(error)));
   }
 
   private noteDrops(reason: string): void {

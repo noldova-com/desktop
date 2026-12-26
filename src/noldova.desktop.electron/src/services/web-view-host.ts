@@ -471,6 +471,12 @@ export class WebViewHost {
     this.pressOrders.get(windowId)?.noteKey(input);
   }
 
+  public noteWindowScroll(windowId: number, type: string): void {
+    for (const open of this.views.values())
+      if (open.windowId === windowId)
+        open.noteWindowScroll(type);
+  }
+
   public forgetWindowKeys(windowId: number): void {
     this.pressOrders.get(windowId)?.forgetKeys();
   }

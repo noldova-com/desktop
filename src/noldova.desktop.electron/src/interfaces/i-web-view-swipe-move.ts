@@ -9,7 +9,8 @@
 export interface IWebViewSwipeMove {
   readonly sideways: number;
   readonly down: number;
-  readonly at: number;
   readonly isFree: boolean;
-  readonly isNew: boolean;
+  readonly isInner: boolean;
+  readonly session: string;
+  readonly context: number;
 }

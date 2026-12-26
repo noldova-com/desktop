@@ -35,8 +35,10 @@ export class WebViewHistoryPressTests {
 
   @TestMethod
   public async listensAgainInADocumentThatAFrameShowsWithoutLosingAPressBetween(): Promise<void> {
-    await WebViewHistoryPress.hearFrameAsync(this.guest, "frame-1", "a");
+    this.guest.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    const world = await WebViewHistoryPress.hearFrameAsync(this.guest, "frame-1", "a");
 
+    Assert.areEqual("{\"executionContextId\":7}", JSON.stringify(world));
     Assert.areEqual("a Page.createIsolatedWorld,a Runtime.addBinding", this.guest.debugger.framed.join(","));
     Assert.areEqual(JSON.stringify([{ frameId: "frame-1", worldName: "noldova.history" }, { name: "noldovaNoteHistory", executionContextName: "noldova.history" }]),
       JSON.stringify(this.guest.debugger.sent.map(t => t.params)));

@@ -14,32 +14,31 @@ import type { IWebViewSwipeMove } from "../interfaces/i-web-view-swipe-move.js";
 import { Resources } from "../resources.js";
 
 export class WebViewHistorySwipe {
+  private readonly maySwipe: () => boolean;
   private readonly canGo: (action: WebViewAction) => boolean;
   private readonly show: (action: WebViewAction | null) => void;
   private readonly go: (action: WebViewAction) => void;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
-  private readonly now: () => number;
   private ending: AbortController | null = null;
-  private frameUntil: number = 0;
+  private gesture: number = 0;
   private isOpen: boolean = false;
-  private isFree: boolean | null = null;
+  private isInWindow: boolean = false;
+  private isAsking: boolean = false;
+  private direction: number = 0;
   private sideways: number = 0;
   private down: number = 0;
-  private last: number = 0;
-  private slowFrom: number = 0;
-  private slowSize: number = 0;
   private shown: WebViewAction | null = null;
 
-  public constructor(canGo: (action: WebViewAction) => boolean, show: (action: WebViewAction | null) => void, go: (action: WebViewAction) => void,
-    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, now: () => number) {
+  public constructor(maySwipe: () => boolean, canGo: (action: WebViewAction) => boolean, show: (action: WebViewAction | null) => void,
+    go: (action: WebViewAction) => void, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+    this.maySwipe = maySwipe;
     this.canGo = canGo;
     this.show = show;
     this.go = go;
     this.waitAsync = waitAsync;
-    this.now = now;
   }
 
-  public static read(method: string, params: unknown): IWebViewSwipeMove | null {
+  public static read(method: string, params: unknown, session: string): IWebViewSwipeMove | null {
     if (method !== Resources.bindingCalledEvent)
       return null;
     const call = JsonReader.fromValue(params);
@@ -49,23 +48,29 @@ export class WebViewHistorySwipe {
     return report.hasField(Resources.sidewaysField) ? {
       sideways: report.readNumber(Resources.sidewaysField),
       down: report.readNumber(Resources.downField),
-      at: report.readNumber(Resources.atField),
       isFree: report.readBoolean(Resources.isFreeField),
-      isNew: report.readBoolean(Resources.isNewField)
+      isInner: report.readBoolean(Resources.isInnerField),
+      session,
+      context: call.readNumber(Resources.executionContextIdField)
     } : null;
   }
 
-  public beginInPage(isAllowed: boolean): void {
-    if (this.isInFrame)
-      return;
+  public begin(): void {
     if (Object.isNull(this.ending))
-      this.begin(isAllowed);
+      this.start();
     else
       this.stay();
   }
 
-  public endInPage(): void {
-    if (this.isInFrame || !this.isOpen)
+  public beginInWindow(): void {
+    if (!this.isOpen || this.isInWindow)
+      return;
+    this.isInWindow = true;
+    this.stay();
+  }
+
+  public settle(): void {
+    if (!this.isOpen)
       return;
     this.stay();
     const ending = new AbortController();
@@ -73,44 +78,56 @@ export class WebViewHistorySwipe {
     void this.waitAsync(Resources.swipeEndTime, ending.signal).then(() => this.end(), () => undefined);
   }
 
-  public moveInFrame(move: IWebViewSwipeMove, isAllowed: boolean): void {
-    this.frameUntil = this.now() + Resources.swipeFrameTime;
-    if (move.isNew)
-      this.begin(isAllowed);
-    this.move(move);
+  public settleInWindow(): void {
+    if (this.isInWindow)
+      this.settle();
   }
 
-  private get isInFrame(): boolean {
-    return this.now() < this.frameUntil;
-  }
-
-  private begin(isAllowed: boolean): void {
-    this.stop();
-    this.isOpen = isAllowed;
-    this.isFree = null;
-    this.sideways = 0;
-    this.down = 0;
-    this.last = 0;
-  }
-
-  public move(move: IWebViewSwipeMove): void {
+  public move(move: IWebViewSwipeMove, keepsAsync: () => Promise<boolean>): void {
     if (!this.isOpen)
       return;
-    this.isFree ??= move.isFree;
-    if (!this.isFree || !move.isFree) {
-      this.stop();
-      return;
-    }
+    if (this.direction === 0)
+      this.aim(move, keepsAsync);
     this.sideways += move.sideways;
     this.down += move.down;
-    if (Math.abs(this.down) > Resources.swipeDrift && Math.abs(this.down) * 2 > Math.abs(this.sideways)) {
+    if (!move.isFree || Math.abs(this.down) > Resources.swipeDrift && Math.abs(this.down) * 2 > Math.abs(this.sideways))
       this.stop();
+    else
+      this.tell(this.findAction());
+  }
+
+  public stop(): void {
+    this.stay();
+    this.isOpen = false;
+    this.tell(null);
+  }
+
+  private start(): void {
+    this.stop();
+    this.gesture += 1;
+    this.isOpen = this.maySwipe();
+    this.isInWindow = false;
+    this.isAsking = false;
+    this.direction = 0;
+    this.sideways = 0;
+    this.down = 0;
+  }
+
+  private aim(move: IWebViewSwipeMove, keepsAsync: () => Promise<boolean>): void {
+    this.direction = Math.sign(move.sideways);
+    if (!move.isFree || !move.isInner)
       return;
-    }
-    this.noteSpeed(move);
-    this.tell(this.findAction());
-    if (!Object.isNull(this.shown) && move.at - this.slowFrom >= Resources.swipeSlowTime && Math.abs(move.sideways) < this.slowSize)
-      this.end();
+    const { gesture } = this;
+    this.isAsking = true;
+    void keepsAsync().catch(() => true).then(keeps => {
+      if (gesture !== this.gesture || !this.isOpen)
+        return;
+      this.isAsking = false;
+      if (keeps)
+        this.stop();
+      else
+        this.tell(this.findAction());
+    });
   }
 
   private end(): void {
@@ -120,31 +137,16 @@ export class WebViewHistorySwipe {
       this.go(action);
   }
 
-  public stop(): void {
-    this.stay();
-    this.isOpen = false;
-    this.tell(null);
-  }
-
   private stay(): void {
     this.ending?.abort();
     this.ending = null;
   }
 
   private findAction(): WebViewAction | null {
-    if (Math.abs(this.sideways) < Resources.swipeDistance)
+    if (this.isAsking || this.sideways * this.direction < Resources.swipeDistance)
       return null;
-    const action = this.sideways < 0 ? WebViewAction.Back : WebViewAction.Forward;
+    const action = this.direction < 0 ? WebViewAction.Back : WebViewAction.Forward;
     return this.canGo(action) ? action : null;
-  }
-
-  private noteSpeed(move: IWebViewSwipeMove): void {
-    const isSlower = move.sideways * this.last > 0 && Math.abs(move.sideways) <= Math.abs(this.last);
-    this.last = move.sideways;
-    if (isSlower)
-      return;
-    this.slowFrom = move.at;
-    this.slowSize = Math.abs(move.sideways);
   }
 
   private tell(action: WebViewAction | null): void {

@@ -31,11 +31,12 @@ export class WebViewHistoryPress {
     ]);
   }
 
-  public static hearFrameAsync(guest: IWebViewContents, frame: string, session?: string): Promise<unknown> {
-    return Promise.all([
+  public static async hearFrameAsync(guest: IWebViewContents, frame: string, session?: string): Promise<unknown> {
+    const [world] = await Promise.all([
       guest.debugger.sendCommand(Resources.createIsolatedWorldMethod, { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.historyWorld }, session),
       guest.debugger.sendCommand(Resources.addBindingMethod, Resources.historyBindingParams, session)
     ]);
+    return world;
   }
 
   public noteOther(press: string): void {

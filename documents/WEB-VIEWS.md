@@ -287,12 +287,12 @@ A view with nothing to go back or forward to stays where it is.
   For two seconds after an agent's press of the same key or button, and when one comes before the page answered, it isn't clear whose press the page answers, so the view stays where it is.
   When the person presses twice before the page answered and it handles the first, the view stays where it is for both.
   A press whose page is left before it answered does nothing, and neither does a button let go on another page than the one it was pressed on.
-- A swipe with two fingers goes one page back or forward once it is 200 pixels long and ends, and a round arrow at the page's side shows before that that it will.
+- A swipe with two fingers goes one page back or forward once it is 200 pixels long and its scroll ends, and a round arrow at the page's side shows before that that it will.
+  The engine doesn't tell when the fingers lift, so the scroll that follows a quick swipe by itself has to end first.
   Going back under that length takes the arrow away, and the view stays where it is.
-  It counts only when it is mostly sideways, and when nothing under the pointer can scroll further that way as it begins.
+  It counts only when it is mostly sideways, and when nothing under the pointer can scroll further that way as it begins; over a frame, the pages around it count too.
   A page keeps it by calling `preventDefault` for its `wheel` events, or with an `overscroll-behavior-x` other than `auto`.
   With no page to go to there is no arrow and nothing happens, and neither does it when macOS's own setting for swiping between pages is off.
-  Over a frame of another site the engine doesn't tell when the fingers lift, so there it goes once the scroll slows down; a swipe that rests before the lift does nothing there.
   Two quick swipes one after the other can go one page only, since the second is lost while the page changes.
   For two seconds after an agent's input to the view, no swipe counts.
   The script only listens and never holds a scroll back.

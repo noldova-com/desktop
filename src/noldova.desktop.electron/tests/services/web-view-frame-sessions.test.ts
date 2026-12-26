@@ -346,6 +346,25 @@ export class WebViewFrameSessionsTests {
     Assert.areEqual("Web view 1 has a page or a frame that takes dropped files, or tells of none it refuses: Error: refused", this.logs.join("|"));
   }
 
+  @TestMethod
+  public async asksThePagesAroundAFrameThatTheyShowWhetherTheyKeepAScroll(): Promise<void> {
+    const sessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t), "0");
+    const { replies } = this.guest.debugger;
+    replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+    replies.set("DOM.getFrameOwner", () => Promise.resolve({ backendNodeId: 4 }));
+    replies.set("DOM.resolveNode", () => Promise.resolve({ object: { objectId: "owner" } }));
+    replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: false } }));
+    const move = { sideways: -20, down: 0, isFree: true, isInner: true, session: "a", context: 7 };
+    sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "main", url: WebViewFrameSessionsTests.PAGE } }, WebViewFrameSessionsTests.PAGE, String.empty);
+    sessions.receive(this.guest, "Page.frameNavigated", { frame: { id: "child", parentId: "main", url: "https://other.example/" } }, WebViewFrameSessionsTests.PAGE, "a");
+    await yieldTurn();
+
+    const shown = await sessions.keepsSidewaysAsync(this.guest, move);
+    sessions.reset();
+
+    Assert.areEqual("false true", `${shown} ${await sessions.keepsSidewaysAsync(this.guest, move)}`);
+  }
+
   private async attachAsync(session: string): Promise<string> {
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: session }, WebViewFrameSessionsTests.PAGE, String.empty);
     Assert.areEqual(0, this.guest.debugger.framed.length);
