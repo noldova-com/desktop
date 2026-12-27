@@ -264,10 +264,13 @@ A page that is kept for a move, put to sleep, copied or saved for the next start
 
 - The scroll alone is a number, which then stands for another text.
   After a reload the engine finds the text again, but it notes what it needs for that only as a page unloads, and these pages are read while they are open.
-- So the main process keeps with the scroll which element with text stood first in the view: its tag, a check number of the first 500 characters of its text, its place among the page's elements that are alike, and its distance from the top.
-  It never keeps the text, and passes over editable areas and what stays in place while the page scrolls.
+- So the main process keeps with the scroll which element with text stood first in the view: its tag, a check number of the first 500 characters of its text, and its distance from the top.
+  It never keeps the text.
+- Only a text that is the page's only one of its kind can be that element, so a "Reply" that stands in each row isn't.
+  Digits don't count in the comparison, since "4 hours ago" can read "5 hours ago" at the next load, or stand in another row then.
+- Passed over are editable areas, what stays in place while the page scrolls, and what lies in a box with a scroll of its own, which starts at its top again.
 - Once the restored page has loaded, that element goes back to its distance from the top, whatever scroll the page shows, unless an input or a navigation came meanwhile, and the engine then holds it there when something is added above it later.
-- The number alone counts, as before, when the page has no such element any more, when it still loaded as it was read, or when it set `history.scrollRestoration` to `"manual"` and stands elsewhere than at the top.
+- The number alone counts, as before, when the view had no such element, when the page doesn't have it any more, has it twice or doesn't draw it, when the page still loaded as it was read, or when it set `history.scrollRestoration` to `"manual"` and stands elsewhere than at the top.
 
 ### A copy of another view's history
 

@@ -57,7 +57,8 @@ test.describe("web view sessions", () => {
 
   test("a copy of a page that adds something at its top once it has scrolled stands at the same line", async ({ mainProcess }) => {
     await sessions.showTwoPagesAsync();
-    await sessions.showLateAsync(60);
+    await sessions.showLateAsync();
+    await expect.poll(() => sessions.readLineAsync()).toBe("Line 60 at 10");
 
     await sessions.copyAsync("Late");
 

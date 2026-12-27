@@ -7432,7 +7432,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   public async putsTheTextARestoredPageStoodAtBackInItsPlaceAndGoesByTheScrollWhenThePageHasItNoMoreOrDidNotTellIt(): Promise<void> {
-    const anchor = { tag: "p", check: 7, place: 2, top: -4.5 };
+    const anchor = { tag: "p", check: 7, top: -4.5 };
     const results: string[] = [];
     for (const [told, answer, shown] of [[anchor, true, 300], [anchor, true, 1200], [anchor, false, 300], [anchor, null, 0], [null, true, 0], ["loading", true, 0]] as const) {
       const harness = await OpenWebViewTests.showAsync();

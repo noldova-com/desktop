@@ -29,10 +29,44 @@ export class WebViewSessionsFixture {
   private static readonly HOST: string = "127.0.0.1";
   private static readonly BROKEN_PATH: string = "/broken";
   private static readonly FIRST_PAGE: string = "<!doctype html><title>First</title><p>First</p>";
+  private static readonly LATE_PAGE: string = `<!doctype html><title>Late</title><style>body, p { margin: 0; } p { height: 40px; }</style><script>
+    const kind = location.search.slice(1);
+    const isAgain = localStorage.getItem(kind) !== null;
+    localStorage.setItem(kind, "");
+    const part = (style, text) => '<div id="part" style="height: 40px; ' + style + '">' + text + "</div>";
+    const row = '<div style="height: 40px">';
+    const parts = {
+      box: part("overflow: auto", row + "Box start</div>" + row + "Box words</div>" + row + "Box end</div>"),
+      closed: part(isAgain ? "display: none" : "", "Opened words"),
+      editable: part("", isAgain ? "" : "Note words").replace("<div", "<div contenteditable"),
+      gone: part("", isAgain ? "Later words" : "Passing words")
+    };
+    const isPlain = ["closed", "gone", "manual"].includes(kind);
+    if (isPlain)
+      document.write('<div id="block"></div>');
+    if (kind === "bars")
+      document.write('<div style="position: sticky; top: 0; height: 20px">Sticky words</div><div style="position: fixed; top: 0; height: 20px">Fixed words</div>');
+    if (kind === "form")
+      document.write('<form><input name="children" style="display: none">');
+    for (let t = 0; t < 200; t++)
+      document.write((t === 60 ? parts[kind] ?? "" : "") + "<p>" + (kind === "times" ? "<time>" + (isAgain && t % 2 === 0 ? 5 : 4) + " hours ago</time> " : "")
+        + "<span>Line " + String.fromCharCode(97 + t / 26, 97 + t % 26) + "</span></p>");
+    if (!isPlain)
+      addEventListener("scroll", () => fetch("/block").then(() => {
+        const block = document.createElement("div");
+        block.id = "block";
+        block.style.height = "100px";
+        document.body.prepend(block);
+      }), { once: true });
+    if (kind === "manual") {
+      history.scrollRestoration = "manual";
+      if (isAgain)
+        addEventListener("load", () => scrollTo(0, 500));
+    }
+  </script>`;
   private static readonly PAGES: ReadonlyMap<string, string> = new Map([
     ["/second", "<!doctype html><title>Second</title><form><input id=\"note\" name=\"note\"></form><div style=\"height: 4000px\"></div>"],
-    ["/late", "<!doctype html><title>Late</title><style>body, p { margin: 0; } p { height: 40px; }</style><script>document.write(Array.from({ length: 200 }, (_, t) => `<p>Line ${t}</p>`).join(\"\"));"
-      + "addEventListener(\"scroll\", () => fetch(\"/block\").then(() => { const block = document.createElement(\"div\"); block.id = \"block\"; block.style.height = \"100px\"; document.body.prepend(block); }), { once: true });</script>"],
+    ["/late", WebViewSessionsFixture.LATE_PAGE],
     ["/early", "<!doctype html><title>Early</title><script>document.execCommand(\"print\");</script>"],
     ["/third", "<!doctype html><title>Third</title><p>Third</p>"]
   ]);
@@ -47,7 +81,7 @@ export class WebViewSessionsFixture {
       if (address === WebViewSessionsFixture.BROKEN_PATH)
         request.socket.destroy();
       else if (!respond(request, response))
-        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "sandbox allow-scripts allow-same-origin allow-forms" }).end(WebViewSessionsFixture.PAGES.get(address) ?? WebViewSessionsFixture.FIRST_PAGE);
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "sandbox allow-scripts allow-same-origin allow-forms" }).end(WebViewSessionsFixture.PAGES.get(address.split("?", 1)[0] ?? address) ?? WebViewSessionsFixture.FIRST_PAGE);
     });
   }
 
@@ -106,18 +140,35 @@ export class WebViewSessionsFixture {
     return this.runAsync<IPageState>("({ title: document.title, scroll: Math.round(scrollY), text: document.getElementById('note')?.value ?? '' })", place);
   }
 
-  public async showLateAsync(line: number): Promise<void> {
-    await this.navigateAsync("late");
+  public async showLateAsync(kind: string = String.empty): Promise<void> {
+    await this.navigateAsync(`late?${kind}`);
     await expect(this.title).toHaveText("Late");
     await this.runAsync<null>("scrollTo(0, 1), null");
     await expect.poll(() => this.readLineAsync()).not.toBeNull();
-    await this.runAsync<null>(`scrollBy(0, [...document.querySelectorAll("p")][${line}].getBoundingClientRect().top - 10), null`);
-    await expect.poll(() => this.readLineAsync()).toBe(`Line ${line} at 10`);
+    await this.runAsync<null>("(() => { const part = document.getElementById(\"part\"); part?.scrollTo(0, 40);"
+      + "scrollBy(0, (part ?? [...document.querySelectorAll(\"p\")][60]).getBoundingClientRect().top - 10); return null; })()");
   }
 
   public readLineAsync(place: number = 0): Promise<string | null> {
-    return this.runAsync<string | null>("(() => { const line = [...document.querySelectorAll(\"p\")].find(t => t.getBoundingClientRect().top >= 0);"
-      + "return document.getElementById(\"block\") === null || line === undefined ? null : `${line.textContent} at ${Math.round(line.getBoundingClientRect().top)}`; })()", place);
+    return this.runAsync<string | null>("(() => { const lines = [...document.querySelectorAll(\"p\")]; const line = lines.findIndex(t => t.getBoundingClientRect().top >= 0);"
+      + "return document.getElementById(\"block\") === null || line < 0 ? null : `Line ${line} at ${Math.round(lines[line].getBoundingClientRect().top)}`; })()", place);
+  }
+
+  public async watchTextsAsync(): Promise<() => Promise<readonly unknown[]>> {
+    const answers = await this.mainProcess.application.evaluateHandle(({ app }) => {
+      const list: unknown[] = [];
+      app.on("web-contents-created", (_, contents) => {
+        const run = contents.executeJavaScriptInIsolatedWorld.bind(contents);
+        contents.executeJavaScriptInIsolatedWorld = async (world, scripts) => {
+          const answer: unknown = await run(world, scripts);
+          if (scripts.some(t => t.code.includes("behavior: 'instant'")))
+            list.push(answer);
+          return answer;
+        };
+      });
+      return list;
+    });
+    return () => answers.evaluate(t => t);
   }
 
   public async readPagesAsync(place: number = 0, origins: readonly string[] = [this.origin]): Promise<readonly string[]> {
