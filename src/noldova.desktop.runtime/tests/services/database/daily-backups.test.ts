@@ -19,6 +19,7 @@ import { DataDirectory, ProcessRequest } from "@noldova/desktop.runtime";
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupGuard } from "../../../src/services/database/backup-guard.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { CopyFlush } from "../../../src/services/database/copy-flush.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
 import { DailyRemoval } from "../../../src/services/database/daily-removal.js";
 import { KnownFile } from "../../../src/services/database/known-file.js";
@@ -386,6 +387,7 @@ export class DailyBackupsTests {
   @TestMethod
   @TestData("changed after its check", "changed after its check")
   @TestData("cut short after its check", "changed after its check")
+  @TestData("a flush during its copy fails", "Fixture could not flush")
   @TestData("its flush fails", "Fixture could not flush")
   @TestData("the flush of its record fails", "Fixture could not flush")
   public async keepsTheOlderBackupWhenTheCheckedCopyIsNotSafelyInItsPlace(what: string, reason: string): Promise<void> {
@@ -408,6 +410,12 @@ export class DailyBackupsTests {
     const flushing = mock.method(FileFlush, "flushAsync", (file: string) =>
       (what === "its flush fails" && file === temporary) || (what === "the flush of its record fails" && file.includes("-record."))
         ? Promise.reject(new TypeError("Fixture could not flush")) : flushAsync(file));
+    const steps = CopyFlush.prototype.step;
+    const stepping = mock.method(CopyFlush.prototype, "step", function (this: CopyFlush): void {
+      if (what === "a flush during its copy fails")
+        throw new TypeError("Fixture could not flush");
+      steps.call(this);
+    });
     const entry = daily.open("notes");
     entry.turn(true);
 
@@ -417,6 +425,7 @@ export class DailyBackupsTests {
     }
     finally {
       flushing.mock.restore();
+      stepping.mock.restore();
       daily.end();
     }
 
