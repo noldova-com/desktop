@@ -117,7 +117,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A side dock the person drags while that tab is in front keeps its size, and the tab's docks give way to the width the drag leaves, until Reset layout gives the tab its declared width again.
   A side dock a view grows while that tab is in front keeps its size the same way until the growth is released, or until the person drags a dock, whose width then holds instead; the latest growth holds while several do.
   The bottom dock opens at its default height, 12.5 rem in the default look, in a workspace at least 46.5 rem high, the default 1280×800 window's; in a shorter one that height gives way in proportion, down to the minimum, so a 905×616 window's bottom dock is 10 rem, and a height the person chose stays as it is.
-  A dock opened from its strip or its toggle, or by showing one of its views, whether the person or a window part shows it, opens anyway, at what the document's minimum leaves, down to its groups' own minimum, such as 6.25 rem for a bottom dock of one group, and stays closed when even that doesn't fit.
+  A dock opened from its strip or its toggle, or by showing one of its views, opening an instance in it or moving a view into it, whether the person or a window part does it, opens anyway, at what the document's minimum leaves, down to its groups' own minimum, such as 6.25 rem for a bottom dock of one group, and stays closed when even that doesn't fit.
   The window keeps one such dock open at a time, so opening another lets it close the one before, and it stops keeping it once the window has room for it.
 - A view shows in a dock or in the middle, and a document in a tab of a document group.
 - A window part may ask for an accent edge on the group that holds one of its module's tabs, with the context's `showViewAccentEdge` for a view's tab or `showDocumentAccentEdge` for a document's, naming one or more sides, `Top`, `End`, `Bottom` or `Start`, each once; it gets a function that ends the ask.
@@ -148,7 +148,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
   A maximized dock fills the workspace: the documents area hides, keeping its tabs, and each other open dock folds to its strip on its edge.
   The button then restores the dock's size, its label and tooltip saying which it does, and the saved layout keeps the dock maximized across a reload.
-  Hiding the dock, or showing another dock, such as from its strip, ends the maximize.
+  Hiding the dock, showing another dock, such as from its strip, or showing a document or a view in the documents area ends the maximize.
   While the row scrolls, the maximize button moves into "Show all tabs" with Panel actions, so the tabs keep the room.
   The command `desktop.maximizeDock` does what the button does, for the dock its arguments name, `{ "dock": "Left" }`, `"Right"` or `"Bottom"`, as a window part's `viewDockOf` gives it, for the dock that holds a tab, `{ "tab": "<key>" }`, or with no arguments for the dock that holds the current group, so a key run from a docked view acts on that view's dock.
   A `dock` that names none of the three sides, an empty one included, leaves it disabled rather than taking the current group's dock, and a window part may name only a tab of its own module or of a module it depends on.

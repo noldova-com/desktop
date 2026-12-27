@@ -106,7 +106,6 @@ export class DockComponent {
       this.layout.toggleDock(this.side());
     else {
       this.layout.activate(tab);
-      this.layout.keepOpen(this.side());
       if (event.detail > 0)
         this.tabFocus.focusContent(tab);
       else if (!this.isRail())
