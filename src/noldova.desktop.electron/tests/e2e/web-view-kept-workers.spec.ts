@@ -35,8 +35,8 @@ test("a page an agent has, and a frame of another site in it, load from the site
         event.respondWith(new Response("worker"));
     });`;
   const register = `<!doctype html><script>
-    navigator.serviceWorker.register("/worker").then(() => navigator.serviceWorker.ready)
-      .then(() => "ready", t => String(t)).then(t => fetch("/said", { method: "POST", body: location.search + " " + t }));
+    globalThis.registering = navigator.serviceWorker.register("/worker").then(() => navigator.serviceWorker.ready)
+      .then(() => "ready", t => String(t)).then(t => fetch("/said", { method: "POST", body: location.search + " " + t })).then(() => null);
   </script>`;
   const server = createServer((request, response) => {
     const [place = String.empty, query = String.empty] = (request.url ?? String.empty).split("?");
@@ -69,8 +69,10 @@ test("a page an agent has, and a frame of another site in it, load from the site
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
     await mainProcess.application.evaluate(async ({ WebContentsView, session }, addresses) => {
       const view = new WebContentsView({ webPreferences: { session: session.fromPartition("persist:pages.main"), sandbox: true, contextIsolation: true } });
-      for (const each of addresses)
+      for (const each of addresses) {
         await view.webContents.loadURL(each);
+        await view.webContents.mainFrame.framesInSubtree.at(-1)?.executeJavaScript("registering");
+      }
     }, [`${own}/register?alone`, `${other}/around?register`]);
     const registered = await hearAsync(2);
 
