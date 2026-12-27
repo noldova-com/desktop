@@ -488,7 +488,7 @@ export class WebViewPrivacyGuardTests {
 
     for (const failure of ["Session with given id not found.", "refused"]) {
       guest.debugger.replies.set("Runtime.runIfWaitingForDebugger", () => Promise.reject(new Error(failure)));
-      await guard.startWorkerAsync(guest, guard.pageControls, "w", true);
+      await guard.startWorkerAsync(guest, guard.pageControls, "w", "worker", true);
     }
 
     Assert.areEqual("Web view 1 loads a page without its profile's privacy settings: Error: refused", this.logs.join("|"));

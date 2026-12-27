@@ -136,6 +136,29 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  @TestData(true, "Target.setAutoAttach,Runtime.evaluate,Network.enable,Network.setBypassServiceWorker,Runtime.runIfWaitingForDebugger")
+  @TestData(false, "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger")
+  public async leavesOutServiceWorkersInAWorkerThatStartsWhileAnAgentHasThePageAlsoWhenItTakesItAsTheWorkerStarts(isTaken: boolean, expected: string): Promise<void> {
+    const { PAGE, RUN } = WebViewFrameSessionsTests;
+    const attach = (session: string, type: string, parent: string): void =>
+      this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: session, targetInfo: { type }, waitingForDebugger: true }, PAGE, parent);
+    await this.privacyGuard.attachAsync(this.guest);
+    this.privacyGuard.setControlled(!isTaken, false, []);
+    this.guest.debugger.framed.splice(0);
+
+    attach("outer", "worker", String.empty);
+    attach("inner", "worker", "outer");
+    attach("service", "service_worker", String.empty);
+    this.privacyGuard.setControlled(isTaken, false, []);
+    await Condition.waitAsync(() => ["outer", "inner", "service"].every(t => this.guest.debugger.framed.includes(`${t} ${RUN}`)));
+
+    const read = (session: string): string => this.guest.debugger.framed.filter(t => t.startsWith(`${session} `)).map(t => t.slice(session.length + 1)).join(",");
+    Assert.areEqual(expected, read("outer"));
+    Assert.areEqual(expected, read("inner"));
+    Assert.areEqual("Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", read("service"));
+  }
+
+  @TestMethod
   public async tellsNoFrameThatHasGoneOfAnAgent(): Promise<void> {
     this.printGuard.start(this.guest);
     await this.attachAsync("a");
