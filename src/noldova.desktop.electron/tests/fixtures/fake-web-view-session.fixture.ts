@@ -28,6 +28,8 @@ export class FakeWebViewSession implements IWebViewSession {
   public checkHandler: ((contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly userAgents: string[] = [];
+  public readWorkerScript: ((scope: string) => string | null) | null = null;
+  public failWorkerScript: (() => void) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
   public readonly lookedUp: string[] = [];
   public readonly lookups: Map<string, Promise<readonly string[]>> = new Map();
@@ -131,6 +133,11 @@ export class FakeWebViewSession implements IWebViewSession {
   public on(event: string, listener: (...values: never[]) => void): this {
     this.listeners.add(event, listener);
     return this;
+  }
+
+  public prepareWorkers(readScript: (scope: string) => string | null, noteFailure: () => void): void {
+    this.readWorkerScript = readScript;
+    this.failWorkerScript = noteFailure;
   }
 
   public setUserAgent(userAgent: string): void {

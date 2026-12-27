@@ -27,6 +27,8 @@
     "preload.cjs.map",
     "developer-tools-preload.cjs",
     "developer-tools-preload.cjs.map",
+    "worker-preload.cjs",
+    "worker-preload.cjs.map",
     "api/index.d.ts"
   ],
   "publishConfig": {

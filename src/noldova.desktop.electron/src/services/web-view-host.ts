@@ -895,6 +895,8 @@ export class WebViewHost {
     const folder = session.locateFolder();
     const cache = new WebViewCacheGuard(session, this.check, this.log, Object.isNull(folder) ? null : new WebViewCacheSign(folder));
     this.followSpelling(session);
+    session.prepareWorkers?.(t => WebViewPrivacyGuard.readWorkerScript(this.privacies.get(WebViewProfile.idOf(partition)) ?? null, t),
+      () => this.log(Resources.formatWorkerScriptFailed(partition)));
     session.setPermissionRequestHandler((contents, permission, callback, request) => {
       const open = this.findByContents(contents?.id);
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {

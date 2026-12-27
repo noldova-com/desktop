@@ -676,6 +676,12 @@ export class Resources {
   public static readonly frameTarget: string = "iframe";
   public static readonly workerTarget: string = "worker";
   public static readonly serviceWorkerTarget: string = "service_worker";
+  public static readonly workerPreloadType: "service-worker" = "service-worker";
+  public static readonly workerPreloadFile: string = "../worker-preload.cjs";
+  public static readonly workerStatusEvent: "running-status-changed" = "running-status-changed";
+  public static readonly workerStarting: string = "starting";
+  public static readonly workerScriptChannel: string = "desktop:workerScript";
+  public static readonly workerScriptFailedChannel: string = "desktop:workerScriptFailed";
   public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
   public static readonly secureScheme: string = "https:";
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
@@ -4480,6 +4486,10 @@ export class Resources {
 
   public static formatOriginReferrer(origin: string): string {
     return `${origin}/`;
+  }
+
+  public static formatWorkerScriptFailed(partition: string): string {
+    return `A service worker of ${partition} runs without its profile's privacy settings: ${Resources.workerScriptFailed}`;
   }
 
   public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {

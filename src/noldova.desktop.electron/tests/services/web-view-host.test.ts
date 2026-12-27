@@ -5044,6 +5044,23 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async givesAServiceWorkerItsProfilesScriptAsItIsWhenTheWorkerStartsAndLogsOneThatFails(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewDeclaration.fromJson({ privacy: { settings: true, script: true } }));
+    await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const before = session.readWorkerScript?.("https://example.com/");
+    const privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, undefined, "void 0;").toJson();
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy }));
+
+    const after = session.readWorkerScript?.("https://example.com/");
+    session.failWorkerScript?.();
+
+    Assert.isNull(before);
+    Assert.areEqual(Resources.formatPrivacyScript("void 0;", "https://example.com"), after);
+    Assert.areEqual(Resources.formatWorkerScriptFailed(WebViewHostTests.PARTITION), harness.logs.join("|"));
+  }
+
+  @TestMethod
   public async asksForNoPageWhenAPopUpsVideoTakesTheSmallWindow(): Promise<void> {
     const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);

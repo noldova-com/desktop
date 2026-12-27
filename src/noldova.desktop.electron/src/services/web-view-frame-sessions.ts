@@ -118,7 +118,7 @@ export class WebViewFrameSessions {
       this.printGuard.endFrame(ended);
     }
     if (method === Resources.workerRestartedEvent && this.workers.has(session))
-      setImmediate(() => void this.privacyGuard.startWorkerAsync(guest, this.privacyGuard.pageControls, session, true));
+      setImmediate(() => void this.privacyGuard.startWorkerAsync(guest, this.privacyGuard.pageControls, session, this.workers.get(session) !== Resources.serviceWorkerTarget));
     if (method !== Resources.attachedToTargetEvent)
       return;
     const reader = JsonReader.fromValue(params);
@@ -135,7 +135,7 @@ export class WebViewFrameSessions {
       this.sessions.add(target);
     if (!isWorker && !Object.isNull(info) && info.hasField(Resources.targetIdField))
       this.frames.set(info.readString(Resources.targetIdField), target);
-    setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, target, isWaiting)
+    setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, target, isWaiting && type !== Resources.serviceWorkerTarget)
       : this.startAsync(guest, controls, target, page, isInPdf).catch((error: unknown) => this.noteFailure(String(error)))));
   }
 

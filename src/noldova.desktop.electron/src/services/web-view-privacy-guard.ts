@@ -48,6 +48,12 @@ export class WebViewPrivacyGuard {
     this.script = new WebViewPageScript(view, log);
   }
 
+  public static readWorkerScript(privacy: WebViewPrivacy | null, scope: string): string | null {
+    const origin = WebViewPrivacyGuard.readOrigin(scope);
+    return Object.isNull(privacy) || Object.isNull(privacy.script) || Object.isNull(origin) || WebViewSite.isExempt(scope, privacy.exemptSites) ? null
+      : Resources.formatPrivacyScript(privacy.script, origin);
+  }
+
   public get isPrepared(): boolean {
     return !Object.isNull(this.wantedOrigin);
   }

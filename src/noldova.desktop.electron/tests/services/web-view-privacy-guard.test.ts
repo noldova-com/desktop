@@ -473,6 +473,15 @@ export class WebViewPrivacyGuardTests {
   }
 
   @TestMethod
+  public readsTheProfilesScriptForAServiceWorkerByItsOwnSite(): void {
+    const privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, ["exempt.org"], "void 0;");
+    const read = (scope: string, given: WebViewPrivacy | null = privacy): string | null => WebViewPrivacyGuard.readWorkerScript(given, scope);
+
+    Assert.areEqual(Resources.formatPrivacyScript("void 0;", "https://example.com"), read("https://example.com/app/"));
+    Assert.areEqual(",,,", [read("https://www.exempt.org/"), read("no address"), read("https://example.com/", null), read("https://example.com/", new WebViewPrivacy())].join());
+  }
+
+  @TestMethod
   public async logsAWorkerItCantStartUnlessItHasGone(): Promise<void> {
     const guard = this.create();
     const guest = this.createGuest();
@@ -505,7 +514,7 @@ export class WebViewPrivacyGuardTests {
 
     const first = await prepareAsync(WebViewPrivacyGuardTests.PAGE);
     const same = await prepareAsync(`${WebViewPrivacyGuardTests.PAGE}next`);
-    const attached = [await attachAsync("iframe", true), await attachAsync("worker", true), await attachAsync("worker", false)];
+    const attached = [await attachAsync("iframe", true), await attachAsync("worker", true), await attachAsync("worker", false), await attachAsync("service_worker", true)];
     const other = await prepareAsync("https://example.net/");
     const exempt = await prepareAsync("https://exempt.org/");
     const after = await attachAsync("worker", true);
@@ -513,7 +522,7 @@ export class WebViewPrivacyGuardTests {
     Assert.areEqual(JSON.stringify([[source("https://example.com")]]), first);
     Assert.areEqual("[]", same);
     Assert.areEqual(["Page.enable,Runtime.addBinding,Target.setAutoAttach,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
-      "Target.setAutoAttach,Runtime.evaluate,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
+      "Target.setAutoAttach,Runtime.evaluate,Runtime.evaluate,Runtime.runIfWaitingForDebugger", ...Array<string>(2).fill("Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger")].join("|"), attached.join("|"));
     Assert.areEqual(JSON.stringify([["script-1"], [source("https://example.net")]]), other);
     Assert.areEqual(JSON.stringify([["script-1"]]), exempt);
     Assert.areEqual("Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", after);
