@@ -251,18 +251,21 @@ export class BackgroundReadsTests {
     using database = await BackgroundReadsTests.openAsync(new DataDirectory(folder.path));
     using answers = new WorkerAnswersFixture();
     const bytes = new Uint8Array([1]);
-    const values = ["asked", bytes];
+    const shared = new Uint8Array(new SharedArrayBuffer(4), 1, 2);
+    shared.set([3, 4]);
+    const values = ["asked", bytes, shared];
 
     answers.isHolding = true;
     const first = database.readAllAsync(BackgroundReadsTests.ECHO, ["first"]);
-    const queued = database.readAllAsync("SELECT ? || hex(?) AS title", values);
+    const queued = database.readAllAsync("SELECT ? || hex(?) || hex(?) AS title", values);
     await WaitFixture.reachAsync("the first answer", () => answers.heldCount === 1);
     values[0] = "changed";
     bytes[0] = 2;
+    shared.fill(5);
     answers.isHolding = false;
     answers.release();
 
-    Assert.areEqual("first,asked01", BackgroundReadsTests.titlesOf([...await first, ...await queued]));
+    Assert.areEqual("first,asked010304", BackgroundReadsTests.titlesOf([...await first, ...await queued]));
   }
 
   @TestMethod
