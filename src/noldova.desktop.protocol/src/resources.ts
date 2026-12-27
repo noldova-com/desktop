@@ -185,6 +185,7 @@ export class Resources {
   public static readonly base64PaddingPattern: RegExp = /=+$/u;
   public static readonly pngSignatureLength: number = 8;
   public static readonly pngChunkFrameLength: number = 12;
+  public static readonly pngHeaderChunk: number = 0x49484452;
   public static readonly pngDataChunk: number = 0x49444154;
   public static readonly pngEndChunk: number = 0x49454e44;
   public static readonly pngChecksumPolynomial: number = 0xedb88320;

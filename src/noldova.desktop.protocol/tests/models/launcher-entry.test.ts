@@ -58,19 +58,25 @@ export class LauncherEntryTests {
     const [head, data, end] = [whole.subarray(0, 33), whole.subarray(33, -12), whole.subarray(-12)];
     const damaged = Buffer.from(data);
     damaged.writeUInt8(damaged.readUInt8(12) ^ 1, 12);
+    const packed = data.subarray(8, -4);
+    const [first, second] = [LauncherEntryTests.chunk("IDAT", packed.subarray(0, 5)), LauncherEntryTests.chunk("IDAT", packed.subarray(5))];
+    const text = LauncherEntryTests.chunk("tEXt", Buffer.from("Comment\0a", "latin1"));
 
     for (const parts of [
       [head, end], [head, LauncherEntryTests.chunk("IDAT", Buffer.alloc(0)), end], [head, Buffer.alloc(300), end], [head, damaged, end], [head, data], [head, data, end.subarray(0, -1)],
-      [head, Buffer.alloc(12, 0xff), data, end], [head, data, end, Buffer.alloc(3)], [head, data, LauncherEntryTests.chunk("IEND", Buffer.alloc(0)), end]])
+      [head, Buffer.alloc(12, 0xff), data, end], [head, data, end, Buffer.alloc(3)], [head, data, LauncherEntryTests.chunk("IEND", Buffer.alloc(0)), end],
+      [head, data, LauncherEntryTests.chunk("IEND", Buffer.from("a"))], [head, head.subarray(8), data, end], [head, first, text, second, end],
+      [head, LauncherEntryTests.chunk("IDAT", Buffer.alloc(0)), text, data, end]])
       Assert.areEqual("image", Assert.throws(() => create(...parts), ArgumentException).parameterName);
     Assert.areEqual(LauncherEntryTests.IMAGE, create(head, data, end).image);
+    Assert.isNotNull(create(head, text, first, second, text, end).image);
   }
 
   @TestMethod
   public takesAnImageOfAtMost16384Bytes(): void {
     const whole = Buffer.from(LauncherEntryTests.IMAGE.slice(LauncherEntryTests.IMAGE.indexOf(",") + 1), "base64");
     const pad = (length: number): string => `data:image/png;base64,${Buffer.concat([
-      whole.subarray(0, -12), LauncherEntryTests.chunk("tEXt", Buffer.alloc(length - whole.length - 12, "a")), whole.subarray(-12)]).toString("base64")}`;
+      whole.subarray(0, -12), LauncherEntryTests.chunk("tEXt", Buffer.concat([Buffer.from("Comment\0", "latin1"), Buffer.alloc(length - whole.length - 20, "a")])), whole.subarray(-12)]).toString("base64")}`;
     const create = (image: string): LauncherEntry => new LauncherEntry(LauncherEntryTests.NAME, "New note", LauncherEntryTests.OPEN, image);
 
     Assert.areEqual(pad(16_384), create(pad(16_384)).image);
