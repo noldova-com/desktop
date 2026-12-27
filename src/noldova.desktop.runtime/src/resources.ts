@@ -271,7 +271,8 @@ export class Resources {
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
   public static readonly backupPagesPerStep: number = 1024;
-  public static readonly backupStepsPerFlush: number = 8;
+  public static readonly backupStepBytes: number = 4_194_304;
+  public static readonly backupFlushBytes: number = 33_554_432;
   public static readonly snapshotRetryPause: number = 50;
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;

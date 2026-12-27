@@ -15,43 +15,37 @@ import { Resources } from "../../resources.js";
 export class CopyFlush {
   private readonly flushAsync: () => Promise<void>;
   private readonly failures: unknown[] = [];
-  private steps: number = 0;
+  private flushed: number = 0;
   private running: Promise<void> | null = null;
 
   public constructor(flushAsync: () => Promise<void>) {
     this.flushAsync = flushAsync;
   }
 
-  public static async runAsync(file: string, copyAsync: (step: () => void) => Promise<void>): Promise<void> {
+  public static async runAsync(file: string, copyAsync: (flush: CopyFlush) => Promise<void>): Promise<void> {
     const handle = await open(file, Resources.existingWriteFlag);
-    try {
-      const flush = new CopyFlush(() => handle.sync());
+    const flush = new CopyFlush(() => handle.sync());
+    const failures: unknown[] = [];
+    for (const partAsync of [() => copyAsync(flush), () => flush.endAsync(), () => handle.close()])
       try {
-        await copyAsync(() => flush.step());
+        await partAsync();
       }
-      finally {
-        await flush.waitAsync();
+      catch (error) {
+        failures.push(error);
       }
-      flush.requireFlushed();
-    }
-    finally {
-      await handle.close();
-    }
+    if (failures.length > 0)
+      throw failures[0];
   }
 
-  public step(): void {
-    this.steps += 1;
-    if (this.steps < Resources.backupStepsPerFlush || !Object.isNull(this.running))
+  public note(written: number): void {
+    if (written - this.flushed < Resources.backupFlushBytes || !Object.isNull(this.running))
       return;
-    this.steps = 0;
+    this.flushed = written;
     this.running = this.startAsync();
   }
 
-  public async waitAsync(): Promise<void> {
+  public async endAsync(): Promise<void> {
     await this.running;
-  }
-
-  public requireFlushed(): void {
     if (this.failures.length > 0)
       throw this.failures[0];
   }

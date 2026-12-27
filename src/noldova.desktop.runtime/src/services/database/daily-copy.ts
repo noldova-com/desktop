@@ -128,12 +128,12 @@ export class DailyCopy {
     try {
       const row = snapshot.connection.prepare(Resources.pageSizeStatement).get();
       const pageSize = Number(row?.[Resources.pageSizeColumn]);
-      await CopyFlush.runAsync(this.file, step => DatabaseIo.runAsync(this.file, async () => {
+      await CopyFlush.runAsync(this.file, flush => DatabaseIo.runAsync(this.file, async () => {
         await backup(snapshot.connection, this.file, {
-          rate: Resources.backupPagesPerStep,
+          rate: Resources.backupStepBytes / pageSize,
           progress: t => {
             this.checkStep(t.remainingPages * pageSize);
-            step();
+            flush.note((t.totalPages - t.remainingPages) * pageSize);
           }
         });
       }));
