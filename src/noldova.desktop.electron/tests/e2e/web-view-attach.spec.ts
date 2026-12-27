@@ -82,13 +82,14 @@ function readGuestAsync(mainProcess: MainProcessFixture, contentsId: number, par
 function countChecksAsync(window: Page): Promise<void> {
   return window.evaluate(() => {
     const read = Object.getOwnPropertyDescriptor(Node.prototype, "isConnected")?.get;
-    for (const guest of document.querySelectorAll("webview"))
-      Object.defineProperty(guest, "isConnected", {
-        get: (): unknown => {
-          guest.setAttribute("data-checks", String(Number(guest.getAttribute("data-checks")) + 1));
-          return read?.call(guest);
-        }
-      });
+    Object.defineProperty(Node.prototype, "isConnected", {
+      configurable: true,
+      get(this: Node): unknown {
+        if (this instanceof Element && this.localName === "webview")
+          this.setAttribute("data-checks", String(Number(this.getAttribute("data-checks")) + 1));
+        return read?.call(this);
+      }
+    });
   });
 }
 
@@ -207,6 +208,7 @@ test.describe("web view attach", () => {
     await mainProcess.application.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.webContents.prependOnceListener("will-attach-webview", event => event.preventDefault());
     });
+    await countChecksAsync(window);
     await CommandSearchFixture.searchAsync(window, "Open the page");
     await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
     await window.keyboard.press("Enter");
@@ -214,7 +216,6 @@ test.describe("web view attach", () => {
     for (const view of views)
       await expect(view).toHaveAttribute("data-view", /./);
     const [pageless, missed] = await Promise.all(views.map(t => t.getAttribute("data-view")));
-    await countChecksAsync(window);
     await expect.poll(named).toEqual([missed]);
 
     const [pagelessBefore = 0, missedBefore = 0] = await readChecksAsync(window);
