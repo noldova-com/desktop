@@ -70,10 +70,11 @@ export class WebViewHistorySwipe {
 
   public begin(): void {
     const isUnderWay = this.phase === ScrollPhase.Begin || this.phase === ScrollPhase.Coast;
+    const isNew = isUnderWay ? this.isFresh : Object.isNull(this.ending);
     this.isPageScrolling = true;
     this.begunAt = this.now();
-    this.isRefused = isUnderWay && !this.isFresh;
-    if (isUnderWay ? this.isFresh : Object.isNull(this.ending))
+    this.isRefused = !isNew;
+    if (isNew)
       this.start();
     else
       this.stay();

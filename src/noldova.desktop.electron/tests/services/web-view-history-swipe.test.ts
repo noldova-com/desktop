@@ -356,6 +356,31 @@ export class WebViewHistorySwipeTests {
   }
 
   @TestMethod
+  @TestData(ScrollPhase.Lift)
+  @TestData(ScrollPhase.End)
+  public async startsAnewForFingersToldAfterTheirScrollBeganRightAfterAShortSwipe(before: ScrollPhase): Promise<void> {
+    this.touch();
+    this.move(-120);
+    this.swipe.notePhase(ScrollPhase.Lift);
+    this.swipe.notePhase(before);
+    this.swipe.settle();
+    await this.passAsync(50);
+    this.swipe.begin();
+    await this.passAsync(10);
+    this.swipe.notePhase(ScrollPhase.Begin);
+    this.move(-120);
+    await this.passAsync(500);
+    const underTheDistance = this.told.join(",");
+    this.move(-120);
+    await this.passAsync(500);
+    const beforeTheLift = this.told.join(",");
+    await this.liftAsync();
+
+    Assert.areEqual("|show Back", `${underTheDistance}|${beforeTheLift}`);
+    Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
   public async goesOnceAFrameAnswersAfterTheLift(): Promise<void> {
     this.touch();
     this.swipe.settle();

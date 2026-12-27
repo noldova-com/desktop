@@ -421,6 +421,7 @@ A view with nothing to go back or forward to stays where it is.
   A flick that is shorter when the fingers lift goes as soon as the scroll that follows it by itself reaches that length.
   Fingers that pull back under that length take the arrow away, and the view stays where it is.
   When they lift on their way back but still above it, the scroll that follows decides: the view moves only if that ends above the length too.
+  A page that is busy from before the pull back until after the lift tells of it too late, and the view moves.
   The scroll that follows a swipe never moves the view a second time.
   The [fingers on the trackpad](ARCHITECTURE.md#code) are heard from macOS; an app that can't hear them waits until the scroll has ended by itself, about a second after a quick swipe.
   It counts only when it is mostly sideways, and when nothing under the pointer can scroll further that way as it begins; over a frame, the pages around it count too.
