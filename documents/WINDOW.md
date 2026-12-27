@@ -222,6 +222,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Before any view closes, the reset runs the save steps of each part that owns one of those views, as on closing, and again for a view opened while they run; a step that rejects leaves the layout as it was, with a notification naming the module, so the person can reset again once it saves.
   The reset saves at most three times: when the third pass's save steps open another view still, it stops as if a step had rejected, naming the module that owns that view.
 - The saved layout restores the person's workspace, its toolbars, each view's and document's toolbar band and its docks, without opening unrelated content as a side effect, and keeps the place of a tab whose module is absent.
+  Such a tab doesn't show, and the tab commands, a drop and the focus after a close go by the tabs that show: no command selects, passes or closes it, and Move to lists and numbers the groups that show.
+  When the active tab closes or moves away, the most recently active tab that shows becomes active, and is saved so.
+  The same holds for the tab that shows in the place of an absent active one.
   A tab saved under a document's former name reopens as that document, as [MODULES.md](MODULES.md#former-names) says.
   It keeps each open document's title, so a restored or background tab shows its title before its module titles it again; a title the module gives wins.
   Documents the person, the shell or a module asks for while the saved layout loads open once it has loaded, in the order they were asked for, so the last one asked for ends in front, as when the layout was already there.
@@ -342,7 +345,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A pane that [moves through its own history](WEB-VIEWS.md#back-and-forward-in-a-pane), such as a browser's, takes the mouse's back and forward buttons over it and the keys of Back and Forward while it has the focus; the buttons do nothing anywhere else.
   Back and Forward skip a place whose view has no listener, whose instance's tab is closed or that its part forgot with `forgetPlace`, drop a module's places when its part deactivates, and step from a place back to the document shown under it, though that document is the active one.
   A document closed since, by the person, by its part or by the next preview, stays a place: going to it opens it again as a preview with the title and breadcrumb it last had.
-  They skip a document its part forgot and one whose module no longer offers it.
+  They skip a document its part forgot, one whose module no longer offers it, and a closed one whose module is off.
   Their keys are Alt+Left and Alt+Right on Windows and Linux, and Cmd+[ and Cmd+] on macOS, where Option+Left moves by a word in text.
 - A menu row shows its command's title and icon, unless it gives its own: a declared item may give a label, and a row a window part supplies to a dynamic group, a `MenuRowContribution`, a label and a Material Symbols icon, which it shows in a menu, a submenu, a tab row's buttons, a toolbar and search.
   A choice shows its place's checked row's title and icon, or its place's title and icon when no row is checked, and its place's icon when the checked row has none.
@@ -528,7 +531,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   While a module is failed or blocked, a status bar item opens it; a failed module's views keep their places and say why it didn't start, and nothing retries.
   A view or document whose component fails to load shows its module's failure card in its place, saying its page could not be loaded, and the window reports the failure once; a shell page that fails to load stays empty, and the window reports it once.
   An off module, as [MODULES.md](MODULES.md#lifecycle) says, shows as off, its views and documents keep their places, their tabs marked off rather than failed, and say it is off, with its setting's checkbox to turn it on where a failed view gives its cause, and no status bar item calls for it.
-  A module that depends on it, directly or through other blocked modules, is blocked by it and says so, but its tabs are marked off too, and no status bar item calls for it, since the person turned it off.
+  A module that depends on it, directly or through other blocked modules, is blocked by it and says so, but its tabs, its documents' included, are marked off too, and no status bar item calls for it, since the person turned it off.
   The window writes one change to a switch at a time, in the order they were made, so a change still saving its modules before it turns them off never writes over a later one.
   The Modules document gives every module that has a switch setting its checkbox, on or off, under Switch.
   A module unavailable on the platform, as [MODULES.md](MODULES.md#lifecycle) says, shows as unavailable with its cause, its icon muted as an off module's, with no Switch, no Copy details and no Open log folder; it and the modules it blocks are marked off rather than failed, and no status bar item calls for them, since nothing can make it run there.

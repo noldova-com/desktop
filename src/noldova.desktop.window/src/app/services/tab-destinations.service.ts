@@ -28,7 +28,7 @@ export class TabDestinationsService {
 
   private itemsFor(context: JsonObject): readonly MenuItem[] {
     const key = JsonReader.fromValue(context).readOptionalString(Resources.tabArgument);
-    const layout = this.layout.layout();
+    const layout = this.layout.available();
     const tab = layout.groups.flatMap(t => t.tabs).find(t => t.key === key);
     return Object.isUndefined(tab) ? [] : layout.groups.filter(t => t.accepts(tab) && !t.has(tab))
       .map(t => MenuItem.ofCommand(Resources.moveTabToGroupCommand, { [Resources.groupArgument]: t.id }, this.labelOf(t, layout.documentGroups)));

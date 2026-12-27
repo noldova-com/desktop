@@ -128,7 +128,7 @@ export class DocumentHistoryService {
 
   private isAvailable(entry: DocumentTab | ViewPlace, layout: Layout, registry: ViewRegistry): boolean {
     if (entry instanceof DocumentTab)
-      return entry.isAvailable(registry);
+      return registry.hasDocument(entry.name) || (layout.isOpen(entry) && entry.isAvailable(registry));
     return this.listeners().has(entry.view) && (Object.isNull(entry.instance) || layout.isOpen(entry.tab));
   }
 }

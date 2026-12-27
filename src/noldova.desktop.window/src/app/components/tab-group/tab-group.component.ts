@@ -208,7 +208,7 @@ export class TabGroupComponent {
   }
 
   private focusAfterClose(): void {
-    const next = this.layout.layout().group(this.group().id)?.active ?? this.layout.currentGroup().active;
+    const next = this.layout.activeAfterClose(this.group().id);
     if (!Object.isNull(next))
       this.tabFocus.focusPage(next);
   }

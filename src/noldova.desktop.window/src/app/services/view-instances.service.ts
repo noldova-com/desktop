@@ -188,7 +188,7 @@ export class ViewInstancesService {
       return;
     this.closed.hush(tab);
     this.layout.close(tab);
-    const next = this.layout.layout().group(group.id)?.active ?? this.layout.currentGroup().active;
+    const next = this.layout.activeAfterClose(group.id);
     if (!Object.isNull(next))
       this.tabFocus.focusIfLostForModule(next);
   }
