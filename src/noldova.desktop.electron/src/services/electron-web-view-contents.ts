@@ -326,7 +326,7 @@ export class ElectronWebViewContents implements IWebViewContents {
     return Object.isUndefined(frame) || !Object.isUndefined(another) ? null : await frame.executeJavaScript(code);
   }
 
-  public async executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown> {
+  public async executeJavaScriptInNamedWorld(worldName: string, code: string, isPress: boolean = false): Promise<unknown> {
     const tree = await this.page.debugger.sendCommand(Resources.getFrameTreeMethod, {});
     const world = await this.page.debugger.sendCommand(Resources.createIsolatedWorldMethod,
       { [Resources.frameIdField]: tree.frameTree.frame.id, [Resources.worldNameField]: worldName });
@@ -334,7 +334,7 @@ export class ElectronWebViewContents implements IWebViewContents {
       await this.page.debugger.sendCommand(Resources.addBindingMethod,
         { [Resources.nameField]: Resources.linkBinding, [Resources.executionContextNameField]: worldName }).catch(() => undefined);
     const evaluated = await this.page.debugger.sendCommand(Resources.evaluateMethod,
-      { [Resources.contextIdField]: world.executionContextId, [Resources.expressionField]: code, [Resources.returnByValueField]: true });
+      { [Resources.contextIdField]: world.executionContextId, [Resources.expressionField]: code, [Resources.returnByValueField]: true, [Resources.userGestureField]: isPress });
     return evaluated.result.value;
   }
 

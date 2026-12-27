@@ -276,6 +276,9 @@ export class WebViewMenuTests {
     Assert.areEqual("PauseMedia,UnmuteMedia,StopLoopingMedia,HideMediaControls",
       show(player, { ...capable, isMuted: true, isLooping: true, isControlsVisible: true }));
     Assert.areEqual("PauseMedia", show({ ...player, mediaType: "audio", frameURL: "https://example.com/frame" }, {}));
+    Assert.areEqual("PauseMedia,OpenPictureInPicture|PauseMedia", [
+      show(player, { canShowPictureInPicture: true }), show(player, { canShowPictureInPicture: true, isShowingPictureInPicture: true })
+    ].join("|"));
     Assert.areEqual("||||", [
       show({ ...player, menuSourceType: "keyboard" }, capable),
       show(player, { ...capable, inError: true }),
@@ -357,6 +360,22 @@ export class WebViewMenuTests {
     Assert.areEqual("440 260,440 260", points.join(","));
     Assert.areEqual(3, contents.isolated.length);
     Assert.isTrue(contents.isolated.every(t => t.startsWith("noldova.media ") && t.includes("find(document, 20, 30)") && t.includes("switch (\"PlayMedia\")")));
+  }
+
+  @TestMethod
+  public async movesTheVideoAtTheMenusPointAsThePersonsPressInTheWorldThatHearsVideos(): Promise<void> {
+    const menu = new WebViewMenu(new FakeWebViewSession(), null, WebViewMenuTests.neverAsync);
+    const contents = new FakeWebViewContents(1);
+    contents.zoomFactor = 2;
+    contents.onIsolated = () => Promise.resolve(true);
+    menu.notePress({ type: "mouseDown", button: "right", x: 40, y: 60 }, false, false);
+    const shown = menu.show(WebViewMenuParamsFixture.create(WebViewMenuTests.PLAYER, {}, { canShowPictureInPicture: true }));
+
+    const isMoved = await menu.actAsync(contents, shown.number, WebViewMenuAction.OpenPictureInPicture, undefined);
+
+    Assert.isTrue(isMoved);
+    Assert.areEqual(1, contents.isolated.length);
+    Assert.isTrue(contents.isolated.every(t => t.startsWith("noldova.prints pressed ") && t.includes("find(document, 20, 30)")));
   }
 
   @TestMethod

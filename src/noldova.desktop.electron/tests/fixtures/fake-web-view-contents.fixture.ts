@@ -349,12 +349,12 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.onIsolated();
   }
 
-  public executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown> {
+  public executeJavaScriptInNamedWorld(worldName: string, code: string, isPress: boolean = false): Promise<unknown> {
     if (worldName === FakeWebViewContents.LINK_WORLD) {
       this.links.push(code);
       return this.onLink(code);
     }
-    this.isolated.push(`${worldName} ${code}`);
+    this.isolated.push(`${worldName} ${isPress ? "pressed " : String.empty}${code}`);
     return this.onIsolated();
   }
 

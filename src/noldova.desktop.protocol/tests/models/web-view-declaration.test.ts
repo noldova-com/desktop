@@ -89,6 +89,18 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public hasTheButtonOnItsVideosOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ videoButton: true });
+
+    Assert.isTrue(declaration.videoButton);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"videoButton\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isTrue(new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, [], false, true).videoButton);
+    Assert.isFalse(WebViewDeclaration.fromJson({ videoButton: false }).videoButton);
+    Assert.isFalse(new WebViewDeclaration().videoButton);
+    Assert.areEqual("$.videoButton", Assert.throws(() => WebViewDeclaration.fromJson({ videoButton: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public namesTheBrowserItsViewsPresentOnlyWhenItSaysSo(): void {
     const declaration = WebViewDeclaration.fromJson({ browser: { name: "SampleBrowser", version: "1.2.3" } });
 

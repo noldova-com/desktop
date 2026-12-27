@@ -14,7 +14,7 @@ export class WebViewMenuActionTests {
   @TestMethod
   public namesEveryValueByItsMember(): void {
     Assert.areEqual("Undo,Redo,Cut,Copy,Paste,PasteAndMatchStyle,Delete,SelectAll,ReplaceMisspelling,AddToDictionary,CopyImage,"
-      + "PlayMedia,PauseMedia,MuteMedia,UnmuteMedia,LoopMedia,StopLoopingMedia,ShowMediaControls,HideMediaControls,Inspect",
+      + "PlayMedia,PauseMedia,MuteMedia,UnmuteMedia,LoopMedia,StopLoopingMedia,ShowMediaControls,HideMediaControls,OpenPictureInPicture,Inspect",
       Object.values(WebViewMenuAction).join(","));
   }
 }

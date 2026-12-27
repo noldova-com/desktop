@@ -1241,6 +1241,11 @@ export declare enum WebViewMenuAction {
   HideMediaControls = "HideMediaControls",
 
   /**
+   * Moves the video into the engine's small window, which stays above other programs.
+   */
+  OpenPictureInPicture = "OpenPictureInPicture",
+
+  /**
    * Opens the developer tools on the element at the point; offered only for a view opened to allow it.
    */
   Inspect = "Inspect"
@@ -5068,6 +5073,12 @@ export declare class WebViewDeclaration {
   public readonly history: boolean;
 
   /**
+   * Whether Desktop draws its Picture in picture button on a playing video of
+   * the module's pages while the person points at it.
+   */
+  public readonly videoButton: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -5090,6 +5101,8 @@ export declare class WebViewDeclaration {
    * default.
    * @param history Whether the pane takes the mouse's side buttons and the
    * history keys; `false` by default.
+   * @param videoButton Whether a video the person points at gets the Picture
+   * in picture button; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -5106,7 +5119,7 @@ export declare class WebViewDeclaration {
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
-    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean);
+    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, videoButton?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.

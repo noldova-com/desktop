@@ -26,5 +26,6 @@ export enum WebViewMenuAction {
   StopLoopingMedia = "StopLoopingMedia",
   ShowMediaControls = "ShowMediaControls",
   HideMediaControls = "HideMediaControls",
+  OpenPictureInPicture = "OpenPictureInPicture",
   Inspect = "Inspect"
 }
