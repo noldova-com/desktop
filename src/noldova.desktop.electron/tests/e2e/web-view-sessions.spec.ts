@@ -55,7 +55,7 @@ test.describe("web view sessions", () => {
     await mainProcess.checkpointAsync("web-view-session-back");
   });
 
-  test("a copy of a page that adds something at its top once it has loaded stands at the same line", async ({ mainProcess }) => {
+  test("a copy of a page that adds something at its top once it has scrolled stands at the same line", async ({ mainProcess }) => {
     await sessions.showTwoPagesAsync();
     await sessions.showLateAsync(60);
 

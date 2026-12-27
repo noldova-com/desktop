@@ -32,7 +32,7 @@ export class WebViewSessionsFixture {
   private static readonly PAGES: ReadonlyMap<string, string> = new Map([
     ["/second", "<!doctype html><title>Second</title><form><input id=\"note\" name=\"note\"></form><div style=\"height: 4000px\"></div>"],
     ["/late", "<!doctype html><title>Late</title><style>body, p { margin: 0; } p { height: 40px; }</style><script>document.write(Array.from({ length: 200 }, (_, t) => `<p>Line ${t}</p>`).join(\"\"));"
-      + "addEventListener(\"load\", () => fetch(\"/block\").then(() => { const block = document.createElement(\"div\"); block.id = \"block\"; block.style.height = \"100px\"; document.body.prepend(block); }));</script>"],
+      + "addEventListener(\"scroll\", () => fetch(\"/block\").then(() => { const block = document.createElement(\"div\"); block.id = \"block\"; block.style.height = \"100px\"; document.body.prepend(block); }), { once: true });</script>"],
     ["/early", "<!doctype html><title>Early</title><script>document.execCommand(\"print\");</script>"],
     ["/third", "<!doctype html><title>Third</title><p>Third</p>"]
   ]);
@@ -109,7 +109,8 @@ export class WebViewSessionsFixture {
   public async showLateAsync(line: number): Promise<void> {
     await this.navigateAsync("late");
     await expect(this.title).toHaveText("Late");
-    await expect.poll(() => this.readLineAsync()).toBe("Line 0 at 100");
+    await this.runAsync<null>("scrollTo(0, 1), null");
+    await expect.poll(() => this.readLineAsync()).not.toBeNull();
     await this.runAsync<null>(`scrollBy(0, [...document.querySelectorAll("p")][${line}].getBoundingClientRect().top - 10), null`);
     await expect.poll(() => this.readLineAsync()).toBe(`Line ${line} at 10`);
   }

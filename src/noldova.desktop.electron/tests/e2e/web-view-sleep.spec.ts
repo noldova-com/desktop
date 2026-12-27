@@ -65,7 +65,7 @@ test.describe("a sleeping web view", () => {
     await expect(forms.sessions.title).toHaveText("First");
   });
 
-  test("a page that adds something at its top once it has loaded comes back at the same line", async ({ mainProcess }) => {
+  test("a page that adds something at its top once it has scrolled comes back at the same line", async ({ mainProcess }) => {
     await forms.sessions.showLateAsync(60);
     expect(await sleepAsync(mainProcess)).toBe("Asleep");
 
