@@ -14,11 +14,21 @@ Each version's section is written by the pull request that changes the version, 
 - In an app that is a web browser, a device on the person's network opens by its name, such as `nas` or `printer.local`, when the person opens it themselves (#1628).
   A page, a link from another app or an agent opens no such name; "A name of the local network" in `WEB-VIEWS.md` has the rules.
   When a proxy is the reason that such a name doesn't open, the refusal carries the new `isProxied`.
+- In an app that is a web browser, a page can lead its own tab or pop-up to an address on this computer or its network, such as `http://127.0.0.1:1455`, as many command-line tools need for their sign-in (#1639).
+  Everything else a page from the internet asks of such an address stays refused, and so do names of the local network and the ports of the app's own endpoints.
+  `handle.navigateAsync` takes the new `pageOrigin` and `form`: a module sets `pageOrigin` for every address a page chose and the module opens in another view, such as a new tab, and hands back the new `form` of `NewWindowRequested`, so a sent form keeps what was filled in.
+  Without `pageOrigin`, a new tab a page asks for still can't open such an address.
+  "A local address the person opens" in `WEB-VIEWS.md` has the rules.
 - Stop also ends the loading of an address whose name is still looked up, and gives the page its boxes and its focus back (#1628).
 - When a page in a pop-up window asks for the person's security key and the key holds several accounts, the pop-up itself asks which one to use (#1623).
   The module no longer gets a list of accounts for a pop-up's request.
 - A web view no longer stays empty when its window misses that its page is ready (#1620).
 - A module hears that a new web view loads its first address also when the view's empty page still loads, so a new tab shows its Stop button at once (#1630).
+
+**Window**
+
+- A click on the window's title row or in a web page closes an open menu, popover or list (#1629, #1634).
+  This holds for one a module's window part opens too, and needs no change in the module.
 
 **Runtime**
 
@@ -26,7 +36,7 @@ Each version's section is written by the pull request that changes the version, 
 
 **Building an app**
 
-- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.136 <0.1.0`.
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.137 <0.1.0`.
 
 ## 0.0.91
 
