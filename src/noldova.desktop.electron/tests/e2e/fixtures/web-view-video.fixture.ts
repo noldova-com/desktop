@@ -85,7 +85,7 @@ export class WebViewVideoFixture {
   }
 
   public async pressAsync(): Promise<void> {
-    await this.pages.pressAsync(5, 5);
+    await this.pages.pressAsync(20, 20);
   }
 
   public async forbidForAMomentAsync(): Promise<void> {

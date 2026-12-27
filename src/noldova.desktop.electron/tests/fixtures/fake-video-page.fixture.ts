@@ -69,8 +69,8 @@ export class FakeVideoPage {
     video.tell(name, video, isTrusted);
   }
 
-  public press(name: string = "pointerup", isTrusted: boolean = true): void {
-    this.window.tell(name, this.window, isTrusted);
+  public press(name: string = "pointerup", isTrusted: boolean = true, element: string = "div", key?: string): void {
+    this.window.tell(name, { localName: element }, isTrusted, key);
   }
 
   public get heardNames(): readonly string[] {

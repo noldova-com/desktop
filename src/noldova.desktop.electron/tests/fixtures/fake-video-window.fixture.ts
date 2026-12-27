@@ -23,8 +23,8 @@ export class FakeVideoWindow extends EventTarget {
     this.heard.clear();
   }
 
-  public tell(name: string, target: object = this, isTrusted: boolean = true): void {
+  public tell(name: string, target: object = this, isTrusted: boolean = true, key?: string): void {
     for (const listener of [...this.heard.get(name) ?? []])
-      listener(new FakeVideoEvent(target, isTrusted));
+      listener(new FakeVideoEvent(target, isTrusted, name, key));
   }
 }

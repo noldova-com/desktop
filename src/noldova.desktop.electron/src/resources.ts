@@ -4074,8 +4074,10 @@ export class Resources {
     if (performance.now() < until)
       looking = setTimeout(look, ${Resources.videoLookInterval}, until);
   };
+  const reachesVideo = event => (event.type === "pointerup" || event.key === "Enter" || event.key === " ")
+    && /-|^(video|article|aside|blockquote|body|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(event.target.localName ?? "");
   const press = event => {
-    if (!event.isTrusted)
+    if (!event.isTrusted || !reachesVideo(event))
       return;
     clearTimeout(looking);
     look(performance.now() + ${Resources.videoLookLimit});

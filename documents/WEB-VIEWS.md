@@ -1629,6 +1629,7 @@ The engine asks for a press of the person's, shows one video at a time, and clos
   A video that gets there another way, such as by a module's script, leaves at once.
   A video the person moved there before the agent took the view stays.
 - The host hears the video in the same world of its own as the [print rule](#printing), which the page can't read or change.
+  Where no event of the page shows the move, it looks for the video, for 2 seconds and only after a press that can reach the engine's own video buttons: with the mouse, Enter or Space, on a video or on an element that can hide one.
 - Known limits: on macOS the small window doesn't stay above another program in full screen.
   A video in a [pop-up](#pop-ups) can move there too, but raises no event, so "Back to tab" brings no window forward.
   A page can pause or play its own video as it leaves, and so change `isAskedBack`.

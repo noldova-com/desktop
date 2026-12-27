@@ -415,15 +415,17 @@ export class WebViewSmallVideoTests {
   }
 
   @TestMethod
-  @TestData("pointerup", 0)
-  @TestData("keyup", 39)
-  public findsAVideoInOpenRootsForTwoSecondsAfterAPress(name: string, turns: number): void {
+  @TestData("pointerup", null, "div", 0)
+  @TestData("pointerup", null, "my-player", 1)
+  @TestData("keyup", "Enter", "video", 39)
+  @TestData("keyup", " ", "h2", 39)
+  public findsAVideoInOpenRootsForTwoSecondsAfterAPress(name: string, key: string | null, element: string, turns: number): void {
     const page = new FakeVideoPage();
     const video = new FakeVideo();
     try {
       page.judge(false);
-      page.press(name);
-      page.press(name);
+      page.press(name, true, element, key ?? undefined);
+      page.press(name, true, element, key ?? undefined);
       page.passTurns(turns);
       page.document.pictureInPictureElement = new FakeVideoHolder(new FakeVideoHolder(video, true), true);
       page.passTurns(1);
@@ -434,6 +436,29 @@ export class WebViewSmallVideoTests {
 
       Assert.areEqual("Entered,PlaysOn", page.notes.join(","));
       Assert.isFalse(page.isLooking);
+    }
+    finally {
+      page.restore();
+    }
+  }
+
+  @TestMethod
+  @TestData("keyup", "a", "div")
+  @TestData("keyup", "Shift", "body")
+  @TestData("pointerup", null, "a")
+  @TestData("pointerup", null, "button")
+  @TestData("pointerup", null, "h7")
+  @TestData("pointerup", null, null)
+  @TestData("keyup", "Enter", "textarea")
+  public looksForNoVideoAfterAPressThatCannotReachTheEnginesVideoButtons(name: string, key: string | null, element: string | null): void {
+    const page = new FakeVideoPage();
+    try {
+      page.judge(false);
+      page.document.pictureInPictureElement = new FakeVideo();
+      page.press(name, true, element ?? String.empty, key ?? undefined);
+
+      Assert.isFalse(page.isLooking);
+      Assert.areEqual("", page.notes.join(","));
     }
     finally {
       page.restore();
