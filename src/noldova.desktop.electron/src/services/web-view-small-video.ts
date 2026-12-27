@@ -219,7 +219,7 @@ export class WebViewSmallVideo {
   private hear(sent: Promise<unknown>): void {
     void sent.catch((error: unknown) => {
       const reason = String(error);
-      if (!Resources.goneWheelErrors.some(t => reason.includes(t)))
+      if (!Resources.goneVideoErrors.some(t => reason.includes(t)))
         this.log(Resources.formatWebViewVideoNotHeard(this.view, reason));
     });
   }

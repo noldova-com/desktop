@@ -712,6 +712,7 @@ export class Resources {
   public static readonly goneDocumentErrors: readonly string[] = ["No frame for given id found", "Frame with the given id was not found", "Could not create isolated world"];
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly goneWheelErrors: readonly string[] = [...Resources.goneFrameErrors, ...Resources.goneDocumentErrors, "Cannot find context with specified id"];
+  public static readonly goneVideoErrors: readonly string[] = [...Resources.goneWheelErrors, "Could not find object with given id"];
   public static readonly goneFilePageErrors: readonly string[] = [...Resources.goneFrameErrors, "Cannot find context with specified id", "No frame for given id found"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
@@ -1177,7 +1178,6 @@ export class Resources {
   public static readonly videoLookInterval: number = 50;
   public static readonly videoLookLimit: number = 2000;
   public static readonly videoDepthLimit: number = 20;
-  public static readonly videoGroup: string = "noldova.videos";
   public static readonly videoFollowScript: string = "globalThis.noldovaFollowVideo?.(document) ?? null";
   public static readonly videoFollowInRootScript: string = "function () { return globalThis.noldovaFollowVideo(this); }";
   public static readonly videoWatchAgainScript: string = "globalThis.noldovaWatchVideos?.()";

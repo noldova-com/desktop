@@ -227,6 +227,7 @@ export class WebViewSmallVideoTests {
   @TestData("No frame for given id found", "")
   @TestData("Session with given id not found.", "")
   @TestData("Cannot find context with specified id", "")
+  @TestData("Could not find object with given id", "")
   @TestData("Broken", "Web view 1 doesn't hear when a page's video moves to a small window or back: Error: Broken")
   public async logsOnlyAPageThatIsStillThereAndCantBeHeard(reason: string, expected: string): Promise<void> {
     this.guest.debugger.replies.set("Page.createIsolatedWorld", () => Promise.reject(new Error(reason)));
@@ -252,6 +253,21 @@ export class WebViewSmallVideoTests {
     Assert.areEqual("3,3", guest.sent.filter(t => t.method === "DOM.resolveNode").map(t => String(Reflect.get(t.params, "executionContextId"))).join(","));
     Assert.areEqual(guest.sent.length, guest.framed.filter(t => t.startsWith("a ")).length);
     Assert.areEqual(String.empty, `${this.told.join("|")}${this.logs.join("|")}`);
+  }
+
+  @TestMethod
+  public async letsGoOnlyOfItsOwnObjectsOnceASearchEnds(): Promise<void> {
+    const guest = this.guest.debugger;
+    const readGroups = (method: string): readonly string[] => guest.sent.filter(t => t.method === method).map(t => String(Reflect.get(t.params, "objectGroup")));
+    guest.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { objectId: "holder" } }));
+    guest.replies.set("DOM.describeNode", () => Promise.resolve({ node: {} }));
+
+    this.note(WebViewVideoNote.Hidden);
+    this.note(WebViewVideoNote.Hidden);
+    await Condition.waitAsync(() => readGroups("Runtime.releaseObjectGroup").length === 2);
+
+    Assert.areEqual(2, new Set(readGroups("Runtime.evaluate")).size);
+    Assert.areEqual(readGroups("Runtime.evaluate").join(","), readGroups("Runtime.releaseObjectGroup").join(","));
   }
 
   @TestMethod

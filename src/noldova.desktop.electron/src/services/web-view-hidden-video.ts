@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
+
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
@@ -16,6 +18,7 @@ export class WebViewHiddenVideo {
   private readonly guest: IWebViewContents;
   private readonly context: number;
   private readonly session: string | undefined;
+  private readonly group: string = randomUUID();
 
   private constructor(guest: IWebViewContents, context: number, session: string | undefined) {
     this.guest = guest;
@@ -29,7 +32,7 @@ export class WebViewHiddenVideo {
       await search.findAsync();
     }
     finally {
-      void guest.debugger.sendCommand(Resources.releaseObjectGroupMethod, { [Resources.objectGroupField]: Resources.videoGroup }, session).catch(() => undefined);
+      void guest.debugger.sendCommand(Resources.releaseObjectGroupMethod, { [Resources.objectGroupField]: search.group }, session).catch(() => undefined);
     }
   }
 
@@ -37,7 +40,7 @@ export class WebViewHiddenVideo {
     let holder = WebViewHiddenVideo.readObjectId(await this.sendAsync(Resources.evaluateMethod, {
       [Resources.contextIdField]: this.context,
       [Resources.expressionField]: Resources.videoFollowScript,
-      [Resources.objectGroupField]: Resources.videoGroup
+      [Resources.objectGroupField]: this.group
     }));
     for (let depth = 0; depth < Resources.videoDepthLimit && !Object.isNull(holder); depth += 1)
       holder = await this.enterAsync(holder);
@@ -52,12 +55,12 @@ export class WebViewHiddenVideo {
     const resolved = await this.sendAsync(Resources.resolveNodeMethod, {
       [Resources.backendNodeIdField]: root.readNumber(Resources.backendNodeIdField),
       [Resources.executionContextIdField]: this.context,
-      [Resources.objectGroupField]: Resources.videoGroup
+      [Resources.objectGroupField]: this.group
     });
     return WebViewHiddenVideo.readObjectId(await this.sendAsync(Resources.callFunctionMethod, {
       [Resources.objectIdField]: resolved.readObject(Resources.objectField).readString(Resources.objectIdField),
       [Resources.functionDeclarationField]: Resources.videoFollowInRootScript,
-      [Resources.objectGroupField]: Resources.videoGroup
+      [Resources.objectGroupField]: this.group
     }));
   }
 
