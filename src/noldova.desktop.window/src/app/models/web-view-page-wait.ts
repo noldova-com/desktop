@@ -9,15 +9,17 @@
 import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
+import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
+import type { WebViewPageCheck } from "./web-view-page-check.js";
 
 export class WebViewPageWait {
-  private readonly guest: Element;
-  private readonly checkPageAsync: (isLast: boolean) => Promise<boolean>;
+  private readonly guest: IWebViewGuest;
+  private readonly checkPageAsync: (isLast: boolean) => Promise<WebViewPageCheck>;
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private wait: number = 0;
   private checks: number = 0;
 
-  public constructor(guest: Element, checkPageAsync: (isLast: boolean) => Promise<boolean>) {
+  public constructor(guest: IWebViewGuest, checkPageAsync: (isLast: boolean) => Promise<WebViewPageCheck>) {
     this.guest = guest;
     this.checkPageAsync = checkPageAsync;
   }
@@ -38,10 +40,21 @@ export class WebViewPageWait {
   }
 
   private async checkAsync(wait: number): Promise<void> {
-    const isWithoutPage = this.guest.isConnected && await this.checkPageAsync(this.checks + 1 >= Resources.webViewPageCheckLimit);
-    if (wait !== this.wait)
+    const check = this.guest.isConnected ? await this.checkPageAsync(this.checks + 1 >= Resources.webViewPageCheckLimit) : null;
+    if (wait !== this.wait || !Object.isNull(check) && this.isConnectedPage(check.connectedPage))
       return;
-    this.checks = isWithoutPage ? this.checks + 1 : 0;
+    this.checks = check?.isWithoutPage === true ? this.checks + 1 : 0;
     this.schedule(wait);
+  }
+
+  private isConnectedPage(contentsId: number | null): boolean {
+    if (Object.isNull(contentsId))
+      return false;
+    try {
+      return this.guest.getWebContentsId() === contentsId;
+    }
+    catch {
+      return false;
+    }
   }
 }

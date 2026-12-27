@@ -42,6 +42,7 @@ import { ProductName } from "../models/product-name.js";
 import { ShownPageBox } from "../models/shown-page-box.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
+import type { WebViewPageCheck } from "../models/web-view-page-check.js";
 import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { CommandService } from "./command.service.js";
 import { DeveloperToolsLookService } from "./developer-tools-look.service.js";
@@ -311,7 +312,7 @@ export class WebViewService {
     this.end(handle, true);
   }
 
-  public checkPageAsync(handle: WebViewHandle, isLast: boolean): Promise<boolean> {
+  public checkPageAsync(handle: WebViewHandle, isLast: boolean): Promise<WebViewPageCheck> {
     return this.bridge.checkWebViewPageAsync(handle.moduleId, handle.id, isLast);
   }
 

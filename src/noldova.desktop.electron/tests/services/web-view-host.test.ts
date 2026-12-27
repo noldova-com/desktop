@@ -695,7 +695,7 @@ export class WebViewHostTests {
     const closedEarly = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length;
     const last = [await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true), await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true)];
 
-    Assert.areEqual("false,false,true,true|0|false,false", `${early.join(",")}|${closedEarly}|${last.join(",")}`);
+    Assert.areEqual("false,500,true,true|0|false,false", `${early.join(",")}|${closedEarly}|${last.join(",")}`);
     Assert.isNull(await navigation.answer);
     Assert.areEqual("1", WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").map(t => t["view"]).join(","));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 of browser got no page in time, so it was closed.").length);
@@ -722,10 +722,10 @@ export class WebViewHostTests {
       const next = await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", false);
       await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true);
 
-      answers.push(`${started.join(",")} ${String(next)} ${WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length}`);
+      answers.push(`${started.join(",")} ${next === guest.contents.id ? "its page" : String(next)} ${WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length}`);
     }
 
-    Assert.areEqual("false,false false 0|false,false true 1", answers.join("|"));
+    Assert.areEqual("false,false its page 0|false,false true 1", answers.join("|"));
   }
 
   @TestMethod
@@ -752,7 +752,7 @@ export class WebViewHostTests {
     await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
     await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true);
 
-    Assert.areEqual("0,0,0,0,0|false|{\"kind\":\"Started\"}|1", [counts.join(","), String(last), JSON.stringify(answer), loads()].join("|"));
+    Assert.areEqual(`0,0,0,0,0|${guest.contents.id}|{"kind":"Started"}|1`, [counts.join(","), String(last), JSON.stringify(answer), loads()].join("|"));
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 of browser had its page, but the window never said so, so the main process connected them.").length);
   }
