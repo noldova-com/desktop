@@ -19,8 +19,10 @@ class WorkerPreload {
   }
 
   public static runScript(): void {
-    const script: unknown = electron.ipcRenderer.sendSync(WorkerPreload.SCRIPT_CHANNEL);
-    if (typeof script !== "string")
+    let script = WorkerPreload.askForScript();
+    while (script !== null && typeof script !== "string")
+      script = WorkerPreload.askForScript();
+    if (script === null)
       return;
     try {
       WorkerPreload.run(script);
@@ -28,6 +30,10 @@ class WorkerPreload {
     catch {
       electron.ipcRenderer.send(WorkerPreload.FAILED_CHANNEL);
     }
+  }
+
+  private static askForScript(): unknown {
+    return electron.ipcRenderer.sendSync(WorkerPreload.SCRIPT_CHANNEL);
   }
 
   private static run(script: string): void {

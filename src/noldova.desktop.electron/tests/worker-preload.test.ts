@@ -38,6 +38,21 @@ export class WorkerPreloadTests {
   }
 
   @TestMethod
+  public asksAgainUntilTheAppAnswersWithAScriptOrWithNone(): void {
+    const ask = `ask ${Resources.workerScriptChannel} undefined`;
+    const withScript = new WorkerPreloadFixture();
+    const withoutScript = new WorkerPreloadFixture();
+
+    withScript.load({ error: "reply was never sent" }, undefined, "globalThis.marked = 1;");
+    withoutScript.load({ error: "reply was never sent" }, null);
+
+    Assert.areEqual([ask, ask, ask].join("|"), withScript.calls.join("|"));
+    Assert.areEqual("1", withScript.read("marked"));
+    Assert.areEqual([ask, ask].join("|"), withoutScript.calls.join("|"));
+    Assert.areEqual(1, withoutScript.ran.length);
+  }
+
+  @TestMethod
   public tellsTheAppOfAScriptThatFailsAndKeepsWhatItLeftOut(): void {
     for (const script of ["this is no script (", "throw new Error(\"Broken\");"]) {
       const preload = new WorkerPreloadFixture();

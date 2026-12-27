@@ -15,7 +15,7 @@ export class WorkerPreloadFixture {
   public readonly ran: string[] = [];
   private readonly world: Context = createContext();
 
-  public load(script: unknown): void {
+  public load(...answers: unknown[]): void {
     const { calls, ran, world } = this;
     runInContext("globalThis.WebTransport = class {}; globalThis.BackgroundFetchManager = class {}; globalThis.ServiceWorkerRegistration = class { get backgroundFetch() { return {}; } };", world);
     const require = createRequire(import.meta.url);
@@ -35,7 +35,7 @@ export class WorkerPreloadFixture {
       ipcRenderer: {
         sendSync: (channel: string): unknown => {
           calls.push(`ask ${channel} ${this.read("typeof WebTransport")}`);
-          return script;
+          return answers.shift();
         },
         send: (channel: string): unknown => calls.push(`send ${channel}`)
       }

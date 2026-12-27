@@ -31,7 +31,7 @@ test("a service worker from an earlier visit finds what the app leaves out gone,
   </script>`;
   const texts = new Map([["/page", "<!doctype html><title>Page</title>"], ["/register", register], ["/worker", worker], ["/found", "site site"]]);
   const server = createServer((request, response) => response
-    .writeHead(200, { "Content-Type": request.url === "/worker" ? "text/javascript" : "text/html", "Cache-Control": "no-store" }).end(texts.get((request.url ?? String.empty).split("?")[0] ?? String.empty) ?? String.empty));
+    .writeHead(200, { "Content-Type": request.url === "/worker" ? "text/javascript" : "text/html", "Cache-Control": "no-store", ...request.url === "/worker" ? { "Content-Security-Policy": "script-src 'self'" } : {} }).end(texts.get((request.url ?? String.empty).split("?")[0] ?? String.empty) ?? String.empty));
   server.listen(0);
   await once(server, "listening");
   try {
