@@ -779,6 +779,132 @@ describe("SettingsComponent", () => {
     expect(settings.calls).toEqual(["set desktop.mutedModules [\"notes\"]"]);
   });
 
+  it("keeps both of two quick changes to a list while the first is still on its way, and shows what is stored again when a change fails", async () => {
+    render();
+    await page.getByRole("treeitem", { name: "Notifications", exact: true }).click();
+    fixture.detectChanges();
+    const boxes = (): boolean[] => [...DomFixture.one(element(), "[data-setting='desktop.mutedModules']").querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map(t => t.checked);
+    let release: () => void = () => undefined;
+    settings.held = new Promise<void>(resolve => {
+      release = resolve;
+    });
+
+    await page.getByRole("checkbox", { name: "Notes notifications" }).click();
+    fixture.detectChanges();
+    await page.getByRole("checkbox", { name: "Reminder notifications" }).click();
+    fixture.detectChanges();
+    const waiting = boxes();
+    release();
+    await vi.waitFor(() => expect(settings.values().get("desktop.mutedModules")).toHaveLength(2));
+    await fixture.whenStable();
+    const stored = boxes();
+    settings.held = null;
+    settings.failure = new Error("The disk is full.");
+    await page.getByRole("checkbox", { name: "Notes notifications" }).click();
+    await vi.waitFor(() => expect(errors).toEqual([settings.failure]));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(settings.calls.map(t => t.split(" ").at(-1))).toEqual(["[\"notes\"]", "[\"notes\",\"reminder\"]", "[\"reminder\"]"]);
+    expect([waiting, stored, boxes()]).toEqual([[false, false], [false, false], [false, false]]);
+  });
+
+  it("keeps the text of an item being added to a list when an earlier change of the list fails and its item comes back", async () => {
+    settings.definitions.set([SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), [], "Notes", "Links")]);
+    settings.values.set(new Map([["notes.ignored", ["*.log", "dist"]]]));
+    render();
+    await page.getByRole("treeitem", { name: "Notes", exact: true }).click();
+    fixture.detectChanges();
+    const row = (): HTMLElement => DomFixture.one(element(), "[data-setting='notes.ignored']");
+    const listed = (): readonly string[] => DomFixture.all(row(), ".nol-setting-list-text").map(t => t.textContent ?? String.empty);
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+
+    await page.getByRole("button", { name: "Remove *.log" }).click();
+    fixture.detectChanges();
+    await page.getByRole("button", { name: "Add item" }).click();
+    await fixture.whenStable();
+    await userEvent.keyboard("*.tm");
+    const waiting = listed();
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    settings.held = null;
+    await userEvent.keyboard("p{Enter}");
+    await fixture.whenStable();
+
+    expect([waiting, listed().slice(0, 2)]).toEqual([["dist"], ["*.log", "dist"]]);
+    expect(settings.calls).toEqual(["set notes.ignored [\"dist\"]", "set notes.ignored [\"*.log\",\"dist\",\"*.tmp\"]"]);
+  });
+
+  it("saves over the edited item alone when two removals around it fail while its field is open", async () => {
+    settings.definitions.set([SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), [], "Notes", "Links")]);
+    settings.values.set(new Map([["notes.ignored", ["*.log", "dist", "*.bak"]]]));
+    render();
+    await page.getByRole("treeitem", { name: "Notes", exact: true }).click();
+    fixture.detectChanges();
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+
+    for (const name of ["Remove *.log", "Remove *.bak", "Edit dist"]) {
+      await page.getByRole("button", { name }).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    await userEvent.keyboard("{End}/ma");
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure, failure]));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    settings.held = null;
+    await userEvent.keyboard("ps{Enter}");
+    await fixture.whenStable();
+
+    expect(settings.calls.at(-1)).toBe("set notes.ignored [\"*.log\",\"dist/maps\",\"*.bak\"]");
+  });
+
+  it("saves over the edited item alone when another window resets a list after two edits of it are saved", async () => {
+    settings.definitions.set([SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), ["dist", "logs"], "Notes", "Links")]);
+    render();
+    await page.getByRole("treeitem", { name: "Notes", exact: true }).click();
+    fixture.detectChanges();
+    const editAsync = async (name: string, keys: string): Promise<void> => {
+      DomFixture.one(element(), `[aria-label='Edit ${name}']`).focus();
+      await userEvent.keyboard("{Enter}");
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await userEvent.keyboard(`{End}${keys}`);
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const showStoredAsync = async (items: readonly string[]): Promise<void> => {
+      await expect.poll(() => settings.values().get("notes.ignored")).toEqual(items);
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    settings.held = Promise.resolve();
+
+    await editAsync("logs", "/old{Enter}");
+    await showStoredAsync(["dist", "logs/old"]);
+    await editAsync("dist", "{Backspace}{Backspace}{Backspace}{Backspace}logs{Enter}");
+    await showStoredAsync(["logs", "logs/old"]);
+    await editAsync("logs", "/new");
+    settings.values.set(new Map());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await userEvent.keyboard("{Enter}");
+    await fixture.whenStable();
+
+    expect(settings.calls.map(t => t.split(" ").at(-1))).toEqual(["[\"dist\",\"logs/old\"]", "[\"logs\",\"logs/old\"]", "[\"dist\",\"logs/new\"]"]);
+  });
+
   it("shows a module's own page after its module's settings page under its title, loading until its component loads, then the component with its part's context, and leaves it when the page goes away", async () => {
     let release: (type: Type<unknown>) => void = () => undefined;
     ownPages.set([accountEntry(() => new Promise(resolve => {

@@ -509,6 +509,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
   Add item and Edit open a field in the item's place, with OK and Cancel at its end, and put the focus in it; Enter or OK saves the trimmed item, and Escape, Cancel or a blank item closes the field without a change, Escape not passing on.
   Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.
+  When the item with the focus goes for another reason, the focus goes to Add item, so the next key never changes another item.
+  An open field keeps its text when the items change under it, such as when an earlier change fails and is taken back: a new item's field stays, and an item's field stays while the list still has an item with the text it was opened for, at the nearest one.
+  Saving, and Remove, change only an item that still has that text in the newest list; when none has it, saving changes nothing and moves the typed text into the field for a new item.
   An item the module's check refuses keeps the field open with the typed text and the message under the field; a stored item it refuses shows the message under that item, which describes the item's Edit.
 - About shows the app's logo left of its name and version, the icon drawn dark in light mode and the one drawn light in dark mode, then the one-line description the app gives, the platform and processor, the links to the app's website, named by its host, and to its Releases, the update's state, with Check for updates beside Restart to update while an update is ready both in the same place whatever the line below them says about the last check, a newer version or a failure, and Check for updates disabled during the check or download of a newer one, and under Licenses the text the app gives and **Show license files**; it shows only what the app gives in `desktop.product.about`, as [BUILD.md](BUILD.md#an-apps-inputs) says, and its links open in the system's browser through the window's one path for links.
   **Show license files** asks the main process to open the `licenses` folder an installed app ships in its resources, its own license, those of Electron and Chromium, and the third-party notices; a development build has none, and About then says the files didn't open.
@@ -809,6 +812,7 @@ A web view needs no layer: it is a part of the page.
   It isn't posted as a notification, since the runtime that would show it may be what failed.
   A part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
+  A list, such as the muted modules or the spelling languages, shows each change at once and builds the next one on it, and shows what the runtime has again when a change isn't saved.
   Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.

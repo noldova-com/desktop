@@ -142,6 +142,29 @@ describe("ModuleSwitchService", () => {
     expect(calls).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off", "set clock.enabled true"]);
   });
 
+  it("tells each setting's last value given while its changes are on their way, a reset's default included, and none once they have ended or failed", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    let release: () => void = () => undefined;
+    confirming = new Promise<void>(resolve => {
+      release = resolve;
+    });
+
+    const first = switches.setAsync("notes.ignored", ["a"]);
+    const second = switches.setAsync("notes.ignored", ["a", "b"]);
+    const reset = switches.resetAsync(define("notes.enabled", true));
+    const given = [...switches.pending()];
+    release();
+    await first;
+    const between = switches.pending().get("notes.ignored");
+    await Promise.all([second, reset]);
+    const ended = switches.pending().size;
+    confirming = Promise.reject(new Error("The disk is full."));
+    await expect(switches.setAsync("notes.ignored", [])).rejects.toThrow("The disk is full.");
+
+    expect(given).toEqual([["notes.ignored", ["a", "b"]], ["notes.enabled", true]]);
+    expect([between, ended, switches.pending().size]).toEqual([["a", "b"], 0, 0]);
+  });
+
   it("writes true, and any setting that is no module's switch, without saving", async () => {
     isSaved = false;
     const switches = TestBed.inject(ModuleSwitchService);
