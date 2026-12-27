@@ -119,6 +119,98 @@ test("no page an agent controls asks for a security key or a passkey, in the pag
   await keys.expectHeardAsync();
 });
 
+test("no page an agent controls gets a security key through a function it kept from before, in the page or in a frame of another site", async ({ mainProcess }) => {
+  await using keys = await WebViewSecurityKeyFixture.openAsync(mainProcess);
+  const frame = await keys.addFrameAsync();
+  await keys.unplugAsync();
+  for (const place of [null, frame])
+    await keys.keepFunctionAsync(place);
+
+  await keys.controlAsync(true);
+  for (const place of [null, frame]) {
+    await keys.askKeptAsync(place);
+    await keys.expectAnswerAsync(process.platform === "win32" ? "waits" : "NotAllowedError", place);
+  }
+  if (process.platform === "win32")
+    await keys.touchAsync();
+  for (const place of [null, frame])
+    await keys.expectAnswerAsync("NotAllowedError", place);
+  await keys.expectHeardAsync();
+});
+
+test("a request with a signal of another frame is shown and cancelled as any other, and refused in a page an agent controls", async ({ mainProcess }) => {
+  await using keys = await WebViewSecurityKeyFixture.openAsync(mainProcess);
+  const signal = ", signal: other.signal";
+  await keys.readAsync("document.body.append(document.createElement(\"iframe\")); globalThis.other = new (document.querySelector(\"iframe\").contentWindow.AbortController)(); true");
+
+  if (process.platform !== "win32") {
+    await keys.askAsync(undefined, null, signal);
+    await keys.expectHeardAsync(keys.origin);
+    await keys.answerAsync();
+    await keys.expectAnswerAsync("NotAllowedError");
+    await keys.pressAsync();
+    await keys.askAsync(undefined, null, signal);
+    await keys.expectHeardAsync(keys.origin);
+    await keys.readAsync("other.abort(); true");
+    await keys.expectHeardAsync("ended");
+    await keys.expectAnswerAsync("AbortError");
+    await keys.readAsync("globalThis.other = new (document.querySelector(\"iframe\").contentWindow.AbortController)(); true");
+  }
+
+  await keys.controlAsync(true);
+  await keys.askAsync(undefined, null, signal);
+  await keys.expectAnswerAsync("NotAllowedError");
+  await keys.expectHeardAsync();
+});
+
+test("a page that changed its own objects is shown, cancelled and refused as any other", async ({ mainProcess }) => {
+  await using keys = await WebViewSecurityKeyFixture.openAsync(mainProcess);
+  await keys.readAsync(`(() => {
+    const ended = AbortSignal.abort();
+    globalThis.seen = [];
+    const options = Object.assign(document.all, { publicKey: { challenge: new Uint8Array(32), timeout: 600000 } });
+    globalThis.ask = () => {
+      globalThis.end = new AbortController();
+      const signal = Object.setPrototypeOf(end.signal, null);
+      globalThis.answers = ["waits", "waits"];
+      [options, { __proto__: null, publicKey: options.publicKey, signal }].forEach((t, index) => {
+        navigator.credentials.get(t).then(() => { answers[index] = "key"; }, error => { answers[index] = error.name; });
+      });
+      return true;
+    };
+    for (const name of ["signal", "once", "cancelable", "relatedTarget", "apply"])
+      Object.defineProperty(Object.prototype, name, { configurable: true, get() { seen.push(String(globalThis.event?.type)); return name === "signal" ? ended : undefined; } });
+    Object.defineProperty(AbortSignal, Symbol.hasInstance, { value: () => false });
+    AbortSignal.any = () => { seen.push("any"); return ended; };
+    return true;
+  })()`);
+
+  await keys.controlAsync(true);
+  await keys.readAsync("Object.defineProperty(document.all, \"signal\", { value: undefined, configurable: true }); ask()");
+  await expect.poll(() => keys.readAsync("answers.join()")).toBe("NotAllowedError,NotAllowedError");
+  await keys.controlAsync(false);
+  if (process.platform !== "win32") {
+    await keys.pressAsync();
+    await keys.readAsync("ask()");
+    await keys.expectHeardAsync(keys.origin);
+    await keys.answerAsync();
+    await expect.poll(() => keys.readAsync("answers.join()")).toMatch(/^(NotAllowedError|OperationError),(NotAllowedError|OperationError)$/);
+  }
+  expect(await keys.readAsync("seen.join()")).toBe("");
+});
+
+test("an open pop-up asks for no security key once an agent controls its view", async ({ mainProcess }) => {
+  await using keys = await WebViewSecurityKeyFixture.openAsync(mainProcess);
+  await keys.openPopUpAsync("/plain");
+
+  await keys.controlAsync(true);
+  await keys.askInPopUpAsync();
+
+  await expect.poll(() => keys.readPopUpAsync("globalThis.answer")).toBe("NotAllowedError");
+  await keys.expectHeardAsync();
+  await keys.closePopUpAsync();
+});
+
 test("on Windows a page keeps the engine's own functions and the module hears nothing of its requests", async ({ mainProcess }) => {
   test.skip(process.platform !== "win32", "Only Windows shows a window of its own.");
   await using keys = await WebViewSecurityKeyFixture.openAsync(mainProcess);

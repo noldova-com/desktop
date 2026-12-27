@@ -121,6 +121,22 @@ export class WebViewSecurityKeyFixture {
     }, [isTouched, isPopUp] as const);
   }
 
+  public unplugAsync(): Promise<void> {
+    return this.sendAsync("WebAuthn.disable");
+  }
+
+  public touchAsync(): Promise<void> {
+    return this.sendAsync("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", automaticPresenceSimulation: true } });
+  }
+
+  public async keepFunctionAsync(frame: string | null): Promise<void> {
+    await this.pages.readAsync("globalThis.kept = navigator.credentials.get.bind(navigator.credentials); true", frame);
+  }
+
+  public async askKeptAsync(frame: string | null): Promise<void> {
+    await this.pages.readAsync(WebViewSecurityKeyFixture.formatAsk(WebViewSecurityKeyFixture.ASK, String.empty).replace("navigator.credentials.get(", "kept("), frame);
+  }
+
   public async openPopUpAsync(address: string): Promise<void> {
     await this.pressAsync();
     expect(await this.mainProcess.application.evaluate(async ({ webContents }, url) => {
@@ -163,6 +179,13 @@ export class WebViewSecurityKeyFixture {
   public async answerLastAsync(name: string): Promise<void> {
     this.last = (await this.readHeardAsync()).at(-1) ?? null;
     await this.answerAsync(name);
+  }
+
+  private async sendAsync(method: string, params: object = {}): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }, [name, values]) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      await guest?.debugger.sendCommand(name, values);
+    }, [method, params] as const);
   }
 
   private async readHeardAsync(): Promise<readonly HeardKeyEvent[]> {

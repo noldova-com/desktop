@@ -738,6 +738,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.controlled;
   }
 
+  public openPopUpGuard(key: string): WebViewPrintGuard {
+    return this.printGuard.openPopUp(Resources.formatPopUpName(this.info.id), key);
+  }
+
+  public closePopUpGuard(guard: WebViewPrintGuard): void {
+    this.printGuard.closePopUp(guard);
+  }
+
   private async changeControlAsync(isControlled: boolean): Promise<boolean> {
     if (isControlled && this.permissions.holdsDevices)
       return false;

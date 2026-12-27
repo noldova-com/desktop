@@ -108,6 +108,47 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  public async keepsSecurityKeysFromAPageAndItsPopUpsInTheEngineWhileAnAgentControlsThem(): Promise<void> {
+    const [popUp, late, closed] = [new FakeWebViewContents(6), new FakeWebViewContents(7), new FakeWebViewContents(8)];
+    this.guard.start(this.guest);
+    this.guard.openPopUp("1's pop-up", "key-2").start(popUp);
+    const ended = this.guard.openPopUp("1's pop-up", "key-3");
+    ended.start(closed);
+    this.guard.closePopUp(ended);
+    const keys = (contents: FakeWebViewContents): string => contents.debugger.methods().filter(t => t.startsWith("WebAuthn.")).join(",");
+    const rules = (contents: FakeWebViewContents): number => contents.debugger.sent.filter(t => String(Reflect.get(t.params, "source")).includes("\"isControlled\":true")).length;
+    const before = [this.guest, popUp].map(keys).join(String.empty);
+
+    const isHeld = await this.guard.setControlledAsync(true);
+    this.guard.openPopUp("1's pop-up", "key-4").start(late);
+    const whileControlled = [this.guest, popUp, late, closed].map(t => `${keys(t)} ${rules(t)}`).join("|");
+    await this.guard.setControlledAsync(false);
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual(String.empty, before);
+    Assert.areEqual("WebAuthn.enable 1|WebAuthn.enable 1|WebAuthn.enable 1| 0", whileControlled);
+    Assert.areEqual("WebAuthn.enable,WebAuthn.disable|WebAuthn.enable,WebAuthn.disable|WebAuthn.enable,WebAuthn.disable|", [this.guest, popUp, late, closed].map(keys).join("|"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async givesNoAgentThePageWhenTheEngineDoesntKeepSecurityKeysFromItOrItsPopUp(isPopUps: boolean): Promise<void> {
+    const popUp = new FakeWebViewContents(6);
+    this.guard.start(this.guest);
+    const window = this.guard.openPopUp("1's pop-up", "key-2");
+    window.start(popUp);
+    (isPopUps ? popUp : this.guest).debugger.replies.set("WebAuthn.enable", () => Promise.reject(new Error("No keys")));
+
+    const isHeld = await this.guard.setControlledAsync(true);
+    window.reset();
+    const isHeldWithoutPopUp = await this.guard.setControlledAsync(true);
+
+    Assert.areEqual(`false,${String(isPopUps)}`, [isHeld, isHeldWithoutPopUp].join(","));
+    Assert.isTrue(this.logs.length > 0 && this.logs.every(t => t.includes("No keys")));
+  }
+
+  @TestMethod
   public async givesNoAgentThePageWhenTheEngineRefusesTheNewJudgeAndKeepsTheEarlierOneUntilTheNextIsIn(): Promise<void> {
     this.guard.start(this.guest);
     await yieldTurn();
@@ -481,7 +522,8 @@ export class WebViewPrintGuardTests {
 
     await this.guard.setControlledAsync(true);
 
-    Assert.areEqual(3, this.guest.debugger.sent.length);
+    Assert.areEqual(3, this.guest.debugger.methods().filter(t => t === WebViewPrintGuardTests.ADD).length);
+    Assert.isFalse(this.guest.debugger.methods().includes(WebViewPrintGuardTests.REMOVE));
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 

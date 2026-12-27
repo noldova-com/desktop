@@ -45,7 +45,7 @@ export class WebViewSecurityKey {
         break;
       case Resources.detachedFromTargetEvent:
         if (this.request?.guest === guest && this.request.session === JsonReader.fromValue(params).readString(Resources.sessionIdField))
-          this.settle();
+          this.settle(this.request);
         break;
     }
     return false;
@@ -92,7 +92,7 @@ export class WebViewSecurityKey {
     const request = this.request;
     if (Object.isNull(request) || (!Object.isNull(guest) && request.guest !== guest))
       return;
-    this.settle();
+    this.settle(request);
     this.stop(request.guest, request.context, request.session);
   }
 
@@ -104,7 +104,7 @@ export class WebViewSecurityKey {
     if (note === WebViewKeyNote.KeyAsked)
       this.ask(guest, origin, context, session);
     else if (note === WebViewKeyNote.KeyEnded && this.request?.isFrom(guest, context, session) === true)
-      this.settle();
+      this.settle(this.request);
     return note === WebViewKeyNote.KeyAsked || note === WebViewKeyNote.KeyEnded;
   }
 
@@ -133,7 +133,7 @@ export class WebViewSecurityKey {
     const frame: JsonObject = params.hasField(Resources.frameField) ? params.readObject(Resources.frameField).toJson() : {};
     if (String.isNullOrWhitespace(session) && !Object.isString(frame[Resources.parentIdField])) {
       if (this.request?.guest === guest)
-        this.settle();
+        this.settle(this.request);
     }
     else
       void this.endIfGoneAsync(guest);
@@ -148,14 +148,11 @@ export class WebViewSecurityKey {
     }
     catch {
       if (this.request === request)
-        this.settle();
+        this.settle(request);
     }
   }
 
-  private settle(): void {
-    const request = this.request;
-    if (Object.isNull(request))
-      return;
+  private settle(request: WebViewKeyRequest): void {
     this.request = null;
     request.settle(null);
     this.emit(WebViewEventKind.SecurityKeySettled, { [Resources.idField]: request.id });

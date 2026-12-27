@@ -141,6 +141,49 @@ export class WebViewKeyScriptTests {
   }
 
   @TestMethod
+  public async tellsOfARequestWithASignalOfAnotherFrameAndRefusesItForAnAgent(): Promise<void> {
+    using page = new FakeKeyPage();
+    page.judge(false);
+    page.hear();
+    page.run(`const read = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted").get;
+      class OtherSignal extends EventTarget { get aborted() { return read.call(this); } }
+      own = new AbortController();
+      other = Object.setPrototypeOf(own.signal, OtherSignal.prototype);`);
+
+    const asked = page.answerAsync("credentials.get({ publicKey: {}, signal: other })");
+    page.passTurn();
+    const whileOpen = page.notes.join("|");
+    page.stop();
+    const cancelled = await asked;
+    page.judge(true);
+
+    Assert.areEqual("NotAllowedError,NotAllowedError", [cancelled, await page.answerAsync("credentials.create({ publicKey: {}, signal: other })")].join(","));
+    Assert.areEqual("KeyAsked,https://example.com", whileOpen);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsItsRulesInAPageThatChangedItsOwnObjects(hidesPasskeys: boolean): Promise<void> {
+    using page = new FakeKeyPage(hidesPasskeys);
+    page.judge(false);
+    page.run(`seen = [];
+      const ended = AbortSignal.abort();
+      for (const name of ["signal", "once", "cancelable", "relatedTarget", "apply", "get", "value"])
+        Object.defineProperty(Object.prototype, name, { configurable: true, get() { seen.push(name); return name === "signal" ? ended : undefined; } });
+      Array.prototype[Symbol.iterator] = function* () { seen.push("iterator"); };`);
+
+    page.judge(true);
+    const refused = await page.answerAsync("credentials.get({ publicKey: {}, __proto__: null })");
+    page.judge(false);
+    const asked = page.answerAsync("credentials.get({ publicKey: {}, signal: new AbortController().signal, __proto__: null })");
+    page.stop();
+
+    Assert.areEqual("NotAllowedError,NotAllowedError", [refused, await asked].join(","));
+    Assert.areEqual(String.empty, String(page.run("seen.join()")));
+  }
+
+  @TestMethod
   @TestData("credentials.get({ password: true })", "key")
   @TestData("credentials.get({ publicKey: null })", "key")
   @TestData("credentials.get({ publicKey: {}, mediation: 'conditional' })", "key")

@@ -5068,6 +5068,24 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async marksAnOpenPopUpWithItsViewOnceAnAgentControlsItAndForgetsAClosedOne(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const closed = new FakePopUpWindow(808);
+    const open = new FakePopUpWindow(809);
+    for (const popUp of [closed, open]) {
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+      if (popUp === closed)
+        popUp.close();
+    }
+
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetControlled, "1", true));
+
+    Assert.areEqual("0,1", [closed, open].map(t => t.contents.debugger.methods().filter(name => name === "WebAuthn.enable").length).join(","));
+  }
+
+  @TestMethod
   public async givesAViewAndItsPopUpTheSameRules(): Promise<void> {
     const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);

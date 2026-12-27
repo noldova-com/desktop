@@ -1693,7 +1693,9 @@ On macOS and Linux the app has no passkeys of the computer's own and no way to u
   That is right and no fault: the button would lead nowhere.
   A site that offers security keys goes on offering them.
 
-A view an agent controls asks for no security key and no passkey, on every system: the request fails with `NotAllowedError`, in the page and in its frames, and the page's console says why.
+A view an agent controls asks for no security key and no passkey, on every system: the request fails with `NotAllowedError`, in the page, in its frames and in its open pop-up, and the page's console says why.
+The engine reaches no key for such a view either, so a function the page kept from before gets none: on Windows its request waits until its own time limit ends.
+When the engine can't be told so, the agent doesn't get the view.
 
 - On macOS and Linux the host stands in front of the page's functions, so their `toString()` differs from the engine's.
   On Windows a page keeps the engine's own until an agent controls it.

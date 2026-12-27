@@ -727,6 +727,8 @@ export class Resources {
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
   public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
+  public static readonly takeKeysMethod: string = "WebAuthn.enable";
+  public static readonly leaveKeysMethod: string = "WebAuthn.disable";
   public static readonly goneDocumentErrors: readonly string[] = ["No frame for given id found", "Frame with the given id was not found", "Could not create isolated world"];
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly goneWheelErrors: readonly string[] = [...Resources.goneFrameErrors, ...Resources.goneDocumentErrors, "Cannot find context with specified id"];
@@ -3920,8 +3922,8 @@ export class Resources {
   const offer = () => {
     apply(adoptNode, document, [port]);
     if (hold !== null)
-      apply(addEventListener, port, [key + "${Resources.keyHoldEventSuffix}", hold, { once: true }]);
-    if (isTaken || !isPrevented(place, new MouseEvent(key, { relatedTarget: port, cancelable: true })))
+      apply(addEventListener, port, [key + "${Resources.keyHoldEventSuffix}", hold, { __proto__: null, once: true }]);
+    if (isTaken || !isPrevented(place, new MouseEvent(key, { __proto__: null, relatedTarget: port, cancelable: true })))
       return;
     isTaken = true;
     apply(removeEventListener, place, [key + ".ask", offer]);
@@ -3930,13 +3932,13 @@ export class Resources {
     offer();
     return isPrevented(port, event);
   };
-  const isAllowed = () => send(new Event(key, { cancelable: true }));
+  const isAllowed = () => send(new Event(key, { __proto__: null, cancelable: true }));
   const ask = () => {
     if (isAllowed())
       apply(show, globalThis, []);
   };
   let isWaiting = false;
-  defineProperty(globalThis, "noldovaPrints", { value: true });
+  defineProperty(globalThis, "noldovaPrints", { __proto__: null, value: true });
   apply(addEventListener, place, [key + ".ask", offer]);
   offer();
   const { print, prompt, execCommand } = {
@@ -3945,7 +3947,7 @@ export class Resources {
         ask();
       else if (!isWaiting) {
         isWaiting = true;
-        apply(addEventListener, globalThis, ["load", ask, { once: true }]);
+        apply(addEventListener, globalThis, ["load", ask, { __proto__: null, once: true }]);
       }
     },
     prompt(message = "", preset = "") {
@@ -3962,9 +3964,9 @@ export class Resources {
       return apply(toLowerCase, name, []) === "print" && !isAllowed() ? false : apply(run, this, [name, ...rest]);
     }
   };
-  defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
-  defineProperty(globalThis, "prompt", { value: prompt, writable: true, enumerable: true, configurable: true });
-  defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
+  defineProperty(globalThis, "print", { __proto__: null, value: print, writable: true, enumerable: true, configurable: true });
+  defineProperty(globalThis, "prompt", { __proto__: null, value: prompt, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "execCommand", { __proto__: null, value: execCommand, writable: true, enumerable: true, configurable: true });
   ${Resources.videoWrapScript}
   ${Resources.formatKeyStandScript(hidesPasskeys)}
   ${Resources.formatPdfViewerScript()}
@@ -3978,7 +3980,7 @@ export class Resources {
   const { value: leaveVideo } = Reflect.getOwnPropertyDescriptor(Document.prototype, "exitPictureInPicture");
   const mayMove = video => {
     try {
-      return send(new SubmitEvent(key + "${Resources.videoEventSuffix}", { submitter: video, cancelable: true }));
+      return send(new SubmitEvent(key + "${Resources.videoEventSuffix}", { __proto__: null, submitter: video, cancelable: true }));
     }
     catch {
       return false;
@@ -3993,34 +3995,71 @@ export class Resources {
     }
   };
   const requestPictureInPicture = new Proxy(moveVideo, {
+    __proto__: null,
     apply: (move, video, values) => mayMove(video)
       ? apply(move, video, values) : apply(reject, Promise, [new DOMException(${JSON.stringify(Resources.videoRefusedText)}, "NotAllowedError")])
   });
   const exitPictureInPicture = new Proxy(leaveVideo, {
+    __proto__: null,
     apply: (leave, page, values) => {
       noteLeft(page);
       return apply(leave, page, values);
     }
   });
-  defineProperty(HTMLVideoElement.prototype, "requestPictureInPicture", { value: requestPictureInPicture, writable: true, enumerable: true, configurable: true });
-  defineProperty(Document.prototype, "exitPictureInPicture", { value: exitPictureInPicture, writable: true, enumerable: true, configurable: true });`;
+  defineProperty(HTMLVideoElement.prototype, "requestPictureInPicture", { __proto__: null, value: requestPictureInPicture, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "exitPictureInPicture", { __proto__: null, value: exitPictureInPicture, writable: true, enumerable: true, configurable: true });`;
   }
 
   private static formatKeyStandScript(hidesPasskeys: boolean): string {
-    return `const { AbortController, AbortSignal, CredentialsContainer, PublicKeyCredential } = globalThis;
-  const hidesPasskeys = ${hidesPasskeys};
-  const { get: read, getOwnPropertyDescriptor: find } = Reflect;
-  const { isArray } = Array;
-  const { then } = Promise.prototype;
-  const holdKeys = () => {
-    const anyOf = AbortSignal.any.bind(AbortSignal);
+    return `const { AbortController, AbortSignal, CredentialsContainer, Object, PublicKeyCredential } = globalThis;
+  if (CredentialsContainer !== undefined && PublicKeyCredential !== undefined) {
+    const hidesPasskeys = ${hidesPasskeys};
+    const { deleteProperty, get: read, getOwnPropertyDescriptor: find } = Reflect;
+    const { isArray } = Array;
+    const { iterator } = Symbol;
+    const { then } = Promise.prototype;
+    const { any } = AbortSignal;
     const { get: hasEnded } = find(AbortSignal.prototype, "aborted");
     const { get: readSignal } = find(AbortController.prototype, "signal");
     const { abort } = AbortController.prototype;
-    const standFor = (holder, name, ask) => {
+    const stands = [];
+    const prepare = (holder, name, ask) => {
       const own = find(holder, name);
       if (own !== undefined)
-        defineProperty(holder, name, { ...own, value: new Proxy(own.value, { apply: ask }) });
+        stands[stands.length] = {
+          holder, name,
+          own: { __proto__: null, value: new Proxy(own.value, { __proto__: null, apply: ask }), writable: own.writable, enumerable: own.enumerable, configurable: own.configurable }
+        };
+    };
+    const holdKeys = () => {
+      for (let index = 0; index < stands.length; index += 1)
+        defineProperty(stands[index].holder, stands[index].name, stands[index].own);
+    };
+    const joinSignals = (first, second) => apply(any, AbortSignal, [{
+      __proto__: null,
+      [iterator]: () => {
+        let count = 0;
+        return {
+          __proto__: null,
+          next: () => {
+            count += 1;
+            return { __proto__: null, done: count > 2, value: count === 1 ? first : second };
+          }
+        };
+      }
+    }]);
+    const isWaitingSignal = value => {
+      try {
+        return !apply(hasEnded, value, []);
+      }
+      catch {
+        return false;
+      }
+    };
+    const hear = (answer, heard) => {
+      defineProperty(answer, "constructor", { __proto__: null, value: undefined, configurable: true });
+      apply(then, answer, [heard, heard]);
+      deleteProperty(answer, "constructor");
     };
     const areAllLocal = ways => {
       if (!isArray(ways) || ways.length === 0)
@@ -4049,12 +4088,13 @@ export class Resources {
     const refuse = stop => apply(abort, stop, [new DOMException(${JSON.stringify(Resources.keyRefusedText)}, "NotAllowedError")]);
     const askKey = isNew => (native, holder, values) => {
       const options = values[0];
-      if (options === null || (typeof options !== "object" && typeof options !== "function"))
+      if (Object(options) !== options)
         return apply(native, holder, values);
       let request;
       let mediation;
       let isAsked = false;
       const answer = apply(native, holder, [new Proxy({}, {
+        __proto__: null,
         get: (_, name) => {
           const value = read(options, name, options);
           if (name === "publicKey")
@@ -4063,39 +4103,35 @@ export class Resources {
             mediation = value;
           if (name !== "signal" || request === undefined || request === null || mediation === "conditional")
             return value;
-          if (value !== undefined && (!(value instanceof AbortSignal) || apply(hasEnded, value, [])))
+          if (value !== undefined && !isWaitingSignal(value))
             return value;
           const stop = new AbortController();
           const own = apply(readSignal, stop, []);
-          isAsked = !(hidesPasskeys && needsPasskey(request, isNew)) && !send(new Event(key + "${Resources.keyAskEventSuffix}", { cancelable: true })) && isTaken;
-          if (isAsked)
-            apply(addEventListener, port, [key + "${Resources.keyStopEventSuffix}", () => refuse(stop), { once: true }]);
-          else
+          isAsked = !(hidesPasskeys && needsPasskey(request, isNew)) && !send(new Event(key + "${Resources.keyAskEventSuffix}", { __proto__: null, cancelable: true })) && isTaken;
+          if (!isAsked) {
             refuse(stop);
-          return value === undefined ? own : anyOf([value, own]);
+            return own;
+          }
+          apply(addEventListener, port, [key + "${Resources.keyStopEventSuffix}", () => refuse(stop), { __proto__: null, once: true }]);
+          return value === undefined ? own : joinSignals(value, own);
         }
       })]);
-      if (isAsked) {
-        const end = () => void send(new Event(key + "${Resources.keyEndEventSuffix}"));
-        apply(then, answer, [end, end]);
-      }
+      if (isAsked)
+        hear(answer, () => void send(new Event(key + "${Resources.keyEndEventSuffix}")));
       return answer;
     };
-    standFor(CredentialsContainer.prototype, "get", askKey(false));
-    standFor(CredentialsContainer.prototype, "create", askKey(true));
-    if (!hidesPasskeys)
-      return;
-    standFor(PublicKeyCredential, "isConditionalMediationAvailable", (native, holder, values) => apply(then, apply(native, holder, values), [() => false]));
-    standFor(PublicKeyCredential, "getClientCapabilities", (native, holder, values) => apply(then, apply(native, holder, values), [found => {
-      for (const name of ${JSON.stringify(Resources.passkeyCapabilities)})
-        if (name in found)
-          found[name] = false;
-      return found;
-    }]));
-  };
-  if (CredentialsContainer !== undefined && PublicKeyCredential !== undefined) {
-    if (hidesPasskeys)
+    prepare(CredentialsContainer.prototype, "get", askKey(false));
+    prepare(CredentialsContainer.prototype, "create", askKey(true));
+    if (hidesPasskeys) {
+      prepare(PublicKeyCredential, "isConditionalMediationAvailable", (native, holder, values) => apply(then, apply(native, holder, values), [() => false]));
+      prepare(PublicKeyCredential, "getClientCapabilities", (native, holder, values) => apply(then, apply(native, holder, values), [found => {
+        for (const name of ${JSON.stringify(Resources.passkeyCapabilities)})
+          if (name in found)
+            found[name] = false;
+        return found;
+      }]));
       holdKeys();
+    }
     else {
       hold = () => {
         hold = null;
