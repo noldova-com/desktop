@@ -10,10 +10,17 @@ import { FakePrintElement } from "./fake-print-element.fixture.js";
 
 export class FakePrintDocument extends EventTarget {
   private readonly heard: (readonly [string, EventListenerOrEventListenerObject | null, boolean | AddEventListenerOptions | undefined])[] = [];
+  private readonly elements: FakePrintElement[] = [];
   public readonly commands: string[] = [];
+  public isDeaf: boolean;
   public hidden: boolean = false;
   public exits: number = 0;
   public pictureInPictureElement: object | null = null;
+
+  public constructor(isDeaf: boolean = false) {
+    super();
+    this.isDeaf = isDeaf;
+  }
 
   public get readyState(): string {
     return "complete";
@@ -30,7 +37,20 @@ export class FakePrintDocument extends EventTarget {
   }
 
   public createElement(): FakePrintElement {
-    return new FakePrintElement();
+    const element = new FakePrintElement();
+    element.isLeft = this.isDeaf;
+    this.elements.push(element);
+    return element;
+  }
+
+  public adoptNode(element: FakePrintElement): FakePrintElement {
+    element.isLeft = this.isDeaf;
+    return element;
+  }
+
+  public replace(): void {
+    for (const element of this.elements)
+      element.isLeft = true;
   }
 
   public exitPictureInPicture(): Promise<void> {

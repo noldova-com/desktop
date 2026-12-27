@@ -10,6 +10,16 @@ import "@noldova/context.core";
 
 export class FakePrintElement extends EventTarget {
   private readonly attributes: Map<string, string> = new Map();
+  public isLeft: boolean = false;
+
+  public override dispatchEvent(event: Event): boolean {
+    return !this.isLeft && super.dispatchEvent(event);
+  }
+
+  public override addEventListener(name: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void {
+    if (!this.isLeft)
+      super.addEventListener(name, listener, options);
+  }
 
   public getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;

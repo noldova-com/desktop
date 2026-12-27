@@ -3829,21 +3829,38 @@ export class Resources {
   const { getAttribute, removeAttribute, setAttribute } = Element.prototype;
   const { toLowerCase } = String.prototype;
   const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
-  const { execCommand: run } = Document.prototype;
+  const { get: readPrevented } = Reflect.getOwnPropertyDescriptor(Event.prototype, "defaultPrevented");
+  const { adoptNode, execCommand: run } = Document.prototype;
   const show = globalThis.print;
   const port = document.createElement("i");
-  const offer = () => {
-    if (!apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port, cancelable: true })]))
-      apply(removeEventListener, document, [key + ".ask", offer]);
+  const { visualViewport: place } = globalThis;
+  let isTaken = false;
+  let hold = null;
+  const isPrevented = (target, event) => {
+    apply(dispatchEvent, target, [event]);
+    return apply(readPrevented, event, []);
   };
-  const isAllowed = () => !apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
+  const offer = () => {
+    apply(adoptNode, document, [port]);
+    if (hold !== null)
+      apply(addEventListener, port, [key + "${Resources.keyHoldEventSuffix}", hold, { once: true }]);
+    if (isTaken || !isPrevented(place, new MouseEvent(key, { relatedTarget: port, cancelable: true })))
+      return;
+    isTaken = true;
+    apply(removeEventListener, place, [key + ".ask", offer]);
+  };
+  const send = event => {
+    offer();
+    return isPrevented(port, event);
+  };
+  const isAllowed = () => send(new Event(key, { cancelable: true }));
   const ask = () => {
     if (isAllowed())
       apply(show, globalThis, []);
   };
   let isWaiting = false;
   defineProperty(globalThis, "noldovaPrints", { value: true });
-  apply(addEventListener, document, [key + ".ask", offer]);
+  apply(addEventListener, place, [key + ".ask", offer]);
   offer();
   const { print, prompt, execCommand } = {
     print() {
@@ -3860,7 +3877,7 @@ export class Resources {
       apply(setAttribute, port, ["text", text]);
       apply(setAttribute, port, ["preset", suggested]);
       apply(removeAttribute, port, ["answer"]);
-      apply(dispatchEvent, port, [new Event(key + "${Resources.promptEventSuffix}")]);
+      send(new Event(key + "${Resources.promptEventSuffix}"));
       return apply(getAttribute, port, ["answer"]);
     },
     execCommand(command, ...rest) {
@@ -3884,7 +3901,7 @@ export class Resources {
   const { value: leaveVideo } = Reflect.getOwnPropertyDescriptor(Document.prototype, "exitPictureInPicture");
   const mayMove = video => {
     try {
-      return !apply(dispatchEvent, port, [new SubmitEvent(key + "${Resources.videoEventSuffix}", { submitter: video, cancelable: true })]);
+      return send(new SubmitEvent(key + "${Resources.videoEventSuffix}", { submitter: video, cancelable: true }));
     }
     catch {
       return false;
@@ -3973,7 +3990,7 @@ export class Resources {
             return value;
           const stop = new AbortController();
           const own = apply(readSignal, stop, []);
-          isAsked = !(hidesPasskeys && needsPasskey(request, isNew)) && apply(dispatchEvent, port, [new Event(key + "${Resources.keyAskEventSuffix}", { cancelable: true })]);
+          isAsked = !(hidesPasskeys && needsPasskey(request, isNew)) && !send(new Event(key + "${Resources.keyAskEventSuffix}", { cancelable: true })) && isTaken;
           if (isAsked)
             apply(addEventListener, port, [key + "${Resources.keyStopEventSuffix}", () => refuse(stop), { once: true }]);
           else
@@ -3982,7 +3999,7 @@ export class Resources {
         }
       })]);
       if (isAsked) {
-        const end = () => void apply(dispatchEvent, port, [new Event(key + "${Resources.keyEndEventSuffix}")]);
+        const end = () => void send(new Event(key + "${Resources.keyEndEventSuffix}"));
         apply(then, answer, [end, end]);
       }
       return answer;
@@ -4002,8 +4019,13 @@ export class Resources {
   if (CredentialsContainer !== undefined && PublicKeyCredential !== undefined) {
     if (hidesPasskeys)
       holdKeys();
-    else
-      apply(addEventListener, port, [key + "${Resources.keyHoldEventSuffix}", holdKeys, { once: true }]);
+    else {
+      hold = () => {
+        hold = null;
+        holdKeys();
+      };
+      offer();
+    }
   }`;
   }
 
@@ -4040,11 +4062,18 @@ export class Resources {
       tellKeys();
     }
   };
+  const askForPort = () => dispatchEvent.call(globalThis.visualViewport, new Event(key + ".ask"));
+  const sendKey = name => {
+    if (keyPort === null)
+      askForPort();
+    if (keyPort !== null)
+      document.adoptNode(keyPort).dispatchEvent(new Event(key + name));
+  };
   globalThis.noldovaHoldKeys = () => {
     if (globalThis.noldovaPrintRule.isControlled)
-      keyPort?.dispatchEvent(new Event(key + "${Resources.keyHoldEventSuffix}"));
+      sendKey("${Resources.keyHoldEventSuffix}");
   };
-  globalThis.noldovaStopKeys = () => void keyPort?.dispatchEvent(new Event(key + "${Resources.keyStopEventSuffix}"));`;
+  globalThis.noldovaStopKeys = () => sendKey("${Resources.keyStopEventSuffix}");`;
   }
 
   public static formatPdfViewerScript(): string {
@@ -4118,7 +4147,7 @@ export class Resources {
   ${Resources.videoWatchScript}
   ${Resources.formatKeyWatchScript(tellsKeys)}
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
-  addEventListener.call(document, key, event => {
+  addEventListener.call(globalThis.visualViewport, key, event => {
     event.preventDefault();
     const port = event.relatedTarget;
     port.addEventListener(key, judge);
@@ -4133,7 +4162,7 @@ export class Resources {
         port.setAttribute("answer", answer);
     });
   }, { once: true });
-  dispatchEvent.call(document, new Event(key + ".ask"));
+  askForPort();
 })()`;
   }
 

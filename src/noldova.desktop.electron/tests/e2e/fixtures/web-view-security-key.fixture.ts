@@ -16,6 +16,12 @@ import { WebViewPrintFixture } from "./web-view-print.fixture.ts";
 
 export class WebViewSecurityKeyFixture {
   private static readonly ASK: string = "{ challenge: new Uint8Array(32), timeout: 600000 }";
+  private static readonly READY: string = `(() => {
+    let isHeard = false;
+    addEventListener("ready", () => { isHeard = true; }, { once: true });
+    dispatchEvent(new Event("ready"));
+    return [document.readyState, location.pathname, isHeard].join(" ");
+  })()`;
   private static readonly POP_UP_LINE: RegExp = /^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/;
 
   private readonly mainProcess: MainProcessFixture;
@@ -121,7 +127,9 @@ export class WebViewSecurityKeyFixture {
       const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       return await guest?.mainFrame.executeJavaScript(`globalThis.popUp = window.open(${JSON.stringify(url)}, "keys", "popup,width=420,height=300"); popUp !== null`, true) as unknown;
     }, address)).toBe(true);
-    await expect.poll(() => this.readPopUpAsync("document.readyState")).toBe("complete");
+    await expect.poll(() => this.mainProcess.application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.webContents.isLoadingMainFrame())).toBe(false);
+    await expect.poll(() => this.readPopUpAsync(WebViewSecurityKeyFixture.READY)).toBe(`complete ${address === String.empty ? "blank" : address} true`);
   }
 
   public readPopUpAsync(script: string): Promise<unknown> {

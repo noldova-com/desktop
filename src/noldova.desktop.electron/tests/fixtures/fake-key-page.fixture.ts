@@ -12,6 +12,8 @@ import "@noldova/context.core";
 
 import { Resources } from "../../src/resources.js";
 import { FakeCredentialsContainer } from "./fake-credentials-container.fixture.js";
+import { FakeEventMethods } from "./fake-event-methods.fixture.js";
+import { FakeLateViewport } from "./fake-late-viewport.fixture.js";
 import { FakePrintDocument } from "./fake-print-document.fixture.js";
 import { FakePrintElement } from "./fake-print-element.fixture.js";
 import { FakePrintPress } from "./fake-print-press.fixture.js";
@@ -24,6 +26,9 @@ export class FakeKeyPage implements Disposable {
   private readonly host: Context;
   private readonly hidesPasskeys: boolean;
   private readonly timers: (() => void)[] = [];
+  private readonly document: FakePrintDocument;
+  private readonly viewport: FakeLateViewport;
+  private readonly shared: object;
   private readonly methods: readonly (readonly [object, string, PropertyDescriptor])[] = [
     [FakeVideo.prototype, "requestPictureInPicture"], [FakePrintDocument.prototype, "exitPictureInPicture"], [FakePrintDocument.prototype, "execCommand"],
     [FakeCredentialsContainer.prototype, "get"], [FakeCredentialsContainer.prototype, "create"], [FakePublicKeyCredential, "isConditionalMediationAvailable"],
@@ -32,17 +37,21 @@ export class FakeKeyPage implements Disposable {
   public readonly notes: string[] = [];
   public readonly warnings: unknown[] = [];
 
-  public constructor(hidesPasskeys: boolean = true) {
+  public constructor(hidesPasskeys: boolean = true, isDeaf: boolean = false) {
     this.hidesPasskeys = hidesPasskeys;
+    this.document = new FakePrintDocument(isDeaf);
+    this.viewport = new FakeLateViewport(isDeaf);
+    this.shared = {
+      document: this.document, visualViewport: this.viewport, EventTarget: FakeEventMethods, Event, MouseEvent: FakePrintPress, SubmitEvent: FakeSubmitEvent, DOMException, URL, origin: "https://example.com"
+    };
     FakeCredentialsContainer.READS.length = 0;
     FakeCredentialsContainer.answer = Promise.withResolvers<string>();
-    const shared = { document: new FakePrintDocument(), EventTarget, Event, MouseEvent: FakePrintPress, SubmitEvent: FakeSubmitEvent, DOMException, URL, origin: "https://example.com" };
     this.page = createContext({
-      ...shared, Document: FakePrintDocument, Element: FakePrintElement, HTMLVideoElement: FakeVideo, print: () => undefined, AbortController, AbortSignal,
+      ...this.shared, Document: FakePrintDocument, Element: FakePrintElement, HTMLVideoElement: FakeVideo, print: () => undefined, AbortController, AbortSignal,
       CredentialsContainer: FakeCredentialsContainer, PublicKeyCredential: FakePublicKeyCredential, credentials: new FakeCredentialsContainer()
     });
     this.host = createContext({
-      ...shared, HTMLVideoElement: FakeVideo, MutationObserver: class {}, addEventListener: () => undefined, console: { warn: (t: unknown) => this.warnings.push(t) },
+      ...this.shared, HTMLVideoElement: FakeVideo, MutationObserver: class {}, addEventListener: () => undefined, console: { warn: (t: unknown) => this.warnings.push(t) },
       setTimeout: (run: () => void) => this.timers.push(run)
     });
     runInContext(Resources.formatPrintWrapScript("key-1", hidesPasskeys), this.page);
@@ -55,6 +64,16 @@ export class FakeKeyPage implements Disposable {
 
   public judge(isControlled: boolean): void {
     runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null, this.hidesPasskeys), this.host);
+  }
+
+  public replaceDocument(): void {
+    this.document.forget();
+    this.document.replace();
+  }
+
+  public listen(): void {
+    this.document.isDeaf = false;
+    this.viewport.isDeaf = false;
   }
 
   public hear(): void {

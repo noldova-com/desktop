@@ -60,6 +60,70 @@ export class WebViewKeyScriptTests {
   }
 
   @TestMethod
+  public async asksAndStopsInAWindowWhoseFirstDocumentWasReplaced(): Promise<void> {
+    using page = new FakeKeyPage();
+    page.judge(false);
+    page.hear();
+
+    page.replaceDocument();
+    const asked = page.answerAsync("credentials.get({ publicKey: {} })");
+    const whileOpen = page.notes.join("|");
+    page.replaceDocument();
+    page.stop();
+
+    Assert.areEqual("NotAllowedError", await asked);
+    Assert.areEqual("KeyAsked,https://example.com", whileOpen);
+    Assert.areEqual("KeyAsked,https://example.com|KeyEnded", page.notes.join("|"));
+  }
+
+  @TestMethod
+  public async asksAndStopsInAWindowThatDeliveredNoEventsWhenTheScriptsRan(): Promise<void> {
+    using page = new FakeKeyPage(true, true);
+    page.judge(false);
+    page.hear();
+
+    page.replaceDocument();
+    page.listen();
+    const asked = page.answerAsync("credentials.get({ publicKey: {} })");
+    const whileOpen = page.notes.join("|");
+    page.stop();
+
+    Assert.areEqual("NotAllowedError", await asked);
+    Assert.areEqual("KeyAsked,https://example.com", whileOpen);
+  }
+
+  @TestMethod
+  public async refusesARequestThatNothingJudgesYet(): Promise<void> {
+    using page = new FakeKeyPage(true, true);
+    page.judge(false);
+
+    Assert.areEqual("NotAllowedError", await page.answerAsync("credentials.get({ publicKey: {} })"));
+  }
+
+  @TestMethod
+  public refusesToPrintInAWindowThatDeliversNoEventsYet(): void {
+    using page = new FakeKeyPage(true, true);
+    page.judge(false);
+
+    const early = page.run("document.execCommand('print')");
+    page.listen();
+
+    Assert.areEqual("false", String(early));
+    Assert.areEqual("true", String(page.run("document.execCommand('print')")));
+  }
+
+  @TestMethod
+  public async refusesInAWindowThatDeliveredNoEventsAtFirstOnceAnAgentControlsIt(): Promise<void> {
+    using page = new FakeKeyPage(false, true);
+    page.judge(false);
+    page.listen();
+
+    page.judge(true);
+
+    Assert.areEqual("NotAllowedError", await page.answerAsync("credentials.get({ publicKey: {} })"));
+  }
+
+  @TestMethod
   public async keepsThePagesOwnEndOfARequest(): Promise<void> {
     using page = new FakeKeyPage();
     page.judge(false);

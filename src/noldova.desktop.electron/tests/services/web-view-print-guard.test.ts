@@ -404,7 +404,7 @@ export class WebViewPrintGuardTests {
     const document = new FakePrintDocument();
     let shown = 0;
     const page: Record<string, unknown> = {
-      document, Document: FakePrintDocument, Element: FakePrintElement, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com",
+      document, visualViewport: new EventTarget(), Document: FakePrintDocument, Element: FakePrintElement, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com",
       ...WebViewPrintGuardTests.createVideoGlobals(),
       navigator: { userActivation: { hasBeenActive: false } }, console, print: () => {
         shown += 1;
@@ -423,7 +423,7 @@ export class WebViewPrintGuardTests {
       runInNewContext(Resources.formatPrintJudgeScript("key-1", false, null, null, true), page);
       runInNewContext("print()", page);
       runInNewContext(Resources.formatPrintJudgeScript("key-1", true, null, null, true), page);
-      runInNewContext("var ports = []; document.addEventListener('key-1', t => ports.push(t)); document.dispatchEvent(new Event('key-1.ask')); print()", page);
+      runInNewContext("var ports = []; visualViewport.addEventListener('key-1', t => ports.push(t)); visualViewport.dispatchEvent(new Event('key-1.ask')); print()", page);
 
       Assert.areEqual("0 0", runInNewContext("`${learned.length} ${ports.length}`", page));
       Assert.isFalse(isRun);
@@ -443,7 +443,7 @@ export class WebViewPrintGuardTests {
     const document = new FakePrintDocument();
     const asked: string[] = [];
     const answers: (string | null)[] = ["Ideas", String.empty, null, "Ideas"];
-    const shared = { document, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com", console, navigator: { userActivation: { hasBeenActive: false } } };
+    const shared = { document, visualViewport: new EventTarget(), EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com", console, navigator: { userActivation: { hasBeenActive: false } } };
     const page = createContext({ ...shared, ...WebViewPrintGuardTests.createVideoGlobals(), Document: FakePrintDocument, Element: FakePrintElement, print: () => undefined });
     const host = createContext({ ...shared, ...WebViewPrintGuardTests.createVideoGlobals(), prompt: (text: string, preset: string) => {
       asked.push(`${text}|${preset}`);
@@ -479,13 +479,14 @@ export class WebViewPrintGuardTests {
   @TestData("https://ads.test", true, false, false)
   @TestData("https://www.example.com", true, true, true)
   public refusesAFrameOfAnotherSiteWithoutAPressInItAndEveryFrameOfAControlledPage(origin: string, isPressed: boolean, isControlled: boolean, isRefused: boolean): void {
-    const document = new EventTarget();
-    const port = new EventTarget();
+    const document = new FakePrintDocument();
+    const visualViewport = new EventTarget();
+    const port = document.createElement();
     const texts: unknown[] = [];
-    document.addEventListener("key-1.ask", () => document.dispatchEvent(Object.assign(new Event("key-1"), { relatedTarget: port })));
+    visualViewport.addEventListener("key-1.ask", () => visualViewport.dispatchEvent(Object.assign(new Event("key-1"), { relatedTarget: port })));
 
     runInNewContext(Resources.formatPrintJudgeScript("key-1", isControlled, "www.example.com", ".example.com", true),
-      { document, origin, navigator: { userActivation: { hasBeenActive: isPressed } }, console: { warn: (t: unknown) => texts.push(t) }, EventTarget, Event, URL, ...WebViewPrintGuardTests.createVideoGlobals() });
+      { document, visualViewport, origin, navigator: { userActivation: { hasBeenActive: isPressed } }, console: { warn: (t: unknown) => texts.push(t) }, EventTarget, Event, URL, ...WebViewPrintGuardTests.createVideoGlobals() });
     const isAllowed = !port.dispatchEvent(new Event("key-1", { cancelable: true }));
 
     Assert.areEqual(isRefused, !isAllowed);
@@ -499,7 +500,7 @@ export class WebViewPrintGuardTests {
   public putsThePdfViewerAwayOnceAnAgentControlsThePage(origin: string, isControlled: boolean, isAway: boolean): void {
     let count = 0;
     const document = Object.assign(new EventTarget(), { documentElement: { remove: (): void => void (count += 1) } });
-    const page = createContext({ document, origin, console, EventTarget, Event, URL, ...WebViewPrintGuardTests.createVideoGlobals() });
+    const page = createContext({ document, visualViewport: new EventTarget(), origin, console, EventTarget, Event, URL, ...WebViewPrintGuardTests.createVideoGlobals() });
 
     runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null, true), page);
     const before = count;
@@ -512,7 +513,7 @@ export class WebViewPrintGuardTests {
   @TestMethod
   public takesAPdfViewerThatHasNoDocumentYet(): void {
     const page = createContext({
-      document: Object.assign(new EventTarget(), { documentElement: null }), origin: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", console, EventTarget, Event, URL,
+      document: Object.assign(new EventTarget(), { documentElement: null }), visualViewport: new EventTarget(), origin: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai", console, EventTarget, Event, URL,
       ...WebViewPrintGuardTests.createVideoGlobals()
     });
 
