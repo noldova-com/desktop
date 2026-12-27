@@ -11601,6 +11601,8 @@ export declare class MainProcess {
    * device has shown and the value of `desktop.trayIcon` the main process follows, so the icon starts from it;
    * `launcher-entries.json`, the modules' entries the jump list on Windows shows while the app doesn't run, which an
    * instance that runs as administrator neither reads nor writes;
+   * `kept-texts.json`, the unsaved texts the modules asked to keep while a window closes or the app quits, until their
+   * module has saved them;
    * `window-list.json`, the keys of the windows open at the last quit, in the order they were last focused; and
    * `window-state.json`, the first window's bounds, with `window-state-<key>.json` for each other window. It also creates
    * `window-storage.json` in the profile's folder, which records that the window's page stored its localStorage there.
