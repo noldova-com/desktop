@@ -468,7 +468,7 @@ export class WebViewHost {
     return answer;
   }
 
-  public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean {
+  public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean | number {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))
       return false;
@@ -477,7 +477,9 @@ export class WebViewHost {
       this.log(Resources.formatWebViewConnectedLate(open.info.module, open.info.id));
       void this.bindAsync(open, page.contents);
     }
-    if (!Object.isNull(open.contents) || !Object.isUndefined(page))
+    if (!Object.isNull(open.contentsId))
+      return open.contentsId;
+    if (!Object.isUndefined(page))
       return false;
     if (isLast !== true)
       return true;
