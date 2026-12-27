@@ -1,0 +1,204 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { setImmediate as yieldTurn } from "node:timers/promises";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { WebViewKeyAccount } from "@noldova/desktop.protocol";
+
+import { WebViewSecurityKey } from "../../src/services/web-view-security-key.js";
+import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+
+@TestClass
+export class WebViewSecurityKeyTests {
+  private static readonly ACCOUNTS: readonly WebViewKeyAccount[] = [new WebViewKeyAccount("one", "Ada"), new WebViewKeyAccount("two", "Grace")];
+
+  private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
+  private readonly popUp: FakeWebViewContents = new FakeWebViewContents(6);
+  private readonly told: string[] = [];
+  private readonly logs: string[] = [];
+  private readonly chosen: (string | null)[] = [];
+  private isAgents: boolean = false;
+  private readonly key: WebViewSecurityKey = this.create(true);
+
+  public constructor() {
+    this.guest.url = "https://example.com/sign-in";
+    this.popUp.url = "about:blank";
+  }
+
+  @TestMethod
+  public showsARequestAndTakesItAwayOnceItEnds(): void {
+    const isTaken = [this.note("KeyAsked,https://example.com"), this.note("KeyEnded"), this.note("Entered"), this.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel" })];
+
+    Assert.areEqual("true,true,false,false", isTaken.join(","));
+    Assert.areEqual("asked 1 https://example.com null 0|settled 1", this.told.join("|"));
+    Assert.areEqual(0, this.stops(this.guest));
+  }
+
+  @TestMethod
+  public namesTheSiteOfAFrameBesideThePagesAndOfAPageWithoutAnAddressItsOwn(): void {
+    this.note("KeyAsked,https://login.example.net", 4, "frame-1");
+    this.note("KeyEnded", 4, "frame-1");
+    this.note("KeyAsked,https://example.com", 1, String.empty, this.popUp);
+
+    Assert.areEqual("asked 1 https://example.com https://login.example.net 0|settled 1|asked 2 https://example.com null 0", this.told.join("|"));
+  }
+
+  @TestMethod
+  public endsTheRequestOnCancelAndShowsNoOtherUntilThePersonsNextPress(): void {
+    this.note("KeyAsked,https://example.com", 3, "frame-1");
+    const answers = [this.key.answer("9", null), this.key.answer("1", null), this.key.answer("1", null)];
+    this.note("KeyAsked,https://example.com");
+    const stops = this.stops(this.guest);
+    this.key.notePress();
+    this.note("KeyAsked,https://example.com");
+
+    Assert.areEqual("false,true,false", answers.join(","));
+    Assert.areEqual(2, stops);
+    Assert.areEqual("frame-1 Runtime.evaluate", this.guest.debugger.framed.join(","));
+    Assert.areEqual("asked 1 https://example.com null 0|asked 2 https://example.com null 0", this.told.join("|"));
+  }
+
+  @TestMethod
+  public refusesASecondAskerAPageWithoutASiteAndAnAgentsPage(): void {
+    this.note("KeyAsked,null");
+    this.isAgents = true;
+    this.note("KeyAsked,https://example.com");
+    this.isAgents = false;
+    this.note("KeyAsked,https://example.com");
+    this.note("KeyAsked,https://example.net", 2);
+    this.note("KeyEnded", 2);
+
+    Assert.areEqual(3, this.stops(this.guest));
+    Assert.areEqual("asked 1 https://example.com null 0", this.told.join("|"));
+  }
+
+  @TestMethod
+  public refusesEveryRequestOfAModuleThatShowsNone(): void {
+    const key = this.create(false);
+    key.receive(this.guest, "Runtime.bindingCalled", { name: "noldovaNoteVideo", payload: "KeyAsked,https://example.com", executionContextId: 1 }, String.empty);
+
+    Assert.areEqual(1, this.stops(this.guest));
+    Assert.areEqual(0, this.told.length);
+  }
+
+  @TestMethod
+  public takesTheOnlyAccountAndLetsThePersonPickFromSeveral(): void {
+    this.note("KeyAsked,https://example.com");
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS.slice(0, 1));
+    const early = this.key.answer("1", "one");
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    const answers = [this.key.answer("1", "three"), this.key.answer("1", "two"), this.key.answer("1", "two")];
+    this.note("KeyEnded");
+
+    Assert.areEqual("one,null,two", this.chosen.map(String).join(","));
+    Assert.areEqual("false,false,true,false", [early, ...answers].join(","));
+    Assert.areEqual("asked 1 https://example.com null 0|asked 1 https://example.com null 2|settled 1", this.told.join("|"));
+  }
+
+  @TestMethod
+  public choosesNoAccountForAnAgentAnotherPageOrACancelledRequest(): void {
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    this.choose([]);
+    this.note("KeyAsked,https://example.com");
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS, 6);
+    this.isAgents = true;
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS.slice(0, 1));
+    this.isAgents = false;
+    const open = this.chosen.length;
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    const whileAsked = this.chosen.length;
+    this.key.answer("1", null);
+
+    Assert.areEqual("4,4", [open, whileAsked].join(","));
+    Assert.areEqual("null,null,null,null,null", this.chosen.map(String).join(","));
+  }
+
+  @TestMethod
+  @TestData("Page.frameNavigated", "{\"frame\":{\"id\":\"main\"}}", "")
+  @TestData("Target.detachedFromTarget", "{\"sessionId\":\"frame-1\"}", "")
+  public takesTheRequestAwayWithItsPageOrItsFramesConnection(method: string, params: string, session: string): void {
+    this.note("KeyAsked,https://example.com", 1, "frame-1");
+    this.receive("Target.detachedFromTarget", { sessionId: "frame-2" });
+    this.key.receive(this.popUp, method, JSON.parse(params), session);
+    const before = this.told.length;
+    this.receive(method, JSON.parse(params), session);
+    this.receive(method, JSON.parse(params), session);
+
+    Assert.areEqual(1, before);
+    Assert.areEqual("settled 1", this.told.slice(1).join("|"));
+  }
+
+  @TestMethod
+  @TestData("Page.frameNavigated", "{\"frame\":{\"id\":\"a\",\"parentId\":\"main\"}}", "", false)
+  @TestData("Page.frameNavigated", "{}", "frame-1", false)
+  @TestData("Page.frameDetached", "{\"frameId\":\"a\"}", "", false)
+  @TestData("Page.frameDetached", "{\"frameId\":\"a\"}", "", true)
+  public async takesTheRequestAwayWithItsFrameOnly(method: string, params: string, session: string, isThere: boolean): Promise<void> {
+    this.receive(method, JSON.parse(params), session);
+    this.note("KeyAsked,https://example.com");
+    this.guest.debugger.replies.set("Runtime.evaluate", () => isThere ? Promise.resolve({}) : Promise.reject(new Error("Cannot find context with specified id")));
+    this.receive(method, JSON.parse(params), session);
+    this.receive(method, JSON.parse(params), session);
+    await yieldTurn();
+
+    Assert.areEqual(isThere ? 1 : 2, this.told.length);
+  }
+
+  @TestMethod
+  public endsTheRequestOfTheClosedPageOnly(): void {
+    this.key.end();
+    this.note("KeyAsked,https://example.com");
+    this.key.end(this.popUp);
+    const before = this.told.length;
+    this.key.end(this.guest);
+    this.note("KeyAsked,https://example.com");
+    this.guest.destroyed = true;
+    this.key.end();
+
+    Assert.areEqual(1, before);
+    Assert.areEqual(1, this.stops(this.guest));
+    Assert.areEqual("asked 1 https://example.com null 0|settled 1|asked 2 https://example.com null 0|settled 2", this.told.join("|"));
+  }
+
+  @TestMethod
+  @TestData("Cannot find context with specified id", "")
+  @TestData("Broken pipe", "Web view 1 could not end a page's request for a security key: Error: Broken pipe")
+  public async logsARequestItCouldNotEndUnlessItsPageIsGone(failure: string, expected: string): Promise<void> {
+    this.guest.debugger.replies.set("Runtime.evaluate", () => Promise.reject(new Error(failure)));
+    this.note("KeyAsked,null");
+    await yieldTurn();
+
+    Assert.areEqual(expected, this.logs.join("|"));
+  }
+
+  private create(isOffered: boolean): WebViewSecurityKey {
+    return new WebViewSecurityKey("1", isOffered, () => this.isAgents, (kind, details) => {
+      const accounts = details["accounts"];
+      this.told.push(kind === "SecurityKeySettled" ? `settled ${details["id"]}` : `asked ${details["id"]} ${details["origin"]} ${details["frameOrigin"]} ${Array.isArray(accounts) ? accounts.length : "none"}`);
+    }, t => this.logs.push(t));
+  }
+
+  private note(payload: string, context: number = 1, session: string = String.empty, guest: FakeWebViewContents = this.guest): boolean {
+    return this.key.receive(guest, "Runtime.bindingCalled", { name: "noldovaNoteVideo", payload, executionContextId: context }, session);
+  }
+
+  private receive(method: string, params: unknown, session: string = String.empty): boolean {
+    return this.key.receive(this.guest, method, params, session);
+  }
+
+  private choose(accounts: readonly WebViewKeyAccount[], contents: number = 5): void {
+    this.key.choose(contents, accounts, t => this.chosen.push(t));
+  }
+
+  private stops(guest: FakeWebViewContents): number {
+    return guest.debugger.sent.filter(t => JSON.stringify(t.params).includes("noldovaStopKeys")).length;
+  }
+}

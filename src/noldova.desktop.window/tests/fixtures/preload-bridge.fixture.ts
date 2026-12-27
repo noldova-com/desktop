@@ -603,6 +603,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.isPermissionTaken);
   }
 
+  public answerWebViewSecurityKey(moduleId: string, view: string, request: string, account: string | null): Promise<boolean> {
+    this.webViewCalls.push(`security-key ${moduleId} ${view} ${request} ${account}`);
+    return Promise.resolve(true);
+  }
+
   public readWebViewPermissions(moduleId: string, profileKey: string): Promise<unknown> {
     this.webViewCalls.push(`permissions ${moduleId} ${profileKey}`);
     return Promise.resolve(this.webViewPermissions);

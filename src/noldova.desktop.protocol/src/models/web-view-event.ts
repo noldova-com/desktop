@@ -17,6 +17,7 @@ import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 import { WebViewContextMenu } from "./web-view-context-menu.js";
 import { WebViewDownload } from "./web-view-download.js";
+import { WebViewKeyAccount } from "./web-view-key-account.js";
 import { WebViewPane } from "./web-view-pane.js";
 
 export class WebViewEvent {
@@ -35,6 +36,8 @@ export class WebViewEvent {
   private static readonly FACTOR: (value: unknown) => boolean = t => Object.isNumber(t) && t >= Resources.webViewZoomMinimum && t <= Resources.webViewZoomMaximum;
   private static readonly ICON: (value: unknown) => boolean = t => Object.isNull(t) || (Object.isString(t) && t.length <= Resources.webViewIconLengthLimit && Resources.webViewIconPattern.test(t));
   private static readonly PERMISSION_LIST: (value: unknown) => boolean = t => Array.isArray(t) && t.length > 0 && new Set(t).size === t.length && t.every(u => WebViewEvent.PERMISSIONS.includes(String(u)));
+  private static readonly ACCOUNTS: (value: unknown) => boolean = t => Array.isArray(t) && t.length <= Resources.webViewKeyAccountsLimit
+    && t.every(u => WebViewEvent.isReadable(u, v => WebViewKeyAccount.fromJson(v)));
   private static readonly MOVE: (value: unknown) => boolean = t => t === WebViewAction.Back || t === WebViewAction.Forward;
   private static readonly DETAILS: Readonly<Record<WebViewEventKind, ReadonlyMap<string, (value: unknown) => boolean>>> = {
     [WebViewEventKind.Opened]: new Map([[Resources.paneField, WebViewEvent.OBJECT], [Resources.profileKeyField, WebViewEvent.TEXT]]),
@@ -80,7 +83,11 @@ export class WebViewEvent {
     [WebViewEventKind.DownloadsRunning]: new Map([[Resources.runningField, WebViewEvent.COUNT]]),
     [WebViewEventKind.ContextMenu]: new Map([[Resources.menuField, WebViewEvent.OBJECT]]),
     [WebViewEventKind.DeveloperTools]: new Map([[Resources.isOpenField, WebViewEvent.FLAG]]),
-    [WebViewEventKind.PictureInPicture]: new Map([[Resources.isOpenField, WebViewEvent.FLAG], [Resources.isAskedBackField, WebViewEvent.FLAG]])
+    [WebViewEventKind.PictureInPicture]: new Map([[Resources.isOpenField, WebViewEvent.FLAG], [Resources.isAskedBackField, WebViewEvent.FLAG]]),
+    [WebViewEventKind.SecurityKeyRequested]: new Map([
+      [Resources.idField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.frameOriginField, WebViewEvent.TEXT_OR_NULL], [Resources.accountsField, WebViewEvent.ACCOUNTS]
+    ]),
+    [WebViewEventKind.SecurityKeySettled]: new Map([[Resources.idField, WebViewEvent.TEXT]])
   };
 
   public readonly module: string;

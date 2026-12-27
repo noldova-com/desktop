@@ -44,6 +44,9 @@ export class WebViewEventTests {
     [WebViewEventKind.Controlled, { isControlled: true }],
     [WebViewEventKind.DeveloperTools, { isOpen: true }],
     [WebViewEventKind.PictureInPicture, { isOpen: false, isAskedBack: true }],
+    [WebViewEventKind.SecurityKeyRequested, { id: "3", origin: "https://example.com", frameOrigin: null, accounts: [] }],
+    [WebViewEventKind.SecurityKeyRequested, { id: "3", origin: "https://example.com", frameOrigin: "https://example.net", accounts: [{ id: "AQID", name: "ada" }] }],
+    [WebViewEventKind.SecurityKeySettled, { id: "3" }],
     [WebViewEventKind.FullScreen, { isFullScreen: true, origin: "https://example.com" }],
     [WebViewEventKind.Download, { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9,
       canResume: true, state: "Progressing" } }],
@@ -226,6 +229,14 @@ export class WebViewEventTests {
         { isOpen: true },
         { isOpen: false, isAskedBack: "true" }
       ]],
+      [WebViewEventKind.SecurityKeyRequested, [
+        {},
+        { id: "3", origin: "https://example.com", accounts: [] },
+        { id: "3", origin: "https://example.com", frameOrigin: null, accounts: "ada" },
+        { id: "3", origin: "https://example.com", frameOrigin: null, accounts: [{ id: "", name: "ada" }] },
+        { id: "3", origin: "https://example.com", frameOrigin: null, accounts: Array.from({ length: 101 }, () => ({ id: "AQID", name: "ada" })) }
+      ]],
+      [WebViewEventKind.SecurityKeySettled, [{}, { id: 3 }]],
       [WebViewEventKind.Download, [
         {},
         { download: [] },

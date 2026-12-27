@@ -1642,6 +1642,27 @@ export interface IWebViewHandle {
   answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
 
   /**
+   * Answers a `SecurityKeyRequested` event: with `null` when the person
+   * cancels, which tells the page at once, or with the account the person
+   * picked from the event's `accounts`.
+   *
+   * @param request The event's `id`.
+   * @param account The picked account's `id`, or `null` to cancel.
+   * @returns A promise of whether the request took the answer; it doesn't
+   * once it has ended, after its `SecurityKeySettled` event, for an account it
+   * didn't offer, or once the view is closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export function cancelAsync(view: IWebViewHandle, request: string): Promise<boolean> {
+   *   return view.answerSecurityKeyAsync(request, null);
+   * }
+   * ```
+   */
+  answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean>;
+
+  /**
    * Reads the view's zoom, which it keeps across its navigations and shares
    * with no other view; every view starts at 1.
    *

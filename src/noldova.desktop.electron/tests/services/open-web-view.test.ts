@@ -157,7 +157,7 @@ class OpenWebViewHarness {
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), null,
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal), isKept),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
-      new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
+      new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t), true), t => this.popUps.push(t), this.pressOrder,
       t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal, () => this.readSwiping(), this.smallWindow);
   }
 

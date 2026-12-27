@@ -205,6 +205,23 @@ export class IpcRouterTests {
   }
 
   @TestMethod
+  public async cancelsAViewsSecurityKeyRequestForItsOwnWindowOnly(): Promise<void> {
+    const environment = new FakeMainProcessEnvironment("linux");
+    environment.webViews = new Map([["browser", WebViewDeclaration.fromJson({ methods: [], events: [], securityKeys: true })]]);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), environment);
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    const opened = JsonReader.fromValue(await electron.ipcMain.invoke("desktop:webViewOpen", trusted, "browser", { name: "browser.pane" }, "workspace-1", null,
+      { choice: "Refuse", waitsWithoutPress: false, needsPermit: false }));
+    const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, opened.readString("partition"));
+    await electron.ipcMain.invoke("desktop:webViewAttach", trusted, "browser", "1", guest.contents.id);
+    guest.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteVideo", executionContextId: 1, payload: "KeyAsked,https://example.com" });
+
+    const answers = [{ ...trusted, senderFrame: null }, trusted, trusted].map(t => electron.ipcMain.invoke("desktop:webViewSecurityKeyAnswer", t, "browser", "1", "1", null));
+
+    Assert.areEqual("[false,true,false]", JSON.stringify(answers));
+  }
+
+  @TestMethod
   public async readsWhetherItsTrustedWindowIsInFullScreen(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("darwin", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"));
     const trusted = MainProcessStartFixture.trustedEvent("darwin");

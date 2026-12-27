@@ -17,7 +17,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules, WebViewHistoryRules,
-  WebViewDownloads, WebViewFailureKind, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
+  WebViewDownloads, WebViewFailureKind, WebViewKeyAccount, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
 import { KeyringNoticeKind } from "../../src/enums/keyring-notice-kind.js";
@@ -5036,6 +5036,53 @@ export class WebViewHostTests {
 
     Assert.areEqual([{ isOpen: true, isAskedBack: false }, { isOpen: false, isAskedBack: false }].map(t => `PictureInPicture ${JSON.stringify(t)}`).join("|"),
       harness.shown.filter(t => t.includes(" PictureInPicture ")).map(t => t.slice(t.indexOf(" ") + 1)).join("|"));
+  }
+
+  @TestMethod
+  public async showsTheSecurityKeyRequestOfAViewAndOfItsPopUpAndTakesTheWindowsAnswer(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewDeclaration.fromJson({ popUps: true, securityKeys: true }));
+    const guest = await harness.openAsync(null);
+    const popUp = new FakePopUpWindow(808);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const accounts = [new WebViewKeyAccount("one", "Ada"), new WebViewKeyAccount("two", "Grace")];
+    const chosen: (string | null)[] = [];
+    const call = { name: "noldovaNoteVideo", executionContextId: 1, payload: "KeyAsked,https://example.com" };
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+
+    guest.contents.debugger.receive("Runtime.bindingCalled", call);
+    session.chooseAccount(null, accounts, t => chosen.push(t));
+    session.chooseAccount(999, accounts, t => chosen.push(t));
+    const [, view = String.empty] = /^(\S+) SecurityKeyRequested/.exec(harness.shown.find(t => t.includes("SecurityKeyRequested")) ?? String.empty) ?? [];
+    const answers = [harness.host.answerSecurityKey(1, "browser", "none", "1", null), harness.host.answerSecurityKey(1, "browser", view, "1", 4), harness.host.answerSecurityKey(1, "browser", view, "1", null)];
+    popUp.contents.inputInPage("mouseDown");
+    popUp.contents.debugger.receive("Runtime.bindingCalled", call);
+    session.chooseAccount(808, accounts, t => chosen.push(t));
+    const isPicked = harness.host.answerSecurityKey(1, "browser", view, "2", "two");
+    popUp.close();
+
+    Assert.areEqual("false,false,true,true", [...answers, isPicked].join(","));
+    Assert.areEqual("null,null,two", chosen.map(String).join(","));
+    Assert.areEqual("SecurityKeyRequested,SecurityKeyRequested,SecurityKeyRequested,SecurityKeySettled",
+      harness.shown.filter(t => t.includes(" SecurityKey")).map(t => t.split(" ")[1]).join(","));
+  }
+
+  @TestMethod
+  public async marksAnOpenPopUpWithItsViewOnceAnAgentControlsItAndForgetsAClosedOne(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const closed = new FakePopUpWindow(808);
+    const open = new FakePopUpWindow(809);
+    for (const popUp of [closed, open]) {
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+      if (popUp === closed)
+        popUp.close();
+    }
+
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetControlled, "1", true));
+
+    Assert.areEqual("0,1", [closed, open].map(t => t.contents.debugger.methods().filter(name => name === "WebAuthn.enable").length).join(","));
   }
 
   @TestMethod

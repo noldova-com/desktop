@@ -20,18 +20,24 @@ export class WebViewPrintGuard {
   private readonly key: string;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly log: (text: string) => void;
+  private readonly hidesPasskeys: boolean;
   private readonly hasVideoButton: boolean;
   private readonly judges: Map<string | null, WebViewPrintJudge> = new Map();
+  private readonly popUps: Set<WebViewPrintGuard> = new Set();
   private guest: IWebViewContents | null = null;
+  private keysTaken: Promise<void> = Promise.resolve();
+  private areKeysTaken: boolean = false;
   private isControlled: boolean = false;
   private leaving: number | null = null;
   private left: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
-  public constructor(view: string, key: string, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void, hasVideoButton: boolean = false) {
+  public constructor(view: string, key: string, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void,
+    hidesPasskeys: boolean, hasVideoButton: boolean = false) {
     this.view = view;
     this.key = key;
     this.waitAsync = waitAsync;
     this.log = log;
+    this.hidesPasskeys = hidesPasskeys;
     this.hasVideoButton = hasVideoButton;
   }
 
@@ -39,6 +45,19 @@ export class WebViewPrintGuard {
     this.reset();
     this.guest = guest;
     this.install(guest, new WebViewPrintJudge(), null);
+    if (this.isControlled)
+      this.keysTaken = this.takeKeysAsync(guest, true);
+  }
+
+  public openPopUp(view: string, key: string): WebViewPrintGuard {
+    const popUp = new WebViewPrintGuard(view, key, this.waitAsync, this.log, this.hidesPasskeys);
+    popUp.isControlled = this.isControlled;
+    this.popUps.add(popUp);
+    return popUp;
+  }
+
+  public closePopUp(popUp: WebViewPrintGuard): void {
+    this.popUps.delete(popUp);
   }
 
   public startFrame(guest: IWebViewContents, session: string, page: string, isInPdf: boolean = false): void {
@@ -88,11 +107,12 @@ export class WebViewPrintGuard {
     if (Object.isNull(guest))
       return true;
     const asked = [...this.judges.values()].filter(t => !t.isInPdf);
-    await this.settleJudgesAsync(asked, this.judges.get(null));
+    const pages = [this, ...this.popUps];
+    await this.settleJudgesAsync(asked, this.judges.get(null), pages.map(t => t.keysTaken));
     if (!isControlled)
       return true;
     const kept = [...this.judges.values()];
-    const isHeld = this.guest === guest && this.isControlled && asked.filter(t => kept.includes(t)).every(t => (t.isInPlace || t.isOwed) && !t.hasRunUnconfirmed);
+    const isHeld = pages.every(t => t.areKeysTaken || Object.isNull(t.guest)) && this.guest === guest && this.isControlled && asked.filter(t => kept.includes(t)).every(t => (t.isInPlace || t.isOwed) && !t.hasRunUnconfirmed);
     if (!isHeld && this.isControlled)
       this.mark(false);
     return isHeld;
@@ -105,17 +125,32 @@ export class WebViewPrintGuard {
 
   private mark(isControlled: boolean): void {
     this.isControlled = isControlled;
+    for (const popUp of this.popUps)
+      popUp.mark(isControlled);
     const guest = this.guest;
     if (Object.isNull(guest))
       return;
+    this.keysTaken = this.takeKeysAsync(guest, isControlled);
     for (const [session, judge] of [...this.judges].filter(([, t]) => !t.isInPdf))
       this.renew(guest, judge, session);
   }
 
-  private async settleJudgesAsync(judges: readonly WebViewPrintJudge[], page?: WebViewPrintJudge): Promise<void> {
+  private async takeKeysAsync(guest: IWebViewContents, isControlled: boolean): Promise<void> {
+    this.areKeysTaken = false;
+    try {
+      await guest.debugger.sendCommand(isControlled ? Resources.takeKeysMethod : Resources.leaveKeysMethod, {});
+      if (this.guest === guest && this.isControlled === isControlled)
+        this.areKeysTaken = isControlled;
+    }
+    catch (error) {
+      this.noteFailure(String(error));
+    }
+  }
+
+  private async settleJudgesAsync(judges: readonly WebViewPrintJudge[], page?: WebViewPrintJudge, keys: readonly Promise<void>[] = []): Promise<void> {
     const abort = new AbortController();
     const late = this.waitAsync(Resources.webViewPrintTimeout, abort.signal).then(() => this.noteLate(judges), () => undefined);
-    await Promise.race([Promise.all(judges.map(t => t === page ? this.settlePageAsync(t) : t.script)), late]);
+    await Promise.race([Promise.all([...keys, ...judges.map(t => t === page ? this.settlePageAsync(t) : t.script)]), late]);
     abort.abort();
   }
 
@@ -154,13 +189,13 @@ export class WebViewPrintGuard {
 
   private install(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
     this.judges.set(session, judge);
-    judge.wrapper = this.addAsync(guest, judge, Resources.printWrapperName, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key), [Resources.runImmediatelyField]: true });
+    judge.wrapper = this.addAsync(guest, judge, Resources.printWrapperName, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key, this.hidesPasskeys), [Resources.runImmediatelyField]: true });
     this.renew(guest, judge, session);
   }
 
   private renew(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
     const added = this.addAsync(guest, judge, Resources.printRuleName, session, {
-      [Resources.sourceField]: Resources.formatPrintJudgeScript(this.key, this.isControlled, judge.host, judge.suffix, this.hasVideoButton),
+      [Resources.sourceField]: Resources.formatPrintJudgeScript(this.key, this.isControlled, judge.host, judge.suffix, this.hidesPasskeys, this.hasVideoButton),
       [Resources.worldNameField]: Resources.printWorld,
       [Resources.runImmediatelyField]: true
     });

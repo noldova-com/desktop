@@ -189,6 +189,8 @@ class Preload {
       setWebViewDownloads: (moduleId: string, view: string, choice: string): Promise<boolean> => this.askAsync("webViewDownloadsSet", moduleId, view, choice),
       answerWebViewPermission: (moduleId: string, view: string, question: string, answer: string): Promise<boolean> =>
         this.askAsync("webViewPermissionAnswer", moduleId, view, question, answer),
+      answerWebViewSecurityKey: (moduleId: string, view: string, request: string, account: string | null): Promise<boolean> =>
+        this.askAsync("webViewSecurityKeyAnswer", moduleId, view, request, account),
       readWebViewPermissions: (moduleId: string, profileKey: string): Promise<unknown> => this.invokeAsync("webViewPermissions", moduleId, profileKey),
       setWebViewPermission: (moduleId: string, profileKey: string, choice: unknown): Promise<boolean> => this.askAsync("webViewPermissionSet", moduleId, profileKey, choice),
       clearWebViewPermissions: (moduleId: string, profileKey: string, origin: string | null): Promise<boolean> =>

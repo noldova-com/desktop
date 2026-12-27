@@ -18,6 +18,7 @@ import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
 import { QuitChoice } from "./enums/quit-choice.js";
 import { WebViewBoxKind } from "./enums/web-view-box-kind.js";
+import { WebViewKeyNote } from "./enums/web-view-key-note.js";
 import { WebViewVideoNote } from "./enums/web-view-video-note.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
 import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
@@ -124,6 +125,7 @@ export class Resources {
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
   public static readonly webViewDownloadsSetChannel: string = "desktop:webViewDownloadsSet";
   public static readonly webViewPermissionAnswerChannel: string = "desktop:webViewPermissionAnswer";
+  public static readonly webViewSecurityKeyAnswerChannel: string = "desktop:webViewSecurityKeyAnswer";
   public static readonly webViewPermissionsChannel: string = "desktop:webViewPermissions";
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
@@ -728,6 +730,8 @@ export class Resources {
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
   public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
+  public static readonly takeKeysMethod: string = "WebAuthn.enable";
+  public static readonly leaveKeysMethod: string = "WebAuthn.disable";
   public static readonly goneDocumentErrors: readonly string[] = ["No frame for given id found", "Frame with the given id was not found", "Could not create isolated world"];
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly goneWheelErrors: readonly string[] = [...Resources.goneFrameErrors, ...Resources.goneDocumentErrors, "Cannot find context with specified id"];
@@ -1211,6 +1215,21 @@ export class Resources {
   public static readonly videoWatchAgainScript: string = "globalThis.noldovaWatchVideos?.()";
   public static readonly agentInputMemory: number = 1000;
   public static readonly documentOpenedEvent: string = "Page.documentOpened";
+  public static readonly keyAskEventSuffix: string = ".key";
+  public static readonly keyEndEventSuffix: string = ".keyEnd";
+  public static readonly keyStopEventSuffix: string = ".keyStop";
+  public static readonly keyHoldEventSuffix: string = ".keyHold";
+  public static readonly keyTellInterval: number = 50;
+  public static readonly keyAccountNameLimit: number = 200;
+  public static readonly keyAccountsLimit: number = 100;
+  public static readonly keyLookScript: string = "true";
+  public static readonly keyStopScript: string = "globalThis.noldovaStopKeys?.()";
+  public static readonly keyRefusedText: string = "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.";
+  public static readonly keyNotForAgentText: string = "The page gets no security key or passkey: an agent controls it.";
+  public static readonly passkeyCapabilities: readonly string[] = ["conditionalCreate", "conditionalGet", "hybridTransport", "passkeyPlatformAuthenticator", "userVerifyingPlatformAuthenticator"];
+  public static readonly selectWebAuthnAccountEvent: "select-webauthn-account" = "select-webauthn-account";
+  public static readonly frameOriginField: string = "frameOrigin";
+  public static readonly accountsField: string = "accounts";
   public static readonly videoRefusedText: string = "The video stays in the page: an agent controls it.";
   public static readonly isAskedBackField: string = "isAskedBack";
   public static readonly wheelBindingParams: object = { [Resources.nameField]: Resources.wheelBinding, [Resources.executionContextNameField]: Resources.wheelWorld };
@@ -1879,6 +1898,7 @@ export class Resources {
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,
     webViewPermissionAnswer: Resources.webViewPermissionAnswerChannel,
+    webViewSecurityKeyAnswer: Resources.webViewSecurityKeyAnswerChannel,
     webViewPermissions: Resources.webViewPermissionsChannel,
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
@@ -3908,7 +3928,7 @@ export class Resources {
     return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
   }
 
-  public static formatPrintWrapScript(key: string): string {
+  public static formatPrintWrapScript(key: string, hidesPasskeys: boolean): string {
     return `(() => {
   if ("noldovaPrints" in globalThis)
     return;
@@ -3919,21 +3939,38 @@ export class Resources {
   const { getAttribute, removeAttribute, setAttribute } = Element.prototype;
   const { toLowerCase } = String.prototype;
   const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
-  const { execCommand: run } = Document.prototype;
+  const { get: readPrevented } = Reflect.getOwnPropertyDescriptor(Event.prototype, "defaultPrevented");
+  const { adoptNode, execCommand: run } = Document.prototype;
   const show = globalThis.print;
   const port = document.createElement("i");
-  const offer = () => {
-    if (!apply(dispatchEvent, document, [new MouseEvent(key, { relatedTarget: port, cancelable: true })]))
-      apply(removeEventListener, document, [key + ".ask", offer]);
+  const { visualViewport: place } = globalThis;
+  let isTaken = false;
+  let hold = null;
+  const isPrevented = (target, event) => {
+    apply(dispatchEvent, target, [event]);
+    return apply(readPrevented, event, []);
   };
-  const isAllowed = () => !apply(dispatchEvent, port, [new Event(key, { cancelable: true })]);
+  const offer = () => {
+    apply(adoptNode, document, [port]);
+    if (hold !== null)
+      apply(addEventListener, port, [key + "${Resources.keyHoldEventSuffix}", hold, { __proto__: null, once: true }]);
+    if (isTaken || !isPrevented(place, new MouseEvent(key, { __proto__: null, relatedTarget: port, cancelable: true })))
+      return;
+    isTaken = true;
+    apply(removeEventListener, place, [key + ".ask", offer]);
+  };
+  const send = event => {
+    offer();
+    return isPrevented(port, event);
+  };
+  const isAllowed = () => send(new Event(key, { __proto__: null, cancelable: true }));
   const ask = () => {
     if (isAllowed())
       apply(show, globalThis, []);
   };
   let isWaiting = false;
-  defineProperty(globalThis, "noldovaPrints", { value: true });
-  apply(addEventListener, document, [key + ".ask", offer]);
+  defineProperty(globalThis, "noldovaPrints", { __proto__: null, value: true });
+  apply(addEventListener, place, [key + ".ask", offer]);
   offer();
   const { print, prompt, execCommand } = {
     print() {
@@ -3941,7 +3978,7 @@ export class Resources {
         ask();
       else if (!isWaiting) {
         isWaiting = true;
-        apply(addEventListener, globalThis, ["load", ask, { once: true }]);
+        apply(addEventListener, globalThis, ["load", ask, { __proto__: null, once: true }]);
       }
     },
     prompt(message = "", preset = "") {
@@ -3950,7 +3987,7 @@ export class Resources {
       apply(setAttribute, port, ["text", text]);
       apply(setAttribute, port, ["preset", suggested]);
       apply(removeAttribute, port, ["answer"]);
-      apply(dispatchEvent, port, [new Event(key + "${Resources.promptEventSuffix}")]);
+      send(new Event(key + "${Resources.promptEventSuffix}"));
       return apply(getAttribute, port, ["answer"]);
     },
     execCommand(command, ...rest) {
@@ -3958,10 +3995,11 @@ export class Resources {
       return apply(toLowerCase, name, []) === "print" && !isAllowed() ? false : apply(run, this, [name, ...rest]);
     }
   };
-  defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
-  defineProperty(globalThis, "prompt", { value: prompt, writable: true, enumerable: true, configurable: true });
-  defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
+  defineProperty(globalThis, "print", { __proto__: null, value: print, writable: true, enumerable: true, configurable: true });
+  defineProperty(globalThis, "prompt", { __proto__: null, value: prompt, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "execCommand", { __proto__: null, value: execCommand, writable: true, enumerable: true, configurable: true });
   ${Resources.videoWrapScript}
+  ${Resources.formatKeyStandScript(hidesPasskeys)}
   ${Resources.formatPdfViewerScript()}
 })()`;
   }
@@ -3973,7 +4011,7 @@ export class Resources {
   const { value: leaveVideo } = Reflect.getOwnPropertyDescriptor(Document.prototype, "exitPictureInPicture");
   const mayMove = video => {
     try {
-      return !apply(dispatchEvent, port, [new SubmitEvent(key + "${Resources.videoEventSuffix}", { submitter: video, cancelable: true })]);
+      return send(new SubmitEvent(key + "${Resources.videoEventSuffix}", { __proto__: null, submitter: video, cancelable: true }));
     }
     catch {
       return false;
@@ -3988,17 +4026,198 @@ export class Resources {
     }
   };
   const requestPictureInPicture = new Proxy(moveVideo, {
+    __proto__: null,
     apply: (move, video, values) => mayMove(video)
       ? apply(move, video, values) : apply(reject, Promise, [new DOMException(${JSON.stringify(Resources.videoRefusedText)}, "NotAllowedError")])
   });
   const exitPictureInPicture = new Proxy(leaveVideo, {
+    __proto__: null,
     apply: (leave, page, values) => {
       noteLeft(page);
       return apply(leave, page, values);
     }
   });
-  defineProperty(HTMLVideoElement.prototype, "requestPictureInPicture", { value: requestPictureInPicture, writable: true, enumerable: true, configurable: true });
-  defineProperty(Document.prototype, "exitPictureInPicture", { value: exitPictureInPicture, writable: true, enumerable: true, configurable: true });`;
+  defineProperty(HTMLVideoElement.prototype, "requestPictureInPicture", { __proto__: null, value: requestPictureInPicture, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "exitPictureInPicture", { __proto__: null, value: exitPictureInPicture, writable: true, enumerable: true, configurable: true });`;
+  }
+
+  private static formatKeyStandScript(hidesPasskeys: boolean): string {
+    return `const { AbortController, AbortSignal, CredentialsContainer, Object, PublicKeyCredential } = globalThis;
+  if (CredentialsContainer !== undefined && PublicKeyCredential !== undefined) {
+    const hidesPasskeys = ${hidesPasskeys};
+    const { deleteProperty, get: read, getOwnPropertyDescriptor: find } = Reflect;
+    const { isArray } = Array;
+    const { iterator } = Symbol;
+    const { then } = Promise.prototype;
+    const { any } = AbortSignal;
+    const { get: hasEnded } = find(AbortSignal.prototype, "aborted");
+    const { get: readSignal } = find(AbortController.prototype, "signal");
+    const { abort } = AbortController.prototype;
+    const stands = [];
+    const prepare = (holder, name, ask) => {
+      const own = find(holder, name);
+      if (own !== undefined)
+        stands[stands.length] = {
+          holder, name,
+          own: { __proto__: null, value: new Proxy(own.value, { __proto__: null, apply: ask }), writable: own.writable, enumerable: own.enumerable, configurable: own.configurable }
+        };
+    };
+    const holdKeys = () => {
+      for (let index = 0; index < stands.length; index += 1)
+        defineProperty(stands[index].holder, stands[index].name, stands[index].own);
+    };
+    const joinSignals = (first, second) => apply(any, AbortSignal, [{
+      __proto__: null,
+      [iterator]: () => {
+        let count = 0;
+        return {
+          __proto__: null,
+          next: () => {
+            count += 1;
+            return { __proto__: null, done: count > 2, value: count === 1 ? first : second };
+          }
+        };
+      }
+    }]);
+    const isWaitingSignal = value => {
+      try {
+        return !apply(hasEnded, value, []);
+      }
+      catch {
+        return false;
+      }
+    };
+    const hear = (answer, heard) => {
+      defineProperty(answer, "constructor", { __proto__: null, value: undefined, configurable: true });
+      apply(then, answer, [heard, heard]);
+      deleteProperty(answer, "constructor");
+    };
+    const areAllLocal = ways => {
+      if (!isArray(ways) || ways.length === 0)
+        return false;
+      for (let index = 0; index < ways.length; index += 1)
+        if (ways[index] !== "internal" && ways[index] !== "hybrid")
+          return false;
+      return true;
+    };
+    const needsPasskey = (request, isNew) => {
+      try {
+        if (isNew)
+          return request.authenticatorSelection?.authenticatorAttachment === "platform";
+        const known = request.allowCredentials;
+        if (!isArray(known) || known.length === 0)
+          return false;
+        for (let index = 0; index < known.length; index += 1)
+          if (!areAllLocal(known[index].transports))
+            return false;
+        return true;
+      }
+      catch {
+        return false;
+      }
+    };
+    const refuse = stop => apply(abort, stop, [new DOMException(${JSON.stringify(Resources.keyRefusedText)}, "NotAllowedError")]);
+    const askKey = isNew => (native, holder, values) => {
+      const options = values[0];
+      if (Object(options) !== options)
+        return apply(native, holder, values);
+      let request;
+      let mediation;
+      let isAsked = false;
+      const answer = apply(native, holder, [new Proxy({}, {
+        __proto__: null,
+        get: (_, name) => {
+          const value = read(options, name, options);
+          if (name === "publicKey")
+            request = value;
+          if (name === "mediation")
+            mediation = value;
+          if (name !== "signal" || request === undefined || request === null || mediation === "conditional")
+            return value;
+          if (value !== undefined && !isWaitingSignal(value))
+            return value;
+          const stop = new AbortController();
+          const own = apply(readSignal, stop, []);
+          isAsked = !(hidesPasskeys && needsPasskey(request, isNew)) && !send(new Event(key + "${Resources.keyAskEventSuffix}", { __proto__: null, cancelable: true })) && isTaken;
+          if (!isAsked) {
+            refuse(stop);
+            return own;
+          }
+          apply(addEventListener, port, [key + "${Resources.keyStopEventSuffix}", () => refuse(stop), { __proto__: null, once: true }]);
+          return value === undefined ? own : joinSignals(value, own);
+        }
+      })]);
+      if (isAsked)
+        hear(answer, () => void send(new Event(key + "${Resources.keyEndEventSuffix}")));
+      return answer;
+    };
+    prepare(CredentialsContainer.prototype, "get", askKey(false));
+    prepare(CredentialsContainer.prototype, "create", askKey(true));
+    if (hidesPasskeys) {
+      prepare(PublicKeyCredential, "isConditionalMediationAvailable", (native, holder, values) => apply(then, apply(native, holder, values), [() => false]));
+      prepare(PublicKeyCredential, "getClientCapabilities", (native, holder, values) => apply(then, apply(native, holder, values), [found => {
+        for (const name of ${JSON.stringify(Resources.passkeyCapabilities)})
+          if (name in found)
+            found[name] = false;
+        return found;
+      }]));
+      holdKeys();
+    }
+    else {
+      hold = () => {
+        hold = null;
+        holdKeys();
+      };
+      offer();
+    }
+  }`;
+  }
+
+  private static formatKeyWatchScript(tellsKeys: boolean): string {
+    return `const tellsKeys = ${tellsKeys};
+  let keyPort = null;
+  let keys = 0;
+  let areKeysTold = false;
+  const tellKeys = () => {
+    const isAsked = keys > 0;
+    if (areKeysTold === isAsked)
+      return;
+    const tellKey = globalThis.${Resources.videoBinding};
+    if (tellKey === undefined) {
+      setTimeout(tellKeys, ${Resources.keyTellInterval});
+      return;
+    }
+    areKeysTold = isAsked;
+    tellKey(isAsked ? "${WebViewKeyNote.KeyAsked}${Resources.nameSeparator}" + globalThis.origin : "${WebViewKeyNote.KeyEnded}");
+  };
+  const judgeKey = event => {
+    if (globalThis.noldovaPrintRule.isControlled) {
+      event.preventDefault();
+      console.warn(${JSON.stringify(Resources.keyNotForAgentText)});
+    }
+    else if (tellsKeys) {
+      keys += 1;
+      tellKeys();
+    }
+  };
+  const endKey = () => {
+    if (keys > 0) {
+      keys -= 1;
+      tellKeys();
+    }
+  };
+  const askForPort = () => dispatchEvent.call(globalThis.visualViewport, new Event(key + ".ask"));
+  const sendKey = name => {
+    if (keyPort === null)
+      askForPort();
+    if (keyPort !== null)
+      document.adoptNode(keyPort).dispatchEvent(new Event(key + name));
+  };
+  globalThis.noldovaHoldKeys = () => {
+    if (globalThis.noldovaPrintRule.isControlled)
+      sendKey("${Resources.keyHoldEventSuffix}");
+  };
+  globalThis.noldovaStopKeys = () => sendKey("${Resources.keyStopEventSuffix}");`;
   }
 
   public static formatPdfViewerScript(): string {
@@ -4047,7 +4266,7 @@ export class Resources {
   }`;
   }
 
-  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null, hasVideoButton: boolean = false): string {
+  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null, tellsKeys: boolean, hasVideoButton: boolean = false): string {
     return `(() => {
   const isKnown = Object.hasOwn(globalThis, "noldovaPrintRule");
   globalThis.noldovaPrintRule = ${JSON.stringify({ isControlled, host, suffix })};
@@ -4055,6 +4274,7 @@ export class Resources {
     document.documentElement?.remove();
   if (isKnown) {
     globalThis.noldovaHideVideoButton?.();
+    globalThis.noldovaHoldKeys?.();
     return;
   }
   const key = ${JSON.stringify(key)};
@@ -4070,19 +4290,24 @@ export class Resources {
       console.warn(${JSON.stringify(Resources.printRefusedText)});
   };
   ${Resources.videoWatchScript}${hasVideoButton ? Resources.videoButtonScript : String.empty}
+  ${Resources.formatKeyWatchScript(tellsKeys)}
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
-  addEventListener.call(document, key, event => {
+  addEventListener.call(globalThis.visualViewport, key, event => {
     event.preventDefault();
     const port = event.relatedTarget;
     port.addEventListener(key, judge);
     port.addEventListener(key + "${Resources.videoEventSuffix}", judgeVideo);
+    port.addEventListener(key + "${Resources.keyAskEventSuffix}", judgeKey);
+    port.addEventListener(key + "${Resources.keyEndEventSuffix}", endKey);
+    keyPort = port;
+    globalThis.noldovaHoldKeys();
     port.addEventListener(key + "${Resources.promptEventSuffix}", () => {
       const answer = globalThis.prompt(port.getAttribute("text"), port.getAttribute("preset"));
       if (answer !== null)
         port.setAttribute("answer", answer);
     });
   }, { once: true });
-  dispatchEvent.call(document, new Event(key + ".ask"));
+  askForPort();
 })()`;
   }
 
@@ -4229,6 +4454,10 @@ export class Resources {
   globalThis.noldovaFollowVideo = followIn;
   globalThis.noldovaWatchVideos = watchPage;
   watchPage();`;
+  }
+
+  public static formatWebViewKeyNotStopped(view: string, reason: string): string {
+    return `Web view ${view} could not end a page's request for a security key: ${reason}`;
   }
 
   private static get videoButtonStyle(): string {

@@ -130,6 +130,8 @@ export class IpcRouter {
     ipc.handle(Resources.webViewDownloadsSetChannel, (event, module, view, choice) => this.onWebView(event, false, t => views.setDownloads(t, module, view, choice)));
     ipc.handle(Resources.webViewPermissionAnswerChannel, (event, module, view, question, answer) =>
       this.onWebView(event, false, t => views.answerPermission(t, module, view, question, answer)));
+    ipc.handle(Resources.webViewSecurityKeyAnswerChannel, (event, module, view, request, account) =>
+      this.onWebView(event, false, t => views.answerSecurityKey(t, module, view, request, account)));
     ipc.handle(Resources.webViewPermissionsChannel, (event, module, profileKey) => this.onWebView(event, null, () => views.readPermissionsAsync(module, profileKey)));
     ipc.handle(Resources.webViewPermissionSetChannel, (event, module, profileKey, choice) => this.onWebView(event, false, () => views.setPermissionAsync(module, profileKey, choice)));
     ipc.handle(Resources.webViewPermissionsClearChannel, (event, module, profileKey, origin) =>
