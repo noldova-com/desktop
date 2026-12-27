@@ -16,6 +16,7 @@ import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
 import type { ScrollPhase } from "../../src/enums/scroll-phase.js";
 import { MacScrollPhases } from "../../src/services/mac-scroll-phases.js";
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
+import { ScrollEventsShimFixture } from "../fixtures/scroll-events-shim.fixture.js";
 
 @TestClass
 export class MacScrollPhasesTests {
@@ -80,6 +81,17 @@ export class MacScrollPhasesTests {
   public loadsThePackagesOwnAddonWhichRefusesAProcessWithoutAppKit(): void {
     Assert.isNull(this.open("darwin"));
     Assert.isTrue(this.logs.join("|").endsWith("Error: The scroll phase addon hears one listener, on the main thread of a process with AppKit."), this.logs.join("|"));
+  }
+
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async asksForScrollEventsAlonePassesEachOnAndStopsOnceWithTheClose(): Promise<void> {
+    const lines = await ScrollEventsShimFixture.playAsync(MacScrollPhases.locate(process.arch));
+
+    Assert.areEqual([
+      "mask 4194304, added 1, removed 0", "passed on true", "heard 1 8 16 256 2048 4096",
+      "mask 4194304, added 1, removed 1", "passed on true", "heard"
+    ].join("|"), lines.join("|"));
   }
 
   private open(platform: string, file?: string): MacScrollPhases | null {
