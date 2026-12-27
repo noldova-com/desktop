@@ -715,6 +715,8 @@ export class Resources {
   public static readonly networkDisableMethod: string = "Network.disable";
   public static readonly quietNetworkBuffers: JsonObject = { maxTotalBufferSize: 0, maxResourceBufferSize: 0, maxPostDataSize: 0 };
   public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
+  public static readonly skipServiceWorkersMethod: string = "Network.setBypassServiceWorker";
+  public static readonly bypassField: string = "bypass";
   public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
   public static readonly debuggerEnableMethod: string = "Debugger.enable";
   public static readonly debuggerDisableMethod: string = "Debugger.disable";

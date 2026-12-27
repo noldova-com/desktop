@@ -67,6 +67,10 @@ export class WebViewFrameSessions {
       void WebViewFileRule.changeDropsAsync(guest, t => this.noteDrops(t), takesFiles, session);
   }
 
+  public skipWorkers(isSkipped: boolean, isNetworkEnabled: boolean): void {
+    this.privacyGuard.setControlled(isSkipped, isNetworkEnabled, [...this.sessions]);
+  }
+
   public wasPressedAsync(guest: IWebViewContents, request: IWebViewPermissionRequest): Promise<boolean> {
     return WebViewPressRule.wasPressedAsync(guest, request, [...this.sessions]);
   }

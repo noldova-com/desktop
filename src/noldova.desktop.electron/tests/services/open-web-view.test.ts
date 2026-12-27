@@ -7074,6 +7074,28 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async givesAnAgentNoPageWhoseServiceWorkersTheEngineKeepsRunningAndOneItLeavesOutToTheEnd(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    const skip = "Network.setBypassServiceWorker";
+    contents.debugger.replies.set(skip, () => Promise.reject(new Error("Broken")));
+    const isRefused = !await open.setControlledAsync(true);
+    contents.debugger.replies.delete(skip);
+
+    const isHeld = await open.setControlledAsync(true);
+    const from = contents.debugger.sent.length;
+    const answers = [await open.sendAsync(1, "Network.disable", {}, 1000), await open.sendAsync(2, skip, { bypass: false }, 1000)];
+    const passed = contents.debugger.methods().slice(from).filter(t => t.startsWith("Network."));
+    await open.setControlledAsync(false);
+
+    Assert.isTrue(isRefused);
+    Assert.isTrue(isHeld);
+    Assert.areEqual(",", answers.map(t => t.failure?.kind ?? String.empty).join(","));
+    Assert.areEqual(String.empty, passed.join(","));
+    Assert.areEqual("true,false,true,false", contents.debugger.sent.filter(t => t.method === skip).map(t => String(Reflect.get(t.params, "bypass"))).join(","));
+  }
+
+  @TestMethod
   public async keepsTheDialogsOfAPageWhoseAgentLetsGoWhileItLoads(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     const { contents, open } = harness;
