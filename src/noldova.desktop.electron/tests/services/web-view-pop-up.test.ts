@@ -25,6 +25,8 @@ import { WebViewPopUpFilter } from "../../src/services/web-view-pop-up-filter.js
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
 import { WebViewSiteUse } from "../../src/services/web-view-site-use.js";
+import { WebViewSmallVideo } from "../../src/services/web-view-small-video.js";
+import { WebViewSmallWindow } from "../../src/services/web-view-small-window.js";
 import { WebViewSound } from "../../src/services/web-view-sound.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
@@ -44,6 +46,7 @@ class PopUpHarness {
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly shortcuts: string[] = ["F6"];
   public readonly sound: WebViewSound = new WebViewSound();
+  public readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => 0);
   public policy: WebViewNavigationPolicy = new WebViewNavigationPolicy(["https://example.com"]);
   public privacy: WebViewPrivacy | null = null;
   public filterScript: string | null = null;
@@ -73,7 +76,7 @@ class PopUpHarness {
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
       new WebViewSiteUse(true, t => this.uses.push(t), this.sound), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
-      }, log);
+      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log));
     return this.popUp;
   }
 
@@ -619,7 +622,7 @@ export class WebViewPopUpTests {
 
     Assert.areEqual(0, heldAnswers);
     Assert.areEqual("false", answers.map(t => t.cancel).join(","));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog",
-      sent.slice(0, 5).join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog",
+      sent.slice(0, 6).join(","));
   }
 }

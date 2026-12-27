@@ -28,18 +28,20 @@ describe("SearchService", () => {
   const settings = source("desktop.settings", "settings");
   let modules: WritableSignal<readonly SearchSourceContribution[]>;
   let changed: WritableSignal<readonly unknown[]>;
+  let settingsChanged: WritableSignal<readonly unknown[]>;
   let logged: [string | null, string][];
 
   beforeEach(() => {
     modules = signal([]);
     changed = signal([]);
+    settingsChanged = signal([]);
     logged = [];
     commandQueries.length = 0;
     TestBed.configureTestingModule({
       providers: [
         { provide: WindowPartHostService, useValue: { searchSources: modules } },
         { provide: PreloadBridgeService, useValue: { logError: (moduleId: string | null, text: string) => logged.push([moduleId, text]) } },
-        { provide: ShellSearchSourcesService, useValue: { commandsSource: commands, settingsSource: settings, commandsChanged: changed } }
+        { provide: ShellSearchSourcesService, useValue: { commandsSource: commands, settingsSource: settings, commandsChanged: changed, settingsChanged } }
       ]
     });
   });
@@ -58,7 +60,7 @@ describe("SearchService", () => {
   it("starts a session over the current sources that logs a failed source to the window's log, under its module or under none for Noldova Desktop's own", async () => {
     modules.set([source("chat.chats", "chats", () => Promise.reject(new Error("The index is locked."))), source("chat.messages", "messages", () => Promise.reject("gone"))]);
     const failing = new SearchSourceContribution("desktop.settings", "settings", "settings", "settings", null, "search", () => Promise.resolve([]), () => Promise.reject(new Error("The settings did not load.")));
-    TestBed.overrideProvider(ShellSearchSourcesService, { useValue: { commandsSource: commands, settingsSource: failing, commandsChanged: changed } });
+    TestBed.overrideProvider(ShellSearchSourcesService, { useValue: { commandsSource: commands, settingsSource: failing, commandsChanged: changed, settingsChanged } });
     const session = TestBed.runInInjectionContext(() => TestBed.inject(SearchService).createSession());
 
     session.search("term");

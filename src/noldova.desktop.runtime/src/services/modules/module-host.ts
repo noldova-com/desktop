@@ -38,6 +38,7 @@ import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
 import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
+import type { LauncherEntries } from "../launcher/launcher-entries.js";
 import { AppUpdates } from "../lifetime/app-updates.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
@@ -74,6 +75,7 @@ export class ModuleHost {
   private readonly diagnostics: Writable;
   private readonly work: WorkTracker;
   private readonly awake: WorkTracker;
+  private readonly launcher: LauncherEntries | undefined;
   private readonly redactor: DiagnosticRedactor;
   private readonly closures: ClientClosures;
   private readonly windowKeys: WindowKeys;
@@ -132,7 +134,8 @@ export class ModuleHost {
     onDatabaseDamaged: (moduleId: string, damage: DatabaseDamagedException) => void = () => undefined,
     updates: AppUpdates = new AppUpdates(diagnostics),
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
-    stopNoticeLimit: number = Resources.moduleStopNoticeLimit) {
+    stopNoticeLimit: number = Resources.moduleStopNoticeLimit,
+    launcher?: LauncherEntries) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.progress = progress;
@@ -146,6 +149,7 @@ export class ModuleHost {
     this.diagnostics = diagnostics;
     this.work = work;
     this.awake = awake;
+    this.launcher = launcher;
     this.redactor = redactor;
     this.closures = closures;
     this.windowKeys = windowKeys;
@@ -431,7 +435,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface, this.windowKeys, this.awake, this.trash, this.updates, this.openDailyBackup);
+      this.appSurface, this.windowKeys, this.awake, this.trash, this.updates, this.openDailyBackup, this.launcher);
     try {
       await part.activateAsync(context);
     }

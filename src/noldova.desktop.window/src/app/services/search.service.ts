@@ -29,6 +29,7 @@ export class SearchService {
     const session = new SearchSession(sources, Resources.commandsSearchSource, (source, error) =>
       this.bridge.logError(this.ownerOf(source), Resources.formatSearchSourceFailed(source.name, error)));
     let commands = this.shell.commandsChanged();
+    let settings = this.shell.settingsChanged();
     effect(() => {
       const current = this.sources();
       if (current !== sources) {
@@ -41,6 +42,13 @@ export class SearchService {
       if (changed !== commands) {
         commands = changed;
         untracked(() => session.refresh(Resources.commandsSearchSource));
+      }
+    });
+    effect(() => {
+      const changed = this.shell.settingsChanged();
+      if (changed !== settings) {
+        settings = changed;
+        untracked(() => session.refresh(Resources.settingsSearchSource));
       }
     });
     return session;

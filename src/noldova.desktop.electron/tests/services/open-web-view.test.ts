@@ -36,6 +36,7 @@ import { WebViewPressOrder } from "../../src/services/web-view-press-order.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "../../src/services/web-view-session-keeper.js";
+import { WebViewSmallWindow } from "../../src/services/web-view-small-window.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import type { IPopUpWindow } from "../../src/interfaces/i-pop-up-window.js";
 import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-event.js";
@@ -126,6 +127,8 @@ class OpenWebViewHarness {
   public onInput: () => void = () => undefined;
   public onReport: (event: WebViewEvent) => void = () => undefined;
 
+  public readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => this.time);
+
   private markLost: () => void = () => undefined;
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
@@ -155,7 +158,7 @@ class OpenWebViewHarness {
       new WebViewSessionKeeper(isKept ? this.record : null, saved, (t, signal) => this.waits.waitAsync(t, signal), isKept),
       new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)),
       new WebViewPrintGuard("1", "key-1", (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)), t => this.popUps.push(t), this.pressOrder,
-      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal, () => this.readSwiping());
+      t => this.askForFilesAsync(t), sites, this.permissions, t => this.askSystemAsync(t), offersLocal, () => this.readSwiping(), this.smallWindow);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -376,12 +379,13 @@ export class OpenWebViewTests {
     Assert.areEqual("disable_non_proxied_udp", harness.contents.rtcPolicy);
     Assert.areEqual("1.3", harness.contents.debugger.versions.join(","));
     Assert.areEqual(JSON.stringify([
+      { method: "Runtime.addBinding", params: { name: "noldovaNoteVideo", executionContextName: "noldova.prints" } },
       { method: "Page.enable", params: {} },
       { method: "Target.setAutoAttach", params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }] } },
       { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } },
       { method: "Runtime.addBinding", params: { name: "noldovaNoteFile", executionContextName: "noldova.files" } }
     ]), JSON.stringify(harness.contents.debugger.sent.filter(t => t.method !== "Page.addScriptToEvaluateOnNewDocument")));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable", harness.contents.debugger.methods().slice(0, 3).join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable", harness.contents.debugger.methods().slice(0, 4).join(","));
     Assert.areEqual(7, harness.open.contents?.id);
     Assert.areEqual(OpenWebViewHarness.PARTITION, harness.open.partition);
     Assert.areEqual(1, harness.open.zoom);
@@ -402,6 +406,29 @@ export class OpenWebViewTests {
 
     Assert.areEqual("https://ads.example,https://example.com", harness.events.filter(t => t.kind === WebViewEventKind.RequestRefused && t.details["request"] === "print")
       .map(t => String(t.details["origin"])).join(","));
+  }
+
+  @TestMethod
+  public async asksForNoPageRightAfterAnAgentsInputAndSaysThatAVideoLeftWithACrash(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const note = (payload: string): void => harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteVideo", executionContextId: 1, payload });
+    const heard = (): string => harness.events.filter(t => t.kind === WebViewEventKind.PictureInPicture).map(t => `${t.details["isOpen"]} ${t.details["isAskedBack"]}`).join("|");
+
+    harness.time = 5000;
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyUp", key: "a" }, 1000);
+    harness.time = 5999;
+    note("Entered");
+    note("PlaysOn");
+    const agents = heard();
+    harness.time = 6000;
+    note("Entered");
+    note("PlaysOn");
+    const waits = harness.waits.count(150);
+    harness.contents.emit("render-process-gone", {}, { reason: "crashed" });
+
+    Assert.areEqual("true false|false false", agents);
+    Assert.areEqual(1, waits);
+    Assert.areEqual("true false|false false|true false|false false", heard());
   }
 
   @TestMethod
@@ -962,7 +989,7 @@ export class OpenWebViewTests {
     ];
 
     Assert.areEqual("1 null NotAllowed|2 null NotAllowed", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -2071,19 +2098,19 @@ export class OpenWebViewTests {
       results.push(`${platform} ${domain.join(",")} ${harness.presses.join(",")} ${methods.filter(t => t === "Page.getFrameTree").length}`);
     }
 
-    Assert.areEqual("linux Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
+    Assert.areEqual("linux Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
   }
 
   @TestMethod
   public async listensForAccessKeysInAnIsolatedWorldOnWindowsAndLinuxButNotOnMacOS(): Promise<void> {
     const linux = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const mac = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "darwin").startAsync();
-    const { method, params } = linux.contents.debugger.sent[8] ?? new SentDebuggerCommand(String.empty, {});
+    const { method, params } = linux.contents.debugger.sent[9] ?? new SentDebuggerCommand(String.empty, {});
 
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
     Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaTakeAccessKey"));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -6768,7 +6795,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual(String.empty, sentBefore);
     Assert.areEqual("4 {\"data\":\"AA==\"} none", OpenWebViewTests.describe(await answering));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
     Assert.areEqual(0, harness.waits.count(1000));
   }
 
@@ -6782,7 +6809,7 @@ export class OpenWebViewTests {
     await harness.open.bindAsync(harness.contents);
 
     Assert.areEqual("6 null TimedOut", OpenWebViewTests.describe(answer));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -6861,7 +6888,7 @@ export class OpenWebViewTests {
     const answers = await Promise.all([first, second]);
 
     Assert.isTrue(await binding);
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable", sentWhileAttaching);
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable", sentWhileAttaching);
     Assert.areEqual("1 {} none|2 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
     Assert.areEqual("keyDown,keyUp", harness.contents.inputs.map(t => t.type).join(","));
   }
@@ -9257,6 +9284,7 @@ export class OpenWebViewTests {
   @TestMethod
   @TestData("loading", "NoPage")
   @TestData("sound", "Sound")
+  @TestData("small window", "PictureInPicture")
   @TestData("camera", "DevicesInUse")
   @TestData("upload", "Sending")
   @TestData("pop-up", "PopUp")
@@ -9589,6 +9617,9 @@ export class OpenWebViewTests {
         break;
       case "sound":
         contents.isAudible = true;
+        break;
+      case "small window":
+        contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteVideo", executionContextId: 1, payload: "Entered" });
         break;
       case "camera":
         void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);

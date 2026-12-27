@@ -156,7 +156,6 @@ class Preload {
       edit: (action: string): Promise<boolean> => this.askAsync("edit", action),
       setMenuBar: (menuBar: unknown): void => this.send("menuBar", menuBar),
       onMenuCommand: (listener: (id: string) => void): (() => void) => this.listen("menuCommand", listener),
-      onNotificationOpened: (listener: (id: string) => void): (() => void) => this.listen("notificationOpened", listener),
       onBrowserLinksWaiting: (listener: () => void): (() => void) => this.listen("browserLinksWaiting", listener),
       onCommandWaiting: (listener: () => void): (() => void) => this.listen("commandWaiting", listener),
       onFileDialogOpened: (listener: () => void): (() => void) => this.listen("fileDialogOpened", listener),
