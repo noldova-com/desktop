@@ -268,6 +268,61 @@ describe("SettingListComponent", () => {
     expect([refocused, changes, list.querySelector(".nol-setting-list-field")]).toEqual([true, [["a", "b", "cde"]], null]);
   });
 
+  it("saves over the edited item alone when the items change on both sides of it at once, and closes its field when another item takes its place", async () => {
+    const list = render(["b", "c"]);
+    await page.getByRole("button", { name: "Edit b" }).click();
+    await settle();
+    await userEvent.keyboard("{End}x");
+
+    fixture.componentRef.setInput("items", ["a", "b"]);
+    await settle();
+    const kept = [field(list).value, document.activeElement === field(list), texts(list)];
+    await userEvent.keyboard("y{Enter}");
+    await settle();
+    await page.getByRole("button", { name: "Edit b" }).click();
+    await settle();
+    fixture.componentRef.setInput("items", ["a", "d"]);
+    await settle();
+
+    expect(kept).toEqual(["bx", true, ["a"]]);
+    expect([changes, list.querySelector(".nol-setting-list-field"), texts(list)]).toEqual([[["a", "bxy"]], null, ["a", "d"]]);
+  });
+
+  it("saves over the second of two equal items when the removed first one comes back while the second is edited", async () => {
+    const list = render(["b", "b", "c"]);
+    await page.getByRole("button", { name: "Remove b" }).first().click();
+    fixture.componentRef.setInput("items", changes[0]);
+    await settle();
+    await page.getByRole("button", { name: "Edit b" }).click();
+    await settle();
+    await userEvent.keyboard("{End}x");
+
+    fixture.componentRef.setInput("items", ["b", "b", "c"]);
+    await settle();
+    await userEvent.keyboard("{Enter}");
+    await settle();
+
+    expect([changes, texts(list)]).toEqual([[["b", "c"], ["b", "bx", "c"]], ["b", "b", "c"]]);
+  });
+
+  it("keeps the field of an item whose earlier change is taken back, and the text typed since", async () => {
+    render(["a", "b"]);
+    await page.getByRole("button", { name: "Edit b" }).click();
+    await settle();
+    await userEvent.keyboard("{End}x{Enter}");
+    fixture.componentRef.setInput("items", changes[0]);
+    await settle();
+    await page.getByRole("button", { name: "Edit bx" }).click();
+    await settle();
+    await userEvent.keyboard("{End}y");
+
+    fixture.componentRef.setInput("items", ["a", "b"]);
+    await settle();
+    await userEvent.keyboard("{Enter}");
+
+    expect(changes).toEqual([["a", "bx"], ["a", "bxy"]]);
+  });
+
   it("refuses an item its check answers with a message under the field, keeps the typed text, and saves it once fixed", async () => {
     const list = render(["dist"], withoutSpaces);
 

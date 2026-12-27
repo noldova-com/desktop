@@ -14,20 +14,54 @@ export class ListRow {
     this.text = text;
   }
 
-  public static follow(rows: readonly ListRow[], items: readonly string[], removed: number | null = null): readonly ListRow[] {
-    const rest = rows.filter(t => t.key !== removed);
-    if (rest.length === items.length && rest.every((t, index) => t.text === items[index]))
-      return rest;
-    const shorter = Math.min(rows.length, items.length);
+  public static follow(rows: readonly ListRow[], items: readonly string[], known: readonly (readonly ListRow[])[] = []): readonly ListRow[] {
+    if (ListRow.areSame(rows, items))
+      return rows;
+    const own = [...known].reverse().find(t => ListRow.areSame(t, items) && rows.every(u => t.some(v => v.key === u.key) || !items.includes(u.text)));
+    if (!Object.isUndefined(own))
+      return own;
+    const kept = ListRow.match(rows, items);
+    const next = Math.max(-1, ...[rows, ...known].flatMap(t => t.map(u => u.key))) + 1;
+    return items.map((t, index) => kept.get(index) ?? new ListRow(next + index, t));
+  }
+
+  private static areSame(rows: readonly ListRow[], items: readonly string[]): boolean {
+    return rows.length === items.length && rows.every((t, index) => t.text === items[index]);
+  }
+
+  private static match(rows: readonly ListRow[], items: readonly string[]): ReadonlyMap<number, ListRow> {
+    const lengths = ListRow.measure(rows, items);
+    const kept = new Map<number, ListRow>();
+    const left = new Set(rows);
     let start = 0;
-    while (start < shorter && rows[start]?.text === items[start])
-      start++;
-    let end = 0;
-    while (end < shorter - start && rows.at(-1 - end)?.text === items.at(-1 - end))
-      end++;
-    const isSameLength = rows.length === items.length;
-    const next = Math.max(-1, ...rows.map(t => t.key)) + 1;
-    const known = items.map((_t, index) => isSameLength || index < start ? rows[index] : index >= items.length - end ? rows[index + rows.length - items.length] : undefined);
-    return items.map((t, index) => new ListRow(known[index]?.key ?? next + index, t));
+    for (const [index, row] of rows.entries()) {
+      const place = items.indexOf(row.text, start);
+      if (place < 0 || ListRow.lengthAt(lengths, index + 1, start) > ListRow.lengthAt(lengths, index + 1, place + 1) + 1)
+        continue;
+      kept.set(place, row);
+      left.delete(row);
+      start = place + 1;
+    }
+    for (const [index, text] of items.entries()) {
+      const moved = kept.has(index) ? undefined : [...left].find(t => t.text === text);
+      if (Object.isUndefined(moved))
+        continue;
+      kept.set(index, moved);
+      left.delete(moved);
+    }
+    return kept;
+  }
+
+  private static measure(rows: readonly ListRow[], items: readonly string[]): readonly (readonly number[])[] {
+    const lengths: number[][] = rows.map(() => []);
+    for (const [index, line] of [...lengths.entries()].reverse())
+      for (let item = items.length - 1; item >= 0; item--)
+        line[item] = rows[index]?.text === items[item] ? ListRow.lengthAt(lengths, index + 1, item + 1) + 1
+          : Math.max(ListRow.lengthAt(lengths, index + 1, item), ListRow.lengthAt(lengths, index, item + 1));
+    return lengths;
+  }
+
+  private static lengthAt(lengths: readonly (readonly number[])[], row: number, item: number): number {
+    return lengths[row]?.[item] ?? 0;
   }
 }

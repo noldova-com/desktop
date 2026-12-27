@@ -841,6 +841,35 @@ describe("SettingsComponent", () => {
     expect(settings.calls).toEqual(["set notes.ignored [\"dist\"]", "set notes.ignored [\"*.log\",\"dist\",\"*.tmp\"]"]);
   });
 
+  it("saves over the edited item alone when two removals around it fail while its field is open", async () => {
+    settings.definitions.set([SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), [], "Notes", "Links")]);
+    settings.values.set(new Map([["notes.ignored", ["*.log", "dist", "*.bak"]]]));
+    render();
+    await page.getByRole("treeitem", { name: "Notes", exact: true }).click();
+    fixture.detectChanges();
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+
+    for (const name of ["Remove *.log", "Remove *.bak", "Edit dist"]) {
+      await page.getByRole("button", { name }).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    await userEvent.keyboard("{End}/ma");
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure, failure]));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    settings.held = null;
+    await userEvent.keyboard("ps{Enter}");
+    await fixture.whenStable();
+
+    expect(settings.calls.at(-1)).toBe("set notes.ignored [\"*.log\",\"dist/maps\",\"*.bak\"]");
+  });
+
   it("shows a module's own page after its module's settings page under its title, loading until its component loads, then the component with its part's context, and leaves it when the page goes away", async () => {
     let release: (type: Type<unknown>) => void = () => undefined;
     ownPages.set([accountEntry(() => new Promise(resolve => {
