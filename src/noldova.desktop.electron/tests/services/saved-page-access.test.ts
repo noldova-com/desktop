@@ -108,7 +108,7 @@ export class SavedPageAccessTests {
     const access = SavedPageAccessTests.open();
     const image = SavedPageAccessTests.image(access);
     const child = Object.assign(new FakeWebViewFrame(2, "null", new FakeWebViewFrame(1)), { url: access.address });
-    for (const request of [{ ...image, frame: child }, { ...image, frame: null }, { ...image, webContentsId: 8 }, { ...image, method: "POST" },
+    for (const request of [{ ...image, frame: child }, { ...image, frame: null }, { ...image, frame: new FakeWebViewFrame(1) }, { ...image, webContentsId: 8 }, { ...image, method: "POST" },
       { ...image, url: SavedPageAccessTests.image(SavedPageAccessTests.open()).url }, { ...image, frame: Object.assign(new FakeWebViewFrame(1), { url: "about:blank" }) }])
       Assert.isFalse(access.admit(request));
     for (const resourceType of ["script", "font", "xhr", "object", "subFrame", "other"])

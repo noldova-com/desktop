@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
@@ -30,10 +30,49 @@ const test = base.extend<{ local: WebViewLocalFixture; browserModule: string | n
   }
 });
 
+async function checkSectionHistoryAsync(local: WebViewLocalFixture, title: string): Promise<void> {
+  for (const action of ["Back", "Forward"] as const) {
+    expect(await local.actForPersonAsync(action)).toEqual({ kind: "Started" });
+    const target = action === "Back" ? "file:///Resume.html" : "file:///Resume.html#section";
+    await expect(local.view).toHaveAttribute("data-address", target);
+    await expect.poll(() => local.readAddressAsync()).toMatch(/^local-page:\/\//u);
+    expect(await local.runAsync("document.title")).toBe(title);
+    expect(await local.runAsync(`new Promise(resolve => {
+      const image = new Image();
+      image.onload = image.onerror = () => resolve(image.naturalWidth);
+      image.src = "Resume_files/map.svg?${action}";
+    })`), action).toBe(23);
+  }
+}
+
+async function saveMapAsync(directory: string): Promise<void> {
+  const folder = join(directory, "Resume_files");
+  await mkdir(folder);
+  await writeFile(join(folder, "map.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="23" height="10"></svg>');
+}
+
+test("a file handed to the browser returns to a section after the renderer crashes", async ({ mainProcess }) => {
+  await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
+  await saveMapAsync(mainProcess.dataDirectory);
+  expect(await local.openFromLaunchAsync("file:///Resume.html")).toEqual({ kind: "Started" });
+  await expect(local.view).toHaveText("Original");
+  await local.runAsync("location.hash = 'section'");
+  await expect(local.view).toHaveAttribute("data-address", "file:///Resume.html#section");
+  await mainProcess.application.evaluate(({ webContents }) => {
+    const page = webContents.getAllWebContents().find(t => t.getURL().startsWith("local-page://"));
+    if (page === undefined)
+      throw new Error("Expected the saved page.");
+    page.forcefullyCrashRenderer();
+  });
+  await expect(local.view).toHaveAttribute("data-event", "Crashed");
+  await checkSectionHistoryAsync(local, "Original");
+});
+
 test("a file handed to the browser reopens in its tab after an editor replaces it and the app restarts", async ({ mainProcess }) => {
   if (process.platform === "linux")
     await mainProcess.prepareStartsAsync(WebViewSessionsFixture.protectAsync);
   await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
+  await saveMapAsync(mainProcess.dataDirectory);
   const address = "file:///Resume.html";
   expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
@@ -65,12 +104,14 @@ test("a file handed to the browser reopens in its tab after an editor replaces i
   expect(restored).toMatch(/^local-page:\/\//u);
   expect([original, edited]).not.toContain(restored);
   await expect(local.view).toHaveAttribute("data-address", address + "#section");
+  await checkSectionHistoryAsync(local, canReplace ? "Restored" : "Edited");
 });
 
 test("a file handed to the browser checks the file again when the tab wakes", async ({ mainProcess }) => {
   if (process.platform === "linux")
     await mainProcess.prepareStartsAsync(WebViewSessionsFixture.protectAsync);
   await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
+  await saveMapAsync(mainProcess.dataDirectory);
   const address = "file:///Resume.html";
   expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
@@ -92,6 +133,7 @@ test("a file handed to the browser checks the file again when the tab wakes", as
   await expect(local.view).toHaveText("Awake");
   await expect(local.view).toHaveAttribute("data-address", address + "#section");
   expect(await local.readAddressAsync()).not.toBe(previous);
+  await checkSectionHistoryAsync(local, "Awake");
   expect(await local.openFromLaunchAsync(String(previous))).toMatchObject({ kind: "Refused" });
 });
 

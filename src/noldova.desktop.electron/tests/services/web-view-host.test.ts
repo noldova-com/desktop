@@ -473,6 +473,7 @@ export class WebViewHostTests {
       const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
       await using harness = new SessionHostHarness(restart ? folder : null, WebViewHostTests.createDownloads(), declaration, "browser");
       const web = { address: "https://example.com/", isStartup: false };
+      Assert.areEqual(web, harness.host.deliverLink(1, web));
       const [first, link] = harness.host.deliverLinks(1, [web, { address: pathToFileURL(file).href, isStartup: false }]);
       Assert.areEqual(web, first);
       if (Object.isUndefined(link))
@@ -509,6 +510,19 @@ export class WebViewHostTests {
       Assert.areEqual(404, (await readAsync()).status);
       Assert.areEqual(404, (await session.servePageAsync(new Request(`${Resources.savedPageScheme}://other/Trip.html`))).status);
       Assert.isFalse(JSON.stringify(harness.shown).includes(folder));
+      if (exists && !stopped) {
+        guest.contents.showInPage(url + "#map");
+        await harness.host.actAsync(1, "browser", "1", WebViewAction.Back);
+        Assert.isTrue(guest.contents.calls.includes("back"));
+        const part = { ...request, id: 18, url: new URL("Trip_files/map.png", url).href, resourceType: "image",
+          frame: Object.assign(new FakeWebViewFrame(1), { url: url + "#map" }) };
+        Assert.isTrue(await session.requestAsync(part));
+        session.endRequest(guest.contents.id, part.id);
+        if (!restart) {
+          guest.contents.emit("render-process-gone", {}, { reason: "crashed" });
+          Assert.isFalse(await session.requestAsync({ ...part, id: 19 }));
+        }
+      }
       if (restart) {
         if (stopped) {
           await harness.host.actAsync(1, "browser", "1", WebViewAction.Reload);
@@ -525,6 +539,12 @@ export class WebViewHostTests {
         await next.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
         Assert.isTrue(restored.contents.url.startsWith(`${Resources.savedPageScheme}:`));
         Assert.isFalse(restored.contents.url === url);
+        Assert.areEqual(stopped ? "" : "#map", new URL(restored.contents.url).hash);
+        if (!stopped) {
+          const hosts = restored.contents.history.map(t => new URL(t).host);
+          Assert.areEqual(2, hosts.length);
+          Assert.areEqual(2, new Set(hosts).size);
+        }
         next.host.close(1, "browser", "1");
         await next.settleAsync();
         Assert.areEqual(0, await next.filesAsync());

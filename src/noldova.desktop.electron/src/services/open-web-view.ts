@@ -999,6 +999,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.replacing = replacing;
     this.askedLoad = null;
     guest.stop();
+    this.file?.access.end();
     guest.endProcess();
     await replacing.promise;
     const load = this.newestLoad;
@@ -2433,8 +2434,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return history;
     const base = SavedPageLocation.pageOf(display);
     const page = this.startFile(guest, location?.display === base ? location : base);
-    const entries = history.entries.map(t => SavedPageLocation.pageOf(t.url) === base ? { url: page.access.address + SavedPageLocation.fragmentOf(t.url), title: t.title }
-      : t.url.startsWith(Resources.fileProtocol) ? { url: Resources.blankPage, title: String.empty } : t);
+    // Without page state the engine restores each section as a separate document.
+    const entries = history.entries.map((entry, index) => {
+      if (SavedPageLocation.pageOf(entry.url) !== base)
+        return entry.url.startsWith(Resources.fileProtocol) ? { url: Resources.blankPage, title: String.empty } : entry;
+      const address = index === history.index ? page.access.address : page.access.newHistoryAddress();
+      this.fileAddresses.add(address);
+      return { url: address + SavedPageLocation.fragmentOf(entry.url), title: entry.title };
+    });
     return new WebViewHistory(entries, history.index);
   }
 
@@ -3363,6 +3370,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private crash(): void {
+    this.file?.access.end();
     this.boxes.end();
     this.link.end();
     this.releaseWatchedKeys();

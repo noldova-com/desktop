@@ -43,6 +43,12 @@ export class SavedPageAccess {
     return this.address + this.fragment;
   }
 
+  public newHistoryAddress(): string {
+    const url = new URL(this.address);
+    url.hostname = randomUUID();
+    return url.href;
+  }
+
   public expectHistory(address: string): void {
     if (this.expectsStart) {
       this.previous = SavedPageLocation.pageOf(address);

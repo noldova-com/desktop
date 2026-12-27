@@ -136,7 +136,10 @@ export class SavedPageFileTests {
     Assert.isTrue(location.accept(outside, Object.assign(info, { ino: info.ino + 1n }), true));
     Assert.isTrue(awake?.accept(outside, info, true) === true);
     Assert.isTrue(page(home, identity).accept(home, info, true));
-    Assert.isFalse(page(home, identity).acceptsFolder(String.raw`\\server\share`));
+    const network = String.raw`\\server\share`;
+    Assert.isFalse(page(home, identity).acceptsFolder(network));
+    const entry = { key: "binding", path: pathToFileURL(path).href, folder: network, identity };
+    Assert.isNull(SavedPageLocation.restore(JsonReader.fromValue(entry), "binding"));
   }
 
   @TestMethod
