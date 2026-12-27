@@ -231,7 +231,7 @@ export class MainProcess {
     this.agents = new AgentController(this.runtime, this.trays.stopKey, this.trays.tray, keyBindings, t => log.write(t));
     this.awake = new KeepAwakeController(electron.powerSaveBlocker, this.runtime, t => log.write(t));
     this.launcher = new LauncherEntries(options, this.trays.tray, this.runtime,
-      options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.launcherEntriesFile, settings.isElevated)), () => this.openPath(null), t => this.openWaiting(t));
+      options.createDeviceFile(options.deviceFolder, Resources.launcherEntriesFile), () => this.openPath(null), t => this.openWaiting(t));
     this.updates = new MainProcessUpdates(options, {
       host: updateHost,
       startup: this.startup,

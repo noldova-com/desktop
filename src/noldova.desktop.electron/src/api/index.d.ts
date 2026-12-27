@@ -10700,6 +10700,8 @@ export declare class MainProcess {
    * last appearance preferences, which the main process reads before it opens a window, so the window's first frame already
    * has them, and keeps as the window reports them; and `device-state.json`, which records the one-time hints the
    * device has shown and the value of `desktop.trayIcon` the main process follows, so the icon starts from it;
+   * `launcher-entries.json`, the modules' entries the jump list on Windows shows while the app doesn't run, which an
+   * instance that runs as administrator neither reads nor writes;
    * `window-list.json`, the keys of the windows open at the last quit, in the order they were last focused; and
    * `window-state.json`, the first window's bounds, with `window-state-<key>.json` for each other window. It also creates
    * `window-storage.json` in the profile's folder, which records that the window's page stored its localStorage there.

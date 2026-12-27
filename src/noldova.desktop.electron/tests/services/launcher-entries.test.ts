@@ -313,6 +313,22 @@ export class LauncherEntriesTests {
     Assert.areEqual("0 0 0", `${fixture.files.launcherEntries.reads} ${fixture.files.launcherEntries.writes.length} ${fixture.electron.app.userTasks.length}`);
   }
 
+  @TestMethod
+  @TestData(true, "", "0 0")
+  @TestData(false, "New window,Kept|New window,Ring", "1 1")
+  public async leavesTheJumpListAndItsKeptEntriesToThePersonsInstanceWhenItRunsAsAdministrator(isElevated: boolean, jumpLists: string, uses: string): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    fixture.process.elevation = isElevated;
+    fixture.files.launcherEntries.kept = { entries: [TrayFixture.entry("clock.kept", "Kept")], sequence: 0 };
+    fixture.connection.answers.set("desktop.launcherEntries", Response.success("r", { entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 1 }));
+
+    await fixture.startAsync(undefined, null, true);
+    await Condition.waitAsync(() => fixture.rows.includes("Ring"));
+
+    Assert.areEqual(jumpLists, LauncherEntriesTests.jumpLists(fixture.electron));
+    Assert.areEqual(uses, `${fixture.files.launcherEntries.reads} ${fixture.files.launcherEntries.writes.length}`);
+  }
+
   private static jumpLists(electron: FakeElectron): string {
     return electron.app.userTasks.map(t => t.map(u => u.title).join(",")).join("|");
   }

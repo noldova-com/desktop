@@ -91,7 +91,7 @@ export class LauncherEntries {
   }
 
   private get hasJumpList(): boolean {
-    return this.options.settings.platform === Resources.windowsPlatform;
+    return this.options.settings.platform === Resources.windowsPlatform && !this.options.settings.isElevated;
   }
 
   private get hasEntries(): boolean {

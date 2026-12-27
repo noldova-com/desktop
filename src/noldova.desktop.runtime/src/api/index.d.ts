@@ -10539,6 +10539,11 @@ export interface IRuntimePartContext {
    * its entries away, as the part's deactivation does. The app shows the
    * first ten entries of all its modules, in the modules' order.
    *
+   * Set the list before the part's activation ends. The jump list shows the
+   * entries of the last run until every module has activated, and from then on
+   * only those set by then, so a list that comes later is missing until it
+   * comes.
+   *
    * @param entries The entries, in the order they show. They are copied, so a
    * later change of a command's arguments changes no row.
    * @throws {ArgumentException} When an entry isn't named after the module,

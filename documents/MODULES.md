@@ -615,6 +615,7 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
 
 - A runtime part offers entries of its own where the system starts the app, such as a new terminal with each of the shells the computer has, through its context's `setLauncherEntries(entries)`: each new list replaces the one before, an empty one clears it, and [RUNTIME.md](RUNTIME.md#work-and-quitting) says what a list may hold.
 - They stand after the app's own entries: in the tray menu on every system, in the Dock menu on macOS while the app runs, and in the jump list on Windows, also while it doesn't.
+  A part sets its list before its activation ends: the jump list keeps the entries of the last run until every module has activated, and from then on shows only those set by then, so a list that comes later is missing at each start until it comes, and stays missing when the app ends first.
   The tray menu shows an entry's image and the jump list its `.ico` file; the Dock menu shows titles only.
 - The app shows the first ten entries of all its modules, in the modules' order, since Windows shows only as many as fit in its jump list.
 - Choosing an entry runs its command in the window used last, or in a new one while none is open; an entry of the jump list also starts the app first when it doesn't run.

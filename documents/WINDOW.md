@@ -594,6 +594,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On macOS, the Dock icon's menu also lists the entries the app's modules offer, below New Window, while the app runs, as [Tray](#tray) says of its own menu, without their images.
   On Windows, the jump list has them below New window, also while the app doesn't run, each with its icon file or the app's icon.
   Each such task runs the app's program with `--launcher-entry=` and the entry's name, never a command: the app looks the name up in the list it keeps in the device folder, `launcher-entries.json`, and runs that entry's command in the window focused last, which at a start is the one it restores last; a name it doesn't know opens the app as any launch does.
+  The kept list shows at a start until every module has activated, and then the entries they have set by then.
   A launch with `--new-window` opens a new window as any later launch does, and the first start opens its listed windows; an app that keeps one window gets no New window entry.
 - A path given at launch opens in a window: on Windows and Linux, the first positional argument on the command line, resolved against the folder the launch ran in, with the app's folder skipped in development; on macOS, a path macOS asks the app to open, such as a file dropped on its Dock icon, since its command line carries the system's own switches.
   A later launch's path, and a path macOS gives once the app has started, go to the new window it opens; the first start's path, and those macOS gives before the windows open, go to the window it restores last, and any further ones each to a new window.
@@ -612,6 +613,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A later elevated launch goes to the elevated instance, as a later launch goes to the person's.
 - Its runtime starts with `--settings-from` and the person's data directory, so a new elevated data directory starts with the person's settings, as [RUNTIME.md](RUNTIME.md#ownership) says, and nothing else of theirs.
 - In the device folder it keeps its own window list, window states and device state, named `elevated-window-list.json`, `elevated-window-state*.json` and `elevated-device-state.json`, so it never rewrites the person's, such as their tray icon or update check choices; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
+  It leaves the taskbar's jump list to the person's instance, since Windows keeps one list for both, and neither reads nor writes its `launcher-entries.json`; the tray menu still shows its own modules' entries.
 - Its windows end the window row with "Administrator", in the title bar's text at the small size and the emphasis weight, past the actions and before the system's controls, and their title starts with `Administrator: `, as Windows' own consoles do.
   A window part reads the same as its context's `isElevated`, as [MODULES.md](MODULES.md#several-windows) says.
 - The elevated instance never checks for updates; it logs that updates are off, and the person's instance checks for them.
