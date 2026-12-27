@@ -23,6 +23,7 @@
   "files": [
     "**/*.js",
     "**/*.js.map",
+    "native/*/*.node",
     "preload.cjs",
     "preload.cjs.map",
     "developer-tools-preload.cjs",
@@ -55,6 +56,9 @@
     }
   },
   "noldova": {
+    "posixAddons": [
+      "scroll-phase"
+    ],
     "coverageExclusions": [
       {
         "file": "main.ts",

@@ -397,6 +397,13 @@ export class Resources {
   public static readonly swipeDrift: number = 20;
   public static readonly swipePauseTime: number = 150;
   public static readonly swipeEndTime: number = 100;
+  public static readonly scrollPhaseAddonFile: string = "scroll-phase.node";
+  public static readonly watchScrollsFunction: "watchScrolls" = "watchScrolls";
+  public static readonly closeScrollWatchFunction: "closeWatch" = "closeWatch";
+  public static readonly scrollBeganBit: number = 1;
+  public static readonly scrollEndedBit: number = 8;
+  public static readonly scrollCancelledBit: number = 16;
+  public static readonly scrollMomentumFactor: number = 256;
   public static readonly sidewaysField: string = "sideways";
   public static readonly downField: string = "down";
   public static readonly isFreeField: string = "isFree";
@@ -4750,6 +4757,14 @@ export class Resources {
 
   public static formatWebViewVideoNotHeard(view: string, reason: string): string {
     return `Web view ${view} doesn't hear when a page's video moves to a small window or back: ${reason}`;
+  }
+
+  public static formatScrollPhaseAddonUrl(platform: string, architecture: string): string {
+    return `../native/${platform}-${architecture}/${Resources.scrollPhaseAddonFile}`;
+  }
+
+  public static formatScrollPhasesNotHeard(reason: string): string {
+    return `The app doesn't hear when fingers leave the trackpad, so a swipe waits for its scroll to end: ${reason}`;
   }
 
   public static formatHoldWheel(isHeld: boolean): string {
