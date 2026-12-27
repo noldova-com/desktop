@@ -620,7 +620,7 @@ export interface IQuitHost {
    * Asks the runtime to stop unless another client uses it, which keeps it running with its work.
    *
    * @param policy How the runtime treats work in progress when no other client uses it.
-   * @param withdrawn Takes the request back, once the person is told why the quit isn't done; the runtime then doesn't act on it any more.
+   * @param withdrawn Takes the request back, once the person is told that text would be lost or ended the quit; the runtime then doesn't act on it any more.
    * @param ended Ends the wait for the runtime to end, once the person ended the quit or quits now.
    * @returns A promise of what came of it.
    * @example
@@ -2591,9 +2591,9 @@ export declare class QuitWatch {
   public whenNothingIsLostAsync(): Promise<void>;
 
   /**
-   * Takes a shown notice away, because the runtime is asked to stop, and starts the limit unless it runs already.
+   * Tells the watch that the runtime is asked to stop, and starts the limit unless it runs already or a notice is shown; a shown notice stays.
    *
-   * @returns The signal that takes the request back: it aborts once the person is told why it takes so long, or ended the wait.
+   * @returns The signal that takes the request back: it aborts once a shown notice says that waiting on may lose text, or the person ended the wait.
    * @example
    * ```ts
    * import type { QuitWatch } from "@noldova/desktop.electron";

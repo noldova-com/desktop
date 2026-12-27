@@ -814,7 +814,9 @@ A web view needs no layer: it is a part of the page.
   "Quit now" waits for nothing except the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
   Cancel, Escape and closing the window that shows it end the quit and leave everything running; for a window's close they keep the window open.
   When that window is the last one, and the app doesn't stay without windows, its close only cancels the quit, and the window stays open.
-  To leave everything running, the quit takes its request to stop back as the dialog opens, and the runtime doesn't act on a request taken back before it stops; the quit asks again once the dialog is gone.
+  The request to stop stays on its way while the dialog is open, so a runtime that answers late still lets the quit go on by itself.
+  Cancel takes that request back, and the runtime doesn't act on a request taken back before it stops.
+  The quit also takes it back once the dialog says that unsaved text is lost, and asks again once nothing would be lost any more.
   When the runtime had already begun to stop, Cancel lets it end and starts it again, and the window says that it connects again.
   "Quit now" is the default, unless the page reported unsaved text that isn't kept on the device, which the dialog then says is lost: Cancel is the default there.
   A text that is kept is named instead, as "Your unsent message in “Release notes” is kept for next time.", with a word on its files when it has some; after five it counts the others.
