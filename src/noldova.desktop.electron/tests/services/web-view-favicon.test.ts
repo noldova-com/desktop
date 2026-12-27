@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { mock } from "node:test";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources } from "../../src/resources.js";
 import { WebViewFavicon } from "../../src/services/web-view-favicon.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
@@ -238,14 +238,17 @@ export class WebViewFaviconTests {
   }
 
   @TestMethod
-  public async looksUpNoIconsNameOfTheLocalNetwork(): Promise<void> {
+  @TestData("printer.local")
+  @TestData("nas")
+  @TestData("nas.lan")
+  public async looksUpNoIconsNameOfTheLocalNetwork(name: string): Promise<void> {
     const harness = new FaviconHarness();
     harness.contents.show("https://example.com/");
-    harness.session.addresses.set("printer.local", ["93.184.215.15"]);
+    harness.session.addresses.set(name, ["93.184.215.15"]);
 
-    await harness.expectNoRequestAsync("https://printer.local/site.png");
+    await harness.expectNoRequestAsync(`https://${name}/site.png`);
 
-    Assert.isFalse(harness.session.lookedUp.includes("printer.local"));
+    Assert.isFalse(harness.session.lookedUp.includes(name));
   }
 
   @TestMethod

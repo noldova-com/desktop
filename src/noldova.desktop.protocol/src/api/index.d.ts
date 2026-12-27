@@ -908,7 +908,8 @@ export declare enum WebViewEventKind {
 
   /**
    * The origin check refused a navigation of the view's main frame; its details are the `address`, its `origin`, `isRedirect`, `fromPress` and, only for an address the
-   * view may open whose name wasn't found or leads to this computer or its network, `isUnreachable`, `true`.
+   * view may open whose name wasn't found or leads to this computer or its network, `isUnreachable`, `true`; `isProxied`, `true`, comes with it
+   * only for a name of the local network the person opened that would be asked for through a proxy.
    * `fromPress` is `true` only for the navigation that is a link's own activation by the person's press: their click on an `a[href]` or `area[href]`
    * in the main frame, whose default the page didn't prevent, to that link's address, within 5 seconds of their own press, read from the same
    * record as `NewWindowRequested.fromLink`; a script's navigation, even right after the person's click on something else, a form, a second
@@ -5440,12 +5441,20 @@ export declare class WebViewNavigation {
   public readonly isUnreachable: boolean;
 
   /**
+   * Whether a proxy was the reason: the person opened a name of the local network, which opens only without one. An answer without it reads as
+   * `false`.
+   */
+  public readonly isProxied: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param kind The kind.
    * @param origin The refused origin, for a refusal only; `null` by default.
    * @param isUnreachable Whether the view may open the site and only its name was the reason, for a refusal only; `false` by default.
-   * @throws ArgumentException synchronously when a refusal lacks its origin, or another kind has one or is unreachable.
+   * @param isProxied Whether a proxy was the reason, for an unreachable site only; `false` by default.
+   * @throws ArgumentException synchronously when a refusal lacks its origin, another kind has one or is unreachable, or a site that isn't
+   * unreachable is proxied.
    *
    * @example
    * ```ts
@@ -5454,7 +5463,7 @@ export declare class WebViewNavigation {
    * export const answer: WebViewNavigation = new WebViewNavigation(WebViewNavigationKind.Refused, "https://example.net");
    * ```
    */
-  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean);
+  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean, isProxied?: boolean);
 
   /**
    * Reads an answer from its wire form.
@@ -6014,7 +6023,7 @@ export declare class WebViewHistoryRules {
   public readonly keepsFormText: boolean;
 
   /**
-   * The id of the open view whose history the new view starts with a copy of, or null for none.
+   * The id of the view whose history the new view starts with: a copy of an open view's, or the one kept of a closed view; null for none.
    */
   public readonly historyOf: string | null;
 
@@ -6024,12 +6033,18 @@ export declare class WebViewHistoryRules {
   public readonly startsFresh: boolean;
 
   /**
+   * Whether the host keeps the view's history in memory once the view closed, so a later view can have it.
+   */
+  public readonly keepsClosedHistory: boolean;
+
+  /**
    * Creates the rules.
    *
    * @param sessionKey The key of the session to keep; none by default.
    * @param keepsFormText Whether a copy of the history can have the text of form fields; `false` by default.
-   * @param historyOf The id of the view whose history to copy; none by default.
+   * @param historyOf The id of the view whose history the new view starts with; none by default.
    * @param startsFresh Whether to drop what is kept under the session key; `false` by default.
+   * @param keepsClosedHistory Whether to keep the history once the view closed; `false` by default.
    *
    * @example
    * ```ts
@@ -6038,7 +6053,7 @@ export declare class WebViewHistoryRules {
    * export const rules: WebViewHistoryRules = new WebViewHistoryRules(null, true, "7");
    * ```
    */
-  public constructor(sessionKey?: string | null, keepsFormText?: boolean, historyOf?: string | null, startsFresh?: boolean);
+  public constructor(sessionKey?: string | null, keepsFormText?: boolean, historyOf?: string | null, startsFresh?: boolean, keepsClosedHistory?: boolean);
 
   /**
    * Reads the rules from their wire form.
@@ -6052,7 +6067,9 @@ export declare class WebViewHistoryRules {
    * ```ts
    * import { WebViewHistoryRules } from "@noldova/desktop.protocol";
    *
-   * export const rules: WebViewHistoryRules = WebViewHistoryRules.fromJson({ sessionKey: null, keepsFormText: true, historyOf: "7", startsFresh: false });
+   * export const rules: WebViewHistoryRules = WebViewHistoryRules.fromJson({
+   *   sessionKey: null, keepsFormText: true, historyOf: "7", startsFresh: false, keepsClosedHistory: true
+   * });
    * ```
    */
   public static fromJson(value: unknown, path?: string): WebViewHistoryRules;

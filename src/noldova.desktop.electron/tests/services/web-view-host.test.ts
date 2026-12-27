@@ -100,8 +100,9 @@ class SessionHostHarness implements AsyncDisposable {
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
-    keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false): Promise<FakeWebView> {
-    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(), new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh).toJson());
+    keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false, keepsClosedHistory: boolean = false): Promise<FakeWebView> {
+    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(),
+      new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh, keepsClosedHistory).toJson());
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
     const guest = this.engine.createGuest(1, partition);
@@ -4501,6 +4502,109 @@ export class WebViewHostTests {
     Assert.areEqual("load https://example.com/home", missing.contents.calls[0]);
     Assert.areEqual("load https://example.com/home", cleared.contents.calls[0]);
     Assert.areEqual(before, source.contents.calls.join("|"));
+  }
+
+  @TestMethod
+  public async givesAClosedViewsHistoryToOneLaterViewAndNoneOfAViewThatDidntAskOrOnlyLetGo(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const openAsync = async (view: string, historyOf: string | null, keepsClosedHistory: boolean): Promise<FakeWebView> => {
+      const guest = await harness.openAsync(null, undefined, undefined, true, historyOf, false, keepsClosedHistory);
+      await harness.host.navigateAsync(1, "browser", view, "https://example.com/home", true);
+      return guest;
+    };
+    for (const [view, keeps] of [["1", true], ["2", false], ["3", true]] as const) {
+      const guest = await openAsync(view, null, keeps);
+      guest.contents.show("https://example.com/a");
+      guest.contents.show("https://example.com/b");
+      harness.host.close(1, "browser", view, view === "3");
+    }
+
+    const firsts = [await openAsync("4", "1", false), await openAsync("5", "1", false), await openAsync("6", "2", false), await openAsync("7", "3", false)].map(t => t.contents.calls[0]);
+
+    Assert.areEqual("restore 1 https://example.com/a  https://example.com/b ", firsts[0]);
+    Assert.areEqual(Array.from({ length: 3 }, () => "load https://example.com/home").join("|"), firsts.slice(1).join("|"));
+  }
+
+  @TestMethod
+  public async givesTheHistoryOfAViewThatOnlyKeepsItForALaterOneAlsoWhenItsPageIsGone(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const openAsync = async (view: string, historyOf: string | null): Promise<FakeWebView> => {
+      const guest = await harness.openAsync(null, undefined, undefined, false, historyOf, false, true);
+      await harness.host.navigateAsync(1, "browser", view, "https://example.com/home", true);
+      return guest;
+    };
+    const first = await openAsync("1", null);
+    first.contents.show("https://example.com/a");
+    harness.host.close(1, "browser", "1");
+
+    const second = await openAsync("2", "1");
+    second.contents.destroyed = true;
+    harness.host.close(1, "browser", "2");
+    const third = await openAsync("3", "2");
+
+    Assert.areEqual("restore 0 https://example.com/a ", second.contents.calls[0]);
+    Assert.areEqual("restore 0 https://example.com/a ", third.contents.calls[0]);
+  }
+
+  @TestMethod
+  @TestData(false, "restore 0 https://example.com/a ")
+  @TestData(true, "load https://example.com/home")
+  public async givesAClosedViewsHistoryToALaterViewButNotToTheNextRuntimesAlsoWhenItWasClosedBetweenTheTwo(isBetween: boolean, call: string): Promise<void> {
+    const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
+    second.answers.set("desktop.readWebViewBlockedPorts", Response.success("r", { serial: 1, ports: [] }));
+    const launcher = new FakeRuntimeLauncher(first, second);
+    const [electron] = await WebViewHostTests.startWithAsync(launcher);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const openAsync = async (view: string, historyOf: string | null, connection: FakeRuntimeConnection): Promise<FakeWebView> => {
+      await electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, new WebViewDownloadRules().toJson(), new WebViewHistoryRules(null, false, historyOf, false, true).toJson());
+      electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
+      await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, view, ["https://example.com"]);
+      const windowId = MainProcessStartFixture.firstWindow(electron).webContents.id;
+      const guest = electron.webViews.createGuest(windowId, WebViewHostTests.PARTITION);
+      const isPristine = electron.webViews.claim(windowId, WebViewHostTests.PARTITION, view);
+      electron.webViews.attached(windowId, guest.contents);
+      if (!isPristine)
+        await WebViewHostTests.attachAsync(electron, view, guest.contents.id);
+      return guest;
+    };
+    const closing = await openAsync("1", null, first);
+    await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "https://example.com/a", true);
+    closing.contents.show("https://example.com/a");
+
+    if (isBetween)
+      launcher.listener?.onDisconnected(null);
+    electron.ipcMain.send("desktop:webViewClose", event, "browser", "1");
+    if (isBetween)
+      await Condition.waitAsync(() => WebViewHostTests.portAcknowledgements(second).length === 1);
+    const later = await openAsync("2", "1", isBetween ? second : first);
+    await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "2", "https://example.com/home", true);
+
+    Assert.areEqual(call, later.contents.calls[0]);
+  }
+
+  @TestMethod
+  @TestData("clear")
+  @TestData("clear files")
+  @TestData("remove")
+  @TestData("remove another site")
+  @TestData("drop")
+  public async dropsAClosedViewsHistoryWithTheProfileTheSiteOrTheRuntime(way: string): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const source = await harness.openAsync(null, undefined, undefined, true, null, false, true);
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+    source.contents.show("https://example.com/a");
+    harness.host.close(1, "browser", "1");
+
+    if (way === "drop")
+      harness.host.dropClosed();
+    else if (way.startsWith("clear"))
+      await harness.clearAsync(way === "clear" ? undefined : { profileKey: "workspace-1", kinds: ["SavedFiles"] });
+    else
+      await harness.removeAsync({ profileKey: "workspace-1", entries: { hosts: [way === "remove" ? "example.com" : "example.org"] } });
+    const later = await harness.openAsync(null, undefined, undefined, true, "1");
+    await harness.host.navigateAsync(1, "browser", "2", "https://example.com/home", true);
+
+    Assert.areEqual(way === "clear files" || way === "remove another site" ? "restore 0 https://example.com/a " : "load https://example.com/home", later.contents.calls[0]);
   }
 
   @TestMethod

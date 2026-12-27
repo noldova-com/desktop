@@ -23,6 +23,7 @@ import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewPoint } from "../../src/models/web-view-point.js";
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
+import { WebViewSessionRemoval } from "../../src/models/web-view-session-removal.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { WebViewBoxOutcome } from "../../src/enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdict.js";
@@ -951,6 +952,33 @@ export class OpenWebViewTests {
       "State {\"address\":\"https://example.com/two\",\"title\":\"Two\",\"isLoading\":false,\"canGoBack\":true,\"canGoForward\":false}"
     ]), JSON.stringify(shown.describe().split("|").filter(t => t.startsWith("State "))));
     Assert.areEqual(0, blank.logs.length + empty.logs.length + shown.logs.length);
+  }
+
+  @TestMethod
+  @TestData(false, "about:blank true")
+  @TestData(true, "about:blank false,about:blank true")
+  public async saysThatItsFirstAddressLoadsAlsoWhenTheViewWasBoundWhileItsEmptyPageStillLoaded(isEmptyPageLoaded: boolean, expected: string): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const { contents, open } = harness;
+    const start = (url: string): void => contents.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
+    open.setAllowedOrigins(["https://example.com"]);
+    contents.url = "about:blank";
+    contents.loading = true;
+
+    await open.bindAsync(contents);
+    start("about:blank");
+    if (isEmptyPageLoaded) {
+      contents.loading = false;
+      contents.emit("did-stop-loading");
+    }
+    await open.navigateAsync("https://example.com/slow");
+    contents.loading = true;
+    if (isEmptyPageLoaded)
+      contents.emit("did-start-loading");
+    start("https://example.com/slow");
+    start("https://example.com/slow");
+
+    Assert.areEqual(expected, harness.events.filter(t => t.kind === WebViewEventKind.State).map(t => `${t.details["address"]} ${t.details["isLoading"]}`).join(","));
   }
 
   @TestMethod
@@ -2730,6 +2758,179 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("a private address", "192.168.1.20", "DIRECT", true)
+  @TestData("private with link-local IPv6", "192.168.1.20 fe80::20%en0", "DIRECT", true)
+  @TestData("a public address", "93.184.216.34", "DIRECT", false)
+  @TestData("private with public", "192.168.1.20 93.184.216.34", "DIRECT", false)
+  @TestData("no address", "", "DIRECT", false)
+  @TestData("a proxy", "192.168.1.20", "PROXY 192.168.1.9:3128", false)
+  @TestData("a proxy that may be passed by", "192.168.1.20", "PROXY 192.168.1.9:3128;DIRECT", false)
+  public async opensANameOfTheLocalNetworkOnlyAtLocalAddressesAndWithoutAProxy(_name: string, addresses: string, proxy: string, isOpened: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("nas", addresses.split(" ").filter(t => t.length > 0));
+    harness.session.proxies.set("nas", proxy);
+
+    const answer = await harness.open.navigateAsync("http://nas/", false, undefined, true, false, true);
+
+    const refusal = { kind: "Refused", origin: "http://nas", isUnreachable: true, ...proxy === "DIRECT" ? {} : { isProxied: true } };
+    Assert.areEqual(JSON.stringify(isOpened ? { kind: "Started" } : refusal), JSON.stringify(answer));
+    Assert.areEqual(isOpened, harness.contents.calls.includes("load http://nas/"));
+  }
+
+  @TestMethod
+  public async refusesANameOfTheLocalNetworkWithoutALookupUnlessThePersonOpensIt(): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    const site = new FakeWebViewFrame(1, "https://example.com");
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("nas.local", ["192.168.1.20"]);
+    harness.contents.show("https://example.com/");
+
+    const answer = await harness.open.navigateAsync("http://nas.local/");
+    const isLinkPrevented = harness.contents.navigateFrame("http://nas.local/", true, site);
+    const isFramePrevented = harness.contents.navigateFrame("http://nas.local/", false, new FakeWebViewFrame(2, "null", site), site);
+    const requests = [
+      await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "http://nas.local/", resourceType: "mainFrame" }),
+      await OpenWebViewTests.allowsAsync(harness.open, { id: 2, url: "http://nas.local/a.js", resourceType: "script", initiatorOrigin: "https://example.com" }),
+      await OpenWebViewTests.allowsAsync(harness.open, { id: 3, url: "ws://nas.local/", resourceType: "webSocket", initiatorOrigin: "https://example.com" })
+    ];
+
+    Assert.areEqual(JSON.stringify({ kind: "Refused", origin: "http://nas.local" }), JSON.stringify(answer));
+    Assert.areEqual("true,true,false,false,false", [isLinkPrevented, isFramePrevented, ...requests].join(","));
+    Assert.areEqual(0, harness.session.lookedUp.length);
+  }
+
+  @TestMethod
+  public async keepsAPageOpenedByItsNameToTheAddressesOfItsOpening(): Promise<void> {
+    const harness = await OpenWebViewTests.openNasAsync();
+    const part = { url: "http://nas/a.js", resourceType: "script", initiatorOrigin: "http://nas" };
+
+    const isAsked = await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 2 });
+    const isAnswered = await harness.open.allowsResponseAsync({ ...part, id: 2, ip: "192.168.1.20" });
+    const others: boolean[] = [];
+    for (const answer of [{ ip: "192.168.1.21" }, { ip: "93.184.216.34" }, { ip: String.empty }, {}, { ip: "93.184.216.34", fromCache: true }]) {
+      await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 3 });
+      others.push(await harness.open.allowsResponseAsync({ ...part, id: 3, ...answer }));
+    }
+    await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 4 });
+    harness.session.proxies.set("nas", "PROXY 192.168.1.20:3128");
+    const isProxied = await harness.open.allowsResponseAsync({ ...part, id: 4, ip: "192.168.1.20" });
+    harness.session.proxies.set("nas", new Error("no answer"));
+    const isUnknown = await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 5 });
+    harness.session.proxies.set("nas", "DIRECT");
+    harness.session.addresses.set("nas", ["192.168.1.21"]);
+    const isMoved = await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 6 });
+    harness.session.addresses.delete("nas");
+    const isGone = await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 7 });
+
+    Assert.areEqual("true,true", [isAsked, isAnswered].join(","));
+    Assert.areEqual("false,false,false,false,false", others.join(","));
+    Assert.areEqual("false,false,false,false", [isProxied, isUnknown, isMoved, isGone].join(","));
+    Assert.areEqual(0, harness.session.freshLookups.length);
+  }
+
+  @TestMethod
+  public async saysWhenAProxyRefusedTheRequestOfAnOpenedName(): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("nas", ["192.168.1.20"]);
+    await harness.open.navigateAsync("http://nas/", false, undefined, true, false, true);
+    harness.session.proxies.set("nas", "PROXY 192.168.1.9:3128");
+
+    const isAllowed = await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "http://nas/", resourceType: "mainFrame" });
+    await OpenWebViewTests.drainAsync();
+    const refused = harness.events.map(t => JSON.stringify(t)).filter(t => t.includes("NavigationRefused"));
+
+    Assert.isFalse(isAllowed);
+    Assert.areEqual(1, refused.length);
+    Assert.isTrue(refused.every(t => t.includes("\"isUnreachable\":true,\"isProxied\":true")));
+  }
+
+  @TestMethod
+  public async opensAWebSocketOfAPageOpenedByItsNameOnlyAfterANewLookupWhileThePageStays(): Promise<void> {
+    const harness = await OpenWebViewTests.openNasAsync();
+    const socket = { url: "ws://nas/live", resourceType: "webSocket", initiatorOrigin: "http://nas" };
+
+    const isAsked = await OpenWebViewTests.allowsAsync(harness.open, { ...socket, id: 2 });
+    const isAnswered = await harness.open.allowsResponseAsync({ ...socket, id: 2, statusCode: 101 });
+    const fresh = harness.session.freshLookups.join(",");
+    harness.session.addresses.set("nas", ["192.168.1.20", "192.168.1.21"]);
+    const isMoved = await OpenWebViewTests.allowsAsync(harness.open, { ...socket, id: 3 });
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.session.lookups.set("nas", lookup.promise);
+    const late = OpenWebViewTests.allowsAsync(harness.open, { ...socket, id: 4 });
+    harness.contents.show("https://example.com/");
+    lookup.resolve(["192.168.1.20"]);
+
+    Assert.areEqual("true,true,false,false", [isAsked, isAnswered, isMoved, await late].join(","));
+    Assert.areEqual("nas", fresh);
+  }
+
+  @TestMethod
+  @TestData("http://nas/", false, true, "Refused", 0)
+  @TestData("http://printer.local/", false, true, "Refused", 0)
+  @TestData("http://nas.lan/", false, true, "Refused", 0)
+  @TestData("http://192.168.1.1/", false, true, "Started", 0)
+  @TestData("http://nas/", true, true, "Started", 1)
+  @TestData("http://nas/", false, false, "Started", 1)
+  public async opensNoNameOfTheLocalNetworkForALinkFromAnotherApp(url: string, countsAsPress: boolean, keepsAsking: boolean, kind: string, lookups: number): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    harness.open.setAllowedOrigins([], true);
+    for (const name of ["nas", "printer.local", "nas.lan"])
+      harness.session.addresses.set(name, ["192.168.1.20"]);
+
+    const answer = await harness.open.navigateAsync(url, false, undefined, countsAsPress, keepsAsking, true);
+
+    const origin = kind === "Refused" ? { origin: new URL(url).origin } : {};
+    Assert.areEqual(JSON.stringify({ kind, ...origin }), JSON.stringify(answer));
+    Assert.areEqual(lookups > 0, harness.session.lookedUp.length > 0);
+  }
+
+  @TestMethod
+  public async closesThePopUpBeforeItOpensANameAndTakesNoneUntilItsPageShows(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ newWindows: true, popUps: true }), "linux", null, true, false, new SiteGate(), true).startAsync();
+    const popUp = new FakePopUpWindow(45);
+    const ask = (): boolean => {
+      harness.time += 100;
+      harness.contents.inputInPage("mouseDown");
+      return harness.contents.openWindow("https://example.com/", "http://nas/", "new-window", "popup")?.isAllowed === true;
+    };
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("nas", ["192.168.1.20"]);
+    harness.contents.show("http://nas/");
+    harness.time += 100;
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.openWindow("https://example.com/", "http://nas/", "new-window", "popup")?.open?.(popUp);
+
+    const isOpenBefore = !popUp.isDestroyed();
+    await harness.open.navigateAsync("http://nas/", false, undefined, true, false, true);
+    const isClosed = popUp.isDestroyed();
+    const isTakenEarly = ask();
+    await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "http://nas/", resourceType: "mainFrame" });
+    harness.contents.show("http://nas/");
+    const isTakenLater = ask();
+
+    Assert.areEqual("true,true,false,true", [isOpenBefore, isClosed, isTakenEarly, isTakenLater].join(","));
+  }
+
+  @TestMethod
+  public async opensATypedNameInAViewThatALinkOpened(): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.addresses.set("nas", ["192.168.1.20"]);
+    await harness.open.navigateAsync("https://example.com/", true, undefined, true, true);
+    harness.contents.show("https://example.com/");
+
+    const answer = await harness.open.navigateAsync("http://nas/", false, undefined, true, false, true);
+    const isAllowed = await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: "http://nas/", resourceType: "mainFrame" });
+
+    Assert.areEqual("Started", String(answer?.["kind"]));
+    Assert.isTrue(isAllowed);
+    Assert.areEqual("load https://example.com/,load http://nas/", harness.contents.calls.filter(t => t.startsWith("load")).join(","));
+  }
+
+  @TestMethod
   public async forgetsALocalPageOnceTheViewReturnsToItsList(): Promise<void> {
     const harness = await OpenWebViewTests.openRouterAsync();
     const part = { id: 2, url: "http://192.168.1.1/a.js", resourceType: "script", initiatorOrigin: "http://192.168.1.1" };
@@ -2810,6 +3011,7 @@ export class OpenWebViewTests {
     const unscrolled = await harness.open.copySessionAsync();
 
     Assert.areEqual(saved, await waiting.open.copySessionAsync());
+    Assert.areEqual(saved, waiting.open.copyLastSession());
     Assert.isNull(await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).open.copySessionAsync());
     Assert.areEqual(harness.contents.getURL(), copy?.history.currentUrl);
     Assert.isNull(failed);
@@ -3052,6 +3254,26 @@ export class OpenWebViewTests {
 
     Assert.areEqual(JSON.stringify({ kind: "Started" }), JSON.stringify(navigation));
     Assert.areEqual("load https://example.com/page", harness.contents.calls.join(","));
+  }
+
+  @TestMethod
+  public async neverOpensAnAddressThatWasStoppedWhileItsNameWasLookedUp(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const lookup = Promise.withResolvers<string[]>();
+    harness.open.setAllowedOrigins(["https://example.com", "https://slow.example"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.lookups.set("slow.example", lookup.promise);
+    harness.contents.calls.length = 0;
+
+    const slow = harness.open.navigateAsync("https://slow.example/");
+    const stop = await harness.open.actAsync(WebViewAction.Stop);
+    lookup.resolve(["93.184.216.34"]);
+    const answer = await slow;
+    const stopped = harness.contents.calls.join(",");
+    const next = await harness.open.navigateAsync("https://example.com/");
+
+    Assert.areEqual(JSON.stringify([{ kind: "Started" }, { kind: "Started" }, { kind: "Started" }]), JSON.stringify([stop, answer, next]));
+    Assert.areEqual("|load https://example.com/", [stopped, harness.contents.calls.join(",")].join("|"));
   }
 
   @TestMethod
@@ -5065,6 +5287,40 @@ export class OpenWebViewTests {
     Assert.areEqual("2 2", whileLeaving);
     Assert.areEqual("Refused", String(answer?.["kind"]));
     Assert.areEqual(3, harness.boxes.length);
+  }
+
+  @TestMethod
+  @TestData(false, "2 3 3", "true,false,true", "")
+  @TestData(true, "2 3 4", "true,false", "load https://example.com/third")
+  public async showsBoxesAndHoldsTheFocusAgainWhenThePersonStopsALoadWhileItsPageIsLeft(asksAgain: boolean, boxes: string, holds: string, calls: string): Promise<void> {
+    const harness = await OpenWebViewTests.holdFocusAsync();
+    const ended = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => ended.promise);
+    harness.contents.url = "https://example.com/";
+    harness.contents.calls.length = 0;
+    harness.askBox();
+    const counts: number[] = [];
+
+    const moving = harness.open.navigateAsync("https://example.com/next");
+    await OpenWebViewTests.drainAsync();
+    harness.askBox();
+    counts.push(harness.boxes.length);
+    const stop = await harness.open.actAsync(WebViewAction.Stop);
+    harness.askBox();
+    counts.push(harness.boxes.length);
+    const next = asksAgain ? harness.open.navigateAsync("https://example.com/third") : null;
+    await OpenWebViewTests.drainAsync();
+    ended.resolve({});
+    const answer = await moving;
+    await next;
+    harness.askBox();
+    counts.push(harness.boxes.length);
+    await OpenWebViewTests.clickAsync(harness, 2);
+
+    Assert.areEqual(boxes, counts.join(" "));
+    Assert.areEqual("Started Started", `${String(stop?.["kind"])} ${String(answer?.["kind"])}`);
+    Assert.areEqual(holds, OpenWebViewTests.readHolds(harness.contents));
+    Assert.areEqual(calls, harness.contents.calls.join(","));
   }
 
   @TestMethod
@@ -8606,6 +8862,18 @@ export class OpenWebViewTests {
     return harness;
   }
 
+  private static async openNasAsync(): Promise<OpenWebViewHarness> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("nas", ["192.168.1.20"]);
+    await harness.open.navigateAsync("http://nas/", false, undefined, true, false, true);
+    const page = { id: 1, url: "http://nas/", resourceType: "mainFrame", ip: "192.168.1.20" };
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, page));
+    Assert.isTrue(await harness.open.allowsResponseAsync(page));
+    harness.contents.show("http://nas/");
+    return harness;
+  }
+
   private static createLocalHarness(saved: WebViewSavedSession | null = null): OpenWebViewHarness {
     return new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved, true, !Object.isNull(saved), new SiteGate(), true);
   }
@@ -8970,6 +9238,27 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async leavesNoHistoryBehindOnceItWasTakenOutBeforeItLoadedAndTheNextPageFailed(isCleared: boolean): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const contents = OpenWebViewTests.rendererless();
+    contents.loadFailure = new Error("ERR_FAILED");
+
+    const before = harness.open.copyLastSession();
+    harness.open.removeKept(isCleared ? null : new WebViewSessionRemoval(["example.com"], []));
+    const binding = harness.open.bindAsync(contents, true);
+    await harness.open.navigateAsync("https://example.com/home", true);
+    await binding;
+    await OpenWebViewTests.drainAsync();
+    contents.destroyed = true;
+
+    Assert.areEqual("https://example.com/b", before?.history.currentUrl);
+    Assert.isNull(harness.open.copyLastSession());
+  }
+
+  @TestMethod
   public async showsTheViewEvenWhenTheBlankPageInPlaceOfAClearedSessionDoesntLoad(): Promise<void> {
     const harness = OpenWebViewTests.saved();
     harness.open.setAllowedOrigins(["https://example.net"]);
@@ -9187,6 +9476,26 @@ export class OpenWebViewTests {
     const binding = harness.open.bindAsync(contents, true);
 
     const answer = await harness.open.navigateAsync(asked, true, undefined, false, false, opensLocal);
+    await binding;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(kind, String(answer?.["kind"]));
+    Assert.areEqual(calls, contents.calls.join(","));
+  }
+
+  @TestMethod
+  @TestData("http://nas/", "Started", "restore 1 http://example.com/first  http://nas/ ")
+  @TestData("http://printer.local/", "Refused", "")
+  public async restoresAPageOpenedByItsNameThoughTheViewKeepsAsking(asked: string, kind: string, calls: string): Promise<void> {
+    const entries = ["http://example.com/first", "http://nas/"].map(t => ({ url: t, title: t }));
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", new WebViewSavedSession(new WebViewHistory(entries, 1), null), undefined, undefined, undefined, true);
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("nas", ["192.168.1.20"]);
+    harness.session.addresses.set("printer.local", ["192.168.1.21"]);
+    const contents = OpenWebViewTests.rendererless();
+    const binding = harness.open.bindAsync(contents, true);
+
+    const answer = await harness.open.navigateAsync(asked, true, undefined, false, true, true);
     await binding;
     await OpenWebViewTests.drainAsync();
 

@@ -15,22 +15,26 @@ import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class WebViewNavigation {
-  private static readonly FIELDS: readonly string[] = [Resources.kindField, Resources.originField, Resources.isUnreachableField];
+  private static readonly FIELDS: readonly string[] = [Resources.kindField, Resources.originField, Resources.isUnreachableField, Resources.isProxiedField];
   private static readonly KINDS: readonly WebViewNavigationKind[] = Object.values(WebViewNavigationKind);
 
   public readonly kind: WebViewNavigationKind;
   public readonly origin: string | null;
   public readonly isUnreachable: boolean;
+  public readonly isProxied: boolean;
 
-  public constructor(kind: WebViewNavigationKind, origin: string | null = null, isUnreachable: boolean = false) {
+  public constructor(kind: WebViewNavigationKind, origin: string | null = null, isUnreachable: boolean = false, isProxied: boolean = false) {
     if ((kind === WebViewNavigationKind.Refused) !== !Object.isNull(origin))
       throw new ArgumentException(Resources.webViewNavigationInvalid, Resources.originField);
     if (isUnreachable && kind !== WebViewNavigationKind.Refused)
       throw new ArgumentException(Resources.webViewNavigationUnreachableInvalid, Resources.isUnreachableField);
+    if (isProxied && !isUnreachable)
+      throw new ArgumentException(Resources.webViewNavigationProxiedInvalid, Resources.isProxiedField);
 
     this.kind = kind;
     this.origin = origin;
     this.isUnreachable = isUnreachable;
+    this.isProxied = isProxied;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewNavigation {
@@ -39,14 +43,16 @@ export class WebViewNavigation {
     return WireContract.create(reader, () => new WebViewNavigation(
       reader.readOneOf(Resources.kindField, WebViewNavigation.KINDS),
       reader.hasField(Resources.originField) ? reader.readString(Resources.originField) : null,
-      reader.hasField(Resources.isUnreachableField) && reader.readBoolean(Resources.isUnreachableField)));
+      reader.hasField(Resources.isUnreachableField) && reader.readBoolean(Resources.isUnreachableField),
+      reader.hasField(Resources.isProxiedField) && reader.readBoolean(Resources.isProxiedField)));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.kindField]: this.kind,
       ...Object.isNull(this.origin) ? {} : { [Resources.originField]: this.origin },
-      ...this.isUnreachable ? { [Resources.isUnreachableField]: true } : {}
+      ...this.isUnreachable ? { [Resources.isUnreachableField]: true } : {},
+      ...this.isProxied ? { [Resources.isProxiedField]: true } : {}
     };
   }
 }

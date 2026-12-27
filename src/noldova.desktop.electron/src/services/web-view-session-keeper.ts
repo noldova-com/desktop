@@ -17,6 +17,7 @@ import type { WebViewSessionRecord } from "./web-view-session-record.js";
 export class WebViewSessionKeeper {
   private readonly record: WebViewSessionRecord | null;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private readonly readsAhead: boolean;
   private readonly abort: AbortController = new AbortController();
   private readonly search: WebViewStateSearch = new WebViewStateSearch();
   private cleared: ReadonlySet<string> = new Set();
@@ -31,12 +32,13 @@ export class WebViewSessionKeeper {
   public readonly keepsFormText: boolean;
 
   public constructor(record: WebViewSessionRecord | null, saved: WebViewSavedSession | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    keepsFormText: boolean = !Object.isNull(record)) {
+    keepsFormText: boolean = !Object.isNull(record), readsAhead: boolean = keepsFormText) {
     this.record = record;
     this.saved = saved;
     this.shown = saved;
     this.waitAsync = waitAsync;
     this.keepsFormText = keepsFormText;
+    this.readsAhead = readsAhead;
   }
 
   public get name(): string | null {
@@ -44,7 +46,7 @@ export class WebViewSessionKeeper {
   }
 
   public noteChange(readAsync: () => Promise<WebViewSavedSession | null>): void {
-    if (!this.keepsFormText || this.abort.signal.aborted)
+    if (!this.readsAhead || this.abort.signal.aborted)
       return;
     if (this.isWaiting) {
       this.isChangedAgain = true;
@@ -84,10 +86,17 @@ export class WebViewSessionKeeper {
     return Object.isNull(rest) ? null : rest.limit().cut();
   }
 
+  public copyLast(history: WebViewHistory | null): WebViewSavedSession | null {
+    if (!Object.isNull(history))
+      return this.copy(new WebViewSavedSession(history, null));
+    return this.readsAhead && !Object.isNull(this.shown) ? this.copy(this.shown) : null;
+  }
+
   public clear(addresses: readonly string[], marks: readonly Buffer[] = [], bars: (address: string) => boolean = () => true): void {
     this.bars = [...this.bars, bars];
     this.search.add(marks);
     this.bar(addresses);
+    this.shown = this.shown?.after(new Set(this.shown.history.entries.map(t => t.url).filter(t => bars(t))), new Set(), new WebViewStateSearch(marks)) ?? null;
     this.last = String.empty;
   }
 

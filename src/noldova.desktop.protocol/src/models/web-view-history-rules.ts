@@ -13,29 +13,33 @@ import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class WebViewHistoryRules {
-  private static readonly FIELDS: readonly string[] = [Resources.sessionKeyField, Resources.keepsFormTextField, Resources.historyOfField, Resources.startsFreshField];
+  private static readonly FIELDS: readonly string[] = [Resources.sessionKeyField, Resources.keepsFormTextField, Resources.historyOfField, Resources.startsFreshField,
+    Resources.keepsClosedHistoryField];
 
   public readonly sessionKey: string | null;
   public readonly keepsFormText: boolean;
   public readonly historyOf: string | null;
   public readonly startsFresh: boolean;
+  public readonly keepsClosedHistory: boolean;
 
-  public constructor(sessionKey: string | null = null, keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false) {
+  public constructor(sessionKey: string | null = null, keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false,
+    keepsClosedHistory: boolean = false) {
     this.sessionKey = sessionKey;
     this.keepsFormText = keepsFormText;
     this.historyOf = historyOf;
     this.startsFresh = startsFresh;
+    this.keepsClosedHistory = keepsClosedHistory;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewHistoryRules {
     const reader = JsonReader.fromValue(value, path);
     WireContract.requireKnownFields(reader, WebViewHistoryRules.FIELDS);
     return new WebViewHistoryRules(reader.readNullableString(Resources.sessionKeyField), reader.readBoolean(Resources.keepsFormTextField),
-      reader.readNullableString(Resources.historyOfField), reader.readBoolean(Resources.startsFreshField));
+      reader.readNullableString(Resources.historyOfField), reader.readBoolean(Resources.startsFreshField), reader.readBoolean(Resources.keepsClosedHistoryField));
   }
 
   public toJson(): JsonObject {
     return { [Resources.sessionKeyField]: this.sessionKey, [Resources.keepsFormTextField]: this.keepsFormText, [Resources.historyOfField]: this.historyOf,
-      [Resources.startsFreshField]: this.startsFresh };
+      [Resources.startsFreshField]: this.startsFresh, [Resources.keepsClosedHistoryField]: this.keepsClosedHistory };
   }
 }

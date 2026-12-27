@@ -323,13 +323,17 @@ export class Resources {
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
   public static readonly webViewLoopbackName: string = "localhost";
   public static readonly webViewLoopbackSuffix: string = ".localhost";
-  public static readonly webViewLocalNameSuffix: string = ".local";
+  public static readonly webViewLocalNameSuffixes: readonly string[] = [".local", ".home.arpa", ".internal", ".lan", ".home", ".localdomain"];
+  public static readonly webViewHostSeparator: string = ".";
+  public static readonly ipv6LinkLocalPattern: RegExp = /^fe[89ab]/u;
+  public static readonly webViewSubnetHextets: number = 4;
   public static readonly webViewWildcardPrefix: string = "*.";
   public static readonly webViewOriginSeparator: string = "//";
   public static readonly webViewHextets: number = 8;
   public static readonly webViewDefaultPorts: ReadonlyMap<string, number> = new Map([["http:", 80], ["https:", 443], ["ws:", 80], ["wss:", 443]]);
   public static readonly webViewBracketsPattern: RegExp = /^\[|\]$/gu;
   public static readonly directProxy: string = "DIRECT";
+  public static readonly freshLookup = "disallowed" as const;
   public static readonly webViewTrailingDotPattern: RegExp = /\.$/u;
   public static readonly webViewZoneSeparator: string = "%";
   public static readonly blankPage: string = "about:blank";
@@ -598,6 +602,8 @@ export class Resources {
   public static readonly webViewSessionByteLimit: number = 1024 * 1024;
   public static readonly webViewSessionLimit: number = 200;
   public static readonly webViewSessionSaveInterval: number = 2000;
+  public static readonly webViewClosedSessionLimit: number = 25;
+  public static readonly webViewClosedSessionByteLimit: number = 8 * 1024 * 1024;
   public static readonly webViewSessionVersion: number = 1;
   public static readonly webViewFormTimeout: number = 1000;
   public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
@@ -978,6 +984,7 @@ export class Resources {
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly isUnreachableField: string = "isUnreachable";
+  public static readonly isProxiedField: string = "isProxied";
   public static readonly permissionsField: string = "permissions";
   public static readonly canRememberField: string = "canRemember";
   public static readonly fromLinkField: string = "fromLink";

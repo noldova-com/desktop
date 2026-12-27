@@ -1278,7 +1278,8 @@ export interface IWebViewNavigateOptions {
   /**
    * Whether this address, typed, chosen from bookmarks or history, or received through openBrowserLink, may be on this
    * computer or its network that the allowed origins don't name. It counts only in the module that makes the app a web browser, in an app
-   * without a permissions module, and in a view open to public pages. For openBrowserLink also set keepsAsking and leave countsAsPress off.
+   * without a permissions module, and in a view open to public pages. For openBrowserLink also set keepsAsking and leave countsAsPress off,
+   * which opens no name of the local network, such as nas or printer.local.
    * Never set it for a link in a page or a tab's restored address. Defaults to false.
    */
   readonly opensLocal?: boolean;
@@ -1564,7 +1565,7 @@ export interface IWebViewHandle {
   reloadAsync(): Promise<WebViewNavigation>;
 
   /**
-   * Stops the view's loading.
+   * Stops the view's loading, also of an address whose name is still looked up.
    *
    * @returns A promise of `Started`; it rejects once the view is closed.
    * @example
@@ -4994,14 +4995,17 @@ export interface IWebViewOpenOptions {
   readonly keepsFormText?: boolean;
 
   /**
-   * The {@link IWebViewHandle.id} of an open view of the module in the same
-   * window and profile, whose history the new view starts with a copy of: its
-   * Back and Forward entries, its place among them, its scroll position and,
-   * when that view keeps it, the text of its form fields.
+   * The {@link IWebViewHandle.id} of a view of the module in the same profile,
+   * whose history the new view starts with: its Back and Forward entries, its
+   * place among them, its scroll position and, when that view keeps it, the
+   * text of its form fields. An open view in the same window gives a copy. A
+   * closed one that opened with
+   * {@link IWebViewOpenOptions.keepsClosedHistory}, in any window, gives what
+   * the host kept of it, once.
    * {@link IWebViewHandle.navigateAsync} with
    * {@link IWebViewNavigateOptions.isOpening} then loads that page instead of
-   * the given URL, which loads when there is nothing to copy or the page may
-   * not open. The other view stays as it is.
+   * the given URL, which loads when there is nothing to start with or the
+   * page may not open. An open view stays as it is.
    */
   readonly historyOf?: string;
 
@@ -5014,6 +5018,16 @@ export interface IWebViewOpenOptions {
    * `false` when left out.
    */
   readonly startsFresh?: boolean;
+
+  /**
+   * Whether the host keeps the view's history once the view or its pane
+   * closed, so a view opened later with {@link IWebViewOpenOptions.historyOf}
+   * brings the closed page back, as a browser opens a closed tab again. It is
+   * kept in memory only, for the module's last 25 closed views, and goes when
+   * the profile is cleared, the runtime stops or the app ends. `false` when
+   * left out.
+   */
+  readonly keepsClosedHistory?: boolean;
 
   /**
    * Whether the person may open developer tools on the view's page: the page's

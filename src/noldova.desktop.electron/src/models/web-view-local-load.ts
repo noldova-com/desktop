@@ -10,18 +10,28 @@ import "@noldova/context.core";
 
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import { Resources } from "../resources.js";
+import type { WebViewLocalGrant } from "./web-view-local-grant.js";
 
 export class WebViewLocalLoad {
   private readonly address: URL;
   private readonly isAsked: boolean;
   private request: number | null = null;
+  private isAnsweredValue: boolean = false;
 
-  public readonly origin: string;
+  public readonly grant: WebViewLocalGrant;
 
-  public constructor(url: string, origin: string, isAsked: boolean) {
+  public constructor(url: string, grant: WebViewLocalGrant, isAsked: boolean) {
     this.address = WebViewLocalLoad.withoutFragment(url);
-    this.origin = origin;
+    this.grant = grant;
     this.isAsked = isAsked;
+  }
+
+  public get isAnswered(): boolean {
+    return this.isAnsweredValue;
+  }
+
+  public noteAnswer(request: number): void {
+    this.isAnsweredValue ||= this.request === request;
   }
 
   public isAt(url: string): boolean {
@@ -36,9 +46,9 @@ export class WebViewLocalLoad {
   }
 
   public redirect(request: IWebViewRequest, origin: string | null): WebViewLocalLoad | null {
-    if (Object.isNull(origin) || (origin !== this.origin && !this.isSecured(request.url)))
+    if (Object.isNull(origin) || (origin !== this.grant.origin && !this.isSecured(request.url)))
       return null;
-    const next = new WebViewLocalLoad(request.url, origin, this.isAsked);
+    const next = new WebViewLocalLoad(request.url, this.grant.at(origin), this.isAsked);
     next.request = this.request;
     return next;
   }

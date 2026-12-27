@@ -202,6 +202,83 @@ export class WebViewLocalAccessTests {
     Assert.isFalse(access.shows(WebViewLocalAccessTests.PAGE));
   }
 
+  @TestMethod
+  public opensANameOnlyAtTheAddressesOfItsOpening(): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), true);
+    const page = WebViewLocalAccessTests.page(1, "http://nas/");
+    const part = WebViewLocalAccessTests.part(2, "http://nas/a.js", "http://nas");
+
+    access.expect("http://nas/", WebViewLocalAccessTests.PERSON);
+    const unknown = [access.judge(page, false), access.opensName];
+    access.noteFound("http://nas", ["192.168.1.20", "fd00:0:0:0:0:0:0:20"]);
+    access.expect("http://nas/", WebViewLocalAccessTests.PERSON);
+    const opened = [access.judge(page, false), access.opensName, access.isNamed(page)];
+    const reached = [["192.168.1.20"], ["192.168.1.20", "fd00:0:0:0:0:0:0:20"], ["192.168.1.20", "192.168.1.21"], []].map(t => access.reaches(page, t));
+    access.noteShown("http://nas/");
+    const shown = [access.opensName, access.judge(part, false), access.isNamed(part), access.holds(part), access.pageOrigins.length];
+    access.noteShown("https://example.com/");
+    const left = [access.reaches(part, ["192.168.1.20"]), access.holds(part), access.holds(WebViewLocalAccessTests.page(9, "http://nas/"))];
+
+    Assert.areEqual("null,false", unknown.map(String).join(","));
+    Assert.areEqual("http://nas,true,true", opened.join(","));
+    Assert.areEqual("true,true,false,false", reached.join(","));
+    Assert.areEqual("false,http://nas,true,true,0", shown.join(","));
+    Assert.areEqual("true,false,false", left.join(","));
+  }
+
+  @TestMethod
+  public knowsNoAddressesForANumber(): void {
+    const access = WebViewLocalAccessTests.showing(WebViewLocalAccessTests.PAGE);
+    const part = WebViewLocalAccessTests.part(2, "http://192.168.1.1/a.js", WebViewLocalAccessTests.ROUTER);
+
+    access.judge(part, false);
+
+    Assert.areEqual("false,false", [access.isNamed(part), access.reaches(part, ["192.168.1.1"])].join(","));
+  }
+
+  @TestMethod
+  public givesTheNewPagesRequestsItsOwnAddressesOnceItsAnswerCame(): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), true);
+    const judge = (id: number): string => {
+      const part = WebViewLocalAccessTests.part(id, "http://nas/a.js", "http://nas");
+      access.judge(part, false);
+      return [access.reaches(part, ["192.168.1.20"]), access.reaches(part, ["192.168.1.30"])].join(" ");
+    };
+    access.noteFound("http://nas", ["192.168.1.20"]);
+    access.expect("http://nas/", WebViewLocalAccessTests.PERSON);
+    access.judge(WebViewLocalAccessTests.page(1, "http://nas/"), false);
+    access.noteAnswer(1);
+    access.noteShown("http://nas/");
+
+    access.noteFound("http://nas", ["192.168.1.30"]);
+    access.expect("http://nas/", WebViewLocalAccessTests.PERSON);
+    access.judge(WebViewLocalAccessTests.page(2, "http://nas/"), false);
+    access.noteAnswer(1);
+    const before = judge(3);
+    access.noteAnswer(2);
+    const after = judge(4);
+    access.endLoad();
+    access.noteAnswer(2);
+    const ended = judge(5);
+
+    Assert.areEqual("true false,false true,true false", [before, after, ended].join(","));
+  }
+
+  @TestMethod
+  public holdsARequestOnlyWhileItsPageIsShownOrLoading(): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), true);
+    const part = WebViewLocalAccessTests.part(2, "http://nas/a.js", "http://nas");
+    access.noteFound("http://nas", ["192.168.1.20"]);
+    access.expect("http://nas/", WebViewLocalAccessTests.PERSON);
+    access.judge(part, false);
+
+    const loading = access.holds(part);
+    access.endLoad();
+    const ended = access.holds(part);
+
+    Assert.areEqual("true,false", [loading, ended].join(","));
+  }
+
   private static expecting(url: string): WebViewLocalAccess {
     const access = new WebViewLocalAccess(new WebViewOriginCheck(), true);
     access.expect(url, WebViewLocalAccessTests.PERSON);

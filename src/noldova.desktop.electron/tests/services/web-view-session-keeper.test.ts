@@ -93,6 +93,60 @@ export class WebViewSessionKeeperTests {
   }
 
   @TestMethod
+  public copiesTheLastPageReadOfAViewWhosePageIsGoneOnlyWhenItReadsAhead(): void {
+    const last = WebViewSessionKeeperTests.session(["a"], new ScrollPosition(0, 70));
+    const { keeper } = new KeeperHarness(last);
+    const unwatched = new WebViewSessionKeeper(null, last, () => Promise.resolve());
+
+    const gone = keeper.copyLast(null);
+    const shown = keeper.copyLast(WebViewSessionKeeperTests.session(["z", "a"]).history);
+    keeper.clear(["a"]);
+
+    Assert.areEqual("a 70", `${gone?.history.currentUrl} ${gone?.scroll?.y}`);
+    Assert.areEqual("z,a 70", `${shown?.history.entries.map(t => t.url).join(",")} ${shown?.scroll?.y}`);
+    Assert.isNull(keeper.copyLast(null));
+    Assert.isNull(new KeeperHarness().keeper.copyLast(null));
+    Assert.isNull(unwatched.copyLast(null));
+  }
+
+  @TestMethod
+  public async readsAheadWithoutFormTextInAViewThatOnlyKeepsItsHistoryForALaterOne(): Promise<void> {
+    const clock = new FakeClock();
+    const keeper = new WebViewSessionKeeper(null, null, (t, signal) => clock.waitAsync(t, signal), false, true);
+    let reads = 0;
+
+    keeper.noteChange(() => {
+      reads += 1;
+      return Promise.resolve(new WebViewSavedSession(new WebViewHistory([{ url: "a", title: "a", pageState: "typed" }], 0), new ScrollPosition(0, 40)));
+    });
+    clock.advance(2000);
+    await Condition.waitAsync(() => reads === 1);
+    await setImmediate();
+    const last = keeper.copyLast(null);
+
+    Assert.areEqual("a 40 undefined", `${last?.history.currentUrl} ${last?.scroll?.y} ${last?.history.entries[0]?.pageState}`);
+  }
+
+  @TestMethod
+  public takesWhatWasRemovedOutOfASavedHistoryThatNeverLoadedToo(): void {
+    const state = (text: string): string => Buffer.from(text).toString("base64");
+    const saved = new WebViewSavedSession(new WebViewHistory([
+      { url: "gone/a", title: "a", pageState: state("own") }, { url: "left/b", title: "b", pageState: state("from gone") }, { url: "left/c", title: "c", pageState: state("own") }
+    ], 2), new ScrollPosition(0, 70));
+    const [cleared, removed, removedShown] = [new KeeperHarness(saved).keeper, new KeeperHarness(saved).keeper, new KeeperHarness(saved).keeper];
+
+    cleared.clear([]);
+    removed.clear([], [Buffer.from("gone")], t => t.startsWith("gone/"));
+    removedShown.clear([], [Buffer.from("left")], t => t.startsWith("left/"));
+
+    const rest = removed.copyLast(null);
+    Assert.areEqual(`left/b undefined,left/c ${state("own")}`, rest?.history.entries.map(t => `${t.url} ${String(t.pageState)}`).join(","));
+    Assert.areEqual("1 70", `${rest?.history.index} ${rest?.scroll?.y}`);
+    Assert.isNull(cleared.copyLast(null));
+    Assert.isNull(removedShown.copyLast(null));
+  }
+
+  @TestMethod
   public savesOnlyWhatComesAfterAClear(): void {
     const { keeper, record } = new KeeperHarness();
     const before = WebViewSessionKeeperTests.session(["a", "b"]).history;
