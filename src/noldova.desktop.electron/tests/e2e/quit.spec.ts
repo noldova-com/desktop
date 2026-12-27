@@ -19,6 +19,7 @@ import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { SettingsFixture } from "./fixtures/settings.fixture.ts";
 import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
 
 const quitNow = /^main: \S+ The person chose to quit now, so the runtime is ended without waiting for its work\.$|^main: \S+ The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it\.$/;
@@ -26,6 +27,15 @@ const endedRuntime = /RuntimeRequestException: The runtime did not answer deskto
 
 async function quitAsync(mainProcess: MainProcessFixture): Promise<void> {
   await mainProcess.application.evaluate(({ app }) => app.quit());
+}
+
+async function turnTrayIconOffAsync(mainProcess: MainProcessFixture): Promise<void> {
+  if (await PageBridgeFixture.evaluateAsync(mainProcess.window, t => t.readTrayAvailable()) !== true)
+    return;
+  const state = path.join(mainProcess.root, "device", mainProcess.instanceFileOf("device-state.json"));
+  await SettingsFixture.openPageAsync(mainProcess.window, "Notifications");
+  await mainProcess.window.locator("nol-setting-row[data-setting=\"desktop.trayIcon\"]").getByRole("checkbox").click();
+  await expect.poll(async () => existsSync(state) ? JsonReader.parse(await readFile(state, "utf8")).toJson() : null).toMatchObject({ trayIcon: false });
 }
 
 async function waitForExitAsync(mainProcess: MainProcessFixture): Promise<number | null> {
@@ -126,9 +136,10 @@ test.describe("quitting while a module works", () => {
   });
 
   test("closing the last window while it asks about the work cancels the quit, and the window and the work stay", async ({ mainProcess }) => {
+    test.skip(process.platform === "darwin", "The app keeps running without a window on macOS, so the window closes.");
     const window = mainProcess.window;
     await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
-    test.skip(process.platform === "darwin" || await PageBridgeFixture.evaluateAsync(window, t => t.readTrayAvailable()) === true, "The app keeps running without a window here, so the window closes.");
+    await turnTrayIconOffAsync(mainProcess);
     await ClockWorkFixture.beginAsync(mainProcess);
     const asking = window.getByRole("dialog", { name: "Work is still running" });
     const closeAsync = (): Promise<void> => mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
