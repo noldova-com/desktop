@@ -20,6 +20,7 @@ import { FilePresence } from "./file-presence.js";
 export class DeviceFileStore implements IDeviceFileStore {
   private readonly folder: string;
   private readonly file: string;
+  private readonly temporary: string;
   private working: Promise<unknown> = Promise.resolve();
 
   public constructor(folder: string, fileName: string) {
@@ -27,6 +28,7 @@ export class DeviceFileStore implements IDeviceFileStore {
 
     this.folder = folder;
     this.file = join(folder, fileName);
+    this.temporary = `${this.file}${Resources.temporarySuffix}`;
   }
 
   public readAsync(): Promise<JsonObject | null> {
@@ -38,7 +40,10 @@ export class DeviceFileStore implements IDeviceFileStore {
   }
 
   public deleteAsync(): Promise<void> {
-    return this.runAsync(() => rm(this.file, { force: true }));
+    return this.runAsync(async () => {
+      await rm(this.temporary, { force: true });
+      await rm(this.file, { force: true });
+    });
   }
 
   private runAsync<T>(run: () => Promise<T>): Promise<T> {
@@ -54,9 +59,14 @@ export class DeviceFileStore implements IDeviceFileStore {
   }
 
   private async writeNowAsync(value: JsonObject, isLasting: boolean): Promise<void> {
-    const temporary = `${this.file}${Resources.temporarySuffix}`;
     await FolderCreation.createAsync(this.folder);
-    await writeFile(temporary, JSON.stringify(value), { encoding: Resources.textEncoding, mode: Resources.privateFileMode, flush: isLasting });
-    await rename(temporary, this.file);
+    try {
+      await writeFile(this.temporary, JSON.stringify(value), { encoding: Resources.textEncoding, mode: Resources.privateFileMode, flush: isLasting });
+      await rename(this.temporary, this.file);
+    }
+    catch (error) {
+      await Promise.allSettled([rm(this.temporary, { force: true })]);
+      throw error;
+    }
   }
 }

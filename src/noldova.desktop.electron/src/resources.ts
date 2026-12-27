@@ -1588,6 +1588,7 @@ export class Resources {
   public static readonly keptTextsFile: string = "kept-texts.json";
   public static readonly privateFileMode: number = 0o600;
   public static readonly textsField: string = "texts";
+  public static readonly windowField: string = "window";
   public static readonly isKeptField: string = "isKept";
   public static readonly keptTextCountLimit: number = 100;
   public static readonly keptTextShownLimit: number = 5;

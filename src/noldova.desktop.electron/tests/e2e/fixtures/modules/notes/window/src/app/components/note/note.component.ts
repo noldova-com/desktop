@@ -101,10 +101,10 @@ export class NoteComponent {
   }
 
   private async restoreSummaryAsync(instance: string): Promise<void> {
-    const kept = (await this.context.readKeptTextsAsync()).find(t => t.key === instance);
-    if (Object.isUndefined(kept) || this.summaryText().length > 0)
+    const kept = (await this.context.readKeptTextsAsync()).filter(t => t.key === instance);
+    if (kept.length === 0 || this.summaryText().length > 0)
       return;
-    this.editSummary(kept.text);
+    this.editSummary(kept.map(t => t.text).join("\n"));
     await this.context.forgetKeptTextAsync(instance);
   }
 

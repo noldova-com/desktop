@@ -32,8 +32,8 @@ export class QuitNotice {
       [...paragraphs, ...QuitNotice.describeKept(kept), ...losesText ? [Resources.unsavedTextLost] : []], QuitNotice.quitTextOf(isQuit), losesText);
   }
 
-  public static ofFailures(isQuit: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[]): QuitNotice {
-    const losesText = failures.some(t => !t.isKept);
+  public static ofFailures(isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[]): QuitNotice {
+    const losesText = losesUnsavedText || failures.some(t => !t.isKept);
     const last = [...QuitNotice.describeKept(kept), ...losesText ? [isQuit ? Resources.lostByQuitting : Resources.lostByClosing] : []];
     const [first] = failures;
     if (failures.length === 1 && !Object.isUndefined(first))

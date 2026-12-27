@@ -1152,6 +1152,7 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private async deactivateAsync(activations: readonly WindowPartActivation[]): Promise<void> {
     for (const activation of [...activations].reverse()) {
+      activation.context.leave();
       this.liveViews.destroy(t => WindowPartHostService.owns(activation.context, t));
       this.history.dropPlaces(t => WindowPartHostService.owns(activation.context, new ViewTab(t)));
       this.activations.splice(this.activations.indexOf(activation), 1);

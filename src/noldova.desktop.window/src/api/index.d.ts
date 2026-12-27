@@ -2794,13 +2794,20 @@ export interface IWindowPartContext {
    * the text still unsaved, keeps the text on the device: the person reads that
    * it's kept, and {@link IWindowPartContext.readKeptTextsAsync} gives it back
    * at the next start. Without it, the text stays in the page.
+   * From then on the window keeps the text up to date on the device, also after
+   * the person cancelled the close, until it's released.
+   * The text goes to a plain file: never pass `read` for a field that takes a
+   * token, key or password.
    *
    * @param read Returns the text as it is now, with a key of its own in the
-   * part's module. It may run several times during one close.
+   * part's module. It may run several times during one close. Of two
+   * registrations with the same key in one window, only the first is kept.
    * @returns A function to call after saving or discarding the text. Calling
    * it again has no effect. It also removes the text from the device.
    * Deactivating the part releases its registrations, and what is on the device
-   * stays there.
+   * stays there, also when one of its views releases as it's destroyed; a part
+   * that saves in its `deactivateAsync` calls
+   * {@link IWindowPartContext.forgetKeptTextAsync}.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -2817,6 +2824,9 @@ export interface IWindowPartContext {
    * the device, because they couldn't be saved. They stay there until the part
    * calls {@link IWindowPartContext.forgetKeptTextAsync}, or a registration of
    * the same key kept them again and was released.
+   * They are this window's own and those of windows that aren't open any more,
+   * so two of them may have the same key: use each of them before you remove
+   * the key.
    *
    * @returns A promise of the texts, the ones kept first in front; none when
    * the device has none or can't read them.
@@ -2825,16 +2835,17 @@ export interface IWindowPartContext {
    * import type { KeptText } from "@noldova/desktop.protocol";
    * import type { IWindowPartContext } from "@noldova/desktop.window";
    *
-   * export async function findDraftAsync(context: IWindowPartContext, chat: string): Promise<KeptText | null> {
-   *   return (await context.readKeptTextsAsync()).find(t => t.key === chat) ?? null;
+   * export async function listDraftsAsync(context: IWindowPartContext, chat: string): Promise<readonly KeptText[]> {
+   *   return (await context.readKeptTextsAsync()).filter(t => t.key === chat);
    * }
    * ```
    */
   readKeptTextsAsync(): Promise<readonly KeptText[]>;
 
   /**
-   * Removes one of this module's texts from the device, because the module saved
-   * or discarded it. A key with no text does nothing.
+   * Removes this module's texts of one key from the device, because the module
+   * saved or discarded them. A text that another open window keeps under the key
+   * stays. A key with no text does nothing.
    *
    * @param key The text's key.
    * @returns A promise that settles once the main process answered.

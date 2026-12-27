@@ -115,6 +115,7 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly notedTabs: Map<string, Map<object, string>> = new Map();
   private readonly overlays: Set<IWindowDialog<unknown> | IWindowPalette<unknown>> = new Set();
   private isWithdrawn: boolean = false;
+  private isLeaving: boolean = false;
 
   public readonly moduleId: string;
   public readonly webViews: WindowWebViews;
@@ -329,7 +330,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.registerUnsavedText(this.moduleId, read ?? null);
-      return this.keep(() => release(!this.isWithdrawn));
+      return this.keep(() => release(!this.isLeaving));
     }));
   }
 
@@ -1055,8 +1056,13 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
+  public leave(): void {
+    this.isLeaving = true;
+  }
+
   public withdraw(): void {
     return untracked(() => {
+      this.isLeaving = true;
       this.isWithdrawn = true;
       this.webViews.withdraw();
       this.discard([...this.fileGrants]);

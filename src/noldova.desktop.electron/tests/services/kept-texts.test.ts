@@ -23,8 +23,9 @@ class KeptTextsFixture {
   public readonly store: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly logged: string[] = [];
   public readonly told: OpenWindow[] = [];
-  public readonly open: OpenWindow = new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
-  public readonly texts: KeptTexts = new KeptTexts(this.store, t => this.logged.push(t), t => this.told.push(t));
+  public readonly closed: string[] = [];
+  public readonly open: OpenWindow = KeptTextsFixture.openWindow("main");
+  public readonly texts: KeptTexts = new KeptTexts(this.store, t => this.logged.push(t), t => this.told.push(t), t => !this.closed.includes(t));
 
   public constructor() {
     this.open.coordinator.setUnsavedText(true);
@@ -34,12 +35,16 @@ class KeptTextsFixture {
     return this.texts.keepAsync(this.open, kept.map(t => t.toJson()), true);
   }
 
-  public async readAsync(moduleId: string): Promise<string> {
-    return (await this.texts.readAsync(this.open, moduleId)).map(t => KeptText.fromJson(t).text).join(",");
+  public async readAsync(moduleId: string, open: OpenWindow = this.open): Promise<string> {
+    return (await this.texts.readAsync(open, moduleId)).map(t => KeptText.fromJson(t).text).join(",");
+  }
+
+  public static openWindow(key: string): OpenWindow {
+    return new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", key);
   }
 
   public static of(moduleId: string, key: string, text: string): KeptModuleText {
-    return new KeptModuleText(moduleId, new KeptText(key, `Your ${key}`, text));
+    return new KeptModuleText(moduleId, new KeptText(key, `Your ${key}`, text), "main");
   }
 }
 
@@ -56,7 +61,7 @@ export class KeptTextsTests {
     Assert.areEqual("Milk,Two | Hello | ", [await fixture.readAsync("notes"), await fixture.readAsync("chat"), await fixture.readAsync("clock")].join(" | "));
     Assert.areEqual("Your list,Your plan true", `${fixture.open.coordinator.kept.map(t => t.text.name).join(",")} ${fixture.open.coordinator.hasUnsavedText && !fixture.open.coordinator.losesText}`);
     Assert.areEqual(2, fixture.told.filter(t => t === fixture.open).length);
-    Assert.areEqual("Milk,Two", (await new KeptTexts(fixture.store, () => undefined, () => undefined).readAsync(fixture.open, "notes")).map(t => String(t["text"])).join(","));
+    Assert.areEqual("Milk,Two", (await new KeptTexts(fixture.store, () => undefined, () => undefined, () => false).readAsync(fixture.open, "notes")).map(t => String(t["text"])).join(","));
   }
 
   @TestMethod
@@ -103,7 +108,47 @@ export class KeptTextsTests {
 
     Assert.areEqual("false,One,true,Two", [isKept, text, isKeptThen, await fixture.readAsync("notes")].join(","));
     Assert.areEqual("The unsaved texts kept on the device could not be changed: Error: ENOSPC: no space left on device", fixture.logged.join("\n"));
-    Assert.areEqual(2, fixture.told.length);
+    Assert.areEqual(3, fixture.told.length);
+  }
+
+  @TestMethod
+  public async callsNothingKeptAnyMoreOnceANewerTextCannotBeWrittenOrRead(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    const states: string[] = [];
+    const note = (): number => states.push(`${fixture.open.coordinator.kept.length} ${fixture.open.coordinator.losesText}`);
+    await fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "One"));
+    note();
+    fixture.store.writeFailure = new Error("ENOSPC: no space left on device");
+    await fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "Two"));
+    note();
+    fixture.store.writeFailure = undefined;
+    await fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "Three"));
+    note();
+    const isTaken = await fixture.texts.keepAsync(fixture.open, [], false);
+    note();
+
+    Assert.areEqual("1 false,0 true,1 false,0 true", states.join(","));
+    Assert.areEqual("true Three 4", `${isTaken} ${await fixture.readAsync("notes")} ${fixture.told.length}`);
+  }
+
+  @TestMethod
+  public async keepsTheTextsOfTwoWindowsUnderOneKeyApartAndGivesThoseOfAClosedOneToTheOther(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    const other = KeptTextsFixture.openWindow("w2");
+    const plan = (text: string): JsonObject => KeptTextsFixture.of("notes", "plan", text).toJson();
+    await fixture.texts.keepAsync(fixture.open, [plan("Mine")], true);
+    await fixture.texts.keepAsync(other, [plan("Theirs")], true);
+    const apart = `${await fixture.readAsync("notes")}|${await fixture.readAsync("notes", other)}`;
+
+    await fixture.texts.forgetAsync(fixture.open, "notes", "plan");
+    const left = `${await fixture.readAsync("notes")}|${await fixture.readAsync("notes", other)}`;
+    await fixture.texts.keepAsync(fixture.open, [plan("Mine again")], true);
+    fixture.closed.push("w2");
+    const both = await fixture.readAsync("notes");
+    await fixture.texts.forgetAsync(fixture.open, "notes", "plan");
+
+    Assert.areEqual("Mine|Theirs,|Theirs,Theirs,Mine again", [apart, left, both].join(","));
+    Assert.isNull(fixture.store.kept);
   }
 
   @TestMethod

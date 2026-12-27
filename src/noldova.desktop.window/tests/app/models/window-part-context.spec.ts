@@ -1750,6 +1750,15 @@ describe("WindowPartContext", () => {
     expect(host.calls.filter(t => /text|unsaved|released|left/.test(t))).toEqual(["unsaved notes Ship it.", "released", "unsaved notes unread", "forget text notes plan", "left"]);
   });
 
+  it("leaves unsaved text on the device that a view releases while its part goes away", () => {
+    const release = context.registerUnsavedText(() => new KeptText("plan", "Your plan", "Ship it."));
+
+    context.leave();
+    release();
+
+    expect(host.calls.filter(t => /unsaved|released|left/.test(t))).toEqual(["unsaved notes Ship it.", "left"]);
+  });
+
   it("doesn't end again, when withdrawn, a registration whose end failed", () => {
     vi.spyOn(host, "registerSelectionSource").mockReturnValue(() => {
       throw new Error("The selection source is gone.");

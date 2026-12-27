@@ -18,25 +18,28 @@ export class KeptTexts {
   private readonly store: IDeviceFileStore;
   private readonly log: (text: string) => void;
   private readonly onKept: (open: OpenWindow) => void;
+  private readonly isOpen: (windowKey: string) => boolean;
   private texts: readonly KeptModuleText[] | null = null;
   private working: Promise<unknown> = Promise.resolve();
 
-  public constructor(store: IDeviceFileStore, log: (text: string) => void, onKept: (open: OpenWindow) => void) {
+  public constructor(store: IDeviceFileStore, log: (text: string) => void, onKept: (open: OpenWindow) => void, isOpen: (windowKey: string) => boolean) {
     this.store = store;
     this.log = log;
     this.onKept = onKept;
+    this.isOpen = isOpen;
   }
 
   public async keepAsync(open: OpenWindow | null, value: unknown, isComplete: unknown): Promise<boolean> {
-    const texts = KeptTexts.listFrom(value);
-    if (Object.isNull(open) || texts.length === 0 || !Object.isBoolean(isComplete))
+    if (Object.isNull(open) || !Object.isBoolean(isComplete))
+      return false;
+    const texts = KeptTexts.listFrom(value, open.key);
+    if (Object.isNull(texts) || texts.length === 0 && isComplete)
       return false;
     const settle = open.coordinator.startKeeping();
-    const isKept = await this.changeAsync(kept => [...kept.filter(t => !texts.some(u => u.isFor(t.moduleId, t.text.key))), ...texts]);
-    if (isKept) {
-      settle(texts, isComplete);
-      this.onKept(open);
-    }
+    const isKept = texts.length === 0
+      || await this.changeAsync(kept => [...kept.filter(t => t.windowKey !== open.key || !texts.some(u => u.isFor(t.moduleId, t.text.key))), ...texts]);
+    settle(isKept ? texts : [], isKept && isComplete);
+    this.onKept(open);
     return isKept;
   }
 
@@ -46,7 +49,7 @@ export class KeptTexts {
     const reading = this.working.then(() => this.loadAsync());
     this.working = reading.catch(() => undefined);
     try {
-      return (await reading).filter(t => t.moduleId === moduleId).map(t => t.text.toJson());
+      return (await reading).filter(t => t.moduleId === moduleId && this.isFree(t, open)).map(t => t.text.toJson());
     }
     catch (error) {
       this.log(Resources.formatKeptTextsNotRead(String(error)));
@@ -58,7 +61,12 @@ export class KeptTexts {
     if (Object.isNull(open) || !Object.isString(moduleId) || !Object.isString(key))
       return false;
     open.coordinator.forgetKept(moduleId, key);
-    return await this.changeAsync(kept => kept.some(t => t.isFor(moduleId, key)) ? kept.filter(t => !t.isFor(moduleId, key)) : kept);
+    const isLeft = (kept: KeptModuleText): boolean => !kept.isFor(moduleId, key) || !this.isFree(kept, open);
+    return await this.changeAsync(kept => kept.every(isLeft) ? kept : kept.filter(isLeft));
+  }
+
+  private isFree(kept: KeptModuleText, open: OpenWindow): boolean {
+    return kept.windowKey === open.key || !this.isOpen(kept.windowKey);
   }
 
   private changeAsync(change: (kept: readonly KeptModuleText[]) => readonly KeptModuleText[]): Promise<boolean> {
@@ -92,7 +100,7 @@ export class KeptTexts {
   private async readNowAsync(): Promise<readonly KeptModuleText[]> {
     try {
       const json = await this.store.readAsync();
-      return Object.isNull(json) ? [] : KeptTexts.listStrictly(json[Resources.textsField]);
+      return Object.isNull(json) ? [] : KeptTexts.listStrictly(json[Resources.textsField], t => KeptModuleText.fromJson(t));
     }
     catch (error) {
       if (!(error instanceof JsonException))
@@ -102,19 +110,19 @@ export class KeptTexts {
     }
   }
 
-  private static listFrom(value: unknown): readonly KeptModuleText[] {
+  private static listFrom(value: unknown, windowKey: string): readonly KeptModuleText[] | null {
     try {
-      return KeptTexts.listStrictly(value);
+      return Array.isArray(value) ? KeptTexts.listStrictly(value, t => KeptModuleText.fromPage(t, windowKey)) : null;
     }
     catch {
-      return [];
+      return null;
     }
   }
 
-  private static listStrictly(value: unknown): readonly KeptModuleText[] {
+  private static listStrictly(value: unknown, read: (value: unknown) => KeptModuleText): readonly KeptModuleText[] {
     if (!Array.isArray(value))
       return [];
     const listed: readonly unknown[] = value;
-    return listed.map(t => KeptModuleText.fromJson(t));
+    return listed.map(read);
   }
 }

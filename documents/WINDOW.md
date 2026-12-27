@@ -805,7 +805,8 @@ A web view needs no layer: it is a part of the page.
   While a document is asking, the window tells the main process so, and the main process waits for its answer however long the person takes, until the page answers, goes away or reloads.
   A check that hasn't answered after 10 seconds, counted only while no dialog of the window is open, so never over the question the check itself shows, brings a notice naming the document: Keep open, the default, and Escape count as `false`, and Close anyway as `true`.
 - Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
-  A part whose save fails keeps the window open, or the app running, until the person decides: a dialog names the module and the reason, with Cancel as the default and "Quit now", or "Close now" for a window, to go on without what couldn't be saved.
+  A part whose save fails keeps the window open, or the app running, until the person decides: a dialog names the module and the reason, with "Quit now", or "Close now" for a window, to go on without what couldn't be saved.
+  Cancel is its default, unless everything unsaved is kept on the device.
   It isn't posted as a notification, since the runtime that would show it may be what failed.
   A part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
@@ -825,10 +826,14 @@ A web view needs no layer: it is a part of the page.
   A close of another window made while the quit was asking goes on once the quit has stopped; only a window whose own answer stopped the quit stays open.
   With no registration, a timeout still permits closing.
 - A window part can keep the text of a draft on the device for the time its module can't save it, by passing `registerUnsavedText()` a function that reads the draft as a `KeptText`: a key of the module's own, the name the person knows it by, the text, and whether it has files, which aren't kept.
-  The window reads it only while the window closes or the app quits: once a second while the save runs, and once more after a save that failed or didn't settle.
+  The window first reads it when the window closes, the app quits or an update saves before it restarts: once a second while the save runs, and once more when the save ends with the text still unsaved.
+  From then on it goes on once a second for as long as a text is left, also after the person cancelled, and once more right before "Quit now" in the window's own dialog, so what is kept is what the person last typed.
+  The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
-  It keeps at most 100 texts of up to a million characters each; one more, or one that can't be written, isn't kept and counts as lost.
+  It keeps at most 100 texts of up to a million characters each; one more, one that can't be read or written any more, or a second one under the same key in one window, isn't kept and counts as lost.
+  It keeps the texts of two windows under the same key apart: a window reads its own and those of windows that aren't open any more, and forgets no text of another open window.
   A part reads its module's kept texts with `readKeptTextsAsync()`, for example when it activates, and calls `forgetKeptTextAsync()` with the key once its module saved the text; a registration released as saved forgets its text by itself.
+  A registration released while its part is deactivated, also by a view that is destroyed, leaves the text on the device; a part that saves in its `deactivateAsync()` forgets it by key.
   A module reads and forgets only its own texts, through its own context.
 - A failed save of the layout is logged and closing goes on.
 - Once the documents allowed it, a quit or a close that isn't done after 2 seconds tells the person why, in a dialog of the window: the app is very busy and hasn't saved everything, and they can wait, end it now or cancel.

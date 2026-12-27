@@ -827,19 +827,25 @@ export declare class KeptModuleText {
   public readonly text: KeptText;
 
   /**
+   * The key of the window that kept it.
+   */
+  public readonly windowKey: string;
+
+  /**
    * Creates the entry.
    *
    * @param moduleId The module's id.
    * @param text The text.
+   * @param windowKey The key of the window that kept it.
    * @example
    * ```ts
    * import { KeptModuleText } from "@noldova/desktop.electron";
    * import { KeptText } from "@noldova/desktop.protocol";
    *
-   * export const kept: KeptModuleText = new KeptModuleText("notes", new KeptText("plan", "Your note “Plan”", "Ship it."));
+   * export const kept: KeptModuleText = new KeptModuleText("notes", new KeptText("plan", "Your note “Plan”", "Ship it."), "main");
    * ```
    */
-  public constructor(moduleId: string, text: KeptText);
+  public constructor(moduleId: string, text: KeptText, windowKey: string);
 
   /**
    * Reads the entry from its JSON form.
@@ -851,13 +857,29 @@ export declare class KeptModuleText {
    * ```ts
    * import { KeptModuleText } from "@noldova/desktop.electron";
    *
-   * export const kept: KeptModuleText = KeptModuleText.fromJson({ module: "notes", text: { key: "plan", name: "Your note", text: "Ship it.", hasFiles: false } });
+   * export const kept: KeptModuleText = KeptModuleText.fromJson({ module: "notes", window: "main", text: { key: "plan", name: "Your note", text: "Ship it.", hasFiles: false } });
    * ```
    */
   public static fromJson(value: unknown): KeptModuleText;
 
   /**
-   * Whether this is a module's text under a key.
+   * Reads what a window's page sent, which doesn't name the window.
+   *
+   * @param value The `module` and `text` fields.
+   * @param windowKey The window's key.
+   * @returns The entry.
+   * @throws JsonException synchronously when the value isn't a valid entry.
+   * @example
+   * ```ts
+   * import { KeptModuleText } from "@noldova/desktop.electron";
+   *
+   * export const kept: KeptModuleText = KeptModuleText.fromPage({ module: "notes", text: { key: "plan", name: "Your note", text: "Ship it.", hasFiles: false } }, "main");
+   * ```
+   */
+  public static fromPage(value: unknown, windowKey: string): KeptModuleText;
+
+  /**
+   * Whether this is a module's text under a key, whichever window kept it.
    *
    * @param moduleId The module's id.
    * @param key The key.
@@ -876,7 +898,7 @@ export declare class KeptModuleText {
   /**
    * Writes the entry in its JSON form.
    *
-   * @returns The `module` and `text` fields.
+   * @returns The `module`, `window` and `text` fields.
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
@@ -950,6 +972,7 @@ export declare class QuitNotice {
    * Describes a quit or a close that stopped because something couldn't be saved.
    *
    * @param isQuit Whether Noldova Desktop Sample quits, rather than one window closing.
+   * @param losesUnsavedText Whether a page reported text that is neither saved nor kept on the device; the notice warns then, also when every failure lost nothing.
    * @param failures What couldn't be saved.
    * @param kept The unsaved texts kept on the device; the notice names the first five.
    * @returns The notice, under the failure's own title when there's one.
@@ -957,10 +980,10 @@ export declare class QuitNotice {
    * ```ts
    * import { QuitNotice, SaveFailure } from "@noldova/desktop.electron";
    *
-   * export const notice: QuitNotice = QuitNotice.ofFailures(true, [new SaveFailure("Notes couldn't save", "The disk is full.")], []);
+   * export const notice: QuitNotice = QuitNotice.ofFailures(true, false, [new SaveFailure("Notes couldn't save", "The disk is full.")], []);
    * ```
    */
-  public static ofFailures(isQuit: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[]): QuitNotice;
+  public static ofFailures(isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[]): QuitNotice;
 
   /**
    * Returns the form the window receives.
@@ -12094,22 +12117,24 @@ export declare class KeptTexts {
    *
    * @param store The file.
    * @param log Writes a line to the main process's log; no line holds any of the texts.
-   * @param onKept Runs once a window's texts are on the disk.
+   * @param onKept Runs once a window's texts are on the disk, and once it's known that they can't be kept.
+   * @param isOpen Whether a window with a key is open.
    * @example
    * ```ts
    * import { DeviceFileStore, KeptTexts } from "@noldova/desktop.electron";
    *
-   * export const texts: KeptTexts = new KeptTexts(new DeviceFileStore("/home/person/.local/state/noldova/desktop", "kept-texts.json"), () => undefined, () => undefined);
+   * export const texts: KeptTexts = new KeptTexts(new DeviceFileStore("/home/person/.local/state/noldova/desktop", "kept-texts.json"), () => undefined, () => undefined, () => false);
    * ```
    */
-  public constructor(store: IDeviceFileStore, log: (text: string) => void, onKept: (open: OpenWindow) => void);
+  public constructor(store: IDeviceFileStore, log: (text: string) => void, onKept: (open: OpenWindow) => void, isOpen: (windowKey: string) => boolean);
 
   /**
-   * Keeps a window's texts beside those kept before; one under the same module and key is replaced. At most 100 are kept.
+   * Keeps a window's texts beside those kept before; the window's own one under the same module and key is replaced, and another window's stays. At most 100
+   * are kept. A write that fails leaves what was there, and none of the window's texts counts as kept then.
    *
    * @param open The trusted window, or `null` when the sender isn't trusted.
    * @param value The texts, each as {@link KeptModuleText.toJson} writes it.
-   * @param isComplete Whether they are all of the page's unsaved text.
+   * @param isComplete Whether they are all of the page's unsaved text; an empty list with `false` says that none of it can be kept.
    * @returns A promise of whether they are on the disk.
    * @example
    * ```ts
@@ -12123,7 +12148,7 @@ export declare class KeptTexts {
   public keepAsync(open: OpenWindow | null, value: unknown, isComplete: unknown): Promise<boolean>;
 
   /**
-   * Reads the texts kept for one module.
+   * Reads the texts kept for one module by this window, and by windows that aren't open any more. Two windows may have kept one under the same key.
    *
    * @param open The trusted window, or `null` when the sender isn't trusted.
    * @param moduleId The module's id.
@@ -12141,12 +12166,12 @@ export declare class KeptTexts {
   public readAsync(open: OpenWindow | null, moduleId: unknown): Promise<readonly JsonObject[]>;
 
   /**
-   * Removes one text, because its module saved or discarded it. The file goes with the last one.
+   * Removes the texts of a key that {@link KeptTexts.readAsync} gives this window, because their module saved or discarded them. The file goes with the last one.
    *
    * @param open The trusted window, or `null` when the sender isn't trusted.
    * @param moduleId The module's id.
    * @param key The text's key.
-   * @returns A promise of whether the device no longer has the text.
+   * @returns A promise of whether the device no longer has them.
    * @example
    * ```ts
    * import type { KeptTexts, OpenWindow } from "@noldova/desktop.electron";

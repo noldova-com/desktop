@@ -272,7 +272,7 @@ export class MainProcess {
       fileOriginStorage: new FileOriginStorage(t => electron.createWindow(t), new URL(Resources.fileOriginStorageFile, import.meta.url).href, t => log.write(t)),
       windowStorage: new WindowStorageRecord(options.createDeviceFile(options.profileFolder, Resources.formatInstanceFile(Resources.windowStorageFile, settings.isElevated)), t => log.write(t)),
       keptTexts: new KeptTexts(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.keptTextsFile, settings.isElevated)), t => log.write(t),
-        t => this.quits.flow.refresh(t)),
+        t => this.quits.flow.refresh(t), t => this.windows.all.some(u => u.key === t)),
       commandInstaller: this.services.commandInstaller,
       surface: this.surface,
       webViews: this.webViews.host,

@@ -686,6 +686,37 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async warnsAboutTextThatIsNotKeptBesideAFailedSaveWhoseTextIs(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher());
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const text = { key: "plan", name: "Your note “Plan”", text: "Ship it.", hasFiles: false };
+    MainProcessTests.paint(electron, "linux", window);
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+
+    electron.app.quit();
+    await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
+    await electron.ipcMain.invoke("desktop:keepTexts", event, [{ module: "notes", text }], false);
+    electron.ipcMain.invoke("desktop:closeAnswer", event, MainProcessStartFixture.closeRequests(window)[0], false, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: true }]);
+    await Condition.waitAsync(() => MainProcessTests.noticesOf(window).length === 1);
+    electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
+
+    Assert.areEqual("Notes couldn't save true", MainProcessTests.noticesOf(window).join(","));
+  }
+
+  @TestMethod
+  public async givesAWindowTheTextOfOneThatIsNotOpenAnyMore(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    const text = { key: "plan", name: "Your note “Plan”", text: "Ship it.", hasFiles: false };
+    files.keptTexts.kept = { texts: [{ module: "notes", window: "gone", text }] };
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, undefined, files);
+
+    const read = await electron.ipcMain.invoke("desktop:readKeptTexts", MainProcessStartFixture.trustedEvent("linux"), "notes");
+
+    Assert.areEqual(JSON.stringify([text]), JSON.stringify(read));
+  }
+
+  @TestMethod
   public async logsWhyTheKeptTextsCouldNotBeReadAndGivesNone(): Promise<void> {
     const process = new FakeMainProcessEnvironment("linux");
     const files = new FakeDeviceFiles();

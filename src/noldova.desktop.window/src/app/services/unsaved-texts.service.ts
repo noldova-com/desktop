@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ErrorHandler, Injectable, inject } from "@angular/core";
+import { DestroyRef, ErrorHandler, Injectable, inject } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
@@ -23,6 +23,14 @@ export class UnsavedTextsService {
   private readonly texts: Set<UnsavedText> = new Set();
   private readonly forgetting: Set<Promise<void>> = new Set();
   private handed: string = String.empty;
+  private keeping: Promise<void> = Promise.resolve();
+  private closes: number = 0;
+  private timer: ReturnType<typeof setInterval> | undefined;
+
+  public constructor() {
+    this.timer = undefined;
+    inject(DestroyRef).onDestroy(() => this.stopTimer());
+  }
 
   public register(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void {
     const text = new UnsavedText(moduleId, read);
@@ -34,6 +42,7 @@ export class UnsavedTextsService {
       this.handed = String.empty;
       if (this.texts.size === 0)
         this.report(false);
+      this.rest();
       if (isSaved)
         for (const key of text.keys)
           this.forget(moduleId, key);
@@ -42,8 +51,12 @@ export class UnsavedTextsService {
 
   public startKeeping(): () => void {
     this.handed = String.empty;
-    const timer = setInterval(() => void this.keepAsync(), Resources.keepTextInterval);
-    return () => clearInterval(timer);
+    this.closes++;
+    this.timer ??= setInterval(() => void this.keepAsync(), Resources.keepTextInterval);
+    return () => {
+      this.closes--;
+      this.rest();
+    };
   }
 
   public async settleAsync(): Promise<void> {
@@ -62,21 +75,30 @@ export class UnsavedTextsService {
     return texts.length > 0 && texts.every(t => t.isKept);
   }
 
-  private async keepAsync(): Promise<void> {
+  private keepAsync(): Promise<void> {
+    const names = new Set<string>();
     const handing: UnsavedText[] = [];
     const payload: JsonObject[] = [];
     for (const text of this.texts) {
       const kept = this.read(text);
-      if (Object.isNull(kept))
+      if (Object.isNull(kept) || names.has(UnsavedTextsService.nameOf(text, kept))) {
+        text.isKept = false;
         continue;
+      }
+      names.add(UnsavedTextsService.nameOf(text, kept));
       text.keys.add(kept.key);
       handing.push(text);
       payload.push({ [Resources.moduleField]: text.moduleId, [Resources.textField]: kept.toJson() });
     }
     const handed = JSON.stringify(payload);
-    if (handing.length === 0 || handed === this.handed)
-      return;
-    this.handed = handed;
+    if (this.texts.size > 0 && handed !== this.handed) {
+      this.handed = handed;
+      this.keeping = this.handOverAsync(handed, payload, handing);
+    }
+    return this.keeping;
+  }
+
+  private async handOverAsync(handed: string, payload: readonly JsonObject[], handing: readonly UnsavedText[]): Promise<void> {
     for (const text of handing)
       text.isKept = false;
     const isKept = await this.bridge.keepTextsAsync(payload, handing.length === this.texts.size).catch((error: unknown) => {
@@ -101,6 +123,16 @@ export class UnsavedTextsService {
     }
   }
 
+  private rest(): void {
+    if (this.closes === 0 && this.texts.size === 0)
+      this.stopTimer();
+  }
+
+  private stopTimer(): void {
+    clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
   private report(hasUnsavedText: boolean): void {
     this.bridge.setUnsavedTextAsync(hasUnsavedText).catch((error: unknown) => this.errors.handleError(error));
   }
@@ -109,5 +141,9 @@ export class UnsavedTextsService {
     const forgetting = this.bridge.forgetKeptTextAsync(moduleId, key).then(() => undefined, (error: unknown) => this.errors.handleError(error))
       .finally(() => this.forgetting.delete(forgetting));
     this.forgetting.add(forgetting);
+  }
+
+  private static nameOf(text: UnsavedText, kept: KeptText): string {
+    return JSON.stringify([text.moduleId, kept.key]);
   }
 }

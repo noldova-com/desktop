@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -131,6 +131,20 @@ export class DeviceFileStoreTests {
       await Assert.throwsAsync(() => write, TypeError);
       await deletion;
       Assert.isFalse(existsSync(join(folder, "update-ready.json")));
+    });
+  }
+
+  @TestMethod
+  public async leavesNoTemporaryFileAfterAWriteThatFailedAndRemovesOneThatWasCutOff(): Promise<void> {
+    await DeviceFileStoreTests.withFolderAsync(async folder => {
+      await mkdir(join(folder, "kept-texts.json"));
+      await Assert.throwsAsync(() => new DeviceFileStore(folder, "kept-texts.json").writeAsync({ text: "One" }), Error);
+      const failed = await readdir(folder);
+      await writeFile(join(folder, "device-state.json.tmp"), "{\"text\":");
+
+      await new DeviceFileStore(folder, "device-state.json").deleteAsync();
+
+      Assert.areEqual("kept-texts.json|kept-texts.json", `${failed.join(",")}|${(await readdir(folder)).join(",")}`);
     });
   }
 

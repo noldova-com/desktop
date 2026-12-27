@@ -247,7 +247,7 @@ export class CloseCoordinatorTests {
   @TestMethod
   public async asksNothingAboutTextThatIsAllKeptUntilTheNextCloseOrAnotherText(): Promise<void> {
     const coordinator = new CloseCoordinator(() => true, 1);
-    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."));
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
     let asked = 0;
     coordinator.onUnsavedTextTimeout(() => Promise.resolve(++asked === 0));
     coordinator.startKeeping()([plan], true);
