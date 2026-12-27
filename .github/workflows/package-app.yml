@@ -107,7 +107,7 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@9e81310696b70f1624deae6c94c227384f5f83dc # v2.71.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@3a67b75f3f3a9e6bceb03709b24855123f2ad959 # v2.73.0
     permissions: {}
 
   package:
@@ -142,7 +142,7 @@ jobs:
 
       - name: Move npm's temporary files and its cache off the system disk
         timeout-minutes: 5
-        uses: noldova-com/.github/.github/actions/dev-drive@6aa193b5125dc457282bda7d5d4b4a4d348e9160 # v2.70.0
+        uses: noldova-com/.github/.github/actions/dev-drive@3a67b75f3f3a9e6bceb03709b24855123f2ad959 # v2.73.0
 
       - name: Check out the revision
         timeout-minutes: 5
