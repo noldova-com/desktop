@@ -276,6 +276,37 @@ export declare class SaveNotFlushedException extends RuntimeException {
 }
 
 /**
+ * The exception a read in the background fails with when it has no answer: the database closed before the read had ended,
+ * or the thread that ran it ended first. Nothing in the database changed.
+ */
+export declare class ReadNotFinishedException extends RuntimeException {
+  /**
+   * The absolute path of the database.
+   */
+  public readonly file: string;
+
+  /**
+   * Why the read has no answer.
+   */
+  public readonly reason: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param file The absolute path of the database.
+   * @param reason Why the read has no answer.
+   * @param options The cause, when another error is behind it.
+   * @example
+   * ```ts
+   * import { ReadNotFinishedException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: ReadNotFinishedException = new ReadNotFinishedException("notes.sqlite", "the database is closing");
+   * ```
+   */
+  public constructor(file: string, reason: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when changes are in effect but can't be saved, such as while the disk is full.
  */
 export declare class ChangesNotSavedException extends RuntimeException {
@@ -2149,6 +2180,43 @@ export declare class MigratedDatabase implements Disposable {
    * ```
    */
   public readAll(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue>[];
+
+  /**
+   * Runs a query in a thread and returns all its rows, as {@link IModuleDatabase.readAllAsync} describes.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order; none by default.
+   * @param signal Stops the read when it aborts; it is never stopped by default.
+   * @returns A promise of the rows, in the query's order.
+   * @throws {ReadNotFinishedException} As the rejection of the promise, when the database closes first or the thread ends.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function countWindowsAsync(database: ShellDatabase, device: string): Promise<number> {
+   *   return (await database.readAllAsync("SELECT window FROM window_states WHERE device = ?", [device])).length;
+   * }
+   * ```
+   */
+  public readAllAsync(statement: string, values?: readonly SQLInputValue[], signal?: AbortSignal): Promise<Record<string, SQLOutputValue>[]>;
+
+  /**
+   * Refuses every read that {@link MigratedDatabase.readAllAsync} hasn't answered, and each later one, with a {@link ReadNotFinishedException}, and
+   * ends their thread once the query it runs has ended. `close` does the same and holds the calling thread meanwhile, so call this first.
+   *
+   * @returns A promise that resolves once the thread has closed its connection and ended.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function closeAsync(database: ShellDatabase): Promise<void> {
+   *   await database.endReadsAsync();
+   *   database.close();
+   * }
+   * ```
+   */
+  public endReadsAsync(): Promise<void>;
 
   /**
    * Runs a statement that changes the database. The first write to a database this opening created first waits for
@@ -9637,6 +9705,40 @@ export interface IModuleDatabase {
    * ```
    */
   readAll(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue>[];
+
+  /**
+   * Runs a query in a thread and returns all its rows, so a long one, such as a search over everything, holds no other request. Every database
+   * the runtime opens has it.
+   *
+   * One thread runs a database's reads, one after another in the order they were asked for. It sees everything that was committed when it
+   * started the read, and nothing of a transaction that was still open then. Its connection only reads, so a statement that changes the
+   * database fails. It knows no function that {@link IModuleDatabase.addFunction} added.
+   *
+   * An aborted `signal` rejects the promise at once with the signal's reason. A read that hasn't started is then never run. One that has goes on
+   * to its end in the thread, since nothing can interrupt it, and the next read waits for that. When the module's part deactivates, every read
+   * without an answer is refused, and the database closes only once the thread has ended its query. Keep a query to seconds for both reasons.
+   *
+   * All rows are copied from the thread at once, so ask for few, such as with a `LIMIT`; a short query is quicker with {@link IModuleDatabase.readAll}.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order; none by default.
+   * @param signal Stops the read when it aborts; it is never stopped by default.
+   * @returns A promise of the rows, in the query's order.
+   * @throws Error As the rejection of the promise, when the statement fails.
+   * @throws {ReadNotFinishedException} As the rejection of the promise, when the database closes first or the thread ends.
+   * @throws {DatabaseDamagedException} As the rejection of the promise, when the database is damaged.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function findNotesAsync(database: IModuleDatabase, text: string, signal: AbortSignal): Promise<readonly unknown[]> {
+   *   const rows = await database.readAllAsync?.("SELECT id FROM notes WHERE title LIKE ? ORDER BY id DESC LIMIT 100", [`%${text}%`], signal);
+   *   return (rows ?? []).map(t => t["id"]);
+   * }
+   * ```
+   */
+  readAllAsync?(statement: string, values?: readonly SQLInputValue[], signal?: AbortSignal): Promise<Record<string, SQLOutputValue>[]>;
 
   /**
    * Runs a statement that changes the database.

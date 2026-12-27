@@ -18,6 +18,8 @@ export interface IModuleDatabase {
 
   run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges;
 
+  readAllAsync?(statement: string, values?: readonly SQLInputValue[], signal?: AbortSignal): Promise<Record<string, SQLOutputValue>[]>;
+
   transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T;
 
   reclaimSpaceAsync(): Promise<void>;

@@ -974,6 +974,26 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
   public readonly settleRestored: NonNullable<IModuleDatabase["settleRestored"]>;
 
   /**
+   * Stands in for {@link IModuleDatabase.readAllAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and calls the answer that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerReadAllAsync(fake: FakeModuleDatabase, title: string): void {
+   *   fake.answer("readAllAsync", () => Promise.resolve([{ title }]));
+   * }
+   * ```
+   */
+  public readonly readAllAsync: NonNullable<IModuleDatabase["readAllAsync"]>;
+
+  /**
    * Stands in for {@link IModuleDatabase.findRestorableAsync}. Records each call,
    * which {@link Fake.callsOf} reads, and calls the answer that
    * {@link Fake.answer} gives.

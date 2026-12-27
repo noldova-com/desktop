@@ -13,6 +13,7 @@ import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
 export class FakeModuleDatabase extends Fake<IModuleDatabase> implements IModuleDatabase {
   public readonly read: IModuleDatabase["read"] = (...args) => this.ask("read", args, this.answers.read);
   public readonly readAll: IModuleDatabase["readAll"] = (...args) => this.ask("readAll", args, this.answers.readAll);
+  public readonly readAllAsync: NonNullable<IModuleDatabase["readAllAsync"]> = (...args) => this.respondAsync("readAllAsync", args, this.answers.readAllAsync);
   public readonly run: IModuleDatabase["run"] = (...args) => this.ask("run", args, this.answers.run);
   public readonly reclaimSpaceAsync: IModuleDatabase["reclaimSpaceAsync"] = (...args) => this.respondAsync("reclaimSpaceAsync", args, this.answers.reclaimSpaceAsync);
   public readonly settleRestored: NonNullable<IModuleDatabase["settleRestored"]> = (...args) => this.ask("settleRestored", args, this.answers.settleRestored);

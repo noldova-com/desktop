@@ -462,11 +462,18 @@ SQLite holds every durable record.
   It first moves what it can without waiting (a `PASSIVE` checkpoint): while another connection still reads what was there before the last changes, as a daily backup does for as long as it copies, the thread leaves the log as it is at once and tries again after a later save, so no save waits for that reader.
   When another connection writes, or reads the newest changes, for longer than a second just then, the thread leaves the log as it is too.
   When one takes the write lock of the emptied log before that first record, new saves wait until it lets go, as their own writes would, and the thread then writes the record.
-  Three connections of the runtime's can be open to such a database at once: the module's own, this thread's, and, just after the opening, the one that flushes a new file or a log left behind; a backup or another program can add its own.
+  Four connections of the runtime's can be open to such a database at once: the module's own, this thread's, that of the thread that reads in the background, and, just after the opening, the one that flushes a new file or a log left behind; a backup or another program can add its own.
   When the thread fails, the waiting saves reject, the runtime logs why, and each later save waits for the disk itself until the next start; the first `savedAsync` after it empties the log with a `TRUNCATE` checkpoint, and rejects until one has succeeded.
   A close waits, without a limit, for the step the thread is at, since the thread must not write once the close has returned and another process may own the database, and then flushes the log itself; when that flush fails, the waiting saves reject and the runtime logs it.
   When a disk holds that step for good, the app ends the runtime's process after its stop limit, which ends the thread and frees the database together.
-  On macOS the thread asks the drive to empty its cache, which SQLite doesn't do for a commit, so `savedAsync` takes longer there than a commit does otherwise.
+  A module runs a query that would hold the runtime for long with its database's `readAllAsync`.
+  A second thread of the runtime's then runs it with a connection of its own that is opened read-only, so a statement that writes fails.
+  Each database has at most one such thread, which starts with the first read and is kept; the reads wait in the runtime and go to it one at a time, so one whose signal aborts before its turn is never run.
+  A read sees what was committed when it started; while it runs, the log can't be emptied, so the background saves leave the log as it is, and `reclaimSpaceAsync` waits for its end before it empties the log.
+  When the module deactivates, at quit, when it is turned off and before a restore, the runtime refuses the reads without an answer with `ReadNotFinishedException` and waits for the thread to end its query and close its connection before it closes the database; other modules run on meanwhile.
+  Node.js can't interrupt a statement that runs, so a long query holds that close; the app's stop limit ends it with the process.
+  When the thread fails, the read it ran is refused, and the next one starts a new thread.
+  On macOS the thread that saves asks the drive to empty its cache, which SQLite doesn't do for a commit, so `savedAsync` takes longer there than a commit does otherwise.
   Every database opens with `secure_delete` on, so SQLite overwrites a row's bytes with zeros as it is deleted, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
   SQLite also moves rows between pages as a table or an index grows, and doesn't clear the older copies, which `secure_delete` doesn't reach, so deleted text can stay readable in the unused space of pages, also after `reclaimSpaceAsync`.
   A file in another `auto_vacuum` mode, such as one an earlier version created, is converted once as it opens, after its migrations, with `VACUUM` outside any transaction, which rewrites the whole file, then a `TRUNCATE` checkpoint, so the log doesn't keep a copy of it; a file already in that mode opens without it.

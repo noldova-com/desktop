@@ -266,6 +266,7 @@ The runtime decides which modules are active, and the window and the command lin
   A window part cancels its own request by giving `requestAsync` an `AbortSignal` and aborting it, such as when the view that asked closes; the request rejects at once with the code `Cancelled`.
   A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) and [Several windows](#several-windows) say; it stops hearing closures when it deactivates.
   Database calls are synchronous and every client shares one runtime, so queries stay short and long work happens outside them.
+  A query that can't be short, such as a search over everything, runs in a thread with the database's `readAllAsync`, which only reads; [RUNTIME.md](RUNTIME.md#state) says what it sees and how it ends.
 - A part whose statements need a function of its own, such as one that reads values it stores packed, adds it with its database's `addFunction` each time it activates.
   Only statements can call it, never an index, a trigger, a view or a generated column, since the runtime also opens the file without it, to check a backup.
 - A part that is about to change much of what it stores can wait for a checked backup first: its database's `findCheckedBackupAsync()` says when the newest one was made, or `null` without one.
