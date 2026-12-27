@@ -4160,15 +4160,18 @@ export class Resources {
   let at = [0, 0];
   let waiting = 0;
   let resting = 0;
-  const hideButton = () => {
-    clearTimeout(waiting);
-    clearTimeout(resting);
-    waiting = 0;
+  const takeButton = () => {
     button?.remove();
     button = null;
     for (const name of ["pause", "emptied"])
       shown?.removeEventListener(name, hideButton);
     shown = null;
+  };
+  const hideButton = () => {
+    clearTimeout(waiting);
+    clearTimeout(resting);
+    waiting = 0;
+    takeButton();
   };
   const listUnder = (root, x, y) => root.elementsFromPoint(x, y).filter(t => t !== button);
   const isSeen = video => video.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -4238,7 +4241,7 @@ export class Resources {
     if (width < ${Resources.videoButtonWidth} || Math.min(box.bottom, innerHeight) - top < ${Resources.videoButtonHeight})
       return false;
     if (shown !== video || button?.parentNode !== home) {
-      hideButton();
+      takeButton();
       shown = video;
       button = draw();
       home.append(button);

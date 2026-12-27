@@ -84,7 +84,7 @@ test("a video under a player's own layer, in an open shadow root or deaf to the 
 test.describe("over the whole window", () => {
   test.use({ mainProcessWindowPlacement: true });
 
-  test("a video in a player's full screen or in a modal dialog gets the button where a press reaches it, and one in full screen by itself gets none", async ({ mainProcess }) => {
+  test("a video in a player's full screen or in a modal dialog gets the button where a press reaches it, which goes by itself there too, and one in full screen by itself gets none", async ({ mainProcess }) => {
     await using videos = await WebViewVideoFixture.openAsync(mainProcess);
     await videos.enlargeAsync();
     const fill = "position:fixed;inset:0;margin:0;border:0;padding:0;width:100vw;height:100vh;max-width:none;max-height:none";
@@ -108,6 +108,14 @@ test.describe("over the whole window", () => {
       await videos.expectHeardAsync([false, false]);
       await videos.leaveFullScreenAsync();
     }
+    await videos.playLargeAsync(`(() => { ${player} return player; })()`);
+    await expect(async () => {
+      await videos.leaveFullScreenAsync();
+      await videos.expectButtonAtAsync(60, 150, icon);
+      await videos.openWithoutMoveAsync();
+    }).toPass({ timeout: 30_000 });
+    await videos.expectButtonAsync(null);
+    await videos.leaveFullScreenAsync();
     await videos.playLargeAsync();
     await videos.runAsync("globalThis.enter = () => video.requestFullscreen()");
     await videos.openByPressAsync();

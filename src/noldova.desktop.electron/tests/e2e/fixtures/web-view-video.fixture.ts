@@ -32,6 +32,7 @@ export class WebViewVideoFixture {
       return box ? [box.left, box.top, box.height, box.width > box.height ? "words" : "icon"].join(" ") : null;
     })()`;
   private static readonly SETTLED: number = 300;
+  private static readonly RESTING: number = 3_000;
 
   private readonly mainProcess: MainProcessFixture;
   private readonly pages: WebViewPrintFixture;
@@ -81,6 +82,7 @@ export class WebViewVideoFixture {
       globalThis.pressed = 0;
       for (const name of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"])
         globalThis.addEventListener(name, () => globalThis.pressed += 1, true);
+      globalThis.addEventListener("pointermove", () => globalThis.movedAt = performance.now(), true);
     }`, frame);
     await this.playAsync(`video.style = "position:absolute;left:4px;top:8px;width:308px;height:200px"; ${around}.append(video)`, frame);
   }
@@ -153,6 +155,17 @@ export class WebViewVideoFixture {
     await this.pages.pressAsync(20, 20);
     await expect.poll(() => this.pages.readAsync("globalThis.isEntered")).toBe(true);
     this.isFilling = await this.pages.readAsync("document.fullscreenElement !== null") === true;
+  }
+
+  public async openWithoutMoveAsync(): Promise<void> {
+    await expect.poll(() => this.pages.readAsync(`performance.now() - globalThis.movedAt > ${WebViewVideoFixture.SETTLED}`)).toBe(true);
+    await this.mainProcess.application.evaluate(async ({ webContents }) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      await guest?.executeJavaScript("globalThis.enter().then(() => true)", true);
+    });
+    this.isFilling = true;
+    const isInside = `document.fullscreenElement !== null && ${WebViewVideoFixture.FIND_BUTTON}?.parentNode === document.fullscreenElement`;
+    await expect.poll(() => this.pages.readAsync(isInside), { timeout: WebViewVideoFixture.RESTING }).toBe(true);
   }
 
   public async leaveFullScreenAsync(): Promise<void> {
