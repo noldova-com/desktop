@@ -870,6 +870,41 @@ describe("SettingsComponent", () => {
     expect(settings.calls.at(-1)).toBe("set notes.ignored [\"*.log\",\"dist/maps\",\"*.bak\"]");
   });
 
+  it("saves over the edited item alone when another window resets a list after two edits of it are saved", async () => {
+    settings.definitions.set([SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), ["dist", "logs"], "Notes", "Links")]);
+    render();
+    await page.getByRole("treeitem", { name: "Notes", exact: true }).click();
+    fixture.detectChanges();
+    const editAsync = async (name: string, keys: string): Promise<void> => {
+      DomFixture.one(element(), `[aria-label='Edit ${name}']`).focus();
+      await userEvent.keyboard("{Enter}");
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await userEvent.keyboard(`{End}${keys}`);
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const showStoredAsync = async (items: readonly string[]): Promise<void> => {
+      await expect.poll(() => settings.values().get("notes.ignored")).toEqual(items);
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    settings.held = Promise.resolve();
+
+    await editAsync("logs", "/old{Enter}");
+    await showStoredAsync(["dist", "logs/old"]);
+    await editAsync("dist", "{Backspace}{Backspace}{Backspace}{Backspace}logs{Enter}");
+    await showStoredAsync(["logs", "logs/old"]);
+    await editAsync("logs", "/new");
+    settings.values.set(new Map());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await userEvent.keyboard("{Enter}");
+    await fixture.whenStable();
+
+    expect(settings.calls.map(t => t.split(" ").at(-1))).toEqual(["[\"dist\",\"logs/old\"]", "[\"logs\",\"logs/old\"]", "[\"dist\",\"logs/new\"]"]);
+  });
+
   it("shows a module's own page after its module's settings page under its title, loading until its component loads, then the component with its part's context, and leaves it when the page goes away", async () => {
     let release: (type: Type<unknown>) => void = () => undefined;
     ownPages.set([accountEntry(() => new Promise(resolve => {

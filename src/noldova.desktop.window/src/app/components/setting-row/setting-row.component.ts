@@ -44,11 +44,7 @@ export class SettingRowComponent {
   protected readonly noteId: string = `${Resources.settingNoteIdPrefix}${this.index}`;
   protected readonly kinds: typeof SettingKind = SettingKind;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
-  protected readonly current: Signal<JsonValue> = computed(() => {
-    const value = this.value();
-    const type = this.definition().type;
-    return Object.isUndefined(value) || (Object.isNull(value) && !type.isUnlimited) || type.hides(value) ? this.definition().defaultValue : value;
-  });
+  protected readonly current: Signal<JsonValue> = computed(() => this.valueFrom(this.pending() ?? this.value()));
   protected readonly isUnlimited: Signal<boolean> = computed(() => this.definition().type.isUnlimited && Object.isNull(this.current()));
   protected readonly kept: Signal<number | null> = linkedSignal<JsonValue, number | null>({
     source: this.current,
@@ -96,14 +92,14 @@ export class SettingRowComponent {
     return this.isSet() || (kind !== SettingKind.KeyBindings && (Object.isNull(listed) || listed.length > 0));
   });
   protected readonly isFew: Signal<boolean> = computed(() => this.options().length >= Resources.choicePillMinimum && this.options().length <= Resources.choicePillLimit);
-  protected readonly items: Signal<readonly string[]> = computed(() => {
-    const value = this.current();
-    return Array.isArray(value) ? value.filter((t): t is string => Object.isString(t)) : [];
-  }, { equal: (one, other) => one.length === other.length && one.every((t, index) => t === other[index]) });
+  protected readonly items: Signal<readonly string[]> = computed(() => SettingRowComponent.itemsOf(this.current()), { equal: SettingRowComponent.areEqual });
+  protected readonly storedItems: Signal<readonly string[] | null> = computed(() =>
+    Object.isUndefined(this.pending()) ? null : SettingRowComponent.itemsOf(this.valueFrom(this.value())));
   protected readonly chosen: Signal<ReadonlySet<string>> = computed(() => new Set(this.items()));
 
   public readonly definition = input.required<SettingDefinition>();
   public readonly value = input<JsonValue | undefined>(undefined);
+  public readonly pending = input<JsonValue | undefined>(undefined);
   public readonly isSet = input<boolean>(false);
   public readonly query = input<string>(String.empty);
   public readonly modules = input<readonly SelectOption[]>([]);
@@ -216,5 +212,18 @@ export class SettingRowComponent {
 
   protected asString(value: JsonValue): string {
     return String(value);
+  }
+
+  private valueFrom(value: JsonValue | undefined): JsonValue {
+    const type = this.definition().type;
+    return Object.isUndefined(value) || (Object.isNull(value) && !type.isUnlimited) || type.hides(value) ? this.definition().defaultValue : value;
+  }
+
+  private static itemsOf(value: JsonValue): readonly string[] {
+    return Array.isArray(value) ? value.filter((t): t is string => Object.isString(t)) : [];
+  }
+
+  private static areEqual(one: readonly string[], other: readonly string[]): boolean {
+    return one.length === other.length && one.every((t, index) => t === other[index]);
   }
 }

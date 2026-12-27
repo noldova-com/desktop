@@ -87,7 +87,7 @@ LICENSE file in the root directory of this source tree.
       }
       <div class="nol-settings-rows">
         @for (definition of group.definitions; track definition.name.text) {
-          <nol-setting-row [definition]="definition" [value]="valueOf(definition)" [isSet]="setFlags().get(definition.name.text)?.() ?? false"
+          <nol-setting-row [definition]="definition" [value]="values().get(definition.name.text)" [pending]="pendingOf(definition)" [isSet]="setFlags().get(definition.name.text)?.() ?? false"
             [query]="query()" [modules]="isMutedModules(definition) ? notifyingModules() : modules()" [isInverse]="isMutedModules(definition)" [canRun]="canRun(definition)"
             [languages]="spelling.options()" [note]="noteFor(definition)" [noteAction]="settingNotes.readAction(definition.name.text)"
             [canRunNote]="canRunNote(definition)" (noteRun)="runNote($event)"

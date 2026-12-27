@@ -13,7 +13,9 @@ import { ButtonComponent, ButtonVariant, FieldMessageComponent, IconButtonCompon
 
 import { Resources } from "../../../resources.js";
 import { ListEdit } from "../../models/list-edit.js";
-import { ListRow } from "../../models/list-row.js";
+import { ListItems } from "../../models/list-items.js";
+import type { ListRow } from "../../models/list-row.js";
+import { ListRows } from "../../models/list-rows.js";
 
 @Component({
   selector: "nol-setting-list",
@@ -33,16 +35,16 @@ export class SettingListComponent {
   private readonly index: number = SettingListComponent.count++;
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
-  private readonly known: (readonly ListRow[])[] = [];
   private readonly draft: WritableSignal<string> = signal(String.empty);
+  private readonly list: WritableSignal<ListRows> = linkedSignal<ListItems, ListRows>({
+    source: () => new ListItems(this.items(), this.stored()),
+    computation: (items, previous) => (previous?.value ?? ListRows.empty).follow(items)
+  });
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly errorId: string = `${Resources.settingListErrorIdPrefix}${this.index}`;
-  protected readonly rows: Signal<readonly ListRow[]> = linkedSignal<readonly string[], readonly ListRow[]>({
-    source: () => this.items(),
-    computation: (items, previous) => ListRow.follow(previous?.value ?? [], items, this.known)
-  });
+  protected readonly rows: Signal<readonly ListRow[]> = computed(() => this.list().shown);
   protected readonly editing: WritableSignal<ListEdit | null> = linkedSignal<readonly ListRow[], ListEdit | null>({
     source: () => this.rows(),
     computation: (rows, previous) => {
@@ -59,6 +61,7 @@ export class SettingListComponent {
   public readonly label = input.required<string>();
   public readonly describedBy = input<string | null>(null);
   public readonly items = input<readonly string[]>([]);
+  public readonly stored = input<readonly string[] | null>(null);
   public readonly maxLength = input<number | null>(null);
   public readonly check = input<((value: string) => string | null) | null>(null);
   public readonly changed = output<string[]>();
@@ -81,7 +84,7 @@ export class SettingListComponent {
 
   protected remove(row: ListRow, item: number): void {
     const items = this.items().filter((_t, i) => i !== item);
-    this.known.push(this.rows(), this.rows().filter(t => t.key !== row.key));
+    this.list.update(t => t.remove(row.key));
     const next = item < items.length ? this.removeSelector(item + 1) : Resources.settingListAddSelector;
     (this.find(next) ?? this.find(Resources.settingListFieldSelector))?.focus();
     this.changed.emit(items);
@@ -108,12 +111,12 @@ export class SettingListComponent {
       return;
     }
     const items = [...this.items()];
-    if (Object.isNull(edit.key))
+    const key = edit.key;
+    if (Object.isNull(key))
       items.push(item);
-    else {
-      items.splice(this.indexOf(edit.key), 1, item);
-      this.known.push(this.rows(), this.rows().map(t => t.key === edit.key ? new ListRow(t.key, item) : t));
-    }
+    else
+      items.splice(this.indexOf(key), 1, item);
+    this.list.update(t => Object.isNull(key) ? t.add(item) : t.replace(key, item));
     this.close(edit);
     this.changed.emit(items);
   }

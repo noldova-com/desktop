@@ -35,6 +35,11 @@ describe("SettingListComponent", () => {
     return DomFixture.host(fixture);
   }
 
+  function show(items: readonly string[], stored: readonly string[] | null = null): void {
+    fixture.componentRef.setInput("items", items);
+    fixture.componentRef.setInput("stored", stored);
+  }
+
   function withoutSpaces(value: string): string | null {
     return value.includes(" ") ? "Enter a pattern without spaces." : null;
   }
@@ -291,13 +296,13 @@ describe("SettingListComponent", () => {
   it("saves over the second of two equal items when the removed first one comes back while the second is edited", async () => {
     const list = render(["b", "b", "c"]);
     await page.getByRole("button", { name: "Remove b" }).first().click();
-    fixture.componentRef.setInput("items", changes[0]);
+    show(changes[0] ?? [], ["b", "b", "c"]);
     await settle();
     await page.getByRole("button", { name: "Edit b" }).click();
     await settle();
     await userEvent.keyboard("{End}x");
 
-    fixture.componentRef.setInput("items", ["b", "b", "c"]);
+    show(["b", "b", "c"]);
     await settle();
     await userEvent.keyboard("{Enter}");
     await settle();
@@ -310,17 +315,51 @@ describe("SettingListComponent", () => {
     await page.getByRole("button", { name: "Edit b" }).click();
     await settle();
     await userEvent.keyboard("{End}x{Enter}");
-    fixture.componentRef.setInput("items", changes[0]);
+    show(changes[0] ?? [], ["a", "b"]);
     await settle();
     await page.getByRole("button", { name: "Edit bx" }).click();
     await settle();
     await userEvent.keyboard("{End}y");
 
-    fixture.componentRef.setInput("items", ["a", "b"]);
+    show(["a", "b"]);
     await settle();
     await userEvent.keyboard("{Enter}");
 
     expect(changes).toEqual([["a", "bx"], ["a", "bxy"]]);
+  });
+
+  it.each([
+    ["before", ["b", "c"]],
+    ["after", null]
+  ])("saves over the edited item alone when the list is reset to what it was before two saved edits, %s the window shows them saved", async (_name, shown) => {
+    const list = render(["a", "b"]);
+    const editAsync = async (name: string, text: string): Promise<void> => {
+      await page.getByRole("button", { name: `Edit ${name}` }).click();
+      await settle();
+      await userEvent.keyboard(`{End}{Backspace}${text}`);
+    };
+    await editAsync("b", "c{Enter}");
+    show(["a", "c"], ["a", "b"]);
+    await settle();
+    await editAsync("a", "b{Enter}");
+    show(["b", "c"], ["a", "b"]);
+    await settle();
+    show(["b", "c"], ["a", "c"]);
+    await settle();
+    show(["b", "c"], ["b", "c"]);
+    await settle();
+    await editAsync("b", "bx");
+
+    show(["b", "c"], shown);
+    await settle();
+    show(["b", "c"], Object.isNull(shown) ? null : ["a", "b"]);
+    await settle();
+    show(["a", "b"]);
+    await settle();
+    await userEvent.keyboard("{Enter}");
+    await settle();
+
+    expect([changes.at(-1), texts(list)]).toEqual([["a", "bx"], ["a", "b"]]);
   });
 
   it("refuses an item its check answers with a message under the field, keeps the typed text, and saves it once fixed", async () => {
