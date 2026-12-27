@@ -495,8 +495,8 @@ function readLoadingViewAsync(mainProcess: MainProcessFixture, script: string): 
 function readFirstFrameAsync(mainProcess: MainProcessFixture, script: string): Promise<{ address: string; value: unknown } | null> {
   return mainProcess.application.evaluate(async ({ webContents }, code) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const frame = first?.mainFrame.frames[0];
-    return frame === undefined ? null : { address: frame.url, value: await frame.executeJavaScript(code) };
+    const frame = first?.mainFrame.frames[0] ?? null;
+    return frame === null ? null : { address: frame.url, value: await frame.executeJavaScript(code) };
   }, script);
 }
 
