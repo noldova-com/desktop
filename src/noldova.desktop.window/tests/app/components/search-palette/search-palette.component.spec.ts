@@ -292,6 +292,90 @@ describe("SearchPaletteComponent", () => {
     expect([waiting, opened, closes]).toEqual([[], ["chat.tab"], 1]);
   });
 
+  it("opens on Enter pressed under a filter that filter's result once it comes, also when another source found something before it", async () => {
+    let answer: (value: SearchAnswer) => void = () => undefined;
+    const slow = new SearchSourceContribution("chat.chats", "Chats", "chats", "In Chats", null, "forum", () => Promise.resolve([]), () => new Promise<SearchAnswer>(resolve => {
+      answer = resolve;
+    }));
+    TestBed.overrideProvider(SearchService, { useValue: { placeholder: signal("Search chats"), createSession: () => new SearchSession([slow, commands], "desktop.commands", () => undefined) } });
+    const fixture = await renderAsync(() => true);
+    const host = DomFixture.host(fixture);
+    DomFixture.oneOf(host, "[data-source='chat.chats']", HTMLButtonElement).click();
+    await typeAsync(fixture, "terminal", t => !Object.isNull(t.querySelector("[data-source='desktop.commands'] .nol-search-filter-count")));
+    DomFixture.one(host, ".nol-quick-input-field").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle(fixture);
+    const waiting = [...opened];
+
+    answer(new SearchAnswer([result("chat.terminal", "Terminal tab freezes")]));
+    await settle(fixture, () => opened.length === 1);
+
+    expect([waiting, opened, closes]).toEqual([[], ["chat.terminal"], 1]);
+  });
+
+  for (const isWithdrawn of [false, true])
+    it(`drops an Enter that still waits for a filter's result once ${isWithdrawn ? "its source is withdrawn" : "another filter is chosen"}, and opens on a fresh Enter`, async () => {
+      const slow = new SearchSourceContribution("chat.chats", "Chats", "chats", "In Chats", null, "forum", () => Promise.resolve([]), () => new Promise<SearchAnswer>(() => undefined));
+      const session = new SearchSession([slow, commands], "desktop.commands", () => undefined);
+      TestBed.overrideProvider(SearchService, { useValue: { placeholder: signal("Search chats"), createSession: () => session } });
+      const fixture = await renderAsync(() => true);
+      const host = DomFixture.host(fixture);
+      const field = DomFixture.one(host, ".nol-quick-input-field");
+      DomFixture.oneOf(host, "[data-source='chat.chats']", HTMLButtonElement).click();
+      await typeAsync(fixture, "terminal", t => !Object.isNull(t.querySelector("[data-source='desktop.commands'] .nol-search-filter-count")));
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await settle(fixture);
+
+      if (isWithdrawn)
+        session.follow([commands]);
+      else
+        DomFixture.oneOf(host, "[data-source='desktop.commands']", HTMLButtonElement).click();
+      await settle(fixture, t => !Object.isNull(t.querySelector("[role=option]")));
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true }));
+      await settle(fixture);
+      const dropped = [opened.length, closes];
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await settle(fixture, () => opened.length === 1);
+
+      expect([dropped, opened, closes]).toEqual([[0, 0], ["desktop.0"], 1]);
+    });
+
+  it("drops an Enter that still waits for a filter's result once another source of the same name takes the place of the one it waits for, and opens on a fresh Enter", async () => {
+    const chats = (search: () => Promise<SearchAnswer>): SearchSourceContribution => new SearchSourceContribution("chat.chats", "Chats", "chats", "In Chats", null, "forum", () => Promise.resolve([]), search);
+    const session = new SearchSession([chats(() => new Promise<SearchAnswer>(() => undefined)), commands], "desktop.commands", () => undefined);
+    TestBed.overrideProvider(SearchService, { useValue: { placeholder: signal("Search chats"), createSession: () => session } });
+    const fixture = await renderAsync(() => true);
+    const host = DomFixture.host(fixture);
+    const field = DomFixture.one(host, ".nol-quick-input-field");
+    DomFixture.oneOf(host, "[data-source='chat.chats']", HTMLButtonElement).click();
+    await typeAsync(fixture, "terminal", t => !Object.isNull(t.querySelector("[data-source='desktop.commands'] .nol-search-filter-count")));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle(fixture);
+
+    session.follow([chats(() => Promise.resolve(new SearchAnswer([result("chat.terminal", "Terminal tab freezes")]))), commands]);
+    await settle(fixture, t => !Object.isNull(t.querySelector("[role=option]")));
+    await settle(fixture);
+    const dropped = [opened.length, closes];
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle(fixture, () => opened.length === 1);
+
+    expect([dropped, opened, closes]).toEqual([[0, 0], ["chat.terminal"], 1]);
+  });
+
+  it("opens a clicked row after the filter changed, and a click beside the rows opens nothing", async () => {
+    const fixture = await renderAsync();
+    const host = DomFixture.host(fixture);
+    await typeAsync(fixture, "terminal", hasAnswered);
+    DomFixture.oneOf(host, "[data-source='desktop.commands']", HTMLButtonElement).click();
+    await settle(fixture, t => t.querySelectorAll("[role=option]").length === 2);
+    DomFixture.one(host, ".nol-search-hint").click();
+    await settle(fixture);
+    const beside = [...opened];
+    DomFixture.one(host, "[data-item='desktop.commands/desktop.1']").click();
+    await settle(fixture, () => opened.length === 1);
+
+    expect([beside, opened, closes]).toEqual([[], ["desktop.1"], 1]);
+  });
+
   it("only closes for a chosen item that has no result", async () => {
     const fixture = await renderAsync();
     fixture.debugElement.query(By.directive(QuickInputComponent)).injector.get(QuickInputComponent).chosen.emit(new QuickInputItem("chat.chats/gone", "Gone", null, null, null));

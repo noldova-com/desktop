@@ -33,6 +33,7 @@ export class SearchPaletteComponent {
   private readonly focus: WebViewFocusService = inject(WebViewFocusService);
   private readonly session: SearchSession = inject(SearchService).createSession();
   private readonly rows: Signal<ReadonlyMap<string, SearchRow>> = computed(() => new Map(this.session.groups().flatMap(t => t.rows).map(t => [t.id, t])));
+  private pressedUnder: number;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly label: Signal<string> = inject(SearchService).placeholder;
@@ -55,9 +56,13 @@ export class SearchPaletteComponent {
   public constructor() {
     this.session.choose(this.palette.request.source);
     this.search(this.query());
-    inject(DestroyRef).onDestroy(() => this.session.close());
+    this.pressedUnder = this.session.filterChanges;
     const changes = inject(ChangeDetectorRef);
-    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.addEventListener(Resources.keyDownEvent, () => changes.detectChanges(), { capture: true });
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    host.addEventListener(Resources.keyDownEvent, event => this.noteKey(event), { capture: true });
+    host.addEventListener(Resources.keyDownEvent, () => changes.detectChanges(), { capture: true });
+    host.addEventListener(Resources.clickEvent, event => this.noteClick(event), { capture: true });
+    inject(DestroyRef).onDestroy(() => this.session.close());
   }
 
   protected search(text: string): void {
@@ -75,6 +80,8 @@ export class SearchPaletteComponent {
   }
 
   protected open(item: QuickInputItem): void {
+    if (this.pressedUnder !== this.session.filterChanges)
+      return;
     const row = this.rows().get(item.id);
     this.palette.close();
     if (!Object.isUndefined(row))
@@ -83,6 +90,16 @@ export class SearchPaletteComponent {
 
   protected close(): void {
     this.palette.close();
+  }
+
+  private noteKey(event: KeyboardEvent): void {
+    if (event.key === Resources.enterKey && !event.isComposing && event.keyCode !== Resources.compositionKeyCode)
+      this.pressedUnder = this.session.filterChanges;
+  }
+
+  private noteClick(event: MouseEvent): void {
+    if (event.target instanceof Element && !Object.isNull(event.target.closest(Resources.searchRowSelector)))
+      this.pressedUnder = this.session.filterChanges;
   }
 
   private static indicesOf(range: TextRange | null): readonly number[] {

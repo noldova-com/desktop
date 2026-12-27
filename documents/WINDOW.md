@@ -455,6 +455,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A source whose call rejects shows no group and no count, and its failure goes to the window's log; the other sources never wait for a late or failed one.
   The palette tells its quick input, as `itemsQuery`, the text as typed that its rows answer: that text once the list holds the first answer with a match for its query, or once every source has answered or failed with none, so Enter pressed while a new query loads waits only until then and opens the row then selected, such as the Best match, even while a late source is still answering.
   When Noldova Desktop's commands change while the palette is open, such as when the window's start ends, the palette asks Commands again for the open query and its recent items, and shows the newest answer, dropping an older one that comes later; a module's source is asked once per query.
+  Under a source's filter only that source counts for this, so Enter waits for it even when another source already has a match.
+  Choosing another filter, or the source going away, also when another of its name takes its place, drops an Enter that still waits.
+  A source that comes while the palette is open, such as when its module loads late, is asked at once for the open query and its recent items.
 
 ## Settings and modules
 
