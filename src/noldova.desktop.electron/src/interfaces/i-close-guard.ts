@@ -6,8 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { SaveFailure } from "../models/save-failure.js";
 import type { IQuitPrompt } from "./i-quit-prompt.js";
 
 export interface ICloseGuard {
   canCloseAsync(prompt: IQuitPrompt): Promise<boolean>;
+  saveToCloseAsync(prompt: IQuitPrompt, saveAsync: () => Promise<boolean>, listFailures: () => readonly SaveFailure[]): Promise<boolean>;
+  coverAsync(prompt: IQuitPrompt, signal: AbortSignal): Promise<boolean>;
 }

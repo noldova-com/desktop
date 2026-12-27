@@ -196,10 +196,13 @@ export class MainProcess {
       runtime: this.runtime,
       phase: this.phase,
       windows: this.windows,
+      dialog: electron.dialog,
       keepsRunningWithoutWindows: () => this.keepsRunningWithoutWindows(),
       findPromptAsync: () => this.findPromptAsync(),
+      findPrompt: () => this.findOpenPrompt(),
       quit: () => electron.app.quit(),
       exit: () => this.exit(),
+      exitNow: () => this.leaveNow(),
       whenRestartedAsync: () => this.updates.restart.whenRestartedAsync()
     }, t => log.write(t));
     this.deviceState = new DeviceState(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.deviceStateFile, settings.isElevated)), t => log.write(t));
@@ -748,7 +751,8 @@ export class MainProcess {
     });
     window.webContents.on(Resources.contextMenuEvent, (_event, params) => this.controls.forwardFieldMenu(open, params));
     new WindowRecovery(open, electron.dialog, log, process, () => electron.app.quit(), () => this.services.shellOpener.openLogFolderAsync(), Resources.reloadCrashLimit, Resources.rendererEndLimit);
-    new QuitQuestionBox(open, electron.dialog, log, t => void this.answerQuit(open, t), Resources.quitShownTimeout);
+    new QuitQuestionBox(open, electron.dialog, log, t => void this.answerQuit(open, t), Resources.quitShownTimeout,
+      Resources.quitNoticeShownTimeout);
     this.windows.add(contentsId, open);
     this.followDock();
     this.surface.openWindow(contentsId, this.isWayland() ? null : window.getMediaSourceId());
@@ -901,7 +905,8 @@ export class MainProcess {
   }
 
   private answerQuit(open: OpenWindow, choice: unknown): boolean {
-    return this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice);
+    return this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice)
+      || this.quits.flow.answer(open, choice);
   }
 
   private async findPromptAsync(): Promise<IQuitPrompt | null> {
@@ -909,6 +914,11 @@ export class MainProcess {
       return null;
     const open = this.comeForward() ?? this.restore();
     return await open.whenPaintedAsync() ? open : null;
+  }
+
+  private findOpenPrompt(): IQuitPrompt | null {
+    const open = this.isReleased ? null : this.comeForward();
+    return open?.isPagePainted === true ? open : null;
   }
 
   private exit(): void {
@@ -954,6 +964,11 @@ export class MainProcess {
       return;
     this.options.log.write(Resources.graphicsLostRecord);
     await Promise.race([Promise.allSettled([this.quits.stopIdleRuntimeAsync()]), delay(Resources.graphicsRuntimeStopTimeout)]);
+    this.exitNow();
+  }
+
+  private leaveNow(): void {
+    setTimeout(() => this.options.electron.app.exit(Resources.quitExitCode), Resources.quitExitLimit).unref();
     this.exitNow();
   }
 

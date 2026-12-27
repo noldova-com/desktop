@@ -25,7 +25,7 @@ export class QuitCoordinator {
     this.pending = undefined;
   }
 
-  public async askAsync(prompt: IQuitPrompt): Promise<QuitOutcome> {
+  public async askAsync(prompt: IQuitPrompt, canAsk: () => boolean = () => true): Promise<QuitOutcome> {
     if (this.isAsking)
       return QuitOutcome.Stay;
 
@@ -38,6 +38,10 @@ export class QuitCoordinator {
     const report = !Object.isNull(heard) && heard.isNewerThan(answered) ? heard : answered;
     if (report.descriptions.length === 0)
       return this.quitNow();
+    if (!canAsk()) {
+      this.isAsking = false;
+      return QuitOutcome.Stay;
+    }
 
     return await new Promise<QuitOutcome>(resolve => {
       this.pending = new PendingQuit(prompt, report, resolve);

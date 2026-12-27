@@ -9,5 +9,6 @@
 export enum QuitChoice {
   Wait = "Wait",
   Stop = "Stop",
-  Cancel = "Cancel"
+  Cancel = "Cancel",
+  QuitNow = "QuitNow"
 }

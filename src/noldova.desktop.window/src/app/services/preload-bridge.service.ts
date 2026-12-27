@@ -49,6 +49,7 @@ import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import { JsonValueCheck } from "../models/json-value-check.js";
 import { PageBox } from "../models/page-box.js";
 import { QuitQuestion } from "../models/quit-question.js";
+import type { SaveFailure } from "../models/save-failure.js";
 import { SpellingOffer } from "../models/spelling-offer.js";
 import { StartupState } from "../models/startup-state.js";
 import { UpdateState } from "../models/update-state.js";
@@ -122,8 +123,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
-  public answerCloseAsync(requestId: string, isSaved: boolean): Promise<boolean> {
-    return this.bridge.answerClose(requestId, isSaved);
+  public answerCloseAsync(requestId: string, isSaved: boolean, failures: readonly SaveFailure[]): Promise<boolean> {
+    return this.bridge.answerClose(requestId, isSaved, failures.map(t => ({ title: t.title, text: t.text })));
   }
 
   public holdCloseAsync(requestId: string): Promise<boolean> {

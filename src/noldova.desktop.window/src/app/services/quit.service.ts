@@ -42,8 +42,14 @@ export class QuitService {
       this.dialog = null;
     }
     else if (Object.isNull(this.dialog)) {
-      this.dialog = this.dialogs.open(QuitDialogComponent, Resources.waitFocusSelector);
+      this.dialog = this.dialogs.open(QuitDialogComponent, QuitService.focusOf(question));
       this.bridge.notifyQuitShown();
     }
+  }
+
+  private static focusOf(question: QuitQuestion): string {
+    if (Object.isNull(question.notice))
+      return Resources.waitFocusSelector;
+    return question.notice.losesText ? Resources.quitCancelFocusSelector : Resources.quitNowFocusSelector;
   }
 }

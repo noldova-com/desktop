@@ -136,8 +136,8 @@ export class WindowComponent {
 
   private async closeAsync(requestId: string, kind: string): Promise<void> {
     const isAsked = kind === CloseRequestKind.Save || await this.checks.confirmWindowCloseAsync(requestId, kind === CloseRequestKind.Ask);
-    const canClose = isAsked && (kind === CloseRequestKind.Ask || await this.closing.saveAsync());
-    await this.bridge.answerCloseAsync(requestId, canClose);
+    const failures = isAsked && kind !== CloseRequestKind.Ask ? await this.closing.saveAsync() : [];
+    await this.bridge.answerCloseAsync(requestId, isAsked && failures.length === 0, failures);
   }
 
   private async saveForUpdateAsync(requestId: string): Promise<void> {

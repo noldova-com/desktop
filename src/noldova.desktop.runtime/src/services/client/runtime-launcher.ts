@@ -120,6 +120,10 @@ export class RuntimeLauncher {
     return OwnershipLock.isOwned(directory) && await this.ender.endFoundAsync(stopping);
   }
 
+  public async endNowAsync(): Promise<boolean> {
+    return OwnershipLock.isOwned(this.settings.dataDirectory) && await this.ender.endAsync();
+  }
+
   private static requireCurrentData(client: RuntimeClient): RuntimeClient {
     const data = client.preShellData;
     if (Object.isNull(data))

@@ -112,6 +112,11 @@ export class RuntimeStartup {
     }
   }
 
+  public async endNowAsync(): Promise<boolean> {
+    this.close();
+    return await this.launcher.endNowAsync();
+  }
+
   public barrierChanged(): void {
     this.barrierChange.resolve();
   }

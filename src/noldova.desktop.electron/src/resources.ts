@@ -2142,6 +2142,28 @@ export class Resources {
   public static readonly descriptionsField: string = "descriptions";
   public static readonly isWaitingField: string = "isWaiting";
   public static readonly isUpdateField: string = "isUpdate";
+  public static readonly noticeField: string = "notice";
+  public static readonly paragraphsField: string = "paragraphs";
+  public static readonly quitTextField: string = "quitText";
+  public static readonly losesTextField: string = "losesText";
+  public static readonly saveFailureLimit: number = 5;
+  public static readonly saveFailureTextLimit: number = 1_000;
+  public static readonly paragraphBreak: string = "\n\n";
+  public static readonly quitNoticeDelay: number = 2_000;
+  public static readonly quitNoticeShownTimeout: number = 1_000;
+  public static readonly quitNowLimit: number = 3_000;
+  public static readonly quitExitLimit: number = 2_000;
+  public static readonly quitNowButton: string = "Quit now";
+  public static readonly busyQuitting: string = "It's very busy and hasn't saved everything.";
+  public static readonly quitNowChoice: string = "You can wait, or quit now. Work that is still running stops.";
+  public static readonly closeNowChoice: string = "You can wait, or close it now.";
+  public static readonly lostByQuitting: string = "If you quit now, what couldn't be saved is lost.";
+  public static readonly lostByClosing: string = "If you close it now, what couldn't be saved is lost.";
+  public static readonly closeNowButton: string = "Close now";
+  public static readonly windowNotClosedYet: string = "This window can't close yet";
+  public static readonly unsavedTextLost: string = "Text that isn't saved yet will be lost. Copy it first if you need it.";
+  public static readonly quitNowRecord: string = "The person chose to quit now, so the runtime is ended without waiting for its work.";
+  public static readonly quitNoticeHidden: string = "The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it.";
   public static readonly windowMinimumWidth: number = 640;
   public static readonly windowMinimumHeight: number = 480;
   public static readonly windowWidth: number = 1280;
@@ -4087,7 +4109,25 @@ export class Resources {
         return isUpdate ? Resources.stopWorkAndUpdate : Resources.stopWorkAndQuit;
       case QuitChoice.Cancel:
         return Resources.cancelButton;
+      case QuitChoice.QuitNow:
+        return Resources.quitNowButton;
     }
+  }
+
+  public static formatQuitNotYet(): string {
+    return `${Resources.applicationName} can't quit yet`;
+  }
+
+  public static formatBusyClosing(): string {
+    return `${Resources.applicationName} is very busy and hasn't saved everything.`;
+  }
+
+  public static formatNotSaved(): string {
+    return `${Resources.applicationName} couldn't save everything`;
+  }
+
+  public static formatSaveFailure(title: string, text: string): string {
+    return `${title}: ${text}`;
   }
 
   public static formatQuitDetail(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean): string {

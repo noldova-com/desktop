@@ -1,0 +1,41 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+
+import { Resources } from "../resources.js";
+
+export class SaveFailure {
+  public readonly title: string;
+  public readonly text: string;
+
+  public constructor(title: string, text: string) {
+    this.title = title;
+    this.text = text;
+  }
+
+  public static listFrom(value: unknown): readonly SaveFailure[] {
+    if (!Array.isArray(value))
+      return [];
+    const listed: readonly unknown[] = value;
+    try {
+      return listed.slice(0, Resources.saveFailureLimit).map(t => {
+        const json = JsonReader.fromValue(t);
+        return new SaveFailure(SaveFailure.cut(json.readString(Resources.titleField)), SaveFailure.cut(json.readString(Resources.textField)));
+      });
+    }
+    catch {
+      return [];
+    }
+  }
+
+  private static cut(text: string): string {
+    return text.slice(0, Resources.saveFailureTextLimit);
+  }
+}

@@ -16,6 +16,7 @@ import type { IMainProcessLog } from "../interfaces/i-main-process-log.js";
 import type { QuitQuestion } from "../models/quit-question.js";
 import { Resources } from "../resources.js";
 import type { OpenWindow } from "./open-window.js";
+import { QuitNoticeBox } from "./quit-notice-box.js";
 
 export class QuitQuestionBox {
   private readonly open: OpenWindow;
@@ -23,20 +24,27 @@ export class QuitQuestionBox {
   private readonly log: IMainProcessLog;
   private readonly answer: (choice: QuitChoice) => void;
   private readonly limit: number;
+  private readonly noticeLimit: number;
   private question: QuitQuestion | null = null;
   private isShownByPage: boolean = false;
   private timer: NodeJS.Timeout | undefined;
   private box: AbortController | undefined;
 
-  public constructor(open: OpenWindow, dialog: Pick<IDialogHost, "showMessageBox">, log: IMainProcessLog, answer: (choice: QuitChoice) => void, limit: number) {
+  public constructor(open: OpenWindow, dialog: Pick<IDialogHost, "showMessageBox">, log: IMainProcessLog, answer: (choice: QuitChoice) => void, limit: number,
+    noticeLimit: number) {
     this.open = open;
     this.dialog = dialog;
     this.log = log;
     this.answer = answer;
     this.limit = limit;
+    this.noticeLimit = noticeLimit;
     this.timer = undefined;
     this.box = undefined;
     open.followQuestion(t => this.follow(t), () => this.leaveToPage(), () => this.takeFromPage());
+  }
+
+  private get isNotice(): boolean {
+    return !Object.isNullOrUndefined(this.question?.notice);
   }
 
   private follow(question: QuitQuestion | null): void {
@@ -67,12 +75,12 @@ export class QuitQuestionBox {
   }
 
   private waitForPage(): void {
-    this.timer = setTimeout(() => this.takeOver(), this.limit).unref();
+    this.timer = setTimeout(() => this.takeOver(), this.isNotice ? this.noticeLimit : this.limit).unref();
   }
 
   private takeOver(): void {
     this.timer = undefined;
-    this.log.write(Resources.quitQuestionHidden);
+    this.log.write(this.isNotice ? Resources.quitNoticeHidden : Resources.quitQuestionHidden);
     if (!Object.isNull(this.question))
       void this.askAsync(this.question);
   }
@@ -80,6 +88,11 @@ export class QuitQuestionBox {
   private async askAsync(question: QuitQuestion): Promise<void> {
     const box = new AbortController();
     this.box = box;
+    if (!Object.isNull(question.notice)) {
+      const choice = await new QuitNoticeBox(this.dialog).askAsync(this.open.window.id, question.notice, box.signal);
+      this.take(box, choice);
+      return;
+    }
     const choices = question.isWaiting ? [QuitChoice.Cancel, QuitChoice.Stop] : [QuitChoice.Wait, QuitChoice.Stop, QuitChoice.Cancel];
     const cancelId = choices.indexOf(QuitChoice.Cancel);
     const options: MessageBoxOptions = {
@@ -93,10 +106,14 @@ export class QuitQuestionBox {
       signal: box.signal
     };
     const { response } = await this.dialog.showMessageBox(this.open.window.id, options);
+    this.take(box, choices[response] ?? QuitChoice.Cancel);
+  }
+
+  private take(box: AbortController, choice: QuitChoice): void {
     if (box.signal.aborted)
       return;
     this.box = undefined;
-    this.answer(choices[response] ?? QuitChoice.Cancel);
+    this.answer(choice);
   }
 
   private close(): void {

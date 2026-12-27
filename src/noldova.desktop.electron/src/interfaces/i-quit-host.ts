@@ -9,6 +9,7 @@
 import type { StopPolicy } from "@noldova/desktop.protocol";
 
 import type { QuitRefusal } from "../models/quit-refusal.js";
+import type { QuitWatch } from "../services/quit-watch.js";
 import type { IQuitPrompt } from "./i-quit-prompt.js";
 
 export interface IQuitHost {
@@ -17,8 +18,10 @@ export interface IQuitHost {
   isLast(prompt: IQuitPrompt): boolean;
   askAllAsync(): Promise<QuitRefusal | null>;
   saveAllAsync(): Promise<QuitRefusal | null>;
-  stopAsync(policy: StopPolicy): Promise<boolean>;
+  stopAsync(policy: StopPolicy, signal: AbortSignal): Promise<boolean>;
   findPromptAsync(): Promise<IQuitPrompt | null>;
   quit(): void;
   exit(): void;
+  exitNowAsync(): Promise<void>;
+  watch(prompt: IQuitPrompt | null): QuitWatch;
 }

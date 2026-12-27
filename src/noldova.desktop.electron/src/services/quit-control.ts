@@ -6,15 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setTimeout as delay } from "node:timers/promises";
+
 import "@noldova/context.core";
 import { FailureCode, QuitAnswer, QuitAnswered, ShellMethods, StopPolicy, StopRequest, WorkReport } from "@noldova/desktop.protocol";
 
-import { CloseRequestKind } from "../enums/close-request-kind.js";
 import type { IQuitControlParts } from "../interfaces/i-quit-control-parts.js";
+import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
+import { QuitNotice } from "../models/quit-notice.js";
 import { QuitRefusal } from "../models/quit-refusal.js";
 import { Resources } from "../resources.js";
+import type { OpenWindow } from "./open-window.js";
 import { QuitCoordinator } from "./quit-coordinator.js";
 import { QuitFlow } from "./quit-flow.js";
+import { QuitNoticeBox } from "./quit-notice-box.js";
+import { QuitWatch } from "./quit-watch.js";
 
 export class QuitControl {
   public readonly coordinator: QuitCoordinator;
@@ -34,10 +40,12 @@ export class QuitControl {
       isLast: t => parts.windows.isLast(t),
       askAllAsync: () => this.askAllAsync(),
       saveAllAsync: () => this.saveAllAsync(),
-      stopAsync: t => this.stopAsync(t),
+      stopAsync: (t, signal) => this.stopAsync(t, signal),
       findPromptAsync: () => parts.findPromptAsync(),
       quit: () => parts.quit(),
-      exit: () => parts.exit()
+      exit: () => parts.exit(),
+      exitNowAsync: () => this.exitNowAsync(),
+      watch: t => this.watch(t)
     }, this.coordinator);
   }
 
@@ -88,15 +96,39 @@ export class QuitControl {
 
   private async saveAllAsync(): Promise<QuitRefusal | null> {
     const windows = [...this.parts.windows.all];
-    const saved = await Promise.all(windows.map(t => t.saveAsync(CloseRequestKind.Save)));
+    const saved = await Promise.all(windows.map(t => t.saveAsync()));
     const refusing = windows.filter((_t, u) => saved[u] === false);
     if (refusing.length === 0)
       return null;
-    return new QuitRefusal(refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, refusing);
+    return new QuitRefusal(refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, refusing,
+      refusing.flatMap(t => t.coordinator.failures));
   }
 
-  private async stopAsync(policy: StopPolicy): Promise<boolean> {
-    const response = await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson());
+  private watch(prompt: IQuitPrompt | null): QuitWatch {
+    const isQuit = Object.isNull(prompt);
+    const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
+    const box = new QuitNoticeBox(this.parts.dialog);
+    return new QuitWatch({
+      isLeftToPerson: () => listWindows().some(t => t.coordinator.isLeftToPerson),
+      describeWait: () => QuitNotice.ofWait(isQuit, listWindows().some(t => t.coordinator.hasUnsavedText)),
+      describeFailures: t => QuitNotice.ofFailures(isQuit, t),
+      findPrompt: () => isQuit ? this.parts.findPrompt() : prompt,
+      askWithoutWindowAsync: (t, signal) => box.askAsync(null, t, signal)
+    }, Resources.quitNoticeDelay);
+  }
+
+  private async exitNowAsync(): Promise<void> {
+    this.parts.phase.isExiting = true;
+    this.log(Resources.quitNowRecord);
+    const ending = this.parts.startup.endNowAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
+    await Promise.race([ending, delay(Resources.quitNowLimit)]);
+    this.parts.exitNow();
+  }
+
+  private async stopAsync(policy: StopPolicy, signal?: AbortSignal): Promise<boolean> {
+    const response = await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson(), undefined, signal);
+    if (signal?.aborted === true)
+      return false;
     const failure = response.failure;
     if (failure?.code === FailureCode.Conflict && policy === StopPolicy.IfIdle)
       return true;
