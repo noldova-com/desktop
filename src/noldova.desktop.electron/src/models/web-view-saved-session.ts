@@ -13,6 +13,7 @@ import type { NavigationEntry } from "electron";
 import { Resources } from "../resources.js";
 import { ScrollPosition } from "./scroll-position.js";
 import { WebViewHistory } from "./web-view-history.js";
+import { WebViewScrollAnchor } from "./web-view-scroll-anchor.js";
 import type { WebViewSessionRemoval } from "./web-view-session-removal.js";
 import { WebViewStateSearch } from "./web-view-state-search.js";
 
@@ -31,7 +32,7 @@ export class WebViewSavedSession {
     const entries = reader.readObjectArray(Resources.entriesField).map(t => WebViewSavedSession.readEntry(t)).map(t => isJudged ? t : WebViewSavedSession.withoutState(t));
     const scroll = reader.hasField(Resources.scrollField) ? reader.readObject(Resources.scrollField) : null;
     return new WebViewSavedSession(new WebViewHistory(entries, reader.readInteger(Resources.indexField)),
-      Object.isNull(scroll) ? null : new ScrollPosition(scroll.readInteger(Resources.xField), scroll.readInteger(Resources.yField)));
+      Object.isNull(scroll) ? null : WebViewSavedSession.readScroll(scroll));
   }
 
   public limit(): WebViewSavedSession {
@@ -86,8 +87,17 @@ export class WebViewSavedSession {
       [Resources.versionField]: Resources.webViewSessionVersion,
       [Resources.entriesField]: entries,
       [Resources.indexField]: this.history.index,
-      ...Object.isNull(this.scroll) ? {} : { [Resources.scrollField]: { [Resources.xField]: this.scroll.x, [Resources.yField]: this.scroll.y } }
+      ...Object.isNull(this.scroll) ? {} : { [Resources.scrollField]: WebViewSavedSession.formatScroll(this.scroll) }
     });
+  }
+
+  private static readScroll(reader: JsonReader): ScrollPosition {
+    return new ScrollPosition(reader.readInteger(Resources.xField), reader.readInteger(Resources.yField),
+      reader.hasField(Resources.anchorField) ? WebViewScrollAnchor.read(reader.readObject(Resources.anchorField)) : null);
+  }
+
+  private static formatScroll({ x, y, anchor }: ScrollPosition): JsonObject {
+    return { [Resources.xField]: x, [Resources.yField]: y, ...Object.isNull(anchor) ? {} : { [Resources.anchorField]: anchor.toJson() } };
   }
 
   private static withoutState(entry: NavigationEntry): NavigationEntry {

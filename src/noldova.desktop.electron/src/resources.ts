@@ -547,6 +547,22 @@ export class Resources {
   public static readonly scrollBackWorld: number = 1998;
   public static readonly sizeWaitScript: string = "new Promise(resolve => { const settle = () => { if (innerWidth === 0 || innerHeight === 0) return; "
     + "removeEventListener('resize', settle, true); resolve(); }; addEventListener('resize', settle, true); settle(); })";
+  public static readonly anchorField: string = "anchor";
+  public static readonly anchorTagField: string = "tag";
+  public static readonly anchorTopField: string = "top";
+  public static readonly anchorFunctions: string = "const childrenOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Element.prototype, 'children').get); "
+    + "const holds = t => [...t.childNodes].some(u => u.nodeType === Node.TEXT_NODE && /[^\\p{N}\\s]/u.test(u.data)); "
+    + "const check = t => { let sum = 5381; for (const u of t.textContent.trim().slice(0, 1000).replace(/\\p{N}+/gu, '').slice(0, 500)) sum = Math.imul(sum, 33) ^ u.codePointAt(0); return sum >>> 0; }; ";
+  public static readonly anchorFindScript: string = `(() => { ${Resources.anchorFunctions}`
+    + "const kinds = new Map(); const countKinds = tag => { const sums = new Map(); for (const t of document.getElementsByTagName(tag)) if (holds(t)) sums.set(check(t), (sums.get(check(t)) ?? 0) + 1); kinds.set(tag, sums); return sums; }; "
+    + "const isAlone = t => (kinds.get(t.localName) ?? countKinds(t.localName)).get(check(t)) === 1; "
+    + "const isPassedOver = t => { const { position, overflowY } = getComputedStyle(t); return t.isContentEditable || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'SELECT'].includes(t.tagName) "
+    + "|| ['fixed', 'sticky'].includes(position) || t !== document.body && (t.scrollTop !== 0 || t.scrollHeight > t.clientHeight && ['auto', 'scroll'].includes(overflowY)); }; "
+    + "const find = t => { const box = t.getBoundingClientRect(); const bottom = box.top + Math.max(box.height, t.scrollHeight); "
+    + "if (box.height > 0 && (bottom <= 0 || box.top >= innerHeight) || isPassedOver(t)) return null; for (const u of childrenOf(t)) { const found = find(u); if (found !== null) return found; } "
+    + "return box.height > 0 && box.bottom > 0 && box.top < innerHeight && holds(t) && isAlone(t) ? t : null; }; "
+    + "const found = scrollY === 0 || document.body === null ? null : find(document.body); "
+    + "return found === null ? null : { tag: found.localName, check: check(found), top: found.getBoundingClientRect().top }; })()";
   public static readonly fullScreenWorld: number = 1996;
   public static readonly fullScreenEntryTimeout: number = 1000;
   public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
@@ -2705,6 +2721,12 @@ export class Resources {
 
   public static formatScrollBackScript(x: number, y: number): string {
     return `scrollTo(${x}, ${y})`;
+  }
+
+  public static formatAnchorBackScript(anchor: string): string {
+    return `(() => { ${Resources.anchorFunctions}const { tag, check: sum, top } = ${anchor}; const found = [...document.getElementsByTagName(tag)].filter(t => holds(t) && check(t) === sum); `
+      + "if (found.length !== 1 || found[0].getClientRects().length === 0 || history.scrollRestoration === 'manual' && scrollY !== 0) return false; "
+      + "scrollBy({ top: found[0].getBoundingClientRect().top - top, behavior: 'instant' }); return true; })()";
   }
 
   public static formatLayoutReadAfterFailedWrite(message: string): string {

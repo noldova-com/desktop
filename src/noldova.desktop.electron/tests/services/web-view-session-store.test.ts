@@ -194,7 +194,7 @@ export class WebViewSessionStoreTests {
       await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), new WebViewSavedSession(new WebViewHistory(entries, 1), new ScrollPosition(0, 90)));
       const read = await store.readAsync(harness.profile("main"), WebViewSessionStoreTests.key());
 
-      Assert.areEqual(JSON.stringify({ history: { entries: [{ url: "https://example.com/b", title: "b" }], index: 0 }, scroll: { x: 0, y: 90 } }), JSON.stringify(read));
+      Assert.areEqual(JSON.stringify({ history: { entries: [{ url: "https://example.com/b", title: "b" }], index: 0 }, scroll: { x: 0, y: 90, anchor: null } }), JSON.stringify(read));
       Assert.areEqual("A web view session of browser is over 1048576 bytes, so only its current page's address, title and scroll position were kept.",
         harness.logs.join("|"));
     });

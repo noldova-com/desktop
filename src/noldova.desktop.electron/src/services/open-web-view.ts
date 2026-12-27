@@ -67,6 +67,7 @@ import { WebViewPermissionState } from "../models/web-view-permission-state.js";
 import { WebViewPoint } from "../models/web-view-point.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
+import { WebViewScrollAnchor } from "../models/web-view-scroll-anchor.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
@@ -2330,9 +2331,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return;
     const documents = this.documentCount;
     const shown = await this.readSizedScrollAsync(guest);
+    if (!Object.isNull(scroll.anchor) && Object.isNull(this.findScrollBackStop(guest, kept, count, documents, inputs, shown)) && await this.showAnchorAsync(guest, scroll.anchor))
+      return;
     if (!Object.isNull(shown) && shown.equals(scroll))
       return;
-    const stop = this.findScrollBackStop(guest, kept, count, documents, inputs, shown);
+    const stop = this.findScrollBackStop(guest, kept, count, documents, inputs, shown) ?? OpenWebView.findShownStop(shown);
     if (!Object.isNull(stop)) {
       this.log(Resources.formatWebViewScrollNotRestored(this.info.module, this.info.id, scroll.x, scroll.y, stop));
       return;
@@ -2350,9 +2353,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return Resources.webViewScrollUnread;
     if (guest.getURL() !== kept.currentUrl)
       return Resources.webViewScrollRedirected;
-    if (this.inputCount !== inputs)
-      return Resources.webViewScrollInput;
-    return shown.isTop ? null : Resources.formatWebViewScrollShown(shown.x, shown.y);
+    return this.inputCount === inputs ? null : Resources.webViewScrollInput;
+  }
+
+  private showAnchorAsync(guest: IWebViewContents, anchor: WebViewScrollAnchor): Promise<boolean> {
+    return guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.formatAnchorBackScript(JSON.stringify(anchor.toJson())) }]).then(t => t === true, () => false);
   }
 
   private async readScrollAsync(guest: IWebViewContents): Promise<ScrollPosition | null> {
@@ -2360,8 +2365,19 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const read = this.readLayoutScrollAsync(guest);
     const late = this.waitAsync(Resources.webViewScrollReadTimeout, abort.signal).then(() => null, () => null);
     const scroll = await Promise.race([read, late]);
+    const anchor = Object.isNull(scroll) || scroll.isTop ? null : await Promise.race([this.readAnchorAsync(guest), late]);
     abort.abort();
-    return scroll;
+    return Object.isNull(scroll) || Object.isNull(anchor) ? scroll : new ScrollPosition(scroll.x, scroll.y, anchor);
+  }
+
+  private async readAnchorAsync(guest: IWebViewContents): Promise<WebViewScrollAnchor | null> {
+    try {
+      return guest.isLoading() ? null
+        : WebViewScrollAnchor.read(JsonReader.fromValue(await guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.anchorFindScript }])));
+    }
+    catch {
+      return null;
+    }
   }
 
   private async readSizedScrollAsync(guest: IWebViewContents): Promise<ScrollPosition | null> {
@@ -2381,6 +2397,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private readLayoutViewportAsync(guest: IWebViewContents): Promise<JsonObject | null> {
     return guest.debugger.sendCommand(Resources.layoutMetricsMethod, {}).then(t => OpenWebView.readObject(OpenWebView.readObject(t)?.[Resources.layoutViewportField]), () => null);
+  }
+
+  private static findShownStop(shown: ScrollPosition | null): string | null {
+    return Object.isNull(shown) || shown.isTop ? null : Resources.formatWebViewScrollShown(shown.x, shown.y);
   }
 
   private static readScroll(viewport: JsonObject | null): ScrollPosition | null {
