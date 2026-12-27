@@ -65,6 +65,16 @@ export class WebViewAbsentRuleTests {
   }
 
   @TestMethod
+  public async leavesDownloadsInTheBackgroundOutOfTheRegistrationInsideAServiceWorker(): Promise<void> {
+    await WebViewAbsentRule.removeFromWorkerAsync(this.guest, "worker-1");
+
+    const worker = createContext({ BackgroundFetchManager: Object });
+    runInContext("globalThis.ServiceWorkerRegistration = class { get backgroundFetch() { return {}; } showNotification() {} }; globalThis.registration = new ServiceWorkerRegistration();", worker);
+    runInContext(String(Reflect.get(this.guest.debugger.sent[0]?.params ?? {}, "expression")), worker);
+    Assert.areEqual("false true false", runInContext("`${'backgroundFetch' in registration} ${'showNotification' in registration} ${'BackgroundFetchManager' in globalThis}`", worker));
+  }
+
+  @TestMethod
   public async startsNoPageWhenTheEngineRefusesTheScript(): Promise<void> {
     const waitAsync = (): Promise<void> => new Promise(() => undefined);
     this.guest.debugger.replies.set(WebViewAbsentRuleTests.ADD, params => String(Reflect.get(params, "source")).includes("WebTransport")

@@ -376,7 +376,8 @@ export class Resources {
     + "delete globalThis.ServiceWorkerRegistration?.prototype.backgroundFetch; delete globalThis.BackgroundFetchManager; "
     + "delete globalThis.ServiceWorker; delete globalThis.ServiceWorkerContainer; delete globalThis.ServiceWorkerRegistration; "
     + "delete Navigator.prototype.setAppBadge; delete Navigator.prototype.clearAppBadge;";
-  public static readonly absentInWorkerScript: string = "Object.defineProperty(globalThis, \"WebTransport\", { value: undefined, writable: false, enumerable: false, configurable: false });";
+  public static readonly absentInWorkerScript: string = "Object.defineProperty(globalThis, \"WebTransport\", { value: undefined, writable: false, enumerable: false, configurable: false }); "
+    + "delete globalThis.ServiceWorkerRegistration?.prototype.backgroundFetch; delete globalThis.BackgroundFetchManager;";
   public static readonly accessKeyWorld: string = "noldova.accessKeys";
   public static readonly historyField: string = "history";
   public static readonly actionField: string = "action";
