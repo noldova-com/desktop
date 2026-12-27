@@ -99,8 +99,9 @@ class SessionHostHarness implements AsyncDisposable {
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
-    keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false): Promise<FakeWebView> {
-    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(), new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh).toJson());
+    keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false, keepsClosedHistory: boolean = false): Promise<FakeWebView> {
+    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(),
+      new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh, keepsClosedHistory).toJson());
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
     const guest = this.engine.createGuest(1, partition);
@@ -4471,6 +4472,52 @@ export class WebViewHostTests {
     Assert.areEqual("load https://example.com/home", missing.contents.calls[0]);
     Assert.areEqual("load https://example.com/home", cleared.contents.calls[0]);
     Assert.areEqual(before, source.contents.calls.join("|"));
+  }
+
+  @TestMethod
+  public async givesAClosedViewsHistoryToOneLaterViewAndNoneOfAViewThatDidntAskOrOnlyLetGo(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const openAsync = async (view: string, historyOf: string | null, keepsClosedHistory: boolean): Promise<FakeWebView> => {
+      const guest = await harness.openAsync(null, undefined, undefined, true, historyOf, false, keepsClosedHistory);
+      await harness.host.navigateAsync(1, "browser", view, "https://example.com/home", true);
+      return guest;
+    };
+    for (const [view, keeps] of [["1", true], ["2", false], ["3", true]] as const) {
+      const guest = await openAsync(view, null, keeps);
+      guest.contents.show("https://example.com/a");
+      guest.contents.show("https://example.com/b");
+      harness.host.close(1, "browser", view, view === "3");
+    }
+
+    const firsts = [await openAsync("4", "1", false), await openAsync("5", "1", false), await openAsync("6", "2", false), await openAsync("7", "3", false)].map(t => t.contents.calls[0]);
+
+    Assert.areEqual("restore 1 https://example.com/a  https://example.com/b ", firsts[0]);
+    Assert.areEqual(Array.from({ length: 3 }, () => "load https://example.com/home").join("|"), firsts.slice(1).join("|"));
+  }
+
+  @TestMethod
+  @TestData("clear")
+  @TestData("clear files")
+  @TestData("remove")
+  @TestData("remove another site")
+  @TestData("drop")
+  public async dropsAClosedViewsHistoryWithTheProfileTheSiteOrTheRuntime(way: string): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const source = await harness.openAsync(null, undefined, undefined, true, null, false, true);
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+    source.contents.show("https://example.com/a");
+    harness.host.close(1, "browser", "1");
+
+    if (way === "drop")
+      harness.host.dropClosed();
+    else if (way.startsWith("clear"))
+      await harness.clearAsync(way === "clear" ? undefined : { profileKey: "workspace-1", kinds: ["SavedFiles"] });
+    else
+      await harness.removeAsync({ profileKey: "workspace-1", entries: { hosts: [way === "remove" ? "example.com" : "example.org"] } });
+    const later = await harness.openAsync(null, undefined, undefined, true, "1");
+    await harness.host.navigateAsync(1, "browser", "2", "https://example.com/home", true);
+
+    Assert.areEqual(way === "clear files" || way === "remove another site" ? "restore 0 https://example.com/a " : "load https://example.com/home", later.contents.calls[0]);
   }
 
   @TestMethod

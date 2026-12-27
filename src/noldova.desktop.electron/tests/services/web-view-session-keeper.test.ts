@@ -93,6 +93,23 @@ export class WebViewSessionKeeperTests {
   }
 
   @TestMethod
+  public copiesTheLastPageReadOfAViewWhosePageIsGoneOnlyWhenItWatchesItsForms(): void {
+    const last = WebViewSessionKeeperTests.session(["a"], new ScrollPosition(0, 70));
+    const { keeper } = new KeeperHarness(last);
+    const unwatched = new WebViewSessionKeeper(null, last, () => Promise.resolve());
+
+    const gone = keeper.copyLast(null);
+    const shown = keeper.copyLast(WebViewSessionKeeperTests.session(["z", "a"]).history);
+    keeper.clear(["a"]);
+
+    Assert.areEqual("a 70", `${gone?.history.currentUrl} ${gone?.scroll?.y}`);
+    Assert.areEqual("z,a 70", `${shown?.history.entries.map(t => t.url).join(",")} ${shown?.scroll?.y}`);
+    Assert.isNull(keeper.copyLast(null));
+    Assert.isNull(new KeeperHarness().keeper.copyLast(null));
+    Assert.isNull(unwatched.copyLast(null));
+  }
+
+  @TestMethod
   public savesOnlyWhatComesAfterAClear(): void {
     const { keeper, record } = new KeeperHarness();
     const before = WebViewSessionKeeperTests.session(["a", "b"]).history;

@@ -90,6 +90,37 @@ test.describe("web view sessions", () => {
     mainProcess.acceptFailures(unprotected);
   });
 
+  test("a closed web view's history opens once more in a later one, at the same place, with its scroll position and its form's text", async ({ mainProcess }) => {
+    const { window } = mainProcess;
+    const closeAsync = async (name: string, left: number): Promise<void> => {
+      await window.getByRole("tab", { name }).click({ button: "middle" });
+      await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").length)).toBe(left);
+    };
+    await sessions.showTwoPagesAsync();
+    await PageBridgeFixture.payloadAsync(window, "pages.focus", { view: 0, id: "note" });
+    await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text: "half a thought" });
+    await sessions.runAsync<null>("scrollTo(0, 900), null");
+    await expect.poll(async () => (await sessions.readStateAsync()).scroll).toBe(900);
+    await expect.poll(() => mainProcess.application.evaluate(({ webContents }) =>
+      Buffer.from(webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.navigationHistory.getAllEntries().at(-1)?.pageState ?? "", "base64")
+        .includes(Buffer.from("half a thought", "utf16le")))).toBe(true);
+    await sessions.copyAsync();
+    await expect.poll(async () => (await sessions.readStateAsync(2)).text).toBe("half a thought");
+    await closeAsync("Copied page", 2);
+    await closeAsync("Keeping page", 0);
+
+    await sessions.copyAsync();
+
+    await expect.poll(() => sessions.readStateAsync()).toEqual({ title: "Second", scroll: 900, text: "half a thought" });
+    expect(await sessions.readPagesAsync()).toEqual(["/first", "/second"]);
+    await sessions.runAsync<null>("history.back(), null");
+    await expect(sessions.title).toHaveText("First");
+    await closeAsync("Copied page", 0);
+    await sessions.copyAsync("First");
+    expect(await sessions.readPagesAsync()).toEqual(["/first"]);
+    mainProcess.acceptFailures(unprotected);
+  });
+
   test("a web view's kept session goes when its document closes and when its profile is cleared, and stays gone after a restart", async ({ mainProcess }) => {
     await sessions.showTwoPagesAsync();
     const count = await sessions.isProtectedAsync() ? 1 : 0;

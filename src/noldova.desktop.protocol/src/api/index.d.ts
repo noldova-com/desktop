@@ -6013,7 +6013,7 @@ export declare class WebViewHistoryRules {
   public readonly keepsFormText: boolean;
 
   /**
-   * The id of the open view whose history the new view starts with a copy of, or null for none.
+   * The id of the view whose history the new view starts with: a copy of an open view's, or the one kept of a closed view; null for none.
    */
   public readonly historyOf: string | null;
 
@@ -6023,12 +6023,18 @@ export declare class WebViewHistoryRules {
   public readonly startsFresh: boolean;
 
   /**
+   * Whether the host keeps the view's history in memory once the view closed, so a later view can have it.
+   */
+  public readonly keepsClosedHistory: boolean;
+
+  /**
    * Creates the rules.
    *
    * @param sessionKey The key of the session to keep; none by default.
    * @param keepsFormText Whether a copy of the history can have the text of form fields; `false` by default.
-   * @param historyOf The id of the view whose history to copy; none by default.
+   * @param historyOf The id of the view whose history the new view starts with; none by default.
    * @param startsFresh Whether to drop what is kept under the session key; `false` by default.
+   * @param keepsClosedHistory Whether to keep the history once the view closed; `false` by default.
    *
    * @example
    * ```ts
@@ -6037,7 +6043,7 @@ export declare class WebViewHistoryRules {
    * export const rules: WebViewHistoryRules = new WebViewHistoryRules(null, true, "7");
    * ```
    */
-  public constructor(sessionKey?: string | null, keepsFormText?: boolean, historyOf?: string | null, startsFresh?: boolean);
+  public constructor(sessionKey?: string | null, keepsFormText?: boolean, historyOf?: string | null, startsFresh?: boolean, keepsClosedHistory?: boolean);
 
   /**
    * Reads the rules from their wire form.
@@ -6051,7 +6057,9 @@ export declare class WebViewHistoryRules {
    * ```ts
    * import { WebViewHistoryRules } from "@noldova/desktop.protocol";
    *
-   * export const rules: WebViewHistoryRules = WebViewHistoryRules.fromJson({ sessionKey: null, keepsFormText: true, historyOf: "7", startsFresh: false });
+   * export const rules: WebViewHistoryRules = WebViewHistoryRules.fromJson({
+   *   sessionKey: null, keepsFormText: true, historyOf: "7", startsFresh: false, keepsClosedHistory: true
+   * });
    * ```
    */
   public static fromJson(value: unknown, path?: string): WebViewHistoryRules;

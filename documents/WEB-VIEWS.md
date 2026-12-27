@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, startsFresh, keepsFormText, historyOf, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start, and `startsFresh`, `false` when left out, drops the one kept before. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, startsFresh, keepsFormText, historyOf, keepsClosedHistory, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start, and `startsFresh`, `false` when left out, drops the one kept before. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `keepsClosedHistory`, `false` when left out, keeps the view's [history once it closed](#a-closed-views-history), for a later view. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -293,6 +293,22 @@ A view can open with the history of another open view, as a browser duplicates a
 - The copy goes from view to view in the main process's memory.
   Nothing of it is written, and no window, module or page can read it.
 
+### A closed view's history
+
+A view opened with `keepsClosedHistory` leaves its history behind when it closes, so a later view can bring its page back, as a browser opens a closed tab again.
+
+- The later view names the closed one with `historyOf`, the `id` its handle had, as for [a copy](#a-copy-of-another-views-history), and gets the same: the Back and Forward entries, the place among them, the scroll position and, where the closed view kept it, the form text.
+  It has to be a view of the same module and profile, and can stand in another pane or window.
+- The history is given once.
+  A second view that names the same `id` gets nothing and loads its URL.
+- It is kept when the module closes the view with `close()` and when its pane closes, also when the page is gone by then; the last one read counts then.
+  A view that falls asleep, closes with its window or ends with the module's window part leaves none.
+  The scroll position and the form text are as the main process read them last, within the last 2 seconds or so before the close, so a change right before it may be missing.
+- The main process holds it in memory and never writes it, so it works where the system protects no secrets, and nothing is left after a restart.
+  No window, module or page can read it.
+- It holds each module's last 25 closed views and at most 8 MiB of them; the oldest go first.
+- [Taking pages out](#taking-pages-out-of-kept-sessions) and [clearing the profile's site data](#clearing-a-profile) reach it as they reach a kept session, and all of it goes when the runtime stops.
+
 ### Layers over a view
 
 A **layer** draws the part's component over the live page: an element of the window's page laid over the view's element.
@@ -523,6 +539,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 - A host stands for that site alone, not for its subdomains.
   An address stands for one page, whatever comes after its `#`.
 - It covers every session of the profile: of open views, also in other windows, of a view that is just opening, and of tabs whose view hasn't opened since the start.
+  It covers the [histories of closed views](#a-closed-views-history) too.
 - Each entry of such a page goes with its form text, also one that stands only in Back or Forward.
   The other entries stay.
 - A page's state can also name other pages, such as the one the person came from or one in a frame.
@@ -1716,6 +1733,7 @@ When the engine can't be told so, the agent doesn't get the view.
 | A relay reply | At most 4 MiB as JSON. |
 | A relay event | At most 64 KiB as JSON; the host cuts the longest string values from their ends to one size in bytes as JSON, in one pass, by what the event is over, at whole characters, and sets `isCut`. |
 | A view's event backlog | At most 256 events; an overflow drops the oldest and marks the drop. |
+| Closed views' histories | Each module's last 25, and at most 8 MiB of them. |
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
 | Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, one that waits for the person, and one save dialog at a time; the host refuses the rest. |

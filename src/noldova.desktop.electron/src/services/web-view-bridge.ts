@@ -130,6 +130,7 @@ export class WebViewBridge {
   public disconnect(): void {
     this.connection = null;
     this.host.revokePublicNavigation();
+    this.host.dropClosed();
     this.blockedPorts = null;
     this.blockedSerial = -1;
   }

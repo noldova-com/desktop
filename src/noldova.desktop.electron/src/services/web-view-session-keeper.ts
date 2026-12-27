@@ -84,6 +84,12 @@ export class WebViewSessionKeeper {
     return Object.isNull(rest) ? null : rest.limit().cut();
   }
 
+  public copyLast(history: WebViewHistory | null): WebViewSavedSession | null {
+    if (!Object.isNull(history))
+      return this.copy(new WebViewSavedSession(history, null));
+    return this.keepsFormText && !Object.isNull(this.shown) ? this.copy(this.shown) : null;
+  }
+
   public clear(addresses: readonly string[], marks: readonly Buffer[] = [], bars: (address: string) => boolean = () => true): void {
     this.bars = [...this.bars, bars];
     this.search.add(marks);

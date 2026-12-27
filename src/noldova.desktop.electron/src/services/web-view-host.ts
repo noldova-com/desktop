@@ -66,6 +66,7 @@ import { WebViewOpening } from "../models/web-view-opening.js";
 import type { WebViewPoint } from "../models/web-view-point.js";
 import { WebViewProfile } from "../models/web-view-profile.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
+import type { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
@@ -75,6 +76,7 @@ import { OpenWebView } from "./open-web-view.js";
 import type { SiteGate } from "./site-gate.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 import { WebViewCacheSign } from "./web-view-cache-sign.js";
+import { WebViewClosedSessions } from "./web-view-closed-sessions.js";
 import { WebViewDeveloperTools } from "./web-view-developer-tools.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
@@ -155,6 +157,8 @@ export class WebViewHost {
   private readonly windowCloses: Map<number, number> = new Map();
   private readonly profileClears: Map<string, number> = new Map();
   private readonly openings: Set<WebViewOpening> = new Set();
+  private readonly closed: WebViewClosedSessions = new WebViewClosedSessions();
+  private readonly keepsClosed: WeakSet<OpenWebView> = new WeakSet();
   private readonly shortcutPresses: Map<string, ShortcutPress> = new Map();
   private readonly backlog: WebViewEventBacklog = new WebViewEventBacklog(Resources.webViewBacklogLimit);
   private nextId: number = 0;
@@ -277,6 +281,8 @@ export class WebViewHost {
     this.views.set(info.id, open);
     if (allowsInspect)
       this.inspectable.add(open);
+    if (kept.keepsClosedHistory)
+      this.keepsClosed.add(open);
     open.downloads.open(rules, () => this.downloads.cancelWaiting(info.id));
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
     const keys = [...declaration.keys.flatMap(t => t.keysOn(this.platform)), ...declaration.history ? WebViewHistoryKeys.keysOn(this.platform) : []];
@@ -446,8 +452,11 @@ export class WebViewHost {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))
       return false;
-    if (keepsSession !== true)
+    if (keepsSession !== true) {
+      if (this.keepsClosed.has(open))
+        this.closed.keep(open.info, open.copyLastSession());
       open.dropSession();
+    }
     this.end(open);
     return true;
   }
@@ -596,6 +605,10 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
+  public dropClosed(): void {
+    this.closed.clear();
+  }
+
   public revokePublicNavigation(): void {
     for (const open of this.views.values()) {
       try {
@@ -702,8 +715,10 @@ export class WebViewHost {
     const named = reader?.readValue(Resources.kindsField);
     const kinds = Array.isArray(named) ? WebViewHost.DATA_KINDS.filter(t => named.includes(t)) : WebViewHost.DATA_KINDS;
     const views = this.viewsOf(command.module, profileKey);
-    if (kinds.includes(WebViewDataKind.SiteData))
+    if (kinds.includes(WebViewDataKind.SiteData)) {
       this.noteClear(command.module, profileKey);
+      this.closed.remove(command.module, profileKey, null);
+    }
     for (const open of views)
       WebViewHost.clearView(open, kinds);
     const clears = await Promise.all(kinds.map(t => this.clearKindAsync(t, command.module, profileKey)));
@@ -723,6 +738,7 @@ export class WebViewHost {
     const id = Resources.formatWebViewPartition(command.module, profileKey);
     for (const opening of [...this.openings].filter(t => t.profileId === id))
       opening.removals.push(removal);
+    this.closed.remove(command.module, profileKey, removal);
     for (const open of this.viewsOf(command.module, profileKey))
       open.removeKept(removal);
     const isRemoved = await (Object.isNull(removal) ? this.store.dropProfileAsync(folder, command.module) : this.store.removeAsync(folder, command.module, removal));
@@ -1166,9 +1182,15 @@ export class WebViewHost {
     const recordFolder = Object.isNull(key) ? null : session.locateFolder();
     const record = Object.isNull(key) || Object.isNull(recordFolder) ? null : new WebViewSessionRecord(this.store, recordFolder, key);
     const saved = Object.isNull(record) || rules.startsFresh ? null : await record.readAsync();
-    const source = Object.isNull(rules.historyOf) ? null : this.find(windowId, info.module, rules.historyOf);
-    const copy = Object.isNull(source) || source.info.profileKey !== info.profileKey ? null : await source.copySessionAsync();
+    const copy = Object.isNull(rules.historyOf) ? null : await this.readHistoryAsync(windowId, info, rules.historyOf);
     return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, rules.keepsFormText || !Object.isNull(record));
+  }
+
+  private async readHistoryAsync(windowId: number, info: WebViewInfo, view: string): Promise<WebViewSavedSession | null> {
+    const source = this.find(windowId, info.module, view);
+    if (Object.isNull(source))
+      return this.closed.take(info.module, info.profileKey, view);
+    return source.info.profileKey === info.profileKey ? await source.copySessionAsync() : null;
   }
 
   private sessionKeyOf(windowId: number, info: WebViewInfo, sessionKey: string | null): WebViewSessionKey | null {
