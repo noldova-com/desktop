@@ -373,6 +373,7 @@ export class Resources {
   public static readonly worldNameField: string = "worldName";
   public static readonly runImmediatelyField: string = "runImmediately";
   public static readonly absentInPageScript: string = "delete globalThis.WebTransport; delete Navigator.prototype.serviceWorker; "
+    + "delete globalThis.ServiceWorkerRegistration?.prototype.backgroundFetch; delete globalThis.BackgroundFetchManager; "
     + "delete globalThis.ServiceWorker; delete globalThis.ServiceWorkerContainer; delete globalThis.ServiceWorkerRegistration; "
     + "delete Navigator.prototype.setAppBadge; delete Navigator.prototype.clearAppBadge;";
   public static readonly absentInWorkerScript: string = "Object.defineProperty(globalThis, \"WebTransport\", { value: undefined, writable: false, enumerable: false, configurable: false });";
