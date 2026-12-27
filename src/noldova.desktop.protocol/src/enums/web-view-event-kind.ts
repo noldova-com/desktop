@@ -37,5 +37,6 @@ export enum WebViewEventKind {
   Download = "Download",
   DownloadsRunning = "DownloadsRunning",
   ContextMenu = "ContextMenu",
-  DeveloperTools = "DeveloperTools"
+  DeveloperTools = "DeveloperTools",
+  PictureInPicture = "PictureInPicture"
 }

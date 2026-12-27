@@ -33,6 +33,7 @@ import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import type { WebViewSiteUse } from "./web-view-site-use.js";
+import { WebViewSmallVideo } from "./web-view-small-video.js";
 
 export class WebViewPopUp {
   private readonly window: IPopUpWindow;
@@ -54,6 +55,7 @@ export class WebViewPopUp {
   private readonly closed: () => void;
   private readonly log: (text: string) => void;
   private readonly name: string;
+  private readonly smallVideo: WebViewSmallVideo;
   private readonly redirects: Set<number> = new Set();
   private readonly replays: IKeyStroke[] = [];
   private readonly attached: Promise<boolean>;
@@ -76,7 +78,9 @@ export class WebViewPopUp {
     noteAddress: (url: string) => void,
     noteRefusal: (origin: string) => void,
     closed: () => void,
-    log: (text: string) => void) {
+    log: (text: string) => void,
+    smallVideo: WebViewSmallVideo) {
+    this.smallVideo = smallVideo;
     this.window = window;
     this.session = session;
     this.check = check;
@@ -207,8 +211,8 @@ export class WebViewPopUp {
   private async attachAsync(contents: IWebViewContents): Promise<boolean> {
     try {
       WebViewContentsRules.attach(contents);
-      await Promise.all([...this.runOpenersScripts(contents), WebViewContentsRules.startAsync(contents, this.printGuard, this.privacyGuard,
-        t => this.log(Resources.formatWebViewTakesDrops(this.name, t)))]);
+      await Promise.all([...this.runOpenersScripts(contents), WebViewSmallVideo.hearAsync(contents),
+        WebViewContentsRules.startAsync(contents, this.printGuard, this.privacyGuard, t => this.log(Resources.formatWebViewTakesDrops(this.name, t)))]);
       return true;
     }
     catch (error) {
@@ -258,7 +262,7 @@ export class WebViewPopUp {
     contents.on(Resources.renderProcessGoneEvent, () => this.close());
     contents.on(Resources.destroyedEvent, () => this.end());
     contents.debugger.on(Resources.messageEvent, (_event, method, params, sessionId) => {
-      if (!this.isClosed)
+      if (!this.isClosed && !this.smallVideo.receive(contents, method, params, sessionId))
         this.frameSessions.receive(contents, method, params, contents.getURL(), sessionId);
     });
     contents.debugger.on(Resources.detachEvent, () => this.close());
@@ -305,6 +309,7 @@ export class WebViewPopUp {
     this.redirects.clear();
     this.privacyGuard.reset();
     this.printGuard.reset();
+    this.smallVideo.reset();
     this.siteUse.forgetDocument();
     this.filter.end();
     this.closed();
