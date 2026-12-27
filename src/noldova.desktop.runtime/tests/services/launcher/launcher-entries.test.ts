@@ -118,6 +118,15 @@ export class LauncherEntriesTests {
     Assert.areEqual(1, changes);
   }
 
+  @TestMethod
+  public keepsAnEntrysIconFile(): void {
+    const entries = new LauncherEntries(["notes"], () => undefined);
+
+    entries.set("notes", [new LauncherEntry(QualifiedName.parse("notes.new"), "New", new CommandRun(QualifiedName.parse("notes.new"), null), null, "C:\\Notes\\new.ico")]);
+
+    Assert.areEqual("C:\\Notes\\new.ico", entries.report.entries[0]?.iconFile);
+  }
+
   private static holding(name: string, texts: string[]): LauncherEntry {
     return new LauncherEntry(QualifiedName.parse(name), "New", new CommandRun(QualifiedName.parse(name), texts));
   }

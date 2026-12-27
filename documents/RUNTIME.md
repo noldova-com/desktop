@@ -830,8 +830,9 @@ A runtime part moves its module's own files to the system's trash through its co
   Once a module names the kind of its work, the answer also holds `counts`, how many pieces of each kind run, and once something waits for the person, `waiting`, its titles and commands; a reader of neither works as before.
 - A runtime part reports what waits for the person through its context's `reportWaiting` and takes it back by disposing the handle; what still waits goes when the part deactivates.
   Its command is the module's own or a dependency's, and what waits doesn't keep the runtime from stopping while idle.
-- A runtime part offers entries for the menus where the system starts the app, the tray's and the macOS Dock's, through its context's `setLauncherEntries`; the list replaces the one it set before, and its entries go when the part deactivates.
+- A runtime part offers entries for the menus where the system starts the app, the tray's, the macOS Dock's and the jump list on Windows, through its context's `setLauncherEntries`; the list replaces the one it set before, and its entries go when the part deactivates.
   An entry's name is the module's own, such as `terminal.zsh`, and no two in a list are the same; its command is the module's own or a dependency's; its image is a whole PNG of 16×16 pixels and at most 16,384 bytes, as a `data:` URL, with one header, the right checksum in each chunk, image data in chunks that follow each other and an empty end chunk; and it has at most 65,536 characters as JSON, its command's arguments included, so that a full list fits in one message.
+  Its icon file, for the jump list, is the full path of an `.ico` file, which Windows reads itself, so the module gives the file's unpacked copy, as [MODULES.md](MODULES.md#files-other-programs-read) says.
   A list with an entry that breaks one of these is refused, and the one before stays.
   The image's pixels aren't decoded, so a module gives one that opens; a row whose image doesn't open has no usable icon.
   The runtime keeps a copy of each entry, so changing a command's arguments later changes no entry until the module sets its list again.

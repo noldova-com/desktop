@@ -42,7 +42,7 @@ export class LauncherEntries {
   }
 
   private static copy(entry: LauncherEntry): LauncherEntry {
-    return new LauncherEntry(entry.name, entry.title, new CommandRun(entry.open.name, structuredClone(entry.open.commandArguments)), entry.image);
+    return new LauncherEntry(entry.name, entry.title, new CommandRun(entry.open.name, structuredClone(entry.open.commandArguments)), entry.image, entry.iconFile);
   }
 
   private notify(): void {

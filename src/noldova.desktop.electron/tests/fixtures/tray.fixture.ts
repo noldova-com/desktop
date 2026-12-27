@@ -33,8 +33,8 @@ export class TrayFixture {
   public readonly files: FakeDeviceFiles = new FakeDeviceFiles();
   public readonly process: FakeMainProcessEnvironment;
 
-  public constructor(platform: string) {
-    this.process = new FakeMainProcessEnvironment(platform);
+  public constructor(platform: string, argv: readonly string[] = []) {
+    this.process = new FakeMainProcessEnvironment(platform, argv);
   }
 
   public get tray(): FakeTray {
