@@ -97,7 +97,8 @@ export interface IPreloadBridge {
   setWebViewPermission(moduleId: string, profileKey: string, choice: unknown): Promise<boolean>;
   clearWebViewPermissions(moduleId: string, profileKey: string, origin: string | null): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
-  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean): Promise<unknown>;
+  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
+    pageOrigin?: string | null, form?: string): Promise<unknown>;
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean>;
   leaveWebViewMenu(moduleId: string, view: string, number: number): Promise<boolean>;

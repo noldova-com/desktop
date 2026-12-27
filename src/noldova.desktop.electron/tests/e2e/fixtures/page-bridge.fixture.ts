@@ -47,7 +47,8 @@ export interface IPageBridge {
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;
-  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean, opensLocal?: boolean): Promise<unknown>;
+  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean, opensLocal?: boolean,
+    pageOrigin?: string | null, form?: string): Promise<unknown>;
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   sleepWebView(moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown>;
   setWebViewShown(moduleId: string, view: string, isShown: boolean): void;

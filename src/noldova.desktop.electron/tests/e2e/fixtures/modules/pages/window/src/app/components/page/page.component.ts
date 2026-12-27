@@ -190,8 +190,10 @@ export class PageComponent {
       this.questions.update(list => list.filter(t => t.id !== event.details["id"]));
     if (!Object.isNull(key) && (PageComponent.SEARCHES.has(key) || PageComponent.STEPS.includes(key)))
       this.findAsync(id, key).catch((error: unknown) => this.failure.set(`The search failed: ${String(error)}`));
-    if (!Object.isNull(address))
-      void this.handles[1]?.navigateAsync(address);
+    if (!Object.isNull(address)) {
+      const { origin, form } = event.details;
+      void this.handles[1]?.navigateAsync(address, { pageOrigin: Object.isString(origin) ? origin : null, ...Object.isString(form) ? { form } : {} });
+    }
     if (event.kind === WebViewEventKind.History)
       this.moveAsync(id, String(event.details["action"])).catch((error: unknown) => this.failure.set(`The move failed: ${String(error)}`));
     if (key === "zooms")

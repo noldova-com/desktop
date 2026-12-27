@@ -13,7 +13,7 @@ LICENSE file in the root directory of this source tree.
   @if (startup.isReconnecting() && !cover.isCovering()) {
     <nol-startup class="nol-window-reconnecting" />
   }
-  <ng-template cdkConnectedOverlay #covering="cdkConnectedOverlay" [cdkConnectedOverlayOrigin]="workspace" [cdkConnectedOverlayOpen]="cover.isCovering()" [cdkConnectedOverlayPositions]="resources.coverPositions" [cdkConnectedOverlayDisableClose]="true"
+  <ng-template cdkConnectedOverlay #covering="cdkConnectedOverlay" [cdkConnectedOverlayOrigin]="workspace" [cdkConnectedOverlayOpen]="cover.isCovering()" [cdkConnectedOverlayPositions]="resources.coverPositions" [cdkConnectedOverlayDisableClose]="true" [cdkConnectedOverlayPanelClass]="resources.windowCoverPaneClass"
     [cdkConnectedOverlayWidth]="coverSize().width" [cdkConnectedOverlayHeight]="coverSize().height" (attach)="attachCover(covering.overlayRef)" (detach)="detachCover()">
     <nol-startup class="nol-window-reconnecting nol-window-covering" />
   </ng-template>

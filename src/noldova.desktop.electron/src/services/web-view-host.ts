@@ -65,7 +65,9 @@ import { WebViewFindRequest } from "../models/web-view-find-request.js";
 import { WebViewOpening } from "../models/web-view-opening.js";
 import type { WebViewPoint } from "../models/web-view-point.js";
 import { WebViewProfile } from "../models/web-view-profile.js";
+import { WebViewPageLead } from "../models/web-view-page-lead.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
+import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import type { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
@@ -327,10 +329,12 @@ export class WebViewHost {
   }
 
   public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false,
-    keepsAsking: unknown = false, opensLocal: unknown = false): Promise<JsonObject | null> {
+    keepsAsking: unknown = false, opensLocal: unknown = false, pageOrigin: unknown = undefined, form: unknown = undefined): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
+    const isLed = Object.isNull(pageOrigin) || Object.isString(pageOrigin);
     return Object.isNull(open) || !Object.isString(url) ? null
-      : open.navigateAsync(url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true, opensLocal === true);
+      : open.navigateAsync(url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true, opensLocal === true,
+        isLed ? new WebViewPageLead(pageOrigin, this.takeForm(open, form, url)) : null);
   }
 
   public setDownloads(windowId: number, module: unknown, view: unknown, downloads: unknown): boolean {
@@ -468,7 +472,7 @@ export class WebViewHost {
     return answer;
   }
 
-  public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean {
+  public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean | number {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))
       return false;
@@ -477,7 +481,9 @@ export class WebViewHost {
       this.log(Resources.formatWebViewConnectedLate(open.info.module, open.info.id));
       void this.bindAsync(open, page.contents);
     }
-    if (!Object.isNull(open.contents) || !Object.isUndefined(page))
+    if (!Object.isNull(open.contentsId))
+      return open.contentsId;
+    if (!Object.isUndefined(page))
       return false;
     if (isLast !== true)
       return true;
@@ -879,6 +885,26 @@ export class WebViewHost {
       && Object.isNumber(request.webContentsId) && [...this.storageReaders].some(t => t.contentsId === request.webContentsId);
   }
 
+  private takeForm(open: OpenWebView, form: unknown, url: string): WebViewSentForm | null {
+    if (!Object.isString(form))
+      return null;
+    for (const view of [...this.views.values()].filter(t => t.info.module === open.info.module && t.partition === open.partition)) {
+      const taken = view.takeForm(form, url);
+      if (!Object.isNull(taken))
+        return taken;
+    }
+    return null;
+  }
+
+  private async judgeHeadersAsync(partition: string, session: IWebViewSession, request: IWebViewRequest): Promise<IWebViewHeadersAnswer> {
+    const answer = this.judgeHeaders(partition, session, request);
+    const lead = this.findByContents(request.webContentsId)?.findLead(request) ?? null;
+    if (answer.cancel || Object.isNull(lead))
+      return answer;
+    const cookies = await session.readCookiesAsync(request.url).catch(() => []);
+    return { cancel: false, requestHeaders: lead.headersOf(request, answer.requestHeaders ?? request.requestHeaders ?? {}, cookies) };
+  }
+
   private judgeHeaders(partition: string, session: IWebViewSession, request: IWebViewRequest): IWebViewHeadersAnswer {
     if (this.serviceWorkerScripts.note(request))
       return { cancel: true };
@@ -965,8 +991,8 @@ export class WebViewHost {
       else
         void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request),
-      this.findByContents(request.webContentsId)?.asksAnew === true).then(callback));
+    session.onBeforeSendHeaders((request, callback) => void this.judgeHeadersAsync(partition, session, request)
+      .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(callback));
     session.onHeadersReceived((request, answer) => {
       const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(this.serviceWorkerScripts.guard(request, response)));
       const popUp = this.findPopUp(request.webContentsId);
@@ -1098,7 +1124,7 @@ export class WebViewHost {
         this.popUps.delete(contents.id);
         open.closePopUpGuard(guard);
       }, this.log,
-      new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log), open.securityKey);
+      new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log), open.securityKey, open.offersLocal);
     this.popUps.set(contents.id, popUp);
     this.log(Resources.formatWebViewPopUpOpened(open.info.id));
   }

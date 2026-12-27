@@ -11,4 +11,6 @@ export interface IWebViewNavigateOptions {
   readonly countsAsPress?: boolean;
   readonly keepsAsking?: boolean;
   readonly opensLocal?: boolean;
+  readonly pageOrigin?: string | null;
+  readonly form?: string;
 }

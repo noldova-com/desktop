@@ -8,15 +8,15 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { WebViewSleepAnswer } from "@noldova/desktop.protocol";
-import type { NavigationEntry } from "electron";
 
 import { WebViewFormState } from "../enums/web-view-form-state.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import type { IWebViewHistoryEntry } from "../interfaces/i-web-view-history-entry.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import { WebViewFormDocument } from "../models/web-view-form-document.js";
 import { WebViewFormFrame } from "../models/web-view-form-frame.js";
 import { WebViewHistory } from "../models/web-view-history.js";
-import type { WebViewSavedSession } from "../models/web-view-saved-session.js";
+import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { Resources } from "../resources.js";
 
 export class WebViewFormGuard {
@@ -27,7 +27,7 @@ export class WebViewFormGuard {
   private readonly noteChange: () => void;
   private readonly sessions: Set<string> = new Set();
   private guest: IWebViewContents | null = null;
-  private judged: readonly NavigationEntry[];
+  private judged: readonly IWebViewHistoryEntry[];
   private secretAddresses: ReadonlySet<string> = new Set();
   private page: WebViewFormDocument = new WebViewFormDocument(String.empty, true);
   private earlier: WebViewFormDocument = this.page;
@@ -145,11 +145,11 @@ export class WebViewFormGuard {
     const states = new Set(this.judged.map(t => t.pageState));
     const entries = history.entries.map((t, index) => {
       if (this.secretAddresses.has(t.url))
-        return WebViewFormGuard.withState(t, undefined);
+        return WebViewSavedSession.withState(t, undefined);
       if (isClean && index === history.index || states.has(t.pageState))
         return t;
       const judged = this.judged[index];
-      return WebViewFormGuard.withState(t, judged?.url === t.url ? judged.pageState : undefined);
+      return WebViewSavedSession.withState(t, judged?.url === t.url ? judged.pageState : undefined);
     });
     this.judged = entries;
     const present = new Set([...entries.map(t => t.url), ...this.page.addresses, ...this.earlier.addresses]);
@@ -297,10 +297,6 @@ export class WebViewFormGuard {
   private noteFailure(reason: string): void {
     if (![...Resources.goneFrameErrors, ...Resources.goneDocumentErrors].some(t => reason.includes(t)))
       this.log(Resources.formatWebViewFormsNotWatched(this.view, reason));
-  }
-
-  private static withState(entry: NavigationEntry, state: string | undefined): NavigationEntry {
-    return { url: entry.url, title: entry.title, ...Object.isUndefined(state) ? {} : { pageState: state } };
   }
 
   private static isFromNetwork(address: string): boolean {

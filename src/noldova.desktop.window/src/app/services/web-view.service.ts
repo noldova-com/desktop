@@ -42,12 +42,14 @@ import { ProductName } from "../models/product-name.js";
 import { ShownPageBox } from "../models/shown-page-box.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
+import type { WebViewPageCheck } from "../models/web-view-page-check.js";
 import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { CommandService } from "./command.service.js";
 import { DeveloperToolsLookService } from "./developer-tools-look.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuBarService } from "./menu-bar.service.js";
+import { OpenPanesService } from "./open-panes.service.js";
 import { PageMenuService } from "./page-menu.service.js";
 import { PaneKeysService } from "./pane-keys.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
@@ -75,6 +77,7 @@ export class WebViewService {
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
+  private readonly panes: OpenPanesService = inject(OpenPanesService);
   private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
@@ -245,8 +248,9 @@ export class WebViewService {
     return !handle.isClosed && await this.bridge.answerWebViewSecurityKeyAsync(handle.moduleId, handle.id, request, account);
   }
 
-  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean): Promise<WebViewNavigation> {
-    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking, opensLocal));
+  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
+    pageOrigin?: string | null, form?: string): Promise<WebViewNavigation> {
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form));
   }
 
   public async actAsync(handle: WebViewHandle, action: WebViewAction): Promise<WebViewNavigation> {
@@ -308,7 +312,7 @@ export class WebViewService {
     this.end(handle, true);
   }
 
-  public checkPageAsync(handle: WebViewHandle, isLast: boolean): Promise<boolean> {
+  public checkPageAsync(handle: WebViewHandle, isLast: boolean): Promise<WebViewPageCheck> {
     return this.bridge.checkWebViewPageAsync(handle.moduleId, handle.id, isLast);
   }
 
@@ -494,6 +498,8 @@ export class WebViewService {
       handle.isFocusHeld = true;
       return;
     }
+    if (input.kind === WebViewInputKind.Press)
+      this.panes.noteOutsidePress();
     if (handle.agentInputs === 0)
       return;
     if (input.kind === WebViewInputKind.Press) {

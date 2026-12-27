@@ -1019,6 +1019,10 @@ export declare enum WebViewEventKind {
    * link in a frame, a form and a second request for the same click. It can
    * be `true` when a handler's request took `fromPress` first. An event
    * without it is accepted until 0.1.0, read as `false`.
+   * `form`: names the form the page sends to an address on this computer or its
+   * network, for the module to hand back when it opens that address in another
+   * view; absent for every other request, and for a form with files or one of
+   * more than 1 MB.
    */
   NewWindowRequested = "NewWindowRequested",
 

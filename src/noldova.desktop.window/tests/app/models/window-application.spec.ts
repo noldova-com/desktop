@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { OverlayOutsideClickDispatcher } from "@angular/cdk/overlay";
 import { type ApplicationRef, type ComponentRef, ErrorHandler, InjectionToken, createComponent, makeEnvironmentProviders, signal } from "@angular/core";
 
 import "@noldova/context.core";
@@ -21,6 +22,7 @@ import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens
 import { ProductName } from "../../../src/app/models/product-name";
 import { WindowApplication } from "../../../src/app/models/window-application";
 import { ClosingService } from "../../../src/app/services/closing.service";
+import { OpenPanesService } from "../../../src/app/services/open-panes.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { DomFixture } from "../../fixtures/dom.fixture";
@@ -176,6 +178,17 @@ describe("WindowApplication", () => {
     host.remove();
 
     expect(saver).toBe(closing);
+  });
+
+  it("lets the window row know of each open pane", async () => {
+    PreloadBridgeFixture.install();
+    const host = document.body.appendChild(document.createElement("nol-window"));
+    const application = await WindowApplication.startAsync({ productName, windowParts: [], menus: {}, gallery: null });
+    const isSame = application.injector.get<unknown>(OverlayOutsideClickDispatcher) === application.injector.get(OpenPanesService);
+    application.destroy();
+    host.remove();
+
+    expect(isSame).toBe(true);
   });
 
   it("adds the providers the app's entry gives to the window's root injector, after its own, and starts with only its own without them", async () => {

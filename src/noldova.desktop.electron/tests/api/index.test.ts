@@ -164,6 +164,7 @@ export class MainProcessApiTests {
         "WebAddressKind",
         "WebViewBoxKind",
         "WebViewHistory",
+        "WebViewSentForm",
         "WebViewOriginCheck",
         "WindowAppearance",
         "WindowBoundsKeeper",

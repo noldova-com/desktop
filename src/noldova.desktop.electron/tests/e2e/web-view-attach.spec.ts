@@ -19,9 +19,11 @@ import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
 
 const host = "127.0.0.1";
 const title = "Attached page";
+const connected = /^main: \S+ Web view (\S+) of pages had its page, but the window never said so, so the main process connected them\.$/u;
 
 async function startServerAsync(): Promise<Server> {
   const server = createServer((request, response) => {
@@ -75,6 +77,24 @@ function readGuestAsync(mainProcess: MainProcessFixture, contentsId: number, par
     const storage = guest.session.getStoragePath();
     return { url: guest.getURL(), title: guest.getTitle(), isInPartition: storage !== null && storage === session.fromPartition(name).getStoragePath() };
   }, [contentsId, partition] as const);
+}
+
+function countChecksAsync(window: Page): Promise<void> {
+  return window.evaluate(() => {
+    const read = Object.getOwnPropertyDescriptor(Node.prototype, "isConnected")?.get;
+    Object.defineProperty(Node.prototype, "isConnected", {
+      configurable: true,
+      get(this: Node): unknown {
+        if (this instanceof Element && this.localName === "webview")
+          this.setAttribute("data-checks", String(Number(this.getAttribute("data-checks")) + 1));
+        return read?.call(this);
+      }
+    });
+  });
+}
+
+function readChecksAsync(window: Page): Promise<number[]> {
+  return window.evaluate(() => [...document.querySelectorAll("webview")].map(t => Number(t.getAttribute("data-checks"))));
 }
 
 test.describe("web view attach", () => {
@@ -165,7 +185,6 @@ test.describe("web view attach", () => {
 
       expect(navigated).toEqual({ kind: "Started", origin: null });
       await expect.poll(async () => (await Promise.all((await readGuestsAsync(mainProcess)).map(t => mainProcess.application.evaluate(({ webContents }, id) => webContents.fromId(id)?.getTitle(), t))))).toContain(title);
-      const connected = /^main: \S+ Web view (\S+) of pages had its page, but the window never said so, so the main process connected them\.$/u;
       const named = (): (string | undefined)[] => mainProcess.failures.map(t => connected.exec(t)?.[1]).filter(t => !Object.isUndefined(t)).sort();
       await expect.poll(named).toEqual([...missed].sort());
       expect(mainProcess.acceptFailures(connected)).toHaveLength(2);
@@ -173,5 +192,43 @@ test.describe("web view attach", () => {
     finally {
       await stopServerAsync(server);
     }
+  });
+
+  test("a window that misses that a view's page is ready asks about it no more once the main process connected it, while it still asks about a view without a page, and asks again once the views are mounted anew", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const firstNote = "document/notes.note/1";
+    const pages = window.locator("nol-tab[data-tab-key^='document/pages.page']");
+    const named = (): (string | undefined)[] => mainProcess.failures.map(t => connected.exec(t)?.[1]).filter(t => !Object.isUndefined(t));
+    await mainProcess.useViewportAsync(1280, 720);
+    await expect(TabDragFixture.tab(window, firstNote)).toBeVisible();
+    await window.evaluate(() => {
+      document.addEventListener("dom-ready", event => event.stopImmediatePropagation(), true);
+      Reflect.deleteProperty(Element.prototype, "moveBefore");
+    });
+    await mainProcess.application.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.prependOnceListener("will-attach-webview", event => event.preventDefault());
+    });
+    await countChecksAsync(window);
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    const views = [0, 1].map(t => window.locator(`[data-fixture-content=pages-view-${t}]`));
+    for (const view of views)
+      await expect(view).toHaveAttribute("data-view", /./);
+    const [pageless, missed] = await Promise.all(views.map(t => t.getAttribute("data-view")));
+    await expect.poll(named).toEqual([missed]);
+
+    const [pagelessBefore = 0, missedBefore = 0] = await readChecksAsync(window);
+    await expect.poll(async () => (await readChecksAsync(window))[0]).toBeGreaterThanOrEqual(pagelessBefore + 3);
+    expect(missedBefore).toBeGreaterThan(0);
+    expect((await readChecksAsync(window))[1]).toBe(missedBefore);
+
+    const key = await pages.getAttribute("data-tab-key") ?? String.empty;
+    await TabDragFixture.dragOntoPlateAsync(window, key, firstNote, "Right");
+    await window.mouse.up();
+    await expect.poll(() => TabDragFixture.tabKeysOf(TabDragFixture.groupOf(window, key))).toEqual([key]);
+
+    await expect.poll(() => named().sort()).toEqual([pageless, missed, missed].sort());
+    expect(mainProcess.acceptFailures(connected)).toHaveLength(3);
   });
 });

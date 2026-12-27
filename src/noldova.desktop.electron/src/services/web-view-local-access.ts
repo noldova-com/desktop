@@ -26,6 +26,8 @@ export class WebViewLocalAccess {
   private readonly requests: Map<number, WebViewLocalGrant> = new Map();
   private load: WebViewLocalLoad | null = null;
   private page: WebViewLocalGrant | null = null;
+  private held: string | null = null;
+  private newest: number | null = null;
 
   public readonly isOffered: boolean;
 
@@ -47,8 +49,11 @@ export class WebViewLocalAccess {
   }
 
   public offers(url: string, policy: WebViewNavigationPolicy): string | null {
-    const origin = this.isOffered && policy.opensLocal && !Object.isNull(policy.permission) ? this.check.findLocalOrigin(url) : null;
-    return !Object.isNull(origin) && (policy.opensNames || !WebViewLocalNames.covers(new URL(url))) ? origin : null;
+    return policy.opensLocal ? this.findOffered(url, policy, policy.opensNames) : null;
+  }
+
+  public offersPage(url: string, policy: WebViewNavigationPolicy): string | null {
+    return this.findOffered(url, policy, false);
   }
 
   public shows(url: string | undefined): boolean {
@@ -59,6 +64,8 @@ export class WebViewLocalAccess {
     const origin = Object.isNull(url) ? null : this.offers(url, policy);
     const grant = Object.isNull(url) || Object.isNull(origin) ? null : this.findOpening(url, origin);
     this.load = Object.isNull(url) || Object.isNull(grant) ? null : new WebViewLocalLoad(url, grant, true);
+    this.held = Object.isNull(url) || !Object.isNull(grant) || Object.isNull(this.check.findLocalOrigin(url)) ? null : WebViewLocalLoad.withoutFragment(url).href;
+    this.newest = null;
   }
 
   public noteProxy(origin: string, isProxied: boolean): void {
@@ -76,24 +83,28 @@ export class WebViewLocalAccess {
     this.found.set(origin, new WebViewLocalGrant(origin, new Set(addresses)));
   }
 
-  public findNavigation(navigation: IFrameNavigation): string | null {
+  public findNavigation(navigation: IFrameNavigation, policy: WebViewNavigationPolicy): string | null {
     const origin = this.check.findLocalOrigin(navigation.url);
-    return !Object.isNull(origin) && origin === this.page?.origin && WebViewFrameValues.readOne(() => navigation.initiator?.origin) === origin ? origin : null;
+    if (!Object.isNull(origin) && origin === this.page?.origin && WebViewFrameValues.readOne(() => navigation.initiator?.origin) === origin)
+      return origin;
+    return navigation.isMainFrame ? this.offersPage(navigation.url, policy) : null;
   }
 
   public startNavigation(navigation: IFrameNavigation, origin: string | null): void {
     const frame = navigation.frame?.frameTreeNodeId;
-    const page = Object.isNull(origin) ? null : this.page;
-    if (navigation.isMainFrame)
-      this.load = Object.isNull(page) ? null : new WebViewLocalLoad(navigation.url, page, false);
+    if (navigation.isMainFrame) {
+      this.load = Object.isNull(origin) ? null : this.leadTo(navigation.url, origin);
+      this.held = null;
+      this.newest = null;
+    }
     else if (!Object.isUndefined(frame) && Object.isNull(origin))
       this.frames.delete(frame);
     else if (!Object.isUndefined(frame))
       this.frames.set(frame, navigation.url);
   }
 
-  public judge(request: IWebViewRequest, isRedirect: boolean): string | null {
-    const grant = this.judgeGrant(request, isRedirect, this.check.findLocalOrigin(request.url));
+  public judge(request: IWebViewRequest, isRedirect: boolean, policy: WebViewNavigationPolicy): string | null {
+    const grant = this.judgeGrant(request, isRedirect, this.check.findLocalOrigin(request.url), policy);
     if (Object.isNull(grant))
       this.requests.delete(request.id);
     else
@@ -129,10 +140,12 @@ export class WebViewLocalAccess {
 
   public endLoad(): void {
     this.load = null;
+    this.held = null;
   }
 
   public noteShown(url: string): void {
     this.frames.clear();
+    this.held = null;
     if (this.load?.isAt(url)) {
       this.page = this.load.grant;
       this.load = null;
@@ -143,6 +156,8 @@ export class WebViewLocalAccess {
 
   public clear(): void {
     this.load = null;
+    this.held = null;
+    this.newest = null;
     this.page = null;
     this.frames.clear();
     this.requests.clear();
@@ -152,9 +167,18 @@ export class WebViewLocalAccess {
     return WebViewLocalNames.covers(new URL(url)) ? this.found.get(origin) ?? null : new WebViewLocalGrant(origin, null);
   }
 
-  private judgeGrant(request: IWebViewRequest, isRedirect: boolean, origin: string | null): WebViewLocalGrant | null {
+  private findOffered(url: string, policy: WebViewNavigationPolicy, opensNames: boolean): string | null {
+    const origin = this.isOffered && !Object.isNull(policy.permission) ? this.check.findLocalOrigin(url) : null;
+    return !Object.isNull(origin) && (opensNames || !WebViewLocalNames.covers(new URL(url))) ? origin : null;
+  }
+
+  private leadTo(url: string, origin: string): WebViewLocalLoad {
+    return new WebViewLocalLoad(url, this.page?.origin === origin ? this.page : new WebViewLocalGrant(origin, null), false);
+  }
+
+  private judgeGrant(request: IWebViewRequest, isRedirect: boolean, origin: string | null, policy: WebViewNavigationPolicy): WebViewLocalGrant | null {
     if (request.resourceType === Resources.mainFrameResource)
-      return this.judgePage(request, isRedirect, origin);
+      return this.isPassedOver(request, isRedirect) ? null : this.judgePage(request, isRedirect, origin) ?? this.leadPage(request, policy);
     if (Object.isNull(origin))
       return null;
     if (isRedirect) {
@@ -165,6 +189,13 @@ export class WebViewLocalAccess {
     if (request.resourceType === Resources.subFrameResource)
       return this.takesFrame(request) ? grant : null;
     return request.initiatorOrigin === origin ? grant : null;
+  }
+
+  private isPassedOver(request: IWebViewRequest, isRedirect: boolean): boolean {
+    if (isRedirect)
+      return request.id !== this.newest;
+    this.newest = request.id;
+    return !Object.isNull(this.held) && WebViewLocalLoad.withoutFragment(request.url).href === this.held;
   }
 
   private findGrant(origin: string): WebViewLocalGrant | null {
@@ -181,6 +212,15 @@ export class WebViewLocalAccess {
       return null;
     this.load = this.load.redirect(request, origin);
     return this.load?.grant ?? null;
+  }
+
+  private leadPage(request: IWebViewRequest, policy: WebViewNavigationPolicy): WebViewLocalGrant | null {
+    const origin = this.load?.grant.isNamed === true ? null : this.offersPage(request.url, policy);
+    if (Object.isNull(origin))
+      return null;
+    this.load = this.leadTo(request.url, origin);
+    this.load.takes(request);
+    return this.load.grant;
   }
 
   private takesFrame(request: IWebViewRequest): boolean {

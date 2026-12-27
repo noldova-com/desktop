@@ -53,6 +53,7 @@ import type { SaveFailure } from "../models/save-failure.js";
 import { SpellingOffer } from "../models/spelling-offer.js";
 import { StartupState } from "../models/startup-state.js";
 import { UpdateState } from "../models/update-state.js";
+import { WebViewPageCheck } from "../models/web-view-page-check.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../../resources.js";
 import { FullScreenExitService } from "./full-screen-exit.service.js";
@@ -517,8 +518,9 @@ export class PreloadBridgeService extends ClipboardWriter {
     }
   }
 
-  public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean): Promise<WebViewNavigation | null> {
-    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal);
+  public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
+    pageOrigin?: string | null, form?: string): Promise<WebViewNavigation | null> {
+    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 
@@ -586,8 +588,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.closeWebView(moduleId, view, keepsSession);
   }
 
-  public async checkWebViewPageAsync(moduleId: string, view: string, isLast: boolean): Promise<boolean> {
-    return await this.bridge.checkWebViewPage(moduleId, view, isLast) === true;
+  public async checkWebViewPageAsync(moduleId: string, view: string, isLast: boolean): Promise<WebViewPageCheck> {
+    return WebViewPageCheck.fromAnswer(await this.bridge.checkWebViewPage(moduleId, view, isLast));
   }
 
   public async sleepWebViewAsync(moduleId: string, view: string, isOnlyAsked: boolean): Promise<WebViewSleepAnswer | null> {
