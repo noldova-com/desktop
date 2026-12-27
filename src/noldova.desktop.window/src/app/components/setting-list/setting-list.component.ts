@@ -14,6 +14,7 @@ import { ButtonComponent, ButtonVariant, FieldMessageComponent, IconButtonCompon
 import { Resources } from "../../../resources.js";
 import { ListEdit } from "../../models/list-edit.js";
 import type { ListItem } from "../../models/list-item.js";
+import { ListRemoval } from "../../models/list-removal.js";
 import { ListRow } from "../../models/list-row.js";
 
 @Component({
@@ -35,9 +36,8 @@ export class SettingListComponent {
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly draft: WritableSignal<string> = signal(String.empty);
-  private drawn: readonly ListRow[] = [];
   private session: number = 0;
-  private removed: string | null = null;
+  private removal: ListRemoval | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -80,10 +80,11 @@ export class SettingListComponent {
 
   protected remove(row: ListRow): void {
     const found = row.item.follow(this.items()());
-    if (Object.isNull(found))
+    if (Object.isNull(found) || this.removal?.row === row)
       return;
-    this.removed = row.key;
-    this.changed.emit(this.items()().filter((_t, index) => index !== found.index));
+    const items = this.items()().filter((_t, index) => index !== found.index);
+    this.removal = new ListRemoval(row, found.index, items, this.element.ownerDocument.activeElement);
+    this.changed.emit(items);
   }
 
   protected type(event: Event): void {
@@ -141,21 +142,17 @@ export class SettingListComponent {
   }
 
   private keepFocus(rows: readonly ListRow[]): void {
-    const drawn = this.drawn;
-    const removed = this.removed;
-    this.drawn = rows;
-    this.removed = null;
+    const removal = this.removal;
+    this.removal = null;
     const page = this.element.ownerDocument;
     const focused = page.activeElement;
-    const line = this.element.contains(focused) ? focused?.closest<HTMLElement>(Resources.settingListItemSelector) ?? null : null;
-    if (Object.isNull(focused) || Object.isNull(line))
+    if (Object.isNull(focused?.closest(Resources.settingListItemSelector) ?? null) || !this.element.contains(focused))
       return;
-    const following = drawn.slice(Number(line.dataset["item"]));
-    const next = following[0]?.key === removed ? following.map(t => rows.findIndex(row => row.key === t.key)).find(t => t >= 0) : undefined;
+    const isOwn = removal?.focused === focused;
+    const next = isOwn && removal.isShownBy(rows) && removal.index < rows.length ? this.removeSelector(removal.index) : Resources.settingListAddSelector;
     afterNextRender(() => {
-      if (page.activeElement !== page.body)
-        return;
-      (this.find(Object.isUndefined(next) ? Resources.settingListAddSelector : this.removeSelector(next)) ?? this.find(Resources.settingListFieldSelector))?.focus();
+      if (page.activeElement === page.body || (isOwn && page.activeElement === focused))
+        (this.find(next) ?? this.find(Resources.settingListFieldSelector))?.focus();
     }, { injector: this.injector });
   }
 

@@ -245,6 +245,51 @@ describe("SettingListComponent", () => {
     expect(changes).toEqual([["a", "b"], ["b"], []]);
   });
 
+  it("takes the focus past an equal item that stays, to the item after the removed one or to Add item, so the next Enter never removes the equal one", async () => {
+    const list = render(["a", "a", "b"]);
+    DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
+    await userEvent.keyboard("{Enter}");
+    show(changes[0] ?? []);
+    await settle();
+    await userEvent.keyboard("{Enter}");
+    show(["a", "a"]);
+    await settle();
+    DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
+    await userEvent.keyboard("{Enter}");
+    show(changes[2] ?? []);
+    await settle();
+
+    expect(changes).toEqual([["a", "b"], ["a"], ["a"]]);
+    expect(document.activeElement === DomFixture.one(list, ".nol-setting-list-add")).toBe(true);
+  });
+
+  it("takes the focus to Add item when the items change otherwise than by the removal, and leaves it where the person put it meanwhile", async () => {
+    const list = render(["a", "a", "b"]);
+    DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
+    await userEvent.keyboard("{Enter}");
+    show(["a", "c"]);
+    await settle();
+    const changed = document.activeElement === DomFixture.one(list, ".nol-setting-list-add");
+    DomFixture.one(list, "[aria-label='Remove a']").focus();
+    await userEvent.keyboard("{Enter}");
+    DomFixture.one(list, "[aria-label='Edit c']").focus();
+    show(["c"]);
+    await settle();
+
+    expect([changed, document.activeElement?.getAttribute("aria-label"), changes]).toEqual([true, "Edit c", [["a", "b"], ["c"]]]);
+  });
+
+  it("removes one item for two presses of its Remove before the list is drawn anew", async () => {
+    const parent = await SettingListParent.createAsync(["a", "a", "b"]);
+
+    parent.click("Remove a");
+    parent.click("Remove a");
+    await parent.renderAsync();
+    parent.click("Remove a");
+
+    expect(parent.sent).toEqual([["a", "b"], ["b"]]);
+  });
+
   it("keeps a new item's field and its text when the items change under it, and adds to the items as they then are", async () => {
     const list = render(["a", "b"]);
     await page.getByRole("button", { name: "Add item" }).click();
