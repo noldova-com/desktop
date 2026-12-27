@@ -33,6 +33,7 @@ export class WebViewFrameSessions {
   private readonly hasSwipes: boolean;
   private readonly sessions: Set<string> = new Set();
   private readonly pdfViewers: Set<string> = new Set();
+  private readonly workers: Set<string> = new Set();
   private readonly frames: Map<string, string> = new Map();
   private readonly room: WebViewFrameRoom = new WebViewFrameRoom();
   private takesFiles: boolean = false;
@@ -90,6 +91,7 @@ export class WebViewFrameSessions {
   public reset(): void {
     this.sessions.clear();
     this.pdfViewers.clear();
+    this.workers.clear();
     this.frames.clear();
     this.room.reset();
   }
@@ -103,12 +105,15 @@ export class WebViewFrameSessions {
       const ended = JsonReader.fromValue(params).readString(Resources.sessionIdField);
       this.sessions.delete(ended);
       this.pdfViewers.delete(ended);
+      this.workers.delete(ended);
       for (const [frame, session] of this.frames)
         if (session === ended)
           this.frames.delete(frame);
       this.room.endSession(ended);
       this.printGuard.endFrame(ended);
     }
+    if (method === Resources.workerRestartedEvent && this.workers.has(session))
+      setImmediate(() => void this.privacyGuard.startWorkerAsync(guest, this.privacyGuard.pageControls, session, true));
     if (method !== Resources.attachedToTargetEvent)
       return;
     const reader = JsonReader.fromValue(params);
@@ -118,7 +123,9 @@ export class WebViewFrameSessions {
     const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
     const controls = this.privacyGuard.pageControls;
     const isInPdf = this.pdfViewers.has(session);
-    if (!isWorker)
+    if (isWorker)
+      this.workers.add(target);
+    else
       this.sessions.add(target);
     if (!isWorker && !Object.isNull(info) && info.hasField(Resources.targetIdField))
       this.frames.set(info.readString(Resources.targetIdField), target);

@@ -367,7 +367,7 @@ export class WebViewPrivacyGuardTests {
     this.receive(guard, guest, "Target.attachedToTarget", { sessionId: "w", targetInfo: { type: "worker" }, waitingForDebugger: true });
     await Condition.waitAsync(() => guest.debugger.framed.includes("w Runtime.runIfWaitingForDebugger"));
 
-    const all = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }] };
+    const all = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }, { type: "service_worker" }] };
     Assert.areEqual(JSON.stringify([all, all]), attached);
     Assert.areEqual("w Target.setAutoAttach,w Runtime.evaluate,w Runtime.runIfWaitingForDebugger", guest.debugger.framed.join(","));
   }

@@ -672,6 +672,7 @@ export class Resources {
     "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true, enumerable: true })";
   public static readonly frameTarget: string = "iframe";
   public static readonly workerTarget: string = "worker";
+  public static readonly serviceWorkerTarget: string = "service_worker";
   public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
   public static readonly secureScheme: string = "https:";
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
@@ -722,6 +723,7 @@ export class Resources {
   public static readonly debuggerPausedEvent: string = "Debugger.paused";
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
   public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
+  public static readonly workerRestartedEvent: string = "Inspector.targetReloadedAfterCrash";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
   public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
@@ -4452,7 +4454,7 @@ export class Resources {
   }
 
   public static createAttachment(): JsonObject {
-    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, Resources.workerTarget].map(type => ({ type })) };
+    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, Resources.workerTarget, Resources.serviceWorkerTarget].map(type => ({ type })) };
   }
 
   public static formatPrivacyScript(script: string, page: string): string {

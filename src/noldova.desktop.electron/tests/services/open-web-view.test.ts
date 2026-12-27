@@ -381,7 +381,7 @@ export class OpenWebViewTests {
     Assert.areEqual(JSON.stringify([
       { method: "Runtime.addBinding", params: { name: "noldovaNoteVideo", executionContextName: "noldova.prints" } },
       { method: "Page.enable", params: {} },
-      { method: "Target.setAutoAttach", params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }] } },
+      { method: "Target.setAutoAttach", params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }, { type: "service_worker" }] } },
       { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } },
       { method: "Runtime.addBinding", params: { name: "noldovaNoteFile", executionContextName: "noldova.files" } }
     ]), JSON.stringify(harness.contents.debugger.sent.filter(t => t.method !== "Page.addScriptToEvaluateOnNewDocument")));
