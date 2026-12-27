@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 
 import { CloseRequestKind } from "../enums/close-request-kind.js";
+import type { KeptModuleText } from "../models/kept-module-text.js";
 import { SaveFailure } from "../models/save-failure.js";
 import { Resources } from "../resources.js";
 
@@ -23,6 +24,9 @@ export class CloseCoordinator {
   private readonly pending: Map<string, (canClose: boolean) => void> = new Map();
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private hasUnsavedTextValue: boolean = false;
+  private keptValue: readonly KeptModuleText[] = [];
+  private isAllKept: boolean = false;
+  private textVersion: number = 0;
   private isKeptByTimeoutValue: boolean = false;
   private isAccepted: boolean = false;
   private failuresValue: readonly SaveFailure[] = [];
@@ -42,6 +46,14 @@ export class CloseCoordinator {
 
   public get hasUnsavedText(): boolean {
     return this.hasUnsavedTextValue;
+  }
+
+  public get losesText(): boolean {
+    return this.hasUnsavedTextValue && !this.isAllKept;
+  }
+
+  public get kept(): readonly KeptModuleText[] {
+    return this.keptValue;
   }
 
   public get isKeptByTimeout(): boolean {
@@ -71,9 +83,25 @@ export class CloseCoordinator {
     return true;
   }
 
+  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean) => void {
+    const version = this.textVersion;
+    return (texts, isComplete) => {
+      if (version !== this.textVersion || !this.hasUnsavedTextValue)
+        return;
+      this.keptValue = [...texts];
+      this.isAllKept = isComplete;
+    };
+  }
+
+  public forgetKept(moduleId: string, key: string): void {
+    this.keptValue = this.keptValue.filter(t => !t.isFor(moduleId, key));
+  }
+
   public requestAsync(kind: CloseRequestKind = CloseRequestKind.Close): Promise<boolean> {
-    if (kind !== CloseRequestKind.Save && this.pending.size === 0 && Object.isUndefined(this.question))
+    if (kind !== CloseRequestKind.Save && this.pending.size === 0 && Object.isUndefined(this.question)) {
       this.forgetDecision();
+      this.clearKept();
+    }
     this.failuresValue = [];
     const requestId = randomUUID();
     return new Promise<boolean>(resolve => {
@@ -114,13 +142,14 @@ export class CloseCoordinator {
 
   private report(hasUnsavedText: boolean, reason?: symbol): void {
     this.hasUnsavedTextValue = hasUnsavedText;
+    this.clearKept();
     this.forgetDecision();
     this.question?.abort(reason);
     this.onReported();
   }
 
   private async allowTimeoutAsync(): Promise<boolean> {
-    if (!this.hasUnsavedTextValue)
+    if (!this.losesText)
       return true;
     this.decision ??= this.askAsync();
     const canClose = await this.decision;
@@ -136,6 +165,12 @@ export class CloseCoordinator {
     if (this.question === question)
       this.question = undefined;
     return question.signal.aborted ? question.signal.reason === CloseCoordinator.TEXT_CLEARED && !this.hasUnsavedTextValue : canClose;
+  }
+
+  private clearKept(): void {
+    this.textVersion++;
+    this.keptValue = [];
+    this.isAllKept = false;
   }
 
   private forgetDecision(): void {

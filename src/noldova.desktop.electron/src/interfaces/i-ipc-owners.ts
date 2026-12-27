@@ -14,6 +14,7 @@ import type { ClipboardCopier } from "../services/clipboard-copier.js";
 import type { CommandInstaller } from "../services/command-installer.js";
 import type { FileDialogs } from "../services/file-dialogs.js";
 import type { FileOriginStorage } from "../services/file-origin-storage.js";
+import type { KeptTexts } from "../services/kept-texts.js";
 import type { LayoutKeeper } from "../services/layout-keeper.js";
 import type { OpenWindow } from "../services/open-window.js";
 import type { RuntimeCaller } from "../services/runtime-caller.js";
@@ -43,6 +44,7 @@ export interface IIpcOwners {
   readonly fileDialogs: FileDialogs;
   readonly fileOriginStorage: FileOriginStorage;
   readonly windowStorage: WindowStorageRecord;
+  readonly keptTexts: KeptTexts;
   readonly commandInstaller: CommandInstaller;
   readonly surface: AppSurfaceFeed;
   readonly webViews: WebViewHost;

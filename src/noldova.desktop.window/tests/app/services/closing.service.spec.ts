@@ -9,7 +9,7 @@
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
-import { NotificationPost, NotificationSeverity, ShellNotifications } from "@noldova/desktop.protocol";
+import { KeptText, NotificationPost, NotificationSeverity, ShellNotifications } from "@noldova/desktop.protocol";
 
 import { WindowPartFailureException } from "../../../src/app/exceptions/window-part-failure.exception";
 import { SaveFailure } from "../../../src/app/models/save-failure";
@@ -17,6 +17,7 @@ import { ClosingService } from "../../../src/app/services/closing.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { ModuleSwitchService } from "../../../src/app/services/module-switch.service";
+import { UnsavedTextsService } from "../../../src/app/services/unsaved-texts.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -114,6 +115,18 @@ describe("ClosingService", () => {
     expect(posts()).toEqual([]);
   });
 
+  it("keeps on the device what is still unsaved after the saves, and says which failed part loses nothing", async () => {
+    const unsaved = TestBed.inject(UnsavedTextsService);
+    unsaved.register("notes", () => new KeptText("plan", "Your plan", "Ship it."));
+    saves.set("notes", [() => Promise.reject(new Error("The disk is full."))]);
+    saves.set("tasks", [() => Promise.reject(new Error("Locked."))]);
+
+    const failures = await TestBed.inject(ClosingService).saveAsync();
+
+    expect(failures).toEqual([new SaveFailure("Notes couldn't save", "The disk is full.", true), new SaveFailure("Tasks couldn't save", "Locked.", false)]);
+    expect(bridge.textCalls).toEqual([`keep ${JSON.stringify([{ module: "notes", text: { key: "plan", name: "Your plan", text: "Ship it.", hasFiles: false } }])} true`]);
+  });
+
   it("lets Noldova Desktop Sample close after 4 seconds without a part that has not settled, logging it and posting a warning that names the module", async () => {
     vi.useFakeTimers();
     let finishTasks: () => void = () => undefined;
@@ -157,7 +170,7 @@ describe("ClosingService", () => {
     await vi.advanceTimersByTimeAsync(4000);
     const answer = await Promise.race([saving, Promise.resolve("waiting")]);
 
-    expect(answer).toEqual([new SaveFailure("Notes couldn't save", "The disk is full.")]);
+    expect(answer).toEqual([new SaveFailure("Notes couldn't save", "The disk is full.", false)]);
     expect(posts().length).toBe(1);
   });
 

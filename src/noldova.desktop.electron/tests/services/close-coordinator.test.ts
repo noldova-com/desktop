@@ -8,7 +8,8 @@
 
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CloseCoordinator, CloseRequestKind } from "@noldova/desktop.electron";
+import { CloseCoordinator, CloseRequestKind, KeptModuleText } from "@noldova/desktop.electron";
+import { KeptText } from "@noldova/desktop.protocol";
 
 @TestClass
 export class CloseCoordinatorTests {
@@ -232,7 +233,7 @@ export class CloseCoordinatorTests {
     const before = coordinator.failures.length;
 
     const failing = coordinator.requestAsync(CloseRequestKind.Save);
-    coordinator.answer(ids[0], false, [{ title: "Notes couldn't save", text: "The disk is full." }]);
+    coordinator.answer(ids[0], false, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]);
     await failing;
     const failures = coordinator.failures.map(t => `${t.title}: ${t.text}`).join(",");
     const saving = coordinator.requestAsync(CloseRequestKind.Save);
@@ -241,6 +242,32 @@ export class CloseCoordinatorTests {
     await saving;
 
     Assert.areEqual("0,Notes couldn't save: The disk is full.,0,0", [before, failures, during, coordinator.failures.length].join(","));
+  }
+
+  @TestMethod
+  public async asksNothingAboutTextThatIsAllKeptUntilTheNextCloseOrAnotherText(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => true, 1);
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
+    let asked = 0;
+    coordinator.onUnsavedTextTimeout(() => Promise.resolve(++asked === 0));
+    coordinator.startKeeping()([plan], true);
+    const states = [`${coordinator.losesText} ${coordinator.kept.length}`];
+    coordinator.setUnsavedText(true);
+    coordinator.startKeeping()([plan], false);
+    states.push(`${coordinator.losesText} ${coordinator.kept.length}`);
+    coordinator.startKeeping()([plan], true);
+    coordinator.forgetKept("notes", "list");
+    states.push(`${coordinator.losesText} ${coordinator.kept.length}`);
+
+    const canClose = await coordinator.requestAsync(CloseRequestKind.Save);
+    const askedForKept = asked;
+    coordinator.forgetKept("notes", "plan");
+    states.push(`${coordinator.losesText} ${coordinator.kept.length}`);
+    const canCloseLater = await coordinator.requestAsync(CloseRequestKind.Ask);
+    states.push(`${coordinator.losesText} ${coordinator.kept.length}`);
+
+    Assert.areEqual("false 0,true 1,false 1,false 0,true 0", states.join(","));
+    Assert.areEqual("true 0 false 1", `${canClose} ${askedForKept} ${canCloseLater} ${asked}`);
   }
 
   @TestMethod

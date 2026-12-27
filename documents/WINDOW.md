@@ -621,7 +621,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Two Chromium processes can't share one profile, and files an elevated process wrote in the person's directory would belong to Administrators.
   A later elevated launch goes to the elevated instance, as a later launch goes to the person's.
 - Its runtime starts with `--settings-from` and the person's data directory, so a new elevated data directory starts with the person's settings, as [RUNTIME.md](RUNTIME.md#ownership) says, and nothing else of theirs.
-- In the device folder it keeps its own window list, window states and device state, named `elevated-window-list.json`, `elevated-window-state*.json` and `elevated-device-state.json`, so it never rewrites the person's, such as their tray icon or update check choices; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
+- In the device folder it keeps its own window list, window states, device state and kept texts, named `elevated-window-list.json`, `elevated-window-state*.json`, `elevated-device-state.json` and `elevated-kept-texts.json`, so it never rewrites the person's, such as their tray icon or update check choices; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
   It leaves the taskbar's jump list to the person's instance, since Windows keeps one list for both, and neither reads nor writes its `launcher-entries.json`; the tray menu still shows its own modules' entries.
 - Its windows end the window row with "Administrator", in the title bar's text at the small size and the emphasis weight, past the actions and before the system's controls, and their title starts with `Administrator: `, as Windows' own consoles do.
   A window part reads the same as its context's `isElevated`, as [MODULES.md](MODULES.md#several-windows) says.
@@ -808,7 +808,8 @@ A web view needs no layer: it is a part of the page.
   While a document is asking, the window tells the main process so, and the main process waits for its answer however long the person takes, until the page answers, goes away or reloads.
   A check that hasn't answered after 10 seconds, counted only while no dialog of the window is open, so never over the question the check itself shows, brings a notice naming the document: Keep open, the default, and Escape count as `false`, and Close anyway as `true`.
 - Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
-  A part whose save fails keeps the window open, or the app running, until the person decides: a dialog names the module and the reason, with Cancel as the default and "Quit now", or "Close now" for a window, to go on without what couldn't be saved.
+  A part whose save fails keeps the window open, or the app running, until the person decides: a dialog names the module and the reason, with "Quit now", or "Close now" for a window, to go on without what couldn't be saved.
+  Cancel is its default, unless everything unsaved is kept on the device.
   It isn't posted as a notification, since the runtime that would show it may be what failed.
   A part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
@@ -818,8 +819,8 @@ A web view needs no layer: it is a part of the page.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.
   A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.
   Calling it again does nothing, and deactivating a part releases its remaining registrations.
-  Only the presence of unsaved text goes to the main process.
-  If the page misses the deadline with any registration outstanding, a native dialog warns that closing now may lose unsaved text.
+  While nothing waits, only the presence of unsaved text goes to the main process.
+  If the page misses the deadline with any registration outstanding whose text isn't kept, a native dialog warns that closing now may lose unsaved text.
   Keep open is the default, and Escape or a failed dialog keeps the window open too.
   Only Close anyway permits closing on that timeout.
   Overlapping requests and the save phases of one quit share the choice until the page registers another draft, clears its report or goes away; a draft registered after Close anyway is asked about again.
@@ -828,6 +829,16 @@ A web view needs no layer: it is a part of the page.
   Keep open during a quit answers the command line `Cancelled`, saying a window that hadn't finished saving was kept open.
   A close of another window made while the quit was asking goes on once the quit has stopped; only a window whose own answer stopped the quit stays open.
   With no registration, a timeout still permits closing.
+- A window part can keep the text of a draft on the device for the time its module can't save it, by passing `registerUnsavedText()` a function that reads the draft as a `KeptText`: a key of the module's own, the name the person knows it by, the text, and whether it has files, which aren't kept.
+  The window first reads it when the window closes, the app quits or an update saves before it restarts: once a second while the save runs, and once more when the save ends with the text still unsaved.
+  From then on it goes on once a second for as long as a text is left, also after the person cancelled, and once more right before "Quit now" in the window's own dialog, so what is kept is what the person last typed.
+  The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
+  The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
+  It keeps at most 100 texts of up to a million characters each; one more, one that can't be read or written any more, or a second one under the same key in one window, isn't kept and counts as lost.
+  It keeps the texts of two windows under the same key apart: a window reads its own and those of windows that aren't open any more, and forgets another window's text only once that window is closed and it has read the text itself.
+  A part reads its module's kept texts with `readKeptTextsAsync()`, for example when it activates, and calls `forgetKeptTextAsync()` with the key once its module saved the text; a registration released as saved forgets its text by itself.
+  A registration released while its part is deactivated, also by a view that is destroyed, leaves the text on the device; a part that saves in its `deactivateAsync()` forgets it by key.
+  A module reads and forgets only its own texts, through its own context.
 - A failed save of the layout is logged and closing goes on.
 - Once the documents allowed it, a quit or a close that isn't done after 2 seconds tells the person why, in a dialog of the window: the app is very busy and hasn't saved everything, and they can wait, end it now or cancel.
   The dialog goes away by itself when the quit or the close goes on, which it does only while nothing would be lost.
@@ -839,7 +850,8 @@ A web view needs no layer: it is a part of the page.
   Cancel takes that request back, and the runtime doesn't act on a request taken back before it stops.
   The quit also takes it back once the dialog says that unsaved text is lost, and asks again once nothing would be lost any more.
   When the runtime had already begun to stop, Cancel lets it end and starts it again, and the window says that it connects again.
-  "Quit now" is the default, unless the page reported unsaved text, which the dialog then says is lost: Cancel is the default there.
+  "Quit now" is the default, unless the page reported unsaved text that isn't kept on the device, which the dialog then says is lost: Cancel is the default there.
+  A text that is kept is named instead, as "Your unsent message in “Release notes” is kept for next time.", with a word on its files when it has some; after five it counts the others.
   A second quit while it is open joins the first and shows nothing more.
   A window whose own close comes to its save during a quit leaves its save to the quit, and stays open when the quit ends there.
   When macOS shuts down, restarts or logs out, the dialog chooses "Quit now" by itself after 5 seconds, unless something would be lost by then, so the app doesn't hold the system up; when it says that something is lost, it waits for the person, and macOS stops the shutdown at its own limit.

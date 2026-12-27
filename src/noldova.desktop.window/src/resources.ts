@@ -1205,6 +1205,10 @@ export class Resources {
   public static readonly windowPartPathOpenFailed: string = "Its window part failed to open the path the app was launched with.";
   public static readonly windowPartDependencyListenerFailed: string = "Its window part failed to follow a change of a module it optionally depends on.";
   public static readonly partSaveTimeout: number = 4000;
+  public static readonly keepTextInterval: number = 1000;
+  public static readonly moduleField: string = "module";
+  public static readonly textField: string = "text";
+  public static readonly keepTextLimit: number = 500;
   public static readonly tabHoldLimit: number = 1000;
   public static readonly resetSavePasses: number = 3;
   public static readonly resetSaveKeptOpeningViews: string = `Its window part opened another view each time it saved, ${Resources.resetSavePasses} times in a row.`;

@@ -8,9 +8,12 @@
 
 import { TestBed } from "@angular/core/testing";
 
+import { KeptText } from "@noldova/desktop.protocol";
+
 import { QuitChoice } from "../../../src/app/enums/quit-choice";
 import { QuitQuestion } from "../../../src/app/models/quit-question";
 import { QuitService } from "../../../src/app/services/quit.service";
+import { UnsavedTextsService } from "../../../src/app/services/unsaved-texts.service";
 import { QuitFixture } from "../../fixtures/quit.fixture";
 
 describe("QuitService", () => {
@@ -35,6 +38,21 @@ describe("QuitService", () => {
     expect(initial).toBeNull();
     expect(service.question()).toEqual(new QuitQuestion(["Indexing the project"], true, false));
     await vi.waitFor(() => expect(quit.bridge.quitAnswers).toEqual(["Stop"]));
+  });
+
+  it("keeps what the person last typed before it passes on that they quit now", async () => {
+    TestBed.inject(UnsavedTextsService).register("notes", () => new KeptText("plan", "Your plan", "Ship it."));
+    let answer: (isKept: boolean) => void = () => undefined;
+    quit.bridge.keepAnswers.push(new Promise(resolve => {
+      answer = resolve;
+    }));
+
+    TestBed.inject(QuitService).answer(QuitChoice.QuitNow);
+    const before = [...quit.bridge.quitAnswers];
+    answer(true);
+    await vi.waitFor(() => expect(quit.bridge.quitAnswers).toEqual(["QuitNow"]));
+
+    expect([before, quit.bridge.textCalls.length]).toEqual([[], 1]);
   });
 
   it("tells the main process once that it shows the question, however often the work changes", async () => {

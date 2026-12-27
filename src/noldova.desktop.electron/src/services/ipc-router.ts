@@ -61,6 +61,9 @@ export class IpcRouter {
     ipc.handle(Resources.closeAnswerChannel, (event, requestId, isSaved, failures) => this.findTrusted(event)?.coordinator.answer(requestId, isSaved, failures) ?? false);
     ipc.handle(Resources.closeHoldChannel, (event, requestId) => this.findTrusted(event)?.coordinator.hold(requestId) ?? false);
     ipc.handle(Resources.setUnsavedTextChannel, (event, value) => this.findTrusted(event)?.coordinator.setUnsavedText(value) ?? false);
+    ipc.handle(Resources.keepTextsChannel, (event, texts, isComplete) => owners.keptTexts.keepAsync(this.findTrusted(event), texts, isComplete));
+    ipc.handle(Resources.readKeptTextsChannel, (event, moduleId) => owners.keptTexts.readAsync(this.findTrusted(event), moduleId));
+    ipc.handle(Resources.forgetKeptTextChannel, (event, moduleId, key) => owners.keptTexts.forgetAsync(this.findTrusted(event), moduleId, key));
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
     ipc.handle(Resources.quitAnswerChannel, (event, choice) => this.answerQuit(event, choice));
     ipc.on(Resources.quitShownChannel, event => this.findTrusted(event)?.markQuestionShown());

@@ -82,9 +82,11 @@ export class QuitCoordinator {
     }
   }
 
-  public dismiss(prompt: IQuitPrompt): void {
-    if (!Object.isUndefined(this.pending) && this.pending.prompt === prompt)
-      this.finish(this.pending, QuitOutcome.Stay);
+  public dismiss(prompt: IQuitPrompt): boolean {
+    if (Object.isUndefined(this.pending) || this.pending.prompt !== prompt)
+      return false;
+    this.finish(this.pending, QuitOutcome.Stay);
+    return true;
   }
 
   public release(): void {

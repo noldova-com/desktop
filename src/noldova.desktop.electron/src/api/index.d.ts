@@ -22,7 +22,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { CommandRun, Event, Failure, FileGrant, LauncherEntry, Notification, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, Notification, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
@@ -778,10 +778,16 @@ export declare class SaveFailure {
   public readonly text: string;
 
   /**
+   * Whether all of the module's unsaved text is kept on the device, so ending it now doesn't lose it.
+   */
+  public readonly isKept: boolean;
+
+  /**
    * Creates the failure.
    *
    * @param title What couldn't save.
    * @param text Why it couldn't.
+   * @param isKept Whether all of the module's unsaved text is kept on the device; `false` by default.
    * @example
    * ```ts
    * import { SaveFailure } from "@noldova/desktop.electron";
@@ -789,7 +795,7 @@ export declare class SaveFailure {
    * export const failure: SaveFailure = new SaveFailure("Notes couldn't save", "The disk is full.");
    * ```
    */
-  public constructor(title: string, text: string);
+  public constructor(title: string, text: string, isKept?: boolean);
 
   /**
    * Reads the failures a page sends with its answer: the first five, each text cut at 1,000 characters.
@@ -800,10 +806,110 @@ export declare class SaveFailure {
    * ```ts
    * import { SaveFailure } from "@noldova/desktop.electron";
    *
-   * export const failures: readonly SaveFailure[] = SaveFailure.listFrom([{ title: "Notes couldn't save", text: "The disk is full." }]);
+   * export const failures: readonly SaveFailure[] = SaveFailure.listFrom([{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]);
    * ```
    */
   public static listFrom(value: unknown): readonly SaveFailure[];
+}
+
+/**
+ * One module's unsaved text, kept on the device.
+ */
+export declare class KeptModuleText {
+  /**
+   * The module's id.
+   */
+  public readonly moduleId: string;
+
+  /**
+   * The text.
+   */
+  public readonly text: KeptText;
+
+  /**
+   * The key of the window that kept it.
+   */
+  public readonly windowKey: string;
+
+  /**
+   * Creates the entry.
+   *
+   * @param moduleId The module's id.
+   * @param text The text.
+   * @param windowKey The key of the window that kept it.
+   * @example
+   * ```ts
+   * import { KeptModuleText } from "@noldova/desktop.electron";
+   * import { KeptText } from "@noldova/desktop.protocol";
+   *
+   * export const kept: KeptModuleText = new KeptModuleText("notes", new KeptText("plan", "Your note “Plan”", "Ship it."), "main");
+   * ```
+   */
+  public constructor(moduleId: string, text: KeptText, windowKey: string);
+
+  /**
+   * Reads the entry from its JSON form.
+   *
+   * @param value The parsed JSON value.
+   * @returns The entry.
+   * @throws JsonException synchronously when the value isn't a valid entry.
+   * @example
+   * ```ts
+   * import { KeptModuleText } from "@noldova/desktop.electron";
+   *
+   * export const kept: KeptModuleText = KeptModuleText.fromJson({ module: "notes", window: "main", text: { key: "plan", name: "Your note", text: "Ship it.", hasFiles: false } });
+   * ```
+   */
+  public static fromJson(value: unknown): KeptModuleText;
+
+  /**
+   * Reads what a window's page sent, which doesn't name the window.
+   *
+   * @param value The `module` and `text` fields.
+   * @param windowKey The window's key.
+   * @returns The entry.
+   * @throws JsonException synchronously when the value isn't a valid entry.
+   * @example
+   * ```ts
+   * import { KeptModuleText } from "@noldova/desktop.electron";
+   *
+   * export const kept: KeptModuleText = KeptModuleText.fromPage({ module: "notes", text: { key: "plan", name: "Your note", text: "Ship it.", hasFiles: false } }, "main");
+   * ```
+   */
+  public static fromPage(value: unknown, windowKey: string): KeptModuleText;
+
+  /**
+   * Whether this is a module's text under a key, whichever window kept it.
+   *
+   * @param moduleId The module's id.
+   * @param key The key.
+   * @returns Whether both are the same.
+   * @example
+   * ```ts
+   * import type { KeptModuleText } from "@noldova/desktop.electron";
+   *
+   * export function isPlan(kept: KeptModuleText): boolean {
+   *   return kept.isFor("notes", "plan");
+   * }
+   * ```
+   */
+  public isFor(moduleId: string, key: string): boolean;
+
+  /**
+   * Writes the entry in its JSON form.
+   *
+   * @returns The `module`, `window` and `text` fields.
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import type { KeptModuleText } from "@noldova/desktop.electron";
+   *
+   * export function write(kept: KeptModuleText): JsonObject {
+   *   return kept.toJson();
+   * }
+   * ```
+   */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -850,31 +956,34 @@ export declare class QuitNotice {
    * Describes a quit or a close that waits because Noldova Desktop Sample is busy.
    *
    * @param isQuit Whether Noldova Desktop Sample quits, rather than one window closing.
-   * @param hasUnsavedText Whether a page reported text that isn't saved.
+   * @param losesText Whether a page reported text that is neither saved nor kept on the device.
+   * @param kept The unsaved texts kept on the device; the notice names the first five.
    * @returns The notice.
    * @example
    * ```ts
    * import { QuitNotice } from "@noldova/desktop.electron";
    *
-   * export const notice: QuitNotice = QuitNotice.ofWait(true, false);
+   * export const notice: QuitNotice = QuitNotice.ofWait(true, false, []);
    * ```
    */
-  public static ofWait(isQuit: boolean, hasUnsavedText: boolean): QuitNotice;
+  public static ofWait(isQuit: boolean, losesText: boolean, kept: readonly KeptModuleText[]): QuitNotice;
 
   /**
    * Describes a quit or a close that stopped because something couldn't be saved.
    *
    * @param isQuit Whether Noldova Desktop Sample quits, rather than one window closing.
+   * @param losesUnsavedText Whether a page reported text that is neither saved nor kept on the device; the notice warns then, also when every failure lost nothing.
    * @param failures What couldn't be saved.
+   * @param kept The unsaved texts kept on the device; the notice names the first five.
    * @returns The notice, under the failure's own title when there's one.
    * @example
    * ```ts
    * import { QuitNotice, SaveFailure } from "@noldova/desktop.electron";
    *
-   * export const notice: QuitNotice = QuitNotice.ofFailures(true, [new SaveFailure("Notes couldn't save", "The disk is full.")]);
+   * export const notice: QuitNotice = QuitNotice.ofFailures(true, false, [new SaveFailure("Notes couldn't save", "The disk is full.")], []);
    * ```
    */
-  public static ofFailures(isQuit: boolean, failures: readonly SaveFailure[]): QuitNotice;
+  public static ofFailures(isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[]): QuitNotice;
 
   /**
    * Returns the form the window receives.
@@ -2378,16 +2487,17 @@ export declare class QuitCoordinator {
    * Takes the question away and stays, because the person closed the window that shows it; another window is ignored.
    *
    * @param prompt The window that is closing.
+   * @returns Whether that window showed the question, so its close cancelled the quit.
    * @example
    * ```ts
    * import type { IQuitPrompt, QuitCoordinator } from "@noldova/desktop.electron";
    *
-   * export function closing(coordinator: QuitCoordinator, prompt: IQuitPrompt): void {
-   *   coordinator.dismiss(prompt);
+   * export function closing(coordinator: QuitCoordinator, prompt: IQuitPrompt): boolean {
+   *   return coordinator.dismiss(prompt);
    * }
    * ```
    */
-  public dismiss(prompt: IQuitPrompt): void;
+  public dismiss(prompt: IQuitPrompt): boolean;
 
   /**
    * Lets an open question close and quitting go ahead, because the runtime is gone.
@@ -2475,7 +2585,7 @@ export declare class QuitWatch {
   public hurry(): void;
 
   /**
-   * Shows the notice again when what it says is no longer true, such as once a window saved its text; without a shown notice it does nothing.
+   * Shows the notice again when what it says is no longer true, such as once a window saved its text or it is kept on the device; without a shown notice it does nothing.
    *
    * @example
    * ```ts
@@ -10450,6 +10560,16 @@ export declare class CloseCoordinator {
   public get hasUnsavedText(): boolean;
 
   /**
+   * Whether the page has unsaved text that isn't kept on the device, so ending it now loses that.
+   */
+  public get losesText(): boolean;
+
+  /**
+   * The page's unsaved texts kept on the device since the newest close began; none once the page reports its unsaved text again.
+   */
+  public get kept(): readonly KeptModuleText[];
+
+  /**
    * Whether the newest refusal came from a page with unsaved text that didn't answer in time, not from the page's own answer.
    */
   public get isKeptByTimeout(): boolean;
@@ -10512,6 +10632,40 @@ export declare class CloseCoordinator {
    * ```
    */
   public setUnsavedText(value: unknown): boolean;
+
+  /**
+   * Begins keeping the page's unsaved texts on the device.
+   *
+   * @returns Records what is kept, and whether that is all of the page's unsaved text, once it's on the disk; it does nothing when the page
+   * reported its unsaved text again meanwhile.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator, KeptModuleText } from "@noldova/desktop.electron";
+   *
+   * export async function keepAsync(coordinator: CloseCoordinator, texts: readonly KeptModuleText[], write: () => Promise<void>): Promise<void> {
+   *   const settle = coordinator.startKeeping();
+   *   await write();
+   *   settle(texts, true);
+   * }
+   * ```
+   */
+  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean) => void;
+
+  /**
+   * Takes one text out of {@link CloseCoordinator.kept}, because its module saved it.
+   *
+   * @param moduleId The module's id.
+   * @param key The text's key.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function forgetPlan(coordinator: CloseCoordinator): void {
+   *   coordinator.forgetKept("notes", "plan");
+   * }
+   * ```
+   */
+  public forgetKept(moduleId: string, key: string): void;
 
   /**
    * Asks the window to save.
@@ -11470,6 +11624,8 @@ export declare class MainProcess {
    * device has shown and the value of `desktop.trayIcon` the main process follows, so the icon starts from it;
    * `launcher-entries.json`, the modules' entries the jump list on Windows shows while the app doesn't run, which an
    * instance that runs as administrator neither reads nor writes;
+   * `kept-texts.json`, the unsaved texts the modules asked to keep while a window closes or the app quits, until their
+   * module has saved them;
    * `window-list.json`, the keys of the windows open at the last quit, in the order they were last focused; and
    * `window-state.json`, the first window's bounds, with `window-state-<key>.json` for each other window. It also creates
    * `window-storage.json` in the profile's folder, which records that the window's page stored its localStorage there.
@@ -11697,6 +11853,7 @@ export interface IDeviceFileStore {
    * Keeps the object, replacing the one kept before; writes happen one at a time, in order.
    *
    * @param value The object to keep.
+   * @param isLasting Whether the promise waits until the disk itself has the bytes, so they outlast the computer going down; `false` by default.
    * @returns A promise that settles once it is kept.
    * @example
    * ```ts
@@ -11707,7 +11864,7 @@ export interface IDeviceFileStore {
    * }
    * ```
    */
-  writeAsync(value: JsonObject): Promise<void>;
+  writeAsync(value: JsonObject, isLasting?: boolean): Promise<void>;
 
   /**
    * Removes the kept object, after any write still in progress; nothing kept is not a failure.
@@ -11951,6 +12108,83 @@ export declare class DeviceState {
 }
 
 /**
+ * The modules' unsaved texts that a window hands over when a quit or a close can't wait for the modules to save, in one file on the device.
+ * Every method takes what a page sent, and answers nothing to a page that isn't trusted.
+ */
+export declare class KeptTexts {
+  /**
+   * Creates the keeper.
+   *
+   * @param store The file.
+   * @param log Writes a line to the main process's log; no line holds any of the texts.
+   * @param onKept Runs once a window's texts are on the disk, and once it's known that they can't be kept.
+   * @param isOpen Whether a window with a key is open.
+   * @example
+   * ```ts
+   * import { DeviceFileStore, KeptTexts } from "@noldova/desktop.electron";
+   *
+   * export const texts: KeptTexts = new KeptTexts(new DeviceFileStore("/home/person/.local/state/noldova/desktop", "kept-texts.json"), () => undefined, () => undefined, () => false);
+   * ```
+   */
+  public constructor(store: IDeviceFileStore, log: (text: string) => void, onKept: (open: OpenWindow) => void, isOpen: (windowKey: string) => boolean);
+
+  /**
+   * Keeps a window's texts beside those kept before; the window's own one under the same module and key is replaced, and another window's stays. At most 100
+   * are kept. A write that fails leaves what was there, and none of the window's texts counts as kept then.
+   *
+   * @param open The trusted window, or `null` when the sender isn't trusted.
+   * @param value The texts, each as {@link KeptModuleText.toJson} writes it.
+   * @param isComplete Whether they are all of the page's unsaved text; an empty list with `false` says that none of it can be kept.
+   * @returns A promise of whether they are on the disk.
+   * @example
+   * ```ts
+   * import type { KeptModuleText, KeptTexts, OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function keepAsync(texts: KeptTexts, open: OpenWindow, kept: KeptModuleText): Promise<boolean> {
+   *   return texts.keepAsync(open, [kept.toJson()], true);
+   * }
+   * ```
+   */
+  public keepAsync(open: OpenWindow | null, value: unknown, isComplete: unknown): Promise<boolean>;
+
+  /**
+   * Reads the texts kept for one module by this window, and by windows that aren't open any more. Two windows may have kept one under the same key.
+   *
+   * @param open The trusted window, or `null` when the sender isn't trusted.
+   * @param moduleId The module's id.
+   * @returns A promise of the texts in the wire form of `KeptText`; none when the file can't be read.
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import type { KeptTexts, OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function readAsync(texts: KeptTexts, open: OpenWindow): Promise<readonly JsonObject[]> {
+   *   return texts.readAsync(open, "notes");
+   * }
+   * ```
+   */
+  public readAsync(open: OpenWindow | null, moduleId: unknown): Promise<readonly JsonObject[]>;
+
+  /**
+   * Removes the texts of a key that {@link KeptTexts.readAsync} gives this window, because their module saved or discarded them. The file goes with the last one.
+   *
+   * @param open The trusted window, or `null` when the sender isn't trusted.
+   * @param moduleId The module's id.
+   * @param key The text's key.
+   * @returns A promise of whether the device no longer has them.
+   * @example
+   * ```ts
+   * import type { KeptTexts, OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function forgetAsync(texts: KeptTexts, open: OpenWindow): Promise<boolean> {
+   *   return texts.forgetAsync(open, "notes", "plan");
+   * }
+   * ```
+   */
+  public forgetAsync(open: OpenWindow | null, moduleId: unknown, key: unknown): Promise<boolean>;
+}
+
+/**
  * Keeps one JSON object in a named file in a device folder, writing a temporary file and renaming it so an interrupted
  * write never leaves a partial file.
  */
@@ -11987,9 +12221,10 @@ export declare class DeviceFileStore implements IDeviceFileStore {
   public readAsync(): Promise<JsonObject | null>;
 
   /**
-   * Keeps the object, after any write still in progress, creating the folder when needed.
+   * Keeps the object, after any write still in progress, creating the folder when needed. Only the person's own account can read the file.
    *
    * @param value The object to keep.
+   * @param isLasting Whether the promise waits until the disk itself has the bytes, so they outlast the computer going down; `false` by default.
    * @returns A promise that settles once it is kept, and rejects when it could not be written.
    * @example
    * ```ts
@@ -12000,7 +12235,7 @@ export declare class DeviceFileStore implements IDeviceFileStore {
    * }
    * ```
    */
-  public writeAsync(value: JsonObject): Promise<void>;
+  public writeAsync(value: JsonObject, isLasting?: boolean): Promise<void>;
 
   /**
    * Removes the kept file, after any write still in progress; a missing file is not a failure.
