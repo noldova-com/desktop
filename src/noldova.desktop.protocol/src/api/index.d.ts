@@ -908,7 +908,8 @@ export declare enum WebViewEventKind {
 
   /**
    * The origin check refused a navigation of the view's main frame; its details are the `address`, its `origin`, `isRedirect`, `fromPress` and, only for an address the
-   * view may open whose name wasn't found or leads to this computer or its network, `isUnreachable`, `true`.
+   * view may open whose name wasn't found or leads to this computer or its network, `isUnreachable`, `true`; `isProxied`, `true`, comes with it
+   * only for a name of the local network the person opened that would be asked for through a proxy.
    * `fromPress` is `true` only for the navigation that is a link's own activation by the person's press: their click on an `a[href]` or `area[href]`
    * in the main frame, whose default the page didn't prevent, to that link's address, within 5 seconds of their own press, read from the same
    * record as `NewWindowRequested.fromLink`; a script's navigation, even right after the person's click on something else, a form, a second
@@ -5440,12 +5441,20 @@ export declare class WebViewNavigation {
   public readonly isUnreachable: boolean;
 
   /**
+   * Whether a proxy was the reason: the person opened a name of the local network, which opens only without one. An answer without it reads as
+   * `false`.
+   */
+  public readonly isProxied: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param kind The kind.
    * @param origin The refused origin, for a refusal only; `null` by default.
    * @param isUnreachable Whether the view may open the site and only its name was the reason, for a refusal only; `false` by default.
-   * @throws ArgumentException synchronously when a refusal lacks its origin, or another kind has one or is unreachable.
+   * @param isProxied Whether a proxy was the reason, for an unreachable site only; `false` by default.
+   * @throws ArgumentException synchronously when a refusal lacks its origin, another kind has one or is unreachable, or a site that isn't
+   * unreachable is proxied.
    *
    * @example
    * ```ts
@@ -5454,7 +5463,7 @@ export declare class WebViewNavigation {
    * export const answer: WebViewNavigation = new WebViewNavigation(WebViewNavigationKind.Refused, "https://example.net");
    * ```
    */
-  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean);
+  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean, isProxied?: boolean);
 
   /**
    * Reads an answer from its wire form.

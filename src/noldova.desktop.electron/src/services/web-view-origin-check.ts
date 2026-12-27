@@ -13,6 +13,8 @@ import { ArgumentException } from "@noldova/context.exceptions";
 
 import { WebAddressKind } from "../enums/web-address-kind.js";
 import { Resources } from "../resources.js";
+import { WebViewIpv6 } from "./web-view-ipv6.js";
+import { WebViewLocalNames } from "./web-view-local-names.js";
 
 export class WebViewOriginCheck {
   private readonly localOrigins: ReadonlySet<string>;
@@ -38,7 +40,7 @@ export class WebViewOriginCheck {
     if (isIP(plain) !== Resources.ipv6Version)
       throw new ArgumentException(Resources.formatNotAnAddress(address), Resources.addressParameter);
 
-    const hextets = WebViewOriginCheck.expandIpv6(plain);
+    const hextets = WebViewIpv6.readHextets(plain);
     const at = (index: number): number => Number(hextets[index]);
     const isZero = (from: number, to: number): boolean => hextets.slice(from, to).every(t => t === 0);
     const last = Resources.webViewHextets - 1;
@@ -79,7 +81,8 @@ export class WebViewOriginCheck {
     if (Object.isNull(parsed) || (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol)))
       return null;
     const kind = WebViewOriginCheck.classifyHost(parsed);
-    return kind === WebAddressKind.Loopback || kind === WebAddressKind.Private ? WebViewOriginCheck.originOf(parsed) : null;
+    const origin = WebViewOriginCheck.originOf(parsed);
+    return kind === WebAddressKind.Loopback || kind === WebAddressKind.Private || (WebViewLocalNames.covers(parsed) && !this.localOrigins.has(origin)) ? origin : null;
   }
 
   public allowsRequest(url: string, allowed: readonly string[], allowPublicSockets: boolean = false): boolean {
@@ -96,11 +99,14 @@ export class WebViewOriginCheck {
     const kind = WebViewOriginCheck.classifyHost(parsed);
     if (kind === WebAddressKind.LinkLocal || kind === WebAddressKind.Unspecified)
       return false;
-    if (kind === WebAddressKind.Loopback && this.isNeverAllowed(parsed))
+    const isNamed = WebViewLocalNames.covers(parsed);
+    if ((kind === WebAddressKind.Loopback || isNamed) && this.isNeverAllowed(parsed))
       return false;
     const origin = WebViewOriginCheck.originOf(parsed);
     if (kind === WebAddressKind.Loopback || kind === WebAddressKind.Private)
       return allowed.includes(origin);
+    if (isNamed)
+      return WebViewOriginCheck.matches(origin, allowed);
     return Object.isUndefined(socketScheme) || WebViewOriginCheck.matches(origin, allowed)
       || (allowPublicSockets && !Resources.plainProtocols.includes(parsed.protocol) && !this.localOrigins.has(origin));
   }
@@ -117,7 +123,7 @@ export class WebViewOriginCheck {
 
   public allowsLookup(url: string, allowed: readonly string[]): boolean {
     const parsed = URL.parse(url);
-    return !Object.isNull(parsed) && (!WebViewOriginCheck.plainHost(parsed.hostname).endsWith(Resources.webViewLocalNameSuffix)
+    return !Object.isNull(parsed) && (!WebViewLocalNames.covers(parsed)
       || WebViewOriginCheck.matches(WebViewOriginCheck.originOf(parsed), allowed));
   }
 
@@ -183,21 +189,6 @@ export class WebViewOriginCheck {
     if (a === Resources.linkLocalFirst && b === Resources.linkLocalSecond)
       return WebAddressKind.LinkLocal;
     return WebAddressKind.Public;
-  }
-
-  private static expandIpv6(address: string): readonly number[] {
-    const parse = (part: string): number[] => part === String.empty
-      ? []
-      : part.split(Resources.ipv6Separator).flatMap(t => {
-        if (!t.includes(Resources.ipv4Separator))
-          return [Number.parseInt(t, Resources.hextetRadix)];
-        const [a = 0, b = 0, c = 0, d = 0] = t.split(Resources.ipv4Separator).map(Number);
-        return [(a << Resources.byteBits) | b, (c << Resources.byteBits) | d];
-      });
-    const [head = String.empty, tail] = address.split(Resources.ipv6ZeroRun);
-    const first = parse(head);
-    const last = Object.isUndefined(tail) ? [] : parse(tail);
-    return [...first, ...new Array<number>(Resources.webViewHextets - first.length - last.length).fill(0), ...last];
   }
 
   private static plainHost(host: string): string {

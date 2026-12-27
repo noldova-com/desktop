@@ -6951,6 +6951,7 @@ export interface IWebViewSession extends ISpellCheckHost {
    * Resolves a name through the session's own resolver.
    *
    * @param host The name.
+   * @param isFresh Whether the resolver looks the name up anew instead of answering from its cache; without it, the cache may answer.
    * @returns The addresses it resolves to; it rejects when it doesn't resolve.
    * @example
    * ```ts
@@ -6961,7 +6962,7 @@ export interface IWebViewSession extends ISpellCheckHost {
    * }
    * ```
    */
-  resolveHostAsync(host: string): Promise<readonly string[]>;
+  resolveHostAsync(host: string, isFresh?: boolean): Promise<readonly string[]>;
 
   /**
    * Finds how the session reaches an address: `DIRECT`, or the proxies it goes through, as Electron's `resolveProxy` writes them.
@@ -12533,7 +12534,8 @@ export declare class WebViewOriginCheck {
 
   /**
    * Finds the origin of an address on this computer or its network: one whose host is a loopback or private IP address, or a loopback name
-   * such as `localhost`. A link-local or unspecified address has none, nor has any other name, whatever it resolves to.
+   * such as `localhost`, or a name nobody owns on the internet: one without a dot, or one that ends in `.local`, `.home.arpa`, `.internal`,
+   * `.lan`, `.home` or `.localdomain`. A link-local or unspecified address has none, nor has any other name, whatever it resolves to.
    *
    * @param url The address; a WebSocket's counts as the `http:` or `https:` one of its host and port.
    * @returns The origin, or `null` when the address isn't such a one.
@@ -12583,8 +12585,9 @@ export declare class WebViewOriginCheck {
   public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation?: boolean): boolean;
 
   /**
-   * Judges whether a request's name may be looked up: a name that ends in `.local` belongs to the local network, so it is looked up only
-   * where the allowed origins hold its origin. Every other name may be, and an address that can't be read may not.
+   * Judges whether a request's name may be looked up: a name that nobody owns on the internet, as {@link WebViewOriginCheck.findLocalOrigin}
+   * reads it, belongs to the local network, so it is looked up only where the allowed origins hold its origin. Every other name may be, and
+   * an address that can't be read may not.
    *
    * @param url The request's address.
    * @param allowed The view's allowed origins.

@@ -22,7 +22,8 @@ export class WebViewOriginCheckTests {
   @TestData("http://[::1]:3000/", "http://[::1]:3000")
   @TestData("http://169.254.169.254/", null)
   @TestData("http://0.0.0.0/", null)
-  @TestData("http://router.local/", null)
+  @TestData("http://router.local/", "http://router.local")
+  @TestData("ws://nas:8080/live", "http://nas:8080")
   @TestData("https://example.com/", null)
   @TestData("file:///etc/hosts", null)
   @TestData("not an address", null)
@@ -159,6 +160,9 @@ export class WebViewOriginCheckTests {
   @TestData("http://192.168.1.2:8080/a", true)
   @TestData("http://192.168.1.1/a.png", false)
   @TestData("http://169.254.169.254/latest", false)
+  @TestData("http://nas/a.png", false)
+  @TestData("https://router.lan/a.png", false)
+  @TestData("wss://printer.local/live", false)
   @TestData("http://[fe80::1]/", false)
   @TestData("http://0.0.0.0:4200/", false)
   @TestData("http://[::]:4200/", false)
@@ -268,12 +272,25 @@ export class WebViewOriginCheckTests {
   @TestData("https://box.local/", true)
   @TestData("wss://box.local/socket", true)
   @TestData("https://box.local:8443/", false)
-  @TestData("https://local/", true)
+  @TestData("https://local/", false)
+  @TestData("https://nas/", false)
+  @TestData("https://nas.home.arpa/", false)
   @TestData("https://example.com/", true)
   @TestData("https://127.0.0.1/", true)
   @TestData("nowhere", false)
   public looksUpANameOfTheLocalNetworkOnlyWhereTheAllowedOriginsHoldIt(url: string, isAllowed: boolean): void {
     Assert.areEqual(isAllowed, new WebViewOriginCheck().allowsLookup(url, ["https://box.local"]));
+  }
+
+  @TestMethod
+  public opensANameOfTheLocalNetworkOnlyWhereItIsAllowedAndNeverAtAPortOfTheApp(): void {
+    const check = new WebViewOriginCheck([], [4600]);
+    const allowed = ["http://nas", "http://nas:4600", "http://*.lan"];
+
+    const requests = ["http://nas/a", "ws://nas/live", "http://nas:4600/a", "ws://nas:4600/live", "http://router.lan/", "http://nas:81/"].map(t => check.allowsRequest(t, allowed));
+    const pages = ["http://nas/", "http://nas:4600/", "http://printer.local/"].map(t => check.allowsNavigation(t, allowed, false, true));
+
+    Assert.areEqual("true,true,false,false,true,false|true,false,false", `${requests.join(",")}|${pages.join(",")}`);
   }
 
   @TestMethod
