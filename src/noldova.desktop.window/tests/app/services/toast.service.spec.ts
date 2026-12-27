@@ -206,6 +206,72 @@ describe("ToastService", () => {
     expect(shown(service)).toEqual([]);
   });
 
+  it.each([
+    { how: "read", state: (list: readonly Notification[]) => new NotificationState(list, false, [], 5) },
+    { how: "kept back by Do not disturb", state: (list: readonly Notification[]) => new NotificationState(list, true, [], 5) },
+    { how: "from a module muted meanwhile", state: (list: readonly Notification[]) => new NotificationState(list, false, ["clock"], 5) }
+  ])("shows and announces no waiting notification that is $how by the time there is room", ({ how, state }) => {
+    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), "announce").mockResolvedValue();
+    const service = start();
+    const warning = { severity: NotificationSeverity.Warning };
+    const visible = [3, 2, 1].map(t => notification(t, `notes.kind${t}`, warning));
+    post(false, notification(4, "clock.alarm", warning), ...visible);
+    announce.mockClear();
+
+    notifications.stateValue.set(state([notification(4, "clock.alarm", { ...warning, isRead: how === "read" }), ...visible]));
+    TestBed.tick();
+    service.close("1");
+
+    expect(shown(service)).toEqual([2, 3]);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { what: "a warning", options: { severity: NotificationSeverity.Warning } },
+    { what: "an error", options: { severity: NotificationSeverity.Error } },
+    { what: "work in progress", options: { progress: 0.5 } }
+  ])("keeps $what that replaces information shown almost eight seconds", ({ options }) => {
+    const service = start();
+    post(false, notification(1, "clock.sync"));
+    vi.advanceTimersByTime(7_900);
+
+    post(false, notification(1, "clock.sync", { sequence: 2, ...options }));
+    vi.advanceTimersByTime(60_000);
+
+    expect(shown(service)).toEqual([1]);
+  });
+
+  it("gives information that replaces information eight seconds of its own, and an update of it none", () => {
+    const service = start();
+    post(false, notification(1, "clock.sync"));
+    vi.advanceTimersByTime(7_000);
+
+    post(false, notification(1, "clock.sync", { sequence: 2 }));
+    vi.advanceTimersByTime(7_000);
+    post(false, notification(1, "clock.sync", { sequence: 2, text: "Almost done" }));
+    vi.advanceTimersByTime(999);
+    const beforeEnd = shown(service);
+    vi.advanceTimersByTime(1);
+
+    expect([beforeEnd, shown(service)]).toEqual([[1], []]);
+  });
+
+  it("starts no time under the pointer for work that finishes there, and all of it once the pointer leaves", () => {
+    const service = start();
+    post(false, notification(1, "clock.sync", { progress: 0.5 }));
+    service.pause("1");
+
+    post(false, notification(1, "clock.sync", { progress: 1 }));
+    vi.advanceTimersByTime(60_000);
+    const underPointer = shown(service);
+    service.resume("1");
+    vi.advanceTimersByTime(7_999);
+    const beforeEnd = shown(service);
+    vi.advanceTimersByTime(1);
+
+    expect([underPointer, beforeEnd, shown(service)]).toEqual([[1], [1], []]);
+  });
+
   it("clears its timers when the window goes away", () => {
     const service = start();
     post(false, notification(1, "clock.alarm"));

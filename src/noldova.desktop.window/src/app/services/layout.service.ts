@@ -234,10 +234,12 @@ export class LayoutService {
 
   public place(tab: Tab, target: DropTarget): void {
     this.update(target.place(this.layoutState(), tab, this.available()));
+    this.keepShown(tab);
   }
 
   public activate(tab: Tab): void {
     this.update(this.layoutState().activate(tab));
+    this.keepShown(tab);
     this.reveal(tab);
     const group = this.layoutState().groupOf(tab);
     if (!Object.isNull(group))
@@ -367,6 +369,14 @@ export class LayoutService {
   private wideKey(): string | null {
     const active = this.layoutState().documents.active;
     return Object.isNull(active) || Object.isNull(this.registryState().preferredWidth(active.name)) ? null : active.key;
+  }
+
+  private keepShown(tab: Tab): void {
+    const layout = this.layoutState();
+    const group = layout.groupOf(tab);
+    const side = Object.isNull(group) ? null : layout.sideOf(group.id);
+    if (!Object.isNull(side))
+      this.keepOpen(side);
   }
 
   private reveal(tab: Tab): void {

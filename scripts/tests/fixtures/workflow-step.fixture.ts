@@ -34,12 +34,12 @@ export class WorkflowStepFixture {
     return lines.slice(start, end).map(t => t.slice(WorkflowStepFixture.INDENT.length)).join("\n");
   }
 
-  public static async runAsync(script: string, folder: string, bin: string, environment: Readonly<Record<string, string>>,
-    isPathKept: boolean = true): Promise<WorkflowStepRun> {
+  public static async runAsync(script: string, folder: string, bin: string, environment: Readonly<Record<string, string>>):
+    Promise<WorkflowStepRun> {
     const step = path.join(folder, "step.sh");
     await writeFile(step, `${WorkflowStepFixture.TRACING}${script}`);
     const pathKey = Object.keys(process.env).find(t => t.toUpperCase() === "PATH") ?? "PATH";
-    const searched = isPathKept ? `${bin}${path.delimiter}${process.env[pathKey] ?? ""}` : bin;
+    const searched = `${bin}${path.delimiter}${process.env[pathKey] ?? ""}`;
     const traces = await mkdtemp(path.join(os.tmpdir(), "workflow-step-trace-"));
     try {
       const trace = path.join(traces, "trace.txt");

@@ -111,9 +111,6 @@ export class ViewInstancesService {
     if (!this.layout.layout().isOpen(tab))
       this.layout.openView(tab);
     this.layout.activate(tab);
-    const side = this.sideOf(tab);
-    if (!Object.isNull(side))
-      this.layout.keepOpen(side);
     this.tabFocus.focus(tab);
   }
 

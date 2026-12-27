@@ -11,6 +11,7 @@ import path from "node:path";
 
 import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import type { NpmFakeRun } from "./npm-fake-run.fixture.ts";
+import { StepCommandsFixture } from "./step-commands.fixture.ts";
 
 export class NpmFakeFixture implements AsyncDisposable {
   private static readonly SCRIPT: string = [
@@ -39,7 +40,7 @@ export class NpmFakeFixture implements AsyncDisposable {
     this.folder = folder;
     this.script = path.join(folder, "npm.mjs");
     this.bin = path.join(folder, "bin");
-    this.functions = NpmFakeFixture.toShell(path.join(folder, "functions.sh"));
+    this.functions = StepCommandsFixture.toShell(path.join(folder, "functions.sh"));
   }
 
   public static async createAsync(plan: readonly NpmFakeRun[], ending: string, stallSeconds: number = 0): Promise<NpmFakeFixture> {
@@ -51,13 +52,14 @@ export class NpmFakeFixture implements AsyncDisposable {
     await writeFile(path.join(fake.folder, "plan.json"), JSON.stringify(plan.map(t => [t.status, t.lines, ending])));
     await mkdir(fake.bin);
     const command = path.join(fake.bin, "npm");
-    await writeFile(command, `#!/bin/sh\ncase "$1" in\n  ci|pack) exec "${NpmFakeFixture.toShell(process.execPath)}" "${NpmFakeFixture.toShell(fake.script)}" "$@" ;;\nesac\n`);
+    const script = `"${StepCommandsFixture.toShell(process.execPath)}" "${StepCommandsFixture.toShell(fake.script)}" "$@"`;
+    await writeFile(command, `#!/bin/sh\ncase "$1" in\n  pack) exec ${script} ;;\nesac\n`);
     await chmod(command, 0o755);
     await writeFile(path.join(fake.folder, "sleeps.txt"), "");
     await writeFile(fake.functions, [
-      `npm() { if [ "$1" = ci ]; then "${NpmFakeFixture.toShell(process.execPath)}" "${NpmFakeFixture.toShell(fake.script)}" "$@"; fi; }`,
-      ...["mktemp", "grep", "tail"].map(t => `${t}() { echo ${t} >> "${NpmFakeFixture.toShell(path.join(fake.folder, "starts.txt"))}"; command ${t} "$@"; }`),
-      `sleep() { echo "$@" >> "${NpmFakeFixture.toShell(path.join(fake.folder, "sleeps.txt"))}"; SECONDS=$((SECONDS + $1 + ${stallSeconds})); }`,
+      `npm() { if [ "$1" = ci ]; then ${script}; fi; }`,
+      ...StepCommandsFixture.formatPrograms(["mktemp", "grep"], path.join(fake.folder, "starts.txt"), path.join(fake.folder, "empty")),
+      `sleep() { echo "$@" >> "${StepCommandsFixture.toShell(path.join(fake.folder, "sleeps.txt"))}"; SECONDS=$((SECONDS + $1 + ${stallSeconds})); }`,
       ""
     ].join("\n"));
     return fake;
@@ -81,9 +83,5 @@ export class NpmFakeFixture implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await rm(this.folder, { recursive: true, force: true });
-  }
-
-  private static toShell(file: string): string {
-    return file.split(path.sep).join("/");
   }
 }

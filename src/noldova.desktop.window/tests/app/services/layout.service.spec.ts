@@ -229,6 +229,30 @@ describe("LayoutService", () => {
     expect(closed()).toEqual([DockSide.Right, DockSide.Left]);
   });
 
+  it("opens a dock the narrow window closed when a view moves into it", async () => {
+    await loadAsync(Layout.createDefault(registry).openView(LayoutFixture.search, registry));
+    service.setViewport(40, 40);
+    const before = closed();
+
+    service.place(LayoutFixture.search, new SideDropTarget(DockSide.Right));
+
+    expect([before, closed()]).toEqual([[DockSide.Right, DockSide.Left], [DockSide.Left]]);
+    expect(service.layout().dock(DockSide.Right).root?.groups.some(t => LayoutFixture.search.equals(t.active))).toBe(true);
+  });
+
+  it("gives the documents their room back when one opens or comes to the front while a dock is maximized", async () => {
+    await loadAsync(Layout.createDefault(registry));
+    service.setViewport(120, 60);
+    const widths = [(): void => service.openDocument(LayoutFixture.plan), (): void => service.openDocument(LayoutFixture.plan), (): void => service.activate(LayoutFixture.plan)].map(show => {
+      service.toggleMaximized(DockSide.Left);
+      const maximized = service.geometry().middle.width;
+      show();
+      return [maximized, service.geometry().middle.width > 30, service.layout().maximizedSide];
+    });
+
+    expect(widths).toEqual([[0, true, null], [0, true, null], [0, true, null]]);
+  });
+
   it("opens the bottom dock a short window closed from its toggle and keeps it open until the window grows so it would stay open anyway", async () => {
     await loadAsync(Layout.createDefault(registry).openView(LayoutFixture.terminal, registry));
     service.setViewport(120, 21.25);
