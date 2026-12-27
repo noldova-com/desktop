@@ -4523,22 +4523,21 @@ export class WebViewHostTests {
     const launcher = new FakeRuntimeLauncher(first, second);
     const [electron] = await WebViewHostTests.startWithAsync(launcher);
     const event = MainProcessStartFixture.trustedEvent("linux");
-    const openAsync = async (view: string, historyOf: string | null): Promise<FakeWebView> => {
-      await electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, null, new WebViewHistoryRules(null, false, historyOf, false, true).toJson());
+    const openAsync = async (view: string, historyOf: string | null, connection: FakeRuntimeConnection): Promise<FakeWebView> => {
+      await electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, new WebViewDownloadRules().toJson(), new WebViewHistoryRules(null, false, historyOf, false, true).toJson());
+      electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
+      await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, view, ["https://example.com"]);
       const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION);
       await WebViewHostTests.attachAsync(electron, view, guest.contents.id);
       return guest;
     };
-    electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
-    const closing = await openAsync("1", null);
-    await this.commandAsync(launcher, first, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+    const closing = await openAsync("1", null, first);
     closing.contents.show("https://example.com/a");
 
     launcher.listener?.onDisconnected(null);
     electron.ipcMain.send("desktop:webViewClose", event, "browser", "1");
     await Condition.waitAsync(() => WebViewHostTests.portAcknowledgements(second).length === 1);
-    const later = await openAsync("2", "1");
-    await this.commandAsync(launcher, second, WebViewAction.SetAllowedOrigins, "2", ["https://example.com"]);
+    const later = await openAsync("2", "1", second);
     await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "2", "https://example.com/home", true);
 
     Assert.areEqual("load https://example.com/home", later.contents.calls.join("|"));
