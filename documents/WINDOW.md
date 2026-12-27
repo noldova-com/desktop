@@ -221,6 +221,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - The saved layout restores the person's workspace, its toolbars, each view's and document's toolbar band and its docks, without opening unrelated content as a side effect, and keeps the place of a tab whose module is absent.
   Such a tab doesn't show, and the tab commands, a drop and the focus after a close go by the tabs that show: no command selects, passes or closes it, and Move to lists and numbers the groups that show.
   When the active tab closes or moves away, the most recently active tab that shows becomes active, and is saved so.
+  The same holds for the tab that shows in the place of an absent active one.
   A tab saved under a document's former name reopens as that document, as [MODULES.md](MODULES.md#former-names) says.
   It keeps each open document's title, so a restored or background tab shows its title before its module titles it again; a title the module gives wins.
   Documents the person, the shell or a module asks for while the saved layout loads open once it has loaded, in the order they were asked for, so the last one asked for ends in front, as when the layout was already there.
