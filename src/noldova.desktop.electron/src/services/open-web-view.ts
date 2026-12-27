@@ -58,16 +58,19 @@ import { HeldWatchedKey } from "../models/held-watched-key.js";
 import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
 import { ScrollPosition } from "../models/scroll-position.js";
 import { WebViewAgentTurn } from "../models/web-view-agent-turn.js";
+import { WebViewAskedPage } from "../models/web-view-asked-page.js";
 import type { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import { WebViewNavigationRequest } from "../models/web-view-navigation-request.js";
+import { WebViewPageLead } from "../models/web-view-page-lead.js";
 import { WebViewPermissionState } from "../models/web-view-permission-state.js";
 import { WebViewPoint } from "../models/web-view-point.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WebViewScrollAnchor } from "../models/web-view-scroll-anchor.js";
+import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
@@ -94,6 +97,7 @@ import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewHistoryPress } from "./web-view-history-press.js";
 import { WebViewHistorySwipe } from "./web-view-history-swipe.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
+import { WebViewLedAddresses } from "./web-view-led-addresses.js";
 import { WebViewLinkWatch } from "./web-view-link-watch.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import { WebViewMouseReports } from "./web-view-mouse-reports.js";
@@ -112,6 +116,7 @@ import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewRefusals } from "./web-view-refusals.js";
 import { WebViewSecurityKey } from "./web-view-security-key.js";
+import { WebViewSentForms } from "./web-view-sent-forms.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewSmallVideo } from "./web-view-small-video.js";
@@ -162,6 +167,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private readonly attachWaits: Map<(guest: IWebViewContents) => void, (kind: WebViewFailureKind) => void> = new Map();
   private readonly lookupsSettled: (() => void)[] = [];
   private readonly redirects: Set<number> = new Set();
+  private readonly sentForms: WebViewSentForms = new WebViewSentForms();
+  private readonly led: WebViewLedAddresses;
   private readonly pagePolicies: Map<number, WebViewNavigationPolicy> = new Map();
   private noteRelayKeySent: (() => void) | null = null;
   private accessKeyPress: IKeyStroke | null = null;
@@ -211,8 +218,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private touchPoints: readonly unknown[] = [];
   private uncountedInputs: number = 0;
   private refusedPages: ReadonlyMap<number, string> = new Map();
+  private pageLead: WebViewPageLead | null = null;
+  private shownLead: WebViewPageLead | null = null;
+  private askedPage: WebViewAskedPage | null = null;
   private admittedPages: ReadonlyMap<number, string> = new Map();
-  private openPageCalls: number = 0;
   private navigationWaits: Set<() => void> = new Set();
   private mainFrameId: string | null = null;
   private isNavigating: boolean = false;
@@ -383,6 +392,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.keeper = keeper;
     this.formGuard = new WebViewFormGuard(info.id, keeper.keepsFormText, keeper.saved, waitAsync, log, () => this.noteSessionChange());
     this.saved = keeper.saved;
+    this.led = new WebViewLedAddresses(keeper.saved?.history ?? null);
     this.isSavedPending = !Object.isNull(keeper.saved);
     this.lastInput = undefined;
     this.lastPress = undefined;
@@ -440,6 +450,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   public get navigationPolicy(): WebViewNavigationPolicy {
     return this.policy;
+  }
+
+  public get offersLocal(): boolean {
+    return this.local.isOffered;
   }
 
   public get personPolicy(): WebViewNavigationPolicy {
@@ -832,7 +846,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy, countsAsPress: boolean = false,
-    keepsAsking: boolean = false, opensLocal: boolean = false): Promise<JsonObject | null> {
+    keepsAsking: boolean = false, opensLocal: boolean = false, lead: WebViewPageLead | null = null): Promise<JsonObject | null> {
     if (keepsAsking)
       this.permissions.noteControl();
     if (isOpening)
@@ -843,8 +857,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return this.holdSiteAsync().then(() => this.isClosed ? null : OpenWebView.started());
     if (!isOpening && url === Resources.blankPage)
       this.leaveSite();
-    const opensNames = opensLocal && (countsAsPress || !keepsAsking || isOpening && url === this.saved?.history.currentUrl);
-    return this.loadAskedAsync(url, isOpening, policy.openingLocal(opensLocal, opensNames), isOpening ? this.loadedAsk : this.askedCount, countsAsPress,
+    lead?.note(url);
+    const opensNames = opensLocal && Object.isNull(lead) && (countsAsPress || !keepsAsking || isOpening && url === this.saved?.history.currentUrl);
+    return this.loadAskedAsync(url, isOpening, policy.openingLocal(opensLocal || !Object.isNull(lead), opensNames).ledBy(lead), isOpening ? this.loadedAsk : this.askedCount, countsAsPress,
       countsAsPress && !keepsAsking && !this.isControlAsked ? this.permissions.controlCount : null);
   }
 
@@ -911,7 +926,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.downloads.expect(countsAsPress ? this.askedLoad : null);
       this.permissions.expect(this.askedLoad, controls);
       if (Object.isNull(behind) || guest.getURL().length > 0)
-        void guest.loadURL(url).catch(() => undefined);
+        void guest.loadURL(url, policy.lead?.form).catch(() => undefined);
       else
         void this.loadOverAsync(guest, behind.leadTo(url), url);
     });
@@ -998,7 +1013,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.navigationCount += 1;
         this.startLoad(contents, isPersons, () => {
           this.loadingPolicy = policy;
-          this.expectLocal(url, policy);
+          this.expectLocal(url, policy.ledBy([this.pageLead, this.shownLead].find(t => t?.isAt(url)) ?? null));
           contents.reload();
         });
         if (!isFormLoading && contents.isLoading())
@@ -1192,11 +1207,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.focus.noteRequest(request.id);
       this.printGuard.noteLeave(request.id);
     }
-    const policy = isPage && isRedirect
-      ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? new WebViewNavigationPolicy(this.policy.origins)
-      : isPage ? this.loadingPolicy ?? this.policy : this.policy;
+    const policy = isPage ? this.findPagePolicy(request, isRedirect) : this.policy;
     const isAdmitted = isFrame && !isRedirect && this.takesAdmittedPage(request);
-    const local = this.local.judge(request, isRedirect);
+    const local = this.local.judge(request, isRedirect, policy);
     const allows = isAdmitted
       || this.admits(request, policy, local) && await this.connectsAsync(request.url, policy, isPage || isFrame, local, request) && this.admits(request, isPage ? policy : this.policy, local);
     if (this.guest !== guest || !allows) {
@@ -1207,6 +1220,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     }
     if (isPage) {
       this.pagePolicies.set(request.id, policy);
+      policy.lead?.note(request.url);
+      this.pageLead = policy.lead;
+      if (policy.lead?.isFromAnotherSite === true && !Object.isNull(this.check.findLocalOrigin(request.url)))
+        this.led.note(request.url);
       this.filtering.startLoad(request);
     }
     const [answer] = await Promise.all([
@@ -1218,6 +1235,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.endRequest(request.id);
     this.endRefusedLoad(request.id);
     return { cancel: true };
+  }
+
+  public findLead(request: IWebViewRequest): WebViewPageLead | null {
+    return request.resourceType === Resources.mainFrameResource && !Object.isNull(this.check.findLocalOrigin(request.url)) ? this.pagePolicies.get(request.id)?.lead ?? null : null;
+  }
+
+  public takeForm(id: string, url: string): WebViewSentForm | null {
+    return this.sentForms.take(id, url, this.now());
   }
 
   public async judgeResponseAsync(request: IWebViewRequest): Promise<IWebViewResponseAnswer> {
@@ -1376,8 +1401,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (load.guest.isLoading())
       load.guest.stop();
     this.loadingPolicy = load.policy;
+    load.policy.lead?.note(load.url);
     this.expectLocal(load.url, load.policy);
-    void load.guest.loadURL(load.url).catch(() => undefined);
+    void load.guest.loadURL(load.url, load.policy.lead?.form).catch(() => undefined);
     return true;
   }
 
@@ -1832,6 +1858,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         return;
       this.siteUse.noteDocument(guest, url ?? guest.getURL());
       this.local.noteShown(url ?? guest.getURL());
+      this.shownLead = this.pageLead?.isAt(url ?? guest.getURL()) === true ? this.pageLead : null;
       this.dismissal.noteNavigation();
       this.pressedLink = null;
       this.boxes.noteDocument();
@@ -2104,7 +2131,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private readCommittedHistory(): WebViewHistory | null {
     const guest = this.guest;
-    return Object.isNull(guest) || guest.isDestroyed() || guest.getURL() !== this.committedUrl ? null : guest.readHistory();
+    return Object.isNull(guest) || guest.isDestroyed() || guest.getURL() !== this.committedUrl ? null : this.led.mark(guest.readHistory());
   }
 
   private findPendingScroll(guest: IWebViewContents): ScrollPosition | null {
@@ -2268,7 +2295,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private goToAsync(url: string | undefined, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
-    return Object.isUndefined(url) ? Promise.resolve(null) : this.loadAskedAsync(url, false, policy, this.loadedAsk, false, null);
+    return Object.isUndefined(url) ? Promise.resolve(null) : this.loadAskedAsync(url, false, this.ledAgain(url, policy), this.loadedAsk, false, null);
   }
 
   private static latestAddress(requests: readonly WebViewNavigationRequest[]): WebViewNavigationRequest | undefined {
@@ -2334,7 +2361,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.committedUrl = allowed;
       this.restored = saved.history.entries.map(t => t.url);
       this.isStarted = true;
-      answer = this.beginRestore(guest, saved.history, saved.scroll, policy);
+      answer = this.beginRestore(guest, saved.history, allowed, saved.scroll, policy);
     }
     else {
       if (Object.isUndefined(address) && !Object.isNull(saved) && !this.isSavedRefused)
@@ -2393,16 +2420,16 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return null;
     if (!isRestorable)
       return this.goToAsync(this.committedUrl, policy);
-    return this.beginRestore(guest, kept, scroll, policy);
+    return this.beginRestore(guest, kept, url, scroll, policy);
   }
 
-  private beginRestore(guest: IWebViewContents, kept: WebViewHistory, scroll: ScrollPosition | null, policy: WebViewNavigationPolicy): JsonObject {
+  private beginRestore(guest: IWebViewContents, kept: WebViewHistory, url: string, scroll: ScrollPosition | null, policy: WebViewNavigationPolicy): JsonObject {
     const count = this.navigationCount;
     const inputs = this.inputCount;
     this.isCrashed = false;
     this.pendingScroll = Object.isNull(scroll) ? null : { guest, scroll, url: kept.currentUrl, count, inputs };
     this.loadingPolicy = policy;
-    this.expectLocal(kept.currentUrl, policy);
+    this.expectLocal(url, this.ledAgain(url, policy));
     this.restoring = guest;
     const restored = guest.restoreHistoryAsync(kept).finally(() => {
       if (this.restoring === guest)
@@ -2560,7 +2587,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.boxes.noteHistoryMove();
     this.startLoad(guest, isPersons, () => {
       this.loadingPolicy = policy;
-      this.expectLocal(url, policy);
+      this.expectLocal(url, this.ledAgain(url, policy));
       move();
     });
     return OpenWebView.started();
@@ -2659,7 +2686,25 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return await this.session.resolveProxyAsync(url).catch(() => String.empty) === Resources.directProxy;
   }
 
-  private expectLocal(url: string | null, policy: WebViewNavigationPolicy): void {
+  private findPagePolicy(request: IWebViewRequest, isRedirect: boolean): WebViewNavigationPolicy {
+    const policy = isRedirect
+      ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? new WebViewNavigationPolicy(this.policy.origins)
+      : (this.loadingPolicy ?? this.policy).ledBy(this.takeLead(request.url));
+    return Object.isNull(policy.lead) && Object.isNull(this.check.findLocalOrigin(request.url)) ? policy.ledBy(new WebViewPageLead(null, null)) : policy;
+  }
+
+  private takeLead(url: string): WebViewPageLead | null {
+    const asked = this.askedPage;
+    this.askedPage = null;
+    return asked?.isAt(url) === true ? asked.lead : this.led.findLead(url);
+  }
+
+  private ledAgain(url: string, policy: WebViewNavigationPolicy): WebViewNavigationPolicy {
+    return policy.ledBy(this.led.findLead(url) ?? policy.lead);
+  }
+
+  private expectLocal(url: string, policy: WebViewNavigationPolicy): void {
+    this.askedPage = new WebViewAskedPage(url, policy.lead);
     this.local.expect(url, policy);
     if (this.local.opensName)
       this.closePopUp();
@@ -2689,7 +2734,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (!navigation.isMainFrame && this.takesRefusedPage(navigation))
       return;
     const pressed = this.pressedLink;
-    const local = this.local.findNavigation(navigation);
+    const local = this.local.findNavigation(navigation, this.policy);
     const isSentAgain = this.isFormSentAgain && navigation.url === guest.getURL();
     if (navigation.isMainFrame) {
       this.isFormSentAgain = false;
@@ -2704,6 +2749,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.local.startNavigation(navigation, local);
       if (navigation.isMainFrame) {
         this.loadingPolicy = this.policy;
+        const initiator = WebViewFrameValues.readOne(() => navigation.initiator?.origin) ?? String.empty;
+        const target = this.check.findLocalOrigin(navigation.url);
+        if (!Object.isNull(target) && Object.isNull(this.check.findLocalOrigin(initiator)))
+          this.led.note(navigation.url);
+        this.askedPage = new WebViewAskedPage(navigation.url, initiator === target ? null : this.led.findLead(navigation.url));
         const isFromLink = pressed === navigation.url && this.hasLinkPress() && !Object.isNull(navigation.frame) && navigation.initiator?.frameTreeNodeId === navigation.frame.frameTreeNodeId;
         this.boxes.notePageLoad((isSentAgain || isFromLink) && !this.isControlAsked);
         if (isFromLink)
@@ -2786,11 +2836,13 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (!this.takesWindowRequest(details.url, now))
       return this.refuse(Resources.newWindowRequest);
     const origin = URL.parse(details.referrer.url)?.origin ?? Resources.nullOrigin;
+    const form = Object.isNull(this.check.findLocalOrigin(details.url)) ? null : this.sentForms.keep(details, now);
     const request: JsonObject = {
       [Resources.addressField]: details.url,
       [Resources.hadRecentInputField]: this.hadInput(now),
       [Resources.originField]: origin === Resources.nullOrigin ? null : origin,
       ...Object.isUndefined(details.disposition) ? {} : { [Resources.dispositionField]: details.disposition },
+      ...Object.isNull(form) ? {} : { [Resources.formField]: form },
       [Resources.fromPressField]: this.takePress(now)
     };
     this.answerInOrder(guest, this.readLink(guest, details.url), isFromLink => this.emit(WebViewEventKind.NewWindowRequested, { ...request, [Resources.fromLinkField]: isFromLink }));
@@ -2811,7 +2863,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const isPressed = !Object.isUndefined(this.lastPress) && now - this.lastPress <= Resources.recentInputMilliseconds && this.pressRelays === this.relays
       && this.relayedInputs === 0;
     if (!this.declaration.popUps || details.disposition !== Resources.newWindowDisposition || asked.length === 0 || features.some(t => Resources.noOpenerFeatures.includes(t))
-      || !Object.isNull(this.popUp) || this.local.opensName || details.url.length > Resources.webViewAddressLimit || !isPressed || !(details.url.length === 0 || this.permits(details.url, this.policy)))
+      || !Object.isNull(this.popUp) || this.local.opensName || details.url.length > Resources.webViewAddressLimit || !isPressed
+      || !(details.url.length === 0 || !Object.isNull(this.local.offersPage(details.url, this.policy)) || this.permits(details.url, this.policy)))
       return false;
     this.lastPress = undefined;
     this.popUpAddresses.note(details.url);
@@ -2984,12 +3037,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private startPageCall(): void {
-    this.openPageCalls += 1;
     this.input(Resources.inputStartKind);
   }
 
   private endPageCall(): void {
-    this.openPageCalls -= 1;
     this.input(Resources.inputEndKind);
   }
 
@@ -3186,7 +3237,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.siteUse.notePress(type, isHeld);
       }
     }
-    if (this.openPageCalls > 0 && isPress && this.uncountedInputs === 0)
+    if (isPress && this.uncountedInputs === 0)
       this.input(Resources.inputPressKind);
   }
 

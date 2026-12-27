@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import type { NavigationEntry } from "electron";
 
+import type { IWebViewHistoryEntry } from "../interfaces/i-web-view-history-entry.js";
 import { Resources } from "../resources.js";
 import { ScrollPosition } from "./scroll-position.js";
 import { WebViewHistory } from "./web-view-history.js";
@@ -29,10 +29,14 @@ export class WebViewSavedSession {
   public static parse(text: string): WebViewSavedSession {
     const reader = JsonReader.parse(text);
     const isJudged = reader.hasField(Resources.versionField) && reader.readInteger(Resources.versionField) === Resources.webViewSessionVersion;
-    const entries = reader.readObjectArray(Resources.entriesField).map(t => WebViewSavedSession.readEntry(t)).map(t => isJudged ? t : WebViewSavedSession.withoutState(t));
+    const entries = reader.readObjectArray(Resources.entriesField).map(t => WebViewSavedSession.readEntry(t)).map(t => isJudged ? t : WebViewSavedSession.withState(t, undefined));
     const scroll = reader.hasField(Resources.scrollField) ? reader.readObject(Resources.scrollField) : null;
     return new WebViewSavedSession(new WebViewHistory(entries, reader.readInteger(Resources.indexField)),
       Object.isNull(scroll) ? null : WebViewSavedSession.readScroll(scroll));
+  }
+
+  public static withState(entry: IWebViewHistoryEntry, state: string | undefined): IWebViewHistoryEntry {
+    return { url: entry.url, title: entry.title, ...entry.isLed === true ? { isLed: true } : {}, ...Object.isUndefined(state) ? {} : { pageState: state } };
   }
 
   public limit(): WebViewSavedSession {
@@ -52,7 +56,7 @@ export class WebViewSavedSession {
   }
 
   public withoutStates(): WebViewSavedSession {
-    return new WebViewSavedSession(new WebViewHistory(this.history.entries.map(t => WebViewSavedSession.withoutState(t)), this.history.index), this.scroll);
+    return new WebViewSavedSession(new WebViewHistory(this.history.entries.map(t => WebViewSavedSession.withState(t, undefined)), this.history.index), this.scroll);
   }
 
   public after(cleared: ReadonlySet<string>, revisited: ReadonlySet<string>, search: WebViewStateSearch = new WebViewStateSearch()): WebViewSavedSession | null {
@@ -61,7 +65,7 @@ export class WebViewSavedSession {
       return null;
     const left = entries.filter(t => !cleared.has(t.url));
     const naming = search.find(left.flatMap(t => t.pageState ?? []));
-    const rest = left.map(t => revisited.has(t.url) || naming.has(t.pageState ?? String.empty) ? WebViewSavedSession.withoutState(t) : t);
+    const rest = left.map(t => revisited.has(t.url) || naming.has(t.pageState ?? String.empty) ? WebViewSavedSession.withState(t, undefined) : t);
     const earlier = entries.slice(0, index).filter(t => !cleared.has(t.url));
     return new WebViewSavedSession(new WebViewHistory(rest, earlier.length), this.scroll);
   }
@@ -73,7 +77,7 @@ export class WebViewSavedSession {
   }
 
   public withActiveOnly(): WebViewSavedSession {
-    const active = this.history.entries.slice(this.history.index, this.history.index + 1).map(t => WebViewSavedSession.withoutState(t));
+    const active = this.history.entries.slice(this.history.index, this.history.index + 1).map(t => WebViewSavedSession.withState(t, undefined));
     return new WebViewSavedSession(new WebViewHistory(active, 0), this.scroll);
   }
 
@@ -81,7 +85,8 @@ export class WebViewSavedSession {
     const entries = this.history.entries.map((t): JsonObject => ({
       [Resources.addressField]: t.url,
       [Resources.titleField]: t.title,
-      ...Object.isUndefined(t.pageState) ? {} : { [Resources.pageStateField]: t.pageState }
+      ...Object.isUndefined(t.pageState) ? {} : { [Resources.pageStateField]: t.pageState },
+      ...t.isLed === true ? { [Resources.isLedField]: true } : {}
     }));
     return JSON.stringify({
       [Resources.versionField]: Resources.webViewSessionVersion,
@@ -100,12 +105,9 @@ export class WebViewSavedSession {
     return { [Resources.xField]: x, [Resources.yField]: y, ...Object.isNull(anchor) ? {} : { [Resources.anchorField]: anchor.toJson() } };
   }
 
-  private static withoutState(entry: NavigationEntry): NavigationEntry {
-    return { url: entry.url, title: entry.title };
-  }
-
-  private static readEntry(reader: JsonReader): NavigationEntry {
-    const entry = { url: reader.readString(Resources.addressField), title: reader.readString(Resources.titleField) };
+  private static readEntry(reader: JsonReader): IWebViewHistoryEntry {
+    const isLed = reader.hasField(Resources.isLedField) && reader.readBoolean(Resources.isLedField);
+    const entry = { url: reader.readString(Resources.addressField), title: reader.readString(Resources.titleField), ...isLed ? { isLed } : {} };
     return reader.hasField(Resources.pageStateField) ? { ...entry, pageState: reader.readString(Resources.pageStateField) } : entry;
   }
 }

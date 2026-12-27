@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IWindowOpenBody } from "./i-window-open-body.js";
+
 export interface IWindowOpenDetails {
   readonly url: string;
   readonly referrer: { readonly url: string };
   readonly disposition?: string;
   readonly features?: string;
+  readonly postBody?: IWindowOpenBody | null;
 }

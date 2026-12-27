@@ -21,7 +21,7 @@ export class WebViewSavedSessionTests {
   @TestMethod
   public readsBackTheEntriesTheActiveOneTheirPageStateAndTheScrollPositionItFormats(): void {
     const session = new WebViewSavedSession(new WebViewHistory([
-      { url: "https://example.com/a", title: "A", pageState: "state" }, { url: "https://example.com/b", title: "B" }
+      { url: "https://example.com/a", title: "A", pageState: "state" }, { url: "https://example.com/b", title: "B", isLed: true }
     ], 1), new ScrollPosition(0, 640, new WebViewScrollAnchor("p", 4294967295, -12.5)));
 
     const read = WebViewSavedSession.parse(session.format());

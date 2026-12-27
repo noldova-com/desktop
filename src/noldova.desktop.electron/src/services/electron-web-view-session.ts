@@ -15,6 +15,7 @@ import { type Session, webContents } from "electron";
 
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
+import type { IWebViewCookie } from "../interfaces/i-web-view-cookie.js";
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
@@ -199,6 +200,10 @@ export class ElectronWebViewSession implements IWebViewSession {
     catch (error) {
       throw new ProfileNotClearedException(new ExceptionOptions(error));
     }
+  }
+
+  public async readCookiesAsync(url: string): Promise<readonly IWebViewCookie[]> {
+    return (await this.profile.cookies.get({ url })).map(({ name, sameSite }) => ({ name, sameSite }));
   }
 
   public openStorageReader(): IWebViewStorageReader {

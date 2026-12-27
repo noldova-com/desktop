@@ -5421,6 +5421,81 @@ export interface IWindowOpenDetails {
    * The window features the page asked for, such as `popup` or `noopener`, comma separated, as Electron gives them.
    */
   readonly features?: string;
+
+  /**
+   * The form the page sends to the address, or null or absent when it sends none.
+   */
+  readonly postBody?: IWindowOpenBody | null;
+}
+
+/**
+ * The body of a form that a page sends into a new window, as Electron's window open handler receives it.
+ */
+export interface IWindowOpenBody {
+  /**
+   * The body's content type, such as `application/x-www-form-urlencoded`.
+   */
+  readonly contentType: string;
+
+  /**
+   * What separates the parts of a `multipart/form-data` body.
+   */
+  readonly boundary?: string;
+
+  /**
+   * The body's parts: `rawData` with its bytes, or a file or blob without them.
+   */
+  readonly data: readonly { readonly type: string; readonly bytes?: Uint8Array }[];
+}
+
+/**
+ * A form that a page sends to an address on this computer or its network, kept until the view that opens the address sends it.
+ */
+export declare class WebViewSentForm {
+  /**
+   * The address the form goes to.
+   */
+  public readonly address: string;
+
+  /**
+   * The body's content type, with its boundary when it has one.
+   */
+  public readonly contentType: string;
+
+  /**
+   * The body's parts, in their order.
+   */
+  public readonly body: readonly Uint8Array[];
+
+  /**
+   * Initializes a new instance of the {@link WebViewSentForm} class.
+   *
+   * @param address The address the form goes to.
+   * @param contentType The body's content type, with its boundary when it has one.
+   * @param body The body's parts, in their order.
+   * @example
+   * ```ts
+   * import { WebViewSentForm } from "@noldova/desktop.electron";
+   *
+   * export const form: WebViewSentForm = new WebViewSentForm("http://127.0.0.1:1455/", "application/x-www-form-urlencoded", [new TextEncoder().encode("code=1")]);
+   * ```
+   */
+  public constructor(address: string, contentType: string, body: readonly Uint8Array[]);
+}
+
+/**
+ * A cookie of a session, without its value.
+ */
+export interface IWebViewCookie {
+  /**
+   * The cookie's name; empty when it has none.
+   */
+  readonly name: string;
+
+  /**
+   * To which requests of other sites the cookie goes, as Electron names it: `strict`, `lax`, `unspecified` or `no_restriction`.
+   */
+  readonly sameSite: string;
 }
 
 /**
@@ -5631,13 +5706,24 @@ export interface IWebViewMouseEvent {
 }
 
 /**
+ * A page in a `<webview>` page's history.
+ */
+export interface IWebViewHistoryEntry extends NavigationEntry {
+  /**
+   * Whether another site led the view to this address on this computer or its network, so a return to it counts as that site's request. Absent
+   * for every other entry.
+   */
+  readonly isLed?: boolean;
+}
+
+/**
  * A page's history, as a `<webview>` page restores it on a page that hasn't loaded yet: each entry's address, title and Chromium page state, with its form values and scroll position.
  */
 export declare class WebViewHistory {
   /**
    * The entries, oldest first, copied from those the history was given.
    */
-  public readonly entries: readonly NavigationEntry[];
+  public readonly entries: readonly IWebViewHistoryEntry[];
   /**
    * The current entry's index.
    */
@@ -5655,7 +5741,7 @@ export declare class WebViewHistory {
    * export const history: WebViewHistory = new WebViewHistory([{ url: "https://example.com/", title: "Example" }], 0);
    * ```
    */
-  public constructor(entries: readonly NavigationEntry[], index: number);
+  public constructor(entries: readonly IWebViewHistoryEntry[], index: number);
 
   /**
    * The current entry's address, or `null` when the index is outside the entries.
@@ -5726,6 +5812,7 @@ export interface IWebViewContents {
    * Starts loading an address.
    *
    * @param url The address.
+   * @param form A form to send to the address, when the load sends one.
    * @returns A promise that settles when the load ends; a failed load also reports `did-fail-load`.
    * @example
    * ```ts
@@ -5736,7 +5823,7 @@ export interface IWebViewContents {
    * }
    * ```
    */
-  loadURL(url: string): Promise<void>;
+  loadURL(url: string, form?: WebViewSentForm | null): Promise<void>;
 
   /**
    * Starts the process of a page that has loaded nothing, so the page's debugger answers before its first load.
@@ -6900,6 +6987,14 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void;
+
+  /**
+   * Reads which cookies the session has for an address, without their values.
+   *
+   * @param url The address.
+   * @returns The cookies.
+   */
+  readCookiesAsync(url: string): Promise<readonly IWebViewCookie[]>;
 
   /**
    * Judges every request of the session once its headers are known.

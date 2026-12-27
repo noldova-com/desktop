@@ -628,8 +628,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return this.webViewAttached;
   }
 
-  public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean): Promise<unknown> {
-    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}${keepsAsking ? " asking" : String.empty}${opensLocal ? " local" : String.empty}`);
+  public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
+    pageOrigin?: string | null, form?: string): Promise<unknown> {
+    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}${keepsAsking ? " asking" : String.empty}${opensLocal ? " local" : String.empty}${Object.isUndefined(pageOrigin) ? String.empty : ` of ${pageOrigin}`}${Object.isUndefined(form) ? String.empty : ` with ${form}`}`);
     return Promise.resolve(this.webViewAnswer);
   }
 

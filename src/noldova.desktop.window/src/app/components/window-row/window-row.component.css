@@ -29,6 +29,10 @@
   --nol-window-row-actions: var(--nol-title-bar);
 }
 
+:host(.nol-window-row-under-pane) {
+  app-region: no-drag;
+}
+
 :host-context(.nol-window-faded) {
   background-color: color-mix(in srgb, var(--nol-title-bar) var(--nol-window-opacity), transparent);
   --nol-window-row-actions: transparent;

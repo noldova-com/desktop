@@ -10,6 +10,7 @@ import type { WebViewKeyAccount } from "@noldova/desktop.protocol";
 
 import type { IPreventableEvent } from "./i-preventable-event.js";
 import type { ISpellCheckHost } from "./i-spell-check-host.js";
+import type { IWebViewCookie } from "./i-web-view-cookie.js";
 import type { IWebViewDownloadItem } from "./i-web-view-download-item.js";
 import type { IWebViewHeadersAnswer } from "./i-web-view-headers-answer.js";
 import type { IWebViewPermissionRequest } from "./i-web-view-permission-request.js";
@@ -26,6 +27,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   setDevicePermissionHandler(handler: () => boolean): void;
   setDisplayMediaRequestHandler(handler: (webContentsId: number | null, refuse: () => void) => void): void;
   onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void;
+  readCookiesAsync(url: string): Promise<readonly IWebViewCookie[]>;
   onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void;
   onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void;
   onResponseStarted(listener: (response: IWebViewRequest) => void): void;

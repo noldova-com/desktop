@@ -23,7 +23,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable` and `isProxied`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
+| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable` and `isProxied`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). `pageOrigin` and `form`, optional too, say that [a page chose it](#a-local-address-the-person-opens). |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
@@ -462,7 +462,10 @@ The mouse's side buttons and the system's keys for back and forward are the pane
   It goes on to the view's page as sent, even when the module declares or watches it, and never raises `Key` or `WatchedKey`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
 ### Closing something open over a page
 
-While a page has the focus, its clicks and keys go to the page alone, so the window part doesn't notice a click or Escape there that should close something of its own, such as a list below its toolbar.
+A menu, a submenu, a popover and a list of the UI components close at the person's press in a page, as at one anywhere else outside them, and the page gets the press too: `OpenPanesService` tells each open one, also one a module's window part opens, so a module does nothing for it.
+A press the runtime part sends to the page closes none of them, and neither does a touch in a frame of another site.
+
+For anything else of its own, such as a list it draws below its toolbar itself, the window part doesn't notice a click or Escape in a page, since the clicks and keys of a page that has the focus go to the page alone.
 `handle.watchDismissal(listener)` waits for the first of them and calls the listener once, with a `WebViewDismissal`:
 
 | Reason | When |
@@ -613,7 +616,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
 | `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
-| `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
+| `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress`, `fromLink` and `form`. |
 
 ### A link the person pressed
 
@@ -670,7 +673,7 @@ The origin check refuses a frame's navigation, or a frame's load or redirect, as
 A link with `target="_blank"`, a form or a script's `window.open` in a view asks for a new window; the host never opens one.
 
 - A module whose `webViews.json` says `"newWindows": true` gets each request as a `NewWindowRequested` event of that view, through the window bridge's `subscribe` and the runtime's `onViewEvent`; any other module's requests stay refused, each with a `RequestRefused` event of `newWindow`.
-- The event holds the `address` the page asked for, resolved against the page; `hadRecentInput`; `origin`, the origin of the referrer the engine would send, or `null` when it sends none, such as for `noreferrer`, never a guess; `disposition`, how the engine would open it; `fromPress`; and `fromLink`.
+- The event holds the `address` the page asked for, resolved against the page; `hadRecentInput`; `origin`, the origin of the referrer the engine would send, or `null` when it sends none, such as for `noreferrer`, never a guess; `disposition`, how the engine would open it; `fromPress`; `fromLink`; and `form`.
 - `disposition` is the engine's own: `background-tab` for the person's middle click or Ctrl or Cmd click on a link, `foreground-tab` for a link's `target="_blank"` or a script's plain `window.open`, `new-window` for a `window.open` that asks for a popup or a Shift click on a link, and `default` or `other` otherwise.
   The engine takes it from the event the page is handling when it asks, so a page's own `auxclick` or `click` handler that runs during the person's middle click or Ctrl or Cmd click, on a link or any other element, gets `background-tab` for each `window.open` it makes, and one such click can bring several requests; a page's `window.open` at any other time, such as from a timer, gets `foreground-tab` or `new-window`.
   The host always sends it; the protocol accepts an event without it until 0.1.0, so a module's tests that build one without it keep passing within 0.0.x.
@@ -688,6 +691,9 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
   The host keeps the record in an isolated world of the page's main frame, which the page's scripts can't reach and the host reaches through the protocol, so it is there, and answers, while the page still loads: a listener there notes the last trusted click or middle click and the link it hit, and the host reads it, and uses it up, when a request comes after the person's press; such a request reaches the module once that read answers, in the order the requests came, and a request whose page has gone by then is dropped.
   The host puts the record in each page when it commits and again when it stops loading, so a click before that, or one the page stops before the record's listener sees it, gives `false`, the safe side.
   The protocol accepts an event without it until 0.1.0, read as `false`.
+- `form` names the form the page sends with the request, only for one to an address on this computer or its network, and without files and of at most 1 MB.
+  The module hands it back with [`pageOrigin`](#a-local-address-the-person-opens) when it opens the address in another view of the same module and profile, and that view sends the form; it counts once, for exactly that address, within a minute and while the view that asked is open.
+  Every other form that goes to a new window opens its address without what was filled in.
 - `hadRecentInput` is the host's own judgement, not the engine's user activation: it is true when the person's own key, mouse button or touch reached that view in the last 5 seconds, and input the runtime part relayed to the view never counts.
   A mouse button or a key counts wherever it lands in the page, a frame of another site included, since the host hears them through Electron's `before-mouse-event` and `before-input-event`, which the engine raises for each of the page's frames; a key the host keeps from the page, such as a shortcut it runs, doesn't count.
   The host hears a touch only through `input-event`, which the engine raises only for the page's own frame, and Electron offers no event for a touch in another frame, so a touch in a frame of another site doesn't count, a stated limit.
@@ -1436,7 +1442,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   If the runtime disconnects, each view returns to its explicit list until the runtime grants public navigation again.
   The module must wait for the restricted call to succeed before an agent acts.
   If the call fails, block the action.
-  An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens).
+  An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings; in an app that is a browser, also when [the person opens it](#a-local-address-the-person-opens) or a page leads its own tab there.
 - The engine names no page for the code of a worker that another worker starts and for a `data:` worker's code, only the origin that asked.
   Such a request goes out only when a page or pop-up of the profile shows that origin, in itself or in a frame, and every one that does would allow it: its allowed sites, the local network rule and its filter each count, so in a view an agent controls it never gets more than that view's page.
   The same pages judge its redirects and its response, and it's refused once none of them shows the origin any more.
@@ -1465,7 +1471,8 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 ### A local address the person opens
 
 In an app that is a web browser, an address on this computer or its network opens when the person opens it, without a place in the allowed origins.
-A page from the internet still can't reach it.
+A page can lead its own tab or pop-up there too, as in other browsers, which many sign-ins need: a tool waits at an address such as `http://127.0.0.1:1455`, and the sign-in's site leads back to it.
+Nothing else of a page from the internet reaches such an address: no frame, fetch, WebSocket, picture or script.
 
 - It holds only for the module the app names as its `browserModule` ([BUILD.md](BUILD.md)), in an app that names no `permissionsModule`, so one without agents, and only in a view open to public pages.
   The host checks this itself; in every other app the allowed origins alone decide.
@@ -1473,15 +1480,32 @@ A page from the internet still can't reach it.
   For a system link delivered through [`openBrowserLink`](MODULES.md#the-default-browser), use `opensLocal: true` together with `keepsAsking: true` and leave `countsAsPress` off.
   Another program chose the address, so a saved Allow does not grant access, and a [name of the local network](#a-name-of-the-local-network) doesn't open.
   Back, Forward and Reload from the window part count too, for the address in the view's history.
-  An address a refused redirect led to never comes into the history, so they don't open it.
-  This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.
   A navigation from the runtime part never does, and a restored session does in one case only: when the opening navigation has `opensLocal` and names exactly the address of the kept page.
   That page would load anyway then, so it comes back with its Back and Forward entries; Back and Forward to another local address among them are judged as in any view.
 - It counts for IP addresses, for `localhost` and the names under it, and for [names of the local network](#a-name-of-the-local-network), never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
+- A page's own move opens it without a word from the module: a link, a form, a script or the page's way back in the history, and a redirect of any page load.
+  A pop-up may start there or be led there; its page has that right for itself, not its opener.
+  This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.
+- A new tab a page asks for is the module's to open, with `handle.navigateAsync(url, { pageOrigin, form })`: `pageOrigin` is the `origin` of the [new-window request](#new-windows) and `form` its `form`.
+  With `pageOrigin`, the address opens under the same rules as one the page's own tab is led to.
+  A server on this computer or its network then gets the request as other browsers send one of another site's page: with `Sec-Fetch-Site: cross-site` and without the cookies it marked `SameSite=Strict`, and for a sent form also without those that aren't marked `SameSite=None`.
+  That holds after a redirect and for a reload too; a page of the same origin counts as `same-origin`.
+  Another port of the same host counts as `cross-site`, though other browsers call it `same-site` and send its Strict cookies.
+  A sent form names the page's origin in `Origin`, and `null` once a redirect left an origin or when `pageOrigin` is `null`.
+  Hand over `pageOrigin` for every address a page chose, also a public one, since it may lead on to this computer.
+  Without it, an address on this computer or its network is refused.
+- A redirect from an address on the internet to one on this computer or its network always counts as another site's request, whoever opened the first address: the person, a page, a restored tab or a module that left `pageOrigin` out.
+  So such a redirect leaves out the Strict cookies too where other browsers send them: from an address the person typed, and from the sign-in site a local tool's own page opened when that site leads straight back.
+- An address on this computer or its network that a site led the view to counts as that site's request again whenever the view returns to it, by Back, Forward, Reload or another page's own way back, and in a restored or copied tab.
+  A page of that address's own origin that links or goes back to it counts as that origin's, since it can ask for the address itself anyway.
+- A page can't lead to a [name of the local network](#a-name-of-the-local-network) this way.
 - It counts for that one load, and then for the page it shows: the page, with its frames and workers of the same origin, may load from that origin and move within it, until the view shows another site.
   The host goes by the origin that sent a request, not by the page the view shows, so a page that is being left gets nothing from it, and neither does a frame from another site, another port of the same host or a pop-up.
-- A redirect stays within the origin; only the person's own load may also go from `http:` to `https:` on the same host, as many routers do.
-  A redirect from an internet address to a local one is refused, also when the person typed the first.
+- A public name that leads to a local address stays refused, also after a redirect.
+- What this leaves open, as in other browsers: a site can lead the person to a page of their router, and can send a form there.
+- In a tab, a load of a port of the app's own endpoints is stopped and the page stays, so a page can tell such a port from one where nothing listens.
+  A pop-up led there shows the engine's error page, as at a port where nothing listens.
+  One port isn't on that list: on macOS, handing over an update opens one for a moment, which answers `404` to everything that doesn't bring its secret.
 - The view keeps nothing of it in its allowed origins, and it ends when the view returns to its list.
 
 ### A name of the local network
@@ -1498,6 +1522,8 @@ The person can open it by that name under the same rules as [a local address](#a
   A restored or copied tab opens the address of its kept page also with `keepsAsking`.
 - The opening passes only when the name leads to the local network alone: at least one private or IPv6 link-local address, and no other than those and public IPv6 addresses in one of this computer's own networks.
   Loopback, an IPv4 link-local address or any public IPv4 address among them refuses it.
+- A redirect stays within the name's origin; only the person's own load may also go from `http:` to `https:` on the same name, as many devices do.
+  It may also go to an IP address or `localhost`, as any page's move may.
 - The addresses are fixed at the opening, and a reload looks the name up anew.
   Each request of the page must lead to one of them, and each answer must come from one of them; an answer that names no address is refused.
 - The page's WebSockets are checked by a new lookup right before each, since the engine names no address for their answers.

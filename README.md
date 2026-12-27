@@ -461,6 +461,7 @@ The Test waits check refuses a fixed pause in any test file this table doesn't l
 | `src/noldova.desktop.runtime/tests/services/lifetime/runtime-host.test.ts` | Another holder releases the data directory, or publishes discovery, 200 ms after the runtime starts, so the runtime's wait for either is tested; and a first client connects only after a 20 ms monitor of the test's own has ended, past the runtime's 20 ms idle grace, so a first connect that comes after the grace is tested. |
 
 The check reads only a file's own code, so a pause inside the source a test writes for another process is outside it: the cli's `tests/fixtures/probe-build.fixture.ts`, listed above for its own rename retry, also writes a probe module whose runtime part and window part poll their marker files every 20 ms, and retry a rename every 50 ms while Windows holds the target, each until a limit.
+The electron package's `tests/e2e/fixtures/system-mouse.ts` is another: the script it writes for the system's own mouse waits 50 ms after each move, press and release, so the system takes them as a person's, one after the other, and not as one burst.
 
 The check treats these as fixed pauses, outside strings:
 
