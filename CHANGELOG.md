@@ -44,6 +44,7 @@ Each version's section is written by the pull request that changes the version, 
 - Clicking through a list that opens in a preview tab, such as changed files, no longer flashes an empty page between two items (#1572).
 - Next, Previous, Close and moving a tab go by the tabs that show, and the documents of a module that is off keep their tabs (#1538).
 - A document that is opened or chosen shows when a dock is maximized, and a view opened in a dock that a small window closed opens it (#1533).
+- In an app with browser-style tabs, a split window that opens under the mouse pointer shows each group's tabs above its own page at once (#1603).
 - A setting opened from the window's search gets the keyboard on its own control, never on Reset, and the search offers only what Settings shows (#1544).
 - In the window's search, Enter waits for the answer of the chosen filter, and a source that comes late is asked too (#1529).
 - In the window's search, an arrow key right after a letter moves among the new answers (#1578).
