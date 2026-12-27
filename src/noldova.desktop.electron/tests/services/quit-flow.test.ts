@@ -94,9 +94,9 @@ export class QuitFlowTests {
   }
 
   @TestMethod
-  @TestData("save", "ask,save,stop IfIdle,exit")
-  @TestData("stop", "ask,save,stop IfIdle,stop IfIdle,exit")
-  public async takesItsNoticeAwayAndQuitsByItselfOnceTheRuntimeAnswersAndASecondQuitOpensNoOther(step: string, calls: string): Promise<void> {
+  @TestData("save")
+  @TestData("stop")
+  public async takesItsNoticeAwayAndQuitsByItselfOnceTheRuntimeAnswersAndASecondQuitOpensNoOther(step: string): Promise<void> {
     const host = new FakeQuitHost();
     const prompt = new FakeQuitPrompt();
     const late = Promise.withResolvers<void>();
@@ -120,7 +120,7 @@ export class QuitFlowTests {
       Assert.isNull(cause);
       Assert.areEqual("notice Busy,none", prompt.shown.join(","));
       Assert.areEqual(0, host.watched.boxes.length);
-      Assert.areEqual(calls, host.calls.join(","));
+      Assert.areEqual("ask,save,stop IfIdle,exit", host.calls.join(","));
     }
     finally {
       mock.timers.reset();
