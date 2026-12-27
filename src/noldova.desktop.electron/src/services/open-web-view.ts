@@ -2287,10 +2287,25 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         request.refuse(this.answerRefusal(request.url, request.policy, reach));
       request = OpenWebView.latestAddress(requests);
     }
-    const loaded = Math.max(this.loadedAsk, request?.ask ?? 0);
-    for (const refused of requests)
-      refused.settleRefusal(refused.ask < loaded ? OpenWebView.started() : null);
     return request;
+  }
+
+  private async goToLatestAsync(first: WebViewNavigationRequest | undefined, requests: readonly WebViewNavigationRequest[]): Promise<JsonObject | null> {
+    let answer = await this.goToRequestAsync(first, requests);
+    let address = first;
+    while (!Object.isUndefined(address) && !Object.isNull(answer) && address.ask > this.loadedAsk) {
+      address.refuse(answer);
+      address = await this.findAllowedAsync(requests);
+      answer = Object.isUndefined(address) ? answer : await this.goToRequestAsync(address, requests);
+    }
+    return answer;
+  }
+
+  private settleWaiting(requests: readonly WebViewNavigationRequest[], answer: JsonObject | null): void {
+    for (const request of requests) {
+      request.settleRefusal(request.ask < this.loadedAsk ? OpenWebView.started() : null);
+      request.settle(answer);
+    }
   }
 
   private goToRequestAsync(address: WebViewNavigationRequest | undefined, requests: readonly WebViewNavigationRequest[]): Promise<JsonObject | null> {
@@ -2300,7 +2315,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private async goToNewerAsync(requests: readonly WebViewNavigationRequest[]): Promise<JsonObject> {
     const newer = requests.filter(t => t.ask > this.loadedAsk);
-    return await this.goToRequestAsync(await this.findAllowedAsync(newer), newer) ?? OpenWebView.started();
+    return await this.goToLatestAsync(await this.findAllowedAsync(newer), newer) ?? OpenWebView.started();
   }
 
   private async holdSiteAsync(): Promise<void> {
@@ -2348,12 +2363,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     else {
       if (Object.isUndefined(address) && !Object.isNull(saved) && !this.isSavedRefused)
         this.log(Resources.formatWebViewSessionRefused(this.info.module, this.info.id));
-      answer = await this.goToRequestAsync(address, waiting);
+      answer = await this.goToLatestAsync(address, waiting);
       if (this.navigationCount === count && this.isBound(guest) && !guest.isDestroyed())
         this.stayUnopened(guest, count);
     }
-    for (const request of waiting)
-      request.settle(answer);
+    this.settleWaiting(waiting, answer);
   }
 
   private stayUnopened(guest: IWebViewContents, count: number): void {
@@ -2388,10 +2402,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (this.lookupCount > 0)
       await this.lookupsAsync();
     const answer = this.navigationCount !== count ? await this.goToNewerAsync(waiting)
-      : waiting.length > 0 ? await this.goToRequestAsync(await this.findAllowedAsync(waiting), waiting)
+      : waiting.length > 0 ? await this.goToLatestAsync(await this.findAllowedAsync(waiting), waiting)
         : Object.isNull(kept) ? await this.goToAsync(this.committedUrl, policy) : await this.restoreAsync(guest, kept, scroll, policy);
-    for (const request of waiting)
-      request.settle(answer);
+    this.settleWaiting(waiting, answer);
   }
 
   private async restoreAsync(guest: IWebViewContents, kept: WebViewHistory, scroll: ScrollPosition | null, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {

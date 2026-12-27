@@ -3913,6 +3913,73 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false, "93.184.216.35", "127.0.0.1", "Started,Started", "load https://newer.example/")
+  @TestData(false, "127.0.0.1", "127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
+  @TestData(false, "127.0.0.1", "93.184.216.34", "Started,Refused https://newer.example", "load https://older.example/")
+  @TestData(true, "93.184.216.35", "127.0.0.1", "Started,Started", "load https://newer.example/")
+  @TestData(true, "127.0.0.1", "127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
+  @TestData(true, "127.0.0.1", "93.184.216.34", "Started,Refused https://newer.example", "load https://older.example/")
+  public async answersEachAddressAskedBeforeThePageForItselfUntilANewerOneLoads(isSaved: boolean, second: string, older: string, kinds: string, calls: string): Promise<void> {
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", isSaved ? saved : null);
+    const first = Promise.withResolvers<string[]>();
+    const lookup = Promise.withResolvers<string[]>();
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("example.com", ["93.184.216.36"]);
+    harness.session.addresses.set("older.example", [older]);
+    harness.session.lookups.set("newer.example", first.promise);
+
+    const answers = [harness.open.navigateAsync("https://older.example/"), harness.open.navigateAsync("https://newer.example/")];
+    const binding = harness.open.bindAsync(harness.contents, true);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("newer.example"));
+    harness.session.lookups.set("newer.example", lookup.promise);
+    first.resolve(["93.184.216.35"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.filter(t => t === "newer.example").length > 1);
+    lookup.resolve([second]);
+    const settled = await Promise.all(answers);
+    await binding;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(kinds, settled.map(t => [t?.["kind"], t?.["origin"]].filter(u => !Object.isUndefined(u)).join(" ")).join(","));
+    Assert.areEqual(calls, harness.contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).map(t => t.startsWith("restore") ? "restore" : t).join(","));
+  }
+
+  @TestMethod
+  @TestData("93.184.216.35", "Started,Started", "load https://newer.example/")
+  @TestData("127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
+  @TestData("Stop", "Started,Started", "")
+  public async keepsTheRefusalOfAnAddressBeforeASavedPageUntilANewerOneLoads(second: string, kinds: string, calls: string): Promise<void> {
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved);
+    const failing = Promise.withResolvers<string[]>();
+    const first = Promise.withResolvers<string[]>();
+    const lookup = Promise.withResolvers<string[]>();
+    harness.open.setAllowedOrigins([], true);
+    harness.session.addresses.set("example.com", ["93.184.216.36"]);
+    harness.session.lookups.set("newer.example", first.promise);
+    harness.session.lookups.set("older.example", failing.promise);
+
+    const older = harness.open.navigateAsync("https://older.example/");
+    const binding = harness.open.bindAsync(harness.contents, true);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("older.example"));
+    const newer = harness.open.navigateAsync("https://newer.example/");
+    failing.resolve(["127.0.0.1"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("newer.example"));
+    harness.session.lookups.set("newer.example", lookup.promise);
+    first.resolve(["93.184.216.35"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.filter(t => t === "newer.example").length > 1);
+    if (second === "Stop")
+      await harness.open.actAsync(WebViewAction.Stop);
+    lookup.resolve([second === "Stop" ? "93.184.216.35" : second]);
+    const settled = await Promise.all([older, newer]);
+    await binding;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(kinds, settled.map(t => [t?.["kind"], t?.["origin"]].filter(u => !Object.isUndefined(u)).join(" ")).join(","));
+    Assert.areEqual(calls, harness.contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).map(t => t.startsWith("restore") ? "restore" : t).join(","));
+  }
+
+  @TestMethod
   @TestData(true, "NoHistory", "restore")
   @TestData(false, "Started", "")
   public async stopsAFillingAddressBeforeThePageButNotTheHistoryItGetsBack(isSaved: boolean, kind: string, calls: string): Promise<void> {
