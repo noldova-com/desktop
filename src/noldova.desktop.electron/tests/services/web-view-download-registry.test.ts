@@ -575,6 +575,168 @@ export class WebViewDownloadRegistryTests {
   }
 
   @TestMethod
+  public async saysAPausedDownloadIsCancelledAtOnceAndEndsItOnceNoOtherOneRuns(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const [first, second, other] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem()];
+      for (const item of [first, second, other])
+        downloads.start(item);
+      for (const id of ["1", "2"])
+        await downloads.actAsync(id, WebViewDownloadAction.Pause);
+
+      for (const id of ["1", "2"])
+        await downloads.actAsync(id, WebViewDownloadAction.Cancel);
+      const states = downloads.list().map(t => t["state"]).join(",");
+      const paused = [first, second].map(t => `${t.getState()} ${String(t.isPaused())}`).join(",");
+      await writeFile(other.getSavePath(), "other");
+      other.finish("completed");
+      await downloads.settledAsync("3");
+      await Condition.waitAsync(async () => (await readdir(folder)).join(",") === "report.pdf");
+
+      Assert.areEqual("Cancelled,Cancelled,Progressing", states);
+      Assert.areEqual("progressing true,progressing true", paused);
+      for (const item of [first, second])
+        Assert.throws(() => item.getState(), TypeError);
+      Assert.areEqual("Cancelled,Cancelled,Completed", downloads.list().map(t => t["state"]).join(","));
+      Assert.areEqual("1:1,1:2,1:3,1:2,1:1,1:0", downloads.running.join(","));
+    });
+  }
+
+  @TestMethod
+  public async keepsNothingOfAPausedDownloadThatIsCancelledAndThenReceivesItsLastBytes(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const item = new FakeWebViewDownloadItem();
+      downloads.start(item);
+      downloads.start(new FakeWebViewDownloadItem());
+      await downloads.actAsync("1", WebViewDownloadAction.Pause);
+      await downloads.actAsync("1", WebViewDownloadAction.Cancel);
+
+      await writeFile(item.getSavePath(), "whole");
+      item.finish("completed");
+      await Condition.waitAsync(async () => (await readdir(folder)).length === 1);
+
+      Assert.areEqual("Cancelled,Progressing", downloads.list().map(t => t["state"]).join(","));
+      Assert.areEqual("true", (await readdir(folder)).map(t => String(t.startsWith(".download-"))).join(","));
+    });
+  }
+
+  @TestMethod
+  @TestData("listed", "Completed,Progressing", "1:Completed")
+  @TestData("removed", "Progressing", "1:Cancelled")
+  @TestData("closed", "Progressing", "1:Paused")
+  public async saysTheFileIsThereWhenACancelledDownloadHadAlreadyReachedThePlaceThePersonChose(row: string, states: string, reported: string): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const chosen = join(folder, "mine.pdf");
+      const item = new FakeWebViewDownloadItem();
+      downloads.start(item, WebViewDownloads.Ask);
+      item.setSavePath(chosen);
+      downloads.registry.start(row === "closed" ? 2 : 1, "browser", "2", new FakeWebViewDownloadItem(), WebViewDownloads.ToDownloads);
+      await downloads.actAsync("1", WebViewDownloadAction.Pause);
+      if (row === "closed")
+        downloads.registry.closeWindow(1);
+      else
+        await downloads.actAsync("1", WebViewDownloadAction.Cancel);
+      if (row === "removed")
+        await downloads.actAsync("1", WebViewDownloadAction.Remove);
+      const early = item.getState();
+
+      await writeFile(chosen, "whole");
+      item.finish("completed");
+      await FakeProgramHost.settleAsync();
+      const listed = [...downloads.list(), ...downloads.registry.list(2, "browser")];
+
+      Assert.areEqual("progressing", early);
+      Assert.areEqual(states, listed.map(t => t["state"]).join(","));
+      Assert.areEqual(row === "listed" ? chosen : undefined, listed[0]?.["path"]);
+      Assert.areEqual(reported, downloads.reports.at(-1));
+      Assert.areEqual("whole", await readFile(chosen, "utf8"));
+    });
+  }
+
+  @TestMethod
+  public async keepsACancelledPausedDownloadInTheEngineWhileTheOnlyOtherOneIsPaused(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const [first, second] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem()];
+      for (const item of [first, second])
+        downloads.start(item);
+      for (const id of ["1", "2"])
+        await downloads.actAsync(id, WebViewDownloadAction.Pause);
+
+      await downloads.actAsync("1", WebViewDownloadAction.Cancel);
+      const states = downloads.list().map(t => t["state"]).join(",");
+      const items = [first, second].map(t => `${t.getState()} ${String(t.isPaused())}`).join(",");
+      await downloads.actAsync("2", WebViewDownloadAction.Cancel);
+      await Condition.waitAsync(async () => (await readdir(folder)).length === 0);
+
+      Assert.areEqual("Cancelled,Paused", states);
+      Assert.areEqual("progressing true,progressing true", items);
+      for (const item of [first, second])
+        Assert.throws(() => item.getState(), TypeError);
+      Assert.areEqual("Cancelled,Cancelled", downloads.list().map(t => t["state"]).join(","));
+    });
+  }
+
+  @TestMethod
+  public async endsACancelledPausedDownloadOnceTheOneThatWaitsForThePersonIsInterrupted(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const [paused, waiting] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem()];
+      downloads.start(paused);
+      downloads.start(waiting, WebViewDownloads.ToDownloads, true);
+      await downloads.actAsync("1", WebViewDownloadAction.Pause);
+      await downloads.actAsync("1", WebViewDownloadAction.Cancel);
+      const early = paused.getState();
+
+      waiting.interrupt();
+      await Condition.waitAsync(async () => (await readdir(folder)).length === 1);
+
+      Assert.areEqual("progressing", early);
+      Assert.throws(() => paused.getState(), TypeError);
+      Assert.areEqual("Cancelled,Waiting", downloads.list().map(t => t["state"]).join(","));
+      Assert.areEqual("interrupted", waiting.getState());
+    });
+  }
+
+  @TestMethod
+  public async leavesTheDownloadsOfOtherWindowsAndPagesAloneWhenAWindowOrAPageGoes(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const [waiting, paused, other] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem()];
+      downloads.start(waiting, WebViewDownloads.ToDownloads, true);
+      downloads.start(paused, WebViewDownloads.ToDownloads, false, "2");
+      downloads.registry.start(2, "browser", "3", other, WebViewDownloads.ToDownloads);
+      await downloads.actAsync("2", WebViewDownloadAction.Pause);
+
+      downloads.registry.cancelWaiting("1");
+      const reported = downloads.reports.at(-1);
+      downloads.registry.closeWindow(1);
+      const states = [waiting, paused, other].map(t => t.getState()).join(",");
+      other.interrupt();
+      await Condition.waitAsync(async () => (await readdir(folder)).length === 1);
+
+      Assert.areEqual("1:Cancelled", reported);
+      Assert.areEqual("progressing,progressing,progressing", states);
+      for (const item of [waiting, paused])
+        Assert.throws(() => item.getState(), TypeError);
+      Assert.areEqual("interrupted", other.getState());
+    });
+  }
+
+  @TestMethod
+  public async endsACancelledPausedDownloadWithTheOthersWhenTheAppQuits(): Promise<void> {
+    await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
+      const [paused, other] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem()];
+      downloads.start(paused);
+      downloads.start(other);
+      await downloads.actAsync("1", WebViewDownloadAction.Pause);
+      await downloads.actAsync("1", WebViewDownloadAction.Cancel);
+
+      downloads.registry.release();
+
+      Assert.areEqual(0, (await readdir(folder)).length);
+      for (const item of [paused, other])
+        Assert.throws(() => item.getState(), TypeError);
+    });
+  }
+
+  @TestMethod
   public async asksWhereToSaveOnlyOnceAWaitingDownloadIsAllowedAndPutsItThere(): Promise<void> {
     await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
       const chosen = join(folder, "chosen", "mine.pdf");

@@ -729,6 +729,7 @@ export class Resources {
   public static readonly downloadUpdatedEvent: "updated" = "updated";
   public static readonly downloadDoneEvent: "done" = "done";
   public static readonly runningField: string = "running";
+  public static readonly downloadProgressingState: string = "progressing";
   public static readonly downloadCompletedState: string = "completed";
   public static readonly downloadCancelledState: string = "cancelled";
   public static readonly downloadInterruptedState: string = "interrupted";
