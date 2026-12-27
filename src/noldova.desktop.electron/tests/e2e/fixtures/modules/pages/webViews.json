@@ -24,6 +24,7 @@
   "watchedKeys": [{ "name": "pan", "keys": ["Space"] }],
   "history": true,
   "videoButton": true,
+  "securityKeys": true,
   "newWindows": true,
   "popUps": true,
   "permissions": ["Camera", "Microphone", "ClipboardRead"],

@@ -20,6 +20,7 @@ import { FilePresence } from "./file-presence.js";
 export class DeviceFileStore implements IDeviceFileStore {
   private readonly folder: string;
   private readonly file: string;
+  private readonly temporary: string;
   private working: Promise<unknown> = Promise.resolve();
 
   public constructor(folder: string, fileName: string) {
@@ -27,18 +28,22 @@ export class DeviceFileStore implements IDeviceFileStore {
 
     this.folder = folder;
     this.file = join(folder, fileName);
+    this.temporary = `${this.file}${Resources.temporarySuffix}`;
   }
 
   public readAsync(): Promise<JsonObject | null> {
     return this.runAsync(() => this.readNowAsync());
   }
 
-  public writeAsync(value: JsonObject): Promise<void> {
-    return this.runAsync(() => this.writeNowAsync(value));
+  public writeAsync(value: JsonObject, isLasting: boolean = false): Promise<void> {
+    return this.runAsync(() => this.writeNowAsync(value, isLasting));
   }
 
   public deleteAsync(): Promise<void> {
-    return this.runAsync(() => rm(this.file, { force: true }));
+    return this.runAsync(async () => {
+      await rm(this.temporary, { force: true });
+      await rm(this.file, { force: true });
+    });
   }
 
   private runAsync<T>(run: () => Promise<T>): Promise<T> {
@@ -53,10 +58,15 @@ export class DeviceFileStore implements IDeviceFileStore {
     return JsonReader.parse(await readFile(this.file, Resources.textEncoding)).toJson();
   }
 
-  private async writeNowAsync(value: JsonObject): Promise<void> {
-    const temporary = `${this.file}${Resources.temporarySuffix}`;
+  private async writeNowAsync(value: JsonObject, isLasting: boolean): Promise<void> {
     await FolderCreation.createAsync(this.folder);
-    await writeFile(temporary, JSON.stringify(value), Resources.textEncoding);
-    await rename(temporary, this.file);
+    try {
+      await writeFile(this.temporary, JSON.stringify(value), { encoding: Resources.textEncoding, mode: Resources.privateFileMode, flush: isLasting });
+      await rename(this.temporary, this.file);
+    }
+    catch (error) {
+      await Promise.allSettled([rm(this.temporary, { force: true })]);
+      throw error;
+    }
   }
 }

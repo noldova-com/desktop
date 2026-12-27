@@ -123,6 +123,12 @@ export class Resources {
   public static readonly clearNotificationsMember: string = "clearNotifications";
   public static readonly keyField: string = "key";
   public static readonly textField: string = "text";
+  public static readonly hasFilesField: string = "hasFiles";
+  public static readonly keptTextKeyLimit: number = 200;
+  public static readonly keptTextNameLimit: number = 500;
+  public static readonly keptTextLimit: number = 1_000_000;
+  public static readonly keptTextLabelTooLong: string = "The kept text's key or name is too long.";
+  public static readonly keptTextTooLong: string = "The kept text is too long.";
   public static readonly severityField: string = "severity";
   public static readonly openField: string = "open";
   public static readonly actionsField: string = "actions";
@@ -405,6 +411,11 @@ export class Resources {
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
   public static readonly videoButtonField: string = "videoButton";
+  public static readonly securityKeysField: string = "securityKeys";
+  public static readonly accountsField: string = "accounts";
+  public static readonly webViewKeyAccountsLimit: number = 100;
+  public static readonly webViewKeyAccountNameLimit: number = 200;
+  public static readonly webViewKeyAccountInvalid: string = "A security key's account needs an ID and a name of at most 200 characters.";
   public static readonly webViewHistoryKeys: readonly string[] = ["Alt+ArrowLeft", "Alt+ArrowRight"];
   public static readonly macWebViewHistoryKeys: readonly string[] = ["Mod+BracketLeft", "Mod+BracketRight"];
   public static readonly permissionsField: string = "permissions";

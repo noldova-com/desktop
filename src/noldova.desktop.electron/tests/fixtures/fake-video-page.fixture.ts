@@ -35,7 +35,7 @@ export class FakeVideoPage {
 
   public constructor() {
     const shared = {
-      document: this.document, EventTarget, Event, MouseEvent: FakePrintPress, SubmitEvent: FakeSubmitEvent, DOMException, URL, origin: "https://example.com",
+      document: this.document, visualViewport: new EventTarget(), EventTarget, Event, MouseEvent: FakePrintPress, SubmitEvent: FakeSubmitEvent, DOMException, URL, origin: "https://example.com",
       console: { warn: (t: unknown) => this.warnings.push(t) }, navigator: { userActivation: this.activation }
     };
     this.page = createContext({ ...shared, Document: FakePrintDocument, Element: FakePrintElement, HTMLVideoElement: FakeVideo, print: () => undefined });
@@ -47,11 +47,11 @@ export class FakeVideoPage {
         this.look = null;
       }
     });
-    runInContext(Resources.formatPrintWrapScript("key-1"), this.page);
+    runInContext(Resources.formatPrintWrapScript("key-1", true), this.page);
   }
 
   public judge(isControlled: boolean): void {
-    runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null), this.host);
+    runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null, true), this.host);
   }
 
   public noteHiddenButton(): void {

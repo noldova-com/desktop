@@ -120,13 +120,14 @@ export class QuitCoordinatorTests {
     const stranger = new FakeQuitPrompt();
     const coordinator = QuitCoordinatorTests.create(new WorkReport(["Indexing"], 1));
 
-    coordinator.dismiss(prompt);
+    const isDismissedBefore = coordinator.dismiss(prompt);
     const asking = coordinator.askAsync(prompt);
     await Condition.waitAsync(() => prompt.shown.length === 1);
-    coordinator.dismiss(stranger);
+    const isDismissedByStranger = coordinator.dismiss(stranger);
     const isAskingAfterStranger = prompt.shown.length === 1;
-    coordinator.dismiss(prompt);
+    const isDismissed = coordinator.dismiss(prompt);
 
+    Assert.areEqual("false,false,true", [isDismissedBefore, isDismissedByStranger, isDismissed].join(","));
     Assert.isTrue(isAskingAfterStranger);
     Assert.areEqual(QuitOutcome.Stay, await asking);
     Assert.areEqual("Indexing,none", prompt.shown.join(","));

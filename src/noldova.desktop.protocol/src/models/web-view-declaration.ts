@@ -24,7 +24,7 @@ import { WebViewWatchedKey } from "./web-view-watched-key.js";
 export class WebViewDeclaration {
   private static readonly FIELDS: readonly string[] = [Resources.methodsField, Resources.eventsField, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField,
     Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField,
-    Resources.historyField, Resources.videoButtonField];
+    Resources.historyField, Resources.videoButtonField, Resources.securityKeysField];
   private static readonly PERMISSIONS: readonly WebViewPermission[] = Object.values(WebViewPermission);
 
   public readonly methods: readonly WebViewMethod[];
@@ -41,12 +41,13 @@ export class WebViewDeclaration {
   public readonly permissions: readonly WebViewPermission[];
   public readonly history: boolean;
   public readonly videoButton: boolean;
+  public readonly securityKeys: boolean;
 
   public constructor(methods: readonly WebViewMethod[] = [], events: readonly string[] = [], keys: readonly WebViewKey[] = [], newWindows: boolean = false,
     loadingKeys: readonly WebViewKey[] = [], watchedKeys: readonly WebViewWatchedKey[] = [],
     filter: WebViewFilterDeclaration | null = null, privacy: WebViewPrivacyDeclaration | null = null, popUps: boolean = false,
     browser: WebViewBrowser | null = null, fileUploads: boolean = false, permissions: readonly WebViewPermission[] = [],
-    history: boolean = false, videoButton: boolean = false) {
+    history: boolean = false, videoButton: boolean = false, securityKeys: boolean = false) {
     if (new Set(methods.map(t => t.name)).size !== methods.length)
       throw new ArgumentException(Resources.webViewNamesRepeated, Resources.methodsField);
     if (events.some(t => !Resources.webViewMethodPattern.test(t)))
@@ -76,6 +77,7 @@ export class WebViewDeclaration {
     this.permissions = [...permissions];
     this.history = history;
     this.videoButton = videoButton;
+    this.securityKeys = securityKeys;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewDeclaration {
@@ -95,7 +97,8 @@ export class WebViewDeclaration {
       reader.hasField(Resources.fileUploadsField) ? reader.readBoolean(Resources.fileUploadsField) : false,
       reader.hasField(Resources.permissionsField) ? WebViewDeclaration.readPermissions(reader) : [],
       reader.hasField(Resources.historyField) ? reader.readBoolean(Resources.historyField) : false,
-      reader.hasField(Resources.videoButtonField) ? reader.readBoolean(Resources.videoButtonField) : false));
+      reader.hasField(Resources.videoButtonField) ? reader.readBoolean(Resources.videoButtonField) : false,
+      reader.hasField(Resources.securityKeysField) ? reader.readBoolean(Resources.securityKeysField) : false));
   }
 
   public allows(method: string, parameters: unknown): boolean {
@@ -130,7 +133,8 @@ export class WebViewDeclaration {
       ...this.fileUploads ? { [Resources.fileUploadsField]: true } : {},
       ...this.permissions.length > 0 ? { [Resources.permissionsField]: [...this.permissions] } : {},
       ...this.history ? { [Resources.historyField]: true } : {},
-      ...this.videoButton ? { [Resources.videoButtonField]: true } : {}
+      ...this.videoButton ? { [Resources.videoButtonField]: true } : {},
+      ...this.securityKeys ? { [Resources.securityKeysField]: true } : {}
     };
   }
 

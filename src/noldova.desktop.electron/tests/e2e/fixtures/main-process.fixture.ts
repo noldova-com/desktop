@@ -348,6 +348,13 @@ export class MainProcessFixture {
     await this.startAsync();
   }
 
+  public async startAfterExitAsync(): Promise<void> {
+    this.electronApplication = null;
+    this.page = null;
+    await MainProcessFixture.stopRuntimeAsync(this.dataDirectory);
+    await this.startAsync();
+  }
+
   public acceptRuntimeEnds(): void {
     this.isRuntimeEndAccepted = true;
   }

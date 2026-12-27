@@ -1,0 +1,178 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { WebViewEventKind, type WebViewKeyAccount } from "@noldova/desktop.protocol";
+
+import { WebViewKeyNote } from "../enums/web-view-key-note.js";
+import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { WebViewKeyRequest } from "../models/web-view-key-request.js";
+import { Resources } from "../resources.js";
+
+export class WebViewSecurityKey {
+  private readonly view: string;
+  private readonly isOffered: boolean;
+  private readonly isAgents: () => boolean;
+  private readonly emit: (kind: WebViewEventKind, details: JsonObject) => void;
+  private readonly log: (text: string) => void;
+  private request: WebViewKeyRequest | null = null;
+  private asked: number = 0;
+  private isDeclined: boolean = false;
+
+  public constructor(view: string, isOffered: boolean, isAgents: () => boolean, emit: (kind: WebViewEventKind, details: JsonObject) => void, log: (text: string) => void) {
+    this.view = view;
+    this.isOffered = isOffered;
+    this.isAgents = isAgents;
+    this.emit = emit;
+    this.log = log;
+  }
+
+  public receive(guest: IWebViewContents, method: string, params: unknown, session: string): boolean {
+    switch (method) {
+      case Resources.bindingCalledEvent:
+        return this.takeCall(guest, JsonReader.fromValue(params), session);
+      case Resources.frameNavigatedEvent:
+        this.noteShown(guest, JsonReader.fromValue(params), session);
+        break;
+      case Resources.frameDetachedEvent:
+        void this.endIfGoneAsync(guest);
+        break;
+      case Resources.detachedFromTargetEvent:
+        if (this.request?.guest === guest && this.request.session === JsonReader.fromValue(params).readString(Resources.sessionIdField))
+          this.settle(this.request);
+        break;
+    }
+    return false;
+  }
+
+  public answer(id: string, account: string | null): boolean {
+    const request = this.request;
+    if (Object.isNull(request) || request.id !== id)
+      return false;
+    if (!Object.isNull(account)) {
+      const isKnown = !Object.isNull(request.choose) && request.accounts.some(t => t.id === account);
+      if (isKnown)
+        request.settle(account);
+      return isKnown;
+    }
+    this.isDeclined = true;
+    this.request = null;
+    request.settle(null);
+    this.stop(request.guest, request.context, request.session);
+    return true;
+  }
+
+  public choose(contentsId: number, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void): void {
+    const request = this.request;
+    const [first] = accounts;
+    if (this.isAgents() || Object.isUndefined(first))
+      choose(null);
+    else if (accounts.length === 1)
+      choose(first.id);
+    else if (Object.isNull(request) || request.guest.id !== contentsId || !Object.isNull(request.choose))
+      choose(null);
+    else {
+      request.accounts = accounts.slice(0, Resources.keyAccountsLimit);
+      request.choose = choose;
+      this.tell(request);
+    }
+  }
+
+  public notePress(): void {
+    this.isDeclined = false;
+  }
+
+  public end(guest: IWebViewContents | null = null): void {
+    const request = this.request;
+    if (Object.isNull(request) || (!Object.isNull(guest) && request.guest !== guest))
+      return;
+    this.settle(request);
+    this.stop(request.guest, request.context, request.session);
+  }
+
+  private takeCall(guest: IWebViewContents, call: JsonReader, session: string): boolean {
+    if (call.readString(Resources.nameField) !== Resources.videoBinding)
+      return false;
+    const [note, origin = Resources.nullOrigin] = call.readString(Resources.payloadField).split(Resources.nameSeparator);
+    const context = call.readNumber(Resources.executionContextIdField);
+    if (note === WebViewKeyNote.KeyAsked)
+      this.ask(guest, origin, context, session);
+    else if (note === WebViewKeyNote.KeyEnded && this.request?.isFrom(guest, context, session) === true)
+      this.settle(this.request);
+    return note === WebViewKeyNote.KeyAsked || note === WebViewKeyNote.KeyEnded;
+  }
+
+  private ask(guest: IWebViewContents, origin: string, context: number, session: string): void {
+    if (!this.isOffered || this.isDeclined || !Object.isNull(this.request) || origin === Resources.nullOrigin || this.isAgents()) {
+      this.stop(guest, context, session);
+      return;
+    }
+    this.asked += 1;
+    const page = URL.parse(guest.getURL())?.origin ?? Resources.nullOrigin;
+    const isOwn = page === Resources.nullOrigin || page === origin;
+    this.request = new WebViewKeyRequest(String(this.asked), guest, context, session, isOwn ? origin : page, isOwn ? null : origin);
+    this.tell(this.request);
+  }
+
+  private tell(request: WebViewKeyRequest): void {
+    this.emit(WebViewEventKind.SecurityKeyRequested, {
+      [Resources.idField]: request.id,
+      [Resources.originField]: request.origin,
+      [Resources.frameOriginField]: request.frameOrigin,
+      [Resources.accountsField]: request.accounts.map(t => t.toJson())
+    });
+  }
+
+  private noteShown(guest: IWebViewContents, params: JsonReader, session: string): void {
+    const frame: JsonObject = params.hasField(Resources.frameField) ? params.readObject(Resources.frameField).toJson() : {};
+    if (String.isNullOrWhitespace(session) && !Object.isString(frame[Resources.parentIdField])) {
+      if (this.request?.guest === guest)
+        this.settle(this.request);
+    }
+    else
+      void this.endIfGoneAsync(guest);
+  }
+
+  private async endIfGoneAsync(guest: IWebViewContents): Promise<void> {
+    const request = this.request;
+    if (Object.isNull(request) || request.guest !== guest)
+      return;
+    try {
+      await WebViewSecurityKey.runAsync(guest, Resources.keyLookScript, request.context, request.session);
+    }
+    catch {
+      if (this.request === request)
+        this.settle(request);
+    }
+  }
+
+  private settle(request: WebViewKeyRequest): void {
+    this.request = null;
+    request.settle(null);
+    this.emit(WebViewEventKind.SecurityKeySettled, { [Resources.idField]: request.id });
+  }
+
+  private stop(guest: IWebViewContents, context: number, session: string): void {
+    if (guest.isDestroyed())
+      return;
+    void WebViewSecurityKey.runAsync(guest, Resources.keyStopScript, context, session).catch((error: unknown) => {
+      const reason = String(error);
+      if (!Resources.goneVideoErrors.some(t => reason.includes(t)))
+        this.log(Resources.formatWebViewKeyNotStopped(this.view, reason));
+    });
+  }
+
+  private static runAsync(guest: IWebViewContents, script: string, context: number, session: string): Promise<unknown> {
+    return guest.debugger.sendCommand(Resources.evaluateMethod, {
+      [Resources.expressionField]: script,
+      [Resources.contextIdField]: context,
+      [Resources.silentField]: true
+    }, String.isNullOrWhitespace(session) ? undefined : session);
+  }
+}

@@ -9,9 +9,11 @@
 export class SaveFailure {
   public readonly title: string;
   public readonly text: string;
+  public readonly isKept: boolean;
 
-  public constructor(title: string, text: string) {
+  public constructor(title: string, text: string, isKept: boolean) {
     this.title = title;
     this.text = text;
+    this.isKept = isKept;
   }
 }

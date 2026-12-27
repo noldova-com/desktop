@@ -9,7 +9,7 @@
 import type { Signal, Type } from "@angular/core";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { AgentControlState, NotificationPost, SettingEntry, SettingOption, SettingScope } from "@noldova/desktop.protocol";
+import type { AgentControlState, KeptText, NotificationPost, SettingEntry, SettingOption, SettingScope } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
@@ -77,7 +77,9 @@ export interface IWindowPartContext {
   registerStatusBarItem(item: StatusBarItemContribution): StatusBarItem;
   registerTopBarAction(action: TopBarActionContribution): TopBarAction;
   registerSave(save: () => Promise<void>): () => void;
-  registerUnsavedText(): () => void;
+  registerUnsavedText(read?: () => KeptText): () => void;
+  readKeptTextsAsync(): Promise<readonly KeptText[]>;
+  forgetKeptTextAsync(key: string): Promise<void>;
 
   registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void;
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;

@@ -110,7 +110,8 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools];
+    WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
+    WebViewEventKind.SecurityKeySettled];
 
   private readonly engine: IWebViewEngine;
   private readonly check: WebViewOriginCheck;
@@ -266,7 +267,7 @@ export class WebViewHost {
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log),
       allowsInspect ? async (x, y) => await this.toolsOf(open)?.inspectAsync(x, y) === true : null, keeper,
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
-      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
+      new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
       this.smallWindow);
     if (this.clearsOf(profile.id) !== clears)
@@ -345,6 +346,11 @@ export class WebViewHost {
     const open = this.find(windowId, module, view);
     const choice = WebViewHost.ANSWERS.find(t => t === answer);
     return !Object.isNull(open) && !Object.isUndefined(choice) && open.permissions.answer(String(question), choice);
+  }
+
+  public answerSecurityKey(windowId: number, module: unknown, view: unknown, request: unknown, account: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    return !Object.isNull(open) && (Object.isNull(account) || Object.isString(account)) && open.securityKey.answer(String(request), account);
   }
 
   public async readPermissionsAsync(module: unknown, profileKey: unknown): Promise<JsonObject[] | null> {
@@ -975,6 +981,13 @@ export class WebViewHost {
       for (const popUp of [...this.popUps.values()].filter(t => Object.isUndefined(contentsId) ? t.isIn(session) : t.contents.id === contentsId))
         popUp.noteRequestEnd(requestId);
     });
+    session.onKeyAccounts?.((contentsId, accounts, choose) => {
+      const asker = this.findByContents(contentsId) ?? this.findPopUp(contentsId);
+      if (Object.isNull(asker) || Object.isNull(contentsId))
+        choose(null);
+      else
+        asker.securityKey.choose(contentsId, accounts, choose);
+    });
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
       (open ?? this.findPopUp(contentsId))?.noteDownload(item.getURL());
@@ -1055,13 +1068,17 @@ export class WebViewHost {
     const name = Resources.formatPopUpName(open.info.id);
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
     const filtering = new WebViewFiltering(open.info.id, declaration.filter, this.filterCaller, this.log, true);
+    const guard = open.openPopUpGuard(randomUUID());
     this.remember(contents);
     const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(WebViewProfile.idOf(open.partition)) ?? null, waitAsync, this.log),
-      new WebViewPrintGuard(name, randomUUID(), waitAsync, this.log),
+      guard,
       new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)),
-      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), open.sound), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => this.popUps.delete(contents.id), this.log,
-      new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log));
+      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), open.sound), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => {
+        this.popUps.delete(contents.id);
+        open.closePopUpGuard(guard);
+      }, this.log,
+      new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log), open.securityKey);
     this.popUps.set(contents.id, popUp);
     this.log(Resources.formatWebViewPopUpOpened(open.info.id));
   }

@@ -77,6 +77,17 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public saysWhetherItShowsThatAPageWaitsForASecurityKey(): void {
+    const declaration = WebViewDeclaration.fromJson({ securityKeys: true });
+
+    Assert.isTrue(declaration.securityKeys);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"securityKeys\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isFalse(WebViewDeclaration.fromJson({ securityKeys: false }).securityKeys);
+    Assert.isFalse(new WebViewDeclaration().securityKeys);
+    Assert.areEqual("$.securityKeys", Assert.throws(() => WebViewDeclaration.fromJson({ securityKeys: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public takesTheHistoryPressesOnlyWhenItSaysSo(): void {
     const declaration = WebViewDeclaration.fromJson({ history: true });
 

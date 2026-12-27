@@ -80,6 +80,7 @@ import { BrowserLinks } from "./browser-links.js";
 import { LaunchLink } from "./launch-link.js";
 import { LaunchPath } from "./launch-path.js";
 import { LauncherEntries } from "./launcher-entries.js";
+import { KeptTexts } from "./kept-texts.js";
 import { LayoutKeeper } from "./layout-keeper.js";
 import { LocalWindowStateStore } from "./local-window-state-store.js";
 import { MainProcessLog } from "./main-process-log.js";
@@ -270,6 +271,8 @@ export class MainProcess {
       fileDialogs: this.services.fileDialogs,
       fileOriginStorage: new FileOriginStorage(t => electron.createWindow(t), new URL(Resources.fileOriginStorageFile, import.meta.url).href, t => log.write(t)),
       windowStorage: new WindowStorageRecord(options.createDeviceFile(options.profileFolder, Resources.formatInstanceFile(Resources.windowStorageFile, settings.isElevated)), t => log.write(t)),
+      keptTexts: new KeptTexts(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.keptTextsFile, settings.isElevated)), t => log.write(t),
+        t => this.quits.flow.refresh(t), t => this.windows.all.some(u => u.key === t)),
       commandInstaller: this.services.commandInstaller,
       surface: this.surface,
       webViews: this.webViews.host,

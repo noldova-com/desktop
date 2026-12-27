@@ -57,6 +57,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly answers: string[] = [];
   public readonly holds: string[] = [];
   public readonly unsavedText: boolean[] = [];
+  public readonly textCalls: string[] = [];
+  public readonly keepAnswers: Promise<boolean>[] = [];
+  public keptTexts: unknown = [];
   public readonly updateSaveAnswers: string[] = [];
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
@@ -220,6 +223,21 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public setUnsavedText(value: boolean): Promise<boolean> {
     this.unsavedText.push(value);
+    return Promise.resolve(true);
+  }
+
+  public keepTexts(texts: unknown, isComplete: boolean): Promise<boolean> {
+    this.textCalls.push(`keep ${JSON.stringify(texts)} ${isComplete}`);
+    return this.keepAnswers.shift() ?? Promise.resolve(true);
+  }
+
+  public readKeptTexts(moduleId: string): Promise<unknown> {
+    this.textCalls.push(`read ${moduleId}`);
+    return Promise.resolve(this.keptTexts);
+  }
+
+  public forgetKeptText(moduleId: string, key: string): Promise<boolean> {
+    this.textCalls.push(`forget ${moduleId} ${key}`);
     return Promise.resolve(true);
   }
 
@@ -583,6 +601,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public answerWebViewPermission(moduleId: string, view: string, question: string, answer: string): Promise<boolean> {
     this.webViewCalls.push(`permission ${moduleId} ${view} ${question} ${answer}`);
     return Promise.resolve(this.isPermissionTaken);
+  }
+
+  public answerWebViewSecurityKey(moduleId: string, view: string, request: string, account: string | null): Promise<boolean> {
+    this.webViewCalls.push(`security-key ${moduleId} ${view} ${request} ${account}`);
+    return Promise.resolve(true);
   }
 
   public readWebViewPermissions(moduleId: string, profileKey: string): Promise<unknown> {

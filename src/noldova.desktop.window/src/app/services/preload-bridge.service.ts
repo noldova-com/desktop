@@ -12,7 +12,7 @@ import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, WebViewAction,
+  AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeptText, KeyChord, ShellMethods, WebViewAction,
   WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, type WebViewHistoryRules, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
   type WebViewPane, type WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer,
   type WindowAction
@@ -124,7 +124,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public answerCloseAsync(requestId: string, isSaved: boolean, failures: readonly SaveFailure[]): Promise<boolean> {
-    return this.bridge.answerClose(requestId, isSaved, failures.map(t => ({ title: t.title, text: t.text })));
+    return this.bridge.answerClose(requestId, isSaved, failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept })));
   }
 
   public holdCloseAsync(requestId: string): Promise<boolean> {
@@ -133,6 +133,22 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public setUnsavedTextAsync(hasUnsavedText: boolean): Promise<boolean> {
     return this.bridge.setUnsavedText(hasUnsavedText);
+  }
+
+  public keepTextsAsync(texts: readonly JsonObject[], isComplete: boolean): Promise<boolean> {
+    return this.bridge.keepTexts(texts, isComplete);
+  }
+
+  public async readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]> {
+    const texts = await this.bridge.readKeptTexts(moduleId);
+    if (!Array.isArray(texts))
+      return [];
+    const listed: readonly unknown[] = texts;
+    return listed.map(t => KeptText.fromJson(t));
+  }
+
+  public forgetKeptTextAsync(moduleId: string, key: string): Promise<boolean> {
+    return this.bridge.forgetKeptText(moduleId, key);
   }
 
   public onUpdateSaveRequest(listener: (requestId: string) => void): () => void {
@@ -468,6 +484,10 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public setWebViewDownloadsAsync(moduleId: string, view: string, choice: WebViewDownloads): Promise<boolean> {
     return this.bridge.setWebViewDownloads(moduleId, view, choice);
+  }
+
+  public answerWebViewSecurityKeyAsync(moduleId: string, view: string, request: string, account: string | null): Promise<boolean> {
+    return this.bridge.answerWebViewSecurityKey(moduleId, view, request, account);
   }
 
   public answerWebViewPermissionAsync(moduleId: string, view: string, question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
@@ -841,6 +861,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerClose))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.holdClose))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setUnsavedText))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepTexts))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readKeptTexts))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.forgetKeptText))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateSaveRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerUpdateSave))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readStartup))) &&
@@ -899,6 +922,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewDownloads))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewPermission))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewSecurityKey))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readWebViewPermissions))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewPermission))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.clearWebViewPermissions))) &&

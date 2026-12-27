@@ -53,6 +53,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public isSpellChecking: boolean = true;
   public takesWords: boolean = true;
   public clearFailure: Error | null = null;
+  public chooseAccount: Parameters<NonNullable<IWebViewSession["onKeyAccounts"]>>[0] = () => undefined;
   public clearHold: Promise<void> = Promise.resolve();
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
 
@@ -68,6 +69,10 @@ export class FakeWebViewSession implements IWebViewSession {
         this.pinnedIconReads.push(`${url} ${address}`);
         return this.readBytesAsync(url, signal, Resources.faviconByteLimit);
       };
+  }
+
+  public onKeyAccounts(listener: Parameters<NonNullable<IWebViewSession["onKeyAccounts"]>>[0]): void {
+    this.chooseAccount = listener;
   }
 
   public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,

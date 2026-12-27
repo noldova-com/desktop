@@ -17,6 +17,9 @@ export interface IPreloadChannels {
   readonly closeAnswer: string;
   readonly closeHold: string;
   readonly setUnsavedText: string;
+  readonly keepTexts: string;
+  readonly readKeptTexts: string;
+  readonly forgetKeptText: string;
   readonly closeRequest: string;
   readonly browserLinksWaiting: string;
   readonly commandWaiting: string;
@@ -88,6 +91,7 @@ export interface IPreloadChannels {
   readonly webViewDownloads: string;
   readonly webViewDownloadsSet: string;
   readonly webViewPermissionAnswer: string;
+  readonly webViewSecurityKeyAnswer: string;
   readonly webViewPermissions: string;
   readonly webViewPermissionSet: string;
   readonly webViewPermissionsClear: string;

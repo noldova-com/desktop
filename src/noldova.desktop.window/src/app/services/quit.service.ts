@@ -13,15 +13,17 @@ import "@noldova/context.core";
 import { DialogService } from "@noldova/ui.components.angular";
 
 import { QuitDialogComponent } from "../components/quit-dialog/quit-dialog.component.js";
-import type { QuitChoice } from "../enums/quit-choice.js";
+import { QuitChoice } from "../enums/quit-choice.js";
 import type { QuitQuestion } from "../models/quit-question.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
+import { UnsavedTextsService } from "./unsaved-texts.service.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
 export class QuitService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly questionValue: WritableSignal<QuitQuestion | null> = signal(null);
   private dialog: DialogRef<unknown, QuitDialogComponent> | null = null;
   private focused: string = String.empty;
@@ -33,7 +35,13 @@ export class QuitService {
   }
 
   public answer(choice: QuitChoice): void {
-    void this.bridge.answerQuitAsync(choice);
+    void this.answerAsync(choice);
+  }
+
+  private async answerAsync(choice: QuitChoice): Promise<void> {
+    if (choice === QuitChoice.QuitNow)
+      await this.unsaved.settleAsync();
+    await this.bridge.answerQuitAsync(choice);
   }
 
   private show(question: QuitQuestion | null): void {

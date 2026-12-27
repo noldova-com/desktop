@@ -766,7 +766,7 @@ export class WebViewPrivacyGuardTests {
   }
 
   private receive(guard: WebViewPrivacyGuard, guest: FakeWebViewContents, method: string, params: object, isPrintHeld: boolean = false): void {
-    const printGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
+    const printGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t), true);
     if (isPrintHeld)
       printGuard.start(guest);
     new WebViewFrameSessions("1", guard, printGuard, t => this.logs.push(t)).receive(guest, method, params, WebViewPrivacyGuardTests.PAGE, String.empty);

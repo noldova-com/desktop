@@ -40,10 +40,10 @@ export class PreloadTests {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
-      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
@@ -286,9 +286,12 @@ export class PreloadTests {
     const api = electron.api("desktop");
 
     const replies = await Promise.all([
-      PreloadTests.invoke(api["answerClose"], "request", true, [{ title: "Notes couldn't save", text: "The disk is full." }]),
+      PreloadTests.invoke(api["answerClose"], "request", true, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]),
       PreloadTests.invoke(api["holdClose"], "request"),
       PreloadTests.invoke(api["setUnsavedText"], true),
+      PreloadTests.invoke(api["keepTexts"], ["text"], true),
+      PreloadTests.invoke(api["readKeptTexts"], "notes"),
+      PreloadTests.invoke(api["forgetKeptText"], "notes", "plan"),
       PreloadTests.invoke(api["answerUpdateSave"], "request", ["Notes couldn't save"]),
       PreloadTests.invoke(api["readStartup"]),
       PreloadTests.invoke(api["actOnStartup"], "retry"),
@@ -329,6 +332,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "rules", "tab-1", true),
       PreloadTests.invoke(api["setWebViewDownloads"], "browser", "1", "Ask"),
       PreloadTests.invoke(api["answerWebViewPermission"], "browser", "1", "2", "Allow"),
+      PreloadTests.invoke(api["answerWebViewSecurityKey"], "browser", "1", "2", null),
       PreloadTests.invoke(api["readWebViewPermissions"], "browser", "one"),
       PreloadTests.invoke(api["setWebViewPermission"], "browser", "one", { origin: "https://example.com", permission: "Camera", setting: "Ask" }),
       PreloadTests.invoke(api["clearWebViewPermissions"], "browser", "one", null),
@@ -348,9 +352,12 @@ export class PreloadTests {
     ]);
 
     Assert.areEqual(JSON.stringify([
-      ["desktop:closeAnswer", "request", true, [{ title: "Notes couldn't save", text: "The disk is full." }]],
+      ["desktop:closeAnswer", "request", true, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]],
       ["desktop:closeHold", "request"],
       ["desktop:setUnsavedText", true],
+      ["desktop:keepTexts", ["text"], true],
+      ["desktop:readKeptTexts", "notes"],
+      ["desktop:forgetKeptText", "notes", "plan"],
       ["desktop:updateSaveAnswer", "request", ["Notes couldn't save"]],
       ["desktop:readStartup"],
       ["desktop:startupAction", "retry"],
@@ -391,6 +398,7 @@ export class PreloadTests {
       ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "rules", "tab-1", true],
       ["desktop:webViewDownloadsSet", "browser", "1", "Ask"],
       ["desktop:webViewPermissionAnswer", "browser", "1", "2", "Allow"],
+      ["desktop:webViewSecurityKeyAnswer", "browser", "1", "2", null],
       ["desktop:webViewPermissions", "browser", "one"],
       ["desktop:webViewPermissionSet", "browser", "one", { origin: "https://example.com", permission: "Camera", setting: "Ask" }],
       ["desktop:webViewPermissionsClear", "browser", "one", null],

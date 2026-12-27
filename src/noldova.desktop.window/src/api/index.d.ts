@@ -10,7 +10,7 @@ import type { ComponentRef, InjectionToken, Signal, Type } from "@angular/core";
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
-  AgentControlState, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
+  AgentControlState, KeptText, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
   WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer, WebViewZooms
 } from "@noldova/desktop.protocol";
 import type { LinkGesture } from "@noldova/ui.components.angular";
@@ -1642,6 +1642,27 @@ export interface IWebViewHandle {
   answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
 
   /**
+   * Answers a `SecurityKeyRequested` event: with `null` when the person
+   * cancels, which tells the page at once, or with the account the person
+   * picked from the event's `accounts`.
+   *
+   * @param request The event's `id`.
+   * @param account The picked account's `id`, or `null` to cancel.
+   * @returns A promise of whether the request took the answer; it doesn't
+   * once it has ended, after its `SecurityKeySettled` event, for an account it
+   * didn't offer, or once the view is closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export function cancelAsync(view: IWebViewHandle, request: string): Promise<boolean> {
+   *   return view.answerSecurityKeyAsync(request, null);
+   * }
+   * ```
+   */
+  answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean>;
+
+  /**
    * Reads the view's zoom, which it keeps across its navigations and shares
    * with no other view; every view starts at 1.
    *
@@ -2790,9 +2811,24 @@ export interface IWindowPartContext {
    * If the page fails to answer Close or Quit within five seconds while any
    * registration remains, the person must confirm before the window closes.
    * Use {@link IWindowPartContext.registerSave} for the save step itself.
+   * With `read`, a close or quit that has waited a second, or that ends with
+   * the text still unsaved, keeps the text on the device: the person reads that
+   * it's kept, and {@link IWindowPartContext.readKeptTextsAsync} gives it back
+   * at the next start. Without it, the text stays in the page.
+   * From then on the window keeps the text up to date on the device, also after
+   * the person cancelled the close, until it's released.
+   * The text goes to a plain file: never pass `read` for a field that takes a
+   * token, key or password.
    *
+   * @param read Returns the text as it is now, with a key of its own in the
+   * part's module. It may run several times during one close. Of two
+   * registrations with the same key in one window, only the first is kept.
    * @returns A function to call after saving or discarding the text. Calling
-   * it again has no effect. Deactivating the part releases its registrations.
+   * it again has no effect. It also removes the text from the device.
+   * Deactivating the part releases its registrations, and what is on the device
+   * stays there, also when one of its views releases as it's destroyed; a part
+   * that saves in its `deactivateAsync` calls
+   * {@link IWindowPartContext.forgetKeptTextAsync}.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -2802,7 +2838,49 @@ export interface IWindowPartContext {
    * }
    * ```
    */
-  registerUnsavedText(): () => void;
+  registerUnsavedText(read?: () => KeptText): () => void;
+
+  /**
+   * Reads the texts of this part's module that an earlier close or quit kept on
+   * the device, because they couldn't be saved. They stay there until the part
+   * calls {@link IWindowPartContext.forgetKeptTextAsync}, or a registration of
+   * the same key kept them again and was released.
+   * They are this window's own and those of windows that aren't open any more,
+   * so two of them may have the same key: use each of them before you remove
+   * the key.
+   *
+   * @returns A promise of the texts, the ones kept first in front; none when
+   * the device has none or can't read them.
+   * @example
+   * ```ts
+   * import type { KeptText } from "@noldova/desktop.protocol";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function listDraftsAsync(context: IWindowPartContext, chat: string): Promise<readonly KeptText[]> {
+   *   return (await context.readKeptTextsAsync()).filter(t => t.key === chat);
+   * }
+   * ```
+   */
+  readKeptTextsAsync(): Promise<readonly KeptText[]>;
+
+  /**
+   * Removes this module's texts of one key from the device, because the module
+   * saved or discarded them. A text that another window keeps under the key
+   * stays, unless that window is closed and this one has read the text. A key
+   * with no text does nothing.
+   *
+   * @param key The text's key.
+   * @returns A promise that settles once the main process answered.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function forgetDraftAsync(context: IWindowPartContext, chat: string): Promise<void> {
+   *   return context.forgetKeptTextAsync(chat);
+   * }
+   * ```
+   */
+  forgetKeptTextAsync(key: string): Promise<void>;
 
   /**
    * Registers a check that runs before the person closes a tab of one of the

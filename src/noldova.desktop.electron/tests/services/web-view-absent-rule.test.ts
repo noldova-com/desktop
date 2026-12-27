@@ -70,7 +70,7 @@ export class WebViewAbsentRuleTests {
     this.guest.debugger.replies.set(WebViewAbsentRuleTests.ADD, params => String(Reflect.get(params, "source")).includes("WebTransport")
       ? Promise.reject(new Error("refused")) : Promise.resolve({ identifier: "1" }));
 
-    const starting = WebViewContentsRules.startAsync(this.guest, new WebViewPrintGuard("1", "key-1", waitAsync, () => undefined),
+    const starting = WebViewContentsRules.startAsync(this.guest, new WebViewPrintGuard("1", "key-1", waitAsync, () => undefined, true),
       new WebViewPrivacyGuard("1", () => null, waitAsync, () => undefined), () => undefined);
 
     Assert.areEqual("Error: refused", await starting.then(() => String.empty, (error: unknown) => String(error)));

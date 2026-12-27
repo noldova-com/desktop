@@ -25,6 +25,9 @@ export interface IPreloadBridge {
   holdClose(requestId: string): Promise<boolean>;
 
   setUnsavedText(hasUnsavedText: boolean): Promise<boolean>;
+  keepTexts(texts: unknown, isComplete: boolean): Promise<boolean>;
+  readKeptTexts(moduleId: string): Promise<unknown>;
+  forgetKeptText(moduleId: string, key: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string) => void): () => void;
   answerUpdateSave(requestId: string, problems: readonly string[]): Promise<boolean>;
   readStartup(): Promise<unknown>;
@@ -89,6 +92,7 @@ export interface IPreloadBridge {
   actOnWebViewDownload(moduleId: string, download: string, action: string): Promise<boolean>;
   setWebViewDownloads(moduleId: string, view: string, choice: string): Promise<boolean>;
   answerWebViewPermission(moduleId: string, view: string, question: string, answer: string): Promise<boolean>;
+  answerWebViewSecurityKey(moduleId: string, view: string, request: string, account: string | null): Promise<boolean>;
   readWebViewPermissions(moduleId: string, profileKey: string): Promise<unknown>;
   setWebViewPermission(moduleId: string, profileKey: string, choice: unknown): Promise<boolean>;
   clearWebViewPermissions(moduleId: string, profileKey: string, origin: string | null): Promise<boolean>;

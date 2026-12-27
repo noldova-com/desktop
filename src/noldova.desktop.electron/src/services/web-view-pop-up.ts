@@ -32,6 +32,7 @@ import type { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
 import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
+import type { WebViewSecurityKey } from "./web-view-security-key.js";
 import type { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewSmallVideo } from "./web-view-small-video.js";
 
@@ -61,6 +62,8 @@ export class WebViewPopUp {
   private readonly attached: Promise<boolean>;
   private isClosed: boolean = false;
 
+  public readonly securityKey: WebViewSecurityKey;
+
   public constructor(
     opener: string,
     window: IPopUpWindow,
@@ -79,8 +82,10 @@ export class WebViewPopUp {
     noteRefusal: (origin: string) => void,
     closed: () => void,
     log: (text: string) => void,
-    smallVideo: WebViewSmallVideo) {
+    smallVideo: WebViewSmallVideo,
+    securityKey: WebViewSecurityKey) {
     this.smallVideo = smallVideo;
+    this.securityKey = securityKey;
     this.window = window;
     this.session = session;
     this.check = check;
@@ -262,7 +267,7 @@ export class WebViewPopUp {
     contents.on(Resources.renderProcessGoneEvent, () => this.close());
     contents.on(Resources.destroyedEvent, () => this.end());
     contents.debugger.on(Resources.messageEvent, (_event, method, params, sessionId) => {
-      if (!this.isClosed && !this.smallVideo.receive(contents, method, params, sessionId))
+      if (!this.isClosed && !this.securityKey.receive(contents, method, params, sessionId) && !this.smallVideo.receive(contents, method, params, sessionId))
         this.frameSessions.receive(contents, method, params, contents.getURL(), sessionId);
     });
     contents.debugger.on(Resources.detachEvent, () => this.close());
@@ -272,8 +277,10 @@ export class WebViewPopUp {
 
   private noteInput(input: IWebViewInputEvent, isHeld: boolean = false): void {
     this.siteUse.noteTouch(input.type, true);
-    if (Resources.personInputTypes.includes(input.type) && (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)))
+    if (Resources.personInputTypes.includes(input.type) && (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key))) {
+      this.securityKey.notePress();
       this.siteUse.notePress(input.type, isHeld);
+    }
   }
 
   private takesKey(event: IPreventableEvent, input: IWebViewInput): boolean {
@@ -310,6 +317,7 @@ export class WebViewPopUp {
     this.privacyGuard.reset();
     this.printGuard.reset();
     this.smallVideo.reset();
+    this.securityKey.end(this.window.contents);
     this.siteUse.forgetDocument();
     this.filter.end();
     this.closed();

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
+import { WebViewKeyAccount } from "@noldova/desktop.protocol";
 import { type Session, webContents } from "electron";
 
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
@@ -80,6 +81,12 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id, false, false, null));
     this.profile.webRequest.onErrorOccurred(details => listener(details.webContentsId, details.id, details.error === Resources.abortedRequestError,
       details.error === Resources.blockedRequestError, details.error));
+  }
+
+  public onKeyAccounts(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void) => void): void {
+    this.profile.on(Resources.selectWebAuthnAccountEvent, (_event, { accounts, frame }, choose) => listener(
+      Object.isNull(frame) ? null : webContents.fromFrame(frame)?.id ?? null,
+      accounts.map(t => new WebViewKeyAccount(t.credentialId, (t.name ?? t.displayName ?? String.empty).slice(0, Resources.keyAccountNameLimit))), choose));
   }
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {

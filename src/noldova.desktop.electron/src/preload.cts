@@ -118,6 +118,9 @@ class Preload {
       answerClose: (requestId: string, isSaved: boolean, failures: unknown): Promise<boolean> => this.askAsync("closeAnswer", requestId, isSaved, failures),
       holdClose: (requestId: string): Promise<boolean> => this.askAsync("closeHold", requestId),
       setUnsavedText: (value: boolean): Promise<boolean> => this.askAsync("setUnsavedText", value),
+      keepTexts: (texts: unknown, isComplete: boolean): Promise<boolean> => this.askAsync("keepTexts", texts, isComplete),
+      readKeptTexts: (moduleId: string): Promise<unknown> => this.invokeAsync("readKeptTexts", moduleId),
+      forgetKeptText: (moduleId: string, key: string): Promise<boolean> => this.askAsync("forgetKeptText", moduleId, key),
       onUpdateSaveRequest: (listener: (requestId: string) => void): (() => void) => this.listen("updateSaveRequest", listener),
       answerUpdateSave: (requestId: string, problems: readonly string[]): Promise<boolean> => this.askAsync("updateSaveAnswer", requestId, problems),
       readStartup: (): Promise<unknown> => this.invokeAsync("readStartup"),
@@ -186,6 +189,8 @@ class Preload {
       setWebViewDownloads: (moduleId: string, view: string, choice: string): Promise<boolean> => this.askAsync("webViewDownloadsSet", moduleId, view, choice),
       answerWebViewPermission: (moduleId: string, view: string, question: string, answer: string): Promise<boolean> =>
         this.askAsync("webViewPermissionAnswer", moduleId, view, question, answer),
+      answerWebViewSecurityKey: (moduleId: string, view: string, request: string, account: string | null): Promise<boolean> =>
+        this.askAsync("webViewSecurityKeyAnswer", moduleId, view, request, account),
       readWebViewPermissions: (moduleId: string, profileKey: string): Promise<unknown> => this.invokeAsync("webViewPermissions", moduleId, profileKey),
       setWebViewPermission: (moduleId: string, profileKey: string, choice: unknown): Promise<boolean> => this.askAsync("webViewPermissionSet", moduleId, profileKey, choice),
       clearWebViewPermissions: (moduleId: string, profileKey: string, origin: string | null): Promise<boolean> =>

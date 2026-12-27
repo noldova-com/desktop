@@ -11,7 +11,7 @@ import { TestBed } from "@angular/core/testing";
 
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  FileGrantsDiscard, KeyChord, QualifiedName, WebViewAction, WebViewDownload, WebViewDownloadAction, WebViewDownloadRules, WebViewHistoryRules, WebViewDownloads, WebViewDownloadState,
+  FileGrantsDiscard, KeptText, KeyChord, QualifiedName, WebViewAction, WebViewDownload, WebViewDownloadAction, WebViewDownloadRules, WebViewHistoryRules, WebViewDownloads, WebViewDownloadState,
   WebViewNavigationKind, WebViewPane, WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
 
@@ -52,6 +52,9 @@ describe("PreloadBridgeService", () => {
     answerClose: (): Promise<boolean> => Promise.resolve(true),
     holdClose: (): Promise<boolean> => Promise.resolve(true),
     setUnsavedText: (): Promise<boolean> => Promise.resolve(true),
+    keepTexts: (): Promise<boolean> => Promise.resolve(true),
+    readKeptTexts: (): Promise<unknown> => Promise.resolve([]),
+    forgetKeptText: (): Promise<boolean> => Promise.resolve(true),
     onUpdateSaveRequest: (): (() => void) => () => undefined,
     answerUpdateSave: (): Promise<boolean> => Promise.resolve(true),
     readStartup: (): Promise<unknown> => Promise.resolve(null),
@@ -110,6 +113,7 @@ describe("PreloadBridgeService", () => {
     openWebView: (): Promise<unknown> => Promise.resolve(null),
     setWebViewDownloads: (): Promise<boolean> => Promise.resolve(false),
     answerWebViewPermission: (): Promise<boolean> => Promise.resolve(false),
+    answerWebViewSecurityKey: (): Promise<boolean> => Promise.resolve(false),
     readWebViewPermissions: (): Promise<unknown> => Promise.resolve([]),
     setWebViewPermission: (): Promise<boolean> => Promise.resolve(false),
     clearWebViewPermissions: (): Promise<boolean> => Promise.resolve(false),
@@ -164,6 +168,9 @@ describe("PreloadBridgeService", () => {
     ["no answerClose", { ...complete, answerClose: null }],
     ["no holdClose", { ...complete, holdClose: null }],
     ["no setUnsavedText", { ...complete, setUnsavedText: null }],
+    ["no keepTexts", { ...complete, keepTexts: null }],
+    ["no readKeptTexts", { ...complete, readKeptTexts: null }],
+    ["no forgetKeptText", { ...complete, forgetKeptText: null }],
     ["no onUpdateSaveRequest", { ...complete, onUpdateSaveRequest: null }],
     ["no answerUpdateSave", { ...complete, answerUpdateSave: null }],
     ["no readStartup", { ...complete, readStartup: null }],
@@ -222,6 +229,7 @@ describe("PreloadBridgeService", () => {
     ["no openWebView", { ...complete, openWebView: null }],
     ["no setWebViewDownloads", { ...complete, setWebViewDownloads: null }],
     ["no answerWebViewPermission", { ...complete, answerWebViewPermission: null }],
+    ["no answerWebViewSecurityKey", { ...complete, answerWebViewSecurityKey: null }],
     ["no readWebViewPermissions", { ...complete, readWebViewPermissions: null }],
     ["no setWebViewPermission", { ...complete, setWebViewPermission: null }],
     ["no clearWebViewPermissions", { ...complete, clearWebViewPermissions: null }],
@@ -313,10 +321,24 @@ describe("PreloadBridgeService", () => {
     bridge.requestClose("second");
 
     expect(requests).toEqual(["first:Close", "quit:Ask"]);
-    expect(await service.answerCloseAsync("first", false, [new SaveFailure("Notes couldn't save", "The disk is full.")])).toBe(true);
+    expect(await service.answerCloseAsync("first", false, [new SaveFailure("Notes couldn't save", "The disk is full.", false)])).toBe(true);
     expect(await service.holdCloseAsync("quit")).toBe(true);
     expect(await service.setUnsavedTextAsync(true)).toBe(true);
-    expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full." }]]]);
+    expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]]]);
+  });
+
+  it("hands unsaved texts over, reads the kept ones and forgets one", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const kept = new KeptText("plan", "Your note “Plan”", "Ship it.", true);
+    bridge.keptTexts = [kept.toJson()];
+
+    expect(await service.keepTextsAsync([{ module: "notes" }], false)).toBe(true);
+    expect(await service.readKeptTextsAsync("notes")).toEqual([kept]);
+    expect(await service.forgetKeptTextAsync("notes", "plan")).toBe(true);
+    bridge.keptTexts = null;
+    expect(await service.readKeptTextsAsync("clock")).toEqual([]);
+    expect(bridge.textCalls).toEqual(["keep [{\"module\":\"notes\"}] false", "read notes", "forget notes plan", "read clock"]);
   });
 
   it("passes an update's save requests on until unsubscribed and answers them with what did not save", async () => {
