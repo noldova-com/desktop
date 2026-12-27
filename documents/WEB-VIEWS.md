@@ -1687,7 +1687,7 @@ On macOS and Linux the engine shows nothing and waits, so the module tells the p
 - When the key holds several accounts for the site, `SecurityKeyRequested` comes again with the same `id` and the `accounts`; `answerSecurityKeyAsync(request, account)` signs in with the one the person picks.
 - A [pop-up](#pop-ups)'s request comes as its view's.
   When the key holds several accounts, the pop-up itself asks which one, in the system's message box over its own window, since a list in the app's window would stand behind it.
-  The box names the site, shows four accounts at a time with their names cut to 40 characters and equal names numbered, and offers Cancel; `SecurityKeyRequested` doesn't come again.
+  The box names the site, lists four numbered accounts at a time with their names cut to 80 characters, and has a button for each number and Cancel; `SecurityKeyRequested` doesn't come again.
 - A request with `mediation: "conditional"`, for suggestions in a field, waits without an event until the page ends it.
   Passwords and every other kind of credential reach the engine unchanged.
 

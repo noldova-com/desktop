@@ -130,27 +130,30 @@ export class WebViewSecurityKeyTests {
     Assert.areEqual("two", this.chosen.map(String).join(","));
     Assert.areEqual("asked 1 https://example.com null 0|settled 1", this.told.join("|"));
     Assert.areEqual(0, this.stops(window.contents));
-    Assert.areEqual(JSON.stringify([["none", "example.com asks which account on your security key to use.", ["Ada", "Grace", "Cancel"], 2, 2]]),
-      JSON.stringify(window.questions.map(t => [t.type, t.message, t.buttons, t.defaultId, t.cancelId])));
+    Assert.areEqual(JSON.stringify([["none", "example.com asks which account on your security key to use.", "Account 1: Ada\nAccount 2: Grace", ["Account 1", "Account 2", "Cancel"], 2, 2]]),
+      JSON.stringify(window.questions.map(t => [t.type, t.message, t.detail, t.buttons, t.defaultId, t.cancelId])));
   }
 
   @TestMethod
   public async showsFourAccountsAtATimeWithNamesThatFitAndStartsAgainAfterTheLast(): Promise<void> {
-    const names = ["Ada\nLovelace", " ", "x".repeat(41), "Grace", "Joan"];
+    const names = ["Ada\nLovelace", " ", "x".repeat(81), "Grace", "Joan"];
     const window = await this.askOnPopUpAsync(names.map((t, index) => new WebViewKeyAccount(String(index), t)), 4, 1, 3);
 
     Assert.areEqual("3", this.chosen.map(String).join(","));
-    const first = `Ada Lovelace,Account 2, without a name,${"x".repeat(40)}…,Grace,More accounts…,Cancel`;
-    Assert.areEqual([first, "Joan,More accounts…,Cancel", first].join("|"), window.questions.map(t => t.buttons?.join(",")).join("|"));
+    const first = "Account 1,Account 2,Account 3,Account 4,More accounts…,Cancel";
+    Assert.areEqual([first, "Account 5,More accounts…,Cancel", first].join("|"), window.questions.map(t => t.buttons?.join(",")).join("|"));
+    Assert.areEqual(`Account 1: Ada Lovelace\nAccount 2: without a name\nAccount 3: ${"x".repeat(80)}…\nAccount 4: Grace|Account 5: Joan`,
+      window.questions.slice(0, 2).map(t => t.detail).join("|"));
   }
 
   @TestMethod
-  public async takesInvisibleCharactersOutOfANameAndTellsEqualNamesAndItsOwnButtonsApart(): Promise<void> {
+  public async takesInvisibleCharactersOutOfANameAndTellsEqualNamesApartByTheirNumber(): Promise<void> {
     const names = ["Ada", "\u202eA\u0000da", "Cancel"];
     const window = await this.askOnPopUpAsync(names.map((t, index) => new WebViewKeyAccount(String(index), t)), 1);
 
     Assert.areEqual("1", this.chosen.map(String).join(","));
-    Assert.areEqual("Ada (account 1),Ada (account 2),Cancel (account 3),Cancel", window.questions.map(t => t.buttons?.join(",")).join("|"));
+    Assert.areEqual("Account 1: Ada\nAccount 2: Ada\nAccount 3: Cancel", window.questions.map(t => t.detail).join("|"));
+    Assert.areEqual("Account 1,Account 2,Account 3,Cancel", window.questions.map(t => t.buttons?.join(",")).join("|"));
   }
 
   @TestMethod
@@ -166,23 +169,26 @@ export class WebViewSecurityKeyTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async closesThePopUpsBoxOnceTheRequestEndsOrTheWindowCancelsIt(isCancelled: boolean): Promise<void> {
+  @TestData("page")
+  @TestData("module")
+  @TestData("pop-up")
+  public async closesThePopUpsBoxOnceThePageTheModuleOrTheClosedPopUpEndsTheRequest(end: string): Promise<void> {
     const window = new FakePopUpWindow(6);
     window.answerAsync = options => new Promise(resolve => {
       options.signal?.addEventListener("abort", () => resolve({ response: 2, checkboxChecked: false }));
     });
     this.askOnPopUp(window, WebViewSecurityKeyTests.ACCOUNTS);
-    if (isCancelled)
+    if (end === "module")
       this.key.answer("1", null);
+    else if (end === "pop-up")
+      this.key.end(window.contents);
     else
       this.note("KeyEnded", 1, String.empty, window.contents);
     await yieldTurn();
     this.note("KeyAsked,https://example.com", 1, String.empty, window.contents);
 
     Assert.areEqual("null", this.chosen.map(String).join(","));
-    Assert.areEqual(isCancelled ? "asked 1 https://example.com null 0" : "asked 1 https://example.com null 0|settled 1|asked 2 https://example.com null 0", this.told.join("|"));
+    Assert.areEqual(end === "module" ? "asked 1 https://example.com null 0" : "asked 1 https://example.com null 0|settled 1|asked 2 https://example.com null 0", this.told.join("|"));
   }
 
   @TestMethod

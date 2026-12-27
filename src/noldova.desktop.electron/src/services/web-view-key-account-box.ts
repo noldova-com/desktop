@@ -15,24 +15,22 @@ import { Resources } from "../resources.js";
 export class WebViewKeyAccountBox {
   private readonly window: IPopUpWindow;
   private readonly request: WebViewKeyRequest;
-  private readonly names: readonly string[];
 
   public constructor(window: IPopUpWindow, request: WebViewKeyRequest) {
     this.window = window;
     this.request = request;
-    const names = request.accounts.map((t, index) => Resources.formatPopUpKeyAccount(t.name, index));
-    const labels = [...names, Resources.keyBoxMoreButton, Resources.cancelButton];
-    this.names = names.map((t, index) => labels.indexOf(t) === labels.lastIndexOf(t) ? t : Resources.formatSamePopUpKeyAccount(t, index));
   }
 
   public async askAsync(signal: AbortSignal, first: number = 0): Promise<string | null> {
     const { accounts, origin, frameOrigin } = this.request;
     const shown = accounts.slice(first, first + Resources.keyBoxAccountsLimit);
-    const buttons = [...this.names.slice(first, first + shown.length), ...accounts.length > Resources.keyBoxAccountsLimit ? [Resources.keyBoxMoreButton] : [], Resources.cancelButton];
+    const names = shown.map((_t, index) => Resources.formatPopUpKeyButton(first + index));
+    const buttons = [...names, ...accounts.length > Resources.keyBoxAccountsLimit ? [Resources.keyBoxMoreButton] : [], Resources.cancelButton];
     const cancelId = buttons.length - 1;
     const { response } = await this.window.askAsync({
       type: Resources.noneBoxType,
       message: Resources.formatPopUpKeyQuestion(origin, frameOrigin),
+      detail: shown.map((t, index) => Resources.formatPopUpKeyAccount(t.name, first + index)).join(Resources.lineBreak),
       buttons,
       defaultId: cancelId,
       cancelId,

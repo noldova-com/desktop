@@ -1235,7 +1235,7 @@ export class Resources {
   public static readonly keyAccountNameLimit: number = 200;
   public static readonly keyAccountsLimit: number = 100;
   public static readonly keyBoxAccountsLimit: number = 4;
-  public static readonly keyBoxNameLimit: number = 40;
+  public static readonly keyBoxNameLimit: number = 80;
   public static readonly keyBoxMoreButton: string = "More accounts…";
   public static readonly keyLookScript: string = "true";
   public static readonly keyStopScript: string = "globalThis.noldovaStopKeys?.()";
@@ -4688,15 +4688,14 @@ export class Resources {
     return `${asking} asks which account on your security key to use.`;
   }
 
-  public static formatPopUpKeyAccount(name: string, index: number): string {
-    const letters = Array.from(name.replace(/\s+/gu, " ").replace(/[\p{Cc}\p{Cf}]/gu, String.empty).trim());
-    if (letters.length === 0)
-      return `Account ${index + 1}, without a name`;
-    return letters.length > Resources.keyBoxNameLimit ? `${letters.slice(0, Resources.keyBoxNameLimit).join(String.empty)}${Resources.trayEllipsis}` : letters.join(String.empty);
+  public static formatPopUpKeyButton(index: number): string {
+    return `Account ${index + 1}`;
   }
 
-  public static formatSamePopUpKeyAccount(name: string, index: number): string {
-    return `${name} (account ${index + 1})`;
+  public static formatPopUpKeyAccount(name: string, index: number): string {
+    const letters = Array.from(name.replace(/\s+/gu, " ").replace(/[\p{Cc}\p{Cf}]/gu, String.empty).trim());
+    const shown = letters.length > Resources.keyBoxNameLimit ? `${letters.slice(0, Resources.keyBoxNameLimit).join(String.empty)}${Resources.trayEllipsis}` : letters.join(String.empty);
+    return `${Resources.formatPopUpKeyButton(index)}: ${String.isNullOrEmpty(shown) ? "without a name" : shown}`;
   }
 
   public static formatPopUpKey(contents: number): string {

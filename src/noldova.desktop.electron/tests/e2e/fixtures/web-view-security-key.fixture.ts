@@ -118,7 +118,7 @@ export class WebViewSecurityKeyFixture {
       dialog.showMessageBox = (first: unknown, second?: Electron.MessageBoxOptions) => {
         const isOnPopUp = first instanceof BrowserWindow && first.getParentWindow() !== null;
         asked.push(`${second?.message ?? ""} ${isOnPopUp ? "pop-up" : "window"}`);
-        return Promise.resolve({ response: second?.buttons?.indexOf(wanted) ?? -1, checkboxChecked: false });
+        return Promise.resolve({ response: second?.buttons?.findIndex(t => t === wanted || second.detail?.split("\n").includes(`${t}: ${wanted}`) === true) ?? -1, checkboxChecked: false });
       };
     }, button);
   }
