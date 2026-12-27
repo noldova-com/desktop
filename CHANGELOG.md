@@ -4,6 +4,49 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.90
+
+**Quitting**
+
+- When the app can't quit or close a window within two seconds, it says why, and "Quit now" ends it at once; a save that fails is shown in the same place (#1583).
+  An app's own test doubles must add `powerMonitor` to `IElectron`.
+
+**Web views**
+
+- A module hears when a video of its web view moves into picture in picture and leaves it, from the new event `PictureInPicture`.
+  "Back to tab" brings the app forward with that tab, and a page an agent uses can't move a video there (#1512).
+- A video of a web view can move into picture in picture from a row in its menu, and from a button on a playing video when the module's `webViews.json` has `"videoButton": true` (#1585).
+- A web view whose silent or paused video is in the small picture in picture window doesn't go to sleep; `sleepAsync` and `findAwakeReasonAsync` answer `PictureInPicture` (#1587).
+  An app's own test doubles must add `canShowPictureInPicture` and `isShowingPictureInPicture` to `IWebViewMediaFlags`.
+- A web view that comes back from its kept session, after a sleep, a restart, a copy or a move, stands at the same text again, also when its page adds something at its top while it loads (#1592).
+- Cancelling a paused download no longer ends another one that runs (#1564).
+
+**Modules**
+
+- A module can offer entries of its own in the tray menu and the macOS Dock menu, such as a new terminal with one of the computer's shells, with `context.setLauncherEntries(entries)` (#561).
+  An app with a `tray` list of its own shows them where it puts `{ "item": "entries" }`.
+  An app's own test doubles must add `setLauncherEntries` to `IRuntimePartContext`.
+- These entries stand in the Windows jump list too, also while the app doesn't run, each with an icon of its own if it has one (#561).
+- A module can run a long query without holding other requests: its database's `readAllAsync` runs it in a thread of its own, with a connection that only reads (#1595).
+  The member is optional in `IModuleDatabase`, so an app's own test doubles work without it.
+
+**Windows**
+
+- A click on a notification of the operating system opens it with no window open too, and new ones show then (#1531).
+- A notification that waits for room no longer pops up after it was read or silenced, and a warning that takes the place of an information stays (#1539).
+- Clicking through a list that opens in a preview tab, such as changed files, no longer flashes an empty page between two items (#1572).
+- Next, Previous, Close and moving a tab go by the tabs that show, and the documents of a module that is off keep their tabs (#1538).
+- A document that is opened or chosen shows when a dock is maximized, and a view opened in a dock that a small window closed opens it (#1533).
+- A setting opened from the window's search gets the keyboard on its own control, never on Reset, and the search offers only what Settings shows (#1544).
+- In the window's search, Enter waits for the answer of the chosen filter, and a source that comes late is asked too (#1529).
+- In the window's search, an arrow key right after a letter moves among the new answers (#1578).
+- In a list in Settings, quick changes all count, and an open field stays with its item when the list changes (#1535).
+
+**Building an app**
+
+- With `NOLDOVA_DESKTOP_KEPT_ADDONS` set to a folder, a machine that builds often keeps the Windows addons it compiled and takes them again when nothing they are made from changed (#1554).
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.135 <0.1.0`.
+
 ## 0.0.89
 
 **Web views**
