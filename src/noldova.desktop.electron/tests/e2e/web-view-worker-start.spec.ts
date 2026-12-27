@@ -31,7 +31,7 @@ test("a service worker from an earlier visit finds what the app leaves out gone,
   </script>`;
   const texts = new Map([["/page", "<!doctype html><title>Page</title>"], ["/register", register], ["/worker", worker], ["/found", "site site"]]);
   const server = createServer((request, response) => response
-    .writeHead(200, { "Content-Type": request.url === "/worker" ? "text/javascript" : "text/html", "Cache-Control": "no-store" }).end(texts.get(request.url ?? String.empty) ?? String.empty));
+    .writeHead(200, { "Content-Type": request.url === "/worker" ? "text/javascript" : "text/html", "Cache-Control": "no-store" }).end(texts.get((request.url ?? String.empty).split("?")[0] ?? String.empty) ?? String.empty));
   server.listen(0);
   await once(server, "listening");
   try {
@@ -55,13 +55,14 @@ test("a service worker from an earlier visit finds what the app leaves out gone,
     await window.keyboard.press("Enter");
     await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-view", /./);
     await PageBridgeFixture.payloadAsync(window, "pages.allow", [own]);
-    const restartAsync = async (settings: object, stops: number, races: number): Promise<readonly string[]> => {
+    const restartAsync = async (name: string, settings: object, stops: number, races: number): Promise<readonly string[]> => {
       await PageBridgeFixture.payloadAsync(window, "pages.privacy", settings);
-      expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${own}/page` })).toEqual({ kind: "Started", origin: null });
-      await expect.poll(() => mainProcess.application.evaluate(({ webContents }) =>
-        webContents.getAllWebContents().filter(t => t.getType() === "webview" && !t.isLoading()).map(t => t.getTitle()).join())).toBe("Page");
+      const url = `${own}/page?${name}`;
+      expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => mainProcess.application.evaluate(({ webContents }, asked) =>
+        webContents.getAllWebContents().some(t => t.getType() === "webview" && t.getURL() === asked && !t.isLoading()), url)).toBe(true);
       return await mainProcess.application.evaluate(async ({ session, webContents }, counts): Promise<readonly string[]> => {
-        const page = webContents.getAllWebContents().find(t => t.getType() === "webview");
+        const page = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === counts.url);
         const { serviceWorkers } = session.fromPartition("persist:pages.main");
         const heard: string[] = [];
         for (let index = 0; index < counts.stops + counts.races; index += 1) {
@@ -72,14 +73,14 @@ test("a service worker from an earlier visit finds what the app leaves out gone,
           await stopping;
         }
         return heard;
-      }, { stops, races });
+      }, { url, stops, races });
     };
     const readFound = (answers: readonly string[]): readonly string[] => [...new Set(answers.map(t => t.split(" ").slice(1).join(" ")))];
     const script = "const hidden = pageOrigin; globalThis.marked = hidden;";
 
-    const marked = await restartAsync({ script }, 5, 10);
-    const exempt = await restartAsync({ script, exemptSites: ["a.localhost"] }, 2, 2);
-    const broken = await restartAsync({ script: "throw new Error(\"Broken\");" }, 2, 2);
+    const marked = await restartAsync("marked", { script }, 5, 10);
+    const exempt = await restartAsync("exempt", { script, exemptSites: ["a.localhost"] }, 2, 2);
+    const broken = await restartAsync("broken", { script: "throw new Error(\"Broken\");" }, 2, 2);
     await mainProcess.checkpointAsync("web-view-worker-start");
 
     expect(earlier).toMatch(/^\S+ function true $/);
