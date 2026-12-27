@@ -358,6 +358,7 @@ export class MainProcessTests {
       launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
       await Condition.waitAsync(() => requestsOf("Ask").length === 2);
       mock.timers.tick(5_000);
+      await Condition.waitAsync(() => electron.dialog.boxes.length === 1);
       electron.dialog.pendingBoxes[0]?.({ response: 0, checkboxChecked: false });
       await Condition.waitAsync(() => answersOf().length === 2);
       electron.answersCloseAsks = true;
@@ -390,7 +391,7 @@ export class MainProcessTests {
     connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
     const launcher = new FakeRuntimeLauncher(connection);
     launcher.onEndNow = () => end === "failed" ? Promise.reject(new Error("It is still running.")) : end === "ended" ? Promise.resolve(true) : new Promise<boolean>(() => undefined);
-    const process = new FakeMainProcessEnvironment("linux");
+    const process = new FakeMainProcessEnvironment("linux", [], {}, "/home/writer");
     const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process);
     const window = MainProcessStartFixture.firstWindow(electron);
     const event = MainProcessStartFixture.trustedEvent("linux");

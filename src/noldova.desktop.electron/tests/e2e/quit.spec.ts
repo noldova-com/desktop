@@ -22,6 +22,7 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
 
 const quitNow = /^main: \S+ The person chose to quit now, so the runtime is ended without waiting for its work\.$|^main: \S+ The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it\.$/;
+const endedRuntime = /RuntimeRequestException: The runtime did not answer desktop\.\w+ in time\.|^main: Window error:     at |^main: \S+ The window closed without saving its bounds, because the runtime could not be reached; |^main: \S+ The runtime \d+ held the data directory but did not stop or answer, so it and the processes it started were ended\.$/;
 
 async function quitAsync(mainProcess: MainProcessFixture): Promise<void> {
   await mainProcess.application.evaluate(({ app }) => app.quit());
@@ -311,11 +312,13 @@ test.describe("quitting while the runtime doesn't answer", () => {
       expect(await exited).toBe(0);
       await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 10_000 }).toBe(false);
       expect(mainProcess.acceptFailures(quitNow)).toHaveLength(1);
+      mainProcess.acceptFailures(endedRuntime);
     });
 
   test("says so for the window's close button, and closing it now needs nothing from the runtime", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const exits = process.platform !== "darwin" && !await PageBridgeFixture.evaluateAsync(window, t => t.readTrayAvailable());
+    const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
     await freezeAsync(mainProcess);
     const notice = window.getByRole("dialog", { name: exits ? "Noldova Desktop Sample can't quit yet" : "This window can't close yet" });
     const exited = exits ? waitForExitAsync(mainProcess) : null;
@@ -326,9 +329,23 @@ test.describe("quitting while the runtime doesn't answer", () => {
     await notice.getByRole("button", { name: exits ? "Quit now" : "Close now" }).click();
     await closed;
 
-    if (!Object.isNull(exited))
+    if (Object.isNull(exited)) {
+      const quit = waitForExitAsync(mainProcess);
+      await mainProcess.application.evaluate(({ dialog }) => {
+        dialog.showMessageBox = async (first: unknown, second?: unknown) => {
+          const options = second ?? first;
+          const buttons = typeof options === "object" && options !== null && "buttons" in options && Array.isArray(options.buttons) ? options.buttons.map(String) : [];
+          return { response: buttons.indexOf("Quit now"), checkboxChecked: false };
+        };
+      });
+      await quitAsync(mainProcess);
+      expect(await quit).toBe(0);
+    }
+    else
       expect(await exited).toBe(0);
+    await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 10_000 }).toBe(false);
     mainProcess.acceptFailures(quitNow);
+    mainProcess.acceptFailures(endedRuntime);
   });
 });
 

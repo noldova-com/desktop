@@ -64,6 +64,7 @@ export class WindowRecoveryTests {
       recovered.window.change("unresponsive");
       const close = coordinator.requestAsync();
       mock.timers.tick(5_000);
+      await Recovered.settleAsync();
       recovered.window.change("responsive");
       recovered.window.change("unresponsive");
       Assert.isTrue(recovered.dialog.boxes[0]?.options.signal?.aborted === true);
@@ -113,6 +114,7 @@ export class WindowRecoveryTests {
       try {
         const close = recovered.open.coordinator.requestAsync();
         mock.timers.tick(5_000);
+        await Recovered.settleAsync();
         if (change === "responsive")
           recovered.window.change("responsive");
         if (change === "destroyed")
