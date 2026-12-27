@@ -11,6 +11,7 @@ import { QuitAnswer, StopPolicy } from "@noldova/desktop.protocol";
 
 import { QuitChoice } from "../enums/quit-choice.js";
 import { QuitOutcome } from "../enums/quit-outcome.js";
+import { StopResult } from "../enums/stop-result.js";
 import type { ICloseGuard } from "../interfaces/i-close-guard.js";
 import type { IQuitHost } from "../interfaces/i-quit-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
@@ -42,9 +43,10 @@ export class QuitFlow implements ICloseGuard {
   }
 
   public async canCloseAsync(prompt: IQuitPrompt): Promise<boolean> {
+    let hasCancelled = false;
     if (!Object.isUndefined(this.quitting)) {
       this.asker.dismiss(prompt);
-      this.watch?.dismiss(prompt);
+      hasCancelled = this.watch?.dismiss(prompt) ?? false;
       await this.quitting;
       if (this.refusal?.windows.includes(prompt) === true)
         return false;
@@ -55,7 +57,8 @@ export class QuitFlow implements ICloseGuard {
       return true;
     if (this.host.keepsRunningWithoutWindows())
       return true;
-    this.host.quit();
+    if (!hasCancelled)
+      this.host.quit();
     return false;
   }
 
@@ -74,12 +77,18 @@ export class QuitFlow implements ICloseGuard {
   }
 
   public async saveToCloseAsync(prompt: IQuitPrompt, saveAsync: () => Promise<boolean>, listFailures: () => readonly SaveFailure[]): Promise<boolean> {
+    if (!Object.isUndefined(this.quitting) && !await this.outlastsQuitAsync(this.quitting, prompt))
+      return false;
     const watch = this.host.watch(prompt);
     this.closes.set(prompt, watch);
     watch.start();
     try {
       const isSaved = await Promise.race([saveAsync(), watch.whenChosenAsync().then(t => t === QuitChoice.QuitNow)]);
-      const failures = isSaved || watch.isChosen ? [] : listFailures();
+      if (isSaved)
+        await watch.whenNothingIsLostAsync();
+      if (watch.isChosen)
+        return await watch.whenChosenAsync() === QuitChoice.QuitNow;
+      const failures = isSaved ? [] : listFailures();
       return isSaved || failures.length > 0 && await watch.askAsync(failures) === QuitChoice.QuitNow;
     }
     finally {
@@ -88,12 +97,13 @@ export class QuitFlow implements ICloseGuard {
     }
   }
 
-  public async coverAsync(prompt: IQuitPrompt, signal: AbortSignal): Promise<boolean> {
-    return await (this.watch ?? this.closes.get(prompt))?.coverAsync(signal) ?? false;
+  public refresh(prompt: IQuitPrompt): void {
+    this.watch?.refresh();
+    this.closes.get(prompt)?.refresh();
   }
 
-  public refresh(prompt: IQuitPrompt): void {
-    (this.watch ?? this.closes.get(prompt))?.refresh();
+  public async coverAsync(prompt: IQuitPrompt, signal: AbortSignal): Promise<boolean> {
+    return await (this.watch ?? this.closes.get(prompt))?.coverAsync(signal) ?? false;
   }
 
   public answer(prompt: IQuitPrompt, choice: unknown): boolean {
@@ -121,14 +131,21 @@ export class QuitFlow implements ICloseGuard {
     }
   }
 
+  private async outlastsQuitAsync(quitting: Promise<QuitAnswer | null>, prompt: IQuitPrompt): Promise<boolean> {
+    await quitting;
+    return !Object.isNull(this.refusal) && this.refusal.failures.length === 0 && !this.refusal.windows.includes(prompt);
+  }
+
   private forgetShutdown(): void {
     clearTimeout(this.shutdown);
     this.shutdown = undefined;
   }
 
   private async obeyAsync(choice: QuitChoice): Promise<QuitAnswer | null> {
-    if (choice !== QuitChoice.QuitNow)
+    if (choice !== QuitChoice.QuitNow) {
+      this.host.stay();
       return QuitAnswer.Stayed;
+    }
     await this.host.exitNowAsync();
     return null;
   }
@@ -139,9 +156,9 @@ export class QuitFlow implements ICloseGuard {
       return await chosen;
     if (!Object.isNull(this.refusal))
       return this.refusal.answer;
-    if (await this.host.stopAsync(StopPolicy.IfIdle, watch.signal)) {
+    if (await this.stopAsync(StopPolicy.IfIdle, watch)) {
       const prompt = await this.host.findPromptAsync();
-      const outcome = Object.isNull(prompt) ? QuitOutcome.Quit : await this.asker.askAsync(prompt, () => watch.hold());
+      const outcome = Object.isNull(prompt) ? QuitOutcome.Quit : await this.asker.askAsync(prompt, () => watch.whenNothingIsLostAsync().then(() => watch.hold()));
       if (watch.isChosen)
         return await chosen;
       if (outcome === QuitOutcome.Stay)
@@ -152,12 +169,22 @@ export class QuitFlow implements ICloseGuard {
         return await chosen;
       if (!Object.isNull(this.refusal))
         return this.refusal.answer;
-      await this.host.stopAsync(outcome === QuitOutcome.StopWork ? StopPolicy.StopWork : StopPolicy.IfIdle, watch.signal);
+      await this.stopAsync(outcome === QuitOutcome.StopWork ? StopPolicy.StopWork : StopPolicy.IfIdle, watch);
     }
     if (watch.isChosen)
       return await chosen;
     this.host.exit();
     return null;
+  }
+
+  private async stopAsync(policy: StopPolicy, watch: QuitWatch): Promise<boolean> {
+    let result = StopResult.Withdrawn;
+    while (!watch.isChosen && (result === StopResult.Withdrawn || watch.losesText)) {
+      await watch.whenNothingIsLostAsync();
+      if (!watch.isChosen)
+        result = await this.host.stopAsync(policy, watch.send(), watch.signal);
+    }
+    return result === StopResult.Working;
   }
 
   private async saveAsync(watch: QuitWatch): Promise<QuitRefusal | null> {

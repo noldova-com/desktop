@@ -31,6 +31,7 @@ export class CloseCoordinator {
   private isAccepted: boolean = false;
   private failuresValue: readonly SaveFailure[] = [];
   private confirmAsync: (signal: AbortSignal) => Promise<boolean> = () => Promise.resolve(false);
+  private onReported: () => void = () => undefined;
   private question: AbortController | undefined;
   private decision: Promise<boolean> | undefined;
 
@@ -69,6 +70,10 @@ export class CloseCoordinator {
 
   public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void {
     this.confirmAsync = confirmAsync;
+  }
+
+  public onTextReported(onReported: () => void): void {
+    this.onReported = onReported;
   }
 
   public setUnsavedText(value: unknown): boolean {
@@ -140,6 +145,7 @@ export class CloseCoordinator {
     this.clearKept();
     this.forgetDecision();
     this.question?.abort(reason);
+    this.onReported();
   }
 
   private async allowTimeoutAsync(): Promise<boolean> {

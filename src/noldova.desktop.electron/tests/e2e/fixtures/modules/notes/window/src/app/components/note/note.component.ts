@@ -22,6 +22,7 @@ import { NotesDialogComponent } from "../notes-dialog/notes-dialog.component";
 })
 export class NoteComponent {
   private static readonly WRAPS_LINES: string = "notes.wrapsLines";
+  private static readonly PRIVATE: string = "Private: ";
   private static readonly INBOX: SettingScope = new SettingScope(QualifiedName.parse("notes.folder"), "inbox");
 
   public readonly instance: InputSignal<string> = input.required<string>();
@@ -54,7 +55,9 @@ export class NoteComponent {
   protected editSummary(value: string): void {
     this.summaryText.set(value);
     if (value.length > 0)
-      this.releaseSummary ??= this.context.registerUnsavedText(() => new KeptText(this.instance(), `Your summary of “${this.title()}”`, this.summaryText()));
+      this.releaseSummary ??= value.startsWith(NoteComponent.PRIVATE)
+        ? this.context.registerUnsavedText()
+        : this.context.registerUnsavedText(() => new KeptText(this.instance(), `Your summary of “${this.title()}”`, this.summaryText()));
     else {
       this.releaseSummary?.();
       this.releaseSummary = undefined;

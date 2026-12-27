@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WorkReport } from "@noldova/desktop.protocol";
 import { QuitChoice, QuitCoordinator, QuitOutcome } from "@noldova/desktop.electron";
 
@@ -138,15 +138,35 @@ export class QuitCoordinatorTests {
     const prompt = new FakeQuitPrompt();
     const coordinator = QuitCoordinatorTests.create(new WorkReport(["Indexing"], 1));
 
-    const refused = await coordinator.askAsync(prompt, () => false);
+    const refused = await coordinator.askAsync(prompt, () => Promise.resolve(false));
     const shownThen = prompt.shown.length;
-    const asking = coordinator.askAsync(prompt, () => true);
+    const asking = coordinator.askAsync(prompt, () => Promise.resolve(true));
     await Condition.waitAsync(() => prompt.shown.length === 1);
     coordinator.answer(prompt, QuitChoice.Stop);
 
     Assert.areEqual(QuitOutcome.Stay, refused);
     Assert.areEqual(0, shownThen);
     Assert.areEqual(QuitOutcome.StopWork, await asking);
+  }
+
+  @TestMethod
+  @TestData(false, "Quit", "")
+  @TestData(true, "StopWork", "Saving,none")
+  public async asksAboutTheWorkAsItIsOnceItMayAsk(works: boolean, expected: string, shown: string): Promise<void> {
+    const prompt = new FakeQuitPrompt();
+    const coordinator = QuitCoordinatorTests.create(new WorkReport(["Indexing"], 1));
+
+    const asking = coordinator.askAsync(prompt, () => {
+      coordinator.receive(new WorkReport(works ? ["Saving"] : [], 2));
+      return Promise.resolve(true);
+    });
+    if (works) {
+      await Condition.waitAsync(() => prompt.shown.length === 1);
+      coordinator.answer(prompt, QuitChoice.Stop);
+    }
+
+    Assert.areEqual(expected, await asking);
+    Assert.areEqual(shown, prompt.shown.join(","));
   }
 
   private static create(report: WorkReport): QuitCoordinator {

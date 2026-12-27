@@ -14695,6 +14695,7 @@ export declare class RuntimeLauncher {
    * written and runs the discovery's executable; only that process is ended, so a runtime another client starts during the wait is left running. Nothing is
    * ended when the discovery is missing or unreadable, or names this process.
    *
+   * @param signal Ends the wait without ending anything.
    * @returns A promise of whether a runtime was ended.
    * @throws {ProcessesException} Rejected when the processes can't be listed, and {ProcessTreeEndException} when some of them are still running at the limit,
    * from `@noldova/context.processes`.
@@ -14708,7 +14709,7 @@ export declare class RuntimeLauncher {
    * }
    * ```
    */
-  public endUnstoppedAsync(): Promise<boolean>;
+  public endUnstoppedAsync(signal?: AbortSignal): Promise<boolean>;
 
   /**
    * Ends the data directory's runtime and the processes it started at once, without asking it to stop or waiting for it, such as when the person quits while the

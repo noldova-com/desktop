@@ -24,6 +24,7 @@ export class QuitService {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly questionValue: WritableSignal<QuitQuestion | null> = signal(null);
   private dialog: DialogRef<unknown, QuitDialogComponent> | null = null;
+  private focused: string = String.empty;
 
   public readonly question: Signal<QuitQuestion | null> = this.questionValue.asReadonly();
 
@@ -41,9 +42,15 @@ export class QuitService {
       this.dialog?.close();
       this.dialog = null;
     }
-    else if (Object.isNull(this.dialog)) {
-      this.dialog = this.dialogs.open(QuitDialogComponent, QuitService.focusOf(question));
-      this.bridge.notifyQuitShown();
+    else {
+      const focused = this.focused;
+      this.focused = QuitService.focusOf(question);
+      if (Object.isNull(this.dialog)) {
+        this.dialog = this.dialogs.open(QuitDialogComponent, this.focused);
+        this.bridge.notifyQuitShown();
+      }
+      else if (this.focused !== focused)
+        this.dialog.overlayRef.overlayElement.querySelector<HTMLElement>(this.focused)?.focus();
     }
   }
 

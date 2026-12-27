@@ -160,6 +160,22 @@ export class HungRuntimeEnderTests {
   }
 
   @TestMethod
+  public async leavesARuntimeRunningWhenTheWaitForItsEndIsCancelled(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using running = await HungRuntimeFixture.startAsync(directory.root);
+    const cancelled = new AbortController();
+
+    const isEnded = await HungRuntimeEnderTests.passFirstWaitAsync(HungRuntimeEnderTests.STOP_TIMEOUT, () => {
+      cancelled.abort();
+      return Promise.resolve();
+    }, () => HungRuntimeEnderTests.launcher(directory, HungRuntimeEnderTests.STOP_TIMEOUT).endUnstoppedAsync(cancelled.signal));
+
+    Assert.isFalse(isEnded);
+    Assert.isTrue(running.isRunning);
+  }
+
+  @TestMethod
   public async leavesARuntimeThatTookTheDirectoryOverDuringTheStopTimeoutRunning(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));

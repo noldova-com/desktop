@@ -82,7 +82,9 @@ test.describe("the empty window", () => {
     await expect.poll(log).toMatch(/Window error: Error: The window's bootstrap stopped\.\n/);
     await expect(mainProcess.window.locator("nol-empty-window")).toHaveCount(0);
     expect((await log()).split("Error: The window's bootstrap stopped.").length).toBe(2);
+    await mainProcess.closeAsync(true);
     expect(mainProcess.acceptFailures(/bootstrap stopped\.|Window error: /).length).toBeGreaterThan(0);
+    mainProcess.acceptFailures(/^main: \S+ The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it\.$/);
   });
 
   test("the window row, status bar and panel card follow the default theme", async ({ mainProcess }) => {

@@ -65,6 +65,7 @@ export class OpenWindow implements IQuitPrompt {
     this.log = log;
     this.guard = guard;
     this.coordinator = new CloseCoordinator((t, u) => this.sendCloseRequest(t, u), Resources.closeAnswerTimeout);
+    this.coordinator.onTextReported(() => guard.refresh(this));
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isWayland);
     this.pageFullScreen = new PageFullScreen(window, this.bounds, platform);

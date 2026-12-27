@@ -70,4 +70,18 @@ describe("QuitService", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(quit.opener));
     expect(quit.bridge.quitAnswers).toEqual([]);
   });
+
+  it("moves the focus to Cancel in the open dialog once text would be lost, and back once none is", async () => {
+    const notice = { title: "It can't quit yet", paragraphs: ["It's very busy."], quitText: "Quit now", losesText: false };
+    const tell = (losesText: boolean): void => quit.bridge.askToQuit({ descriptions: [], isWaiting: false, isUpdate: false, notice: { ...notice, losesText } });
+    const focused = (): string | null | undefined => document.activeElement?.textContent?.trim();
+    tell(false);
+    await vi.waitFor(() => expect(focused()).toBe("Quit now"));
+
+    tell(true);
+    const losing = focused();
+    tell(false);
+
+    expect([losing, focused(), quit.bridge.quitsShown]).toEqual(["Cancel", "Quit now", 1]);
+  });
 });

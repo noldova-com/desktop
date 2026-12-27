@@ -13,7 +13,7 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CommandRun, FailureCode, Handshake, QualifiedName, Request, ShellEvents, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
+import { Cancel, CommandRun, FailureCode, Handshake, QualifiedName, Request, ShellEvents, ShellMethods, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
 import { Endpoint, RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
@@ -189,6 +189,29 @@ export class StopMethodTests {
       Assert.isTrue(answers.length === 0 || (isAsked && answers.some(t => t.includes("notes.deciding"))));
       Assert.areEqual(0, Object.isNull(late) ? 0 : late.frameCount);
       Assert.areEqual(isAsked ? "request" : "test", await host.waitForStopAsync());
+    });
+  }
+
+  @TestMethod
+  @TestData(StopPolicy.IfIdle, true)
+  @TestData(StopPolicy.StopWork, true)
+  @TestData(StopPolicy.StopWork, false)
+  public stopsNothingForARequestCancelledBeforeItActsOnIt(policy: StopPolicy, keepsWhileShared: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      using work = policy === StopPolicy.StopWork ? host.work.begin("Indexing the project") : null;
+
+      connection.sendMessages(new Request("main:1", ShellMethods.stop, new StopRequest(policy, keepsWhileShared, true).toJson()), new Cancel("main:1"));
+      const answer = await connection.readAnswerAsync("main:1");
+      const isRunning = await WaitFixture.isPendingAsync(host.waitForStopAsync());
+      const isWorking = !Object.isNull(work) && !work.signal.aborted;
+      host.requestStop("test");
+
+      Assert.areEqual(FailureCode.Cancelled, answer.failure?.code);
+      Assert.isTrue(isRunning);
+      Assert.areEqual(policy === StopPolicy.StopWork, isWorking);
+      Assert.areEqual("test", await host.waitForStopAsync());
     });
   }
 }

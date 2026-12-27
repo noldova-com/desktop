@@ -46,6 +46,7 @@ export class RuntimeStartup {
   private connectionValue: IRuntimeConnection | null = null;
   private listener: IRuntimeClientListener | null = null;
   private cancelBackup: (() => void) | undefined;
+  private onResume: (() => void) | null = null;
   private attaching: IRuntimeClientListener | null = null;
   private readonly held: Event[] = [];
   private readyAt: number = 0;
@@ -102,7 +103,11 @@ export class RuntimeStartup {
     return true;
   }
 
-  public async endUnstoppedAsync(): Promise<boolean> {
+  public async endUnstoppedAsync(cancelled?: AbortSignal): Promise<boolean> {
+    if (!Object.isUndefined(cancelled)) {
+      this.onResume ??= () => undefined;
+      return await this.launcher.endUnstoppedAsync(cancelled);
+    }
     this.stopAttaching();
     try {
       return await this.launcher.endUnstoppedAsync();
@@ -110,6 +115,12 @@ export class RuntimeStartup {
     finally {
       this.close();
     }
+  }
+
+  public resume(): void {
+    const onResume = this.onResume;
+    this.onResume = null;
+    onResume?.();
   }
 
   public async endNowAsync(): Promise<boolean> {
@@ -314,6 +325,10 @@ export class RuntimeStartup {
   private reconnect(failure: Failure | null): void {
     if (Object.isNull(this.connectionValue) || this.isClosed)
       return;
+    if (!Object.isNull(this.onResume)) {
+      this.onResume = () => this.reconnect(failure);
+      return;
+    }
     this.connectionValue = null;
     if (this.state.kind === StartupStateKind.Updating) {
       this.publish(this.state);

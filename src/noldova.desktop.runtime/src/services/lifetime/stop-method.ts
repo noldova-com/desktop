@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import type { JsonValue } from "@noldova/context.json";
 import { Failure, FailureCode, KeptRuntime, RunningWork, StopPolicy, StopRequest } from "@noldova/desktop.protocol";
 
@@ -33,8 +35,12 @@ export class StopMethod implements IMethodHandler {
 
   public async handleAsync(context: RequestContext): Promise<JsonValue> {
     const request = StopRequest.fromJson(context.payload);
-    if (request.keepsWhileShared) {
+    if (request.keepsWhileShared)
       await this.connectedAsync();
+    await setImmediate();
+    if (context.signal.aborted)
+      throw new MethodFailureException(new Failure(FailureCode.Cancelled, Resources.cancelled));
+    if (request.keepsWhileShared) {
       const others = this.countOthers(context);
       if (others > 0) {
         this.accept(context, request);

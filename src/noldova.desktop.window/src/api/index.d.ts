@@ -10,7 +10,7 @@ import type { ComponentRef, InjectionToken, Signal, Type } from "@angular/core";
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
-  AgentControlState, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
+  AgentControlState, KeptText, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
   WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer, WebViewZooms
 } from "@noldova/desktop.protocol";
 import type { LinkGesture } from "@noldova/ui.components.angular";

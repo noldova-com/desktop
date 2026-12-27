@@ -7,7 +7,7 @@
  */
 
 import type { StopPolicy } from "@noldova/desktop.protocol";
-import { type IQuitHost, type IQuitPrompt, type QuitRefusal, QuitWatch } from "@noldova/desktop.electron";
+import { type IQuitHost, type IQuitPrompt, type QuitRefusal, QuitWatch, StopResult } from "@noldova/desktop.electron";
 
 import { FakeQuitWatchHost } from "./fake-quit-watch-host.fixture.js";
 
@@ -24,6 +24,8 @@ export class FakeQuitHost implements IQuitHost {
   public isLastWindow: boolean = true;
   public keepsRunning: boolean = false;
   public hasExited: boolean = false;
+  public stays: number = 0;
+  public stopsAnyway: boolean = false;
   public saving: Promise<void> = Promise.resolve();
   public stopping: Promise<void> = Promise.resolve();
 
@@ -50,11 +52,17 @@ export class FakeQuitHost implements IQuitHost {
     return this.saves.shift() ?? null;
   }
 
-  public async stopAsync(policy: StopPolicy, signal: AbortSignal): Promise<boolean> {
+  public async stopAsync(policy: StopPolicy, withdrawn: AbortSignal, ended: AbortSignal): Promise<StopResult> {
     this.calls.push(`stop ${policy}`);
-    this.signals.push(signal);
+    this.signals.push(withdrawn, ended);
     await this.stopping;
-    return this.busy.shift() ?? false;
+    if (withdrawn.aborted && !this.stopsAnyway)
+      return StopResult.Withdrawn;
+    return this.busy.shift() === true ? StopResult.Working : StopResult.Stopped;
+  }
+
+  public stay(): void {
+    this.stays++;
   }
 
   public findPromptAsync(): Promise<IQuitPrompt | null> {

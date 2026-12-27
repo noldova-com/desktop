@@ -114,6 +114,7 @@ export class MainProcessApiTests {
         "StartedProgram",
         "StartupState",
         "StartupStateKind",
+        "StopResult",
         "SystemNotifier",
         "TaskbarIdentity",
         "TrayHostWatcher",

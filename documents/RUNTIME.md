@@ -122,6 +122,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   - A handshake from another build, of any protocol version, is answered with `BuildMismatch`, naming the runtime's build and its program.
   - That connection accepts only `desktop.stop`, with the policy "only if idle" or "stop the work".
   - "Only if idle" with work in progress is answered with `Conflict`, listing the work; otherwise the runtime answers, cancels its work and stops.
+  - A request cancelled before the runtime acts on it stops nothing.
 - A client of the same build may also ask the runtime to keep running while another client is connected; the runtime then touches no work and answers how many clients keep it.
   The main process's quit asks this way, so one client's quit never cancels work another client may be using.
   While another connection is still in its handshake, the runtime answers only once that has ended, at the latest after its 5 seconds, and looks for clients and work then, so a client that is just connecting keeps it too.
