@@ -411,6 +411,65 @@ describe("LiveViewService", () => {
     expect([before, planned.element.isConnected, TestPageComponent.destroyed]).toEqual([[true, 0], false, 1]);
   });
 
+  it("starts the limit again with each switch while the views still load", async () => {
+    gateOf(firstNote);
+    gateOf(secondNote);
+    const planned = await showAsync(plan, 0);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+
+    vi.advanceTimersByTime(900);
+    views.hide(firstNote, slot(0));
+    views.show(secondNote, slot(0), false);
+    application.tick();
+    vi.advanceTimersByTime(999);
+    const before = stateOf(planned, plan);
+    vi.advanceTimersByTime(1);
+
+    expect([before, stateOf(planned, plan)]).toEqual([[true, true], [false, false]]);
+  });
+
+  it("makes a new view for a closed tab that opens again while its view is still kept", async () => {
+    const layout = TestBed.inject(LayoutService);
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    DomFixture.oneOf(planned.element, "textarea", HTMLTextAreaElement).value = "draft";
+    layout.close(plan);
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+    const kept = [...stateOf(planned, plan), TestPageComponent.destroyed];
+
+    layout.openDocument(plan);
+    views.hide(firstNote, slot(0));
+    const again = await showAsync(plan, 0);
+
+    expect(kept).toEqual([true, true, 0]);
+    expect(again).not.toBe(planned);
+    expect([planned.element.isConnected, TestPageComponent.destroyed, again.isShown(), DomFixture.oneOf(again.element, "textarea", HTMLTextAreaElement).value]).toEqual([false, 1, true, String.empty]);
+  });
+
+  it("destroys the kept view of a closed tab that opens again behind another, once the shown one renders", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const gate = gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    layout.close(plan);
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+
+    layout.openDocument(plan, false, null, false);
+    application.tick();
+    const kept = [...stateOf(planned, plan), TestPageComponent.destroyed];
+    gate.release();
+    await application.whenStable();
+
+    expect(kept).toEqual([true, true, 0]);
+    expect([planned.element.isConnected, views.shownTabs().has(plan.key), TestPageComponent.destroyed]).toEqual([false, false, 1]);
+  });
+
   it("destroys a kept view once when its window part deactivates before the next render", async () => {
     await showAsync(plan, 0);
 
