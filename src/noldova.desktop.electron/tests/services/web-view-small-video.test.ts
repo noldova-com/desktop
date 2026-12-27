@@ -501,7 +501,7 @@ export class WebViewSmallVideoTests {
   }
 
   @TestMethod
-  @TestData(true, "Entered|PlaysOn")
+  @TestData(true, "Entered|Stays")
   @TestData(false, "Entered,Stays|")
   public keepsAVideoThatIsOutWhenThePageWritesItselfAnew(isSmall: boolean, expected: string): void {
     const page = new FakeVideoPage();
@@ -517,6 +517,31 @@ export class WebViewSmallVideoTests {
       page.tell("leavepictureinpicture", video);
 
       Assert.areEqual(expected, `${written}|${page.notes.join(",")}`);
+    }
+    finally {
+      page.restore();
+    }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public asksForNoPageBackThatWroteItselfAnewWhileItsVideoWasOut(isWatchedAgain: boolean): void {
+    const page = new FakeVideoPage();
+    const video = new FakeVideo();
+    try {
+      page.judge(false);
+      video.isConnected = false;
+      page.tell("enterpictureinpicture", video, true);
+      page.openDocument();
+      if (isWatchedAgain)
+        page.watchAgain();
+      page.tell("leavepictureinpicture", video);
+      page.watchAgain();
+      page.tell("enterpictureinpicture", video);
+      page.tell("leavepictureinpicture", video);
+
+      Assert.areEqual("Entered,Stays,Entered,PlaysOn", page.notes.join(","));
     }
     finally {
       page.restore();

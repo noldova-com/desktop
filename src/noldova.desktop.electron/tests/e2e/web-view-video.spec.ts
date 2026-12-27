@@ -119,5 +119,12 @@ test("a module hears only the real moves of a page's video, and hears it leave a
   await videos.writeAnewAsync();
   await videos.expectHeardAsync();
   await videos.leaveFromOutsideAsync();
-  await videos.expectHeardAsync([false, true]);
+  await videos.expectHeardAsync([false, false]);
+
+  await videos.showAsync("/plain");
+  await videos.playAsync("");
+  expect(await videos.moveOutAsync()).toBe("moved");
+  await videos.expectHeardAsync([true, false]);
+  await videos.writeAnewAsync("document.exitPictureInPicture();");
+  await videos.expectHeardAsync([false, false]);
 });

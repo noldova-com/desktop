@@ -125,12 +125,12 @@ export class WebViewVideoFixture {
     await this.pages.readAsync(`${JSON.stringify(names)}.forEach(t => ${target}.dispatchEvent(new Event(t, { bubbles: true })))`);
   }
 
-  public async writeAnewAsync(): Promise<void> {
-    await this.mainProcess.application.evaluate(async ({ webContents }) => {
+  public async writeAnewAsync(next: string = ""): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }, script) => {
       const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      for (const expression of ["document.open(); document.write(\"<p>New</p>\"); document.close();", "1", "1"])
+      for (const expression of ["document.open(); document.write(\"<p>New</p>\"); document.close();" + script, "1", "1"])
         await guest?.debugger.sendCommand("Runtime.evaluate", { expression });
-    });
+    }, next);
   }
 
   public leaveByPageAsync(): Promise<unknown> {

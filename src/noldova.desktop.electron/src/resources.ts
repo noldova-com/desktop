@@ -1171,6 +1171,7 @@ export class Resources {
   public static readonly videoBinding: string = "noldovaNoteVideo";
   public static readonly videoEventSuffix: string = ".video";
   public static readonly videoLeaveEventSuffix: string = ".leave";
+  public static readonly videoHearEventSuffix: string = ".hear";
   public static readonly videoPauseTimeout: number = 150;
   public static readonly videoTakeMemory: number = 1000;
   public static readonly videoLookInterval: number = 50;
@@ -3974,12 +3975,21 @@ export class Resources {
   let wasInPage = false;
   let pausedAt = -Infinity;
   let looking = 0;
+  let isHeard = false;
   const forbids = new MutationObserver(() => {
     isLeftByPage = true;
   });
   const tell = note => globalThis.${Resources.videoBinding}?.(note);
+  const hear = () => {
+    isHeard = true;
+  };
+  const hearsPage = () => {
+    isHeard = false;
+    document.dispatchEvent(new Event(key + "${Resources.videoHearEventSuffix}"));
+    return isHeard;
+  };
   const readLeave = video => {
-    if (isLeftByPage || forbids.takeRecords().length > 0 || (wasInPage && !video.isConnected) || video.ended || video.readyState === 0 || video.disablePictureInPicture)
+    if (isLeftByPage || !hearsPage() || forbids.takeRecords().length > 0 || (wasInPage && !video.isConnected) || video.ended || video.readyState === 0 || video.disablePictureInPicture)
       return "${WebViewVideoNote.Stays}";
     if (!video.paused)
       return "${WebViewVideoNote.PlaysOn}";
@@ -4087,10 +4097,11 @@ export class Resources {
     globalThis.addEventListener("pointerup", press, true);
     globalThis.addEventListener("keyup", press, true);
     document.addEventListener(key + "${Resources.videoLeaveEventSuffix}", noteLeft);
+    document.addEventListener(key + "${Resources.videoHearEventSuffix}", hear);
     if (small === null)
       return;
     watch(small);
-    wasInPage = small.isConnected;
+    isLeftByPage = true;
     if (!small.matches(":picture-in-picture"))
       end();
   };

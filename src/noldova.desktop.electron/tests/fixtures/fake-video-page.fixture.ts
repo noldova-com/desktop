@@ -85,8 +85,8 @@ export class FakeVideoPage {
     }
   }
 
-  public openDocument(video: FakeVideo): void {
-    video.forget();
+  public openDocument(video: FakeVideo | null = null): void {
+    video?.forget();
     this.window.forget();
     this.document.forget();
   }
