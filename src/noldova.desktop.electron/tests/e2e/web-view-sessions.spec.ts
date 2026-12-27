@@ -55,6 +55,17 @@ test.describe("web view sessions", () => {
     await mainProcess.checkpointAsync("web-view-session-back");
   });
 
+  test("a copy of a page that adds something at its top once it has loaded stands at the same line", async ({ mainProcess }) => {
+    await sessions.showTwoPagesAsync();
+    await sessions.showLateAsync(60);
+
+    await sessions.copyAsync("Late");
+
+    await expect.poll(() => sessions.readLineAsync(2)).toBe("Line 60 at 10");
+    expect(await sessions.readLineAsync()).toBe("Line 60 at 10");
+    mainProcess.acceptFailures(unprotected);
+  });
+
   test("a web view opened with another one's history stands at the same place in it, with its scroll position and its form's text, and leaves the other one as it is", async ({ mainProcess }) => {
     const copy = 2;
     await sessions.showTwoPagesAsync();

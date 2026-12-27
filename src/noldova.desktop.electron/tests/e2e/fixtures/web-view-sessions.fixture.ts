@@ -31,6 +31,8 @@ export class WebViewSessionsFixture {
   private static readonly FIRST_PAGE: string = "<!doctype html><title>First</title><p>First</p>";
   private static readonly PAGES: ReadonlyMap<string, string> = new Map([
     ["/second", "<!doctype html><title>Second</title><form><input id=\"note\" name=\"note\"></form><div style=\"height: 4000px\"></div>"],
+    ["/late", "<!doctype html><title>Late</title><style>body, p { margin: 0; } p { height: 40px; }</style><script>document.write(Array.from({ length: 200 }, (_, t) => `<p>Line ${t}</p>`).join(\"\"));"
+      + "addEventListener(\"load\", () => fetch(\"/block\").then(() => { const block = document.createElement(\"div\"); block.id = \"block\"; block.style.height = \"100px\"; document.body.prepend(block); }));</script>"],
     ["/early", "<!doctype html><title>Early</title><script>document.execCommand(\"print\");</script>"],
     ["/third", "<!doctype html><title>Third</title><p>Third</p>"]
   ]);
@@ -104,6 +106,19 @@ export class WebViewSessionsFixture {
     return this.runAsync<IPageState>("({ title: document.title, scroll: Math.round(scrollY), text: document.getElementById('note')?.value ?? '' })", place);
   }
 
+  public async showLateAsync(line: number): Promise<void> {
+    await this.navigateAsync("late");
+    await expect(this.title).toHaveText("Late");
+    await expect.poll(() => this.readLineAsync()).toBe("Line 0 at 100");
+    await this.runAsync<null>(`scrollBy(0, [...document.querySelectorAll("p")][${line}].getBoundingClientRect().top - 10), null`);
+    await expect.poll(() => this.readLineAsync()).toBe(`Line ${line} at 10`);
+  }
+
+  public readLineAsync(place: number = 0): Promise<string | null> {
+    return this.runAsync<string | null>("(() => { const line = [...document.querySelectorAll(\"p\")].find(t => t.getBoundingClientRect().top >= 0);"
+      + "return document.getElementById(\"block\") === null || line === undefined ? null : `${line.textContent} at ${Math.round(line.getBoundingClientRect().top)}`; })()", place);
+  }
+
   public async readPagesAsync(place: number = 0, origins: readonly string[] = [this.origin]): Promise<readonly string[]> {
     const addresses = await this.mainProcess.application.evaluate(({ webContents }, index) =>
       webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index]?.navigationHistory.getAllEntries().map(t => t.url) ?? [], place);
@@ -137,7 +152,7 @@ export class WebViewSessionsFixture {
     await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, address]) => t.navigateWebView("pages", id, address, false, true), [view, url] as const);
   }
 
-  public async copyAsync(): Promise<void> {
+  public async copyAsync(title: string = "Second"): Promise<void> {
     const window = this.mainProcess.window;
     await CommandSearchFixture.searchAsync(window, "Copy the keeping page");
     await window.keyboard.press("Enter");
@@ -147,7 +162,7 @@ export class WebViewSessionsFixture {
     await PageBridgeFixture.payloadAsync(window, "pages.allow", [this.origin, this.otherOrigin]);
     const view = await page.getAttribute("data-view") ?? String.empty;
     await PageBridgeFixture.evaluateAsync(window, (t, [id, url]) => t.navigateWebView("pages", id, url, true), [view, `${this.origin}/first`] as const);
-    await expect(page).toHaveText("Second");
+    await expect(page).toHaveText(title);
   }
 
   public async failToLoadAsync(): Promise<void> {

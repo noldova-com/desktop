@@ -145,7 +145,7 @@ An agent drives views the person doesn't look at, so while a view is marked cont
 
 ### A kept session
 
-A view opened with a `sessionKey` comes back after a restart as a browser's tab does: with its Back and Forward entries, its scroll position and, where the page allows it, the text of its form fields.
+A view opened with a `sessionKey` comes back after a restart as a browser's tab does: with its Back and Forward entries, its scroll position, at [the same text](#the-same-text-at-the-top), and, where the page allows it, the text of its form fields.
 
 - The key is 1 to 64 letters, digits, hyphens and underscores, and names one view among its pane's open ones, such as a browser tab's id; a second view under a key that is open in the pane doesn't open.
 - When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
@@ -257,6 +257,17 @@ Which views sleep, and when, is the module's decision; the main process decides 
 - The session of a sleeping view is a kept one: taking pages out, clearing the profile, and closing the pane or its window reach it as any other.
 - Where the system protects no secrets, or a file can't be written, the session stays in memory instead, for one opening, and ends with the app.
   Nothing is then written, and taking pages out reaches the memory even when the call fails for the files.
+
+### The same text at the top
+
+A page that is kept for a move, put to sleep, copied or saved for the next start comes back with the text at the top that stood there, also when it adds something above that text while it loads.
+
+- The scroll alone is a number, which then stands for another text.
+  After a reload the engine finds the text again, but it notes what it needs for that only as a page unloads, and these pages are read while they are open.
+- So the main process keeps with the scroll which element with text stood first in the view: its tag, a check number of the first 500 characters of its text, its place among the page's elements that are alike, and its distance from the top.
+  It never keeps the text, and passes over editable areas and what stays in place while the page scrolls.
+- Once the restored page has loaded, that element goes back to its distance from the top, whatever scroll the page shows, unless an input or a navigation came meanwhile, and the engine then holds it there when something is added above it later.
+- The number alone counts, as before, when the page has no such element any more, when it still loaded as it was read, or when it set `history.scrollRestoration` to `"manual"` and stands elsewhere than at the top.
 
 ### A copy of another view's history
 

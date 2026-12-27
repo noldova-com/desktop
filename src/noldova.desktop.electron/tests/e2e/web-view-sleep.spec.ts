@@ -65,6 +65,16 @@ test.describe("a sleeping web view", () => {
     await expect(forms.sessions.title).toHaveText("First");
   });
 
+  test("a page that adds something at its top once it has loaded comes back at the same line", async ({ mainProcess }) => {
+    await forms.sessions.showLateAsync(60);
+    expect(await sleepAsync(mainProcess)).toBe("Asleep");
+
+    await wakeAsync(mainProcess);
+
+    await expect(forms.sessions.title).toHaveText("Late");
+    await expect.poll(() => forms.sessions.readLineAsync()).toBe("Line 60 at 10");
+  });
+
   test("a site taken out while it sleeps doesn't come back", async ({ mainProcess }) => {
     expect(await sleepAsync(mainProcess)).toBe("Asleep");
 

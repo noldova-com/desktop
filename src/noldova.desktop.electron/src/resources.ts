@@ -547,6 +547,19 @@ export class Resources {
   public static readonly scrollBackWorld: number = 1998;
   public static readonly sizeWaitScript: string = "new Promise(resolve => { const settle = () => { if (innerWidth === 0 || innerHeight === 0) return; "
     + "removeEventListener('resize', settle, true); resolve(); }; addEventListener('resize', settle, true); settle(); })";
+  public static readonly anchorField: string = "anchor";
+  public static readonly anchorTagField: string = "tag";
+  public static readonly anchorTopField: string = "top";
+  public static readonly anchorFunctions: string = "const holds = t => [...t.childNodes].some(u => u.nodeType === Node.TEXT_NODE && u.data.trim() !== ''); "
+    + "const check = t => { let sum = 5381; for (const u of t.textContent.trim().slice(0, 500)) sum = Math.imul(sum, 33) ^ u.codePointAt(0); return sum >>> 0; }; "
+    + "const alike = (tag, sum) => [...document.getElementsByTagName(tag)].filter(t => holds(t) && check(t) === sum); ";
+  public static readonly anchorFindScript: string = `(() => { ${Resources.anchorFunctions}`
+    + "const find = t => { const box = t.getBoundingClientRect(); const bottom = box.top + Math.max(box.height, t.scrollHeight); "
+    + "if (box.height > 0 && (bottom <= 0 || box.top >= innerHeight) || t.isContentEditable || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'SELECT'].includes(t.tagName) "
+    + "|| ['fixed', 'sticky'].includes(getComputedStyle(t).position)) return null; for (const u of t.children) { const found = find(u); if (found !== null) return found; } "
+    + "return box.height > 0 && box.bottom > 0 && box.top < innerHeight && holds(t) ? t : null; }; "
+    + "const found = scrollY === 0 || document.body === null ? null : find(document.body); if (found === null) return null; const sum = check(found); "
+    + "return { tag: found.localName, check: sum, place: alike(found.localName, sum).indexOf(found), top: found.getBoundingClientRect().top }; })()";
   public static readonly fullScreenWorld: number = 1996;
   public static readonly fullScreenEntryTimeout: number = 1000;
   public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
@@ -2685,6 +2698,12 @@ export class Resources {
 
   public static formatScrollBackScript(x: number, y: number): string {
     return `scrollTo(${x}, ${y})`;
+  }
+
+  public static formatAnchorBackScript(anchor: string): string {
+    return `(() => { ${Resources.anchorFunctions}const { tag, check: sum, place, top } = ${anchor}; const found = alike(tag, sum)[place]; `
+      + "if (found === undefined || history.scrollRestoration === 'manual' && scrollY !== 0) return false; "
+      + "scrollBy({ top: found.getBoundingClientRect().top - top, behavior: 'instant' }); return true; })()";
   }
 
   public static formatLayoutReadAfterFailedWrite(message: string): string {

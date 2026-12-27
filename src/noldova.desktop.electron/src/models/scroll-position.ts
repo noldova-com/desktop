@@ -6,13 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WebViewScrollAnchor } from "./web-view-scroll-anchor.js";
+
 export class ScrollPosition {
   public readonly x: number;
   public readonly y: number;
+  public readonly anchor: WebViewScrollAnchor | null;
 
-  public constructor(x: number, y: number) {
+  public constructor(x: number, y: number, anchor: WebViewScrollAnchor | null = null) {
     this.x = x;
     this.y = y;
+    this.anchor = anchor;
   }
 
   public get isTop(): boolean {

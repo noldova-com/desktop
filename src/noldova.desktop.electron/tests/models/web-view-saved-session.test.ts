@@ -11,6 +11,7 @@ import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
+import { WebViewScrollAnchor } from "../../src/models/web-view-scroll-anchor.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
 import { WebViewSessionRemoval } from "../../src/models/web-view-session-removal.js";
@@ -21,7 +22,7 @@ export class WebViewSavedSessionTests {
   public readsBackTheEntriesTheActiveOneTheirPageStateAndTheScrollPositionItFormats(): void {
     const session = new WebViewSavedSession(new WebViewHistory([
       { url: "https://example.com/a", title: "A", pageState: "state" }, { url: "https://example.com/b", title: "B" }
-    ], 1), new ScrollPosition(0, 640));
+    ], 1), new ScrollPosition(0, 640, new WebViewScrollAnchor("p", 4294967295, 3, -12.5)));
 
     const read = WebViewSavedSession.parse(session.format());
     const unscrolled = WebViewSavedSession.parse(new WebViewSavedSession(session.history, null).format());
@@ -108,7 +109,7 @@ export class WebViewSavedSessionTests {
     const none = session.without(WebViewSessionRemoval.fromJson({ addresses: ["https://kept.example/c"] }));
     const same = session.without(WebViewSessionRemoval.fromJson({ hosts: ["other.example"] }));
 
-    Assert.areEqual(JSON.stringify({ history: { entries: [{ url: "https://kept.example/b", title: "Naming" }, { url: "https://kept.example/c", title: "Kept", pageState: silent }], index: 1 }, scroll: { x: 0, y: 7 } }),
+    Assert.areEqual(JSON.stringify({ history: { entries: [{ url: "https://kept.example/b", title: "Naming" }, { url: "https://kept.example/c", title: "Kept", pageState: silent }], index: 1 }, scroll: { x: 0, y: 7, anchor: null } }),
       JSON.stringify(rest));
     Assert.isNull(none);
     Assert.areEqual(session.format(), same?.format());
