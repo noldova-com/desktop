@@ -609,7 +609,7 @@ SQLite holds every durable record.
   It is made soon after a start, or while the app runs, once no daily backup that passed its check is less than 24 hours from now by the computer's clock, so a clock set back or ahead makes at most one too many; the runtime looks every 15 minutes.
   It is always SQLite's online copy, never a clone, since a copy that shares its blocks with the database is lost with them.
   The copy reads in one transaction, so it holds the database as it was when the copy began while the app goes on writing, and the write-ahead log grows meanwhile.
-  While it's written, the copy goes to the drive about every 32 MB, so that it doesn't fill the drive's queue and the app's own reads and writes wait less behind it.
+  While it's written, the copy goes to the drive about every 32 MB, so that it doesn't fill the drive's queue and the longest wait of the app's own reads and saves behind it is shorter.
   At its end the copy is flushed to the drive, and then the full integrity check runs on it, in a process of its own and one at a time with the other checks.
   Only a copy that passes, and that nothing changed since the check began, gets its name and its record; both are flushed before any other daily backup goes.
   A daily backup never pushes out a migration's or an update's copy, nor they a daily one, and the seven days above never remove it.
