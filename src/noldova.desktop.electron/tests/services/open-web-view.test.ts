@@ -7076,7 +7076,7 @@ export class OpenWebViewTests {
   @TestMethod
   public async givesAnAgentNoPageWhoseServiceWorkersTheEngineKeepsRunningAndOneItLeavesOutToTheEnd(): Promise<void> {
     const skip = "Network.setBypassServiceWorker";
-    const { contents, open } = await OpenWebViewTests.showAsync(WebViewDeclaration.fromJson({ methods: [{ name: "Network.disable" }, { name: skip }] }));
+    const { contents, open } = await OpenWebViewTests.showAsync(WebViewDeclaration.fromJson({ methods: [{ name: "Network.disable" }, { name: skip, parameters: { bypass: {} } }] }));
     contents.debugger.replies.set(skip, () => Promise.reject(new Error("Broken")));
     const isRefused = !await open.setControlledAsync(true);
     contents.debugger.replies.delete(skip);
