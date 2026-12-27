@@ -387,8 +387,10 @@ export class WindowRowComponent {
 
   private measure(): void {
     if (this.isHoldingTabs()) {
-      if (this.host.getBoundingClientRect().width === this.heldRowWidth)
+      if (this.host.getBoundingClientRect().width === this.heldRowWidth) {
+        this.measureTabsStart();
         return;
+      }
       this.releaseTabs();
     }
     const start = this.start().nativeElement;
@@ -411,8 +413,12 @@ export class WindowRowComponent {
     const menuButton = this.menuButton()?.nativeElement;
     const menu = isFolded || Object.isUndefined(bar) ? (Object.isUndefined(menuButton) ? 0 : WindowRowComponent.outerWidth(menuButton)) : WindowRowComponent.outerWidth(bar);
     this.placeIdentity(room - menu - search, rem);
-    this.tabsStart.set((this.tabs()?.nativeElement.getBoundingClientRect().left ?? 0) - this.host.getBoundingClientRect().left);
+    this.measureTabsStart();
     this.shiftValue.set(this.documentTabs.isEnabled ? 0 : this.centringShift());
+  }
+
+  private measureTabsStart(): void {
+    this.tabsStart.set((this.tabs()?.nativeElement.getBoundingClientRect().left ?? 0) - this.host.getBoundingClientRect().left);
   }
 
   private placeIdentity(room: number, rem: number): void {
