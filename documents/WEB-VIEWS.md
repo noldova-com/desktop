@@ -375,14 +375,20 @@ A page that asks for full screen, such as from a video's button, fills the displ
   These keys are judged after the keys the module declares and the app's shortcuts, below, so a person's binding or a module's own key wins, and a held key keeps zooming.
 - The person also zooms the page under the mouse with the wheel: on Windows and Linux with Ctrl, as the engine reports it, and on macOS with Cmd, by the same steps and within the same limits as the keys.
   Up steps in and down steps out.
-- On macOS, Cmd works with a mouse wheel, one step for each notch, and with two fingers on a trackpad, one step for each 100 pixels they scroll:
+- On macOS, Cmd works with a mouse wheel and with two fingers on a trackpad:
   - The page, or the frame under the mouse, doesn't scroll meanwhile.
     A scroll that began with Cmd leaves the page where it is until it ends, even if Cmd goes up before.
-  - The engine doesn't tell when the fingers lift, and the scroll goes on by itself for a while.
-    The zoom stops almost at once: the host counts no more of a scroll that only gets slower, so one more step can follow at times, and two at most after a very fast flick.
-    A scroll that keeps its speed goes on zooming.
-    A page that is busy after a step gets the turns that came meanwhile as one, so several notches of a mouse wheel can then step once.
-  - A scroll that began without Cmd stays a scroll until it ends, so pressing Cmd while a page still scrolls zooms nothing.
+  - Each notch of a mouse wheel steps once, at once.
+    A wheel that turns smoothly tells no notches, only a distance in many small turns: a turn after more than 55 ms of quiet is a new notch, and so is a clear rise after the turns had grown smaller, however short its way.
+    Time in which the page was busy and drew no frame is no quiet, and turns that it hears joined afterwards count by their distance alone, so a heavy page zooms no further than a light one.
+    Busy is a frame more than twice as long as the page's own usual one, not counting the frames a zoom step takes, so a page that always draws slowly, down to about 20 frames a second, still steps for each notch; one of the first can be missed when they follow each other within an eighth of a second, before that pace is known.
+    Past a notch's step, each further 100 pixels step once more, so a hard turn, a wheel that spins freely and two fingers on a trackpad go on zooming by their distance.
+    The other way steps at once too; only a turn of less than 3 pixels waits for the next one, since a wheel can move back a little just before a push.
+  - One turn that the page hears steps once at most, however far it goes, as with Ctrl on Windows and Linux.
+    A page that is busy after a step gets the turns that came meanwhile as one, so several notches can then step once.
+  - The engine doesn't tell when the fingers lift, so a scroll that goes on by itself for a while zooms on too, up to the limit after a fast flick.
+  - A scroll that began without Cmd: with a mouse, pressing Cmd starts a new scroll, which zooms from there, also while the wheel spins on by itself.
+    With a trackpad it stays a scroll until it ends, so pressing Cmd while the page still scrolls zooms nothing.
   - Cmd counts once it is pressed with the app in front; with Cmd held down since another app was in front, the page scrolls.
     A page that is busy as Cmd goes down can scroll too, since it learns of Cmd only afterwards.
   - A page that handles the wheel itself, as a map does, comes first: with `preventDefault` in its `wheel` event it keeps the turn, and the view doesn't zoom.

@@ -13,56 +13,46 @@ export class WebViewWheelSteps {
   private isNotched: boolean = false;
   private scale: number = 1;
   private time: number = 0;
-  private interval: number = Infinity;
+  private way: number = 0;
   private size: number = 0;
-  private rests: number = 0;
-  private distance: number = 0;
+  private rest: number = 0;
+  private isRising: boolean = false;
+  private isTurning: boolean = false;
+  private isOwed: boolean = false;
 
   public count(turn: IWebViewWheelTurn, zoom: number): number {
     if (turn.isNew)
       this.start(turn, zoom);
-    const turns = this.countTurns(turn.time);
     this.isNotched &&= this.isWhole(turn);
-    if (this.isNotched)
-      return -Math.sign(turn.down);
-    const down = Math.round(turn.down * turn.ratio / this.scale);
-    if (down * this.distance < 0)
-      this.turnBack();
-    const size = Math.round(Math.abs(down) / turns);
-    if (size > this.size)
-      this.rests = 0;
-    else if (size < this.size)
-      this.rests += 1;
-    this.size = size;
-    if (this.rests >= Resources.wheelZoomRests)
+    const way = Math.sign(turn.down);
+    const size = Math.round(Math.abs(turn.down) * turn.ratio / this.scale);
+    const isBack = way === -this.way;
+    const isFresh = turn.isNew || this.isOwed || turn.time - this.time - turn.busy > Resources.wheelNotchPause;
+    const isWaiting = !this.isNotched && isBack && !this.isTurning && size < Resources.wheelNotchRise;
+    const isJoined = turn.isLate && !isFresh;
+    const isNotch = !isWaiting && (this.isNotched || isFresh || isBack !== this.isTurning || !isJoined && this.hasRisen(size));
+    this.isOwed = isWaiting && isFresh;
+    if (isNotch || !isWaiting && !isJoined) {
+      this.isRising = isFresh || isBack !== this.isTurning || size > this.size;
+      this.size = size;
+    }
+    this.isTurning = isWaiting;
+    this.time = turn.time;
+    this.way = way;
+    this.rest = isNotch || isWaiting ? 0 : this.rest + size;
+    if (!isNotch && this.rest < Resources.wheelZoomDistance)
       return 0;
-    this.distance += down;
-    if (Math.abs(this.distance) < Resources.wheelZoomDistance)
-      return 0;
-    this.distance %= Resources.wheelZoomDistance;
-    return -Math.sign(down);
+    this.rest %= Resources.wheelZoomDistance;
+    return -way;
   }
 
   private start(turn: IWebViewWheelTurn, zoom: number): void {
     this.scale = turn.ratio / zoom;
     this.isNotched = true;
-    this.time = turn.time;
-    this.interval = Infinity;
-    this.turnBack();
   }
 
-  private countTurns(time: number): number {
-    const gap = Math.max(time - this.time, Resources.wheelTurnInterval);
-    if (time > this.time)
-      this.interval = Math.min(this.interval, gap);
-    this.time = time;
-    return Math.max(1, Math.round(gap / this.interval));
-  }
-
-  private turnBack(): void {
-    this.size = 0;
-    this.rests = 0;
-    this.distance = 0;
+  private hasRisen(size: number): boolean {
+    return !this.isRising && size >= this.size * Resources.wheelNotchGrowth && size >= this.size + Resources.wheelNotchRise;
   }
 
   private isWhole(turn: IWebViewWheelTurn): boolean {
