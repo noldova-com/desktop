@@ -142,7 +142,7 @@ An agent drives views the person doesn't look at, so while a view is marked cont
   A reload of the window closes its views, and the mark with them.
   When the span ends, a hidden view hides again as it did before.
 - Only the views an agent controls pay for painting; a hidden view nobody controls stays hidden.
-- A page an agent has, and each of its frames, loads from the site, never from a service worker.
+- A page an agent has loads from the site, and so do its frames and its own workers, never from a service worker.
   The module's calls can't change that, and a view whose engine refuses it isn't given to the agent.
 
 ### A kept session
