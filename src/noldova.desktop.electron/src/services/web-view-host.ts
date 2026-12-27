@@ -68,7 +68,6 @@ import { WebViewProfile } from "../models/web-view-profile.js";
 import { WebViewPageLead } from "../models/web-view-page-lead.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import type { WebViewSentForm } from "../models/web-view-sent-form.js";
-import type { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
 import { WebViewUnboundPage } from "../models/web-view-unbound-page.js";
@@ -263,10 +262,11 @@ export class WebViewHost {
     this.openings.add(opening);
     if (declaration.permissions.length > 0)
       await permissions.loadAsync();
-    const keeper = await this.createKeeperAsync(windowId, info, session, profile.folder, kept, waitAsync);
+    const createKeeper = await this.prepareKeeperAsync(windowId, info, session, profile.folder, kept, waitAsync);
     this.openings.delete(opening);
     if (!this.hasRoom(windowId, info, closes, kept.sessionKey))
       return null;
+    const keeper = createKeeper();
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       (t, details = {}) => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t, ...details }),
@@ -1214,24 +1214,21 @@ export class WebViewHost {
     return this.closesOf(windowId) === closes && others.length < Resources.webViewsPerPane && (Object.isNull(sessionKey) || !others.some(t => t.sessionKey === sessionKey));
   }
 
-  private async createKeeperAsync(windowId: number, info: WebViewInfo, session: IWebViewSession, folder: string, rules: WebViewHistoryRules,
-    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>): Promise<WebViewSessionKeeper> {
+  private async prepareKeeperAsync(windowId: number, info: WebViewInfo, session: IWebViewSession, folder: string, rules: WebViewHistoryRules,
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>): Promise<() => WebViewSessionKeeper> {
     const key = this.sessionKeyOf(windowId, info, rules.sessionKey);
     if (rules.startsFresh && !Object.isNull(key))
       this.store.drop(folder, key);
     const recordFolder = Object.isNull(key) ? null : session.locateFolder();
     const record = Object.isNull(key) || Object.isNull(recordFolder) ? null : new WebViewSessionRecord(this.store, recordFolder, key);
     const saved = Object.isNull(record) || rules.startsFresh ? null : await record.readAsync();
-    const copy = Object.isNull(rules.historyOf) ? null : await this.readHistoryAsync(windowId, info, rules.historyOf);
+    const source = Object.isNull(rules.historyOf) ? null : this.find(windowId, info.module, rules.historyOf);
+    const copy = source?.info.profileKey === info.profileKey ? await source.copySessionAsync() : null;
     const keepsFormText = rules.keepsFormText || !Object.isNull(record);
-    return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, keepsFormText, keepsFormText || rules.keepsClosedHistory);
-  }
-
-  private async readHistoryAsync(windowId: number, info: WebViewInfo, view: string): Promise<WebViewSavedSession | null> {
-    const source = this.find(windowId, info.module, view);
-    if (Object.isNull(source))
-      return this.closed.take(info.module, info.profileKey, view);
-    return source.info.profileKey === info.profileKey ? await source.copySessionAsync() : null;
+    return () => {
+      const closed = Object.isNull(source) && !Object.isNull(rules.historyOf) ? this.closed.take(info.module, info.profileKey, rules.historyOf) : null;
+      return new WebViewSessionKeeper(record, copy ?? closed ?? saved, waitAsync, keepsFormText, keepsFormText || rules.keepsClosedHistory);
+    };
   }
 
   private sessionKeyOf(windowId: number, info: WebViewInfo, sessionKey: string | null): WebViewSessionKey | null {

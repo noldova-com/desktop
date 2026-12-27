@@ -4578,6 +4578,36 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async keepsAClosedViewsHistoryWhenTheWindowClosesBeforeTheViewThatAskedForItOpened(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const first = await harness.openAsync(null, undefined, undefined, false, null, false, true);
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a", true);
+    first.contents.show("https://example.com/a");
+    harness.host.close(1, "browser", "1");
+    let closes = 0;
+    Object.defineProperty(harness.engine.readSession(WebViewHostTests.PARTITION), "folder", {
+      get: () => {
+        if (closes === 0)
+          harness.host.closeWindow(1);
+        closes += 1;
+        return null;
+      }
+    });
+
+    const lost = await harness.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, undefined, new WebViewHistoryRules("tab-2", false, "1").toJson());
+    const calls: (string | undefined)[] = [];
+    for (const view of ["3", "4"]) {
+      const guest = await harness.openAsync(null, undefined, undefined, false, "1");
+      await harness.host.navigateAsync(1, "browser", view, "https://example.com/home", true);
+      calls.push(guest.contents.calls[0]);
+    }
+
+    Assert.isNull(lost);
+    Assert.isTrue(closes > 0);
+    Assert.areEqual("restore 0 https://example.com/a |load https://example.com/home", calls.join("|"));
+  }
+
+  @TestMethod
   public async givesTheHistoryOfAViewThatOnlyKeepsItForALaterOneAlsoWhenItsPageIsGone(): Promise<void> {
     const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const openAsync = async (view: string, historyOf: string | null): Promise<FakeWebView> => {
