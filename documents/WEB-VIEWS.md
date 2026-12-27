@@ -1700,6 +1700,7 @@ When the engine can't be told so, the agent doesn't get the view.
 - On macOS and Linux the host stands in front of the page's functions, so their `toString()` differs from the engine's.
   On Windows a page keeps the engine's own until an agent controls it.
 - Known limits: the host can't ask for a key's PIN, so a key that needs one for a site doesn't sign in there on macOS and Linux.
+  On Windows a window of the system that is already open when an agent takes the view stays open.
 
 ## Limits
 
