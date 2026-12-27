@@ -954,6 +954,33 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false, "about:blank true")
+  @TestData(true, "about:blank false,about:blank true")
+  public async saysThatItsFirstAddressLoadsAlsoWhenTheViewWasBoundWhileItsEmptyPageStillLoaded(isEmptyPageLoaded: boolean, expected: string): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const { contents, open } = harness;
+    const start = (url: string): void => contents.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
+    open.setAllowedOrigins(["https://example.com"]);
+    contents.url = "about:blank";
+    contents.loading = true;
+
+    await open.bindAsync(contents);
+    start("about:blank");
+    if (isEmptyPageLoaded) {
+      contents.loading = false;
+      contents.emit("did-stop-loading");
+    }
+    await open.navigateAsync("https://example.com/slow");
+    contents.loading = true;
+    if (isEmptyPageLoaded)
+      contents.emit("did-start-loading");
+    start("https://example.com/slow");
+    start("https://example.com/slow");
+
+    Assert.areEqual(expected, harness.events.filter(t => t.kind === WebViewEventKind.State).map(t => `${t.details["address"]} ${t.details["isLoading"]}`).join(","));
+  }
+
+  @TestMethod
   public async answersADeclaredCommandWithTheEnginesReply(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.contents.debugger.replies.set(OpenWebViewTests.SCREENSHOT, () => Promise.resolve({ data: "AA==", size: { width: 2 } }));
