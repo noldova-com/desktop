@@ -24,6 +24,7 @@ import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
 import { BackupSpace } from "./backup-space.js";
+import { CopyFlush } from "./copy-flush.js";
 import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseIo } from "./database-io.js";
 import { DatabaseSnapshot } from "./database-snapshot.js";
@@ -127,9 +128,14 @@ export class DailyCopy {
     try {
       const row = snapshot.connection.prepare(Resources.pageSizeStatement).get();
       const pageSize = Number(row?.[Resources.pageSizeColumn]);
-      await DatabaseIo.runAsync(this.file, () => backup(snapshot.connection, this.file, {
-        rate: Resources.backupPagesPerStep,
-        progress: t => this.checkStep(t.remainingPages * pageSize)
+      await CopyFlush.runAsync(this.file, flush => DatabaseIo.runAsync(this.file, async () => {
+        await backup(snapshot.connection, this.file, {
+          rate: Resources.backupStepBytes / pageSize,
+          progress: t => {
+            this.checkStep(t.remainingPages * pageSize);
+            flush.note((t.totalPages - t.remainingPages) * pageSize);
+          }
+        });
       }));
     }
     finally {

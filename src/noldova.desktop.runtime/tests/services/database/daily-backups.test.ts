@@ -19,6 +19,7 @@ import { DataDirectory, ProcessRequest } from "@noldova/desktop.runtime";
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupGuard } from "../../../src/services/database/backup-guard.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
+import { CopyFlush } from "../../../src/services/database/copy-flush.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
 import { DailyRemoval } from "../../../src/services/database/daily-removal.js";
 import { KnownFile } from "../../../src/services/database/known-file.js";
@@ -26,6 +27,7 @@ import type { ModuleDailyBackup } from "../../../src/services/database/module-da
 import { FileFlush } from "../../../src/services/files/file-flush.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { BackupCheckStarterFixture } from "../../fixtures/backup-check-starter.fixture.js";
+import { CopyHandleFixture } from "../../fixtures/copy-handle.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { FolderSpaceFixture } from "../../fixtures/folder-space.fixture.js";
 import { HeldBackupCheckFixture } from "../../fixtures/held-backup-check.fixture.js";
@@ -386,6 +388,7 @@ export class DailyBackupsTests {
   @TestMethod
   @TestData("changed after its check", "changed after its check")
   @TestData("cut short after its check", "changed after its check")
+  @TestData("a flush during its copy fails", "Fixture could not flush")
   @TestData("its flush fails", "Fixture could not flush")
   @TestData("the flush of its record fails", "Fixture could not flush")
   public async keepsTheOlderBackupWhenTheCheckedCopyIsNotSafelyInItsPlace(what: string, reason: string): Promise<void> {
@@ -408,6 +411,9 @@ export class DailyBackupsTests {
     const flushing = mock.method(FileFlush, "flushAsync", (file: string) =>
       (what === "its flush fails" && file === temporary) || (what === "the flush of its record fails" && file.includes("-record."))
         ? Promise.reject(new TypeError("Fixture could not flush")) : flushAsync(file));
+    if (what === "a flush during its copy fails")
+      DailyBackupsTests.addItems(directory, 9000);
+    using handle = new CopyHandleFixture(".sqlite.tmp", () => Promise.reject(new TypeError("Fixture could not flush")));
     const entry = daily.open("notes");
     entry.turn(true);
 
@@ -423,6 +429,38 @@ export class DailyBackupsTests {
     Assert.areEqual("The backup couldn't be made.", (await entry.readStatusAsync()).problem);
     Assert.isTrue(settings.diagnostics.text.includes(reason), settings.diagnostics.text);
     Assert.areEqual(`.backup-guard,${DailyBackupsTests.OLDER},${DailyBackupsTests.OLDER}-record`, (await readdir(directory.backupsFolder)).sort().join());
+    Assert.areEqual(what === "a flush during its copy fails", handle.synced > 0);
+  }
+
+  @TestMethod
+  @TestData(1024)
+  @TestData(4096)
+  @TestData(16384)
+  public async copiesInStepsOfFourMebibytesWhateverThePageSize(pageSize: number): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    const source = new DatabaseSync(directory.locateModuleDatabase("notes"));
+    source.exec(`PRAGMA page_size = ${pageSize}; VACUUM`);
+    source.close();
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const written: number[] = [];
+    const noting = mock.method(CopyFlush.prototype, "note", (bytes: number) => {
+      written.push(bytes);
+    });
+    daily.open("notes").turn(true);
+
+    try {
+      daily.start(checks);
+      await checks.running;
+    }
+    finally {
+      noting.mock.restore();
+      daily.end();
+    }
+
+    Assert.areEqual("4194304,8388608", written.slice(0, 2).join());
   }
 
   @TestMethod
@@ -632,6 +670,12 @@ export class DailyBackupsTests {
     await writeFile(older, "checked");
     await BackupRecord.writeAsync(older, settings.diagnostics);
     return directory;
+  }
+
+  private static addItems(directory: DataDirectory, count: number): void {
+    const database = new DatabaseSync(directory.locateModuleDatabase("notes"));
+    database.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count}) INSERT INTO items SELECT 'before', randomblob(4000) FROM n`);
+    database.close();
   }
 
   private static async listAsync(directory: DataDirectory): Promise<string> {
