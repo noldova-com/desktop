@@ -122,7 +122,7 @@ export class SearchSession {
     }
     const names = new Set(left.map(t => t.name));
     const kept = <T>(map: ReadonlyMap<string, T>): ReadonlyMap<string, T> => new Map([...map].filter(([name]) => !names.has(name)));
-    this.changeFilter(() => this.sources.set(sources));
+    this.changeFilter(() => this.sources.set(sources), names);
     this.recentValue.update(kept);
     this.answersValue.update(kept);
     this.waitingValue.update(t => new Set([...t].filter(u => !names.has(u))));
@@ -149,10 +149,10 @@ export class SearchSession {
     this.waitingValue.set(new Set());
   }
 
-  private changeFilter(change: () => void): void {
+  private changeFilter(change: () => void, withdrawn: ReadonlySet<string> = new Set()): void {
     const before = this.activeFilter();
     change();
-    if (this.activeFilter() !== before)
+    if (this.activeFilter() !== before || (!Object.isNull(before) && withdrawn.has(before)))
       this.filterMoves++;
   }
 

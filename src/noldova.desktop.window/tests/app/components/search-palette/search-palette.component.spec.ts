@@ -321,6 +321,28 @@ describe("SearchPaletteComponent", () => {
       expect([dropped, opened, closes]).toEqual([[0, 0], ["desktop.0"], 1]);
     });
 
+  it("drops an Enter that still waits for a filter's result once another source of the same name takes the place of the one it waits for, and opens on a fresh Enter", async () => {
+    const chats = (search: () => Promise<SearchAnswer>): SearchSourceContribution => new SearchSourceContribution("chat.chats", "Chats", "chats", "In Chats", null, "forum", () => Promise.resolve([]), search);
+    const session = new SearchSession([chats(() => new Promise<SearchAnswer>(() => undefined)), commands], "desktop.commands", () => undefined);
+    TestBed.overrideProvider(SearchService, { useValue: { placeholder: signal("Search chats"), createSession: () => session } });
+    const fixture = await renderAsync(() => true);
+    const host = DomFixture.host(fixture);
+    const field = DomFixture.one(host, ".nol-quick-input-field");
+    DomFixture.oneOf(host, "[data-source='chat.chats']", HTMLButtonElement).click();
+    await typeAsync(fixture, "terminal", t => !Object.isNull(t.querySelector("[data-source='desktop.commands'] .nol-search-filter-count")));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle(fixture);
+
+    session.follow([chats(() => Promise.resolve(new SearchAnswer([result("chat.terminal", "Terminal tab freezes")]))), commands]);
+    await settle(fixture, t => !Object.isNull(t.querySelector("[role=option]")));
+    await settle(fixture);
+    const dropped = [opened.length, closes];
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle(fixture, () => opened.length === 1);
+
+    expect([dropped, opened, closes]).toEqual([[0, 0], ["chat.terminal"], 1]);
+  });
+
   it("opens a clicked row after the filter changed, and a click beside the rows opens nothing", async () => {
     const fixture = await renderAsync();
     const host = DomFixture.host(fixture);
