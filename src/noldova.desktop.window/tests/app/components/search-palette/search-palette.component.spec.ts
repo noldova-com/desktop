@@ -274,6 +274,26 @@ describe("SearchPaletteComponent", () => {
     expect([waiting, opened, closes]).toEqual([[], ["chat.tab"], 1]);
   });
 
+  it("opens on Enter pressed under a filter that filter's result once it comes, also when another source found something before it", async () => {
+    let answer: (value: SearchAnswer) => void = () => undefined;
+    const slow = new SearchSourceContribution("chat.chats", "Chats", "chats", "In Chats", null, "forum", () => Promise.resolve([]), () => new Promise<SearchAnswer>(resolve => {
+      answer = resolve;
+    }));
+    TestBed.overrideProvider(SearchService, { useValue: { placeholder: signal("Search chats"), createSession: () => new SearchSession([slow, commands], "desktop.commands", () => undefined) } });
+    const fixture = await renderAsync(() => true);
+    const host = DomFixture.host(fixture);
+    DomFixture.oneOf(host, "[data-source='chat.chats']", HTMLButtonElement).click();
+    await typeAsync(fixture, "terminal", t => !Object.isNull(t.querySelector("[data-source='desktop.commands'] .nol-search-filter-count")));
+    DomFixture.one(host, ".nol-quick-input-field").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle(fixture);
+    const waiting = [...opened];
+
+    answer(new SearchAnswer([result("chat.terminal", "Terminal tab freezes")]));
+    await settle(fixture, () => opened.length === 1);
+
+    expect([waiting, opened, closes]).toEqual([[], ["chat.terminal"], 1]);
+  });
+
   it("only closes for a chosen item that has no result", async () => {
     const fixture = await renderAsync();
     fixture.debugElement.query(By.directive(QuickInputComponent)).injector.get(QuickInputComponent).chosen.emit(new QuickInputItem("chat.chats/gone", "Gone", null, null, null));
