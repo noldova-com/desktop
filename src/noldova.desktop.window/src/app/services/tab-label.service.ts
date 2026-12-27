@@ -22,6 +22,7 @@ import type { ViewBadge } from "../models/view-badge.js";
 @Injectable({ providedIn: "root" })
 export class TabLabelService {
   private readonly labels: WritableSignal<ReadonlyMap<string, TabLabel>> = signal(new Map());
+  private readonly absentDocuments: WritableSignal<ReadonlyMap<string, TabLabel>> = signal(new Map());
   private readonly titles: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly icons: WritableSignal<ReadonlyMap<string, IconName>> = signal(new Map());
   private readonly breadcrumbs: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
@@ -36,9 +37,8 @@ export class TabLabelService {
     this.labels.update(t => new Map([...t, [name, label]]));
   }
 
-  public unregister(name: string): void {
-    if (this.labels().has(name))
-      this.labels.update(t => new Map([...t].filter(([key]) => key !== name)));
+  public setAbsentDocuments(labels: ReadonlyMap<string, TabLabel>): void {
+    this.absentDocuments.set(labels);
   }
 
   public setBadge(view: string, badge: ViewBadge | null): void {
@@ -117,12 +117,13 @@ export class TabLabelService {
   }
 
   public of(tab: Tab): TabLabel {
-    const label = this.labels().get(tab.name);
+    const absent = this.absentDocuments().get(tab.name);
+    const label = absent ?? this.labels().get(tab.name);
     const title = this.titles().get(tab.key);
     if (!Object.isUndefined(title))
       return new TabLabel(title, this.icons().get(tab.key) ?? label?.icon ?? (tab.isMovable ? Resources.viewGlyph : Resources.documentGlyph));
     if (!Object.isUndefined(label))
-      return Object.isUndefined(tab.instance) || !tab.isMovable ? label : new TabLabel(Resources.formatTabInstanceTitle(label.title, tab.instance), label.icon);
+      return Object.isUndefined(tab.instance) || label === absent ? label : new TabLabel(Resources.formatTabInstanceTitle(label.title, tab.instance), label.icon);
     return new TabLabel(tab.instance ?? tab.name, tab.isMovable ? Resources.viewGlyph : Resources.documentGlyph);
   }
 }

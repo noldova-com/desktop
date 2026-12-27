@@ -672,12 +672,10 @@ export class WindowPartHostService implements IWindowPartHost {
     const views = ordered.flatMap(t => t.context.views);
     for (const view of views)
       this.labels.register(view.name, new TabLabel(view.title, KnownIcon.of(view.icon) ?? Resources.viewGlyph));
-    const documentNames = this.activations.flatMap(t => t.context.documents.map(u => u.name));
-    for (const name of documentNames)
-      this.labels.unregister(name);
     const failed = failures.flatMap(t => t.viewNames.map(u => ({ name: u, failure: t })));
-    for (const tab of [...failed, ...failures.flatMap(t => t.documentNames.map(u => ({ name: u, failure: t })))])
-      this.labels.register(tab.name, new TabLabel(tab.failure.displayName, tab.failure.glyph));
+    for (const view of failed)
+      this.labels.register(view.name, new TabLabel(view.failure.displayName, view.failure.glyph));
+    this.labels.setAbsentDocuments(new Map(failures.flatMap(t => t.documentNames.map((u): [string, TabLabel] => [u, new TabLabel(t.displayName, t.glyph)]))));
     const widths = new Map<string, number>();
     for (const contribution of [...views, ...this.activations.flatMap(t => t.context.documents)])
       if (!Object.isNull(contribution.preferredWidth))
@@ -685,7 +683,7 @@ export class WindowPartHostService implements IWindowPartHost {
     this.layout.setRegistry(new ViewRegistry(
       [...views.map(t => this.hostLayout.place(new ViewType(t.name, t.defaultSide, t.isShownByDefault, t.hasInstances, t.tabRowPlace, t.isRenamable, t.defaultGroup, t.defaultOrder))),
         ...failed.map(t => new ViewType(t.name, DockSide.Left, false))],
-      [...ShellDocuments.all.map(t => t.name), ...documentNames, ...failures.flatMap(t => t.documentNames)],
+      [...ShellDocuments.all.map(t => t.name), ...this.activations.flatMap(t => t.context.documents.map(u => u.name)), ...failures.flatMap(t => t.documentNames)],
       new Map(this.activations.flatMap(t => t.context.documents.flatMap((u): [string, string][] => Object.isNull(u.tabRowPlace) ? [] : [[u.name, u.tabRowPlace]]))),
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.isRenamable).map(u => u.name))),
       widths,
