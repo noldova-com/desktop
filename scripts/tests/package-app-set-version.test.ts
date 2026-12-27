@@ -7,47 +7,29 @@
  */
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 
-import { FolderCreation } from "../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
+import { StepCommandsFixture } from "./fixtures/step-commands.fixture.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
-const FAKE: string = [
-  "import { appendFileSync, writeFileSync } from \"node:fs\";",
-  "import path from \"node:path\";",
-  "const folder = path.dirname(import.meta.dirname);",
-  "appendFileSync(path.join(folder, \"calls.txt\"), JSON.stringify(process.argv.slice(2)) + \"\\n\");",
-  "const status = Number(process.env.FAKE_STATUS);",
-  "if (status === 0)",
-  "  writeFileSync(path.join(folder, \"app\", \"package.json\"), JSON.stringify({ name: \"app\", version: process.env.FAKE_WRITES }));",
-  "process.exitCode = status;"
+const NPM = [
+  "{ printf '[\"%s\"' \"$1\"; shift; printf ',\"%s\"' \"$@\"; printf ']\\n'; } >> arguments.txt",
+  "if [ \"$FAKE_STATUS\" = 0 ]; then printf '{\"name\":\"app\",\"version\":\"%s\"}' \"$FAKE_WRITES\" > app/package.json; fi",
+  "return \"$FAKE_STATUS\""
 ].join("\n");
 
-async function runAsync(version: string, writes: string, status: number = 0): Promise<{ status: number | null, output: string, calls: string, manifest: string }> {
-  const folder = await FolderCreation.createTemporaryAsync("set-version-");
-  try {
-    const bin = path.join(folder, "bin");
-    await mkdir(bin);
-    await mkdir(path.join(folder, "app"));
-    await writeFile(path.join(folder, "app", "package.json"), JSON.stringify({ name: "app", version: "1.2.3" }));
-    await writeFile(path.join(bin, "npm.mjs"), FAKE);
-    const command = path.join(bin, "npm");
-    await writeFile(command, `#!/bin/sh\nexec "${toShell(process.execPath)}" "${toShell(path.join(bin, "npm.mjs"))}" "$@"\n`);
-    await chmod(command, 0o755);
-    await writeFile(path.join(folder, "calls.txt"), "");
-    const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("package-app.yml", "Set the version"), folder, bin,
-      { VERSION: version, APP_FOLDER: "app", FAKE_WRITES: writes, FAKE_STATUS: String(status) });
-    return { ...result, calls: await readFile(path.join(folder, "calls.txt"), "utf8"), manifest: await readFile(path.join(folder, "app", "package.json"), "utf8") };
-  }
-  finally {
-    await rm(folder, { recursive: true, force: true });
-  }
-}
-
-function toShell(file: string): string {
-  return file.split(path.sep).join("/");
+async function runAsync(version: string, writes: string, status: number = 0):
+  Promise<{ status: number | null, output: string, calls: string, programs: readonly string[], manifest: string }> {
+  await using fakes = await StepCommandsFixture.createAsync({ "npm": NPM }, ["node"]);
+  const manifest = path.join(fakes.folder, "app", "package.json");
+  await mkdir(path.dirname(manifest));
+  await writeFile(manifest, JSON.stringify({ name: "app", version: "1.2.3" }));
+  const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("package-app.yml", "Set the version"), fakes.folder, fakes.bin,
+    { VERSION: version, APP_FOLDER: "app", FAKE_WRITES: writes, FAKE_STATUS: String(status), BASH_ENV: fakes.functions });
+  return { status: result.status, output: result.output, calls: await readFile(path.join(fakes.folder, "arguments.txt"), "utf8"),
+    programs: await fakes.readProgramsAsync(), manifest: await readFile(manifest, "utf8") };
 }
 
 describe("package-app.yml's set-version step", () => {
@@ -57,6 +39,7 @@ describe("package-app.yml's set-version step", () => {
     assert.equal(result.status, 0, result.output);
     assert.equal(result.calls, `${JSON.stringify(["run", "set-version", "--", "1.2.4"])}\n`);
     assert.equal(JSON.parse(result.manifest).version, "1.2.4");
+    assert.deepEqual(result.programs, ["node"]);
   });
 
   it("fails naming the version the script left in the app's manifest", async () => {
@@ -72,5 +55,6 @@ describe("package-app.yml's set-version step", () => {
     assert.equal(result.status, 3);
     assert.equal(result.output, "");
     assert.equal(JSON.parse(result.manifest).version, "1.2.3");
+    assert.deepEqual(result.programs, []);
   });
 });

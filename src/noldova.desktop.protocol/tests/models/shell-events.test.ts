@@ -33,6 +33,11 @@ export class ShellEventsTests {
   }
 
   @TestMethod
+  public namesTheLauncherEntriesEvent(): void {
+    Assert.areEqual("desktop.launcherEntries", ShellEvents.launcherEntries.text);
+  }
+
+  @TestMethod
   public namesTheUpdateEvents(): void {
     Assert.areEqual("desktop.updating|desktop.updateEnded", [ShellEvents.updating.text, ShellEvents.updateEnded.text].join("|"));
   }

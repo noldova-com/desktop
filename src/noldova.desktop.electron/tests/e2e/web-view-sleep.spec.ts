@@ -13,6 +13,7 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { PdfDocument } from "./fixtures/pdf-document.ts";
 import { WebViewFormsFixture } from "./fixtures/web-view-forms.fixture.ts";
+import { WebViewVideoFixture } from "./fixtures/web-view-video.fixture.ts";
 
 const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
 
@@ -101,6 +102,17 @@ test.describe("a sleeping web view", () => {
     expect(await sleepAsync(mainProcess, true), "back in the page").toBe("TypedText");
     await forms.sessions.runAsync<null>("field.value = '', null");
     expect(await sleepAsync(mainProcess)).toBe("Asleep");
+  });
+
+  test("a page whose silent or paused video is in the small window stays awake until the video is back", async ({ mainProcess }) => {
+    expect(await WebViewVideoFixture.moveNewOutAsync(mainProcess)).toBe("moved");
+    await expect.poll(() => sleepAsync(mainProcess, true)).toBe("PictureInPicture");
+    await forms.sessions.runAsync<null>("video.pause(), null");
+    expect(await sleepAsync(mainProcess)).toBe("PictureInPicture");
+    expect(await forms.sessions.runAsync("document.pictureInPictureElement === video && video.paused")).toBe(true);
+
+    await forms.sessions.runAsync<null>("document.exitPictureInPicture().then(() => null)");
+    await expect.poll(() => sleepAsync(mainProcess)).toBe("Asleep");
   });
 
   test("a PDF nobody changed falls asleep, and one the person filled in stays awake", async ({ mainProcess }) => {

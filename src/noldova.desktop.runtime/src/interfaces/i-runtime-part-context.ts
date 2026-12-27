@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { NotificationPost, WaitingItem, WorkKind } from "@noldova/desktop.protocol";
+import type { LauncherEntry, NotificationPost, WaitingItem, WorkKind } from "@noldova/desktop.protocol";
 
 import type { AttachedPseudoTerminal } from "../models/attached-pseudo-terminal.js";
 import type { ClientClosure } from "../models/client-closure.js";
@@ -71,6 +71,8 @@ export interface IRuntimePartContext {
   reportWaiting(item: WaitingItem): WaitingHandle;
 
   keepAwake(reason: string): WorkItem;
+
+  setLauncherEntries(entries: readonly LauncherEntry[]): void;
 
   readEnvironmentAsync(): Promise<Readonly<Record<string, string>>>;
 

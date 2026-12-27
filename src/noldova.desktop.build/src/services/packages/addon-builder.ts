@@ -16,6 +16,7 @@ import "@noldova/context.core";
 
 import type { NodeGyp } from "../toolchain/node-gyp.ts";
 import type { BuildLayout } from "./build-layout.ts";
+import type { KeptAddons } from "./kept-addons.ts";
 import type { PackageManifest } from "../../models/packages/package-manifest.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { FolderCreation } from "../files/folder-creation.ts";
@@ -31,9 +32,11 @@ export class AddonBuilder {
   private readonly nodeFolder: string;
   private readonly log: Writable;
   private readonly pause: number;
+  private readonly kept: KeptAddons | null;
 
   public constructor(layout: BuildLayout, nodeGyp: NodeGyp, platform: string, architecture: string, releaseAddons: string = String.empty, machineArchitecture: string = process.arch,
-    nodeFolder: string = path.dirname(path.dirname(process.execPath)), log: Writable = process.stderr, pause: number = Resources.downloadRetryPause) {
+    nodeFolder: string = path.dirname(path.dirname(process.execPath)), log: Writable = process.stderr, pause: number = Resources.downloadRetryPause,
+    kept: KeptAddons | null = null) {
     this.layout = layout;
     this.nodeGyp = nodeGyp;
     this.platform = platform;
@@ -43,6 +46,7 @@ export class AddonBuilder {
     this.nodeFolder = nodeFolder;
     this.log = log;
     this.pause = pause;
+    this.kept = kept;
   }
 
   public static listReleaseBuilds(manifest: PackageManifest): readonly string[] {
@@ -58,10 +62,24 @@ export class AddonBuilder {
     const addons = this.isWindows ? manifest.windowsAddons : manifest.posixAddons;
     if (addons.length > 0 && this.architecture !== this.machineArchitecture)
       throw new BuildException(Resources.formatAddonArchitectureRefused(manifest.name, this.architecture, this.machineArchitecture));
-    if (addons.length > 0 && !this.hasLocalHeaders)
-      await this.installHeadersAsync();
-    for (const addon of addons)
-      await this.buildAddonAsync(manifest, addon, output);
+    let hasHeaders = this.hasLocalHeaders;
+    for (const addon of addons) {
+      const folder = path.join(output, Resources.addonOutputFolder, Resources.formatAddonTarget(this.platform, this.architecture));
+      await FolderCreation.createAsync(folder);
+      const built = path.join(folder, Resources.formatAddonFile(addon));
+      const work = await this.prepareAddonAsync(manifest, addon);
+      const key = await this.identifyAsync(work, addon);
+      if (!Object.isNull(key) && await this.kept?.takeAsync(key, built) === true) {
+        this.log.write(Resources.formatAddonTaken(manifest.name, addon));
+        continue;
+      }
+      if (!hasHeaders)
+        await this.installHeadersAsync();
+      hasHeaders = true;
+      await this.buildAddonAsync(manifest, addon, work, built);
+      if (!Object.isNull(key))
+        await this.kept?.keepAsync(key, built);
+    }
   }
 
   private get isWindows(): boolean {
@@ -89,27 +107,37 @@ export class AddonBuilder {
     }
   }
 
-  private async buildAddonAsync(manifest: PackageManifest, addon: string, output: string): Promise<void> {
+  private async identifyAsync(work: string, addon: string): Promise<string | null> {
+    if (Object.isNull(this.kept) || !this.isWindows)
+      return null;
+    return await this.kept.identifyAsync(Resources.formatAddonTarget(this.platform, this.architecture), path.join(work, `${addon}${Resources.addonSourceExtension}`),
+      path.join(work, Resources.addonProjectFile));
+  }
+
+  private async prepareAddonAsync(manifest: PackageManifest, addon: string): Promise<string> {
     const work = this.layout.locateAddonWork(manifest, addon);
     const source = `${addon}${Resources.addonSourceExtension}`;
-    const target = addon.replaceAll(Resources.kebabSeparator, Resources.snakeSeparator);
     await rm(work, { recursive: true, force: true });
     await FolderCreation.createAsync(work);
     await copyFile(this.layout.locateSource(manifest, ...Resources.addonSourceSegments, source), path.join(work, source));
     await writeFile(path.join(work, Resources.addonProjectFile), Resources.formatJsonFile({
-      targets: [{ target_name: target, sources: [source], defines: [Resources.addonNodeApiDefine] }]
+      targets: [{ target_name: AddonBuilder.nameTarget(addon), sources: [source], defines: [Resources.addonNodeApiDefine] }]
     }));
+    return work;
+  }
 
+  private async buildAddonAsync(manifest: PackageManifest, addon: string, work: string, built: string): Promise<void> {
     const kind = this.isWindows ? Resources.addonKindWindows : Resources.addonKindPosix;
     const result = await this.nodeGyp.runAsync([...Resources.addonRebuildArguments, ...this.locateHeaders()], work);
     if (!result.isSuccessful)
       throw new BuildException(this.isWindows && result.text.includes(Resources.addonNoToolchainText)
         ? Resources.formatAddonToolchainMissing(manifest.name, addon, this.describeToolchain())
         : Resources.formatAddonBuildFailed(manifest.name, kind, addon, result.exitCode, result.text));
+    await copyFile(path.join(work, ...Resources.addonBuiltSegments, Resources.formatAddonFile(AddonBuilder.nameTarget(addon))), built);
+  }
 
-    const folder = path.join(output, Resources.addonOutputFolder, Resources.formatAddonTarget(this.platform, this.architecture));
-    await FolderCreation.createAsync(folder);
-    await copyFile(path.join(work, ...Resources.addonBuiltSegments, Resources.formatAddonFile(target)), path.join(folder, Resources.formatAddonFile(addon)));
+  private static nameTarget(addon: string): string {
+    return addon.replaceAll(Resources.kebabSeparator, Resources.snakeSeparator);
   }
 
   private async copyReleaseAddonsAsync(manifest: PackageManifest, output: string): Promise<void> {

@@ -218,6 +218,22 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
   public readonly keepAwake: IRuntimePartContext["keepAwake"];
 
   /**
+   * Stands in for {@link IRuntimePartContext.setLauncherEntries}. Records each
+   * call, which {@link Fake.callsOf} reads, and calls the answer that
+   * {@link Fake.answer} gives; while unanswered, it only records the call.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function launcherTitles(fake: FakeRuntimePartContext): readonly string[] {
+   *   return fake.callsOf("setLauncherEntries").flatMap(([entries]) => entries.map(t => t.title));
+   * }
+   * ```
+   */
+  public readonly setLauncherEntries: IRuntimePartContext["setLauncherEntries"];
+
+  /**
    * Stands in for {@link IRuntimePartContext.readEnvironmentAsync}. Records
    * each call, which {@link Fake.callsOf} reads, and returns what the answer
    * that {@link Fake.answer} gives returns; while unanswered, the promise it

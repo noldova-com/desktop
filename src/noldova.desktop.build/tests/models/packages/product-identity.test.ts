@@ -295,7 +295,7 @@ export class ProductIdentityTests {
 
   @TestMethod
   public refusesATrayEntryThatIsNoBuiltInItemSeparatorOrCommandAndNamesItsField(): void {
-    const item = "one of work, notifications, agents, open, newWindow, doNotDisturb or quit, listed once";
+    const item = "one of work, notifications, entries, agents, open, newWindow, doNotDisturb or quit, listed once";
     const command = "a module's command, such as git.fetch, and only in an entry without item";
     ProductIdentityTests.refusesTrays([{ item: "open" }], "tray", "a list of the tray menu's items");
     ProductIdentityTests.refusesTrays([["open"], [null]], "tray[0]", Resources.productTrayEntryExpected);
@@ -304,8 +304,8 @@ export class ProductIdentityTests {
     ProductIdentityTests.refusesTrays([[{ item: "quit" }, { item: "quit" }]], "tray[1].item", item);
     ProductIdentityTests.refusesTrays([[{ item: "open", command: "git.fetch" }], [{}], [{ text: "Fetch", command: "fetch" }]], "tray[0].command", command);
     ProductIdentityTests.refusesTrays([[{ command: "git.fetch" }], [{ text: " ", command: "git.fetch" }], [{ item: "open", text: "Open\nSample" }]], "tray[0].text", "one line of text");
-    ProductIdentityTests.refusesTrays([[{ item: "notifications", text: "News" }]], "tray[0].text", "left out of notifications, whose rows show the posts' titles");
-    ProductIdentityTests.refusesTrays([[{ item: "notifications", toggledText: "News" }]], "tray[0].toggledText", "left out of notifications, whose rows show the posts' titles");
+    ProductIdentityTests.refusesTrays([[{ item: "notifications", text: "News" }], [{ item: "entries", text: "New" }]], "tray[0].text", "left out of notifications and entries, whose rows show their own titles");
+    ProductIdentityTests.refusesTrays([[{ item: "notifications", toggledText: "News" }], [{ item: "entries", toggledText: "New" }]], "tray[0].toggledText", "left out of notifications and entries, whose rows show their own titles");
     ProductIdentityTests.refusesTrays([[{ item: "open", toggledText: "Hide" }], [{ text: "Fetch", command: "git.fetch", toggledText: "Stop" }], [{ item: "agents", toggledText: " " }],
       [{ item: "doNotDisturb", toggledText: "Turn\roff" }], [{ item: "quit", toggledText: 42 }]], "tray[0].toggledText", "one line of text, and only on agents or doNotDisturb");
     ProductIdentityTests.refusesTrays([[{ item: "open", icon: "assets/open.svg" }], [{ item: "open", icon: "../open.png" }], [{ item: "open", icon: "data:image/svg+xml,%3Csvg%2F%3E" }]],

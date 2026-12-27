@@ -28,6 +28,7 @@ export class LiveViewService {
   private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly views: Map<string, LiveView> = new Map();
+  private readonly closed: Set<LiveView> = new Set();
   private readonly leaveListeners: Set<(tab: Tab) => void> = new Set();
   private readonly enterListeners: Set<(tab: Tab, element: HTMLElement) => void> = new Set();
   private readonly painted: Set<string> = new Set();
@@ -44,9 +45,12 @@ export class LiveViewService {
     effect(() => {
       const layout = this.layout.layout();
       untracked(() => {
-        for (const view of this.views.values())
+        for (const view of this.views.values()) {
           view.readScrollOffsets();
-        this.removeWhere(t => (Object.isNull(t.slot) || t.isConcealed) && !layout.isOpen(t.tab));
+          if (!layout.isOpen(view.tab))
+            this.closed.add(view);
+        }
+        this.removeWhere(t => (Object.isNull(t.slot) || t.isConcealed) && this.closed.has(t) && !this.isKept(t));
       });
     });
     const destroyRef = inject(DestroyRef);
@@ -74,6 +78,9 @@ export class LiveViewService {
   }
 
   public show(tab: Tab, slot: HTMLElement, isDocked: boolean): TabContentComponent {
+    const known = this.views.get(tab.key);
+    if (!Object.isUndefined(known) && this.closed.has(known) && this.layout.layout().isOpen(tab))
+      this.remove(known);
     const view = this.views.get(tab.key) ?? this.create(tab);
     view.ref.setInput(Resources.tabInput, tab);
     view.ref.setInput(Resources.dockedInput, isDocked);
@@ -117,14 +124,11 @@ export class LiveViewService {
     this.mark(tab.key, false);
     view.ref.setInput(Resources.shownInput, false);
     LiveViewService.changesOf(view).detach();
-    if (!this.layout.layout().isOpen(tab)) {
-      this.remove(view);
-      return;
-    }
     this.left.set(slot, view);
     afterNextRender(() => {
       if (this.left.get(slot) === view)
         this.left.delete(slot);
+      this.removeClosed(view);
     }, { injector: this.environment });
   }
 
@@ -200,13 +204,13 @@ export class LiveViewService {
   }
 
   private hold(slot: HTMLElement, view: LiveView): void {
-    const kept = this.left.get(slot);
+    const left = this.left.get(slot);
     const before = this.held.get(slot);
-    if (!view.ref.instance.isLoaded() && !Object.isUndefined(kept)) {
-      if (!Object.isUndefined(before))
-        this.release(slot, before);
+    if (!view.ref.instance.isLoaded() && !Object.isUndefined(left)) {
+      const kept = before ?? left;
+      clearTimeout(this.limits.get(slot));
       this.held.set(slot, kept);
-      this.limits.set(slot, setTimeout(() => this.release(slot, kept), LiveViewService.holdLimit()));
+      this.limits.set(slot, setTimeout(() => this.drop(slot, kept), LiveViewService.holdLimit()));
       this.mark(kept.tab.key, true);
     }
     else if (!Object.isUndefined(before))
@@ -225,7 +229,12 @@ export class LiveViewService {
 
   private settle(slot: HTMLElement, kept: LiveView): void {
     if (![...this.views.values()].some(t => t.slot === slot && !t.isConcealed && !t.ref.instance.isLoaded()))
-      this.release(slot, kept);
+      this.drop(slot, kept);
+  }
+
+  private drop(slot: HTMLElement, kept: LiveView): void {
+    this.release(slot, kept);
+    this.removeClosed(kept);
   }
 
   private release(slot: HTMLElement, kept: LiveView): void {
@@ -234,6 +243,15 @@ export class LiveViewService {
     this.held.delete(slot);
     this.mark(kept.tab.key, false);
     this.cover(slot);
+  }
+
+  private isKept(view: LiveView): boolean {
+    return [...this.left.values(), ...this.held.values()].includes(view);
+  }
+
+  private removeClosed(view: LiveView): void {
+    if (this.closed.has(view) && view.isConcealed && !this.isKept(view))
+      this.remove(view);
   }
 
   private static holdLimit(): number {
@@ -271,6 +289,7 @@ export class LiveViewService {
   private remove(view: LiveView): void {
     const slot = view.slot;
     this.views.delete(view.tab.key);
+    this.closed.delete(view);
     this.forget(view);
     this.mark(view.tab.key, false);
     view.dispose();

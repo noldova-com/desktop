@@ -112,6 +112,7 @@ export class Resources {
   public static readonly shortcutRowSelector: string = `tr[${Resources.commandAttribute}]`;
   public static readonly focusedShortcutRowSelector: string = `${Resources.shortcutRowSelector}:focus-within`;
   public static readonly shortcutKeyClass: string = "nol-shortcut-key";
+  public static readonly shortcutKeySelector: string = ".nol-shortcut-key";
   public static readonly noSelectionDirection: "none" = "none";
   public static readonly dockingPlateGuides: number = 3;
   public static readonly titleParameterName: string = "title";
@@ -542,7 +543,7 @@ export class Resources {
   public static readonly settingsSearchLabel: string = "Settings";
   public static readonly settingsPlaceholderName: string = "settings";
   public static readonly settingsSearchGlyph: IconName = "settings";
-  public static readonly settingControlSelector: string = "input, select, textarea, button, [tabindex]:not([tabindex=\"-1\"])";
+  public static readonly settingRowControlSelector: string = ".nol-setting-row-control";
   public static readonly recentCommandCountSetting: string = "desktop.recentCommandCount";
   public static readonly searchPaneClass: string = "nol-search-pane";
   public static readonly searchMarginProbeStyle: string = "position: fixed; visibility: hidden; height: var(--nol-quick-input-margin)";
@@ -921,6 +922,7 @@ export class Resources {
   public static readonly styleField: string = "style";
   public static readonly addressField: string = "address";
   public static readonly isOpenField: string = "isOpen";
+  public static readonly isAskedBackField: string = "isAskedBack";
   public static readonly fontNameQuote: string = "\"";
   public static readonly fontSourceProperty: string = "src";
   public static readonly fontFamilyProperty: string = "font-family";
@@ -1728,7 +1730,7 @@ export class Resources {
   }
 
   public static formatSettingRowControlSelector(name: string): string {
-    return `[data-setting="${CSS.escape(name)}"] .nol-setting-row-control :is(${Resources.tabbableSelector})`;
+    return `[data-setting="${CSS.escape(name)}"] ${Resources.settingRowControlSelector} :is(${Resources.tabbableSelector})`;
   }
 
   public static formatNotificationDismissSelector(id: string): string {

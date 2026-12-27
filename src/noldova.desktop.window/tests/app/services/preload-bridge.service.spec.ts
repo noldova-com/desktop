@@ -86,7 +86,6 @@ describe("PreloadBridgeService", () => {
     onFieldMenu: (): (() => void) => () => undefined,
     replaceMisspelling: (): Promise<boolean> => Promise.resolve(true),
     addToDictionary: (): Promise<boolean> => Promise.resolve(true),
-    onNotificationOpened: (): (() => void) => () => undefined,
     onBrowserLinksWaiting: (): (() => void) => () => undefined,
     browserDefaults: (): Promise<unknown> => Promise.resolve(null),
     takeBrowserLinks: (): Promise<unknown> => Promise.resolve([]),
@@ -199,7 +198,6 @@ describe("PreloadBridgeService", () => {
     ["no onFieldMenu", { ...complete, onFieldMenu: null }],
     ["no replaceMisspelling", { ...complete, replaceMisspelling: null }],
     ["no addToDictionary", { ...complete, addToDictionary: null }],
-    ["no onNotificationOpened", { ...complete, onNotificationOpened: null }],
     ["no onBrowserLinksWaiting", { ...complete, onBrowserLinksWaiting: null }],
     ["no browserDefaults", { ...complete, browserDefaults: null }],
     ["no takeBrowserLinks", { ...complete, takeBrowserLinks: null }],
@@ -797,19 +795,6 @@ describe("PreloadBridgeService", () => {
     const isDone = await service.actOnUpdateAsync(UpdateAction.Restart);
 
     expect([state.kind, state.version, states, isDone, bridge.updateActions, service.processor]).toEqual(["Ready", "1.3.0", ["Checking"], true, ["Restart"], "arm64"]);
-  });
-
-  it("passes on the id of a notification opened from the operating system and ignores a blank one", () => {
-    const bridge = PreloadBridgeFixture.install();
-    const opened: string[] = [];
-
-    const stop = TestBed.inject(PreloadBridgeService).onNotificationOpened(t => opened.push(t));
-    bridge.publishNotificationOpened("n2");
-    bridge.publishNotificationOpened(" ");
-    stop();
-    bridge.publishNotificationOpened("n3");
-
-    expect(opened).toEqual(["n2"]);
   });
 
   it("passes on the device's last appearance and keeps the window's", () => {

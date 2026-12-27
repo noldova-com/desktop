@@ -149,6 +149,13 @@ export class Resources {
   public static readonly addonOutputFolder: string = "native";
   public static readonly addonExtension: string = ".node";
   public static readonly releaseAddonsVariable: string = "RELEASE_ADDONS";
+  public static readonly keptAddonsVariable: string = "NOLDOVA_DESKTOP_KEPT_ADDONS";
+  public static readonly githubActionsVariable: string = "GITHUB_ACTIONS";
+  public static readonly keptAddonFile: string = "addon.node";
+  public static readonly keptAddonHashFile: string = "addon.sha256";
+  public static readonly keptAddonTemporaryPrefix: string = "adding-";
+  public static readonly addonSettingPattern: RegExp =
+    /^(?:npm_config_.*|node_gyp_.*|gyp_.*|msbuild.*|msvs.*|vc.*|vs.*|windowssdk.*|ucrt.*|universalcrt.*|_?cl_?|_?link_?|include|external_include|lib|libpath|platform|configuration|preferredtoolarchitecture|useenv)$/i;
   public static readonly targetArchitectureVariable: string = "NOLDOVA_DESKTOP_ARCHITECTURE";
   public static readonly companyArchivesVariable: string = "NOLDOVA_DESKTOP_COMPANY_ARCHIVES";
   public static readonly electronArchitectureVariable: string = "npm_config_arch";
@@ -1341,7 +1348,16 @@ export class Resources {
   public static readonly npmLogsVariable: string = "npm_config_logs_dir";
   public static readonly npmLogsPrefix: string = "desktop-npm-logs-";
   public static readonly nodeGypScriptSegments: readonly string[] = ["..", Resources.nodeModulesFolder, "node-gyp", "bin", "node-gyp.js"];
+  public static readonly nodeGypManifestSegments: readonly string[] = ["..", Resources.nodeModulesFolder, "node-gyp", "package.json"];
   public static readonly nodeGypTimeout: number = 600_000;
+  public static readonly windowsProgramsVariable: string = "ProgramFiles(x86)";
+  public static readonly visualStudioLocatorSegments: readonly string[] = ["Microsoft Visual Studio", "Installer", "vswhere.exe"];
+  public static readonly visualStudioLocatorArguments: readonly string[] = ["-all", "-prerelease", "-products", "*", "-format", "json", "-utf8"];
+  public static readonly visualStudioLocatorTimeout: number = 60_000;
+  public static readonly visualStudioCompilerVersionSegments: readonly string[] = ["VC", "Auxiliary", "Build", "Microsoft.VCToolsVersion.default.txt"];
+  public static readonly visualStudioWithoutCompiler: string = "no installed Visual Studio names its C++ compiler's version";
+  public static readonly windowsKitsSegments: readonly string[] = ["Windows Kits", "10", "Include"];
+  public static readonly buildStepsAtOnce: number = 4;
   public static readonly typeScriptManifestPath: string = "typescript/package.json";
   public static readonly typeScriptCompilerPath: string = "bin/tsc";
   public static readonly aboutLogoFolder: string = "about";
@@ -1574,9 +1590,9 @@ export class Resources {
   public static readonly productTrayIconField: string = "icon";
   public static readonly productTrayIconDarkField: string = "iconDark";
   public static readonly productTrayIsTemplateField: string = "isTemplate";
-  public static readonly productTrayItems: readonly string[] = ["work", "notifications", "agents", "open", "newWindow", "doNotDisturb", "quit"];
+  public static readonly productTrayItems: readonly string[] = ["work", "notifications", "entries", "agents", "open", "newWindow", "doNotDisturb", "quit"];
   public static readonly productTrayToggleItems: readonly string[] = ["agents", "doNotDisturb"];
-  public static readonly productTrayNotificationsItem: string = "notifications";
+  public static readonly productTrayTitledItems: readonly string[] = ["notifications", "entries"];
   public static readonly productTrayTemplateSuffix: string = "Template";
   public static readonly productTrayIconMediaType: string = "image/png";
   public static readonly productTrayIconEncoding: BufferEncoding = "base64";
@@ -2276,7 +2292,7 @@ export class Resources {
   public static readonly productTrayExpected: string = "a list of the tray menu's items";
   public static readonly productTrayEntryExpected: string = "a built-in item such as { \"item\": \"open\" }, a separator, { \"separator\": true }, "
     + "or a command such as { \"text\": \"Fetch\", \"command\": \"git.fetch\" }";
-  public static readonly productTrayItemExpected: string = "one of work, notifications, agents, open, newWindow, doNotDisturb or quit, listed once";
+  public static readonly productTrayItemExpected: string = "one of work, notifications, entries, agents, open, newWindow, doNotDisturb or quit, listed once";
   public static readonly productTrayNewWindowExpected: string = "an item only of an app whose manyWindows is true";
   public static readonly productTrayNewWindowItem: string = "newWindow";
   public static readonly productTrayAgentsExpected: string = "an item only of an app that names a permissionsModule";
@@ -2284,7 +2300,7 @@ export class Resources {
   public static readonly productTraySeparatorExpected: string = "true, alone in its entry";
   public static readonly productTrayTextExpected: string = "one line of text";
   public static readonly productTrayToggledTextExpected: string = "one line of text, and only on agents or doNotDisturb";
-  public static readonly productTrayNotificationsTextExpected: string = "left out of notifications, whose rows show the posts' titles";
+  public static readonly productTrayTitledTextExpected: string = "left out of notifications and entries, whose rows show their own titles";
   public static readonly productTrayCommandExpected: string = "a module's command, such as git.fetch, and only in an entry without item";
   public static readonly productTrayIconExpected: string = "a PNG file's path from the app's root, such as assets/fetch.png, or a data: URL of a base64 PNG image";
   public static readonly productMissing: string = `The root ${Resources.packageManifestFileName} must declare ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.productField)}.`;
@@ -5107,6 +5123,26 @@ export class Resources {
 
   public static formatAddonBuildFailed(packageName: string, kind: string, addon: string, exitCode: number | null, text: string): string {
     return `Building ${packageName}'s ${kind} addon ${addon} failed with exit code ${exitCode}:\n${text}`;
+  }
+
+  public static formatVisualStudioLocatorMissing(locator: string): string {
+    return `Visual Studio's locator is missing: ${locator}`;
+  }
+
+  public static formatVisualStudioLocatorFailed(exitCode: number | null, text: string): string {
+    return `Visual Studio's locator failed with exit code ${exitCode}: ${text}`;
+  }
+
+  public static formatAddonUnidentified(source: string, reason: string): string {
+    return `What ${source} compiles with couldn't be read, so it is compiled afresh and not kept: ${reason}\n`;
+  }
+
+  public static formatAddonNotKept(file: string, folder: string, reason: string): string {
+    return `${file} was compiled but couldn't be kept in ${folder}: ${reason}\n`;
+  }
+
+  public static formatAddonTaken(packageName: string, addon: string): string {
+    return `${packageName}'s Windows addon ${addon} is the one this machine compiled before from the same source and tools.\n`;
   }
 
   public static formatAddonArchitectureRefused(packageName: string, architecture: string, machineArchitecture: string): string {

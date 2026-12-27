@@ -66,6 +66,7 @@ export class DeviceSettingFollowerTests {
     failing.connection.answers.set("desktop.notifications", Response.failure("r", new Failure(FailureCode.Internal, "The database is busy.")));
     const malformed = new TrayFixture("win32");
     malformed.connection.answers.set("desktop.readSetting", Response.success("r", { value: false }));
+    malformed.connection.answers.set("desktop.work", Response.success("r", { sequence: 1 }));
     malformed.connection.answers.set("desktop.notifications", Response.success("r", { notifications: [] }));
 
     await failing.startAsync();
@@ -75,7 +76,7 @@ export class DeviceSettingFollowerTests {
     Assert.isDefined(malformed.electron.tray.shown);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(failing.process, "The setting desktop.trayIcon could not be read for this device, so the main process keeps its last value: The database is busy.").length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(malformed.process, "The setting desktop.trayIcon could not be read for this device, so the main process keeps its last value: ").length);
-    Assert.areEqual(1, MainProcessStartFixture.readErrors(malformed.process, "The tray icon could not read the runtime's work and notifications: ").length);
+    Assert.areEqual(2, MainProcessStartFixture.readErrors(malformed.process, "The tray icon could not read the runtime's work and notifications: ").length);
   }
 
   @TestMethod

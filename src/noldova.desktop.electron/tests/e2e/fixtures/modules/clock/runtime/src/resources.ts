@@ -38,6 +38,10 @@ export class Resources {
   public static readonly keepAwakeTitle: string = "Keep the computer awake";
   public static readonly letSleepCommand: string = "clock.letSleep";
   public static readonly letSleepTitle: string = "Let the computer sleep";
+  public static readonly offerEntriesCommand: string = "clock.offerEntries";
+  public static readonly offerEntriesTitle: string = "Offer launcher entries";
+  public static readonly tickEntry: string = "clock.tickOnce";
+  public static readonly tickEntryTitle: string = "Tick once";
   public static readonly awakeReason: string = "Watching the time";
   public static readonly workBegan: string = "The clock began counting.";
   public static readonly startProgramCommand: string = "clock.startProgram";
