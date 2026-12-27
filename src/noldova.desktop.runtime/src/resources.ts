@@ -497,6 +497,43 @@ export class Resources {
     "  });",
     "}"
   ].join("\n");
+  public static readonly backgroundReadsScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  let database = null;",
+    "  process.on('exit', () => {",
+    "    try {",
+    "      database?.close();",
+    "    } finally {",
+    "      Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "      Atomics.notify(state, workerData.stateIndex);",
+    "    }",
+    "  });",
+    "  const answer = read => {",
+    "    try {",
+    "      database ??= new DatabaseSync(workerData.file, { readOnly: true, timeout: workerData.timeout });",
+    "      const rows = database.prepare(read.statement).all(...read.values);",
+    "      if (database.isTransaction)",
+    "        throw new Error(workerData.transactionLeft);",
+    "      return { rows, failure: null, details: {} };",
+    "    } catch (error) {",
+    "      if (database?.isTransaction)",
+    "        database.exec(workerData.rollback);",
+    "      return { rows: [], failure: error, details: Object.fromEntries(workerData.details.filter(t => t in error).map(t => [t, error[t]])) };",
+    "    }",
+    "  };",
+    "  parentPort.on('message', read => {",
+    "    if (read === null)",
+    "      parentPort.close();",
+    "    else",
+    "      parentPort.postMessage(answer(read));",
+    "  });",
+    "}"
+  ].join("\n");
+  public static readonly databaseClosing: string = "the database is closing";
+  public static readonly readLeftTransaction: string = "A read in the background can't leave a transaction open.";
   public static readonly rewriteWatchScript: string = [
     "const { spawn } = require('node:child_process');",
     "const { parentPort, workerData } = require('node:worker_threads');",
@@ -2941,6 +2978,10 @@ export class Resources {
 
   public static formatProcessRecordsNotSaved(reason: string): string {
     return `The runtime could not save the records of its programs, so it keeps them and tries again; if it ends abruptly before that, the next start may leave programs running: ${reason}\n`;
+  }
+
+  public static formatReadNotFinished(file: string, reason: string): string {
+    return `A read of the database ${file} in the background didn't finish: ${reason}`;
   }
 
   public static formatSaveNotFlushed(file: string, reason: string): string {

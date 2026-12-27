@@ -88,6 +88,7 @@ export { MigrationException } from "../exceptions/migration.exception.js";
 export { MigrationSpaceException } from "../exceptions/migration-space.exception.js";
 export { ModuleActivationException } from "../exceptions/module-activation.exception.js";
 export { ModuleDatabaseException } from "../exceptions/module-database.exception.js";
+export { ReadNotFinishedException } from "../exceptions/read-not-finished.exception.js";
 export { SaveNotFlushedException } from "../exceptions/save-not-flushed.exception.js";
 export { ModuleDeactivatedException } from "../exceptions/module-deactivated.exception.js";
 export { ModuleIdDeviceException } from "../exceptions/module-id-device.exception.js";
