@@ -49,9 +49,11 @@ export class UnsavedTextsService {
   public async settleAsync(): Promise<void> {
     if (this.texts.size === 0 && this.forgetting.size === 0)
       return;
-    const limit = Promise.withResolvers<void>();
-    const timer = setTimeout(() => limit.resolve(), Resources.keepTextLimit);
-    await Promise.race([Promise.all([this.keepAsync(), ...this.forgetting]), limit.promise]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>(resolve => {
+      timer = setTimeout(() => resolve(), Resources.keepTextLimit);
+    });
+    await Promise.race([Promise.all([this.keepAsync(), ...this.forgetting]), limit]);
     clearTimeout(timer);
   }
 
