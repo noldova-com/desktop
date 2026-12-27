@@ -380,21 +380,17 @@ export class WebViewSmallVideoTests {
   }
 
   @TestMethod
-  public saysThatASilentVideoNobodySeesPausesOnItsOwnAndThatAPageGoesWithItsVideo(): void {
+  public saysThatASilentVideoNobodySeesPausesOnItsOwn(): void {
     const page = new FakeVideoPage();
     const video = new FakeVideo();
     try {
       page.judge(false);
-      page.unload();
       page.tell("enterpictureinpicture", video, true);
       page.document.hidden = true;
       page.tell("leavepictureinpicture", video, true);
       page.tell("pause", video);
-      page.tell("enterpictureinpicture", video, true);
-      page.unload();
-      page.unload();
 
-      Assert.areEqual("Entered,PlaysOn,Entered,Stays", page.notes.join(","));
+      Assert.areEqual("Entered,PlaysOn", page.notes.join(","));
     }
     finally {
       page.restore();
@@ -565,6 +561,22 @@ export class WebViewSmallVideoTests {
   }
 
   @TestMethod
+  public listensForNoEndOfAPageSoTheEngineDropsARemovedFrameAtOnce(): void {
+    const page = new FakeVideoPage();
+    try {
+      page.judge(false);
+      page.tell("enterpictureinpicture", new FakeVideo(), true);
+      page.watchAgain();
+
+      Assert.isTrue(page.heardNames.includes("leavepictureinpicture"));
+      Assert.areEqual("", page.heardNames.filter(t => ["pagehide", "unload", "beforeunload"].includes(t)).join(","));
+    }
+    finally {
+      page.restore();
+    }
+  }
+
+  @TestMethod
   public followsOnlyTheRealMovesOfAVideo(): void {
     const page = new FakeVideoPage();
     const video = new FakeVideo();
@@ -576,7 +588,6 @@ export class WebViewSmallVideoTests {
       page.tell("leavepictureinpicture", video, true, false);
       page.tell("enterpictureinpicture", video, true);
       page.tell("leavepictureinpicture", video, true, false);
-      page.unload(false);
       video.paused = true;
       page.tell("pause", video, false, false);
       page.tell("leavepictureinpicture", video, true);

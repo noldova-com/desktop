@@ -73,6 +73,10 @@ export class FakeVideoPage {
     this.window.tell(name, this.window, isTrusted);
   }
 
+  public get heardNames(): readonly string[] {
+    return this.window.heardNames;
+  }
+
   public get isLooking(): boolean {
     return this.look !== null;
   }
@@ -103,10 +107,6 @@ export class FakeVideoPage {
   public leaveOther(target: object): Promise<string> {
     this.page["target"] = target;
     return runInContext("Document.prototype.exitPictureInPicture.call(target).then(() => \"left\", t => t.name)", this.page) as Promise<string>;
-  }
-
-  public unload(isTrusted: boolean = true): void {
-    this.window.tell("pagehide", this.window, isTrusted);
   }
 
   private wait(run: () => void, milliseconds: number): number {

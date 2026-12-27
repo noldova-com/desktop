@@ -4083,20 +4083,9 @@ export class Resources {
   const noteLeft = () => {
     isLeftByPage = true;
   };
-  const end = () => {
-    if (small !== null)
-      tell("${WebViewVideoNote.Stays}");
-    small = null;
-    outer = null;
-  };
-  const hide = event => {
-    if (event.isTrusted)
-      end();
-  };
   const watchPage = () => {
     globalThis.addEventListener("enterpictureinpicture", follow, true);
     globalThis.addEventListener("leavepictureinpicture", leave, true);
-    globalThis.addEventListener("pagehide", hide);
     globalThis.addEventListener("pointerup", press, true);
     globalThis.addEventListener("keyup", press, true);
     document.addEventListener(key + "${Resources.videoLeaveEventSuffix}", noteLeft);
@@ -4105,8 +4094,11 @@ export class Resources {
       return;
     watch(small);
     isLeftByPage = true;
-    if (!small.matches(":picture-in-picture"))
-      end();
+    if (small.matches(":picture-in-picture"))
+      return;
+    small = null;
+    outer = null;
+    tell("${WebViewVideoNote.Stays}");
   };
   globalThis.noldovaFollowVideo = followIn;
   globalThis.noldovaWatchVideos = watchPage;

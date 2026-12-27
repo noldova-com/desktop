@@ -15,6 +15,10 @@ export class FakeVideoWindow extends EventTarget {
     this.heard.set(name, (this.heard.get(name) ?? new Set()).add(listener));
   }
 
+  public get heardNames(): readonly string[] {
+    return [...this.heard.keys()];
+  }
+
   public forget(): void {
     this.heard.clear();
   }
