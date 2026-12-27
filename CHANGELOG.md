@@ -24,6 +24,10 @@ Each version's section is written by the pull request that changes the version, 
 
 - While the daily backup of a module's database is written, the app's own reads and saves no longer wait as long at worst on a slow drive: the copy goes to the drive about every 32 MB (#1484).
 
+**Building an app**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.136 <0.1.0`.
+
 ## 0.0.91
 
 **Quitting**
