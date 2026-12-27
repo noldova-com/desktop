@@ -23,7 +23,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
+| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable` and `isProxied`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
@@ -599,7 +599,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `LoadFailed` | The address, the engine's code and its description. |
 | `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
 | `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
-| `NavigationRefused` | The address, its origin, whether a redirect led there, `fromPress` and, only when it applies, `isUnreachable`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
+| `NavigationRefused` | The address, its origin, whether a redirect led there, `fromPress` and, only when they apply, `isUnreachable` and `isProxied`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `PopUpRefused` | The `origin` of the page a [pop-up](#pop-ups) was refused as it moved on to a site the view doesn't allow, which closed the pop-up; only the window part gets it. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
@@ -647,8 +647,10 @@ The load can still fail, and the event gives no permission to any destination al
 - The protocol accepts an event without it until 0.1.0, read as `false`; the host always sends it.
 
 `NavigationRefused` also holds `isUnreachable`, always `true`, when the view may open the address's site, but its name wasn't found or leads to this computer or its network, so a module can say why the site didn't open.
+For [a name of the local network](#a-name-of-the-local-network) the person opened it means that no such device was found: its name wasn't found, or doesn't lead only to addresses of that network.
+`isProxied`, always `true`, comes with it when such a name would be asked for through a proxy, so a module can ask for the device's exact address instead.
 The `Refused` answer to a load, a move through the history or a reload carries it by the same rule.
-A refusal without it had another reason, such as an address outside the view's allowed origins, also when they changed before the event went out, or a name that ends in `.local`, which the host doesn't look up unless they hold its origin.
+A refusal without it had another reason, such as an address outside the view's allowed origins, also when they changed before the event went out, or a name of the local network, which the host doesn't look up unless they hold its origin or the person opens it.
 
 ### A frame's refused navigation
 
@@ -1432,7 +1434,7 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   A `data:` worker's code is part of the page, so it needs only such a page, whatever its length, and no filter is asked about it.
   When one of these pages blocks [third-party cookies](#privacy) for the request's site, the request goes without cookies, and its response sets none.
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
-  A name that ends in `.local` belongs to the local network, so the host refuses it without looking it up, unless the allowed origins hold its origin.
+  A [name of the local network](#a-name-of-the-local-network), such as one that ends in `.local`, is refused without a lookup, unless the allowed origins hold its origin or the person opens it.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
 - Every response of the profile, including redirects and same-origin icons, is judged again by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads any of it; a refused page or frame shows the not-allowed page, as at the start.
   A known limit: the engine looks a name up again when it connects, and nothing judges that address before the request is sent.
@@ -1459,18 +1461,43 @@ A page from the internet still can't reach it.
   The host checks this itself; in every other app the allowed origins alone decide.
 - The window part says so with `handle.navigateAsync(url, { opensLocal: true })`, for an address the person typed, a bookmark or a history row.
   For a system link delivered through [`openBrowserLink`](MODULES.md#the-default-browser), use `opensLocal: true` together with `keepsAsking: true` and leave `countsAsPress` off.
-  Another program chose the address, so a saved Allow does not grant access.
+  Another program chose the address, so a saved Allow does not grant access, and a [name of the local network](#a-name-of-the-local-network) doesn't open.
   Back, Forward and Reload from the window part count too, for the address in the view's history.
   An address a refused redirect led to never comes into the history, so they don't open it.
   This rests on the engine, so a move to a new Electron also runs `web-view-local.spec.ts` on macOS and Windows, which a pull request's checks don't.
   A navigation from the runtime part never does, and a restored session does in one case only: when the opening navigation has `opensLocal` and names exactly the address of the kept page.
   That page would load anyway then, so it comes back with its Back and Forward entries; Back and Forward to another local address among them are judged as in any view.
-- It counts for IP addresses and for `localhost` and the names under it, never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
+- It counts for IP addresses, for `localhost` and the names under it, and for [names of the local network](#a-name-of-the-local-network), never for another name, a link-local or unspecified address, or a port of the app's own endpoints.
 - It counts for that one load, and then for the page it shows: the page, with its frames and workers of the same origin, may load from that origin and move within it, until the view shows another site.
   The host goes by the origin that sent a request, not by the page the view shows, so a page that is being left gets nothing from it, and neither does a frame from another site, another port of the same host or a pop-up.
 - A redirect stays within the origin; only the person's own load may also go from `http:` to `https:` on the same host, as many routers do.
   A redirect from an internet address to a local one is refused, also when the person typed the first.
 - The view keeps nothing of it in its allowed origins, and it ends when the view returns to its list.
+
+### A name of the local network
+
+A device at home often has a name, such as `nas` or `printer.local`.
+The person can open it by that name under the same rules as [a local address](#a-local-address-the-person-opens), and these come on top.
+
+- It counts for names that nobody owns on the internet: a name without a dot, and one that ends in `.local`, `.home.arpa`, `.internal`, `.lan`, `.home` or `.localdomain`.
+  Every other name that leads to a local address stays refused.
+- For anyone else than the person, a page's link, frame, fetch or redirect, a module or an agent, the host refuses such a name before any lookup.
+  An origin the app names as a local entry isn't affected.
+- A link from another app doesn't open such a name either, since any program can send one: with `keepsAsking` and without `countsAsPress`, the host answers `Refused` before any lookup and without `isUnreachable`.
+  The module can then say that the person can type the address instead.
+  A restored or copied tab opens the address of its kept page also with `keepsAsking`.
+- The opening passes only when the name leads to the local network alone: at least one private or IPv6 link-local address, and no other than those and public IPv6 addresses in one of this computer's own networks.
+  Loopback, an IPv4 link-local address or any public IPv4 address among them refuses it.
+- The addresses are fixed at the opening, and a reload looks the name up anew.
+  Each request of the page must lead to one of them, and each answer must come from one of them; an answer that names no address is refused.
+- The page's WebSockets are checked by a new lookup right before each, since the engine names no address for their answers.
+- A proxy refuses the opening and every request, since the host can't see where a proxy leads.
+- Such a name is refused on every port of the app's own endpoints, whatever it leads to.
+- The view closes its own pop-up before it opens such a name, and takes no new one until the page shows.
+- The host loads no icon for such a page.
+- On macOS, the first lookup of a name that ends in `.local` makes the system ask the person whether the app may find devices on local networks.
+  So nothing but the person's own opening brings that question up.
+- A known limit, as for a local address: two networks can each have a device with the same name, and to the engine both are one site, with the same cookies and storage.
 
 ## Sign-ins the system protects
 

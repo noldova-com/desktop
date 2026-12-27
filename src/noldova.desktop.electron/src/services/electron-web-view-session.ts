@@ -112,8 +112,8 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.setUserAgent(userAgent);
   }
 
-  public async resolveHostAsync(host: string): Promise<readonly string[]> {
-    return (await this.profile.resolveHost(host)).endpoints.map(t => t.address);
+  public async resolveHostAsync(host: string, isFresh: boolean = false): Promise<readonly string[]> {
+    return (await (isFresh ? this.profile.resolveHost(host, { cacheUsage: Resources.freshLookup }) : this.profile.resolveHost(host))).endpoints.map(t => t.address);
   }
 
   public resolveProxyAsync(url: string): Promise<string> {

@@ -1278,7 +1278,8 @@ export interface IWebViewNavigateOptions {
   /**
    * Whether this address, typed, chosen from bookmarks or history, or received through openBrowserLink, may be on this
    * computer or its network that the allowed origins don't name. It counts only in the module that makes the app a web browser, in an app
-   * without a permissions module, and in a view open to public pages. For openBrowserLink also set keepsAsking and leave countsAsPress off.
+   * without a permissions module, and in a view open to public pages. For openBrowserLink also set keepsAsking and leave countsAsPress off,
+   * which opens no name of the local network, such as nas or printer.local.
    * Never set it for a link in a page or a tab's restored address. Defaults to false.
    */
   readonly opensLocal?: boolean;
@@ -1564,7 +1565,7 @@ export interface IWebViewHandle {
   reloadAsync(): Promise<WebViewNavigation>;
 
   /**
-   * Stops the view's loading.
+   * Stops the view's loading, also of an address whose name is still looked up.
    *
    * @returns A promise of `Started`; it rejects once the view is closed.
    * @example

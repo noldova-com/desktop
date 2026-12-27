@@ -121,6 +121,59 @@ test.describe("a local address in a browser app", () => {
   });
 });
 
+test.describe("a name of the local network in a browser app", () => {
+  const named = test.extend<{ named: WebViewLocalFixture }>({
+    mainProcessArguments: async ({ browserModule }, use) => {
+      await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), browserModule }));
+      await use([...WebViewLocalFixture.NAMED_ARGUMENTS]);
+    },
+    named: async ({ mainProcess }, use) => {
+      await using local = await WebViewLocalFixture.openNamedAsync(mainProcess);
+      await use(local);
+    }
+  });
+
+  named("opens with its parts for the person, and stays with the address it was opened at", async ({ named: local }) => {
+    const ownParts = parts.filter(t => t !== "/icon.svg");
+    const fetchAsync = (path: string): Promise<unknown> => local.runAsync(`fetch("${path}").then(t => t.status, () => "refused")`);
+
+    expect(await local.openForPersonAsync(`${local.namedOrigin}/`)).toEqual({ kind: "Started" });
+    await expect(local.view).toHaveText("Router");
+    await expect.poll(() => ownParts.filter(t => !local.readAsked().includes(t)), "The parts missing.").toEqual([]);
+    expect(await fetchAsync("/first.txt")).toBe(200);
+    expect(local.takeAsked()).not.toContain("/icon.svg");
+
+    await local.moveNameAsync("192.168.1.30");
+    expect(await fetchAsync("/moved.txt")).toBe("refused");
+    expect(local.takeAsked()).not.toContain("/moved.txt");
+    expect(await local.openForPersonAsync(`${local.namedOrigin}/next`)).toEqual({ kind: "Started" });
+    await expect(local.view).toHaveText("Next");
+    expect(await fetchAsync("/moved.txt")).toBe(200);
+
+    await local.moveNameAsync("203.0.113.7");
+    expect(await local.openForPersonAsync(`${local.namedOrigin}/home`)).toEqual({ kind: "Refused", origin: local.namedOrigin, isUnreachable: true });
+    await expect(local.view).toHaveText("Next");
+  });
+
+  named("is refused without a lookup to a page of another site", async ({ named: local }) => {
+    await local.openForPersonAsync(`${local.siteOrigin}/`);
+    await expect(local.view).toHaveText("Site");
+    await local.takeLookupsAsync();
+
+    const tried = await local.runAsync(`Promise.all([
+      fetch("${local.namedOrigin}/fetch", { mode: "no-cors" }).then(() => "answered", () => "refused"),
+      new Promise(resolve => { const socket = new WebSocket("${local.namedOrigin.replace("http:", "ws:")}/socket"); socket.onclose = () => resolve("closed"); }),
+      new Promise(resolve => { const frame = document.createElement("iframe"); frame.onload = () => resolve("ended"); frame.src = "${local.namedOrigin}/frame"; document.body.append(frame); })
+    ])`);
+    await local.runAsync(`void (location.href = "${local.namedOrigin}/link")`);
+    await expect.poll(() => local.runAsync("document.readyState")).toBe("complete");
+
+    expect(tried).toEqual(["refused", "closed", "ended"]);
+    expect(await local.takeLookupsAsync()).toBe(0);
+    expect(local.takeAsked()).toEqual([]);
+  });
+});
+
 test.describe("a local address in another app", () => {
   test.use({ browserModule: null });
 
