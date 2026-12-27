@@ -30,6 +30,6 @@ export class QuitNoticeBoxTests {
     Assert.areEqual(expected, choice);
     Assert.areEqual(`null warning Busy | One.\n\nTwo. | ${buttons} true`,
       `${box?.windowId} ${box?.options.type} ${box?.options.message} | ${box?.options.detail} | ${JSON.stringify(box?.options.buttons)} ${box?.options.defaultId} ${box?.options.cancelId} ${box?.options.noLink}`);
-    Assert.areSame(signal, box?.options.signal);
+    Assert.isTrue(box?.options.signal === signal);
   }
 }

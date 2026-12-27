@@ -30,7 +30,7 @@ export class QuitQuestionTests {
 
     const question = new QuitQuestion([], false, false, notice);
 
-    Assert.areSame(notice, question.notice);
+    Assert.isTrue(question.notice === notice);
     Assert.areEqual(JSON.stringify({ descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "Busy", paragraphs: [], quitText: "Quit now", losesText: false } }), JSON.stringify(question.toJson()));
   }
 }

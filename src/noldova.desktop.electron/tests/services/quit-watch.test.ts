@@ -46,8 +46,8 @@ export class QuitWatchTests {
   private static readonly FAILURES: readonly SaveFailure[] = [new SaveFailure("Notes couldn't save", "The disk is full.")];
 
   @TestMethod
-  @TestData("QuitNow")
-  @TestData("Cancel")
+  @TestData(QuitChoice.QuitNow)
+  @TestData(QuitChoice.Cancel)
   public async tellsInTheWindowOnlyAfterItsLimitAndTakesTheAnswerOfThatWindowOnly(choice: QuitChoice): Promise<void> {
     await Watched.runAsync(async watched => {
       watched.watch.start();
