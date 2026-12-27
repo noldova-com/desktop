@@ -44,6 +44,11 @@ describe("SettingListComponent", () => {
     listed.set(items);
   }
 
+  async function press(list: HTMLElement, name: string): Promise<void> {
+    DomFixture.one(list, `[aria-label='${name}']`).focus();
+    await userEvent.keyboard("{Enter}");
+  }
+
   function withoutSpaces(value: string): string | null {
     return value.includes(" ") ? "Enter a pattern without spaces." : null;
   }
@@ -222,9 +227,9 @@ describe("SettingListComponent", () => {
     show(changes[0] ?? []);
     await settle();
     const same = document.activeElement === DomFixture.all(list, ".nol-setting-list-remove")[0];
-    await page.getByRole("button", { name: "Edit b" }).click();
+    await press(list, "Edit b");
     await settle();
-    await page.getByRole("button", { name: "Remove a" }).click();
+    await press(list, "Remove a");
     show(changes[1] ?? []);
     await settle();
     const kept = document.activeElement === field(list);
@@ -232,7 +237,7 @@ describe("SettingListComponent", () => {
     await settle();
     await page.getByRole("button", { name: "Add item" }).click();
     await settle();
-    await page.getByRole("button", { name: "Remove b" }).click();
+    await press(list, "Remove b");
     show(changes[2] ?? []);
     await settle();
 
@@ -267,7 +272,7 @@ describe("SettingListComponent", () => {
     await userEvent.keyboard("e{Enter}");
     await settle();
     const refocused = document.activeElement === DomFixture.all(list, ".nol-setting-list-edit")[2];
-    await page.getByRole("button", { name: "Edit c" }).click();
+    await press(list, "Edit c");
     await settle();
     show(["a", "b"]);
     await settle();
@@ -287,7 +292,7 @@ describe("SettingListComponent", () => {
     const kept = [field(list).value, document.activeElement === field(list), texts(list)];
     await userEvent.keyboard("y{Enter}");
     await settle();
-    await page.getByRole("button", { name: "Edit b" }).click();
+    await press(list, "Edit b");
     await settle();
     show(["a", "d"]);
     await settle();
@@ -301,7 +306,7 @@ describe("SettingListComponent", () => {
     await page.getByRole("button", { name: "Remove b" }).first().click();
     show(changes[0] ?? []);
     await settle();
-    await page.getByRole("button", { name: "Edit b" }).click();
+    await press(list, "Edit b");
     await settle();
     await userEvent.keyboard("{End}x");
 
@@ -319,7 +324,7 @@ describe("SettingListComponent", () => {
     await settle();
     await userEvent.keyboard("{End}x");
 
-    await page.getByRole("button", { name: "Edit a" }).click();
+    await press(list, "Edit a");
     await settle();
     const opened = [field(list).value, document.activeElement === field(list), DomFixture.closest(field(list), "li").getAttribute("data-item")];
     await userEvent.keyboard("{End}y{Enter}");
@@ -377,7 +382,7 @@ describe("SettingListComponent", () => {
     await userEvent.keyboard("{End}x{Enter}");
     show(changes[0] ?? []);
     await settle();
-    await page.getByRole("button", { name: "Edit bx" }).click();
+    await press(list, "Edit bx");
     await settle();
     await userEvent.keyboard("{End}y");
 
@@ -397,7 +402,7 @@ describe("SettingListComponent", () => {
     await userEvent.keyboard("{End}{Backspace}b{Enter}");
     show(["b", "c"]);
     await settle();
-    await page.getByRole("button", { name: "Edit b" }).click();
+    await press(list, "Edit b");
     await settle();
     await userEvent.keyboard("{End}x");
 
