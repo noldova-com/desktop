@@ -23,6 +23,7 @@ import {
 import { KeyringNoticeKind } from "../../src/enums/keyring-notice-kind.js";
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
+import { Resources } from "../../src/resources.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { ShellOpener } from "../../src/services/shell-opener.js";
 import { SiteGate } from "../../src/services/site-gate.js";
@@ -5041,6 +5042,23 @@ export class WebViewHostTests {
     Assert.isTrue(loaded);
     Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }), JSON.stringify(answer));
     Assert.isTrue(popUp.contents.debugger.methods().includes("Network.setCookieControls"));
+  }
+
+  @TestMethod
+  public async givesAServiceWorkerItsProfilesScriptAsItIsWhenTheWorkerStartsAndLogsOneThatFails(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewDeclaration.fromJson({ privacy: { settings: true, script: true } }));
+    await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const before = session.readWorkerScript?.("https://example.com/");
+    const privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, undefined, "void 0;").toJson();
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy }));
+
+    const after = session.readWorkerScript?.("https://example.com/");
+    session.failWorkerScript?.();
+
+    Assert.isNull(before);
+    Assert.areEqual(Resources.formatPrivacyScript("void 0;", "https://example.com"), after);
+    Assert.areEqual(Resources.formatWorkerScriptFailed(WebViewHostTests.PARTITION), harness.logs.join("|"));
   }
 
   @TestMethod

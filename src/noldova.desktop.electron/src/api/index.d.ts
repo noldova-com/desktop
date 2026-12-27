@@ -7077,6 +7077,23 @@ export interface IWebViewSession extends ISpellCheckHost {
   openStorageReader?(): IWebViewStorageReader;
 
   /**
+   * Gives the session's service workers the profile's privacy script, before their own code runs, each time one starts.
+   * A session without it runs its service workers without that script.
+   *
+   * @param readScript Reads the script for a worker by its scope's address, or null when none runs there.
+   * @param noteFailure Hears that the script failed in a worker.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function prepare(session: IWebViewSession, log: (text: string) => void): void {
+   *   session.prepareWorkers?.(() => null, () => log("The script failed in a worker."));
+   * }
+   * ```
+   */
+  prepareWorkers?(readScript: (scope: string) => string | null, noteFailure: () => void): void;
+
+  /**
    * Sets the user agent of every page, frame, worker and request the session starts from now on.
    *
    * @param userAgent The user agent.

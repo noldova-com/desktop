@@ -33,6 +33,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void): void;
   onKeyAccounts?(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void) => void): void;
   on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
+  prepareWorkers?(readScript: (scope: string) => string | null, noteFailure: () => void): void;
   setUserAgent(userAgent: string): void;
   resolveHostAsync(host: string): Promise<readonly string[]>;
   resolveProxyAsync(url: string): Promise<string>;

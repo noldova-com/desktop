@@ -142,7 +142,7 @@ An agent drives views the person doesn't look at, so while a view is marked cont
   A reload of the window closes its views, and the mark with them.
   When the span ends, a hidden view hides again as it did before.
 - Only the views an agent controls pay for painting; a hidden view nobody controls stays hidden.
-- A page an agent has, and each of its frames, loads from the site, never from a service worker.
+- A page an agent has loads from the site, and so do its frames and its own workers, never from a service worker.
   The module's calls can't change that, and a view whose engine refuses it isn't given to the agent.
 
 ### A kept session
@@ -1107,7 +1107,8 @@ A module that has to change what any script of a page reads, such as the reading
 
 What it doesn't reach, or can't change, since the engine works that way:
 
-- A service worker never starts, with or without a script: the host refuses its code.
+- A service worker never starts from a page of a web view: the host refuses its code.
+  One that a profile still holds gets the script before its own code each time it starts.
 - The sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this one.
 - The engine itself stays the same: the order and values of its request headers, how it opens a TLS connection, how long drawing and computing take, and layout, such as a text's width, which shows which fonts are installed.
 - A page can look for what the script replaced, and an unusual replacement can itself tell a browser apart.

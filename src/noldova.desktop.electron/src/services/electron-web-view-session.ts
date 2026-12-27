@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { fileURLToPath } from "node:url";
+
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { WebViewKeyAccount } from "@noldova/desktop.protocol";
@@ -89,6 +91,21 @@ export class ElectronWebViewSession implements IWebViewSession {
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {
     return this.profile.on(event, (download, item, contents) => listener(download, item, new WebViewDownloadSource(contents).contentsId));
+  }
+
+  public prepareWorkers(readScript: (scope: string) => string | null, noteFailure: () => void): void {
+    const { serviceWorkers } = this.profile;
+    serviceWorkers.on(Resources.workerStatusEvent, ({ runningStatus, versionId }) => {
+      const worker = runningStatus === Resources.workerStarting ? serviceWorkers.getWorkerFromVersionID(versionId) : undefined;
+      if (Object.isUndefined(worker) || worker.ipc.listenerCount(Resources.workerScriptChannel) > 0)
+        return;
+      const { scope } = worker;
+      worker.ipc.on(Resources.workerScriptChannel, event => {
+        event.returnValue = readScript(scope);
+      });
+      worker.ipc.on(Resources.workerScriptFailedChannel, noteFailure);
+    });
+    this.profile.registerPreloadScript({ type: Resources.workerPreloadType, filePath: fileURLToPath(new URL(Resources.workerPreloadFile, import.meta.url)) });
   }
 
   public setUserAgent(userAgent: string): void {
