@@ -622,7 +622,7 @@ export class WebViewDownloadRegistryTests {
   @TestMethod
   @TestData("listed", "Completed,Progressing", "1:Completed")
   @TestData("removed", "Progressing", "1:Cancelled")
-  @TestData("closed", "Progressing", "2:Progressing")
+  @TestData("closed", "Progressing", "1:Paused")
   public async saysTheFileIsThereWhenACancelledDownloadHadAlreadyReachedThePlaceThePersonChose(row: string, states: string, reported: string): Promise<void> {
     await WebViewDownloadRegistryTests.withFilesAsync({}, async (downloads, folder) => {
       const chosen = join(folder, "mine.pdf");
