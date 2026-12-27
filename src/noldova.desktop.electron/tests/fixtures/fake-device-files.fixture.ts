@@ -18,6 +18,7 @@ export class FakeDeviceFiles {
   public readonly updateReady: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowState: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowList: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly launcherEntries: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowStorage: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowStates: Map<string, FakeDeviceFileStore> = new Map();
 
@@ -36,6 +37,8 @@ export class FakeDeviceFiles {
         return this.windowState;
       case "window-list.json":
         return this.windowList;
+      case "launcher-entries.json":
+        return this.launcherEntries;
       case "window-storage.json":
         return this.windowStorage;
       default:

@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import "@noldova/context.core";
+
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
@@ -15,6 +15,7 @@ import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
+import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
@@ -224,7 +225,115 @@ export class LauncherEntriesTests {
     Assert.areEqual(`${LauncherEntriesTests.NOT_READ}The runtime is stopping.`, MainProcessStartFixture.readErrors(fixture.process, LauncherEntriesTests.NOT_READ)[0]);
   }
 
-  private static async takeAsync(fixture: TrayFixture): Promise<unknown> {
-    return await fixture.electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent("darwin", 1));
+  @TestMethod
+  public async listsTheEntriesInTheJumpListAndKeepsThemForTheNextStartOnceTheyChange(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync(undefined, null, true);
+    const entry = TrayFixture.entry("clock.ring", "Ring");
+
+    fixture.send("launcherEntries", { entries: [entry], sequence: 1 });
+    fixture.send("launcherEntries", { entries: [entry], sequence: 2 });
+    fixture.launcher.listener?.onDisconnected(null);
+
+    Assert.areEqual("New window|New window,Ring", LauncherEntriesTests.jumpLists(fixture.electron));
+    Assert.areEqual(JSON.stringify([{ entries: [entry], sequence: 0 }]), JSON.stringify(fixture.files.launcherEntries.writes));
+  }
+
+  @TestMethod
+  public async startsWithTheKeptEntriesAndRunsTheOneTheStartNamesThoughItsModuleOffersItNoMore(): Promise<void> {
+    const fixture = new TrayFixture("win32", ["--launcher-entry=clock.ring"]);
+    fixture.files.launcherEntries.kept = { entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 0 };
+
+    await fixture.startAsync();
+    await Condition.waitAsync(() => fixture.files.launcherEntries.writes.length > 0);
+
+    Assert.areEqual("Ring|", LauncherEntriesTests.jumpLists(fixture.electron));
+    Assert.areEqual(1, fixture.electron.windows.length);
+    Assert.areEqual("{\"name\":\"clock.open\",\"arguments\":{\"alarm\":\"Ring\"}}", JSON.stringify(await LauncherEntriesTests.takeAsync(fixture, "win32")));
+    Assert.isNull(await LauncherEntriesTests.takeAsync(fixture, "win32"));
+  }
+
+  @TestMethod
+  public async runsTheEntryAnotherStartNamesInTheWindowUsedLastAndOpensAWindowForANameItDoesNotKnow(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync(undefined, null, true);
+    fixture.send("launcherEntries", { entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 1 });
+
+    fixture.electron.app.emit("second-instance", {}, [fixture.process.execPath, "--launcher-entry=clock.ring"], fixture.process.workingDirectory);
+    const taken = await LauncherEntriesTests.takeAsync(fixture, "win32");
+    const before = fixture.electron.windows.length;
+    fixture.electron.app.emit("second-instance", {}, [fixture.process.execPath, "--launcher-entry=clock.gone"], fixture.process.workingDirectory);
+    await Condition.waitAsync(() => fixture.electron.windows.length === 2);
+
+    Assert.areEqual(1, before);
+    Assert.areEqual("{\"name\":\"clock.open\",\"arguments\":{\"alarm\":\"Ring\"}}", JSON.stringify(taken));
+    Assert.isNull(await LauncherEntriesTests.takeAsync(fixture, "win32"));
+  }
+
+  @TestMethod
+  public async runsTheEntryOfAStartThatComesBeforeTheFirstWindow(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    const read = Promise.withResolvers<JsonObject | null>();
+    fixture.files.launcherEntries.heldReads.push(read.promise);
+    await MainProcessStartFixture.startAsync(fixture.electron, fixture.process, fixture.launcher, new FakeDeviceIdentity(), fixture.files);
+    await fixture.electron.app.becomeReadyAsync();
+
+    fixture.electron.app.emit("second-instance", {}, [fixture.process.execPath, "--launcher-entry=clock.ring"], fixture.process.workingDirectory);
+    read.resolve({ entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 0 });
+    await Condition.waitAsync(() => fixture.electron.windows.length > 0);
+
+    Assert.areEqual("{\"name\":\"clock.open\",\"arguments\":{\"alarm\":\"Ring\"}}", JSON.stringify(await LauncherEntriesTests.takeAsync(fixture, "win32")));
+    Assert.areEqual(1, fixture.electron.windows.length);
+  }
+
+  @TestMethod
+  public async startsWithoutEntriesAndSaysSoWhenTheKeptOnesCannotBeReadOrSaved(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    fixture.files.launcherEntries.kept = { entries: "Ring", sequence: 0 };
+    fixture.files.launcherEntries.writeFailure = new Error("The disk is full.");
+    await fixture.startAsync();
+
+    fixture.send("launcherEntries", { entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 1 });
+    await setImmediate();
+
+    Assert.areEqual("|Ring", LauncherEntriesTests.jumpLists(fixture.electron));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(fixture.process, "The jump list's saved entries could not be read, so the list has none until the modules give theirs: ").length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(fixture.process, "The jump list's entries could not be saved, so the next start knows the ones saved before: Error: The disk is full.").length);
+  }
+
+  @TestMethod
+  @TestData("darwin")
+  @TestData("linux")
+  public async keepsNothingWhereTheSystemHasNoJumpList(platform: string): Promise<void> {
+    const fixture = new TrayFixture(platform);
+    await fixture.startAsync();
+
+    fixture.send("launcherEntries", { entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 1 });
+
+    Assert.areEqual("0 0 0", `${fixture.files.launcherEntries.reads} ${fixture.files.launcherEntries.writes.length} ${fixture.electron.app.userTasks.length}`);
+  }
+
+  @TestMethod
+  @TestData(true, "", "0 0")
+  @TestData(false, "New window,Kept|New window,Ring", "1 1")
+  public async leavesTheJumpListAndItsKeptEntriesToThePersonsInstanceWhenItRunsAsAdministrator(isElevated: boolean, jumpLists: string, uses: string): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    fixture.process.elevation = isElevated;
+    fixture.files.launcherEntries.kept = { entries: [TrayFixture.entry("clock.kept", "Kept")], sequence: 0 };
+    fixture.connection.answers.set("desktop.launcherEntries", Response.success("r", { entries: [TrayFixture.entry("clock.ring", "Ring")], sequence: 1 }));
+
+    await fixture.startAsync(undefined, null, true);
+    await Condition.waitAsync(() => fixture.rows.includes("Ring"));
+
+    Assert.areEqual(jumpLists, LauncherEntriesTests.jumpLists(fixture.electron));
+    Assert.areEqual(uses, `${fixture.files.launcherEntries.reads} ${fixture.files.launcherEntries.writes.length}`);
+  }
+
+  private static jumpLists(electron: FakeElectron): string {
+    return electron.app.userTasks.map(t => t.map(u => u.title).join(",")).join("|");
+  }
+
+  private static async takeAsync(fixture: TrayFixture, platform: string = "darwin"): Promise<unknown> {
+    return await fixture.electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent(platform, 1));
   }
 }

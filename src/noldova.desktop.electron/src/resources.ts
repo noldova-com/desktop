@@ -1595,6 +1595,7 @@ export class Resources {
   public static readonly keptTextsUnreadable: string = "The file with the unsaved texts kept on the device is damaged, so it counts as empty.";
   public static readonly windowStateFile: string = "window-state.json";
   public static readonly windowListFile: string = "window-list.json";
+  public static readonly launcherEntriesFile: string = "launcher-entries.json";
   public static readonly elevatedFolderSuffix: string = "-elevated";
   public static readonly elevatedFilePrefix: string = "elevated-";
   public static readonly windowsField: string = "windows";
@@ -2041,6 +2042,8 @@ export class Resources {
   public static readonly abortEvent: "abort" = "abort";
   public static readonly secondInstanceEvent: "second-instance" = "second-instance";
   public static readonly newWindowSwitch: string = "--new-window";
+  public static readonly launcherEntryArgument: string = "--launcher-entry=";
+  public static readonly taskTitleLimit: number = 255;
   public static readonly newWindowTaskTitle: string = "New window";
   public static readonly newWindowTaskDescription: string = "Open a new window";
   public static readonly newWindowDockLabel: string = "New Window";
@@ -3455,6 +3458,14 @@ export class Resources {
 
   public static formatAppSurfaceNotSent(method: string, reason: string): string {
     return `The runtime was not told ${method}, so it is sent again at the next change: ${reason}`;
+  }
+
+  public static formatLauncherEntriesNotKept(reason: string): string {
+    return `The jump list's entries could not be saved, so the next start knows the ones saved before: ${reason}`;
+  }
+
+  public static formatKeptLauncherEntriesNotRead(reason: string): string {
+    return `The jump list's saved entries could not be read, so the list has none until the modules give theirs: ${reason}`;
   }
 
   public static formatLauncherEntriesNotRead(reason: string): string {

@@ -978,8 +978,8 @@ export class MainProcessTests {
     await MainProcessStartFixture.answerSaveAsync(fixture.electron, "linux", window, 1);
     await Condition.waitAsync(() => window.isGone);
 
-    fixture.electron.app.emit("second-instance");
-    fixture.electron.app.emit("second-instance");
+    fixture.electron.app.emit("second-instance", {}, [], String.empty);
+    fixture.electron.app.emit("second-instance", {}, [], String.empty);
 
     Assert.areEqual(2, fixture.electron.windows.length);
     Assert.areEqual(false, fixture.electron.windows[1]?.isGone);
@@ -998,7 +998,7 @@ export class MainProcessTests {
     fixture.send("notifications", { notifications: [TrayFixture.opening(1, "Alarm")], quietDevices: [], mutedModules: [], sequence: 1 });
     window.isMinimizedNow = true;
     const calls: string[] = [];
-    const clicks = [() => electron.notifications.created[0]?.click(), () => fixture.click("Alarm"), () => fixture.click("Open Noldova Desktop Sample"), () => electron.app.emit("second-instance")];
+    const clicks = [() => electron.notifications.created[0]?.click(), () => fixture.click("Alarm"), () => fixture.click("Open Noldova Desktop Sample"), () => electron.app.emit("second-instance", {}, [], String.empty)];
 
     for (const click of clicks) {
       window.calls.splice(0);
@@ -1038,10 +1038,10 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));
     await electron.app.becomeReadyAsync();
 
-    electron.app.emit("second-instance");
+    electron.app.emit("second-instance", {}, [], String.empty);
     const whileChecking = electron.windows.length;
     await Condition.waitAsync(() => electron.windows.length > 0);
-    electron.app.emit("second-instance");
+    electron.app.emit("second-instance", {}, [], String.empty);
 
     Assert.areEqual(0, whileChecking);
     Assert.areEqual(1, electron.windows.length);
@@ -1062,14 +1062,14 @@ export class MainProcessTests {
     fixture.click("Quit Noldova Desktop Sample");
     await Condition.waitAsync(() => fixture.connection.calls.includes("desktop.stop"));
     fixture.electron.notifications.created[0]?.click();
-    fixture.electron.app.emit("second-instance");
+    fixture.electron.app.emit("second-instance", {}, [], String.empty);
     fixture.click("Open Noldova Desktop Sample");
     fixture.send("settingsChanged", { name: "desktop.trayIcon", device: FakeDeviceIdentity.ID, value: false, isSet: true });
     const windowsWhileQuitting = fixture.electron.windows.length;
     stopping.resolve(Response.success("r", null));
     await Condition.waitAsync(() => fixture.electron.app.calls.includes("quit"));
     fixture.electron.notifications.created[0]?.click();
-    fixture.electron.app.emit("second-instance");
+    fixture.electron.app.emit("second-instance", {}, [], String.empty);
 
     Assert.areEqual(1, windowsWhileQuitting);
     Assert.areEqual(1, fixture.electron.windows.length);
@@ -1260,7 +1260,7 @@ export class MainProcessTests {
     for (const listener of fixture.process.exceptionListeners)
       listener(new Error("The pipe broke."));
     await Condition.waitAsync(() => fixture.electron.app.calls.includes("exit 0"));
-    fixture.electron.app.emit("second-instance");
+    fixture.electron.app.emit("second-instance", {}, [], String.empty);
 
     Assert.areEqual(1, fixture.electron.windows.length);
   }
@@ -1473,12 +1473,12 @@ export class MainProcessTests {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const window = MainProcessStartFixture.firstWindow(electron);
 
-    electron.app.emit("second-instance");
+    electron.app.emit("second-instance", {}, [], String.empty);
     const beforeShown = [...window.calls];
     await MainProcessStartFixture.showAsync(electron, "linux", window);
-    electron.app.emit("second-instance");
+    electron.app.emit("second-instance", {}, [], String.empty);
     window.isMinimizedNow = true;
-    electron.app.emit("second-instance");
+    electron.app.emit("second-instance", {}, [], String.empty);
 
     Assert.areEqual(0, beforeShown.length);
     Assert.areEqual(JSON.stringify(["show", "focus", "restore", "focus"]), JSON.stringify(window.calls.filter(t => ["show", "focus", "restore"].includes(t))));
@@ -1842,7 +1842,7 @@ export class MainProcessTests {
     electron.app.emit("activate");
     Assert.areEqual(1, electron.windows.length);
     MainProcessStartFixture.firstWindow(electron).destroy();
-    electron.app.emit("second-instance");
+    electron.app.emit("second-instance", {}, [], String.empty);
     electron.app.emit("activate");
 
     Assert.areEqual(2, electron.windows.length);

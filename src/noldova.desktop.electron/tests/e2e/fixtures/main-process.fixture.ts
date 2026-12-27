@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ChildProcess, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -99,6 +99,7 @@ export class MainProcessFixture {
   private static readonly PROCESS_EXIT_TIMEOUT: number = 30_000;
   private static readonly REMOVE_RETRIES: number = 3;
   private static readonly LOCKED_CODES: readonly string[] = ["EBUSY", "EPERM", "ENOTEMPTY"];
+  private static readonly PLAYWRIGHT_DEBUGGING: RegExp = /^--(inspect|remote-debugging-port)=/;
   private static readonly TRACE_FILE: string = "trace.zip";
   private static readonly WINDOWS_FILE: string = "windows.json";
   private static readonly DIAGNOSTIC_TIMEOUT: number = 10_000;
@@ -301,6 +302,23 @@ export class MainProcessFixture {
     ], { cwd: this.root, env: { ...process.env, ...this.environment }, timeout: MainProcessFixture.RUNTIME_STOP_TIMEOUT, encoding: "utf8" });
     if (result.status !== 0)
       throw result.error ?? new Error(result.stderr);
+  }
+
+  public async startAgainAsync(startArguments: readonly string[] = []): Promise<void> {
+    const launch = await this.application.evaluate(() => ({ executablePath: process.execPath, argv: process.argv, workingDirectory: process.cwd(), environment: process.env }));
+    const args = launch.argv.slice(1).filter(t => !MainProcessFixture.PLAYWRIGHT_DEBUGGING.test(t));
+    expect(args.includes(MainProcessFixture.APP), `Noldova Desktop Sample's arguments name its development package: ${JSON.stringify(launch.argv)}`).toBe(true);
+    const temporary = await mkdtemp(path.join(this.root, "second-"));
+    const second = spawn(launch.executablePath, [...args, ...startArguments], {
+      cwd: launch.workingDirectory,
+      env: { ...launch.environment, TMPDIR: temporary, TEMP: temporary, TMP: temporary },
+      stdio: ["ignore", "ignore", "pipe"]
+    });
+    let errors = String.empty;
+    second.stderr.setEncoding("utf8").on("data", (t: string) => errors += t);
+    const ended = await new Promise<string>(resolve => second.once("close", (code, signal) => resolve(`${code} ${signal}`)));
+    expect(ended, `The second start ended with ${ended} and wrote: ${errors}`).toBe("0 null");
+    expect((await readdir(temporary)).filter(t => t.endsWith("-profile")), "The second start leaves no profile of its own.").toEqual([]);
   }
 
   public async reopenAsync(startArguments: readonly string[] = []): Promise<void> {

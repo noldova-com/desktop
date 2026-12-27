@@ -127,6 +127,7 @@ export class RuntimeApiTests {
       "MacFolderWatch",
       "ModuleDatabase",
       "ModuleDatabaseException",
+      "ReadNotFinishedException",
       "SaveNotFlushedException",
       "ModuleDeactivatedException",
       "ModuleDeclaration",

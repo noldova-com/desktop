@@ -149,6 +149,7 @@ export class MainProcess {
   private readonly earlyEvents: Event[] = [];
   private readonly openPaths: string[] = [];
   private readonly laterPaths: string[] = [];
+  private readonly entryStarts: (readonly string[])[] = [];
   private readonly policy: SenderPolicy;
   private isReleased: boolean = false;
   private isDockHidden: boolean = false;
@@ -233,7 +234,8 @@ export class MainProcess {
       t => this.followKeyBindings(t), t => log.write(t));
     this.agents = new AgentController(this.runtime, this.trays.stopKey, this.trays.tray, keyBindings, t => log.write(t));
     this.awake = new KeepAwakeController(electron.powerSaveBlocker, this.runtime, t => log.write(t));
-    this.launcher = new LauncherEntries(options, this.trays.tray, this.runtime, () => this.openPath(null), t => this.openWaiting(t));
+    this.launcher = new LauncherEntries(options, this.trays.tray, this.runtime,
+      options.createDeviceFile(options.deviceFolder, Resources.launcherEntriesFile), () => this.openPath(null), t => this.openWaiting(t));
     this.updates = new MainProcessUpdates(options, {
       host: updateHost,
       startup: this.startup,
@@ -572,7 +574,7 @@ export class MainProcess {
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings, () => this.openAbout());
     electron.app.dock?.setIcon(this.options.icons.dock);
-    this.launcher.install();
+    const launcherStarted = this.launcher.startAsync();
     this.device.begin(this.options.readDeviceAsync(this.options.deviceFolder), t => log.write(t));
     session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.setPermissionCheckHandler(() => false);
@@ -586,7 +588,7 @@ export class MainProcess {
         this.restore();
     });
     void Promise.all([barrier, this.appearance.readAsync(), this.deviceState.readAsync(),
-      this.readWindowsAsync()]).then(([isClear, , state, saved]) => {
+      this.readWindowsAsync(), launcherStarted]).then(([isClear, , state, saved]) => {
       if (this.phase.isExiting || this.isReleased)
         return;
       if (!isClear) {
@@ -595,7 +597,10 @@ export class MainProcess {
       }
       this.phase.hasPassedBarrier = true;
       this.trays.start(state);
-      this.handOpenPaths(this.restore(saved));
+      const last = this.restore(saved);
+      this.handOpenPaths(last);
+      for (const argv of [this.options.argv, ...this.entryStarts.splice(0)])
+        MainProcess.giveCommand(last, this.launcher.findCommand(argv));
       this.options.timeline.mark(Resources.startupWindowsOpened);
       this.updates.start(state);
       this.enter(this.startup.current);
@@ -665,6 +670,15 @@ export class MainProcess {
   private startAgain(argv: readonly string[], startFolder: string): void {
     if (!Object.isNull(this.options.links) && LaunchLink.hasPayload(argv)) {
       this.notifyLinks();
+      return;
+    }
+    if (LauncherEntries.isNamedIn(argv) && !this.phase.hasPassedBarrier) {
+      this.entryStarts.push(argv);
+      return;
+    }
+    const command = this.launcher.findCommand(argv);
+    if (!Object.isNull(command)) {
+      this.openWaiting(command);
       return;
     }
     if (!this.options.settings.isManyWindows || this.options.settings.platform === Resources.macPlatform) {

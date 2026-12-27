@@ -21,6 +21,7 @@ import type { Migration } from "../../models/migration.js";
 import { NewFileFlush } from "../../models/new-file-flush.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { BackgroundReads } from "./background-reads.js";
 import { BackgroundSaves } from "./background-saves.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseBackup } from "./database-backup.js";
@@ -40,6 +41,7 @@ export class MigratedDatabase implements Disposable {
   private readonly file: string;
   private readonly describe: (error: unknown) => unknown;
   private readonly saves: BackgroundSaves;
+  private readonly reads: BackgroundReads;
   private readonly functionErrors: WeakSet<object> = new WeakSet();
 
   public readonly appliedMigrations: readonly string[];
@@ -54,6 +56,7 @@ export class MigratedDatabase implements Disposable {
     this.flush = MigratedDatabase.flushes.get(connection) ?? null;
     this.file = connection.location() ?? Resources.memoryDatabaseLocation;
     this.saves = new BackgroundSaves(connection, this.file, () => this.flushNewFile(), describe);
+    this.reads = new BackgroundReads(this.file, () => this.execute(() => this.flushNewFile()), describe);
   }
 
   public get backgroundSaves(): IBackgroundSaves {
@@ -74,6 +77,14 @@ export class MigratedDatabase implements Disposable {
       this.flushNewFile();
       return prepared.all(...values);
     });
+  }
+
+  public readAllAsync(statement: string, values: readonly SQLInputValue[] = [], signal?: AbortSignal): Promise<Record<string, SQLOutputValue>[]> {
+    return this.reads.readAllAsync(statement, values, signal);
+  }
+
+  public endReadsAsync(): Promise<void> {
+    return this.reads.endAsync();
   }
 
   public run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
@@ -135,13 +146,15 @@ export class MigratedDatabase implements Disposable {
         throw new DatabaseBusyException(this.file);
       throw error;
     }
-    if (this.read(Resources.truncateLogStatement)?.[Resources.busyColumn] === Resources.checkpointBusy)
+    const checkpoint = await this.reads.runBetweenReadsAsync(() => this.read(Resources.truncateLogStatement));
+    if (checkpoint?.[Resources.busyColumn] === Resources.checkpointBusy)
       throw new DatabaseBusyException(this.file);
   }
 
   public close(): void {
     if (!this.connection.isOpen)
       return;
+    this.reads.stop();
     this.flush?.background.stop();
     this.saves.stop();
     MigratedDatabase.closeConnection(this.connection, !Object.isNull(this.flush) && !this.flush.isFileFlushed);
