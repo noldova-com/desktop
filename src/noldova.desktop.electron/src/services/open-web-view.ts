@@ -2563,8 +2563,6 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const opened = WebViewLocalAccess.listed(local);
     if (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol))
       return true;
-    if (!this.check.allowsLookup(url, [...policy.origins, ...opened]))
-      return false;
     if (!Object.isNull(local) && WebViewLocalNames.covers(parsed))
       return this.reachesNameAsync(parsed, local, request);
     const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);

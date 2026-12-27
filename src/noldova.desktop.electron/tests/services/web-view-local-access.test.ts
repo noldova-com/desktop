@@ -264,6 +264,21 @@ export class WebViewLocalAccessTests {
     Assert.areEqual("true false,false true,true false", [before, after, ended].join(","));
   }
 
+  @TestMethod
+  public holdsARequestOnlyWhileItsPageIsShownOrLoading(): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), true);
+    const part = WebViewLocalAccessTests.part(2, "http://nas/a.js", "http://nas");
+    access.noteFound("http://nas", ["192.168.1.20"]);
+    access.expect("http://nas/", WebViewLocalAccessTests.PERSON);
+    access.judge(part, false);
+
+    const loading = access.holds(part);
+    access.endLoad();
+    const ended = access.holds(part);
+
+    Assert.areEqual("true,false", [loading, ended].join(","));
+  }
+
   private static expecting(url: string): WebViewLocalAccess {
     const access = new WebViewLocalAccess(new WebViewOriginCheck(), true);
     access.expect(url, WebViewLocalAccessTests.PERSON);
