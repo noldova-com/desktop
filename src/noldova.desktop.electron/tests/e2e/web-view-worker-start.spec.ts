@@ -81,6 +81,9 @@ test("a service worker from an earlier visit finds what the app leaves out gone,
     const marked = await restartAsync("marked", { script }, 5, 10);
     const exempt = await restartAsync("exempt", { script, exemptSites: ["a.localhost"] }, 2, 2);
     const broken = await restartAsync("broken", { script: "throw new Error(\"Broken\");" }, 2, 2);
+    const failed = /the profile's script failed in a worker$/;
+    await expect.poll(() => mainProcess.failures.filter(t => failed.test(t)).length).toBeGreaterThanOrEqual(new Set(broken.map(t => t.split(" ")[0])).size);
+    mainProcess.acceptFailures(failed);
     await mainProcess.checkpointAsync("web-view-worker-start");
 
     expect(earlier).toMatch(/^\S+ function true $/);
