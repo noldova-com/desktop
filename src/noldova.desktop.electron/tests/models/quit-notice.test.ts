@@ -7,13 +7,14 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { QuitNotice, SaveFailure } from "@noldova/desktop.electron";
+import { KeptModuleText, QuitNotice, SaveFailure } from "@noldova/desktop.electron";
+import { KeptText } from "@noldova/desktop.protocol";
 
 @TestClass
 export class QuitNoticeTests {
   @TestMethod
   public saysWhyAQuitOrACloseWaitsAndWarnsAboutUnsavedText(): void {
-    const notices = [QuitNotice.ofWait(true, false), QuitNotice.ofWait(true, true), QuitNotice.ofWait(false, false), QuitNotice.ofWait(false, true)];
+    const notices = [QuitNotice.ofWait(true, false, []), QuitNotice.ofWait(true, true, []), QuitNotice.ofWait(false, false, []), QuitNotice.ofWait(false, true, [])];
 
     Assert.areEqual([
       "Noldova Desktop Sample can't quit yet: It's very busy and hasn't saved everything. You can wait, or quit now. Work that is still running stops. [Quit now] false",
@@ -28,12 +29,32 @@ export class QuitNoticeTests {
     const notes = new SaveFailure("Notes couldn't save", "The disk is full.");
     const tasks = new SaveFailure("Tasks couldn't save", "The file is locked.");
 
-    const notices = [QuitNotice.ofFailures(true, [notes]), QuitNotice.ofFailures(false, [notes, tasks])];
+    const notices = [QuitNotice.ofFailures(true, [notes], []), QuitNotice.ofFailures(false, [notes, tasks], [])];
 
     Assert.areEqual([
       "Notes couldn't save: The disk is full. If you quit now, what couldn't be saved is lost. [Quit now] true",
       "Noldova Desktop Sample couldn't save everything: Notes couldn't save: The disk is full. Tasks couldn't save: The file is locked. If you close it now, what couldn't be saved is lost. [Close now] true"
     ].join("\n"), notices.map(t => QuitNoticeTests.read(t)).join("\n"));
+  }
+
+  @TestMethod
+  public namesTheTextsThatAreKeptForNextTimeAndWarnsOnlyAboutTheRest(): void {
+    const plan = QuitNoticeTests.kept("“Plan”", false);
+    const list = QuitNoticeTests.kept("“List”", true);
+    const saved = new SaveFailure("Notes couldn't save", "The disk is full.", true);
+    const many = Array.from({ length: 7 }, (_, t) => QuitNoticeTests.kept(`“${t}”`, false));
+
+    const notices = [QuitNotice.ofWait(true, false, [plan, plan]), QuitNotice.ofWait(false, true, [list]), QuitNotice.ofFailures(true, [saved], [plan]),
+      QuitNotice.ofFailures(true, [saved, new SaveFailure("Tasks couldn't save", "Locked.")], [plan])];
+    const counts = [many.slice(0, 5), many.slice(0, 6), many].map(t => QuitNotice.ofWait(true, false, t).paragraphs.slice(2)).map(t => `${t.length} ${t.at(-1)}`);
+
+    Assert.areEqual([
+      "Noldova Desktop Sample can't quit yet: It's very busy and hasn't saved everything. You can wait, or quit now. Work that is still running stops. Your note “Plan” is kept for next time. [Quit now] false",
+      "This window can't close yet: Noldova Desktop Sample is very busy and hasn't saved everything. You can wait, or close it now. Your note “List” is kept for next time. Its attached files aren't kept. Text that isn't saved yet will be lost. Copy it first if you need it. [Close now] true",
+      "Notes couldn't save: The disk is full. Your note “Plan” is kept for next time. [Quit now] false",
+      "Noldova Desktop Sample couldn't save everything: Notes couldn't save: The disk is full. Tasks couldn't save: Locked. Your note “Plan” is kept for next time. If you quit now, what couldn't be saved is lost. [Quit now] true"
+    ].join("\n"), notices.map(t => QuitNoticeTests.read(t)).join("\n"));
+    Assert.areEqual("5 Your note “4” is kept for next time.|6 1 more text is kept for next time.|6 2 more texts are kept for next time.", counts.join("|"));
   }
 
   @TestMethod
@@ -44,6 +65,10 @@ export class QuitNoticeTests {
     paragraphs.push("Two.");
 
     Assert.areEqual(JSON.stringify({ title: "Busy", paragraphs: ["One."], quitText: "Quit now", losesText: true }), JSON.stringify(notice.toJson()));
+  }
+
+  private static kept(title: string, hasFiles: boolean): KeptModuleText {
+    return new KeptModuleText("notes", new KeptText(title, `Your note ${title}`, "Ship it.", hasFiles));
   }
 
   private static read(notice: QuitNotice): string {

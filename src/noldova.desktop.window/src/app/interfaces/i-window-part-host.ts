@@ -10,7 +10,7 @@ import type { Signal, Type } from "@angular/core";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
-  AgentControlState, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewDownloadRules, WebViewHistoryRules, WebViewPane
+  AgentControlState, KeptText, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewDownloadRules, WebViewHistoryRules, WebViewPane
 } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
@@ -67,7 +67,9 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
 
-  registerUnsavedText(): () => void;
+  registerUnsavedText(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void;
+  readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]>;
+  forgetKeptTextAsync(moduleId: string, key: string): Promise<void>;
 
   registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void;
 

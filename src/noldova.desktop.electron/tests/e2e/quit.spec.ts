@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -345,6 +345,36 @@ test.describe("quitting while the runtime doesn't answer", () => {
     await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 30_000 }).toBe(false);
     expect(mainProcess.acceptFailures(quitNow)).toHaveLength(0);
     mainProcess.acceptFailures(endedRuntime);
+  });
+
+  test("keeps a text the module couldn't save on the device, says so, and has it back at the next start", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const file = path.join(mainProcess.root, "device", mainProcess.instanceFileOf("kept-texts.json"));
+    const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
+    await freezeAsync(mainProcess);
+    await note.getByRole("textbox", { name: "Summary" }).fill("Written while nothing answers");
+    const notice = window.getByRole("dialog", { name: "Noldova Desktop Sample can't quit yet" });
+
+    await quitAsync(mainProcess);
+    await expect(notice).toBeVisible();
+    await expect(notice.locator(".nol-quit-text")).toHaveText(["It's very busy and hasn't saved everything.",
+      "You can wait, or quit now. Work that is still running stops.", /^Your summary of “.+” is kept for next time\.$/]);
+    await expect(notice.getByRole("button", { name: "Quit now" })).toBeFocused();
+    await mainProcess.checkpointAsync("quit-busy-text-kept");
+    const written = await stat(file);
+    const exited = waitForExitAsync(mainProcess);
+    await notice.getByRole("button", { name: "Quit now" }).click();
+    expect(await exited).toBe(0);
+    if (process.platform !== "win32")
+      expect(written.mode & 0o777).toBe(0o600);
+    expect(mainProcess.acceptFailures(quitNow)).toHaveLength(1);
+    mainProcess.acceptFailures(endedRuntime);
+
+    await mainProcess.startAfterExitAsync();
+    const again = await TabContentFixture.openAsync(mainProcess.window, "document/notes.note/1");
+    await expect(again.getByRole("textbox", { name: "Summary" })).toHaveValue("Written while nothing answers");
+    await expect.poll(() => existsSync(file)).toBe(false);
+    await again.getByRole("textbox", { name: "Summary" }).clear();
   });
 
   test("quits by itself when macOS shuts down, without an answer from the person", async ({ mainProcess }) => {

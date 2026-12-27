@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Component, computed, DestroyRef, effect, inject, input, type InputSignal, type Signal, signal, type WritableSignal } from "@angular/core";
 
-import { QualifiedName, SettingScope } from "@noldova/desktop.protocol";
+import { KeptText, QualifiedName, SettingScope } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -34,6 +34,7 @@ export class NoteComponent {
   protected readonly sections: readonly string[] = ["Context", "Goals", "Decisions", "Open questions", "Risks", "Timeline", "Owners", "Dependencies", "Testing", "Rollout", "Follow-ups", "Notes from review"];
   protected readonly wrapping: WritableSignal<string> = signal(String.empty);
   protected readonly working: WritableSignal<boolean> = signal(false);
+  protected readonly summaryText: WritableSignal<string> = signal(String.empty);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly note: Signal<SettingScope> = computed(() => new SettingScope(QualifiedName.parse("notes.entry"), this.instance()));
@@ -45,13 +46,15 @@ export class NoteComponent {
     this.releaseSummary = undefined;
     inject(DestroyRef).onDestroy(() => this.releaseSummary?.());
     effect(() => this.readWrapping(this.note()));
+    effect(() => void this.restoreSummaryAsync(this.instance()));
     inject(DestroyRef).onDestroy(this.context.onSettingChanged(NoteComponent.WRAPS_LINES, () => this.readWrapping(this.note())));
     inject(DestroyRef).onDestroy(() => this.clearWorking());
   }
 
   protected editSummary(value: string): void {
+    this.summaryText.set(value);
     if (value.length > 0)
-      this.releaseSummary ??= this.context.registerUnsavedText();
+      this.releaseSummary ??= this.context.registerUnsavedText(() => new KeptText(this.instance(), `Your summary of “${this.title()}”`, this.summaryText()));
     else {
       this.releaseSummary?.();
       this.releaseSummary = undefined;
@@ -92,6 +95,14 @@ export class NoteComponent {
 
   protected openHelp(): void {
     void this.context.openLinkAsync("https://example.com/help");
+  }
+
+  private async restoreSummaryAsync(instance: string): Promise<void> {
+    const kept = (await this.context.readKeptTextsAsync()).find(t => t.key === instance);
+    if (Object.isUndefined(kept) || this.summaryText().length > 0)
+      return;
+    this.editSummary(kept.text);
+    await this.context.forgetKeptTextAsync(instance);
   }
 
   private readWrapping(note: SettingScope): void {

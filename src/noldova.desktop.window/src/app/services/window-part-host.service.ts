@@ -11,7 +11,7 @@ import { DestroyRef, ErrorHandler, Injectable, Injector, type Signal, type Type,
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, type CommandInfo, CommandList, CommandRun, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
+  type AgentControlState, type CommandInfo, CommandList, CommandRun, type KeptText, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
   type WebViewDownloadAction, type WebViewDownloadRules, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
@@ -112,6 +112,7 @@ import { TimeFormatService } from "./time-format.service.js";
 import { UndoService } from "./undo.service.js";
 import { ViewDialogService } from "./view-dialog.service.js";
 import { UnknownIconsService } from "./unknown-icons.service.js";
+import { UnsavedTextsService } from "./unsaved-texts.service.js";
 import { ViewInstancesService } from "./view-instances.service.js";
 import { WaitingCommandService } from "./waiting-command.service.js";
 import { WebViewService } from "./web-view.service.js";
@@ -150,6 +151,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly unsavedTexts: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
@@ -179,7 +181,6 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly searchSourcesValue: WritableSignal<readonly SearchSourceContribution[]> = signal([]);
   private readonly revisionsValue: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
   private readonly changedModules: Set<string> = new Set();
-  private unsavedTextCount: number = 0;
   private connection: number = 0;
   private isReady: boolean = false;
   private isTimingStartup: boolean = this.bridge.isTimingStartup;
@@ -406,13 +407,16 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.documentInstances.onClosed(name, listener);
   }
 
-  public registerUnsavedText(): () => void {
-    this.unsavedTextCount++;
-    this.reportUnsavedText(true);
-    return () => {
-      if (--this.unsavedTextCount === 0)
-        this.reportUnsavedText(false);
-    };
+  public registerUnsavedText(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void {
+    return this.unsavedTexts.register(moduleId, read);
+  }
+
+  public readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]> {
+    return this.bridge.readKeptTextsAsync(moduleId);
+  }
+
+  public async forgetKeptTextAsync(moduleId: string, key: string): Promise<void> {
+    await this.bridge.forgetKeptTextAsync(moduleId, key);
   }
 
   public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
@@ -752,10 +756,6 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private isConnected(connection: number): boolean {
     return this.isReady && this.connection === connection;
-  }
-
-  private reportUnsavedText(hasUnsavedText: boolean): void {
-    this.bridge.setUnsavedTextAsync(hasUnsavedText).catch((error: unknown) => this.errors.handleError(error));
   }
 
   private async reloadAsync(connection: number, report: ModuleStatusList | null = null): Promise<void> {

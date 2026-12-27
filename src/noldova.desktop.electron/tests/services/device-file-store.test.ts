@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -56,6 +56,18 @@ export class DeviceFileStoreTests {
 
       Assert.areEqual("{\"desktop.mode\":\"Dark\"}", JSON.stringify(await new DeviceFileStore(folder, "appearance.json").readAsync()));
       Assert.areEqual("{\"trayCloseHintShown\":true}", await readFile(join(folder, "device-state.json"), "utf8"));
+    });
+  }
+
+  @TestMethod
+  public async letsOnlyThePersonsOwnAccountReadTheFileAlsoWhenItIsWrittenToLast(): Promise<void> {
+    await DeviceFileStoreTests.withFolderAsync(async folder => {
+      const store = new DeviceFileStore(folder, "kept-texts.json");
+
+      await store.writeAsync({ text: "One" }, true);
+
+      Assert.areEqual("{\"text\":\"One\"}", await readFile(join(folder, "kept-texts.json"), "utf8"));
+      Assert.areEqual(process.platform === "win32" ? 0o666 : 0o600, (await stat(join(folder, "kept-texts.json"))).mode & 0o777);
     });
   }
 

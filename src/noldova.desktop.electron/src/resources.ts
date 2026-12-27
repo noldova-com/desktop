@@ -48,6 +48,9 @@ export class Resources {
   public static readonly closeAnswerChannel: string = "desktop:closeAnswer";
   public static readonly closeHoldChannel: string = "desktop:closeHold";
   public static readonly setUnsavedTextChannel: string = "desktop:setUnsavedText";
+  public static readonly keepTextsChannel: string = "desktop:keepTexts";
+  public static readonly readKeptTextsChannel: string = "desktop:readKeptTexts";
+  public static readonly forgetKeptTextChannel: string = "desktop:forgetKeptText";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
   public static readonly startupStateChannel: string = "desktop:startupState";
@@ -1540,6 +1543,14 @@ export class Resources {
   public static readonly textEncoding: BufferEncoding = "utf8";
   public static readonly appearanceFile: string = "appearance.json";
   public static readonly deviceStateFile: string = "device-state.json";
+  public static readonly keptTextsFile: string = "kept-texts.json";
+  public static readonly privateFileMode: number = 0o600;
+  public static readonly textsField: string = "texts";
+  public static readonly isKeptField: string = "isKept";
+  public static readonly keptTextCountLimit: number = 100;
+  public static readonly keptTextShownLimit: number = 5;
+  public static readonly tooManyKeptTexts: string = "A module's unsaved texts were not kept on the device, since too many are kept there already.";
+  public static readonly keptTextsUnreadable: string = "The file with the unsaved texts kept on the device is damaged, so it counts as empty.";
   public static readonly windowStateFile: string = "window-state.json";
   public static readonly windowListFile: string = "window-list.json";
   public static readonly elevatedFolderSuffix: string = "-elevated";
@@ -1743,6 +1754,9 @@ export class Resources {
     closeAnswer: Resources.closeAnswerChannel,
     closeHold: Resources.closeHoldChannel,
     setUnsavedText: Resources.setUnsavedTextChannel,
+    keepTexts: Resources.keepTextsChannel,
+    readKeptTexts: Resources.readKeptTextsChannel,
+    forgetKeptText: Resources.forgetKeptTextChannel,
     closeRequest: Resources.closeRequestChannel,
     browserLinksWaiting: Resources.browserLinksWaitingChannel,
     commandWaiting: Resources.commandWaitingChannel,
@@ -3416,6 +3430,22 @@ export class Resources {
 
   public static formatTrayCloseHintFailed(reason: string): string {
     return `The operating system did not show the hint that ${Resources.applicationName} is still running, so it counts as not shown: ${reason}`;
+  }
+
+  public static formatTextsNotKept(reason: string): string {
+    return `The unsaved texts kept on the device could not be changed: ${reason}`;
+  }
+
+  public static formatKeptTextsNotRead(reason: string): string {
+    return `The unsaved texts kept on the device could not be read: ${reason}`;
+  }
+
+  public static formatTextKept(name: string, hasFiles: boolean): string {
+    return hasFiles ? `${name} is kept for next time. Its attached files aren't kept.` : `${name} is kept for next time.`;
+  }
+
+  public static formatMoreTextsKept(count: number): string {
+    return count === 1 ? "1 more text is kept for next time." : `${count} more texts are kept for next time.`;
   }
 
   public static formatDeviceStateNotRead(reason: string): string {

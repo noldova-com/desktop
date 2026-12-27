@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, SettingOption, SettingScope,
+  CommandRun, KeptText, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, SettingOption, SettingScope,
   WebViewDownloads, WebViewPane
 } from "@noldova/desktop.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
@@ -1735,6 +1735,19 @@ describe("WindowPartContext", () => {
     host.publish("notes.changed", 1);
 
     expect([heard, host.listeners.size]).toEqual([[1], 1]);
+  });
+
+  it("says whether unsaved text was saved or only left behind as the part is withdrawn, and reaches its own module's kept texts", async () => {
+    const releaseSaved = context.registerUnsavedText(() => new KeptText("plan", "Your plan", "Ship it."));
+    releaseSaved();
+    releaseSaved();
+    context.registerUnsavedText();
+    const kept = await context.readKeptTextsAsync();
+    await context.forgetKeptTextAsync("plan");
+    context.withdraw();
+
+    expect(kept.map(t => t.text)).toEqual(["Kept for notes"]);
+    expect(host.calls.filter(t => /text|unsaved|released|left/.test(t))).toEqual(["unsaved notes Ship it.", "released", "unsaved notes unread", "forget text notes plan", "left"]);
   });
 
   it("doesn't end again, when withdrawn, a registration whose end failed", () => {

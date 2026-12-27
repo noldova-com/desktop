@@ -64,6 +64,7 @@ export { FileGrantsEnded } from "../models/file-grants-ended.js";
 export { FileShareResolve } from "../models/file-share-resolve.js";
 export { Handshake } from "../models/handshake.js";
 export { KeptRuntime } from "../models/kept-runtime.js";
+export { KeptText } from "../models/kept-text.js";
 export { KeyChord } from "../models/key-chord.js";
 export { KeyName } from "../models/key-name.js";
 export { KeyText } from "../models/key-text.js";

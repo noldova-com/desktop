@@ -5494,6 +5494,81 @@ export declare class WebViewZooms {
 }
 
 /**
+ * Text of a module that the person hasn't saved yet, as Noldova Desktop Sample keeps it on the device when a quit can't wait for the module.
+ */
+export declare class KeptText {
+  /**
+   * What the module finds the text by, such as a chat's id: 1 to 200 characters. Text kept later under the same key replaces it.
+   */
+  public readonly key: string;
+
+  /**
+   * What the text is, as the person reads it at the start of a sentence, such as `Your unsent message in “Release notes”`: 1 to 500 characters.
+   */
+  public readonly name: string;
+
+  /**
+   * The text itself, at most 1,000,000 characters.
+   */
+  public readonly text: string;
+
+  /**
+   * Whether files belong to the text; they aren't kept, and the person is told so.
+   */
+  public readonly hasFiles: boolean;
+
+  /**
+   * Creates the kept text.
+   *
+   * @param key What the module finds the text by.
+   * @param name What the text is, as the person reads it at the start of a sentence.
+   * @param text The text.
+   * @param hasFiles Whether files belong to it; `false` by default.
+   * @throws ArgumentException synchronously when the key or the name is blank or too long, or the text is too long.
+   *
+   * @example
+   * ```ts
+   * import { KeptText } from "@noldova/desktop.protocol";
+   *
+   * export const kept: KeptText = new KeptText("chat-1", "Your unsent message in “Release notes”", "Hello");
+   * ```
+   */
+  public constructor(key: string, name: string, text: string, hasFiles?: boolean);
+
+  /**
+   * Reads the kept text from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The kept text.
+   * @throws JsonException synchronously when the value isn't a valid kept text.
+   *
+   * @example
+   * ```ts
+   * import { KeptText } from "@noldova/desktop.protocol";
+   *
+   * export const kept: KeptText = KeptText.fromJson({ key: "chat-1", name: "Your unsent message", text: "Hello", hasFiles: false });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): KeptText;
+
+  /**
+   * Writes the kept text in its wire form.
+   *
+   * @returns Its JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { KeptText } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new KeptText("chat-1", "Your unsent message", "Hello").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * What the person chose for one permission of one site.
  */
 export declare class WebViewSitePermission {

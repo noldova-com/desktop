@@ -10,6 +10,6 @@ import type { JsonObject } from "@noldova/context.json";
 
 export interface IDeviceFileStore {
   readAsync(): Promise<JsonObject | null>;
-  writeAsync(value: JsonObject): Promise<void>;
+  writeAsync(value: JsonObject, isLasting?: boolean): Promise<void>;
   deleteAsync(): Promise<void>;
 }

@@ -13,7 +13,7 @@ import { TestBed } from "@angular/core/testing";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
+  KeptText, ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
   WebViewDownloadRules, WebViewHistoryRules, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission
 } from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
@@ -541,6 +541,16 @@ describe("WindowPartHostService", () => {
     expect(bridge.unsavedText).toEqual([true, true]);
     releases[1]?.();
     expect(bridge.unsavedText).toEqual([true, true, false]);
+  });
+
+  it("reads and forgets the texts the device keeps for a part's module", async () => {
+    const kept = new KeptText("plan", "Your note “Plan”", "Ship it.");
+    bridge.keptTexts = [kept.toJson()];
+    const { host } = start([], []);
+
+    expect(await host.readKeptTextsAsync("notes")).toEqual([kept]);
+    await host.forgetKeptTextAsync("notes", "plan");
+    expect(bridge.textCalls).toEqual(["read notes", "forget notes plan"]);
   });
 
   it("lists the save steps of the active parts that registered any, by module", async () => {

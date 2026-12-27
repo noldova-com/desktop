@@ -12,7 +12,7 @@ import { type Signal, type Type, type WritableSignal, signal, untracked } from "
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloadRules,
+  type AgentControlState, FileGrant, type KeptText, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloadRules,
   type WebViewHistoryRules, type WebViewPane
 } from "@noldova/desktop.protocol";
 
@@ -324,8 +324,21 @@ export class WindowPartContext implements IWindowPartContext {
     }));
   }
 
-  public registerUnsavedText(): () => void {
-    return WindowPartContext.untrack(untracked(() => this.isWithdrawn ? WindowPartContext.ignore : this.keep(this.host.registerUnsavedText())));
+  public registerUnsavedText(read?: () => KeptText): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const release = this.host.registerUnsavedText(this.moduleId, read ?? null);
+      return this.keep(() => release(!this.isWithdrawn));
+    }));
+  }
+
+  public readKeptTextsAsync(): Promise<readonly KeptText[]> {
+    return this.host.readKeptTextsAsync(this.moduleId);
+  }
+
+  public forgetKeptTextAsync(key: string): Promise<void> {
+    return this.host.forgetKeptTextAsync(this.moduleId, key);
   }
 
   public registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void {

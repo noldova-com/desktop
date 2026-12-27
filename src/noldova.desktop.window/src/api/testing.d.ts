@@ -378,6 +378,50 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly registerUnsavedText: IWindowPartContext["registerUnsavedText"];
 
   /**
+   * Stands in for {@link IWindowPartContext.readKeptTextsAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerReadKeptTextsAsync(fake: FakeWindowPartContext, value: Awaited<ReturnType<IWindowPartContext["readKeptTextsAsync"]>>): void {
+   *   fake.answer("readKeptTextsAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly readKeptTextsAsync: IWindowPartContext["readKeptTextsAsync"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.forgetKeptTextAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerForgetKeptTextAsync(fake: FakeWindowPartContext, value: Awaited<ReturnType<IWindowPartContext["forgetKeptTextAsync"]>>): void {
+   *   fake.answer("forgetKeptTextAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly forgetKeptTextAsync: IWindowPartContext["forgetKeptTextAsync"];
+
+  /**
    * Stands in for {@link IWindowPartContext.registerCloseCheck}. Records each
    * registration, which {@link Fake.activeCallsOf} lists until the disposer it
    * returns runs; it takes no answer.

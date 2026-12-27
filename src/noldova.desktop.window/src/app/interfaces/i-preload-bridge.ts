@@ -25,6 +25,9 @@ export interface IPreloadBridge {
   holdClose(requestId: string): Promise<boolean>;
 
   setUnsavedText(hasUnsavedText: boolean): Promise<boolean>;
+  keepTexts(texts: unknown, isComplete: boolean): Promise<boolean>;
+  readKeptTexts(moduleId: string): Promise<unknown>;
+  forgetKeptText(moduleId: string, key: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string) => void): () => void;
   answerUpdateSave(requestId: string, problems: readonly string[]): Promise<boolean>;
   readStartup(): Promise<unknown>;

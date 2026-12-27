@@ -11,6 +11,7 @@ import { FailureCode, QuitAnswer, QuitAnswered, ShellMethods, StopPolicy, StopRe
 
 import type { IQuitControlParts } from "../interfaces/i-quit-control-parts.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
+import type { KeptModuleText } from "../models/kept-module-text.js";
 import { QuitNotice } from "../models/quit-notice.js";
 import { QuitRefusal } from "../models/quit-refusal.js";
 import { Resources } from "../resources.js";
@@ -105,11 +106,12 @@ export class QuitControl {
   private watch(prompt: IQuitPrompt | null): QuitWatch {
     const isQuit = Object.isNull(prompt);
     const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
+    const listKept = (): readonly KeptModuleText[] => listWindows().flatMap(t => t.coordinator.kept);
     const box = new QuitNoticeBox(this.parts.dialog);
     return new QuitWatch({
       isLeftToPerson: () => this.parts.phase.isExiting || listWindows().some(t => t.coordinator.isLeftToPerson),
-      describeWait: () => QuitNotice.ofWait(isQuit, listWindows().some(t => t.coordinator.hasUnsavedText)),
-      describeFailures: t => QuitNotice.ofFailures(isQuit, t),
+      describeWait: () => QuitNotice.ofWait(isQuit, listWindows().some(t => t.coordinator.losesText), listKept()),
+      describeFailures: t => QuitNotice.ofFailures(isQuit, t, listKept()),
       findPrompt: () => isQuit ? this.parts.findPrompt() : prompt,
       askWithoutWindowAsync: (t, signal) => box.askAsync(null, t, signal)
     }, Resources.quitNoticeDelay);

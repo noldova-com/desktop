@@ -33,8 +33,8 @@ export class DeviceFileStore implements IDeviceFileStore {
     return this.runAsync(() => this.readNowAsync());
   }
 
-  public writeAsync(value: JsonObject): Promise<void> {
-    return this.runAsync(() => this.writeNowAsync(value));
+  public writeAsync(value: JsonObject, isLasting: boolean = false): Promise<void> {
+    return this.runAsync(() => this.writeNowAsync(value, isLasting));
   }
 
   public deleteAsync(): Promise<void> {
@@ -53,10 +53,10 @@ export class DeviceFileStore implements IDeviceFileStore {
     return JsonReader.parse(await readFile(this.file, Resources.textEncoding)).toJson();
   }
 
-  private async writeNowAsync(value: JsonObject): Promise<void> {
+  private async writeNowAsync(value: JsonObject, isLasting: boolean): Promise<void> {
     const temporary = `${this.file}${Resources.temporarySuffix}`;
     await FolderCreation.createAsync(this.folder);
-    await writeFile(temporary, JSON.stringify(value), Resources.textEncoding);
+    await writeFile(temporary, JSON.stringify(value), { encoding: Resources.textEncoding, mode: Resources.privateFileMode, flush: isLasting });
     await rename(temporary, this.file);
   }
 }

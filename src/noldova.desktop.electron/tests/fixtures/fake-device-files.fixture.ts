@@ -14,6 +14,7 @@ export class FakeDeviceFiles {
   public readonly created: CreatedDeviceFile[] = [];
   public readonly appearance: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly state: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly keptTexts: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly updateReady: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowState: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowList: FakeDeviceFileStore = new FakeDeviceFileStore();
@@ -27,6 +28,8 @@ export class FakeDeviceFiles {
         return this.appearance;
       case "device-state.json":
         return this.state;
+      case "kept-texts.json":
+        return this.keptTexts;
       case "update-ready.json":
         return this.updateReady;
       case "window-state.json":

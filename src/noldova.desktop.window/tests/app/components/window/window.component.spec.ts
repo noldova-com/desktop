@@ -490,7 +490,7 @@ describe("WindowComponent", () => {
     const bridge = PreloadBridgeFixture.install();
     const fixture = TestBed.createComponent(WindowComponent);
     await fixture.whenStable();
-    vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue([new SaveFailure("Notes couldn't save", "The disk is full.")]);
+    vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue([new SaveFailure("Notes couldn't save", "The disk is full.", false)]);
 
     bridge.requestClose("request");
 
@@ -531,7 +531,7 @@ describe("WindowComponent", () => {
     const fixture = TestBed.createComponent(WindowComponent);
     await fixture.whenStable();
     const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync");
-    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue([new SaveFailure("Notes couldn't save", "The disk is full.")]);
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue([new SaveFailure("Notes couldn't save", "The disk is full.", false)]);
 
     bridge.requestClose("request", CloseRequestKind.Save);
 

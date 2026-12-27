@@ -25,6 +25,7 @@ export class QuitWatch {
   private isForcedValue: boolean = false;
   private isHurried: boolean = false;
   private losesNothing: boolean = false;
+  private isWaitTold: boolean = false;
   private timer: NodeJS.Timeout | undefined;
   private prompt: IQuitPrompt | null = null;
   private box: AbortController | undefined;
@@ -58,6 +59,17 @@ export class QuitWatch {
 
   public hurry(): void {
     this.isHurried = true;
+    this.quitSoon();
+  }
+
+  public refresh(): void {
+    if (!this.isWaitTold)
+      return;
+    const notice = this.host.describeWait();
+    this.losesNothing = !notice.losesText;
+    this.prompt?.show(new QuitQuestion([], false, false, notice));
+    if (notice.losesText)
+      this.stopTimer();
     this.quitSoon();
   }
 
@@ -125,6 +137,7 @@ export class QuitWatch {
       const notice = this.host.describeWait();
       this.show(notice, t => this.choose(t));
       this.losesNothing = !notice.losesText;
+      this.isWaitTold = true;
       this.quitSoon();
     }
   }
@@ -166,6 +179,7 @@ export class QuitWatch {
     this.settle = null;
     this.prompt = null;
     this.losesNothing = false;
+    this.isWaitTold = false;
     this.box?.abort();
     this.box = undefined;
     prompt?.show(null);

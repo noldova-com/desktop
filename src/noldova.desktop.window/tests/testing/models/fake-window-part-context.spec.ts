@@ -39,6 +39,8 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   registerTopBarAction: FakeMember.answered(t => t.registerTopBarAction(new TopBarActionContribution("notes.print", new TopBarActionState("print", "Print", "notes.print")))),
   registerSave: FakeMember.tracked(t => t.registerSave(() => Promise.resolve())),
   registerUnsavedText: FakeMember.tracked(t => t.registerUnsavedText()),
+  readKeptTextsAsync: FakeMember.answered(t => t.readKeptTextsAsync()),
+  forgetKeptTextAsync: FakeMember.answered(t => t.forgetKeptTextAsync("plan")),
   registerCloseCheck: FakeMember.tracked(t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
   registerSelectionSource: FakeMember.tracked(t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => false, readSelection: () => String.empty })),
   provideUndo: FakeMember.tracked(t => t.provideUndo({ canUndo: () => false, undoAsync: () => Promise.resolve() })),

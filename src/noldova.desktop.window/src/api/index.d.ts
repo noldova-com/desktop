@@ -2790,9 +2790,17 @@ export interface IWindowPartContext {
    * If the page fails to answer Close or Quit within five seconds while any
    * registration remains, the person must confirm before the window closes.
    * Use {@link IWindowPartContext.registerSave} for the save step itself.
+   * With `read`, a close or quit that has waited a second, or that ends with
+   * the text still unsaved, keeps the text on the device: the person reads that
+   * it's kept, and {@link IWindowPartContext.readKeptTextsAsync} gives it back
+   * at the next start. Without it, the text stays in the page.
    *
+   * @param read Returns the text as it is now, with a key of its own in the
+   * part's module. It may run several times during one close.
    * @returns A function to call after saving or discarding the text. Calling
-   * it again has no effect. Deactivating the part releases its registrations.
+   * it again has no effect. It also removes the text from the device.
+   * Deactivating the part releases its registrations, and what is on the device
+   * stays there.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -2802,7 +2810,44 @@ export interface IWindowPartContext {
    * }
    * ```
    */
-  registerUnsavedText(): () => void;
+  registerUnsavedText(read?: () => KeptText): () => void;
+
+  /**
+   * Reads the texts of this part's module that an earlier close or quit kept on
+   * the device, because they couldn't be saved. They stay there until the part
+   * calls {@link IWindowPartContext.forgetKeptTextAsync}, or a registration of
+   * the same key kept them again and was released.
+   *
+   * @returns A promise of the texts, the ones kept first in front; none when
+   * the device has none or can't read them.
+   * @example
+   * ```ts
+   * import type { KeptText } from "@noldova/desktop.protocol";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function findDraftAsync(context: IWindowPartContext, chat: string): Promise<KeptText | null> {
+   *   return (await context.readKeptTextsAsync()).find(t => t.key === chat) ?? null;
+   * }
+   * ```
+   */
+  readKeptTextsAsync(): Promise<readonly KeptText[]>;
+
+  /**
+   * Removes one of this module's texts from the device, because the module saved
+   * or discarded it. A key with no text does nothing.
+   *
+   * @param key The text's key.
+   * @returns A promise that settles once the main process answered.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function forgetDraftAsync(context: IWindowPartContext, chat: string): Promise<void> {
+   *   return context.forgetKeptTextAsync(chat);
+   * }
+   * ```
+   */
+  forgetKeptTextAsync(key: string): Promise<void>;
 
   /**
    * Registers a check that runs before the person closes a tab of one of the

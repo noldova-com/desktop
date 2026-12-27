@@ -92,6 +92,10 @@ export class QuitFlow implements ICloseGuard {
     return await (this.watch ?? this.closes.get(prompt))?.coverAsync(signal) ?? false;
   }
 
+  public refresh(prompt: IQuitPrompt): void {
+    (this.watch ?? this.closes.get(prompt))?.refresh();
+  }
+
   public answer(prompt: IQuitPrompt, choice: unknown): boolean {
     return (this.watch ?? this.closes.get(prompt))?.answer(prompt, choice) ?? false;
   }

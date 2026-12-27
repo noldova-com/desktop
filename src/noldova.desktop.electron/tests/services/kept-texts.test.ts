@@ -1,0 +1,152 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { setImmediate } from "node:timers/promises";
+
+import { JsonException, type JsonObject } from "@noldova/context.json";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { KeptModuleText, KeptTexts, OpenWindow } from "@noldova/desktop.electron";
+import { KeptText } from "@noldova/desktop.protocol";
+
+import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";
+import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
+import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
+import { FakeMainProcessLog } from "../fixtures/fake-main-process-log.fixture.js";
+import { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
+
+class KeptTextsFixture {
+  public readonly store: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly logged: string[] = [];
+  public readonly told: OpenWindow[] = [];
+  public readonly open: OpenWindow = new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
+  public readonly texts: KeptTexts = new KeptTexts(this.store, t => this.logged.push(t), t => this.told.push(t));
+
+  public constructor() {
+    this.open.coordinator.setUnsavedText(true);
+  }
+
+  public keepAsync(...kept: readonly KeptModuleText[]): Promise<boolean> {
+    return this.texts.keepAsync(this.open, kept.map(t => t.toJson()), true);
+  }
+
+  public async readAsync(moduleId: string): Promise<string> {
+    return (await this.texts.readAsync(this.open, moduleId)).map(t => KeptText.fromJson(t).text).join(",");
+  }
+
+  public static of(moduleId: string, key: string, text: string): KeptModuleText {
+    return new KeptModuleText(moduleId, new KeptText(key, `Your ${key}`, text));
+  }
+}
+
+@TestClass
+export class KeptTextsTests {
+  @TestMethod
+  public async keepsTheTextsOfEachModuleApartAndTheNewestUnderAKey(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+
+    const kept = [await fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "One"), KeptTextsFixture.of("chat", "plan", "Hello")),
+      await fixture.keepAsync(KeptTextsFixture.of("notes", "list", "Milk"), KeptTextsFixture.of("notes", "plan", "Two"))];
+
+    Assert.areEqual("true,true", kept.join(","));
+    Assert.areEqual("Milk,Two | Hello | ", [await fixture.readAsync("notes"), await fixture.readAsync("chat"), await fixture.readAsync("clock")].join(" | "));
+    Assert.areEqual("Your list,Your plan true", `${fixture.open.coordinator.kept.map(t => t.text.name).join(",")} ${fixture.open.coordinator.hasUnsavedText && !fixture.open.coordinator.losesText}`);
+    Assert.areEqual(2, fixture.told.filter(t => t === fixture.open).length);
+    Assert.areEqual("Milk,Two", (await new KeptTexts(fixture.store, () => undefined, () => undefined).readAsync(fixture.open, "notes")).map(t => String(t["text"])).join(","));
+  }
+
+  @TestMethod
+  public async removesATextItsModuleSavedAndTheFileWithTheLastOne(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    await fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "One"), KeptTextsFixture.of("chat", "plan", "Hello"));
+
+    const unknown = await fixture.texts.forgetAsync(fixture.open, "notes", "list");
+    const writes = fixture.store.writes.length;
+    const first = await fixture.texts.forgetAsync(fixture.open, "notes", "plan");
+    const left = `${await fixture.readAsync("notes")}|${await fixture.readAsync("chat")}|${fixture.open.coordinator.kept.length}|${fixture.store.deletes}`;
+    const last = await fixture.texts.forgetAsync(fixture.open, "chat", "plan");
+
+    Assert.areEqual("true,1,true,|Hello|1|0,true,1", [unknown, writes, first, left, last, fixture.store.deletes].join(","));
+    Assert.isNull(fixture.store.kept);
+  }
+
+  @TestMethod
+  public async answersNothingToAPageThatIsNotTrustedOrSendsSomethingElse(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    const plan = KeptTextsFixture.of("notes", "plan", "One").toJson();
+
+    const answers = [await fixture.texts.keepAsync(null, [plan], true), await fixture.texts.keepAsync(fixture.open, [plan], "yes"),
+      await fixture.texts.keepAsync(fixture.open, "plan", true), await fixture.texts.keepAsync(fixture.open, [plan, { module: "notes" }], true),
+      await fixture.texts.keepAsync(fixture.open, [], true), await fixture.texts.forgetAsync(null, "notes", "plan"),
+      await fixture.texts.forgetAsync(fixture.open, 1, "plan"), await fixture.texts.forgetAsync(fixture.open, "notes", null)];
+
+    Assert.areEqual("false,false,false,false,false,false,false,false", answers.join(","));
+    Assert.areEqual(0, (await fixture.texts.readAsync(null, "notes")).length);
+    Assert.areEqual(0, fixture.store.reads + fixture.store.writes.length + fixture.told.length);
+  }
+
+  @TestMethod
+  public async saysThatATextIsNotKeptWhenTheDeviceRefusesItAndKeepsWhatWasThere(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    await fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "One"));
+    fixture.store.writeFailure = new Error("ENOSPC: no space left on device");
+    fixture.open.coordinator.setUnsavedText(true);
+
+    const isKept = await fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "Secret"));
+    const text = await fixture.readAsync("notes");
+    fixture.store.writeFailure = undefined;
+    const isKeptThen = await fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "Two"));
+
+    Assert.areEqual("false,One,true,Two", [isKept, text, isKeptThen, await fixture.readAsync("notes")].join(","));
+    Assert.areEqual("The unsaved texts kept on the device could not be changed: Error: ENOSPC: no space left on device", fixture.logged.join("\n"));
+    Assert.areEqual(2, fixture.told.length);
+  }
+
+  @TestMethod
+  public async keepsAHundredTextsAtMost(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    const many = Array.from({ length: 100 }, (_, t) => KeptTextsFixture.of("notes", `n${t}`, "One"));
+
+    const answers = [await fixture.keepAsync(...many), await fixture.keepAsync(KeptTextsFixture.of("chat", "plan", "Hello")), await fixture.keepAsync(...many.slice(0, 1))];
+
+    Assert.areEqual("true,false,true", answers.join(","));
+    Assert.areEqual("A module's unsaved texts were not kept on the device, since too many are kept there already.", fixture.logged.join("\n"));
+  }
+
+  @TestMethod
+  public async startsAgainFromADamagedFileButNotFromOneItCannotReadNow(): Promise<void> {
+    const damaged = new KeptTextsFixture();
+    damaged.store.readFailure = new JsonException("Damaged", "$");
+    const other = new KeptTextsFixture();
+    other.store.kept = { texts: "none" };
+    const busy = new KeptTextsFixture();
+    busy.store.readFailure = new Error("EMFILE: too many open files");
+
+    const answers = [await damaged.readAsync("notes"), await damaged.keepAsync(KeptTextsFixture.of("notes", "plan", "One")), await damaged.readAsync("notes"),
+      await other.readAsync("notes"), await busy.readAsync("notes"), await busy.keepAsync(KeptTextsFixture.of("notes", "plan", "One")), busy.store.writes.length];
+
+    Assert.areEqual(",true,One,,,false,0", answers.join(","));
+    Assert.areEqual("The file with the unsaved texts kept on the device is damaged, so it counts as empty.", damaged.logged.join("\n"));
+    Assert.areEqual(["The unsaved texts kept on the device could not be read: Error: EMFILE: too many open files",
+      "The unsaved texts kept on the device could not be changed: Error: EMFILE: too many open files"].join("\n"), busy.logged.join("\n"));
+  }
+
+  @TestMethod
+  public async doesNotCallATextKeptWhenThePageReportedAnotherOneMeanwhile(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    const reading = Promise.withResolvers<JsonObject | null>();
+    fixture.store.heldReads.push(reading.promise);
+
+    const keeping = fixture.keepAsync(KeptTextsFixture.of("notes", "plan", "One"));
+    await setImmediate();
+    fixture.open.coordinator.setUnsavedText(true);
+    reading.resolve(null);
+
+    Assert.isTrue(await keeping);
+    Assert.areEqual("0 true", `${fixture.open.coordinator.kept.length} ${fixture.open.coordinator.losesText}`);
+  }
+}

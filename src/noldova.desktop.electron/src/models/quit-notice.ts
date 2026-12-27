@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import type { KeptModuleText } from "./kept-module-text.js";
 import type { SaveFailure } from "./save-failure.js";
 
 export class QuitNotice {
@@ -25,18 +26,19 @@ export class QuitNotice {
     this.losesText = losesText;
   }
 
-  public static ofWait(isQuit: boolean, hasUnsavedText: boolean): QuitNotice {
+  public static ofWait(isQuit: boolean, losesText: boolean, kept: readonly KeptModuleText[]): QuitNotice {
     const paragraphs = isQuit ? [Resources.busyQuitting, Resources.quitNowChoice] : [Resources.formatBusyClosing(), Resources.closeNowChoice];
-    return new QuitNotice(isQuit ? Resources.formatQuitNotYet() : Resources.windowNotClosedYet, hasUnsavedText ? [...paragraphs, Resources.unsavedTextLost] : paragraphs,
-      QuitNotice.quitTextOf(isQuit), hasUnsavedText);
+    return new QuitNotice(isQuit ? Resources.formatQuitNotYet() : Resources.windowNotClosedYet,
+      [...paragraphs, ...QuitNotice.describeKept(kept), ...losesText ? [Resources.unsavedTextLost] : []], QuitNotice.quitTextOf(isQuit), losesText);
   }
 
-  public static ofFailures(isQuit: boolean, failures: readonly SaveFailure[]): QuitNotice {
-    const lost = isQuit ? Resources.lostByQuitting : Resources.lostByClosing;
+  public static ofFailures(isQuit: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[]): QuitNotice {
+    const losesText = failures.some(t => !t.isKept);
+    const last = [...QuitNotice.describeKept(kept), ...losesText ? [isQuit ? Resources.lostByQuitting : Resources.lostByClosing] : []];
     const [first] = failures;
     if (failures.length === 1 && !Object.isUndefined(first))
-      return new QuitNotice(first.title, [first.text, lost], QuitNotice.quitTextOf(isQuit), true);
-    return new QuitNotice(Resources.formatNotSaved(), [...failures.map(t => Resources.formatSaveFailure(t.title, t.text)), lost], QuitNotice.quitTextOf(isQuit), true);
+      return new QuitNotice(first.title, [first.text, ...last], QuitNotice.quitTextOf(isQuit), losesText);
+    return new QuitNotice(Resources.formatNotSaved(), [...failures.map(t => Resources.formatSaveFailure(t.title, t.text)), ...last], QuitNotice.quitTextOf(isQuit), losesText);
   }
 
   public toJson(): JsonObject {
@@ -46,6 +48,12 @@ export class QuitNotice {
       [Resources.quitTextField]: this.quitText,
       [Resources.losesTextField]: this.losesText
     };
+  }
+
+  private static describeKept(kept: readonly KeptModuleText[]): readonly string[] {
+    const sentences = [...new Set(kept.map(t => Resources.formatTextKept(t.text.name, t.text.hasFiles)))];
+    const hidden = sentences.length - Resources.keptTextShownLimit;
+    return hidden > 0 ? [...sentences.slice(0, Resources.keptTextShownLimit), Resources.formatMoreTextsKept(hidden)] : sentences;
   }
 
   private static quitTextOf(isQuit: boolean): string {

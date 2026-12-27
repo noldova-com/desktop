@@ -552,7 +552,7 @@ export class MainProcessTests {
     try {
       window.close();
       await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
-      electron.ipcMain.invoke("desktop:closeAnswer", event, MainProcessStartFixture.closeRequests(window)[0], false, [{ title: "Notes couldn't save", text: "The disk is full." }]);
+      electron.ipcMain.invoke("desktop:closeAnswer", event, MainProcessStartFixture.closeRequests(window)[0], false, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]);
       await Condition.waitAsync(() => MainProcessTests.noticesOf(window).length === 1);
       electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
       await setImmediate();
@@ -566,6 +566,36 @@ export class MainProcessTests {
       Assert.isTrue(isOpen);
       Assert.areEqual("Notes couldn't save true,This window can't close yet false", MainProcessTests.noticesOf(window).join(","));
       Assert.isFalse(electron.app.calls.includes("quit"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async saysThatAnUnsavedTextIsKeptOnceItIsOnTheDeviceAndGivesItBack(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const text = { key: "plan", name: "Your note “Plan”", text: "Ship it.", hasFiles: false };
+    MainProcessTests.paint(electron, "linux", window);
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      mock.timers.tick(2_000);
+      const isKept = await electron.ipcMain.invoke("desktop:keepTexts", event, [{ module: "notes", text }], true);
+      const read = await electron.ipcMain.invoke("desktop:readKeptTexts", event, "notes");
+      const isForgotten = await electron.ipcMain.invoke("desktop:forgetKeptText", event, "notes", "plan");
+      electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
+
+      Assert.areEqual("Noldova Desktop Sample can't quit yet true,Noldova Desktop Sample can't quit yet false", MainProcessTests.noticesOf(window).join(","));
+      Assert.areEqual(`true ${JSON.stringify([text])} true`, `${String(isKept)} ${JSON.stringify(read)} ${String(isForgotten)}`);
+      Assert.areEqual("[]", JSON.stringify(await electron.ipcMain.invoke("desktop:readKeptTexts", event, "notes")));
     }
     finally {
       mock.timers.reset();
