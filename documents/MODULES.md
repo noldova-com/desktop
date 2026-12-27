@@ -611,6 +611,15 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
 - When a module's runtime part deactivates, its notifications are dismissed, and so are those a window part posted when it is withdrawn.
 - Noldova Desktop's own kinds belong to no module, and turning modules' notifications off never mutes them.
 
+### Launcher entries
+
+- A runtime part offers entries of its own where the system starts the app, such as a new terminal with each of the shells the computer has, through its context's `setLauncherEntries(entries)`: each new list replaces the one before, an empty one clears it, and [RUNTIME.md](RUNTIME.md#work-and-quitting) says what a list may hold.
+- They stand after the app's own entries: in the tray menu on every system, in the Dock menu on macOS while the app runs, and in the jump list on Windows, also while it doesn't.
+  The tray menu shows an entry's image and the jump list its `.ico` file; the Dock menu shows titles only.
+- The app shows the first ten entries of all its modules, in the modules' order, since Windows shows only as many as fit in its jump list.
+- Choosing an entry runs its command in the window used last, or in a new one while none is open; an entry of the jump list also starts the app first when it doesn't run.
+- On Linux only the tray menu has them, since the actions of the app's `.desktop` file are fixed when the app is packaged: it is part of the installed package or the AppImage, which the app doesn't change.
+
 ### Launch paths
 
 - A window part opens the file or folder an app that allows many windows was launched with, as [WINDOW.md](WINDOW.md#several-windows) says, by registering an opener with `registerPathOpener(open)`, which returns a function that withdraws it.
