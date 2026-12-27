@@ -1234,6 +1234,9 @@ export class Resources {
   public static readonly keyTellInterval: number = 50;
   public static readonly keyAccountNameLimit: number = 200;
   public static readonly keyAccountsLimit: number = 100;
+  public static readonly keyBoxAccountsLimit: number = 4;
+  public static readonly keyBoxNameLimit: number = 80;
+  public static readonly keyBoxMoreButton: string = "More accounts…";
   public static readonly keyLookScript: string = "true";
   public static readonly keyStopScript: string = "globalThis.noldovaStopKeys?.()";
   public static readonly keyRefusedText: string = "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.";
@@ -4677,6 +4680,22 @@ export class Resources {
 
   public static formatPopUpBoxTitle(host: string | null, isQuestion: boolean): string {
     return `${host ?? "This page"} ${isQuestion ? "asks" : "says"}`;
+  }
+
+  public static formatPopUpKeyQuestion(origin: string, frameOrigin: string | null): string {
+    const { host } = new URL(origin);
+    const asking = Object.isNull(frameOrigin) ? host : `${new URL(frameOrigin).host}, on ${host},`;
+    return `${asking} asks which account on your security key to use.`;
+  }
+
+  public static formatPopUpKeyButton(index: number): string {
+    return `Account ${index + 1}`;
+  }
+
+  public static formatPopUpKeyAccount(name: string, index: number): string {
+    const letters = Array.from(name.replace(/\s+/gu, " ").replace(/[\p{Cc}\p{Cf}]/gu, String.empty).trim());
+    const shown = letters.length > Resources.keyBoxNameLimit ? `${letters.slice(0, Resources.keyBoxNameLimit).join(String.empty)}${Resources.trayEllipsis}` : letters.join(String.empty);
+    return `${Resources.formatPopUpKeyButton(index)}: ${String.isNullOrEmpty(shown) ? "without a name" : shown}`;
   }
 
   public static formatPopUpKey(contents: number): string {

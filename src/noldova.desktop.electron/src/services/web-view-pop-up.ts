@@ -9,7 +9,7 @@
 import { isIP } from "node:net";
 
 import "@noldova/context.core";
-import type { IKeyStroke } from "@noldova/desktop.protocol";
+import type { IKeyStroke, WebViewKeyAccount } from "@noldova/desktop.protocol";
 
 import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
@@ -57,12 +57,11 @@ export class WebViewPopUp {
   private readonly log: (text: string) => void;
   private readonly name: string;
   private readonly smallVideo: WebViewSmallVideo;
+  private readonly securityKey: WebViewSecurityKey;
   private readonly redirects: Set<number> = new Set();
   private readonly replays: IKeyStroke[] = [];
   private readonly attached: Promise<boolean>;
   private isClosed: boolean = false;
-
-  public readonly securityKey: WebViewSecurityKey;
 
   public constructor(
     opener: string,
@@ -110,6 +109,10 @@ export class WebViewPopUp {
 
   public get contents(): IWebViewContents {
     return this.window.contents;
+  }
+
+  public chooseKeyAccount(accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void): void {
+    this.securityKey.choose(this.window.contents.id, accounts, choose, this.window);
   }
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {

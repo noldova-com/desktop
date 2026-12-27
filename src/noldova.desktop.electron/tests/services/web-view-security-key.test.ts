@@ -13,6 +13,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { WebViewKeyAccount } from "@noldova/desktop.protocol";
 
 import { WebViewSecurityKey } from "../../src/services/web-view-security-key.js";
+import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 
 @TestClass
@@ -122,6 +123,86 @@ export class WebViewSecurityKeyTests {
   }
 
   @TestMethod
+  public async asksForTheAccountOnThePopUpItselfAndTellsTheModuleNothingOfIt(): Promise<void> {
+    const window = await this.askOnPopUpAsync(WebViewSecurityKeyTests.ACCOUNTS, 1);
+    this.note("KeyEnded", 1, String.empty, window.contents);
+
+    Assert.areEqual("two", this.chosen.map(String).join(","));
+    Assert.areEqual("asked 1 https://example.com null 0|settled 1", this.told.join("|"));
+    Assert.areEqual(0, this.stops(window.contents));
+    Assert.areEqual(JSON.stringify([["none", "example.com asks which account on your security key to use.", "Account 1: Ada\nAccount 2: Grace", ["Account 1", "Account 2", "Cancel"], 2, 2]]),
+      JSON.stringify(window.questions.map(t => [t.type, t.message, t.detail, t.buttons, t.defaultId, t.cancelId])));
+  }
+
+  @TestMethod
+  public async showsFourAccountsAtATimeWithNamesThatFitAndStartsAgainAfterTheLast(): Promise<void> {
+    const names = ["Ada\nLovelace", " ", "x".repeat(81), "Grace", "Joan"];
+    const window = await this.askOnPopUpAsync(names.map((t, index) => new WebViewKeyAccount(String(index), t)), 4, 1, 3);
+
+    Assert.areEqual("3", this.chosen.map(String).join(","));
+    const first = "Account 1,Account 2,Account 3,Account 4,More accounts…,Cancel";
+    Assert.areEqual([first, "Account 5,More accounts…,Cancel", first].join("|"), window.questions.map(t => t.buttons?.join(",")).join("|"));
+    Assert.areEqual(`Account 1: Ada Lovelace\nAccount 2: without a name\nAccount 3: ${"x".repeat(80)}…\nAccount 4: Grace|Account 5: Joan`,
+      window.questions.slice(0, 2).map(t => t.detail).join("|"));
+  }
+
+  @TestMethod
+  public async takesInvisibleCharactersOutOfANameAndTellsEqualNamesApartByTheirNumber(): Promise<void> {
+    const names = ["Ada", "\u202eA\u0000da", "Cancel"];
+    const window = await this.askOnPopUpAsync(names.map((t, index) => new WebViewKeyAccount(String(index), t)), 1);
+
+    Assert.areEqual("1", this.chosen.map(String).join(","));
+    Assert.areEqual("Account 1: Ada\nAccount 2: Ada\nAccount 3: Cancel", window.questions.map(t => t.detail).join("|"));
+    Assert.areEqual("Account 1,Account 2,Account 3,Cancel", window.questions.map(t => t.buttons?.join(",")).join("|"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async endsTheRequestWhenThePersonCancelsOnThePopUpOrItsBoxFails(isFailure: boolean): Promise<void> {
+    const window = await this.askOnPopUpAsync(WebViewSecurityKeyTests.ACCOUNTS, isFailure ? -1 : 2);
+    this.note("KeyAsked,https://example.com", 1, String.empty, window.contents);
+
+    Assert.areEqual("null", this.chosen.map(String).join(","));
+    Assert.areEqual("asked 1 https://example.com null 0|settled 1", this.told.join("|"));
+    Assert.areEqual(2, this.stops(window.contents));
+  }
+
+  @TestMethod
+  @TestData("page")
+  @TestData("module")
+  @TestData("pop-up")
+  public async closesThePopUpsBoxOnceThePageTheModuleOrTheClosedPopUpEndsTheRequest(end: string): Promise<void> {
+    const window = new FakePopUpWindow(6);
+    window.answerAsync = options => new Promise(resolve => {
+      options.signal?.addEventListener("abort", () => resolve({ response: 2, checkboxChecked: false }));
+    });
+    this.askOnPopUp(window, WebViewSecurityKeyTests.ACCOUNTS);
+    if (end === "module")
+      this.key.answer("1", null);
+    else if (end === "pop-up")
+      this.key.end(window.contents);
+    else
+      this.note("KeyEnded", 1, String.empty, window.contents);
+    await yieldTurn();
+    this.note("KeyAsked,https://example.com", 1, String.empty, window.contents);
+
+    Assert.areEqual("null", this.chosen.map(String).join(","));
+    Assert.areEqual(end === "module" ? "asked 1 https://example.com null 0" : "asked 1 https://example.com null 0|settled 1|asked 2 https://example.com null 0", this.told.join("|"));
+  }
+
+  @TestMethod
+  public async namesTheFramesSiteBesideThePopUpsInItsBox(): Promise<void> {
+    const window = new FakePopUpWindow(6);
+    window.contents.url = "https://example.com/sign-in";
+    this.note("KeyAsked,https://login.example.net", 4, "frame-1", window.contents);
+    this.key.choose(6, WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t), window);
+    await yieldTurn();
+
+    Assert.areEqual("login.example.net, on example.com, asks which account on your security key to use.", window.questions.map(t => t.message).join("|"));
+  }
+
+  @TestMethod
   @TestData("Page.frameNavigated", "{\"frame\":{\"id\":\"main\"}}", "")
   @TestData("Target.detachedFromTarget", "{\"sessionId\":\"frame-1\"}", "")
   public takesTheRequestAwayWithItsPageOrItsFramesConnection(method: string, params: string, session: string): void {
@@ -196,6 +277,23 @@ export class WebViewSecurityKeyTests {
 
   private choose(accounts: readonly WebViewKeyAccount[], contents: number = 5): void {
     this.key.choose(contents, accounts, t => this.chosen.push(t));
+  }
+
+  private askOnPopUp(window: FakePopUpWindow, accounts: readonly WebViewKeyAccount[]): void {
+    window.contents.url = "https://example.com/sign-in";
+    this.note("KeyAsked,https://example.com", 1, String.empty, window.contents);
+    this.key.choose(6, accounts, t => this.chosen.push(t), window);
+  }
+
+  private async askOnPopUpAsync(accounts: readonly WebViewKeyAccount[], ...responses: readonly number[]): Promise<FakePopUpWindow> {
+    const window = new FakePopUpWindow(6);
+    window.answerAsync = () => {
+      const response = responses[window.questions.length - 1] ?? -1;
+      return response < 0 ? Promise.reject(new Error("The window has gone.")) : Promise.resolve({ response, checkboxChecked: false });
+    };
+    this.askOnPopUp(window, accounts);
+    await yieldTurn();
+    return window;
   }
 
   private stops(guest: FakeWebViewContents): number {

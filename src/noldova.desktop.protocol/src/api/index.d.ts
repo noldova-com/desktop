@@ -1109,6 +1109,7 @@ export declare enum WebViewEventKind {
    * A page or a frame in it waits for the person's security key, which the engine shows nothing of on macOS and Linux; its details are the request's `id`, the page's `origin`,
    * `frameOrigin`, the site that asks when it is another one, such as a frame's, or `null`, and `accounts`, each a {@link WebViewKeyAccount}: empty while the page waits for the key, and
    * sent again with the same `id` and the accounts when the key holds several for the site, so the person picks one.
+   * It isn't sent again for a pop-up's request: the pop-up asks for the account itself, in the system's message box over its own window.
    * Only the window part of the view's module gets it, when `webViews.json` has `securityKeys`, and answers with `answerSecurityKeyAsync`.
    */
   SecurityKeyRequested = "SecurityKeyRequested",
