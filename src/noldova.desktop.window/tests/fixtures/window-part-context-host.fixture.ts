@@ -12,7 +12,7 @@ import { TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, type KeptText, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
+  type AgentControlState, KeptText, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
   type WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, WebViewDownloads, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission
 } from "@noldova/desktop.protocol";
 
