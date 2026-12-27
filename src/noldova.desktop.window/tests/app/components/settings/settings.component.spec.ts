@@ -809,6 +809,38 @@ describe("SettingsComponent", () => {
     expect([waiting, stored, boxes()]).toEqual([[false, false], [false, false], [false, false]]);
   });
 
+  it("keeps the text of an item being added to a list when an earlier change of the list fails and its item comes back", async () => {
+    settings.definitions.set([SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), [], "Notes", "Links")]);
+    settings.values.set(new Map([["notes.ignored", ["*.log", "dist"]]]));
+    render();
+    await page.getByRole("treeitem", { name: "Notes", exact: true }).click();
+    fixture.detectChanges();
+    const row = (): HTMLElement => DomFixture.one(element(), "[data-setting='notes.ignored']");
+    const listed = (): readonly string[] => DomFixture.all(row(), ".nol-setting-list-text").map(t => t.textContent ?? String.empty);
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+
+    await page.getByRole("button", { name: "Remove *.log" }).click();
+    fixture.detectChanges();
+    await page.getByRole("button", { name: "Add item" }).click();
+    await fixture.whenStable();
+    await userEvent.keyboard("*.tm");
+    const waiting = listed();
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    settings.held = null;
+    await userEvent.keyboard("p{Enter}");
+    await fixture.whenStable();
+
+    expect([waiting, listed().slice(0, 2)]).toEqual([["dist"], ["*.log", "dist"]]);
+    expect(settings.calls).toEqual(["set notes.ignored [\"dist\"]", "set notes.ignored [\"*.log\",\"dist\",\"*.tmp\"]"]);
+  });
+
   it("shows a module's own page after its module's settings page under its title, loading until its component loads, then the component with its part's context, and leaves it when the page goes away", async () => {
     let release: (type: Type<unknown>) => void = () => undefined;
     ownPages.set([accountEntry(() => new Promise(resolve => {

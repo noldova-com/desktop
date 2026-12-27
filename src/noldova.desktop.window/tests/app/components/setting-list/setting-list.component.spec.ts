@@ -206,6 +206,42 @@ describe("SettingListComponent", () => {
     expect(document.activeElement === DomFixture.one(list, ".nol-setting-list-add")).toBe(true);
   });
 
+  it("keeps a new item's field and its text when the items change under it, and adds to the items as they then are", async () => {
+    const list = render(["a", "b"]);
+    await page.getByRole("button", { name: "Add item" }).click();
+    await settle();
+    await userEvent.keyboard("dra");
+
+    fixture.componentRef.setInput("items", ["a", "b", "c"]);
+    await settle();
+    await userEvent.keyboard("ft{Enter}");
+    await settle();
+
+    expect(changes).toEqual([["a", "b", "c", "draft"]]);
+    expect(list.querySelector(".nol-setting-list-field")).toBeNull();
+  });
+
+  it("keeps an item's field, its text and the focus with the item when another comes back before it, and closes it once the item goes", async () => {
+    const list = render(["b", "c"]);
+    await page.getByRole("button", { name: "Edit c" }).click();
+    await settle();
+    await userEvent.keyboard("{End}d");
+
+    fixture.componentRef.setInput("items", ["a", "b", "c"]);
+    await settle();
+    const kept = [field(list).value, document.activeElement === field(list), DomFixture.closest(field(list), "li").getAttribute("data-item"), texts(list)];
+    await userEvent.keyboard("e{Enter}");
+    await settle();
+    const refocused = document.activeElement === DomFixture.all(list, ".nol-setting-list-edit")[2];
+    await page.getByRole("button", { name: "Edit c" }).click();
+    await settle();
+    fixture.componentRef.setInput("items", ["a", "b"]);
+    await settle();
+
+    expect(kept).toEqual(["cd", true, "2", ["a", "b"]]);
+    expect([refocused, changes, list.querySelector(".nol-setting-list-field")]).toEqual([true, [["a", "b", "cde"]], null]);
+  });
+
   it("refuses an item its check answers with a message under the field, keeps the typed text, and saves it once fixed", async () => {
     const list = render(["dist"], withoutSpaces);
 

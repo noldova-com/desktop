@@ -19,19 +19,19 @@ LICENSE file in the root directory of this source tree.
   }
 </ng-template>
 
-@if (items().length > 0) {
+@if (rows().length > 0) {
   <ul class="nol-setting-list-items">
-    @for (item of items(); track $index) {
+    @for (row of rows(); track row.key) {
       <li class="nol-setting-list-item" [attr.data-item]="$index">
-        @if (editing()?.index === $index) {
+        @if (editing()?.key === row.key) {
           <ng-container *ngTemplateOutlet="editor; context: { $implicit: editing() }" />
         } @else {
           <div class="nol-setting-list-line">
-            <span class="nol-setting-list-text">{{ item }}</span>
-            <button type="button" nol-icon-button class="nol-setting-list-edit" [icon]="resources.editItemGlyph" [label]="resources.formatEditItemLabel(item)"
-              [nolTooltip]="resources.formatEditItemLabel(item)" [attr.aria-describedby]="refusals()[$index] ? itemErrorId($index) : null" (click)="edit($index, item)"></button>
-            <button type="button" nol-icon-button class="nol-setting-list-remove" [icon]="resources.removeItemGlyph" [label]="resources.formatRemoveItemLabel(item)"
-              [nolTooltip]="resources.formatRemoveItemLabel(item)" (click)="remove($index)"></button>
+            <span class="nol-setting-list-text">{{ row.text }}</span>
+            <button type="button" nol-icon-button class="nol-setting-list-edit" [icon]="resources.editItemGlyph" [label]="resources.formatEditItemLabel(row.text)"
+              [nolTooltip]="resources.formatEditItemLabel(row.text)" [attr.aria-describedby]="refusals()[$index] ? itemErrorId($index) : null" (click)="edit(row)"></button>
+            <button type="button" nol-icon-button class="nol-setting-list-remove" [icon]="resources.removeItemGlyph" [label]="resources.formatRemoveItemLabel(row.text)"
+              [nolTooltip]="resources.formatRemoveItemLabel(row.text)" (click)="remove($index)"></button>
           </div>
           @if (refusals()[$index]; as text) {
             <nol-field-message [id]="itemErrorId($index)">{{ text }}</nol-field-message>
@@ -41,7 +41,7 @@ LICENSE file in the root directory of this source tree.
     }
   </ul>
 }
-@if (editing()?.index === null) {
+@if (editing()?.key === null) {
   <ng-container *ngTemplateOutlet="editor; context: { $implicit: editing() }" />
 } @else {
   <button type="button" nol-button class="nol-setting-list-add" [variant]="secondary" (click)="add()">{{ resources.addItemLabel }}</button>

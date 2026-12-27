@@ -13,6 +13,7 @@ import { ButtonComponent, ButtonVariant, FieldMessageComponent, IconButtonCompon
 
 import { Resources } from "../../../resources.js";
 import { ListEdit } from "../../models/list-edit.js";
+import { ListRow } from "../../models/list-row.js";
 
 @Component({
   selector: "nol-setting-list",
@@ -37,7 +38,17 @@ export class SettingListComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly errorId: string = `${Resources.settingListErrorIdPrefix}${this.index}`;
-  protected readonly editing: WritableSignal<ListEdit | null> = linkedSignal<readonly string[], ListEdit | null>({ source: () => this.items(), computation: () => null });
+  protected readonly rows: Signal<readonly ListRow[]> = linkedSignal<readonly string[], readonly ListRow[]>({
+    source: () => this.items(),
+    computation: (items, previous) => ListRow.follow(previous?.value ?? [], items)
+  });
+  protected readonly editing: WritableSignal<ListEdit | null> = linkedSignal<readonly ListRow[], ListEdit | null>({
+    source: () => this.rows(),
+    computation: (rows, previous) => {
+      const edit = previous?.value ?? null;
+      return Object.isNull(edit) || Object.isNull(edit.key) || rows.some(t => t.key === edit.key) ? edit : null;
+    }
+  });
   protected readonly refusals: Signal<readonly (string | null)[]> = computed(() => {
     const check = this.check();
     const items = this.items();
@@ -61,9 +72,9 @@ export class SettingListComponent {
     this.focusAfterRender(Resources.settingListFieldSelector);
   }
 
-  protected edit(item: number, text: string): void {
-    this.editing.set(new ListEdit(item, text));
-    this.draft.set(text);
+  protected edit(row: ListRow): void {
+    this.editing.set(new ListEdit(row.key, row.text));
+    this.draft.set(row.text);
     this.focusAfterRender(Resources.settingListFieldSelector);
   }
 
@@ -89,15 +100,15 @@ export class SettingListComponent {
     }
     const message = this.check()?.(item) ?? null;
     if (!Object.isNull(message)) {
-      this.editing.set(new ListEdit(edit.index, text, message));
+      this.editing.set(new ListEdit(edit.key, text, message));
       this.focusAfterRender(Resources.settingListFieldSelector);
       return;
     }
     const items = [...this.items()];
-    if (Object.isNull(edit.index))
+    if (Object.isNull(edit.key))
       items.push(item);
     else
-      items.splice(edit.index, 1, item);
+      items.splice(this.indexOf(edit.key), 1, item);
     this.close(edit);
     this.changed.emit(items);
   }
@@ -115,7 +126,11 @@ export class SettingListComponent {
 
   private close(edit: ListEdit): void {
     this.editing.set(null);
-    this.focusAfterRender(Object.isNull(edit.index) ? Resources.settingListAddSelector : this.editSelector(edit.index));
+    this.focusAfterRender(Object.isNull(edit.key) ? Resources.settingListAddSelector : this.editSelector(this.indexOf(edit.key)));
+  }
+
+  private indexOf(key: number): number {
+    return this.rows().findIndex(t => t.key === key);
   }
 
   private editSelector(item: number): string {
