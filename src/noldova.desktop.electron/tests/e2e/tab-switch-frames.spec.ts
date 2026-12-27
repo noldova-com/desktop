@@ -11,7 +11,7 @@ import { writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 
 import "@noldova/context.core";
-import type { Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
@@ -42,6 +42,7 @@ interface IRecorderPlace {
 }
 
 const SWITCHES: number = 10;
+const PREVIEW_SWITCHES: number = 20;
 const HOLD_LIMIT: number = 60_000;
 const host = "127.0.0.1";
 const stillPage = "<!doctype html><title>Still</title><body style=\"margin:0;background:rgb(32,96,160);color:white;font:48px sans-serif\">"
@@ -165,17 +166,57 @@ function imageOf(record: ITabSwitchRecord, index: number): Buffer {
   return Buffer.from(image, "base64");
 }
 
-async function switchAsync(window: Page, mainProcess: MainProcessFixture, name: string, key: string, content: string, switches: ISwitch[]): Promise<void> {
+async function recordAsync(window: Page, mainProcess: MainProcessFixture, name: string, key: string): Promise<void> {
+  await window.mouse.move(0, 0);
+  const box = await window.locator(`[data-tab-content="${key}"]`).boundingBox();
+  if (Object.isNull(box))
+    throw new Error(`The tab content of ${key} has no box.`);
+  await window.evaluate(limit => {
+    globalThis.desktopTabHoldLimit = limit;
+  }, HOLD_LIMIT);
+  await startRecorderAsync(mainProcess, { url: window.url(), style: stillStyle });
+  const placed: ITabSwitchArea = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
+  await placeRecorderAsync(mainProcess, { placed, inner: await window.evaluate(() => innerWidth) });
+  const since = await nowAsync(mainProcess);
+  await expect.poll(() => settledAsync(mainProcess, window.url(), { key: name, from: since }), { message: `the window presents ${name} at rest`, timeout: 30_000 })
+    .toBe(true);
+}
+
+async function switchAsync(window: Page, mainProcess: MainProcessFixture, target: Locator, name: string, key: string, content: string, switches: ISwitch[]): Promise<void> {
   const address = window.url();
   const start = await nowAsync(mainProcess);
-  const tab = TabDragFixture.tab(window, key);
-  await tab.dispatchEvent("click");
-  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await target.dispatchEvent("click");
+  await expect(TabDragFixture.tab(window, key)).toHaveAttribute("aria-selected", "true");
   await expect(window.locator(`[data-tab-content="${key}"] [data-fixture-content=${content}]`)).toBeVisible();
   const drawn = await nowAsync(mainProcess);
   await expect.poll(() => settledAsync(mainProcess, address, { key: name, from: drawn }), { message: `the window presents ${name} at rest`, timeout: 30_000 })
     .toBe(true);
   switches.push({ name, start, end: await nowAsync(mainProcess) });
+}
+
+async function expectNoOtherFrameAsync(mainProcess: MainProcessFixture, testInfo: TestInfo, switches: readonly ISwitch[], names: readonly string[]): Promise<void> {
+  const record = await readRecordAsync(mainProcess);
+  const restIndexes = new Set(record.atRest.map(t => t.index));
+  const others = [...new Set(record.frames.filter(t => !restIndexes.has(t.index)).map(t => t.index))];
+  for (const index of others.filter(t => t >= 0).slice(0, 5))
+    await writeFile(testInfo.outputPath(`frame-${String(index)}.png`), imageOf(record, index));
+  for (const rest of record.atRest)
+    await writeFile(testInfo.outputPath(`${rest.name}-at-rest.png`), imageOf(record, rest.index));
+  const rests = record.atRest.map(t => `${t.name} at rest: frame-${String(t.index)}`);
+  const timelines = switches.map(t => `${t.name}: ${record.frames.filter(f => f.at >= t.start && f.at <= t.end)
+    .map(f => `${String(Math.round(f.at - t.start))} ms frame-${String(f.index)}`).join(", ")}`);
+  await writeFile(testInfo.outputPath("switches.txt"), [...rests, ...timelines].join("\n"));
+  await testInfo.attach("switches.txt", { path: testInfo.outputPath("switches.txt"), contentType: "text/plain" });
+  const first = switches.at(0);
+  const last = switches.at(-1);
+  if (Object.isUndefined(first) || Object.isUndefined(last))
+    throw new Error("The test made no switch.");
+
+  expect([record.atRest.map(t => t.name).sort(), restIndexes.size]).toEqual([names, names.length]);
+  expect(switches.map(t => `${t.name}: ${String(record.frames.filter(f => f.at >= t.start && f.at <= t.end && !restIndexes.has(f.index)).length)} `
+    + "frames of neither tab"))
+    .toEqual(switches.map(t => `${t.name}: 0 frames of neither tab`));
+  expect(record.frames.filter(t => t.at >= first.start && t.at <= last.end && !restIndexes.has(t.index)).length).toBe(0);
 }
 
 test.describe("tab switch frames", () => {
@@ -196,54 +237,38 @@ test.describe("tab switch frames", () => {
       await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin]);
       expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/still` })).toEqual({ kind: "Started", origin: null });
       await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Still");
-      await window.mouse.move(0, 0);
+      await recordAsync(window, mainProcess, "page", pageKey);
 
-      const box = await window.locator(`[data-tab-content="${pageKey}"]`).boundingBox();
-      if (Object.isNull(box))
-        throw new Error("The page's tab content has no box.");
-      await window.evaluate(limit => {
-        globalThis.desktopTabHoldLimit = limit;
-      }, HOLD_LIMIT);
-      await startRecorderAsync(mainProcess, { url: window.url(), style: stillStyle });
-      const placed: ITabSwitchArea = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
-      await placeRecorderAsync(mainProcess, { placed, inner: await window.evaluate(() => innerWidth) });
-      const since = await nowAsync(mainProcess);
-      await expect.poll(() => settledAsync(mainProcess, window.url(), { key: "page", from: since }),
-        { message: "the window presents the page at rest", timeout: 30_000 }).toBe(true);
-
-      await switchAsync(window, mainProcess, "lazy", lazyKey, "notes-note-1", switches);
-      await switchAsync(window, mainProcess, "page", pageKey, "pages-view-0", switches);
+      await switchAsync(window, mainProcess, TabDragFixture.tab(window, lazyKey), "lazy", lazyKey, "notes-note-1", switches);
+      await switchAsync(window, mainProcess, TabDragFixture.tab(window, pageKey), "page", pageKey, "pages-view-0", switches);
       for (let index = 0; index < SWITCHES; index++) {
-        await switchAsync(window, mainProcess, "note", noteKey, "notes-note-2", switches);
-        await switchAsync(window, mainProcess, "page", pageKey, "pages-view-0", switches);
+        await switchAsync(window, mainProcess, TabDragFixture.tab(window, noteKey), "note", noteKey, "notes-note-2", switches);
+        await switchAsync(window, mainProcess, TabDragFixture.tab(window, pageKey), "page", pageKey, "pages-view-0", switches);
       }
     }
     finally {
       await stopServerAsync(server);
     }
 
-    const record = await readRecordAsync(mainProcess);
-    const restIndexes = new Set(record.atRest.map(t => t.index));
-    const others = [...new Set(record.frames.filter(t => !restIndexes.has(t.index)).map(t => t.index))];
-    for (const index of others.filter(t => t >= 0).slice(0, 5))
-      await writeFile(testInfo.outputPath(`frame-${String(index)}.png`), imageOf(record, index));
-    for (const rest of record.atRest)
-      await writeFile(testInfo.outputPath(`${rest.name}-at-rest.png`), imageOf(record, rest.index));
-    const rests = record.atRest.map(t => `${t.name} at rest: frame-${String(t.index)}`);
-    const timelines = switches.map(t => `${t.name}: ${record.frames.filter(f => f.at >= t.start && f.at <= t.end)
-      .map(f => `${String(Math.round(f.at - t.start))} ms frame-${String(f.index)}`).join(", ")}`);
-    await writeFile(testInfo.outputPath("switches.txt"), [...rests, ...timelines].join("\n"));
-    await testInfo.attach("switches.txt", { path: testInfo.outputPath("switches.txt"), contentType: "text/plain" });
-    const first = switches.at(0);
-    const last = switches.at(-1);
-    if (Object.isUndefined(first) || Object.isUndefined(last))
-      throw new Error("The test made no switch.");
-
-    expect([record.atRest.map(t => t.name).sort(), restIndexes.size]).toEqual([["lazy", "note", "page"], 3]);
-    expect(switches.map(t => `${t.name}: ${String(record.frames.filter(f => f.at >= t.start && f.at <= t.end && !restIndexes.has(f.index)).length)} `
-      + "frames of neither tab"))
-      .toEqual(switches.map(t => `${t.name}: 0 frames of neither tab`));
-    expect(record.frames.filter(t => t.at >= first.start && t.at <= last.end && !restIndexes.has(t.index)).length).toBe(0);
+    await expectNoOtherFrameAsync(mainProcess, testInfo, switches, ["lazy", "note", "page"]);
     await mainProcess.checkpointAsync("tab-switch-frames-page");
+  });
+
+  test("a preview that the next one replaces, 20 times in a row, never leaves a frame that shows neither of them at rest", async ({ mainProcess }, testInfo) => {
+    const window = mainProcess.window;
+    const switches: ISwitch[] = [];
+    const keyOf = (week: number): string => `document/notes.note/week-${String(week)}`;
+    const itemOf = (week: number): Locator => window.locator(".nol-notes-list-item", { hasText: new RegExp(`^Meeting notes, week ${String(week)}$`, "u") });
+    const contentOf = (week: number): string => `notes-note-week-${String(week)}`;
+    await itemOf(1).click();
+    await expect(window.locator(`[data-tab-content="${keyOf(1)}"] [data-fixture-content=${contentOf(1)}]`)).toBeVisible();
+    await recordAsync(window, mainProcess, "week 01", keyOf(1));
+
+    for (let week = 2; week <= PREVIEW_SWITCHES + 1; week++)
+      await switchAsync(window, mainProcess, itemOf(week), `week ${String(week).padStart(2, "0")}`, keyOf(week), contentOf(week), switches);
+
+    await expectNoOtherFrameAsync(mainProcess, testInfo, switches, Array.from({ length: PREVIEW_SWITCHES + 1 }, (_, index) => `week ${String(index + 1).padStart(2, "0")}`));
+    await expect(window.locator("[data-tab-content^='document/notes.note/week-']")).toHaveCount(1);
+    await mainProcess.checkpointAsync("tab-switch-frames-preview");
   });
 });

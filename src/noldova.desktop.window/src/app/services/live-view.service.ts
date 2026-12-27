@@ -46,7 +46,7 @@ export class LiveViewService {
       untracked(() => {
         for (const view of this.views.values())
           view.readScrollOffsets();
-        this.removeWhere(t => (Object.isNull(t.slot) || t.isConcealed) && !layout.isOpen(t.tab));
+        this.removeWhere(t => (Object.isNull(t.slot) || t.isConcealed) && !layout.isOpen(t.tab) && !this.isKept(t));
       });
     });
     const destroyRef = inject(DestroyRef);
@@ -117,14 +117,11 @@ export class LiveViewService {
     this.mark(tab.key, false);
     view.ref.setInput(Resources.shownInput, false);
     LiveViewService.changesOf(view).detach();
-    if (!this.layout.layout().isOpen(tab)) {
-      this.remove(view);
-      return;
-    }
     this.left.set(slot, view);
     afterNextRender(() => {
       if (this.left.get(slot) === view)
         this.left.delete(slot);
+      this.removeClosed(view);
     }, { injector: this.environment });
   }
 
@@ -200,13 +197,15 @@ export class LiveViewService {
   }
 
   private hold(slot: HTMLElement, view: LiveView): void {
-    const kept = this.left.get(slot);
+    const left = this.left.get(slot);
     const before = this.held.get(slot);
-    if (!view.ref.instance.isLoaded() && !Object.isUndefined(kept)) {
-      if (!Object.isUndefined(before))
-        this.release(slot, before);
+    if (!view.ref.instance.isLoaded() && !Object.isUndefined(left)) {
+      const kept = Object.isUndefined(before) || left.ref.instance.isLoaded() ? left : before;
+      if (!Object.isUndefined(before) && kept !== before)
+        this.drop(slot, before);
+      clearTimeout(this.limits.get(slot));
       this.held.set(slot, kept);
-      this.limits.set(slot, setTimeout(() => this.release(slot, kept), LiveViewService.holdLimit()));
+      this.limits.set(slot, setTimeout(() => this.drop(slot, kept), LiveViewService.holdLimit()));
       this.mark(kept.tab.key, true);
     }
     else if (!Object.isUndefined(before))
@@ -225,7 +224,12 @@ export class LiveViewService {
 
   private settle(slot: HTMLElement, kept: LiveView): void {
     if (![...this.views.values()].some(t => t.slot === slot && !t.isConcealed && !t.ref.instance.isLoaded()))
-      this.release(slot, kept);
+      this.drop(slot, kept);
+  }
+
+  private drop(slot: HTMLElement, kept: LiveView): void {
+    this.release(slot, kept);
+    this.removeClosed(kept);
   }
 
   private release(slot: HTMLElement, kept: LiveView): void {
@@ -234,6 +238,15 @@ export class LiveViewService {
     this.held.delete(slot);
     this.mark(kept.tab.key, false);
     this.cover(slot);
+  }
+
+  private isKept(view: LiveView): boolean {
+    return [...this.left.values(), ...this.held.values()].includes(view);
+  }
+
+  private removeClosed(view: LiveView): void {
+    if (this.views.get(view.tab.key) === view && view.isConcealed && !this.isKept(view) && !this.layout.layout().isOpen(view.tab))
+      this.remove(view);
   }
 
   private static holdLimit(): number {

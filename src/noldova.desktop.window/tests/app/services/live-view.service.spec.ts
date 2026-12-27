@@ -318,7 +318,7 @@ describe("LiveViewService", () => {
     expect([...stateOf(todos, todo), todos.element.parentElement]).toEqual([false, false, slot(0)]);
   });
 
-  it("keeps only the last view it hid under loading views, and hides it once the shown one renders, even when the kept one loads first", async () => {
+  it("keeps the last view that had loaded under views that load one after the other, and hides it once the shown one renders, even when another loads first", async () => {
     const [first, second] = [gateOf(firstNote), gateOf(secondNote)];
     const planned = await showAsync(plan, 0);
 
@@ -331,17 +331,17 @@ describe("LiveViewService", () => {
     first.release();
     await vi.waitFor(() => expect(kept.isLoaded()).toBe(true));
     application.tick();
-    const stillKept = stateOf(kept, firstNote);
+    const stillKept = [...stateOf(planned, plan), ...stateOf(kept, firstNote)];
     second.release();
     await application.whenStable();
 
-    expect(moved).toEqual([false, false, true, true]);
-    expect(stillKept).toEqual([true, true]);
-    expect([...stateOf(kept, firstNote), shown.isLoaded()]).toEqual([false, false, true]);
+    expect(moved).toEqual([true, true, false, false]);
+    expect(stillKept).toEqual([true, true, false, false]);
+    expect([...stateOf(planned, plan), ...stateOf(kept, firstNote), shown.isLoaded()]).toEqual([false, false, false, false, true]);
   });
 
-  it("drops the view it keeps when that view's tab closes during the hold, leaving nothing painted in the slot", async () => {
-    gateOf(firstNote);
+  it("keeps the view it holds when that view's tab closes, and destroys it once the next view's content renders", async () => {
+    const gate = gateOf(firstNote);
     const planned = await showAsync(plan, 0);
     views.hide(plan, slot(0));
     views.show(firstNote, slot(0), false);
@@ -350,10 +350,82 @@ describe("LiveViewService", () => {
 
     TestBed.inject(LayoutService).close(plan);
     application.tick();
+    const closed = stateOf(planned, plan);
+    gate.release();
+    await application.whenStable();
 
-    expect(held).toEqual([true, true]);
-    expect([planned.element.isConnected, views.shownTabs().has(plan.key), slot(0).querySelectorAll(".nol-tab-content-painted").length])
-      .toEqual([false, false, 0]);
+    expect([held, closed]).toEqual([[true, true], [true, true]]);
+    expect([planned.element.isConnected, views.shownTabs().has(plan.key), slot(0).querySelectorAll(".nol-tab-content-painted").length, TestPageComponent.destroyed])
+      .toEqual([false, false, 0, 1]);
+  });
+
+  it("keeps the view of a tab that closes as it's left in sight without input until the next view's content renders, then destroys it", async () => {
+    const gate = gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+
+    TestBed.inject(LayoutService).close(plan);
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+    const held = [...stateOf(planned, plan), planned.element.inert, planned.element.ariaHidden, planned.element.parentElement === slot(0)];
+    gate.release();
+    await application.whenStable();
+
+    expect(held).toEqual([true, true, true, "true", true]);
+    expect([planned.element.isConnected, views.shownTabs().has(plan.key), TestPageComponent.destroyed]).toEqual([false, false, 1]);
+  });
+
+  it("destroys the view of a closed tab after a second while the next view's content still loads", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    TestBed.inject(LayoutService).close(plan);
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+    vi.advanceTimersByTime(999);
+    const before = [planned.element.isConnected, TestPageComponent.destroyed];
+    vi.advanceTimersByTime(1);
+
+    expect([before, planned.element.isConnected, TestPageComponent.destroyed]).toEqual([[true, 0], false, 1]);
+  });
+
+  it("destroys a kept view once when its window part deactivates before the next render", async () => {
+    await showAsync(plan, 0);
+
+    TestBed.inject(LayoutService).close(plan);
+    views.hide(plan, slot(0));
+    views.destroy(t => t.equals(plan));
+    await application.whenStable();
+
+    expect([TestPageComponent.destroyed, slot(0).children.length]).toEqual([1, 0]);
+  });
+
+  it("leaves only the last view after 100 tabs that each replace the one before, some faster than they load", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const tabs = Array.from({ length: 101 }, (_, index) => new DocumentTab("notes.note", `preview-${index}`));
+    for (const tab of tabs) {
+      host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default));
+      layout.openDocument(tab);
+    }
+    const [first, ...rest] = tabs;
+    let shown = DomFixture.present(first);
+    await showAsync(shown, 0);
+
+    for (const [index, tab] of rest.entries()) {
+      layout.close(shown);
+      views.hide(shown, slot(0));
+      views.show(tab, slot(0), false);
+      shown = tab;
+      application.tick();
+      if (index % 3 === 0)
+        await application.whenStable();
+    }
+    await application.whenStable();
+
+    expect([slot(0).children.length, slot(0).querySelectorAll(".nol-tab-content-painted").length, [...views.shownTabs()]]).toEqual([1, 0, [shown.key]]);
+    expect(slot(0).querySelector(".text")?.textContent).toBe("first");
   });
 
   it("releases the view it keeps when the loading tab closes and a loaded tab shows in its slot", async () => {
