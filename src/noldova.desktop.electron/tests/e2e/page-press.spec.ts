@@ -56,6 +56,7 @@ test.describe("a press in a web page", () => {
 
     await expect.poll(() => menus.readAsync("globalThis.presses")).toBe(1);
     await expect(popover).toBeVisible();
+    await mainProcess.checkpointAsync("popover-over-page");
     await menus.clickAsync(110, 10, "left");
     await expect(popover).toHaveCount(0);
   });

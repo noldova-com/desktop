@@ -68,6 +68,7 @@ test.describe("a press on the title row's empty part", () => {
     await expect(window.locator(".nol-notifications-popover")).toBeVisible();
     await mouse.pressAsync(at);
     await expect(window.locator(".nol-notifications-popover")).toHaveCount(0);
+    await mainProcess.checkpointAsync("title-row-pressed");
   });
 
   test("closes a menu that stands in the layer above a native view", async ({ mainProcess }) => {
