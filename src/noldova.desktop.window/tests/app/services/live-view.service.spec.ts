@@ -433,7 +433,7 @@ describe("LiveViewService", () => {
 
   it("makes a new view for a closed tab that opens again while its view is still kept", async () => {
     const layout = TestBed.inject(LayoutService);
-    gateOf(firstNote);
+    const gate = gateOf(firstNote);
     const planned = await showAsync(plan, 0);
     DomFixture.oneOf(planned.element, "textarea", HTMLTextAreaElement).value = "draft";
     layout.close(plan);
@@ -444,7 +444,10 @@ describe("LiveViewService", () => {
 
     layout.openDocument(plan);
     views.hide(firstNote, slot(0));
-    const again = await showAsync(plan, 0);
+    const again = views.show(plan, slot(0), false);
+    application.tick();
+    gate.release();
+    await application.whenStable();
 
     expect(kept).toEqual([true, true, 0]);
     expect(again).not.toBe(planned);
