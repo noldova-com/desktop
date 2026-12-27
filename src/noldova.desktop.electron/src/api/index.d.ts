@@ -11609,7 +11609,7 @@ export declare class SenderPolicy {
  * its sequence is above every one seen since the notifications were last read, by the window or, while none is open, by the tray, so it counts from the same point
  * as the window's toasts; while a window loads, broadcasts wait for its read. Updates, work in progress, notifications
  * from a muted module and those posted while Do not disturb is on for the device never show. An operating system notification closes
- * when its notification is dismissed or replaced, and a failure to show one is logged once.
+ * when its notification is dismissed or replaced, a click on it after that does nothing, and a failure to show one is logged once.
  */
 export declare class SystemNotifier {
   /**
@@ -11687,6 +11687,24 @@ export declare class SystemNotifier {
    * ```
    */
   public begin(epoch: number, device: string, sequence: number): void;
+
+  /**
+   * Goes on after a read that no window made. It shows what came after the last notification seen on this connection, also when
+   * the read already holds it. Without one it starts from the read, as {@link begin} does.
+   *
+   * @param epoch The {@link epoch} when the read started.
+   * @param device This device's id, to know when its Do not disturb is on.
+   * @param sequence The sequence the read returned.
+   * @example
+   * ```ts
+   * import type { SystemNotifier } from "@noldova/desktop.electron";
+   *
+   * export function goOn(notifier: SystemNotifier, device: string, sequence: number): void {
+   *   notifier.resume(notifier.epoch, device, sequence);
+   * }
+   * ```
+   */
+  public resume(epoch: number, device: string, sequence: number): void;
 
   /**
    * Follows a broadcast of the runtime's notifications.

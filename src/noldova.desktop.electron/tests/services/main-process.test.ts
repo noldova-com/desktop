@@ -670,6 +670,26 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async runsTheCommandATrayRowHasNowWhenOnlyThatChanged(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    const { electron } = fixture;
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "win32", window);
+    const posts = [{ name: "clock.open", arguments: { alarm: "Old" } }, { name: "clock.open", arguments: { alarm: "New" } }, undefined, { name: "clock.edit", arguments: {} }];
+    const taken: unknown[] = [];
+
+    for (const open of posts) {
+      const post = { kind: "clock.alarm", title: "Alarm", severity: "Info", actions: [], ...Object.isUndefined(open) ? {} : { open } };
+      fixture.send("notifications", { notifications: [{ ...TrayFixture.notification(1, "Alarm"), post }], quietDevices: [], mutedModules: [], sequence: 1 });
+      fixture.click("Alarm");
+      taken.push(await electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent("win32")));
+    }
+
+    Assert.areEqual(JSON.stringify([posts[0], posts[1], null, posts[3]]), JSON.stringify(taken));
+  }
+
+  @TestMethod
   public async opensNoWindowWhenStartedAgainBeforeItsLaunchBarrierIsChecked(): Promise<void> {
     const electron = new FakeElectron();
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"));

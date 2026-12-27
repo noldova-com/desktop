@@ -53,7 +53,8 @@ export class MainProcessTray {
       t => this.refresher.followTrayIconSetting(t), t => log.write(t), t => this.refresher.rememberTrayIconChoice(t));
     this.hideDock = new DeviceSettingFollower(ShellSettings.hideDock, false, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       () => parts.followHideDock(), t => log.write(t));
-    this.refresher = new TrayRefresher(this.tray, process.platform === Resources.macPlatform ? [this.icon, this.hideDock] : [this.icon], parts.deviceState, parts.windows, parts.runtime, parts.device, parts.notifier, t => log.write(t));
+    this.refresher = new TrayRefresher(this.tray, process.platform === Resources.macPlatform ? [this.icon, this.hideDock] : [this.icon], parts.deviceState, parts.windows, parts.runtime, parts.device, parts.notifier,
+      t => delay(t, undefined, { ref: false }), t => log.write(t));
     this.stopKey = new StopKeyController(electron.shortcuts, process.platform, t => void this.stopByKeyAsync(t, parts), t => this.notices.showStopKeyNotice(t),
       () => this.tray.setRefusedKey(this.stopKey.refused?.label(process.platform) ?? null), t => log.write(t), this.tray.claimsStopKey);
   }

@@ -11,7 +11,7 @@ import { type Notification, type NotificationBroadcast, NotificationPost } from 
 
 import type { IMainProcessLog } from "../interfaces/i-main-process-log.js";
 import type { INotificationHost } from "../interfaces/i-notification-host.js";
-import type { ISystemNotification } from "../interfaces/i-system-notification.js";
+import { ShownNotification } from "../models/shown-notification.js";
 import { Resources } from "../resources.js";
 
 export class SystemNotifier {
@@ -20,7 +20,7 @@ export class SystemNotifier {
   private readonly readIcon: () => string;
   private readonly isAnyWindowFocused: () => boolean;
   private readonly open: (notification: Notification) => void;
-  private readonly shown: Map<string, { posted: Notification; notification: ISystemNotification }> = new Map();
+  private readonly shown: Map<string, ShownNotification> = new Map();
   private start: { device: string; highestSequence: number } | undefined;
   private pending: NotificationBroadcast | undefined;
   private isHeld: boolean = false;
@@ -49,9 +49,10 @@ export class SystemNotifier {
   public reset(): void {
     this.start = undefined;
     this.pending = undefined;
-    for (const entry of [...this.shown.values()])
-      entry.notification.close();
+    const shown = [...this.shown.values()];
     this.shown.clear();
+    for (const entry of shown)
+      entry.close();
     this.epochValue++;
   }
 
@@ -71,12 +72,16 @@ export class SystemNotifier {
       this.receive(pending);
   }
 
+  public resume(epoch: number, device: string, sequence: number): void {
+    this.begin(epoch, device, this.start?.highestSequence ?? sequence);
+  }
+
   public receive(broadcast: NotificationBroadcast): void {
     for (const [id, entry] of [...this.shown]) {
       const posted = broadcast.notifications.find(t => t.id === id && t.sequence === entry.posted.sequence);
       if (Object.isUndefined(posted)) {
         this.shown.delete(id);
-        entry.notification.close();
+        entry.close();
       }
       else
         entry.posted = posted;
@@ -102,12 +107,14 @@ export class SystemNotifier {
 
   private show(notification: Notification): void {
     const shown = this.host.create({ title: notification.post.title, body: notification.post.text ?? String.empty, icon: this.readIcon() });
-    const entry = { posted: notification, notification: shown };
+    const entry = new ShownNotification(notification, shown);
     shown.on(Resources.clickEvent, () => {
-      this.forget(notification.id, entry);
+      if (this.shown.get(notification.id) !== entry)
+        return;
+      this.shown.delete(notification.id);
       this.open(entry.posted);
     });
-    shown.on(Resources.closeEvent, () => this.forget(notification.id, entry));
+    shown.on(Resources.closeEvent, () => entry.markClosed());
     shown.on(Resources.failedEvent, (_event, error) => {
       this.forget(notification.id, entry);
       if (this.hasFailed)
@@ -119,7 +126,7 @@ export class SystemNotifier {
     shown.show();
   }
 
-  private forget(id: string, entry: { posted: Notification; notification: ISystemNotification }): void {
+  private forget(id: string, entry: ShownNotification): void {
     if (this.shown.get(id) === entry)
       this.shown.delete(id);
   }

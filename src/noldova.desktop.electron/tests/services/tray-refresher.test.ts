@@ -87,6 +87,25 @@ export class TrayRefresherTests {
   }
 
   @TestMethod
+  public async readsTheNotificationsAgainAfterAFailedReadWhileNoWindowIsOpen(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    MainProcessStartFixture.firstWindow(fixture.electron).destroy();
+    const missed = TrayFixture.notification(1, "Missed");
+    const second = new FakeRuntimeConnection();
+    second.answers.set("desktop.notifications", Response.failure("r", new Failure(FailureCode.Unavailable, "The runtime did not answer in time.")));
+    fixture.launcher.answerNext(second);
+
+    fixture.launcher.listener?.onDisconnected(null);
+    await Condition.waitAsync(() => second.calls.includes("desktop.notifications"));
+    second.answers.set("desktop.notifications", Response.success("r", { notifications: [missed], isDoNotDisturb: false, mutedModules: [], sequence: 1 }));
+    await Condition.waitAsync(() => fixture.rows.includes("Missed"));
+    fixture.send("notifications", { notifications: [TrayFixture.notification(2, "Posted"), missed], quietDevices: [], mutedModules: [], sequence: 2 });
+
+    Assert.areEqual("Noldova Desktop Sample is still running,Posted", fixture.electron.notifications.created.map(t => t.title).join(","));
+  }
+
+  @TestMethod
   public async leavesTheFirstReadToTheWindowWhileOneIsOpen(): Promise<void> {
     const fixture = new TrayFixture("win32");
     fixture.connection.answers.set("desktop.notifications",

@@ -117,6 +117,59 @@ export class SystemNotifierTests {
   }
 
   @TestMethod
+  public opensNothingForAClickThatComesAfterItIsWithdrawnOrASecondOne(): void {
+    const { host, notifier, opened } = SystemNotifierTests.create();
+    notifier.begin(notifier.epoch, SystemNotifierTests.DEVICE, 0);
+    notifier.receive(SystemNotifierTests.broadcast([], SystemNotifierTests.notification(2, 2, "Saved"), SystemNotifierTests.notification(1, 1, "Alarm")));
+    notifier.receive(SystemNotifierTests.broadcast([], SystemNotifierTests.notification(2, 3, "Saved again")));
+    const [alarm, saved, again] = host.created;
+
+    alarm?.click();
+    saved?.click();
+    const afterWithdrawal = opened.length;
+    again?.click();
+    again?.click();
+    notifier.receive(SystemNotifierTests.broadcast([], SystemNotifierTests.notification(4, 4, "Synced")));
+    notifier.reset();
+    host.created[3]?.click();
+
+    Assert.areEqual("0|Saved again", `${afterWithdrawal}|${opened.map(t => t.post.title).join(",")}`);
+  }
+
+  @TestMethod
+  public opensOneTheSystemPutAwayUntilItIsWithdrawnWithoutClosingItAgain(): void {
+    const { host, notifier, opened } = SystemNotifierTests.create();
+    notifier.begin(notifier.epoch, SystemNotifierTests.DEVICE, 0);
+    const alarm = SystemNotifierTests.notification(1, 1, "Alarm");
+    notifier.receive(SystemNotifierTests.broadcast([], SystemNotifierTests.notification(2, 2, "Saved"), alarm));
+    for (const shown of host.created)
+      shown.dismiss();
+
+    host.created[1]?.click();
+    notifier.receive(SystemNotifierTests.broadcast([]));
+    host.created[0]?.click();
+
+    Assert.areEqual("Saved", opened.map(t => t.post.title).join(","));
+    Assert.areEqual("false,false", host.created.map(t => t.isClosed).join(","));
+  }
+
+  @TestMethod
+  public goesOnAfterTheLastOneSeenOnTheConnectionAndOtherwiseFromTheRead(): void {
+    const { host, notifier } = SystemNotifierTests.create();
+    const alarm = SystemNotifierTests.notification(1, 1, "Alarm");
+    const saved = SystemNotifierTests.notification(2, 2, "Saved");
+    notifier.receive(SystemNotifierTests.broadcast([], alarm));
+    notifier.resume(notifier.epoch, SystemNotifierTests.DEVICE, 1);
+    const afterFirstRead = host.created.length;
+
+    notifier.hold();
+    notifier.receive(SystemNotifierTests.broadcast([], saved, alarm));
+    notifier.resume(notifier.epoch, SystemNotifierTests.DEVICE, 2);
+
+    Assert.areEqual("0|Saved", `${afterFirstRead}|${host.created.map(t => t.title).join(",")}`);
+  }
+
+  @TestMethod
   public waitsForAReadUntilTheFirstOneAndAfterAHoldOrAReset(): void {
     const { notifier } = SystemNotifierTests.create();
     const waits = [notifier.isWaiting];

@@ -28,10 +28,11 @@ export class TrayRefresher {
   private readonly runtime: RuntimeCaller;
   private readonly device: KnownDevice;
   private readonly notifier: SystemNotifier;
+  private readonly delayAsync: (milliseconds: number) => Promise<void>;
   private readonly log: (text: string) => void;
 
   public constructor(tray: TrayController, settings: readonly DeviceSettingFollower[], deviceState: DeviceState, windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, notifier: SystemNotifier,
-    log: (text: string) => void) {
+    delayAsync: (milliseconds: number) => Promise<void>, log: (text: string) => void) {
     this.tray = tray;
     this.settings = settings;
     this.deviceState = deviceState;
@@ -39,6 +40,7 @@ export class TrayRefresher {
     this.runtime = runtime;
     this.device = device;
     this.notifier = notifier;
+    this.delayAsync = delayAsync;
     this.log = log;
   }
 
@@ -96,16 +98,26 @@ export class TrayRefresher {
 
   private async showNotificationsAsync(epoch: number, device: string): Promise<void> {
     const response = await this.runtime.callAsync(ShellMethods.notifications, new NotificationsQuery(device).toJson());
-    if (response.hasFailed || epoch !== this.notifier.epoch)
+    if (epoch !== this.notifier.epoch)
       return;
+    if (response.hasFailed) {
+      void this.readAgainAsync(epoch, device);
+      return;
+    }
     try {
       const state = NotificationState.fromJson(response.payload);
       this.tray.receiveNotifications(state);
       if (this.windows.size === 0)
-        this.notifier.begin(epoch, device, state.sequence);
+        this.notifier.resume(epoch, device, state.sequence);
     }
     catch (error) {
       this.log(Resources.formatTrayStateNotRead(String(error)));
     }
+  }
+
+  private async readAgainAsync(epoch: number, device: string): Promise<void> {
+    await this.delayAsync(Resources.notificationsRetryDelay);
+    if (epoch === this.notifier.epoch && this.windows.size === 0 && this.notifier.isWaiting)
+      await this.showNotificationsAsync(epoch, device);
   }
 }
