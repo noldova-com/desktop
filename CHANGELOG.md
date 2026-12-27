@@ -4,6 +4,26 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.92
+
+**Web views**
+
+- A module can bring a closed page back with its Back and Forward entries, its scroll position and, where the closed view kept it, the text of its form fields, as a browser opens a closed tab again (#1226).
+  A view opened with the new `keepsClosedHistory` leaves its history behind when it closes, and one opened later with its id as `historyOf` gets it, once.
+  The history is kept in memory only, for the module's last 25 closed views and at most 8 MiB of them, and goes when the profile is cleared, the runtime stops or the app ends.
+- In an app that is a web browser, a device on the person's network opens by its name, such as `nas` or `printer.local`, when the person opens it themselves (#1628).
+  A page, a link from another app or an agent opens no such name; "A name of the local network" in `WEB-VIEWS.md` has the rules.
+  When a proxy is the reason that such a name doesn't open, the refusal carries the new `isProxied`.
+- Stop also ends the loading of an address whose name is still looked up, and gives the page its boxes and its focus back (#1628).
+- When a page in a pop-up window asks for the person's security key and the key holds several accounts, the pop-up itself asks which one to use (#1623).
+  The module no longer gets a list of accounts for a pop-up's request.
+- A web view no longer stays empty when its window misses that its page is ready (#1620).
+- A module hears that a new web view loads its first address also when the view's empty page still loads, so a new tab shows its Stop button at once (#1630).
+
+**Runtime**
+
+- While the daily backup of a module's database is written, the app's own reads and saves no longer wait as long at worst on a slow drive: the copy goes to the drive about every 32 MB (#1484).
+
 ## 0.0.91
 
 **Quitting**
