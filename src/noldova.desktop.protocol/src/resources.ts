@@ -473,6 +473,7 @@ export class Resources {
   public static readonly keepsFormTextField: string = "keepsFormText";
   public static readonly historyOfField: string = "historyOf";
   public static readonly startsFreshField: string = "startsFresh";
+  public static readonly keepsClosedHistoryField: string = "keepsClosedHistory";
   public static readonly needsPermitField: string = "needsPermit";
   public static readonly runningField: string = "running";
   public static readonly isLoadingField: string = "isLoading";

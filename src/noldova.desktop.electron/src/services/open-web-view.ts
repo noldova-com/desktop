@@ -474,16 +474,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (this.isSavedPending)
       return this.saved;
     const read = await this.readSessionAsync();
-    if (!Object.isNull(read))
-      return this.keeper.copy(read);
-    try {
-      const history = this.readCommittedHistory();
-      return Object.isNull(history) ? null : this.keeper.copy(new WebViewSavedSession(this.formGuard.keepJudged(history), null));
-    }
-    catch (error) {
-      this.log(Resources.formatWebViewSessionNotRead(this.info.module, this.info.id, String(error)));
-      return null;
-    }
+    return Object.isNull(read) ? this.copyLastSession() : this.keeper.copy(read);
+  }
+
+  public copyLastSession(): WebViewSavedSession | null {
+    return this.isSavedPending ? this.saved : this.keeper.copyLast(this.readLastHistory());
   }
 
   public dropSession(): void {
@@ -2013,6 +2008,17 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (Object.isNull(judged))
         this.noteSessionChange();
       return Object.isNull(judged) ? null : new WebViewSavedSession(judged, scroll);
+    }
+    catch (error) {
+      this.log(Resources.formatWebViewSessionNotRead(this.info.module, this.info.id, String(error)));
+      return null;
+    }
+  }
+
+  private readLastHistory(): WebViewHistory | null {
+    try {
+      const history = this.readCommittedHistory();
+      return Object.isNull(history) ? null : this.formGuard.keepJudged(history);
     }
     catch (error) {
       this.log(Resources.formatWebViewSessionNotRead(this.info.module, this.info.id, String(error)));

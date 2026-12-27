@@ -598,6 +598,8 @@ export class Resources {
   public static readonly webViewSessionByteLimit: number = 1024 * 1024;
   public static readonly webViewSessionLimit: number = 200;
   public static readonly webViewSessionSaveInterval: number = 2000;
+  public static readonly webViewClosedSessionLimit: number = 25;
+  public static readonly webViewClosedSessionByteLimit: number = 8 * 1024 * 1024;
   public static readonly webViewSessionVersion: number = 1;
   public static readonly webViewFormTimeout: number = 1000;
   public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };

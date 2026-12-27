@@ -17,5 +17,6 @@ export interface IWebViewOpenOptions {
   readonly keepsFormText?: boolean;
   readonly historyOf?: string;
   readonly startsFresh?: boolean;
+  readonly keepsClosedHistory?: boolean;
   readonly developerTools?: boolean;
 }

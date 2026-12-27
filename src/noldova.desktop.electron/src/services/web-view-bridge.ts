@@ -116,6 +116,7 @@ export class WebViewBridge {
   public async connectAsync(): Promise<void> {
     const connection = {};
     this.connection = connection;
+    this.host.dropClosed();
     const response = await this.runtime.callAsync(ShellMethods.readWebViewBlockedPorts, null);
     if (this.connection !== connection)
       return;
@@ -130,6 +131,7 @@ export class WebViewBridge {
   public disconnect(): void {
     this.connection = null;
     this.host.revokePublicNavigation();
+    this.host.dropClosed();
     this.blockedPorts = null;
     this.blockedSerial = -1;
   }
