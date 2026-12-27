@@ -170,6 +170,46 @@ describe("UnsavedTextsService", () => {
     expect([isKept, bridge.textCalls.length, errors]).toEqual([[false, false, true], 3, [failure]]);
   });
 
+  it("tries a refused text each second only during a save, and after it once the text changed or the next close starts", async () => {
+    bridge.keepAnswers.push(...Array.from({ length: 5 }, () => Promise.resolve(false)));
+    service.register("notes", readPlan);
+    const stop = service.startKeeping();
+    await vi.advanceTimersByTimeAsync(2_000);
+    const calls = [bridge.textCalls.length];
+    stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    calls.push(bridge.textCalls.length);
+    plan = "Ship it now.";
+    await vi.advanceTimersByTimeAsync(10_000);
+    calls.push(bridge.textCalls.length);
+    const stopNext = service.startKeeping();
+    await vi.advanceTimersByTimeAsync(1_000);
+    calls.push(bridge.textCalls.length);
+    stopNext();
+
+    expect([calls, service.keepsAll("notes")]).toEqual([[2, 2, 3, 4], false]);
+  });
+
+  it("logs a read that fails once, and again only after it worked in between", async () => {
+    const failure = new Error("Too long.");
+    let isLong = true;
+    service.register("notes", () => {
+      if (isLong)
+        throw failure;
+      return readPlan();
+    });
+    service.startKeeping()();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const logged = [errors.length];
+    isLong = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    isLong = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    logged.push(errors.length);
+
+    expect(logged).toEqual([1, 2]);
+  });
+
   it("waits half a second at most for the device, and an answer about an older text says nothing about a newer one", async () => {
     let answer: (isKept: boolean) => void = () => undefined;
     bridge.keepAnswers.push(new Promise(resolve => {

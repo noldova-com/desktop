@@ -19,6 +19,7 @@ export class KeptTexts {
   private readonly log: (text: string) => void;
   private readonly onKept: (open: OpenWindow) => void;
   private readonly isOpen: (windowKey: string) => boolean;
+  private readonly given: WeakMap<OpenWindow, Set<KeptModuleText>> = new WeakMap();
   private texts: readonly KeptModuleText[] | null = null;
   private working: Promise<unknown> = Promise.resolve();
 
@@ -49,7 +50,9 @@ export class KeptTexts {
     const reading = this.working.then(() => this.loadAsync());
     this.working = reading.catch(() => undefined);
     try {
-      return (await reading).filter(t => t.moduleId === moduleId && this.isFree(t, open)).map(t => t.text.toJson());
+      const found = (await reading).filter(t => t.moduleId === moduleId && this.isFree(t, open));
+      this.given.set(open, new Set([...this.given.get(open) ?? [], ...found]));
+      return found.map(t => t.text.toJson());
     }
     catch (error) {
       this.log(Resources.formatKeptTextsNotRead(String(error)));
@@ -61,12 +64,16 @@ export class KeptTexts {
     if (Object.isNull(open) || !Object.isString(moduleId) || !Object.isString(key))
       return false;
     open.coordinator.forgetKept(moduleId, key);
-    const isLeft = (kept: KeptModuleText): boolean => !kept.isFor(moduleId, key) || !this.isFree(kept, open);
+    const isLeft = (kept: KeptModuleText): boolean => !kept.isFor(moduleId, key) || !this.isDone(kept, open);
     return await this.changeAsync(kept => kept.every(isLeft) ? kept : kept.filter(isLeft));
   }
 
   private isFree(kept: KeptModuleText, open: OpenWindow): boolean {
     return kept.windowKey === open.key || !this.isOpen(kept.windowKey);
+  }
+
+  private isDone(kept: KeptModuleText, open: OpenWindow): boolean {
+    return kept.windowKey === open.key || (this.isFree(kept, open) && (this.given.get(open)?.has(kept) ?? false));
   }
 
   private changeAsync(change: (kept: readonly KeptModuleText[]) => readonly KeptModuleText[]): Promise<boolean> {

@@ -13,6 +13,7 @@ export class UnsavedText {
   public readonly read: (() => KeptText) | null;
   public readonly keys: Set<string> = new Set();
   public isKept: boolean = false;
+  public hasFailed: boolean = false;
 
   public constructor(moduleId: string, read: (() => KeptText) | null) {
     this.moduleId = moduleId;

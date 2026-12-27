@@ -831,7 +831,7 @@ A web view needs no layer: it is a part of the page.
   The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
   It keeps at most 100 texts of up to a million characters each; one more, one that can't be read or written any more, or a second one under the same key in one window, isn't kept and counts as lost.
-  It keeps the texts of two windows under the same key apart: a window reads its own and those of windows that aren't open any more, and forgets no text of another open window.
+  It keeps the texts of two windows under the same key apart: a window reads its own and those of windows that aren't open any more, and forgets another window's text only once that window is closed and it has read the text itself.
   A part reads its module's kept texts with `readKeptTextsAsync()`, for example when it activates, and calls `forgetKeptTextAsync()` with the key once its module saved the text; a registration released as saved forgets its text by itself.
   A registration released while its part is deactivated, also by a view that is destroyed, leaves the text on the device; a part that saves in its `deactivateAsync()` forgets it by key.
   A module reads and forgets only its own texts, through its own context.

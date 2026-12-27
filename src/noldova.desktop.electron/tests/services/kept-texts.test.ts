@@ -152,6 +152,25 @@ export class KeptTextsTests {
   }
 
   @TestMethod
+  public async leavesTheTextOfAClosedWindowUntilTheWindowThatForgetsItsKeyHasReadIt(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    const other = KeptTextsFixture.openWindow("w2");
+    const plan = (text: string): JsonObject => KeptTextsFixture.of("notes", "plan", text).toJson();
+    await fixture.readAsync("notes");
+    await fixture.texts.keepAsync(fixture.open, [plan("Mine")], true);
+    await fixture.texts.keepAsync(other, [plan("Theirs")], true);
+    fixture.closed.push("w2");
+
+    await fixture.texts.forgetAsync(fixture.open, "notes", "plan");
+    const left = await fixture.readAsync("notes");
+    await fixture.readAsync("chat");
+    await fixture.texts.forgetAsync(fixture.open, "notes", "plan");
+
+    Assert.areEqual("Theirs", left);
+    Assert.isNull(fixture.store.kept);
+  }
+
+  @TestMethod
   public async keepsAHundredTextsAtMost(): Promise<void> {
     const fixture = new KeptTextsFixture();
     const many = Array.from({ length: 100 }, (_, t) => KeptTextsFixture.of("notes", `n${t}`, "One"));

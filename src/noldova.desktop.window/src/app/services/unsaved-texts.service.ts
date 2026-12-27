@@ -23,6 +23,7 @@ export class UnsavedTextsService {
   private readonly texts: Set<UnsavedText> = new Set();
   private readonly forgetting: Set<Promise<void>> = new Set();
   private handed: string = String.empty;
+  private isRefused: boolean = false;
   private keeping: Promise<void> = Promise.resolve();
   private closes: number = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -52,7 +53,7 @@ export class UnsavedTextsService {
   public startKeeping(): () => void {
     this.handed = String.empty;
     this.closes++;
-    this.timer ??= setInterval(() => void this.keepAsync(), Resources.keepTextInterval);
+    this.timer ??= setInterval(() => void this.keepAsync(this.closes > 0), Resources.keepTextInterval);
     return () => {
       this.closes--;
       this.rest();
@@ -66,7 +67,7 @@ export class UnsavedTextsService {
     const limit = new Promise<void>(resolve => {
       timer = setTimeout(() => resolve(), Resources.keepTextLimit);
     });
-    await Promise.race([Promise.all([this.keepAsync(), ...this.forgetting]), limit]);
+    await Promise.race([Promise.all([this.keepAsync(true), ...this.forgetting]), limit]);
     clearTimeout(timer);
   }
 
@@ -75,7 +76,7 @@ export class UnsavedTextsService {
     return texts.length > 0 && texts.every(t => t.isKept);
   }
 
-  private keepAsync(): Promise<void> {
+  private keepAsync(triesAgain: boolean): Promise<void> {
     const names = new Set<string>();
     const handing: UnsavedText[] = [];
     const payload: JsonObject[] = [];
@@ -91,8 +92,9 @@ export class UnsavedTextsService {
       payload.push({ [Resources.moduleField]: text.moduleId, [Resources.textField]: kept.toJson() });
     }
     const handed = JSON.stringify(payload);
-    if (this.texts.size > 0 && handed !== this.handed) {
+    if (this.texts.size > 0 && (handed !== this.handed || (this.isRefused && triesAgain))) {
       this.handed = handed;
+      this.isRefused = false;
       this.keeping = this.handOverAsync(handed, payload, handing);
     }
     return this.keeping;
@@ -109,16 +111,19 @@ export class UnsavedTextsService {
       return;
     for (const text of handing)
       text.isKept = isKept;
-    if (!isKept)
-      this.handed = String.empty;
+    this.isRefused = !isKept;
   }
 
   private read(text: UnsavedText): KeptText | null {
     try {
-      return text.read?.() ?? null;
+      const kept = text.read?.() ?? null;
+      text.hasFailed = false;
+      return kept;
     }
     catch (error) {
-      this.errors.handleError(error);
+      if (!text.hasFailed)
+        this.errors.handleError(error);
+      text.hasFailed = true;
       return null;
     }
   }

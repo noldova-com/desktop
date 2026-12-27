@@ -2844,8 +2844,9 @@ export interface IWindowPartContext {
 
   /**
    * Removes this module's texts of one key from the device, because the module
-   * saved or discarded them. A text that another open window keeps under the key
-   * stays. A key with no text does nothing.
+   * saved or discarded them. A text that another window keeps under the key
+   * stays, unless that window is closed and this one has read the text. A key
+   * with no text does nothing.
    *
    * @param key The text's key.
    * @returns A promise that settles once the main process answered.
