@@ -99,6 +99,7 @@ export class MainProcessApiTests {
         "RuntimeWindowStateStore",
         "SaveFailure",
         "ScreenArea",
+        "ScrollPhase",
         "SenderInfo",
         "SenderPolicy",
         "SharedFileServer",

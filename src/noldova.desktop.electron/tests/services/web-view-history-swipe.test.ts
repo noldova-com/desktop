@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewAction } from "@noldova/desktop.protocol";
 
+import { ScrollPhase } from "../../src/enums/scroll-phase.js";
 import { WebViewHistorySwipe } from "../../src/services/web-view-history-swipe.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
 import { FakeScrollElement } from "../fixtures/fake-scroll-element.fixture.js";
@@ -18,6 +19,8 @@ import { FakeScrollRoot } from "../fixtures/fake-scroll-root.fixture.js";
 
 @TestClass
 export class WebViewHistorySwipeTests {
+  private static readonly FINGERS: readonly number[] = [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30];
+  private static readonly COAST: readonly number[] = [30, 29, 27, 26, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 15, 14];
   private readonly clock: FakeClock = new FakeClock();
   private readonly told: string[] = [];
   private readonly missing: Set<WebViewAction> = new Set();
@@ -182,6 +185,188 @@ export class WebViewHistorySwipeTests {
     await this.endAsync();
 
     Assert.areEqual("show Back", beforeThePages);
+    Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
+  @TestData(-1, WebViewAction.Back)
+  @TestData(1, WebViewAction.Forward)
+  public async goesOnceRightAfterTheFingersLiftAndNeverForTheScrollThatGoesOnByItself(direction: number, action: WebViewAction): Promise<void> {
+    this.touch();
+    this.move(...WebViewHistorySwipeTests.FINGERS.map(t => t * direction));
+    await this.liftAsync();
+    const afterTheLift = this.told.join(",");
+    this.swipe.leavePage();
+    this.swipe.begin();
+    this.move(...WebViewHistorySwipeTests.COAST.map(t => t * direction));
+    this.swipe.notePhase(ScrollPhase.End);
+    await this.endAsync();
+
+    Assert.areEqual(`show ${action},show nothing,go ${action}`, afterTheLift);
+    Assert.areEqual(afterTheLift, this.told.join(","));
+    Assert.areEqual(0, this.clock.pending);
+  }
+
+  @TestMethod
+  public async goesForAFlickAsSoonAsTheScrollThatFollowsItIsLongEnough(): Promise<void> {
+    this.touch();
+    this.move(-25, -25, -25, -25);
+    await this.liftAsync();
+    this.move(-60);
+    const beforeTheDistance = this.told.join(",");
+    this.move(-50);
+
+    Assert.areEqual("", beforeTheDistance);
+    Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
+  public async waitsForTheLiftHoweverLongTheFingersRestAndTheScrollEndsMeanwhile(): Promise<void> {
+    this.touch();
+    this.move(-120);
+    this.swipe.settle();
+    await this.passAsync(5000);
+    this.swipe.begin();
+    this.move(-120);
+    this.swipe.settle();
+    await this.passAsync(5000);
+    const whileItRests = this.told.join(",");
+    this.swipe.notePhase(ScrollPhase.Lift);
+    await this.passAsync(30);
+
+    Assert.areEqual("show Back", whileItRests);
+    Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
+  @TestData(60, "show Back,show nothing")
+  @TestData(20, "show Back,show nothing,go Back")
+  public async letsTheScrollDecideWhenTheFingersLiftOnTheirWayBack(coast: number, expected: string): Promise<void> {
+    this.touch();
+    this.move(-330, 90);
+    await this.liftAsync();
+    const afterTheLift = this.told.join(",");
+    this.move(coast);
+    this.swipe.notePhase(ScrollPhase.End);
+    await this.endAsync();
+
+    Assert.areEqual("show Back", afterTheLift);
+    Assert.areEqual(expected, this.told.join(","));
+  }
+
+  @TestMethod
+  public async staysWhenThePagesLastWordAboutThePullBackComesAfterTheLift(): Promise<void> {
+    this.touch();
+    this.move(-300);
+    this.swipe.notePhase(ScrollPhase.Lift);
+    this.move(150);
+    await this.passAsync(30);
+    await this.endAsync();
+
+    Assert.areEqual("show Back,show nothing", this.told.join(","));
+  }
+
+  @TestMethod
+  public async goesTwoPagesForTwoQuickSwipesEvenWhenThePageChangesDuringTheSecond(): Promise<void> {
+    this.touch();
+    this.move(...WebViewHistorySwipeTests.FINGERS.map(t => -t));
+    await this.liftAsync();
+    this.touch();
+    this.move(-150);
+    this.swipe.leavePage();
+    this.swipe.begin();
+    this.move(-150);
+    const beforeTheLift = this.told.join(",");
+    await this.liftAsync();
+
+    Assert.areEqual("show Back,show nothing,go Back,show Back", beforeTheLift);
+    Assert.areEqual("show Back,show nothing,go Back,show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
+  public async goesRightAwayWhenTheNextTouchComesBeforeThePagesLastWord(): Promise<void> {
+    this.touch();
+    this.move(-300);
+    this.swipe.notePhase(ScrollPhase.Lift);
+    this.clock.advance(10);
+    this.swipe.notePhase(ScrollPhase.Begin);
+
+    Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
+  @TestData(1000, false)
+  @TestData(0, true)
+  public async dropsTheSwipeWhenThePageIsLeftForAnotherReasonOrItsFrameHasNoAnswerYet(time: number, isInner: boolean): Promise<void> {
+    this.touch();
+    this.move(-300);
+    await this.liftAsync();
+    await this.passAsync(time);
+    this.touch();
+    if (isInner)
+      this.inFrame(-300);
+    else
+      this.move(-300);
+    this.told.length = 0;
+    this.swipe.leavePage();
+    this.answers[0]?.resolve(false);
+    await this.liftAsync();
+
+    Assert.areEqual(isInner ? "" : "show nothing", this.told.join(","));
+  }
+
+  @TestMethod
+  public async staysWhenTheSystemTakesTheFingersForAnotherGesture(): Promise<void> {
+    this.touch();
+    this.move(-300);
+    this.swipe.notePhase(ScrollPhase.Cancel);
+    await this.endAsync();
+
+    Assert.areEqual("show Back,show nothing", this.told.join(","));
+  }
+
+  @TestMethod
+  public async goesOnWithASwipeWhenFingersOnlyRestOnTheTrackpadAfterIt(): Promise<void> {
+    this.touch();
+    this.move(-300);
+    this.swipe.notePhase(ScrollPhase.Lift);
+    this.swipe.notePhase(ScrollPhase.Cancel);
+    await this.passAsync(30);
+
+    Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
+  @TestData(ScrollPhase.Lift)
+  @TestData(ScrollPhase.Coast)
+  @TestData(ScrollPhase.End)
+  public async countsASwipeWhoseScrollBeginsBeforeTheSystemTellsOfItsFingers(before: ScrollPhase): Promise<void> {
+    this.swipe.notePhase(before);
+    this.clock.advance(1000);
+    this.swipe.begin();
+    this.swipe.settle();
+    this.swipe.notePhase(ScrollPhase.Begin);
+    await this.passAsync(5000);
+    this.move(-120);
+    this.swipe.begin();
+    this.move(-120);
+    await this.liftAsync();
+
+    Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
+  }
+
+  @TestMethod
+  public async goesOnceAFrameAnswersAfterTheLift(): Promise<void> {
+    this.touch();
+    this.swipe.settle();
+    this.inFrame(-300);
+    this.swipe.notePhase(ScrollPhase.Lift);
+    this.answers[0]?.resolve(false);
+    await WebViewHistorySwipeTests.drainAsync();
+    const afterTheAnswer = this.told.join(",");
+    await this.passAsync(30);
+
+    Assert.areEqual("show Back", afterTheAnswer);
     Assert.areEqual("show Back,show nothing,go Back", this.told.join(","));
   }
 
@@ -418,6 +603,23 @@ export class WebViewHistorySwipeTests {
   private async endAsync(): Promise<void> {
     this.swipe.settle();
     this.clock.advance(100);
+    await WebViewHistorySwipeTests.drainAsync();
+  }
+
+  private touch(): void {
+    this.clock.advance(100);
+    this.swipe.notePhase(ScrollPhase.Begin);
+    this.swipe.begin();
+  }
+
+  private async liftAsync(): Promise<void> {
+    this.swipe.notePhase(ScrollPhase.Lift);
+    this.swipe.notePhase(ScrollPhase.Coast);
+    await this.passAsync(30);
+  }
+
+  private async passAsync(milliseconds: number): Promise<void> {
+    this.clock.advance(milliseconds);
     await WebViewHistorySwipeTests.drainAsync();
   }
 

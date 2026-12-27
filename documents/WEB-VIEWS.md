@@ -417,14 +417,17 @@ A view with nothing to go back or forward to stays where it is.
   For two seconds after an agent's press of the same key or button, and when one comes before the page answered, it isn't clear whose press the page answers, so the view stays where it is.
   When the person presses twice before the page answered and it handles the first, the view stays where it is for both.
   A press whose page is left before it answered does nothing, and neither does a button let go on another page than the one it was pressed on.
-- A swipe with two fingers goes one page back or forward once it is 200 pixels long and its scroll ends, and a round arrow at the page's side shows before that that it will.
-  The engine doesn't tell when the fingers lift, so the scroll that follows a quick swipe by itself has to end first.
-  Going back under that length takes the arrow away, and the view stays where it is.
+- A swipe with two fingers goes one page back or forward once it is 200 pixels long and the fingers lift, and a round arrow at the page's side shows before that that it will.
+  A flick that is shorter when the fingers lift goes as soon as the scroll that follows it by itself reaches that length.
+  Fingers that pull back under that length take the arrow away, and the view stays where it is.
+  When they lift on their way back but still above it, the scroll that follows decides: the view moves only if that ends above the length too.
+  The scroll that follows a swipe never moves the view a second time.
+  The [fingers on the trackpad](ARCHITECTURE.md#code) are heard from macOS; an app that can't hear them waits until the scroll has ended by itself, about a second after a quick swipe.
   It counts only when it is mostly sideways, and when nothing under the pointer can scroll further that way as it begins; over a frame, the pages around it count too.
   A page that reaches its edge during the swipe keeps it; only the next one moves the view.
   A page keeps it by calling `preventDefault` for its `wheel` events, or with an `overscroll-behavior-x` other than `auto`.
   With no page to go to there is no arrow and nothing happens, and neither does it when macOS's own setting for swiping between pages is off.
-  Two quick swipes one after the other can go one page only, since the second is lost while the page changes.
+  Two quick swipes one after the other go two pages; the engine holds input back from a new page until it has painted, so the second can take about half a second longer.
   For two seconds after an agent's input to the view, no swipe counts.
   The script only listens and never holds a scroll back.
 - In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.

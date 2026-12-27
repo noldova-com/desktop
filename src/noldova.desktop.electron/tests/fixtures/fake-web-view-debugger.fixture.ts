@@ -41,7 +41,10 @@ export class FakeWebViewDebugger implements IWebViewDebugger {
     this.listeners.emit("detach", {}, "target closed");
   }
 
-  public sendCommand(method: string, params: object, sessionId: string = String.empty): Promise<unknown> {
+  public sendCommand(method: string, params: object, session?: string): Promise<unknown> {
+    if (session === String.empty)
+      return Promise.reject(new Error("Empty session id is not allowed"));
+    const sessionId = session ?? String.empty;
     if (sessionId.length > 0)
       this.framed.push(`${sessionId} ${method}`);
     this.sent.push(new SentDebuggerCommand(method, params));

@@ -67,7 +67,8 @@ export class WebViewFrameRoom {
   }
 
   private static async isKeptAroundAsync(guest: IWebViewContents, child: string, parent: IWebViewFrameWorld, question: string): Promise<boolean> {
-    const askAsync = async (method: string, params: object): Promise<JsonReader> => JsonReader.fromValue(await guest.debugger.sendCommand(method, params, parent.session));
+    const session = String.isNullOrWhitespace(parent.session) ? undefined : parent.session;
+    const askAsync = async (method: string, params: object): Promise<JsonReader> => JsonReader.fromValue(await guest.debugger.sendCommand(method, params, session));
     try {
       const owner = await askAsync(Resources.getFrameOwnerMethod, { [Resources.frameIdField]: child });
       const node = await askAsync(Resources.resolveNodeMethod, {
@@ -83,7 +84,7 @@ export class WebViewFrameRoom {
       return answer.readObject(Resources.resultField).readBoolean(Resources.valueField);
     }
     finally {
-      void guest.debugger.sendCommand(Resources.releaseObjectGroupMethod, { [Resources.objectGroupField]: Resources.historyWorld }, parent.session).catch(() => undefined);
+      void guest.debugger.sendCommand(Resources.releaseObjectGroupMethod, { [Resources.objectGroupField]: Resources.historyWorld }, session).catch(() => undefined);
     }
   }
 }

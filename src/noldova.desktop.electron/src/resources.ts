@@ -397,6 +397,9 @@ export class Resources {
   public static readonly swipeDrift: number = 20;
   public static readonly swipePauseTime: number = 150;
   public static readonly swipeEndTime: number = 100;
+  public static readonly swipeBeginTime: number = 50;
+  public static readonly swipeLiftTime: number = 30;
+  public static readonly swipeStepTime: number = 1000;
   public static readonly scrollPhaseAddonFile: string = "scroll-phase.node";
   public static readonly watchScrollsFunction: "watchScrolls" = "watchScrolls";
   public static readonly closeScrollWatchFunction: "closeWatch" = "closeWatch";
