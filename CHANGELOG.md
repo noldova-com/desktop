@@ -8,17 +8,23 @@ Each version's section is written by the pull request that changes the version, 
 
 **Quitting**
 
-- When the app can't quit or close a window within two seconds, it says why, and "Quit now" ends it at once; a save that fails is shown in the same place (#1583).
-  An app's own test doubles must add `powerMonitor` to `IElectron`.
+- When the app can't quit or close a window within two seconds, it says why; a save that fails is shown in the same place (#1583).
+  "Quit now" ends the app and waits three seconds at most for the runtime, and "Close now" closes only that window.
+  Either can lose what isn't saved.
+  An app's own classes and test doubles must add these members, or they no longer compile: `powerMonitor` to `IElectron`; `saveToCloseAsync`, `refresh` and `coverAsync` to `ICloseGuard`; `stay`, `exitNowAsync` and `watch` to `IQuitHost`; `endNowAsync` to `IRuntimeLauncher`.
+  `IQuitHost.stopAsync` takes two signals after the policy, and answers with a `StopResult` instead of a boolean.
+  `OpenWindow.saveAsync()` takes no kind any more and only saves: a caller that closes a window itself first checks that `askAsync()` answers `true`.
 
 **Web views**
 
-- A module hears when a video of its web view moves into picture in picture and leaves it, from the new event `PictureInPicture`.
+- A module hears when a video of its web view moves into picture in picture and leaves it, from the new event `WebViewEventKind.PictureInPicture`.
   "Back to tab" brings the app forward with that tab, and a page an agent uses can't move a video there (#1512).
 - A video of a web view can move into picture in picture from a row in its menu, and from a button on a playing video when the module's `webViews.json` has `"videoButton": true` (#1585).
-- A web view whose silent or paused video is in the small picture in picture window doesn't go to sleep; `sleepAsync` and `findAwakeReasonAsync` answer `PictureInPicture` (#1587).
+  A module that handles each action of the page's menu must add `WebViewMenuAction.OpenPictureInPicture`.
+- A web view whose silent or paused video is in the small picture in picture window doesn't go to sleep; `sleepAsync` and `findAwakeReasonAsync` can answer the new `WebViewSleepAnswer.PictureInPicture` (#1587).
   An app's own test doubles must add `canShowPictureInPicture` and `isShowingPictureInPicture` to `IWebViewMediaFlags`.
 - A web view that comes back from its kept session, after a sleep, a restart, a copy or a move, stands at the same text again, also when its page adds something at its top while it loads (#1592).
+  It does so when the page has that text only once; otherwise the view stands at the same distance from the top, as before.
 - Cancelling a paused download no longer ends another one that runs (#1564).
 
 **Modules**
@@ -33,6 +39,7 @@ Each version's section is written by the pull request that changes the version, 
 **Windows**
 
 - A click on a notification of the operating system opens it with no window open too, and new ones show then (#1531).
+  The `open` function an app gives to `SystemNotifier` gets the whole `Notification` instead of its id, which is `notification.id`.
 - A notification that waits for room no longer pops up after it was read or silenced, and a warning that takes the place of an information stays (#1539).
 - Clicking through a list that opens in a preview tab, such as changed files, no longer flashes an empty page between two items (#1572).
 - Next, Previous, Close and moving a tab go by the tabs that show, and the documents of a module that is off keep their tabs (#1538).
@@ -44,7 +51,7 @@ Each version's section is written by the pull request that changes the version, 
 
 **Building an app**
 
-- With `NOLDOVA_DESKTOP_KEPT_ADDONS` set to a folder, a machine that builds often keeps the Windows addons it compiled and takes them again when nothing they are made from changed (#1554).
+- With `NOLDOVA_DESKTOP_KEPT_ADDONS` set to a folder, a machine that builds often, outside GitHub Actions, keeps the Windows addons it compiled and takes them again when nothing they are made from changed (#1554).
 - The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.135 <0.1.0`.
 
 ## 0.0.89
