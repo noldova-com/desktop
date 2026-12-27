@@ -28,5 +28,5 @@ export class OfferedSettingsService {
     const definitions = this.settings.definitions().flatMap(t => t.name.text === Resources.timeFormatSetting ? [this.clock.definition, t]
       : t.name.text === Resources.hideDockSetting && !isTrayIconOn ? [] : [t]);
     return this.updates.state().kind === UpdateStateKind.Off ? definitions.filter(t => t.page !== Resources.aboutPage) : definitions;
-  });
+  }, { equal: (one, other) => one.length === other.length && one.every((t, index) => t === other[index]) });
 }

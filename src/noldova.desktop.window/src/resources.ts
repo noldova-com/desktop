@@ -110,6 +110,7 @@ export class Resources {
   public static readonly shortcutRowSelector: string = `tr[${Resources.commandAttribute}]`;
   public static readonly focusedShortcutRowSelector: string = `${Resources.shortcutRowSelector}:focus-within`;
   public static readonly shortcutKeyClass: string = "nol-shortcut-key";
+  public static readonly shortcutKeySelector: string = ".nol-shortcut-key";
   public static readonly noSelectionDirection: "none" = "none";
   public static readonly dockingPlateGuides: number = 3;
   public static readonly titleParameterName: string = "title";

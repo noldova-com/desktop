@@ -421,9 +421,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A query that starts with `>` searches the commands alone, for the text after it; `>` alone lists the recent commands, then every other command by title.
 - Up and Down move the selection and Enter opens the selected row; the footer says so, with "Type > for commands only" at its end.
 - Noldova Desktop's own sources come last, Commands and then Settings.
-  Settings lists what Settings offers at that moment, so a setting it leaves out isn't found.
+  Settings lists what Settings offers at that moment, so a setting it leaves out isn't found, and an open search follows each change of it.
   Commands lists every enabled command and the main menu's rows; its recent items are the commands last run from the search, as many as the shared setting `desktop.recentCommandCount` asks, 5 by default.
   Settings lists every setting the Settings page shows, has no recent items, and opening one opens Settings at that setting.
+  A result whose setting is gone by then opens its page alone, and the one for the key bindings puts the focus on the first command's key.
 
 ### Search sources
 

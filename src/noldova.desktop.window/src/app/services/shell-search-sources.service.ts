@@ -46,6 +46,7 @@ export class ShellSearchSourcesService {
   ].sort((a, b) => a.item.title.localeCompare(b.item.title) || a.detail.localeCompare(b.detail)));
 
   public readonly commandsChanged: Signal<readonly unknown[]> = this.entries;
+  public readonly settingsChanged: Signal<readonly unknown[]> = computed(() => [this.offered.definitions(), this.rows.rows()]);
   public readonly commandsSource: SearchSourceContribution = new SearchSourceContribution(Resources.commandsSearchSource, Resources.commandsSearchLabel,
     Resources.commandsPlaceholderName, Resources.commandsSearchLabel, Resources.recentCommandsHeading, Resources.commandsSearchGlyph,
     () => Promise.resolve(this.recentCommands()), query => Promise.resolve(this.searchCommands(query)));
@@ -65,19 +66,22 @@ export class ShellSearchSourcesService {
 
   private searchSettings(query: string): SearchAnswer {
     return ShellSearchSourcesService.answerOf(query, [
-      ...this.offered.definitions().map(t => this.settingCandidate(t.name.text, t.page, t.title, t.name.text)),
-      ...this.rows.rows().map(t => this.settingCandidate(Resources.formatSearchRowId(t.page, t.row.id), t.page, t.row.title, t.row.id))
+      ...this.offered.definitions().map(t => this.settingCandidate(t.name.text, t.page, t.title, t.name.text,
+        () => this.offered.definitions().some(u => u.name.text === t.name.text))),
+      ...this.rows.rows().map(t => this.settingCandidate(Resources.formatSearchRowId(t.page, t.row.id), t.page, t.row.title, t.row.id,
+        () => this.rows.rows().some(u => u.page === t.page && u.row.id === t.row.id)))
     ]);
   }
 
-  private settingCandidate(id: string, page: string, title: string, setting: string): { readonly title: string; readonly detail: string; readonly create: (match: CommandMatch) => SearchResult } {
+  private settingCandidate(id: string, page: string, title: string, setting: string,
+    isListed: () => boolean): { readonly title: string; readonly detail: string; readonly create: (match: CommandMatch) => SearchResult } {
     const shown = Resources.formatSettingSearchTitle(page, title);
     const detail = Resources.formatSettingSearchDetail(page);
     return {
       title: shown,
       detail,
       create: (match: CommandMatch) => new SearchResult(id, shown, detail, () => {
-        this.pages.open(page, setting);
+        this.pages.open(page, isListed() ? setting : null);
         return Promise.resolve();
       }, ShellSearchSourcesService.rangeOf(match.titleMatches), ShellSearchSourcesService.rangeOf(match.detailMatches))
     };

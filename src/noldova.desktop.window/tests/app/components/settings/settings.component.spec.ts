@@ -1569,6 +1569,19 @@ describe("SettingsComponent", () => {
     expect(document.activeElement?.closest("nol-tree")).not.toBeNull();
   });
 
+  it("focuses the first command's key, not Reset all, for the key bindings a search asks for, marking no row", async () => {
+    settings.sets.set(new Set(["desktop.keyBindings"]));
+    render();
+    await fixture.whenStable();
+    TestBed.inject(SettingsPageService).open("Keyboard shortcuts", "desktop.keyBindings");
+    TestBed.tick();
+    await fixture.whenStable();
+
+    expect(DomFixture.oneOf(element(), ".nol-shortcuts-reset-all", HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement === DomFixture.one(element(), ".nol-shortcut-key")).toBe(true);
+    expect(element().querySelector(".nol-setting-row-found")).toBeNull();
+  });
+
   it("leaves the focus where the person changes a setting when that offers one a search asked for earlier", async () => {
     settings.definitions.set([...SettingsFixture.all, SettingsFixture.trayIcon, SettingsFixture.hideDock]);
     settings.values.set(new Map([["desktop.trayIcon", false]]));

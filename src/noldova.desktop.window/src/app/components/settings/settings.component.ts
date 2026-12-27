@@ -273,6 +273,10 @@ export class SettingsComponent {
 
   private reveal(id: string): void {
     const column = this.column().nativeElement;
+    if (id === Resources.keyBindingsSetting) {
+      this.focusControl(this.firstControl(column, Resources.shortcutKeySelector));
+      return;
+    }
     const find = (): boolean => {
       const row = column.querySelector(Resources.formatAttributeSelector(Resources.settingAttribute, CSS.escape(id)));
       if (Object.isNull(row))

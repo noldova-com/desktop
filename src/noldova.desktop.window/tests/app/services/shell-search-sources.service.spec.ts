@@ -22,12 +22,15 @@ import { UpdateState } from "../../../src/app/models/update-state";
 import { ClockSettingService } from "../../../src/app/services/clock-setting.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { MenuBarService } from "../../../src/app/services/menu-bar.service";
+import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { RecentCommandsService } from "../../../src/app/services/recent-commands.service";
+import { SearchService } from "../../../src/app/services/search.service";
 import { SettingsPageService } from "../../../src/app/services/settings-page.service";
 import { SettingsRowsService } from "../../../src/app/services/settings-rows.service";
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { ShellSearchSourcesService } from "../../../src/app/services/shell-search-sources.service";
 import { UpdateService } from "../../../src/app/services/update.service";
+import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { SettingsFixture } from "../../fixtures/settings.fixture";
 
 describe("ShellSearchSourcesService", () => {
@@ -71,6 +74,8 @@ describe("ShellSearchSourcesService", () => {
         { provide: SettingsService, useValue: { definitions: signal(definitions), values } },
         { provide: ClockSettingService, useValue: { definition: SettingsFixture.define("desktop.clock", "Clock", "Which clock the window shows.", SettingsFixture.mode.type, "System", "General", "Time") } },
         { provide: UpdateService, useValue: { state: () => new UpdateState(updateKind(), null, null, null, null, false) } },
+        { provide: PreloadBridgeService, useValue: { logError: () => undefined } },
+        { provide: WindowPartHostService, useValue: { searchSources: signal([]) } },
         { provide: RecentCommandsService, useValue: { ids: recentIds, record: (id: string) => recorded.push(id) } },
         { provide: SettingsPageService, useValue: { open: (page: string, setting: string | null) => opened.push([page, setting]) } },
         {
@@ -155,6 +160,27 @@ describe("ShellSearchSourcesService", () => {
     values.set(new Map([["desktop.trayIcon", true]]));
 
     expect([off, await findAsync()]).toEqual([[], ["desktop.hideDockWithoutWindows"]]);
+  });
+
+  it("follows what Settings offers while a search stays open under one query, and opens a result whose setting went away at its page alone", async () => {
+    values.set(new Map([["desktop.trayIcon", true]]));
+    const session = TestBed.runInInjectionContext(() => TestBed.inject(SearchService).createSession());
+    const found = (): readonly string[] => session.groups().flatMap(t => t.rows.map(u => u.result.id));
+    session.search("dock");
+    await expect.poll(found).toEqual(["desktop.hideDockWithoutWindows"]);
+    const listed = session.groups()[0]?.rows[0]?.result;
+
+    await listed?.openAsync();
+    values.set(new Map([["desktop.trayIcon", false]]));
+    await listed?.openAsync();
+    TestBed.tick();
+    await expect.poll(found).toEqual([]);
+    values.set(new Map([["desktop.trayIcon", true]]));
+    TestBed.tick();
+    await expect.poll(found).toEqual(["desktop.hideDockWithoutWindows"]);
+    session.close();
+
+    expect(opened).toEqual([["Notifications", "desktop.hideDockWithoutWindows"], ["Notifications", null]]);
   });
 
   it("finds the rows a page lists by their page and title, apart from a setting of the same id, and opens Settings at the row", async () => {
