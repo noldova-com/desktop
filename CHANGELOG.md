@@ -4,6 +4,26 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.91
+
+**Quitting**
+
+- A module can keep a draft's text on the device when the app has to quit before it's saved (#1583).
+  `registerUnsavedText()` takes a function that reads the draft as a `KeptText`; `readKeptTextsAsync()` gives a module its kept texts back at the next start, and `forgetKeptTextAsync()` drops one that is saved.
+  The dialog names a text that is kept, and "Quit now" is then its default.
+  An app's own test doubles must add `readKeptTextsAsync` and `forgetKeptTextAsync` to `IWindowPartContext`.
+  `QuitNotice.ofWait` and `QuitNotice.ofFailures` also take the kept texts, and `ofFailures` whether other text is lost.
+- Closing the last window while it asks about running work cancels the quit and keeps the window (#1583).
+
+**Web views**
+
+- A module can show the person that a page waits for a security key and let them cancel, with `securityKeys` in `webViews.json` (#1607).
+  On macOS and Linux a page now hears that the computer has no passkeys, and without the switch a request for a security key is refused at once.
+  A module that handles each kind of event must add `WebViewEventKind.SecurityKeyRequested` and `WebViewEventKind.SecurityKeySettled`.
+  An app's own test doubles must add `answerSecurityKeyAsync` to `IWebViewHandle`.
+- The rules for service workers are in place before any is allowed (#1415).
+  Websites still can't register one.
+
 ## 0.0.90
 
 **Quitting**
