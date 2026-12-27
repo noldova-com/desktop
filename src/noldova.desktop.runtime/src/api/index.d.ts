@@ -10539,9 +10539,11 @@ export interface IRuntimePartContext {
    * its entries away, as the part's deactivation does. The app shows the
    * first ten entries of all its modules, in the modules' order.
    *
-   * @param entries The entries, in the order they show.
-   * @throws {ArgumentException} When an entry isn't named after the module, or
-   * two have the same name; the list set before stays.
+   * @param entries The entries, in the order they show. They are copied, so a
+   * later change of a command's arguments changes no row.
+   * @throws {ArgumentException} When an entry isn't named after the module,
+   * two have the same name, or one's arguments have grown so that its wire form
+   * has more than 65,536 characters; the list set before stays.
    * @throws {LauncherCommandNotAllowedException} When a command is neither the
    * module's own nor a dependency's; the list set before stays.
    *
@@ -15692,9 +15694,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
   /**
    * See {@link IRuntimePartContext.setLauncherEntries}.
    *
-   * @param entries The entries, in the order they show.
-   * @throws {ArgumentException} When an entry isn't named after the module, or
-   * two have the same name; the list set before stays.
+   * @param entries The entries, in the order they show. They are copied, so a
+   * later change of a command's arguments changes no row.
+   * @throws {ArgumentException} When an entry isn't named after the module,
+   * two have the same name, or one's arguments have grown so that its wire form
+   * has more than 65,536 characters; the list set before stays.
    * @throws {LauncherCommandNotAllowedException} When a command is neither the
    * module's own nor a dependency's; the list set before stays.
    *
@@ -17744,10 +17748,12 @@ export declare class LauncherEntries {
   public get report(): LauncherReport;
 
   /**
-   * Replaces a module's entries.
+   * Replaces a module's entries with copies of these.
    *
    * @param owner The module's id.
    * @param entries The module's entries; an empty list takes them away.
+   * @throws {ArgumentException} When an entry's wire form has more than 65,536
+   * characters by now; the list set before stays.
    * @example
    * ```ts
    * import type { LauncherEntry } from "@noldova/desktop.protocol";

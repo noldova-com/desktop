@@ -3588,9 +3588,9 @@ export declare class LauncherEntry {
    * @param name The entry's name, owned by its module.
    * @param title What the row says.
    * @param open The command that choosing the row runs in a window.
-   * @param image The row's icon, a whole PNG of 16 by 16 pixels as a data URL
-   * of at most 21,870 characters, which holds 16 KB; `null`, the default, for
-   * none.
+   * @param image The row's icon, a whole PNG of 16 by 16 pixels and at most
+   * 16,384 bytes as a data URL; `null`, the default, for none. Each chunk's
+   * checksum must be right, and one must hold image data.
    * @param iconFile The full path of the `.ico` file that the jump list on
    * Windows shows, which Windows reads itself, so it lies outside `app.asar`;
    * `null`, the default, for the app's own icon.

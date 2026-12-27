@@ -177,9 +177,17 @@ export class Resources {
   public static readonly workCountInvalid: string = "A count of work must be a whole number from 1.";
   public static readonly workSequenceInvalid: string = "The work's sequence must be a whole number from 0.";
   public static readonly launcherSequenceInvalid: string = "The launcher entries' sequence must be a whole number from 0.";
-  public static readonly launcherImageInvalid: string = "A launcher entry's image must be a whole PNG of 16 by 16 pixels as a data URL of at most 21,870 characters.";
-  public static readonly launcherImagePattern: RegExp =
-    /^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQ.*(?:AAAAAElFTkSuQmCC|AAAABJRU5ErkJggg==|AAAAASUVORK5CYII=)$/u;
+  public static readonly launcherImageInvalid: string = "A launcher entry's image must be a whole PNG of 16 by 16 pixels as a data URL, with its image data and of at most 16,384 bytes.";
+  public static readonly launcherImageStart: string = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQ";
+  public static readonly launcherImageDataMark: string = ",";
+  public static readonly launcherImageByteLimit: number = 16_384;
+  public static readonly base64Alphabet: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  public static readonly base64PaddingPattern: RegExp = /=+$/u;
+  public static readonly pngSignatureLength: number = 8;
+  public static readonly pngChunkFrameLength: number = 12;
+  public static readonly pngDataChunk: number = 0x49444154;
+  public static readonly pngEndChunk: number = 0x49454e44;
+  public static readonly pngChecksumPolynomial: number = 0xedb88320;
   public static readonly launcherEntryTooLong: string = "A launcher entry's wire form must have at most 65,536 characters, so that a full list fits in one message.";
   public static readonly launcherEntryLengthLimit: number = 65_536;
   public static readonly launcherImageLengthLimit: number = 21_870;
