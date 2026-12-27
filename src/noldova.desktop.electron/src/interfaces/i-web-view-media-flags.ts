@@ -15,4 +15,6 @@ export interface IWebViewMediaFlags {
   readonly canLoop: boolean;
   readonly isControlsVisible: boolean;
   readonly canToggleControls: boolean;
+  readonly canShowPictureInPicture: boolean;
+  readonly isShowingPictureInPicture: boolean;
 }

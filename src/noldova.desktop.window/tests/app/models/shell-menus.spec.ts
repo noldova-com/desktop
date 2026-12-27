@@ -27,7 +27,7 @@ describe("ShellMenus", () => {
       ["desktop.pageLink", false, ["desktop.copyLinkAddress"]],
       ["desktop.pagePicture", false, ["desktop.copyPicture", "desktop.copyPictureAddress"]],
       ["desktop.pageMedia", false, ["desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia", "desktop.loopMedia", "desktop.stopLoopingMedia",
-        "desktop.showMediaControls", "desktop.hideMediaControls"]],
+        "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.openPictureInPicture"]],
       ["desktop.pageMediaAddress", false, ["desktop.copyVideoAddress", "desktop.copySoundAddress"]],
       ["desktop.pageSpelling", true, []],
       ["desktop.pageEditing", false, ["desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage"]],

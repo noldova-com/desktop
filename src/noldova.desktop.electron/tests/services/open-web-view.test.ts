@@ -7431,6 +7431,30 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async putsTheTextARestoredPageStoodAtBackInItsPlaceAndGoesByTheScrollWhenThePageHasItNoMoreOrDidNotTellIt(): Promise<void> {
+    const anchor = { tag: "p", check: 7, top: -4.5 };
+    const results: string[] = [];
+    for (const [told, answer, shown] of [[anchor, true, 300], [anchor, true, 1200], [anchor, false, 300], [anchor, null, 0], [null, true, 0], ["loading", true, 0]] as const) {
+      const harness = await OpenWebViewTests.showAsync();
+      const fresh = OpenWebViewTests.rendererless();
+      OpenWebViewTests.scrolled(harness.contents, 0, 1200);
+      OpenWebViewTests.scrolled(fresh, 0, shown);
+      harness.contents.loading = told === "loading";
+      harness.contents.onIsolated = () => Promise.resolve(told);
+      fresh.onIsolated = () => Object.isNull(answer) ? Promise.reject(new Error("The page went away.")) : Promise.resolve(answer);
+      await harness.open.keepAsync();
+      OpenWebViewTests.destroy(harness);
+
+      await harness.open.bindAsync(fresh, true);
+      await OpenWebViewTests.drainAsync();
+      const scripts = fresh.isolated.map(t => t.includes(JSON.stringify(anchor)) ? "anchor" : t);
+      results.push(`${scripts.join(",")}:${harness.logs.length}`);
+    }
+
+    Assert.areEqual("anchor:0|anchor:0|anchor:1|anchor,1998 scrollTo(0, 1200):1|1998 scrollTo(0, 1200):0|1998 scrollTo(0, 1200):0", results.join("|"));
+  }
+
+  @TestMethod
   public async scrollsNoRestoredPageBackOnceAnInputANavigationOrARedirectCameWhileItLoadedOrItsPageIsGoneOrUnreadButDoesAfterAPointerMove(): Promise<void> {
     const results: string[] = [];
     for (const step of ["mouseMove", "keyDown", "navigate", "redirect", "unread", "gone", "unreadAndGone", "close"]) {
@@ -9275,8 +9299,8 @@ export class OpenWebViewTests {
     const last = harness.record.lastWrite;
     harness.open.dropSession();
 
-    Assert.areEqual('https://example.com/a 0 {"x":0,"y":40}', committed);
-    Assert.areEqual('https://example.com/a 0 {"x":0,"y":80}', scrolled);
+    Assert.areEqual('https://example.com/a 0 {"x":0,"y":40,"anchor":null}', committed);
+    Assert.areEqual('https://example.com/a 0 {"x":0,"y":80,"anchor":null}', scrolled);
     Assert.areEqual("https://example.com/a https://example.com/b 1 null", last);
     Assert.areEqual(1, harness.record.drops);
   }
@@ -9284,6 +9308,7 @@ export class OpenWebViewTests {
   @TestMethod
   @TestData("loading", "NoPage")
   @TestData("sound", "Sound")
+  @TestData("small window", "PictureInPicture")
   @TestData("camera", "DevicesInUse")
   @TestData("upload", "Sending")
   @TestData("pop-up", "PopUp")
@@ -9616,6 +9641,9 @@ export class OpenWebViewTests {
         break;
       case "sound":
         contents.isAudible = true;
+        break;
+      case "small window":
+        contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteVideo", executionContextId: 1, payload: "Entered" });
         break;
       case "camera":
         void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);

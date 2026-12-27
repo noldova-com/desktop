@@ -81,6 +81,21 @@ export class WebViewSmallVideoTests {
   }
 
   @TestMethod
+  public async saysThatAVideoIsOutUntilItIsSettledThatItLeft(): Promise<void> {
+    const states = [this.video.isOut];
+    this.note(WebViewVideoNote.Entered);
+    states.push(this.video.isOut);
+    this.note(WebViewVideoNote.PlaysOn);
+    states.push(this.video.isOut);
+    await this.passAsync(150);
+    states.push(this.video.isOut);
+    this.note(WebViewVideoNote.Entered);
+    this.video.reset();
+
+    Assert.areEqual("false,true,true,false,false", [...states, this.video.isOut].join(","));
+  }
+
+  @TestMethod
   public asksNoPageBackWhenTheNextVideoFollows(): void {
     this.note(WebViewVideoNote.Entered);
     this.note(WebViewVideoNote.PlaysOn);
@@ -459,6 +474,23 @@ export class WebViewSmallVideoTests {
 
       Assert.isFalse(page.isLooking);
       Assert.areEqual("", page.notes.join(","));
+    }
+    finally {
+      page.restore();
+    }
+  }
+
+  @TestMethod
+  public hidesTheVideoButtonAtOnceWhenAnAgentTakesTheView(): void {
+    const page = new FakeVideoPage();
+    try {
+      page.judge(false);
+      page.noteHiddenButton();
+      Assert.areEqual("", page.notes.join(","));
+
+      page.judge(true);
+
+      Assert.areEqual("Button hidden", page.notes.join(","));
     }
     finally {
       page.restore();

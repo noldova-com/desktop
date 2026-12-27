@@ -13,6 +13,7 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { PdfDocument } from "./fixtures/pdf-document.ts";
 import { WebViewFormsFixture } from "./fixtures/web-view-forms.fixture.ts";
+import { WebViewVideoFixture } from "./fixtures/web-view-video.fixture.ts";
 
 const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
 
@@ -64,6 +65,30 @@ test.describe("a sleeping web view", () => {
     await expect(forms.sessions.title).toHaveText("First");
   });
 
+  for (const [name, kind, before, isFound, after] of [
+    ["adds something at its top once it has scrolled", "", "Line 60 at 10", true, "Line 60 at 10"],
+    ["says other times beside its lines", "times", "Line 60 at 10", true, "Line 60 at 10"],
+    ["has a scrolled box at the top of the view", "box", "Line 60 at 50", true, "Line 60 at 50"],
+    ["has an editable area at the top of the view", "editable", "Line 60 at 50", true, "Line 60 at 50"],
+    ["has bars that stay in place", "bars", "Line 60 at 10", true, "Line 60 at 10"],
+    ["has a form with a field named children", "form", "Line 60 at 10", true, "Line 60 at 10"],
+    ["draws the text at the top no more", "closed", "Line 60 at 50", false, "Line 60 at 10"],
+    ["has the text at the top no more", "gone", "Line 60 at 50", false, "Line 60 at 50"],
+    ["restores its scroll itself", "manual", "Line 60 at 10", false, "Line 13 at 20"]
+  ] as const)
+    test(`a page that ${name} comes back ${isFound ? "at the same line" : "by its scroll"}`, async ({ mainProcess }) => {
+      await forms.sessions.showLateAsync(kind);
+      await expect.poll(() => forms.sessions.readLineAsync()).toBe(before);
+      const readAnswersAsync = await forms.sessions.watchTextsAsync();
+      expect(await sleepAsync(mainProcess)).toBe("Asleep");
+
+      await wakeAsync(mainProcess);
+
+      await expect(forms.sessions.title).toHaveText("Late");
+      await expect.poll(readAnswersAsync).toEqual([isFound]);
+      await expect.poll(() => forms.sessions.readLineAsync()).toBe(after);
+    });
+
   test("a site taken out while it sleeps doesn't come back", async ({ mainProcess }) => {
     expect(await sleepAsync(mainProcess)).toBe("Asleep");
 
@@ -101,6 +126,17 @@ test.describe("a sleeping web view", () => {
     expect(await sleepAsync(mainProcess, true), "back in the page").toBe("TypedText");
     await forms.sessions.runAsync<null>("field.value = '', null");
     expect(await sleepAsync(mainProcess)).toBe("Asleep");
+  });
+
+  test("a page whose silent or paused video is in the small window stays awake until the video is back", async ({ mainProcess }) => {
+    expect(await WebViewVideoFixture.moveNewOutAsync(mainProcess)).toBe("moved");
+    await expect.poll(() => sleepAsync(mainProcess, true)).toBe("PictureInPicture");
+    await forms.sessions.runAsync<null>("video.pause(), null");
+    expect(await sleepAsync(mainProcess)).toBe("PictureInPicture");
+    expect(await forms.sessions.runAsync("document.pictureInPictureElement === video && video.paused")).toBe(true);
+
+    await forms.sessions.runAsync<null>("document.exitPictureInPicture().then(() => null)");
+    await expect.poll(() => sleepAsync(mainProcess)).toBe("Asleep");
   });
 
   test("a PDF nobody changed falls asleep, and one the person filled in stays awake", async ({ mainProcess }) => {

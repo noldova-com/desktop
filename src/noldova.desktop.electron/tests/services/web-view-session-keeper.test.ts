@@ -53,7 +53,7 @@ export class WebViewSessionKeeperTests {
     await Condition.waitAsync(() => record.writes.length === 2);
 
     Assert.areEqual(0, early);
-    Assert.areEqual('b 0 {"x":0,"y":5}', record.lastWrite);
+    Assert.areEqual('b 0 {"x":0,"y":5,"anchor":null}', record.lastWrite);
     Assert.areEqual("2000,2000,2000", clock.waits.join(","));
   }
 
@@ -87,7 +87,7 @@ export class WebViewSessionKeeperTests {
     const other = record.lastWrite;
     keeper.saveLast(null);
 
-    Assert.areEqual('z a 1 {"x":0,"y":70}', same);
+    Assert.areEqual('z a 1 {"x":0,"y":70,"anchor":null}', same);
     Assert.areEqual("a b 1 null", other);
     Assert.areEqual(2, record.writes.length);
   }
@@ -261,7 +261,7 @@ export class WebViewSessionKeeperTests {
     const copy = keeper.copy(WebViewSessionKeeperTests.session(["a"]));
 
     Assert.isNull(keeper.name);
-    Assert.areEqual('{"x":0,"y":40}', JSON.stringify(copy?.scroll));
+    Assert.areEqual('{"x":0,"y":40,"anchor":null}', JSON.stringify(copy?.scroll));
   }
 
   @TestMethod

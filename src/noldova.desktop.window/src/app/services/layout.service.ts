@@ -109,9 +109,10 @@ export class LayoutService {
     computation: (source, previous) => new LayoutGeometry(source.width, source.height, source.layout, source.registry, source.metrics ?? LayoutMetrics.none, source.iconSides,
       new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.closedSides ?? new Set(), source.kept))
   });
+  public readonly available: Signal<Layout> = computed(() => this.layoutState().withVisibleTabs(this.registryState()));
   public readonly currentGroup: Signal<TabGroup> = computed(() => {
     const id = this.currentGroupId();
-    return (Object.isNull(id) ? null : this.layoutState().group(id)) ?? this.layoutState().documents;
+    return (Object.isNull(id) ? null : this.available().group(id)) ?? this.available().documents;
   });
 
   public constructor() {
@@ -203,9 +204,13 @@ export class LayoutService {
       t.open();
   }
 
+  public activeAfterClose(groupId: number): Tab | null {
+    return this.available().group(groupId)?.active ?? this.currentGroup().active;
+  }
+
   public openInCurrentGroup(tab: Tab): void {
     const current = this.currentGroup();
-    const group = current.accepts(tab) ? current : this.layoutState().documents;
+    const group = current.accepts(tab) ? current : this.available().documents;
     this.place(tab, new TabDropTarget(group.id, group.tabs.length));
     this.activate(tab);
   }
@@ -228,7 +233,7 @@ export class LayoutService {
   }
 
   public place(tab: Tab, target: DropTarget): void {
-    this.update(target.place(this.layoutState(), tab));
+    this.update(target.place(this.layoutState(), tab, this.available()));
     this.keepShown(tab);
   }
 
@@ -413,10 +418,11 @@ export class LayoutService {
     }
   }
 
-  private update(layout: Layout): void {
+  private update(changed: Layout): void {
     const from = this.layoutState();
-    if (layout === from)
+    if (changed === from)
       return;
+    const layout = changed.selectShown(from, this.registryState());
     for (const listener of [...this.changeListeners])
       listener(from, layout);
     this.layoutState.set(layout);

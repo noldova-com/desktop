@@ -7,36 +7,43 @@
  */
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 
 import { Resources } from "../resources.ts";
 import { NpmFakeRun } from "./fixtures/npm-fake-run.fixture.ts";
-import { NpmFakeFixture } from "./fixtures/npm-fake.fixture.ts";
+import { NpmInstallFakeFixture } from "./fixtures/npm-install-fake.fixture.ts";
 import { NpmLogsFixture } from "./fixtures/npm-logs.fixture.ts";
+import { WorkflowShellsFixture } from "./fixtures/workflow-shells.fixture.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
-const ARGUMENTS = ["ci", "--no-audit", "--no-fund"];
+const INSTALL = WorkflowStepFixture.readRun("package-app.yml", "Install the dependencies");
+const CALL = "ci --no-audit --no-fund";
 const HEADER = Resources.npmCiDropped([], 5000).trimEnd();
+const shells = await WorkflowShellsFixture.startAsync(13);
+
+after(async () => {
+  await shells[Symbol.asyncDispose]();
+});
 
 class InstallOutcome {
   public readonly status: number | null;
   public readonly calls: readonly string[];
   public readonly output: string;
   public readonly sleeps: readonly string[];
-  public readonly starts: readonly string[];
+  public readonly errors: string;
 
-  public constructor(status: number | null, calls: readonly string[], output: string, sleeps: readonly string[], starts: readonly string[]) {
+  public constructor(status: number | null, calls: readonly string[], output: string, sleeps: readonly string[], errors: string) {
     this.status = status;
     this.calls = calls;
     this.output = output;
     this.sleeps = sleeps;
-    this.starts = starts;
+    this.errors = errors;
   }
 
   public static async runAsync(plan: readonly NpmFakeRun[], ending: string = "\n", stallSeconds: number = 0): Promise<InstallOutcome> {
-    await using npm = await NpmFakeFixture.createAsync(plan, ending, stallSeconds);
-    const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("package-app.yml", "Install the dependencies"), npm.folder, npm.bin, { BASH_ENV: npm.functions });
-    return new InstallOutcome(result.status, await npm.readCallsAsync(), result.output, await npm.readSleepsAsync(), await npm.readStartsAsync());
+    await using npm = await NpmInstallFakeFixture.createAsync(plan, ending, stallSeconds);
+    const result = await shells.take().runAsync(INSTALL, npm.folder, npm.bin, { BASH_ENV: npm.functions });
+    return new InstallOutcome(result.status, await npm.readCallsAsync(), result.output, await npm.readSleepsAsync(), result.errors);
   }
 }
 
@@ -45,7 +52,7 @@ describe("package-app.yml's install step", () => {
     const result = await InstallOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.STALLED), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)]);
 
     assert.equal(result.status, 0);
-    assert.deepEqual(result.calls, [JSON.stringify(ARGUMENTS), JSON.stringify(ARGUMENTS)]);
+    assert.deepEqual(result.calls, [CALL, CALL]);
     assert.equal(result.output, Resources.npmCiDropped(NpmLogsFixture.REQUESTS.slice(-5), 5000));
     assert.deepEqual(result.sleeps, ["5"]);
   });
@@ -137,10 +144,11 @@ describe("package-app.yml's install step", () => {
     assert.deepEqual(result.sleeps, []);
   });
 
-  it("starts one program for the logs' folder, then one for each npm ci and one to read a failed one's log, since each start is slow on Windows", async () => {
+  it("starts no program but npm, and no subshell, since a start can stand still for seconds on Windows", async () => {
     const result = await InstallOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.STALLED), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)]);
 
     assert.equal(result.status, 0);
-    assert.deepEqual(result.starts, ["mktemp", "ci", "grep", "ci"]);
+    assert.equal(result.errors, "");
+    assert.doesNotMatch(INSTALL, /\$\((?!\()|`/);
   });
 });

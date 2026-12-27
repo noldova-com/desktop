@@ -23,7 +23,8 @@ export class FakeRuntimeLauncher implements IRuntimeLauncher {
   public readonly logs: ((text: string) => void)[] = [];
   public onAttach: () => void = () => undefined;
   public onListening: (listener: IRuntimeClientListener) => void = () => undefined;
-  public onEndUnstopped: () => Promise<boolean> = () => Promise.resolve(false);
+  public onEndUnstopped: (signal: AbortSignal | undefined) => Promise<boolean> = () => Promise.resolve(false);
+  public onEndNow: () => Promise<boolean> = () => Promise.resolve(true);
 
   public constructor(...outcomes: (Error | FakeRuntimeConnection | Promise<FakeRuntimeConnection>)[]) {
     this.outcomes = outcomes;
@@ -43,9 +44,14 @@ export class FakeRuntimeLauncher implements IRuntimeLauncher {
     return this.answerAsync(`moveAside ${clientName} ${policy}`, listener);
   }
 
-  public endUnstoppedAsync(): Promise<boolean> {
+  public endUnstoppedAsync(signal?: AbortSignal): Promise<boolean> {
     this.calls.push("endUnstopped");
-    return this.onEndUnstopped();
+    return this.onEndUnstopped(signal);
+  }
+
+  public endNowAsync(): Promise<boolean> {
+    this.calls.push("endNow");
+    return this.onEndNow();
   }
 
   private answerAsync(call: string, listener: IRuntimeClientListener): Promise<IRuntimeConnection> {

@@ -7,7 +7,7 @@
  */
 
 import fs, { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readdir, rename } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { mock } from "node:test";
@@ -18,7 +18,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ModuleStatusList, QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import {
   BackupGuard, DatabaseDamagedException, DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
-  ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, RequestContext, SettingsService, StartProgress, StartupTimeline, type ToolFailure,
+  ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, ReadNotFinishedException, RequestContext, SettingsService, StartProgress, StartupTimeline, type ToolFailure,
   type ToolResult, ToolRisk, WorkTracker
 } from "@noldova/desktop.runtime";
 
@@ -26,6 +26,7 @@ import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { FullDiskFixture } from "../../fixtures/full-disk.fixture.js";
+import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { ModuleHostFixture } from "../../fixtures/module-host.fixture.js";
 import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
@@ -687,6 +688,37 @@ export class ModuleHostTests {
 
     Assert.areEqual("Failed", host.report.modules[0]?.state);
     Assert.throws(() => database?.readAll("SELECT title FROM notes"), Error);
+  }
+
+  @TestMethod
+  public async refusesAModulesReadsAndLetsGoOfItsDatabaseWhenItDeactivatesOrFailsToActivate(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const refused: Promise<ReadNotFinishedException>[] = [];
+    const read = (context: IRuntimePartContext): void => {
+      for (let i = 0; i < 2; i++)
+        refused.push(Assert.throwsAsync(() => context.database.readAllAsync?.("SELECT id FROM notes") ?? Promise.resolve([]), ReadNotFinishedException));
+    };
+    const notes = new RuntimePartFixture("notes", [], undefined, null, [ModuleDatabaseFixture.NOTES]);
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("failing", [], "failing-runtime"), ModuleHostFixture.declare("notes", [], "notes-runtime")],
+      new Map<string, IRuntimePart>([
+        ["failing-runtime", new RuntimePartFixture("failing", [], t => {
+          read(t);
+          throw new Error("activation failed");
+        }, null, [ModuleDatabaseFixture.NOTES])],
+        ["notes-runtime", notes]
+      ]), new MethodRegistry(), new TextOutputFixture(), folder.path);
+
+    await host.activateAsync(settings.service, settings.processes);
+    await rename(directory.locateModuleDatabase("failing"), path.join(folder.path, "failing.sqlite"));
+    if (!Object.isNull(notes.context))
+      read(notes.context);
+    await host.deactivateAsync();
+    await rename(directory.locateModuleDatabase("notes"), path.join(folder.path, "notes.sqlite"));
+
+    const files = (await Promise.all(refused)).map(t => path.basename(t.file)).join();
+    Assert.areEqual("failing.sqlite,failing.sqlite,notes.sqlite,notes.sqlite", files);
   }
 
   @TestMethod

@@ -282,6 +282,75 @@ describe("SearchSession", () => {
     expect([nothingYet, session.answeredText(), session.isSearching(), titles(session)]).toEqual([String.empty, "term ", true, [["Best match", "New terminal"]]]);
   });
 
+  it("under a filter names the text as typed only once that filter's source has answered, whatever the others found, and again under All", async () => {
+    session.choose("chat.chats");
+    session.search("term");
+    commands.answer(0, ["New terminal"]);
+    await settle();
+    const elsewhere = session.answeredText();
+    session.choose(null);
+    const underAll = session.answeredText();
+    session.moveFilter(1);
+    const back = session.answeredText();
+    chats.answer(0, ["Terminal tab freezes"]);
+    await settle();
+    const found = session.answeredText();
+    session.moveFilter(1);
+    const waiting = session.answeredText();
+    messages.answer(0, []);
+    await settle();
+
+    expect([elsewhere, underAll, back, found, waiting, session.answeredText()]).toEqual([String.empty, "term", String.empty, "term", String.empty, "term"]);
+  });
+
+  it("names no text for a query typed again until its new answers come", async () => {
+    session.search("term");
+    commands.answer(0, ["New terminal"]);
+    await settle();
+    session.search("terms");
+    session.search("term");
+    const again = session.answeredText();
+    commands.answer(2, ["New terminal"]);
+    await settle();
+
+    expect([again, session.answeredText()]).toEqual([String.empty, "term"]);
+  });
+
+  it("asks a source that comes while a query is open for its answer and its recent items, and shows them under its filter", async () => {
+    session.follow([messages.contribution, commands.contribution]);
+    session.search("term");
+    messages.answer(0, []);
+    commands.answer(0, []);
+    await settle();
+    const drafts = new FakeSource("chat.drafts", "Drafts", "Recent drafts");
+
+    session.follow([messages.contribution, commands.contribution, drafts.contribution]);
+    session.choose("chat.drafts");
+    const waiting = [session.isSearching(), session.answeredText()];
+    drafts.answer(0, ["Terms of use"]);
+    drafts.recent[0]?.resolve([result("Letter")]);
+    await settle();
+    const answered = [session.isSearching(), session.answeredText(), titles(session), session.filters().at(-1)?.count];
+    session.search(String.empty);
+
+    expect([drafts.searches.map(t => t.query), drafts.recent.length, messages.searches.length, commands.recent.length]).toEqual([["term"], 1, 1, 1]);
+    expect([waiting, answered]).toEqual([[true, String.empty], [false, "term", [["In Drafts", "Terms of use"]], 1]]);
+    expect(titles(session)).toEqual([["Recent drafts", "Letter"]]);
+  });
+
+  it("asks a source that comes only for its recent items while no query or only the commands are searched, and nothing once closed", () => {
+    const drafts = new FakeSource("chat.drafts", "Drafts", "Recent drafts");
+    const notes = new FakeSource("chat.notes", "Notes", null);
+    const late = new FakeSource("chat.late", "Late", "Recent late");
+    session.follow([commands.contribution, drafts.contribution]);
+    session.search(">tick");
+    session.follow([commands.contribution, drafts.contribution, notes.contribution]);
+    session.close();
+    session.follow([commands.contribution, drafts.contribution, notes.contribution, late.contribution]);
+
+    expect([drafts, notes, late].map(t => [t.recent.length, t.searches.length])).toEqual([[1, 0], [0, 0], [0, 0]]);
+  });
+
   it("logs a source's failed answer, keeps the others' groups, and shows no count for the failed source", async () => {
     session.search("term");
     const failure = new Error("The index is locked.");

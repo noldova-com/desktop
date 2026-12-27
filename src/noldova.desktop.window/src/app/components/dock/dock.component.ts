@@ -81,10 +81,9 @@ export class DockComponent {
 
   protected iconsOf(root: LayoutNode): readonly (readonly DockStripIcon[])[] {
     const groups = root.groups.map(t => [t, t.tabs.filter(u => u.isAvailable(this.layout.registry()) && !u.equals(this.layout.hidden()))] as const).filter(([, tabs]) => tabs.length > 0);
-    return groups.map(([group, tabs], position) => tabs.map((tab, order) => {
-      const index = group.tabs.findIndex(t => t.equals(tab));
-      const previous = order === 0 ? groups[position - 1]?.[0] : undefined;
-      const before = Object.isUndefined(previous) ? new TabDropTarget(group.id, index) : new TabDropTarget(previous.id, previous.tabs.length);
+    return groups.map(([group, tabs], position) => tabs.map((tab, index) => {
+      const previous = index === 0 ? groups[position - 1] : undefined;
+      const before = Object.isUndefined(previous) ? new TabDropTarget(group.id, index) : new TabDropTarget(previous[0].id, previous[1].length);
       return new DockStripIcon(group, tab, before, new TabDropTarget(group.id, index + 1));
     }));
   }

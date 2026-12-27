@@ -192,6 +192,9 @@ export class Resources {
   public static readonly launcherEntryTooLong: string = "A launcher entry's wire form must have at most 65,536 characters, so that a full list fits in one message.";
   public static readonly launcherEntryLengthLimit: number = 65_536;
   public static readonly launcherImageLengthLimit: number = 21_870;
+  public static readonly launcherIconFileInvalid: string = "A launcher entry's icon file must be the full path of an .ico file.";
+  public static readonly launcherIconFilePattern: RegExp = /^(?:[A-Za-z]:[\\/]|\\\\|\/).+\.ico$/iu;
+  public static readonly iconFileField: string = "iconFile";
   public static readonly blockedPortsSerialInvalid: string = "The blocked ports' serial must be a whole number from 0.";
   public static readonly blockedPortsInvalid: string = "The blocked ports must be a list of distinct whole numbers from 1 to 65535.";
   public static readonly keptForInvalid: string = "The number of other clients a runtime is kept for must be a whole number from 1.";
@@ -401,6 +404,7 @@ export class Resources {
   public static readonly popUpsField: string = "popUps";
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
+  public static readonly videoButtonField: string = "videoButton";
   public static readonly securityKeysField: string = "securityKeys";
   public static readonly accountsField: string = "accounts";
   public static readonly webViewKeyAccountsLimit: number = 100;

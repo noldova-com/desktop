@@ -49,6 +49,7 @@ import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import { JsonValueCheck } from "../models/json-value-check.js";
 import { PageBox } from "../models/page-box.js";
 import { QuitQuestion } from "../models/quit-question.js";
+import type { SaveFailure } from "../models/save-failure.js";
 import { SpellingOffer } from "../models/spelling-offer.js";
 import { StartupState } from "../models/startup-state.js";
 import { UpdateState } from "../models/update-state.js";
@@ -122,8 +123,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
-  public answerCloseAsync(requestId: string, isSaved: boolean): Promise<boolean> {
-    return this.bridge.answerClose(requestId, isSaved);
+  public answerCloseAsync(requestId: string, isSaved: boolean, failures: readonly SaveFailure[]): Promise<boolean> {
+    return this.bridge.answerClose(requestId, isSaved, failures.map(t => ({ title: t.title, text: t.text })));
   }
 
   public holdCloseAsync(requestId: string): Promise<boolean> {
@@ -335,13 +336,6 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public addToDictionaryAsync(word: string): Promise<boolean> {
     return this.bridge.addToDictionary(word);
-  }
-
-  public onNotificationOpened(listener: (id: string) => void): () => void {
-    return this.bridge.onNotificationOpened(t => {
-      if (Object.isString(t) && !String.isNullOrWhitespace(t))
-        listener(t);
-    });
   }
 
   public onBrowserLinksWaiting(listener: () => void): () => void {
@@ -886,7 +880,6 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFieldMenu))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.replaceMisspelling))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.addToDictionary))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onNotificationOpened))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onBrowserLinksWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.browserDefaults))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&

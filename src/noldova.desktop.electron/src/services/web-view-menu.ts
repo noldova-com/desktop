@@ -134,14 +134,12 @@ export class WebViewMenu {
       case WebViewMenuAction.CopyImage:
         guest.copyImageAt(shown.x, shown.y);
         return true;
+      case WebViewMenuAction.OpenPictureInPicture:
+        return await this.runAtPointAsync(guest, Resources.printWorld, Resources.formatVideoMoveScript, true);
       case WebViewMenuAction.Inspect:
         return await this.inspectAsync?.(shown.x, shown.y) === true;
-      default: {
-        const point = this.point;
-        const zoom = guest.getZoomFactor();
-        const script = Resources.formatMediaScript(point.x / zoom, point.y / zoom, offered);
-        return await guest.executeJavaScriptInNamedWorld(Resources.mediaWorld, script).catch(() => false) === true;
-      }
+      default:
+        return await this.runAtPointAsync(guest, Resources.mediaWorld, (x, y) => Resources.formatMediaScript(x, y, offered), false);
     }
   }
 
@@ -153,6 +151,12 @@ export class WebViewMenu {
     if (WebViewMenu.isFocusIn(guest, own) || !WebViewMenu.isFocusIn(guest, this.documents.slice(-1)))
       return false;
     return await this.focusFieldAsync(own, true);
+  }
+
+  private async runAtPointAsync(guest: IWebViewContents, world: string, format: (x: number, y: number) => string, isPress: boolean): Promise<boolean> {
+    const point = this.point;
+    const zoom = guest.getZoomFactor();
+    return await guest.executeJavaScriptInNamedWorld(world, format(point.x / zoom, point.y / zoom), isPress).catch(() => false) === true;
   }
 
   private noteAsk(isRelayed: boolean): void {
@@ -210,6 +214,7 @@ export class WebViewMenu {
       [WebViewMenuAction.StopLoopingMedia, isLoopable && media.isLooping],
       [WebViewMenuAction.ShowMediaControls, hasSwitch && !media.isControlsVisible],
       [WebViewMenuAction.HideMediaControls, hasSwitch && media.isControlsVisible],
+      [WebViewMenuAction.OpenPictureInPicture, isPlayer && media.canShowPictureInPicture && !media.isShowingPictureInPicture],
       [WebViewMenuAction.Inspect, !Object.isNull(this.inspectAsync)]
     ]);
     return [...offers].filter(([, isOffered]) => isOffered).map(([action]) => action);

@@ -12,6 +12,7 @@ export enum WebViewSleepAnswer {
   NoSession = "NoSession",
   NoPage = "NoPage",
   Sound = "Sound",
+  PictureInPicture = "PictureInPicture",
   DevicesInUse = "DevicesInUse",
   Sending = "Sending",
   PopUp = "PopUp",

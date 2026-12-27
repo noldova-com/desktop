@@ -266,6 +266,7 @@ The runtime decides which modules are active, and the window and the command lin
   A window part cancels its own request by giving `requestAsync` an `AbortSignal` and aborting it, such as when the view that asked closes; the request rejects at once with the code `Cancelled`.
   A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) and [Several windows](#several-windows) say; it stops hearing closures when it deactivates.
   Database calls are synchronous and every client shares one runtime, so queries stay short and long work happens outside them.
+  A query that can't be short, such as a search over everything, runs in a thread with the database's `readAllAsync`, which only reads; [RUNTIME.md](RUNTIME.md#state) says what it sees and how it ends.
 - A part whose statements need a function of its own, such as one that reads values it stores packed, adds it with its database's `addFunction` each time it activates.
   Only statements can call it, never an index, a trigger, a view or a generated column, since the runtime also opens the file without it, to check a backup.
 - A part that is about to change much of what it stores can wait for a checked backup first: its database's `findCheckedBackupAsync()` says when the newest one was made, or `null` without one.
@@ -610,6 +611,16 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
 - Posting the same kind and key again replaces the earlier notification, which returns to the top unread; an update through a runtime part's handle keeps its place, its time and whether it was read.
 - When a module's runtime part deactivates, its notifications are dismissed, and so are those a window part posted when it is withdrawn.
 - Noldova Desktop's own kinds belong to no module, and turning modules' notifications off never mutes them.
+
+### Launcher entries
+
+- A runtime part offers entries of its own where the system starts the app, such as a new terminal with each of the shells the computer has, through its context's `setLauncherEntries(entries)`: each new list replaces the one before, an empty one clears it, and [RUNTIME.md](RUNTIME.md#work-and-quitting) says what a list may hold.
+- They stand after the app's own entries: in the tray menu on every system, in the Dock menu on macOS while the app runs, and in the jump list on Windows, also while it doesn't.
+  A part sets its list before its activation ends: the jump list keeps the entries of the last run until every module has activated, and from then on shows only those set by then, so a list that comes later is missing at each start until it comes, and stays missing when the app ends first.
+  The tray menu shows an entry's image and the jump list its `.ico` file; the Dock menu shows titles only.
+- The app shows the first ten entries of all its modules, in the modules' order, since Windows shows only as many as fit in its jump list.
+- Choosing an entry runs its command in the window used last, or in a new one while none is open; an entry of the jump list also starts the app first when it doesn't run.
+- On Linux only the tray menu has them, since the actions of the app's `.desktop` file are fixed when the app is packaged: it is part of the installed package or the AppImage, which the app doesn't change.
 
 ### Launch paths
 

@@ -25,17 +25,20 @@ export class QuitCoordinator {
     this.pending = undefined;
   }
 
-  public async askAsync(prompt: IQuitPrompt): Promise<QuitOutcome> {
+  public async askAsync(prompt: IQuitPrompt, canAskAsync: () => Promise<boolean> = () => Promise.resolve(true)): Promise<QuitOutcome> {
     if (this.isAsking)
       return QuitOutcome.Stay;
 
     this.isAsking = true;
     this.heard = null;
     const answered = await this.readWorkAsync();
-    const heard = this.takeHeard();
-    if (Object.isNull(answered))
+    if (Object.isNull(answered) || this.newestOf(answered).descriptions.length === 0)
       return this.quitNow();
-    const report = !Object.isNull(heard) && heard.isNewerThan(answered) ? heard : answered;
+    if (!await canAskAsync()) {
+      this.isAsking = false;
+      return QuitOutcome.Stay;
+    }
+    const report = this.newestOf(answered);
     if (report.descriptions.length === 0)
       return this.quitNow();
 
@@ -89,10 +92,8 @@ export class QuitCoordinator {
       this.finish(this.pending, QuitOutcome.Quit);
   }
 
-  private takeHeard(): WorkReport | null {
-    const heard = this.heard;
-    this.heard = null;
-    return heard;
+  private newestOf(answered: WorkReport): WorkReport {
+    return !Object.isNull(this.heard) && this.heard.isNewerThan(answered) ? this.heard : answered;
   }
 
   private quitNow(): QuitOutcome {

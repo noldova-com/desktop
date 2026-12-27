@@ -45,7 +45,7 @@ test.describe("the empty window", () => {
     expect({ ...globals, bridge }).toEqual({ require: "undefined", process: "undefined", module: "undefined", buffer: "undefined", bridge: [
       "actOnStartup", "actOnUpdate", "actOnWebView", "actOnWebViewDownload", "actOnWebViewMenu", "actOnWindow", "addToDictionary", "answerClose", "answerQuit", "answerUpdateSave", "answerWebViewBox", "answerWebViewPermission", "answerWebViewSecurityKey", "answerWebViewShortcut", "appearance", "attachWebView", "browserDefaults", "canBeTranslucent", "cancelRequest", "checkWebViewPage", "chooseFilePath", "chooseFiles", "chooseFolder", "clearWebViewPermissions", "closeDeveloperTools", "closeWebView", "copyDetails", "copyImage", "copyText",
       "edit", "expectWebView", "findInWebView", "grantFiles", "holdClose", "installCommand", "isElevated", "isManyWindows", "isTimingStartup", "keepAppearance", "keepSpelling", "keepWebViewPanes", "keepWebViews", "leaveWebViewMenu", "listWebViewDownloads", "logError", "logModule", "navigateWebView", "notifyAppearance", "notifyQuitShown", "notifyReady", "onBrowserLinksWaiting", "onCloseRequest", "onCommandWaiting", "onCoveredAreas", "onEvent", "onFieldMenu", "onFileDialogOpened",
-      "onFullScreen", "onHistoryPress", "onInFront", "onMaximized", "onMenuCommand", "onNotificationOpened", "onQuitQuestion", "onStartup", "onTrayAvailable", "onUpdate", "onUpdateFailure", "onUpdateSaveRequest", "onWebViewEvent", "onWebViewInput", "onWebViewShortcut", "openBackupsFolder", "openDeveloperTools", "openFile", "openLicenses", "openLink", "openLogFolder", "openWebView",
+      "onFullScreen", "onHistoryPress", "onInFront", "onMaximized", "onMenuCommand", "onQuitQuestion", "onStartup", "onTrayAvailable", "onUpdate", "onUpdateFailure", "onUpdateSaveRequest", "onWebViewEvent", "onWebViewInput", "onWebViewShortcut", "openBackupsFolder", "openDeveloperTools", "openFile", "openLicenses", "openLink", "openLogFolder", "openWebView",
       "placeLayer", "platform", "pressWebView", "processor", "readBuild", "readFullScreen", "readInFront", "readLayout", "readMaximized", "readSpelling", "readStartup", "readTrayAvailable", "readUpdate", "readWebViewPermissions", "releaseWebViewFocus", "replaceMisspelling", "request", "saveFile",
       "setAppShortcuts", "setDeveloperToolsLook", "setMenuBar", "setUnsavedText", "setWebViewDownloads", "setWebViewPermission", "setWebViewShortcuts", "setWebViewShown", "showInFolder", "sleepWebView", "takeBrowserLinks", "takeCommand", "takeOpenPath", "watchWebViewDismissal", "watchWebViewLink", "windowKey", "writeLayout", "writeStartupPhase", "zoomWebView"
     ] });
@@ -82,7 +82,9 @@ test.describe("the empty window", () => {
     await expect.poll(log).toMatch(/Window error: Error: The window's bootstrap stopped\.\n/);
     await expect(mainProcess.window.locator("nol-empty-window")).toHaveCount(0);
     expect((await log()).split("Error: The window's bootstrap stopped.").length).toBe(2);
+    await mainProcess.closeAsync(true);
     expect(mainProcess.acceptFailures(/bootstrap stopped\.|Window error: /).length).toBeGreaterThan(0);
+    mainProcess.acceptFailures(/^main: \S+ The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it\.$/);
   });
 
   test("the window row, status bar and panel card follow the default theme", async ({ mainProcess }) => {

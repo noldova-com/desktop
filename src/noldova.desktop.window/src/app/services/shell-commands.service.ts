@@ -327,12 +327,12 @@ export class ShellCommandsService {
     if (Object.isNull(target) || Object.isNull(commandArguments))
       return null;
     const reader = JsonReader.fromValue(commandArguments);
-    const group = reader.hasField(Resources.groupArgument) ? this.layout.layout().group(reader.readInteger(Resources.groupArgument)) : null;
+    const group = reader.hasField(Resources.groupArgument) ? this.layout.available().group(reader.readInteger(Resources.groupArgument)) : null;
     return Object.isNull(group) || !group.accepts(target.tab) || group.has(target.tab) ? null : new TabMove(target, group);
   }
 
   private targetOf(commandArguments: JsonValue): TabTarget | null {
-    const layout = this.layout.layout();
+    const layout = this.layout.available();
     const key = this.tabKeyOf(commandArguments);
     const tab = Object.isUndefined(key) ? this.layout.currentGroup().active : layout.groups.flatMap(t => t.tabs).find(t => t.key === key) ?? null;
     const group = Object.isNull(tab) ? null : layout.groupOf(tab);
@@ -428,7 +428,7 @@ export class ShellCommandsService {
   }
 
   private neighborOf(target: TabTarget, step: number): readonly TabGroup[] {
-    const groups = this.layout.layout().groups.filter(t => t.accepts(target.tab));
+    const groups = this.layout.available().groups.filter(t => t.accepts(target.tab));
     const next = (groups.findIndex(t => t.id === target.group.id) + step + groups.length) % groups.length;
     return groups.length < 2 ? [] : groups.slice(next, next + 1);
   }
@@ -467,7 +467,7 @@ export class ShellCommandsService {
   }
 
   private focusAfterClose(target: TabTarget, focus: ClosingFocus): void {
-    const next = this.layout.layout().group(target.group.id)?.active ?? this.layout.currentGroup().active;
+    const next = this.layout.activeAfterClose(target.group.id);
     if (Object.isNull(next)) {
       afterNextRender(() => this.focusRegionIfLost(focus.region), { injector: this.environment });
       return;

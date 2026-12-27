@@ -53,7 +53,7 @@ export class DocumentOpenerService {
     if (Object.isNull(group))
       return;
     this.layout.close(tab);
-    const next = this.layout.layout().group(group.id)?.active ?? this.layout.currentGroup().active;
+    const next = this.layout.activeAfterClose(group.id);
     if (!Object.isNull(next))
       this.tabFocus.focusIfLostForModule(next);
   }

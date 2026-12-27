@@ -117,6 +117,20 @@ export class HungRuntimeEnderTests {
   }
 
   @TestMethod
+  public async endsARuntimeThatHoldsTheDirectoryAtOnceButNothingWhenNoneRuns(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "hung"));
+    await using hung = await HungRuntimeFixture.startAsync(directory.root);
+
+    const isHungEnded = await HungRuntimeEnderTests.launcher(directory, HungRuntimeEnderTests.STOP_TIMEOUT).endNowAsync();
+    const isNoneEnded = await HungRuntimeEnderTests.launcher(new DataDirectory(path.join(folder.path, "none")), HungRuntimeEnderTests.STOP_TIMEOUT).endNowAsync();
+
+    Assert.isTrue(isHungEnded);
+    Assert.isTrue(await WaitFixture.untilAsync(() => hung.isGone, 10_000));
+    Assert.isFalse(isNoneEnded);
+  }
+
+  @TestMethod
   public async endsARuntimeWhoseCloseWaitsForAFlushTheDiskNeverFinishesAndKeepsItsSave(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
@@ -143,6 +157,22 @@ export class HungRuntimeEnderTests {
 
     Assert.isFalse(isEnded);
     Assert.areEqual(0, stopping.exitCode);
+  }
+
+  @TestMethod
+  public async leavesARuntimeRunningWhenTheWaitForItsEndIsCancelled(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using running = await HungRuntimeFixture.startAsync(directory.root);
+    const cancelled = new AbortController();
+
+    const isEnded = await HungRuntimeEnderTests.passFirstWaitAsync(HungRuntimeEnderTests.STOP_TIMEOUT, () => {
+      cancelled.abort();
+      return Promise.resolve();
+    }, () => HungRuntimeEnderTests.launcher(directory, HungRuntimeEnderTests.STOP_TIMEOUT).endUnstoppedAsync(cancelled.signal));
+
+    Assert.isFalse(isEnded);
+    Assert.isTrue(running.isRunning);
   }
 
   @TestMethod

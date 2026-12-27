@@ -9,21 +9,25 @@
 import { JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../../resources.js";
+import { QuitNotice } from "./quit-notice.js";
 
 export class QuitQuestion {
   public readonly descriptions: readonly string[];
   public readonly isWaiting: boolean;
   public readonly isUpdate: boolean;
+  public readonly notice: QuitNotice | null;
 
-  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean) {
+  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean, notice: QuitNotice | null = null) {
     this.descriptions = [...descriptions];
     this.isWaiting = isWaiting;
     this.isUpdate = isUpdate;
+    this.notice = notice;
   }
 
   public static fromJson(value: unknown): QuitQuestion {
     const json = JsonReader.fromValue(value);
-    return new QuitQuestion(json.readStringArray(Resources.descriptionsField), json.readBoolean(Resources.isWaitingField), json.readBoolean(Resources.isUpdateField));
+    return new QuitQuestion(json.readStringArray(Resources.descriptionsField), json.readBoolean(Resources.isWaitingField), json.readBoolean(Resources.isUpdateField),
+      json.hasField(Resources.noticeField) ? QuitNotice.read(json.readObject(Resources.noticeField)) : null);
   }
 
   public get shown(): readonly string[] {

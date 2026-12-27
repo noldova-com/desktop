@@ -610,6 +610,11 @@ export declare enum WebViewSleepAnswer {
   Sound = "Sound",
 
   /**
+   * A video of the page is in the small window that floats on the screen, also a silent or a paused one.
+   */
+  PictureInPicture = "PictureInPicture",
+
+  /**
    * The page was allowed to use the camera or the microphone.
    */
   DevicesInUse = "DevicesInUse",
@@ -1248,6 +1253,11 @@ export declare enum WebViewMenuAction {
    * Hides the engine's controls on the video or sound.
    */
   HideMediaControls = "HideMediaControls",
+
+  /**
+   * Moves the video into the engine's small window, which stays above other programs.
+   */
+  OpenPictureInPicture = "OpenPictureInPicture",
 
   /**
    * Opens the developer tools on the element at the point; offered only for a view opened to allow it.
@@ -3575,7 +3585,7 @@ export declare class WaitingItem {
 
 /**
  * A row a module adds to the app's own menus outside its windows, such as the
- * tray menu, which runs one of its commands.
+ * tray menu or the jump list on Windows, which runs one of its commands.
  */
 export declare class LauncherEntry {
   /**
@@ -3599,6 +3609,12 @@ export declare class LauncherEntry {
   public readonly image: string | null;
 
   /**
+   * The full path of the `.ico` file that the jump list on Windows shows, or
+   * `null` for the app's own icon.
+   */
+  public readonly iconFile: string | null;
+
+  /**
    * Creates the entry.
    *
    * @param name The entry's name, owned by its module.
@@ -3609,9 +3625,13 @@ export declare class LauncherEntry {
    * the size, each chunk's checksum, one header, image data in chunks that
    * follow each other, and an empty end chunk as the last bytes. The pixels
    * aren't decoded, so a module gives an image that opens.
+   * @param iconFile The full path of the `.ico` file that the jump list on
+   * Windows shows, which Windows reads itself, so it lies outside `app.asar`;
+   * `null`, the default, for the app's own icon.
    * @throws ArgumentException synchronously when the title is null, empty or
-   * whitespace only, the image isn't such a data URL, or the entry's wire form,
-   * its command's arguments included, has more than 65,536 characters.
+   * whitespace only, the image isn't such a data URL, the icon file isn't such
+   * a path, or the entry's wire form, its command's arguments included, has
+   * more than 65,536 characters.
    *
    * @example
    * ```ts
@@ -3620,7 +3640,7 @@ export declare class LauncherEntry {
    * export const entry: LauncherEntry = new LauncherEntry(QualifiedName.parse("notes.newNote"), "New note", new CommandRun(QualifiedName.parse("notes.create"), null));
    * ```
    */
-  public constructor(name: QualifiedName, title: string, open: CommandRun, image?: string | null);
+  public constructor(name: QualifiedName, title: string, open: CommandRun, image?: string | null, iconFile?: string | null);
 
   /**
    * Reads it from its wire form. Unknown fields are ignored.
@@ -3642,7 +3662,7 @@ export declare class LauncherEntry {
   /**
    * Returns the wire form.
    *
-   * @returns The `name`, `title` and `open` fields, and `image` when it has one.
+   * @returns The `name`, `title` and `open` fields, and `image` and `iconFile` when it has them.
    *
    * @example
    * ```ts
@@ -5077,6 +5097,12 @@ export declare class WebViewDeclaration {
   public readonly history: boolean;
 
   /**
+   * Whether Desktop draws its Picture in picture button on a playing video of
+   * the module's pages while the person points at it.
+   */
+  public readonly videoButton: boolean;
+
+  /**
    * Whether the module shows the person that a page waits for a security key
    * and lets them cancel; the host refuses such a request at once otherwise,
    * except on Windows, which shows its own window.
@@ -5106,6 +5132,8 @@ export declare class WebViewDeclaration {
    * default.
    * @param history Whether the pane takes the mouse's side buttons and the
    * history keys; `false` by default.
+   * @param videoButton Whether a video the person points at gets the Picture
+   * in picture button; `false` by default.
    * @param securityKeys Whether the module shows the person that a page waits
    * for a security key; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
@@ -5124,7 +5152,8 @@ export declare class WebViewDeclaration {
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
-    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, securityKeys?: boolean);
+    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, videoButton?: boolean,
+    securityKeys?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -7919,8 +7948,9 @@ export declare class ShellClients {
  */
 export declare class ShellNotifications {
   /**
-   * `desktop.saveFailed`: a window part's save failed while Noldova Desktop Sample was
-   * closing, so Noldova Desktop Sample stayed open; an error naming the module.
+   * `desktop.saveFailed`: a window part's save failed before its module was
+   * turned off or stopped, or before the layout was reset; an error naming the
+   * module. While Noldova Desktop Sample closes, the person is asked instead.
    */
   public static readonly saveFailed: QualifiedName;
 

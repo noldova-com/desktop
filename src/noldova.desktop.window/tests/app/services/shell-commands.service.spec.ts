@@ -160,7 +160,7 @@ describe("ShellCommandsService", () => {
     expect(service.commands.filter(t => t.needsArguments).map(t => t.name)).toEqual([
       "desktop.moveTabToGroup", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
       "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
-      "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.replacePageWord", "desktop.addPageWord", "desktop.inspectPage", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
+      "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.openPictureInPicture", "desktop.replacePageWord", "desktop.addPageWord", "desktop.inspectPage", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
       "desktop.restoreDatabase", "desktop.showInDialog",
       "desktop.toggleToolbar", "desktop.moveToolbarLeft", "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar", "desktop.toggleView"
     ]);
@@ -175,7 +175,7 @@ describe("ShellCommandsService", () => {
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
       "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.copyAsMarkdown", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
       "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
-      "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.replacePageWord", "desktop.addPageWord", "desktop.inspectPage", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
+      "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.openPictureInPicture", "desktop.replacePageWord", "desktop.addPageWord", "desktop.inspectPage", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
       "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.quit",
       "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.openBackupsFolder", "desktop.restoreDatabase", "desktop.copyDetails", "desktop.openModules", "desktop.showNotifications",
@@ -606,6 +606,36 @@ describe("ShellCommandsService", () => {
     expect(layout.layout().groupOf(files)?.tabs).toEqual([files]);
     await runAsync("desktop.closeAllTabs", tab(plan.key));
     expect(layout.layout().documents.tabs).toEqual([]);
+  });
+
+  it("goes by the tabs the window shows, and keeps the place of a document no module registers", async () => {
+    TestBed.resetTestingModule();
+    const absent = new DocumentTab("clock.page", "1");
+    layout = await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry).openDocument(plan).openDocument(absent).openDocument(settings).openDocument(todo).activate(plan));
+    service = TestBed.inject(ShellCommandsService);
+    const tabs = (): readonly string[] => layout.layout().documents.tabs.map(t => t.key);
+    const active = (): string | undefined => layout.layout().documents.active?.key;
+
+    await runAsync("desktop.nextTab");
+    const next = active();
+    await runAsync("desktop.previousTab");
+    const previous = active();
+    await runAsync("desktop.moveTabLeft", tab(settings.key));
+    const left = tabs();
+    await runAsync("desktop.moveTabRight", tab(settings.key));
+    const right = tabs();
+    await runAsync("desktop.closeTabsToTheRight", tab(settings.key));
+    const closed = tabs();
+    await runAsync("desktop.closeOtherTabs", tab(settings.key));
+    const alone = [tabs(), ["desktop.nextTab", "desktop.previousTab", "desktop.closeOtherTabs", "desktop.moveTabLeft", "desktop.splitTabRight"].map(t => enabled(t))];
+    await runAsync("desktop.closeTab");
+
+    expect([next, previous]).toEqual([settings.key, plan.key]);
+    expect(left).toEqual([settings, plan, absent, todo].map(t => t.key));
+    expect(right).toEqual([plan, absent, settings, todo].map(t => t.key));
+    expect(closed).toEqual([plan, absent, settings].map(t => t.key));
+    expect(alone).toEqual([[absent.key, settings.key], [false, false, false, false, false]]);
+    expect([tabs(), enabled("desktop.closeTab")]).toEqual([[absent.key], false]);
   });
 
   it("moves a tab left and right within its group, and does nothing at either end", async () => {

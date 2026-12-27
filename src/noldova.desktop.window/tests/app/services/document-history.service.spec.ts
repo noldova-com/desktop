@@ -181,6 +181,21 @@ describe("DocumentHistoryService", () => {
     expect(state()).toEqual([false, false]);
   });
 
+  it("skips a closed document both ways while its module is off, still goes to an open one, and reopens the closed one once the module is back", () => {
+    open(todo);
+    open(settings);
+    layout.close(todo);
+    layout.setRegistry(new ViewRegistry(registry.views, ["desktop.settings"], new Map(), new Set(), new Map(), new Set(), new Set(), [], new Set(["notes.note"])));
+    TestBed.tick();
+
+    const off = [go(-1), layout.layout().isOpen(todo), go(1), layout.layout().isOpen(todo)];
+    layout.setRegistry(registry);
+    TestBed.tick();
+
+    expect(off).toEqual([plan.key, false, settings.key, false]);
+    expect([go(-1), go(-1), go(1)]).toEqual([todo.key, plan.key, todo.key]);
+  });
+
   it("keeps the last 50 documents", () => {
     for (let index = 0; index < 60; index++)
       open(new DocumentTab("notes.note", `n${index}`));

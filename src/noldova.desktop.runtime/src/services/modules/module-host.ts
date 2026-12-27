@@ -281,11 +281,12 @@ export class ModuleHost {
         }
         const moduleId = activation.context.moduleId;
         const stopping = activation.processes.stopOwnedByAsync(moduleId);
-        stops.push((endsLasting ? stopping.then(() => activation.processes.endLastingOfAsync(moduleId)) : stopping).finally(() => {
+        stops.push((endsLasting ? stopping.then(() => activation.processes.endLastingOfAsync(moduleId)) : stopping).finally(async () => {
           try {
             activation.context[Symbol.dispose]();
           }
           finally {
+            await activation.database?.endReadsAsync();
             activation.database?.close();
           }
         }));
@@ -442,6 +443,7 @@ export class ModuleHost {
     catch (error) {
       await processes.stopOwnedByAsync(declaration.id);
       context[Symbol.dispose]();
+      await database?.endReadsAsync();
       database?.close();
       const cause = this.causeOfActivation(declaration, error);
       this.writeDiagnostic(declaration, cause, error);

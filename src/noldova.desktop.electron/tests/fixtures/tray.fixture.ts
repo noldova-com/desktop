@@ -33,8 +33,8 @@ export class TrayFixture {
   public readonly files: FakeDeviceFiles = new FakeDeviceFiles();
   public readonly process: FakeMainProcessEnvironment;
 
-  public constructor(platform: string) {
-    this.process = new FakeMainProcessEnvironment(platform);
+  public constructor(platform: string, argv: readonly string[] = []) {
+    this.process = new FakeMainProcessEnvironment(platform, argv);
   }
 
   public get tray(): FakeTray {
@@ -56,6 +56,10 @@ export class TrayFixture {
 
   public static notification(id: number, title: string, owner: string = "clock", isRead: boolean = false): JsonObject {
     return { id: String(id), sequence: id, post: { kind: `${owner}.alarm`, title, severity: "Info", actions: [] }, postedAt: "2026-10-03T08:00:00.000Z", isRead };
+  }
+
+  public static opening(id: number, title: string): JsonObject {
+    return { ...TrayFixture.notification(id, title), post: { kind: "clock.alarm", title, severity: "Info", actions: [], open: { name: "clock.open", arguments: { alarm: title } } } };
   }
 
   public static waiting(title: string): JsonObject {

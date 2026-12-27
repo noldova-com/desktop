@@ -145,7 +145,7 @@ An agent drives views the person doesn't look at, so while a view is marked cont
 
 ### A kept session
 
-A view opened with a `sessionKey` comes back after a restart as a browser's tab does: with its Back and Forward entries, its scroll position and, where the page allows it, the text of its form fields.
+A view opened with a `sessionKey` comes back after a restart as a browser's tab does: with its Back and Forward entries, its scroll position, at [the same text](#the-same-text-at-the-top), and, where the page allows it, the text of its form fields.
 
 - The key is 1 to 64 letters, digits, hyphens and underscores, and names one view among its pane's open ones, such as a browser tab's id; a second view under a key that is open in the pane doesn't open.
 - When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
@@ -233,6 +233,7 @@ Which views sleep, and when, is the module's decision; the main process decides 
 | `NoSession` | It was opened without a `sessionKey`, or its profile or window can't keep a session. |
 | `NoPage` | It has no page yet, or the page or a frame of it still loads. |
 | `Sound` | The page plays sound. |
+| `PictureInPicture` | A video of the page or of one of its frames is in the [small window](#picture-in-picture), also a silent or a paused one. |
 | `DevicesInUse` | The page was allowed to use the camera or the microphone. |
 | `Sending` | A request that sends something, such as an upload, has no answer yet. |
 | `PopUp` | A pop-up of the page is open. |
@@ -256,6 +257,20 @@ Which views sleep, and when, is the module's decision; the main process decides 
 - The session of a sleeping view is a kept one: taking pages out, clearing the profile, and closing the pane or its window reach it as any other.
 - Where the system protects no secrets, or a file can't be written, the session stays in memory instead, for one opening, and ends with the app.
   Nothing is then written, and taking pages out reaches the memory even when the call fails for the files.
+
+### The same text at the top
+
+A page that is kept for a move, put to sleep, copied or saved for the next start comes back with the text at the top that stood there, also when it adds something above that text while it loads.
+
+- The scroll alone is a number, which then stands for another text.
+  After a reload the engine finds the text again, but it notes what it needs for that only as a page unloads, and these pages are read while they are open.
+- So the main process keeps with the scroll which element with text stood first in the view: its tag, a check number of the first 500 characters of its text, and its distance from the top.
+  It never keeps the text.
+- Only a text that is the page's only one of its kind can be that element, so a "Reply" that stands in each row isn't.
+  Digits don't count in the comparison, since "4 hours ago" can read "5 hours ago" at the next load, or stand in another row then.
+- Passed over are editable areas, what stays in place while the page scrolls, and what lies in a box with a scroll of its own, which starts at its top again.
+- Once the restored page has loaded, that element goes back to its distance from the top, whatever scroll the page shows, unless an input or a navigation came meanwhile, and the engine then holds it there when something is added above it later.
+- The number alone counts, as before, when the view had no such element, when the page doesn't have it any more, has it twice or doesn't draw it, when the page still loaded as it was read, or when it set `history.scrollRestoration` to `"manual"` and stands elsewhere than at the top.
 
 ### A copy of another view's history
 
@@ -813,6 +828,7 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
   - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
   - `CopyImage` for an image or a canvas.
   - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
+  - `OpenPictureInPicture`, which moves a video into the [small window](#picture-in-picture), offered the same way, but not for a video that is there already or whose site forbids it.
   - `Inspect`, which opens the [developer tools](#developer-tools) on the element under the menu, only in a view opened to allow them; none is by default.
 - The host runs an action only when it names the view's last menu by its number and that menu offers it, at that menu's point, for the window and module that hold the view.
   One menu runs one action; a second one, or one for an earlier menu, answers false.
@@ -837,7 +853,7 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
   - Whatever is uncertain answers false and edits nothing: a field that is gone, has become read-only, disabled or another type since, such as a password field, or whose selection changed as it got the focus, one inside a shadow root in a frame, and a frame whose whole document is editable through `designMode` or its `<html>` element.
     The same goes for a field the frame was too busy to remember within 1 second, never replaced by an earlier menu's field, and for a frame whose page doesn't answer within 1 second; it then leaves the focus alone, however late it gets to it.
   - A stated limit: the edit goes to the process that shows the menu's frame, so it never reaches another process's page, but a page can still move the focus to another field, or to another frame of the same process, before its process takes the edit.
-- `CopyImage` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
+- `CopyImage`, `OpenPictureInPicture` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
 - A link or media address longer than [an address may be](#limits) is left out, and a text is cut at 16,384 characters.
 - A view checks spelling as the window does, with the person's settings and the dictionaries the app ships.
 
@@ -1165,7 +1181,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with fourteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; and `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default.
+The file is an object with fifteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; and `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default.
 
 ```json
 {
@@ -1624,7 +1640,7 @@ The engine asks for a press of the person's, shows one video at a time, and clos
 | It plays on, as after "Back to tab" and after the minimize button, which closes the small window too. | `true` |
 | It was paused before, so "Back to tab" and closing look the same. | `true` |
 | Leaving paused it, as closing the small window does. | `false` |
-| It has ended, its page took it back, took it out of the page or has gone, or its site no longer allows the small window. | `false` |
+| It has ended, its page took it back, took it out of the page, wrote itself anew meanwhile or has gone, or its site no longer allows the small window. | `false` |
 | An agent's input reached the view within the last second. | `false` |
 
 - A view an agent controls moves no video there: `requestPictureInPicture()` fails with `NotAllowedError`, in the page and in its frames, and the page's console says why.
@@ -1635,6 +1651,23 @@ The engine asks for a press of the person's, shows one video at a time, and clos
 - Known limits: on macOS the small window doesn't stay above another program in full screen.
   A video in a [pop-up](#pop-ups) can move there too, but raises no event, so "Back to tab" brings no window forward.
   A page can pause or play its own video as it leaves, and so change `isAskedBack`.
+
+### The button on a video
+
+In the views of a module with `"videoButton": true` in its [webViews.json](#webviewsjson), the host draws a small button on a video while the person points at it, and a press moves the video into the small window.
+
+- It stands at the top middle of the part of the video on screen, a little below the edge, and shows an icon alone.
+  The words "Picture in picture" come beside the icon while the person points at it, and the icon stays in place.
+- It goes 3 seconds after the pointer rests, and at once when the pointer leaves the video or the video stops; the next move of the pointer brings it back.
+- It comes only on a video that plays, whose part on screen is at least 300 by 170 CSS pixels, and that may move: none on one whose site forbids the small window, on one that is there already, or in a view an agent controls.
+  Something fixed in front of the video, such as a dialog, keeps it away; a player's own layer over its video doesn't.
+- For a video in a page's full screen or in a modal dialog, the host puts the button inside that element, since the engine lets a press reach nothing outside it.
+  Where a press can't reach the button, none shows, as on a video that is in full screen by itself.
+- It follows the app's Light or Dark, and a frame of the page has it for its own videos.
+- The host draws it in a closed shadow root from its world of its own, and keeps its presses from the page.
+  The page can see that an element was added, and can remove it.
+- Known limits: a video in a closed shadow root or in a [pop-up](#pop-ups) gets no button, and neither does one touched rather than pointed at.
+  The keyboard doesn't reach the button.
 
 ## Security keys and passkeys
 

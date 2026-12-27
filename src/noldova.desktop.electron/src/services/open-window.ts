@@ -65,6 +65,7 @@ export class OpenWindow implements IQuitPrompt {
     this.log = log;
     this.guard = guard;
     this.coordinator = new CloseCoordinator((t, u) => this.sendCloseRequest(t, u), Resources.closeAnswerTimeout);
+    this.coordinator.onTextReported(() => guard.refresh(this));
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isWayland);
     this.pageFullScreen = new PageFullScreen(window, this.bounds, platform);
@@ -212,8 +213,8 @@ export class OpenWindow implements IQuitPrompt {
     return this.coordinator.requestAsync(CloseRequestKind.Ask);
   }
 
-  public async saveAsync(kind: CloseRequestKind.Close | CloseRequestKind.Save = CloseRequestKind.Close): Promise<boolean> {
-    if (!await this.coordinator.requestAsync(kind))
+  public async saveAsync(): Promise<boolean> {
+    if (!await this.coordinator.requestAsync(CloseRequestKind.Save))
       return false;
     if (this.window.isDestroyed())
       return true;
@@ -221,6 +222,10 @@ export class OpenWindow implements IQuitPrompt {
       ? Resources.formatBoundsLostAtClose(error.message)
       : Resources.formatBoundsUnsaved(String(error))));
     return true;
+  }
+
+  public coverAsync(signal: AbortSignal): Promise<boolean> {
+    return this.guard.coverAsync(this, signal);
   }
 
   public closeNow(): void {
@@ -289,7 +294,8 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   private async closeWhenSavedAsync(): Promise<void> {
-    const canClose = await this.guard.canCloseAsync(this) && await this.saveAsync();
+    const canClose = await this.guard.canCloseAsync(this) && await this.askAsync()
+      && await this.guard.saveToCloseAsync(this, () => this.saveAsync(), () => this.coordinator.failures);
     this.closing = undefined;
     if (canClose)
       this.closeNow();

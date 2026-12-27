@@ -9,12 +9,17 @@
 import "@noldova/context.core";
 import { FailureCode, QuitAnswer, QuitAnswered, ShellMethods, StopPolicy, StopRequest, WorkReport } from "@noldova/desktop.protocol";
 
-import { CloseRequestKind } from "../enums/close-request-kind.js";
+import { StopResult } from "../enums/stop-result.js";
 import type { IQuitControlParts } from "../interfaces/i-quit-control-parts.js";
+import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
+import { QuitNotice } from "../models/quit-notice.js";
 import { QuitRefusal } from "../models/quit-refusal.js";
 import { Resources } from "../resources.js";
+import type { OpenWindow } from "./open-window.js";
 import { QuitCoordinator } from "./quit-coordinator.js";
 import { QuitFlow } from "./quit-flow.js";
+import { QuitNoticeBox } from "./quit-notice-box.js";
+import { QuitWatch } from "./quit-watch.js";
 
 export class QuitControl {
   public readonly coordinator: QuitCoordinator;
@@ -34,10 +39,13 @@ export class QuitControl {
       isLast: t => parts.windows.isLast(t),
       askAllAsync: () => this.askAllAsync(),
       saveAllAsync: () => this.saveAllAsync(),
-      stopAsync: t => this.stopAsync(t),
+      stopAsync: (t, withdrawn, ended) => this.stopAsync(t, withdrawn, ended),
+      stay: () => parts.startup.resume(),
       findPromptAsync: () => parts.findPromptAsync(),
       quit: () => parts.quit(),
-      exit: () => parts.exit()
+      exit: () => parts.exit(),
+      exitNowAsync: () => this.exitNowAsync(),
+      watch: t => this.watch(t)
     }, this.coordinator);
   }
 
@@ -88,27 +96,54 @@ export class QuitControl {
 
   private async saveAllAsync(): Promise<QuitRefusal | null> {
     const windows = [...this.parts.windows.all];
-    const saved = await Promise.all(windows.map(t => t.saveAsync(CloseRequestKind.Save)));
+    const saved = await Promise.all(windows.map(t => t.saveAsync()));
     const refusing = windows.filter((_t, u) => saved[u] === false);
     if (refusing.length === 0)
       return null;
-    return new QuitRefusal(refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, refusing);
+    return new QuitRefusal(refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, refusing,
+      refusing.flatMap(t => t.coordinator.failures));
   }
 
-  private async stopAsync(policy: StopPolicy): Promise<boolean> {
-    const response = await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson());
+  private watch(prompt: IQuitPrompt | null): QuitWatch {
+    const isQuit = Object.isNull(prompt);
+    const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
+    const box = new QuitNoticeBox(this.parts.dialog);
+    return new QuitWatch({
+      isLeftToPerson: () => this.parts.phase.isExiting || listWindows().some(t => t.coordinator.isLeftToPerson),
+      describeWait: () => QuitNotice.ofWait(isQuit, listWindows().some(t => t.coordinator.hasUnsavedText)),
+      describeFailures: t => QuitNotice.ofFailures(isQuit, t),
+      findPrompt: () => isQuit ? this.parts.findPrompt() : prompt,
+      askWithoutWindowAsync: (t, signal) => box.askAsync(null, t, signal)
+    }, Resources.quitNoticeDelay);
+  }
+
+  private async exitNowAsync(): Promise<void> {
+    this.parts.phase.isExiting = true;
+    this.log(Resources.quitNowRecord);
+    const ending = this.parts.startup.endNowAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
+    const limit = Promise.withResolvers<void>();
+    const timer = setTimeout(() => limit.resolve(), Resources.quitNowLimit);
+    await Promise.race([ending, limit.promise]);
+    clearTimeout(timer);
+    this.parts.exitNow();
+  }
+
+  private async stopAsync(policy: StopPolicy, withdrawn?: AbortSignal, ended?: AbortSignal): Promise<StopResult> {
+    const response = await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson(), undefined, withdrawn);
     const failure = response.failure;
+    if (ended?.aborted === true || withdrawn?.aborted === true && failure?.code === FailureCode.Cancelled)
+      return StopResult.Withdrawn;
     if (failure?.code === FailureCode.Conflict && policy === StopPolicy.IfIdle)
-      return true;
+      return StopResult.Working;
     if (failure?.code === FailureCode.Disconnected)
-      return false;
+      return StopResult.Stopped;
     if (Object.isUndefined(failure) && !Object.isNullOrUndefined(response.payload)) {
       await this.parts.runtime.settingsAnsweredAsync(Resources.settingAnswerTimeout);
-      return false;
+      return StopResult.Stopped;
     }
     if (!Object.isUndefined(failure))
       this.log(Resources.formatRuntimeNotStopped(failure.message));
-    await this.parts.startup.endUnstoppedAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
-    return false;
+    await this.parts.startup.endUnstoppedAsync(ended).catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
+    return StopResult.Stopped;
   }
 }

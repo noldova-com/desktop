@@ -11,10 +11,10 @@ import { Resources } from "../../src/resources.js";
 export class RefusedThreadFixture implements Disposable {
   public static readonly REASON: string = "options.eval";
 
-  private readonly name: "shellLogScript" | "shellWriterScript";
+  private readonly name: "backgroundReadsScript" | "shellLogScript" | "shellWriterScript";
   private readonly script: string;
 
-  public constructor(name: "shellLogScript" | "shellWriterScript") {
+  public constructor(name: "backgroundReadsScript" | "shellLogScript" | "shellWriterScript") {
     this.name = name;
     this.script = Resources[name];
     this.use(null);

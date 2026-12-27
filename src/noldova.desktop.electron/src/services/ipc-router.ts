@@ -58,7 +58,7 @@ export class IpcRouter {
     ipc.handle(Resources.addToDictionaryChannel, (event, word) => owners.controls.addToDictionary(this.findTrusted(event), word));
     ipc.on(Resources.menuBarChannel, (event, menuBar) => owners.controls.showMenuBar(this.findTrusted(event), event.sender.id, menuBar));
     ipc.on(Resources.appShortcutsChannel, (event, shortcuts) => this.receiveAppShortcuts(event, shortcuts));
-    ipc.handle(Resources.closeAnswerChannel, (event, requestId, isSaved) => this.findTrusted(event)?.coordinator.answer(requestId, isSaved) ?? false);
+    ipc.handle(Resources.closeAnswerChannel, (event, requestId, isSaved, failures) => this.findTrusted(event)?.coordinator.answer(requestId, isSaved, failures) ?? false);
     ipc.handle(Resources.closeHoldChannel, (event, requestId) => this.findTrusted(event)?.coordinator.hold(requestId) ?? false);
     ipc.handle(Resources.setUnsavedTextChannel, (event, value) => this.findTrusted(event)?.coordinator.setUnsavedText(value) ?? false);
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);

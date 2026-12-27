@@ -276,6 +276,37 @@ export declare class SaveNotFlushedException extends RuntimeException {
 }
 
 /**
+ * The exception a read in the background fails with when it has no answer: the database closed before the read had ended,
+ * or the thread that ran it ended first. Nothing in the database changed.
+ */
+export declare class ReadNotFinishedException extends RuntimeException {
+  /**
+   * The absolute path of the database.
+   */
+  public readonly file: string;
+
+  /**
+   * Why the read has no answer.
+   */
+  public readonly reason: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param file The absolute path of the database.
+   * @param reason Why the read has no answer.
+   * @param options The cause, when another error is behind it.
+   * @example
+   * ```ts
+   * import { ReadNotFinishedException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: ReadNotFinishedException = new ReadNotFinishedException("notes.sqlite", "the database is closing");
+   * ```
+   */
+  public constructor(file: string, reason: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when changes are in effect but can't be saved, such as while the disk is full.
  */
 export declare class ChangesNotSavedException extends RuntimeException {
@@ -2149,6 +2180,43 @@ export declare class MigratedDatabase implements Disposable {
    * ```
    */
   public readAll(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue>[];
+
+  /**
+   * Runs a query in a thread and returns all its rows, as {@link IModuleDatabase.readAllAsync} describes.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order; none by default.
+   * @param signal Stops the read when it aborts; it is never stopped by default.
+   * @returns A promise of the rows, in the query's order.
+   * @throws {ReadNotFinishedException} As the rejection of the promise, when the database closes first or the thread ends.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function countWindowsAsync(database: ShellDatabase, device: string): Promise<number> {
+   *   return (await database.readAllAsync("SELECT window FROM window_states WHERE device = ?", [device])).length;
+   * }
+   * ```
+   */
+  public readAllAsync(statement: string, values?: readonly SQLInputValue[], signal?: AbortSignal): Promise<Record<string, SQLOutputValue>[]>;
+
+  /**
+   * Refuses every read that {@link MigratedDatabase.readAllAsync} hasn't answered, and each later one, with a {@link ReadNotFinishedException}, and
+   * ends their thread once the query it runs has ended. `close` does the same and holds the calling thread meanwhile, so call this first.
+   *
+   * @returns A promise that resolves once the thread has closed its connection and ended.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function closeAsync(database: ShellDatabase): Promise<void> {
+   *   await database.endReadsAsync();
+   *   database.close();
+   * }
+   * ```
+   */
+  public endReadsAsync(): Promise<void>;
 
   /**
    * Runs a statement that changes the database. The first write to a database this opening created first waits for
@@ -9639,6 +9707,42 @@ export interface IModuleDatabase {
   readAll(statement: string, ...values: SQLInputValue[]): Record<string, SQLOutputValue>[];
 
   /**
+   * Runs a query in a thread and returns all its rows, so a long one, such as a search over everything, holds no other request. Every database
+   * the runtime opens has it.
+   *
+   * One thread runs a database's reads, one after another in the order they were asked for. It sees everything that was committed when it
+   * started the read, and nothing of a transaction that was still open then. Its connection only reads, so a statement that changes the
+   * database fails. One that leaves a transaction open, such as `BEGIN`, fails too and is rolled back, so the next read sees what was
+   * committed since. It knows no function that {@link IModuleDatabase.addFunction} added.
+   *
+   * An aborted `signal` rejects the promise at once with the signal's reason. A read that hasn't started is then never run. One that has goes on
+   * to its end in the thread, since nothing can interrupt it, and the next read waits for that. When the module's part deactivates, every read
+   * without an answer is refused, and the database closes only once the thread has ended its query. Keep a query to seconds for both reasons.
+   *
+   * The values are copied when you ask, so you can change them afterwards. All rows are copied from the thread at once, so ask for few, such as
+   * with a `LIMIT`; a short query is quicker with {@link IModuleDatabase.readAll}.
+   *
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order; none by default.
+   * @param signal Stops the read when it aborts; it is never stopped by default.
+   * @returns A promise of the rows, in the query's order.
+   * @throws Error As the rejection of the promise, when the statement fails or leaves a transaction open.
+   * @throws {ReadNotFinishedException} As the rejection of the promise, when the database closes first or the thread ends.
+   * @throws {DatabaseDamagedException} As the rejection of the promise, when the database is damaged.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function findNotesAsync(database: IModuleDatabase, text: string, signal: AbortSignal): Promise<readonly unknown[]> {
+   *   const rows = await database.readAllAsync?.("SELECT id FROM notes WHERE title LIKE ? ORDER BY id DESC LIMIT 100", [`%${text}%`], signal);
+   *   return (rows ?? []).map(t => t["id"]);
+   * }
+   * ```
+   */
+  readAllAsync?(statement: string, values?: readonly SQLInputValue[], signal?: AbortSignal): Promise<Record<string, SQLOutputValue>[]>;
+
+  /**
    * Runs a statement that changes the database.
    *
    * @param statement The SQL statement, with `?` placeholders.
@@ -10531,12 +10635,18 @@ export interface IRuntimePartContext {
 
   /**
    * Sets the entries the module offers where the system starts the app: the
-   * app's tray menu, and on macOS its Dock menu while the app runs. A click
-   * runs the entry's command in a window, opening one when none is open.
+   * app's tray menu, on macOS its Dock menu while the app runs, and on Windows
+   * its jump list, also while it doesn't. A click runs the entry's command in
+   * a window, opening one when none is open.
    *
    * The list replaces the one the module set before, and an empty one takes
    * its entries away, as the part's deactivation does. The app shows the
    * first ten entries of all its modules, in the modules' order.
+   *
+   * Set the list before the part's activation ends. The jump list shows the
+   * entries of the last run until every module has activated, and from then on
+   * only those set by then, so a list that comes later is missing until it
+   * comes.
    *
    * @param entries The entries, in the order they show. They are copied, so a
    * later change of a command's arguments changes no row.
@@ -14759,6 +14869,7 @@ export declare class RuntimeLauncher {
    * written and runs the discovery's executable; only that process is ended, so a runtime another client starts during the wait is left running. Nothing is
    * ended when the discovery is missing or unreadable, or names this process.
    *
+   * @param signal Ends the wait without ending anything.
    * @returns A promise of whether a runtime was ended.
    * @throws {ProcessesException} Rejected when the processes can't be listed, and {ProcessTreeEndException} when some of them are still running at the limit,
    * from `@noldova/context.processes`.
@@ -14772,7 +14883,25 @@ export declare class RuntimeLauncher {
    * }
    * ```
    */
-  public endUnstoppedAsync(): Promise<boolean>;
+  public endUnstoppedAsync(signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Ends the data directory's runtime and the processes it started at once, without asking it to stop or waiting for it, such as when the person quits while the
+   * runtime doesn't answer. The runtime is found as {@link endUnstoppedAsync} finds it, and nothing is ended when the directory is free.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws {ProcessesException} Rejected when the processes can't be listed, and {ProcessTreeEndException} when some of them are still running at the limit,
+   * from `@noldova/context.processes`.
+   * @example
+   * ```ts
+   * import type { RuntimeLauncher } from "@noldova/desktop.runtime";
+   *
+   * export async function quitNowAsync(launcher: RuntimeLauncher): Promise<void> {
+   *   await launcher.endNowAsync();
+   * }
+   * ```
+   */
+  public endNowAsync(): Promise<boolean>;
 }
 
 /**

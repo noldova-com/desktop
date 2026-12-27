@@ -35,12 +35,18 @@ export class SearchSession {
   private readonly withdrawals: Map<SearchSourceContribution, AbortController> = new Map();
   private searching: AbortController | null = null;
   private typed: string = String.empty;
+  private filterMoves: number = 0;
 
   private readonly searched: Signal<readonly SearchSourceContribution[]> = computed(() =>
     this.queryValue().isCommandsOnly ? this.sources().filter(t => t.name === this.commandsSource) : this.sources());
   private readonly activeFilter: Signal<string | null> = computed(() => {
     const filter = this.filterValue();
     return this.searched().some(t => t.name === filter) ? filter : null;
+  });
+
+  private readonly shown: Signal<readonly SearchSourceContribution[]> = computed(() => {
+    const filter = this.activeFilter();
+    return this.searched().filter(t => Object.isNull(filter) || t.name === filter);
   });
 
   public readonly query: Signal<SearchQuery> = this.queryValue.asReadonly();
@@ -59,8 +65,7 @@ export class SearchSession {
     ];
   });
   public readonly groups: Signal<readonly SearchGroup[]> = computed(() => {
-    const filter = this.activeFilter();
-    const shown = this.searched().filter(t => Object.isNull(filter) || t.name === filter);
+    const shown = this.shown();
     const query = this.queryValue();
     const recent = query.isEmpty ? shown.flatMap(t => {
       const results = this.recentValue().get(t.name) ?? [];
@@ -90,6 +95,10 @@ export class SearchSession {
       this.askRecent(source);
   }
 
+  public get filterChanges(): number {
+    return this.filterMoves;
+  }
+
   public search(typed: string): void {
     this.typed = typed;
     const query = SearchQuery.parse(typed);
@@ -100,37 +109,37 @@ export class SearchSession {
 
   public refresh(name: string): void {
     const source = this.sources().find(t => t.name === name);
-    if (Object.isUndefined(source) || this.recentController.signal.aborted)
-      return;
-    if (!Object.isNull(source.recentHeading))
-      this.askRecent(source);
-    if (!Object.isNull(this.searching) && this.searched().includes(source))
-      this.askAnswer(source, this.queryValue(), this.searching);
+    if (!Object.isUndefined(source))
+      this.askSource(source);
   }
 
   public follow(sources: readonly SearchSourceContribution[]): void {
-    const left = this.sources().filter(t => !sources.includes(t));
+    const known = this.sources();
+    const left = known.filter(t => !sources.includes(t));
     for (const source of left) {
       this.withdrawals.get(source)?.abort();
       this.withdrawals.delete(source);
     }
     const names = new Set(left.map(t => t.name));
     const kept = <T>(map: ReadonlyMap<string, T>): ReadonlyMap<string, T> => new Map([...map].filter(([name]) => !names.has(name)));
-    this.sources.set(sources);
+    this.changeFilter(() => this.sources.set(sources), names);
     this.recentValue.update(kept);
     this.answersValue.update(kept);
     this.waitingValue.update(t => new Set([...t].filter(u => !names.has(u))));
+    for (const source of sources.filter(t => !known.includes(t)))
+      this.askSource(source);
     this.markAnswered();
   }
 
   public choose(source: string | null): void {
-    this.filterValue.set(source);
+    this.changeFilter(() => this.filterValue.set(source));
+    this.markAnswered();
   }
 
   public moveFilter(step: number): void {
     const names = this.filters().map(t => t.source);
     const index = names.indexOf(this.activeFilter());
-    this.filterValue.set(names[(index + step + names.length) % names.length] ?? null);
+    this.choose(names[(index + step + names.length) % names.length] ?? null);
   }
 
   public close(): void {
@@ -138,6 +147,13 @@ export class SearchSession {
     this.searching?.abort();
     this.searching = null;
     this.waitingValue.set(new Set());
+  }
+
+  private changeFilter(change: () => void, withdrawn: ReadonlySet<string> = new Set()): void {
+    const before = this.activeFilter();
+    change();
+    if (this.activeFilter() !== before || (!Object.isNull(before) && withdrawn.has(before)))
+      this.filterMoves++;
   }
 
   private ask(query: SearchQuery): void {
@@ -152,6 +168,15 @@ export class SearchSession {
     this.searching = controller;
     for (const source of this.searched())
       this.askAnswer(source, query, controller);
+  }
+
+  private askSource(source: SearchSourceContribution): void {
+    if (this.recentController.signal.aborted)
+      return;
+    if (!Object.isNull(source.recentHeading))
+      this.askRecent(source);
+    if (!Object.isNull(this.searching) && this.searched().includes(source))
+      this.askAnswer(source, this.queryValue(), this.searching);
   }
 
   private askRecent(source: SearchSourceContribution): void {
@@ -172,8 +197,13 @@ export class SearchSession {
   }
 
   private markAnswered(): void {
-    if (this.waitingValue().size === 0 || [...this.answersValue().values()].some(t => t.results.length > 0))
+    const names = this.shown().map(t => t.name);
+    const waiting = this.waitingValue();
+    const answers = this.answersValue();
+    if (names.every(t => !waiting.has(t)) || names.some(t => (answers.get(t)?.results ?? []).length > 0))
       this.answeredValue.set(this.typed);
+    else if (this.answeredValue() === this.typed)
+      this.answeredValue.set(String.empty);
   }
 
   private async askAsync<T>(source: SearchSourceContribution, kind: string, signal: AbortSignal, call: (signal: AbortSignal) => Promise<T>, take: (value: T) => void, settled: () => void): Promise<void> {

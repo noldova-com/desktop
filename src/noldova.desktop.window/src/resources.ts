@@ -82,6 +82,8 @@ export class Resources {
   public static readonly middleButton: number = 1;
   public static readonly secondaryButton: number = 2;
   public static readonly escapeKey: string = "Escape";
+  public static readonly enterKey: string = "Enter";
+  public static readonly searchRowSelector: string = "[role=option]";
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly webViewPressField: string = "press";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
@@ -110,6 +112,7 @@ export class Resources {
   public static readonly shortcutRowSelector: string = `tr[${Resources.commandAttribute}]`;
   public static readonly focusedShortcutRowSelector: string = `${Resources.shortcutRowSelector}:focus-within`;
   public static readonly shortcutKeyClass: string = "nol-shortcut-key";
+  public static readonly shortcutKeySelector: string = ".nol-shortcut-key";
   public static readonly noSelectionDirection: "none" = "none";
   public static readonly dockingPlateGuides: number = 3;
   public static readonly titleParameterName: string = "title";
@@ -540,7 +543,7 @@ export class Resources {
   public static readonly settingsSearchLabel: string = "Settings";
   public static readonly settingsPlaceholderName: string = "settings";
   public static readonly settingsSearchGlyph: IconName = "settings";
-  public static readonly settingControlSelector: string = "input, select, textarea, button, [tabindex]:not([tabindex=\"-1\"])";
+  public static readonly settingRowControlSelector: string = ".nol-setting-row-control";
   public static readonly recentCommandCountSetting: string = "desktop.recentCommandCount";
   public static readonly searchPaneClass: string = "nol-search-pane";
   public static readonly searchMarginProbeStyle: string = "position: fixed; visibility: hidden; height: var(--nol-quick-input-margin)";
@@ -944,6 +947,7 @@ export class Resources {
     [WebViewMenuAction.StopLoopingMedia, "desktop.stopLoopingMedia"],
     [WebViewMenuAction.ShowMediaControls, "desktop.showMediaControls"],
     [WebViewMenuAction.HideMediaControls, "desktop.hideMediaControls"],
+    [WebViewMenuAction.OpenPictureInPicture, "desktop.openPictureInPicture"],
     [WebViewMenuAction.ReplaceMisspelling, Resources.replacePageWordCommand],
     [WebViewMenuAction.AddToDictionary, Resources.addPageWordCommand],
     [WebViewMenuAction.Inspect, "desktop.inspectPage"]
@@ -963,6 +967,7 @@ export class Resources {
     [WebViewMenuAction.StopLoopingMedia, "Stop looping"],
     [WebViewMenuAction.ShowMediaControls, "Show controls"],
     [WebViewMenuAction.HideMediaControls, "Hide controls"],
+    [WebViewMenuAction.OpenPictureInPicture, "Picture in picture"],
     [WebViewMenuAction.ReplaceMisspelling, Resources.replaceMisspellingTitle],
     [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryTitle],
     [WebViewMenuAction.Inspect, "Inspect"]
@@ -982,6 +987,7 @@ export class Resources {
     [WebViewMenuAction.StopLoopingMedia, "repeat_on"],
     [WebViewMenuAction.ShowMediaControls, "visibility"],
     [WebViewMenuAction.HideMediaControls, "visibility_off"],
+    [WebViewMenuAction.OpenPictureInPicture, "picture_in_picture_alt"],
     [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryGlyph],
     [WebViewMenuAction.Inspect, "code"]
   ]);
@@ -991,7 +997,8 @@ export class Resources {
   ];
   public static readonly pageMediaActions: readonly WebViewMenuAction[] = [
     WebViewMenuAction.PlayMedia, WebViewMenuAction.PauseMedia, WebViewMenuAction.MuteMedia, WebViewMenuAction.UnmuteMedia,
-    WebViewMenuAction.LoopMedia, WebViewMenuAction.StopLoopingMedia, WebViewMenuAction.ShowMediaControls, WebViewMenuAction.HideMediaControls
+    WebViewMenuAction.LoopMedia, WebViewMenuAction.StopLoopingMedia, WebViewMenuAction.ShowMediaControls, WebViewMenuAction.HideMediaControls,
+    WebViewMenuAction.OpenPictureInPicture
   ];
   public static readonly pageAddressCommands: Readonly<Record<PageAddress, string>> = {
     [PageAddress.Link]: "desktop.copyLinkAddress",
@@ -1359,6 +1366,10 @@ export class Resources {
   public static readonly descriptionsField: string = "descriptions";
   public static readonly isWaitingField: string = "isWaiting";
   public static readonly isUpdateField: string = "isUpdate";
+  public static readonly noticeField: string = "notice";
+  public static readonly paragraphsField: string = "paragraphs";
+  public static readonly quitTextField: string = "quitText";
+  public static readonly losesTextField: string = "losesText";
   public static readonly quitTitle: string = "Work is still running";
   public static readonly quitHint: string = "Wait for it to finish, or stop it now.";
   public static readonly quitWaitingTitle: string = "Waiting for the work to finish";
@@ -1375,6 +1386,8 @@ export class Resources {
   public static readonly confirmationCancelFocusSelector: string = "[data-nol-confirmation=Cancel]";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
+  public static readonly quitNowFocusSelector: string = "[data-nol-quit=QuitNow]";
+  public static readonly quitCancelFocusSelector: string = "[data-nol-quit=Cancel]";
   public static readonly updateFailureTitle: string = "The update failed";
   public static readonly closeUpdateFailure: string = "Close";
   public static readonly updateRetryFocusSelector: string = "[data-nol-update-failure=Retry]";
@@ -1727,7 +1740,7 @@ export class Resources {
   }
 
   public static formatSettingRowControlSelector(name: string): string {
-    return `[data-setting="${CSS.escape(name)}"] .nol-setting-row-control :is(${Resources.tabbableSelector})`;
+    return `[data-setting="${CSS.escape(name)}"] ${Resources.settingRowControlSelector} :is(${Resources.tabbableSelector})`;
   }
 
   public static formatNotificationDismissSelector(id: string): string {
@@ -1818,8 +1831,8 @@ export class Resources {
     return `color-mix(in srgb, ${color}, ${color})`;
   }
 
-  public static formatPartSaveFailed(productName: string, moduleName: string): string {
-    return `${moduleName} couldn't save, so ${productName} stayed open`;
+  public static formatPartSaveFailed(moduleName: string): string {
+    return `${moduleName} couldn't save`;
   }
 
   public static formatPartSaveFailedStayedOn(moduleName: string): string {
@@ -1832,10 +1845,6 @@ export class Resources {
 
   public static formatPartSaveFailedBeforeReset(moduleName: string): string {
     return `${moduleName} couldn't save, so the layout wasn't reset`;
-  }
-
-  public static formatPartSaveFailedForUpdate(moduleName: string): string {
-    return `${moduleName} couldn't save`;
   }
 
   public static formatSelectionNotCopied(reason: string): string {

@@ -18,6 +18,7 @@ import type { IIpcHost } from "./i-ipc-host.js";
 import type { IMenuHost } from "./i-menu-host.js";
 import type { INativeUpdater } from "./i-native-updater.js";
 import type { INotificationHost } from "./i-notification-host.js";
+import type { IPowerMonitorHost } from "./i-power-monitor-host.js";
 import type { IPowerSaveHost } from "./i-power-save-host.js";
 import type { ISchemeRegistry } from "./i-scheme-registry.js";
 import type { ISecretStorageHost } from "./i-secret-storage-host.js";
@@ -49,6 +50,7 @@ export interface IElectron {
   readonly webViews: IWebViewEngine;
   readonly safeStorage: ISecretStorageHost;
   readonly powerSaveBlocker: IPowerSaveHost;
+  readonly powerMonitor: IPowerMonitorHost;
 
   createWindow(options: BrowserWindowConstructorOptions): IMainProcessWindow;
   createLayer(window: IMainProcessWindow): IWindowLayer;

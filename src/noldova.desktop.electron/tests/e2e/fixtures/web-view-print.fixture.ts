@@ -10,6 +10,7 @@ import { once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
 
 import "@noldova/context.core";
+import type { JsonReader } from "@noldova/context.json";
 import { type JSHandle, expect } from "@playwright/test";
 
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
@@ -174,6 +175,14 @@ export class WebViewPrintFixture {
 
   public readAsync(script: string, frame: string | null = null, view: number = 0): Promise<unknown> {
     return this.menus.readAsync(script, frame, view);
+  }
+
+  public askAsync(x: number, y: number): Promise<JsonReader> {
+    return this.menus.askAsync(x, y, true);
+  }
+
+  public actAsync(action: string): Promise<boolean> {
+    return this.menus.actAsync(action);
   }
 
   public async succeedsAsync(method: string, payload: object): Promise<boolean> {

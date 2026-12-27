@@ -15,6 +15,7 @@ import { WindowPartSaveFailedLateException } from "../exceptions/window-part-sav
 import { WindowPartSaveFailedException } from "../exceptions/window-part-save-failed.exception.js";
 import type { IModuleSaver } from "../interfaces/i-module-saver.js";
 import { ProductName } from "../models/product-name.js";
+import { SaveFailure } from "../models/save-failure.js";
 import { Resources } from "../../resources.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { LayoutService } from "./layout.service.js";
@@ -31,14 +32,16 @@ export class ClosingService implements IModuleSaver {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
 
-  public async saveAsync(): Promise<boolean> {
-    const outcomes = await this.saveAllAsync(false);
-    return outcomes.every(([, outcome]) => outcome !== PartSaveOutcome.Failed);
+  public async saveAsync(): Promise<readonly SaveFailure[]> {
+    const failures: SaveFailure[] = [];
+    await this.saveAllAsync(false, (moduleId, text) => failures.push(new SaveFailure(Resources.formatPartSaveFailed(this.statuses.nameOf(moduleId)), text)));
+    return failures;
   }
 
   public async saveModulesAsync(moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string): Promise<boolean> {
     const saves = [...this.parts.listSaves()].filter(([moduleId]) => moduleIds.has(moduleId));
-    const outcomes = await Promise.all(saves.map(([moduleId, t]) => this.savePartAsync(moduleId, t, false, formatFailed)));
+    const outcomes = await Promise.all(saves.map(([moduleId, t]) => this.savePartAsync(moduleId, t, false,
+      (id, text) => this.post(ShellNotifications.saveFailed, id, formatFailed(this.statuses.nameOf(id)), text, NotificationSeverity.Error))));
     return outcomes.every(t => t !== PartSaveOutcome.Failed);
   }
 
@@ -48,17 +51,17 @@ export class ClosingService implements IModuleSaver {
   }
 
   public async saveForUpdateAsync(): Promise<readonly string[]> {
-    const outcomes = await this.saveAllAsync(true);
+    const outcomes = await this.saveAllAsync(true, () => undefined);
     return outcomes.flatMap(([moduleId, outcome]) => {
       const name = this.statuses.nameOf(moduleId);
       return outcome === PartSaveOutcome.Saved ? []
-        : [outcome === PartSaveOutcome.Failed ? Resources.formatPartSaveFailedForUpdate(name) : Resources.formatPartSaveUnfinished(name)];
+        : [outcome === PartSaveOutcome.Failed ? Resources.formatPartSaveFailed(name) : Resources.formatPartSaveUnfinished(name)];
     });
   }
 
-  private async saveAllAsync(isUpdate: boolean): Promise<readonly (readonly [string, PartSaveOutcome])[]> {
+  private async saveAllAsync(isUpdate: boolean, onFailed: (moduleId: string, text: string) => void): Promise<readonly (readonly [string, PartSaveOutcome])[]> {
     const [outcomes] = await Promise.all([
-      Promise.all([...this.parts.listSaves()].map(async ([moduleId, saves]): Promise<readonly [string, PartSaveOutcome]> => [moduleId, await this.savePartAsync(moduleId, saves, isUpdate)])),
+      Promise.all([...this.parts.listSaves()].map(async ([moduleId, saves]): Promise<readonly [string, PartSaveOutcome]> => [moduleId, await this.savePartAsync(moduleId, saves, isUpdate, onFailed)])),
       this.saveLayoutAsync()
     ]);
     if (outcomes.every(([, outcome]) => outcome !== PartSaveOutcome.Failed))
@@ -76,12 +79,11 @@ export class ClosingService implements IModuleSaver {
   }
 
   private async savePartAsync(
-    moduleId: string, saves: readonly (() => Promise<void>)[], isUpdate: boolean, formatFailed: (moduleName: string) => string = t => Resources.formatPartSaveFailed(ProductName.current, t)): Promise<PartSaveOutcome> {
+    moduleId: string, saves: readonly (() => Promise<void>)[], isUpdate: boolean, onFailed: (moduleId: string, text: string) => void): Promise<PartSaveOutcome> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unfinished = new Promise<boolean>(resolve => {
       timer = setTimeout(() => resolve(false), Resources.partSaveTimeout);
     });
-    const name = this.statuses.nameOf(moduleId);
     const saving = Promise.all(saves.map(t => ClosingService.runAsync(t)));
     try {
       if (await Promise.race([saving.then(() => true), unfinished]))
@@ -89,13 +91,12 @@ export class ClosingService implements IModuleSaver {
       saving.catch((error: unknown) => this.errors.handleError(new WindowPartSaveFailedLateException(moduleId, ProductName.current, error)));
       this.bridge.logError(moduleId, isUpdate ? Resources.formatWindowPartSaveUnfinishedForUpdate(ProductName.current) : Resources.formatWindowPartSaveUnfinished(ProductName.current));
       if (!isUpdate)
-        this.post(ShellNotifications.saveUnfinished, moduleId, Resources.formatPartSaveUnfinished(name), Resources.formatPartSaveUnfinishedText(ProductName.current), NotificationSeverity.Warning);
+        this.post(ShellNotifications.saveUnfinished, moduleId, Resources.formatPartSaveUnfinished(this.statuses.nameOf(moduleId)), Resources.formatPartSaveUnfinishedText(ProductName.current), NotificationSeverity.Warning);
       return PartSaveOutcome.Unfinished;
     }
     catch (error) {
       this.errors.handleError(isUpdate ? new WindowPartSaveFailedForUpdateException(moduleId, ProductName.current, error) : new WindowPartSaveFailedException(moduleId, ProductName.current, error));
-      if (!isUpdate)
-        this.post(ShellNotifications.saveFailed, moduleId, formatFailed(name), error instanceof Error ? error.message : String(error), NotificationSeverity.Error);
+      onFailed(moduleId, error instanceof Error ? error.message : String(error));
       return PartSaveOutcome.Failed;
     }
     finally {

@@ -19,7 +19,6 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly startupListeners: Set<(state: unknown) => void> = new Set();
   private readonly eventListeners: Set<(name: string, payload: unknown) => void> = new Set();
   private readonly menuListeners: Set<(id: string) => void> = new Set();
-  private readonly openedListeners: Set<(id: string) => void> = new Set();
   private readonly commandListeners: Set<() => void> = new Set<() => void>();
   private readonly fileDialogListeners: Set<() => void> = new Set<() => void>();
   private readonly quitListeners: Set<(question: unknown) => void> = new Set();
@@ -97,6 +96,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
+  public readonly saveFailures: unknown[] = [];
   public quitsShown: number = 0;
   public readonly logged: string[] = [];
   public readonly errorsLogged: (readonly [string | null, string])[] = [];
@@ -167,7 +167,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   }
 
   public get listenerCount(): number {
-    return this.listeners.size + this.startupListeners.size + this.eventListeners.size + this.menuListeners.size + this.openedListeners.size + this.updateListeners.size;
+    return this.listeners.size + this.startupListeners.size + this.eventListeners.size + this.menuListeners.size + this.updateListeners.size;
   }
 
   public get eventListenerCount(): number {
@@ -207,8 +207,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.listeners.delete(listener);
   }
 
-  public answerClose(requestId: string, isSaved: boolean): Promise<boolean> {
+  public answerClose(requestId: string, isSaved: boolean, failures: unknown): Promise<boolean> {
     this.answers.push(`${requestId}:${isSaved}`);
+    this.saveFailures.push(failures);
     return Promise.resolve(true);
   }
 
@@ -424,11 +425,6 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public chooseMenuCommand(id: string): void {
     for (const listener of this.menuListeners)
       listener(id);
-  }
-
-  public onNotificationOpened(listener: (id: string) => void): () => void {
-    this.openedListeners.add(listener);
-    return () => this.openedListeners.delete(listener);
   }
 
   public readonly browserListeners: Set<() => void> = new Set();
@@ -801,11 +797,6 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public publishFileDialogOpened(): void {
     for (const listener of this.fileDialogListeners)
       listener();
-  }
-
-  public publishNotificationOpened(id: string): void {
-    for (const listener of this.openedListeners)
-      listener(id);
   }
 
   public publishEvent(name: string, payload: unknown): void {

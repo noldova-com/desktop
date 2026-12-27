@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler, InjectionToken, Injector, inject } from "@angular/core";
+import { Component, ErrorHandler, InjectionToken, Injector, type Type, inject } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
@@ -26,6 +26,7 @@ import { WebViewClosedException } from "../../../src/app/exceptions/web-view-clo
 import { WebViewNotOpenedException } from "../../../src/app/exceptions/web-view-not-opened.exception";
 import type { IWebViewLink } from "../../../src/app/interfaces/i-web-view-link";
 import { ContributionMatch } from "../../../src/app/models/contribution-match";
+import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { WebViewHandle } from "../../../src/app/models/web-view-handle";
@@ -77,6 +78,7 @@ describe("WebViewService", () => {
   const { plan, todo } = LayoutFixture;
   const pane = new WebViewPane(QualifiedName.parse("notes.note"), "plan");
   let bridge: PreloadBridgeFixture;
+  let parts: WindowPartHostFixture;
   let service: WebViewService;
   let liveViews: LiveViewService;
   let slot: HTMLElement;
@@ -85,7 +87,7 @@ describe("WebViewService", () => {
 
   beforeEach(async () => {
     bridge = PreloadBridgeFixture.install();
-    const parts = new WindowPartHostFixture();
+    parts = new WindowPartHostFixture();
     for (const tab of [plan, todo])
       parts.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default));
     errors = [];
@@ -385,6 +387,7 @@ describe("WebViewService", () => {
     const hidden = visibility();
     const boxes = [first, second].map(t => boxOf(t.guest));
     TestBed.inject(LayoutService).close(plan);
+    liveViews.hide(plan, slot);
     TestBed.tick();
 
     expect([firstShown, secondShown, paneHidden, paneShown, hidden]).toEqual([
@@ -393,6 +396,46 @@ describe("WebViewService", () => {
     expect(boxes).toEqual([[1.5, 2, 20, 12.5], [1.5, 2, 20, 12.5]]);
     expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["close notes 1", "close notes 2"]);
     expect([first.isClosed, second.isClosed, host.childElementCount]).toEqual([true, true, 0]);
+  });
+
+  async function closeBehindAsync(content: Promise<Type<unknown>>): Promise<WebViewHandle> {
+    const loading = new DocumentTab("notes.note", "loading");
+    parts.contributions.set(loading.key, new ContributionMatch(() => content, null, ContentPadding.Default));
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const layout = TestBed.inject(LayoutService);
+    layout.openDocument(loading);
+    layout.close(plan);
+    liveViews.hide(plan, slot);
+    liveViews.show(loading, slot, false);
+    TestBed.tick();
+    return handle;
+  }
+
+  it("keeps a closed tab's view in sight while the next tab's content loads, and closes it once that renders", async () => {
+    let load: (type: Type<unknown>) => void = () => undefined;
+    const handle = await closeBehindAsync(new Promise(resolve => {
+      load = resolve;
+    }));
+    const kept = [handle.isClosed, handle.isShown, handle.frame.isConnected, getComputedStyle(handle.guest).visibility];
+
+    load(TestPageComponent);
+    await vi.waitFor(() => expect(handle.isClosed).toBe(true));
+
+    expect(kept).toEqual([false, true, true, "visible"]);
+    expect([host.childElementCount, bridge.webViewCalls.filter(t => t.startsWith("close"))]).toEqual([0, ["close notes 1"]]);
+  });
+
+  it("closes a closed tab's kept view when the tab opens again, but not one opened in it after that", async () => {
+    const handle = await closeBehindAsync(new Promise(() => undefined));
+
+    TestBed.inject(LayoutService).openDocument(plan);
+    TestBed.tick();
+    const next = await openAsync();
+    TestBed.tick();
+
+    expect([handle.isClosed, next.isClosed, bridge.webViewCalls.filter(t => t.startsWith("close"))]).toEqual([true, false, ["close notes 1"]]);
   });
 
   it("keeps a view's element and its page in the window while another tab of its slot shows, out of sight and inert, and shows it again with no new page", async () => {
@@ -1098,6 +1141,7 @@ describe("WebViewService", () => {
     first.close();
     await service.openAsync("notes", pane, plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules("tab-2"), TestBed.inject(Injector));
     TestBed.inject(LayoutService).close(plan);
+    liveViews.hide(plan, slot);
     TestBed.tick();
 
     expect(bridge.webViewCalls).toEqual([

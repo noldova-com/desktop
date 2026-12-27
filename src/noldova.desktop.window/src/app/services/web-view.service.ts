@@ -766,10 +766,13 @@ export class WebViewService {
   private follow(layout: Layout, shownTabs: ReadonlySet<string>): void {
     this.shownTabs = shownTabs;
     for (const handle of [...this.handles.values()]) {
-      if (layout.isOpen(handle.tab))
-        this.apply(handle);
-      else
+      const isOpen = layout.isOpen(handle.tab);
+      const isLeaving = handle.hasClosedTab || !isOpen;
+      handle.hasClosedTab = isLeaving;
+      if (isLeaving && (isOpen || !shownTabs.has(handle.tab.key)))
         this.close(handle);
+      else
+        this.apply(handle);
     }
   }
 

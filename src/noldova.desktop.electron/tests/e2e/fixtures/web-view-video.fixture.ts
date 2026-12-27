@@ -24,14 +24,33 @@ export class WebViewVideoFixture {
       await video.play();
     })()`;
 
+  private static readonly FIND_BUTTON: string = `[document, ...[...document.querySelectorAll("*")].flatMap(t => t.shadowRoot ?? [])]
+      .map(t => t.querySelector("[popover]")).find(t => t !== null)`;
+  private static readonly BUTTON: string = `(() => {
+      const button = ${WebViewVideoFixture.FIND_BUTTON};
+      const box = button?.getBoundingClientRect();
+      return box ? [box.left, box.top, box.height, box.width > box.height ? "words" : "icon"].join(" ") : null;
+    })()`;
+  private static readonly SETTLED: number = 300;
+  private static readonly RESTING: number = 3_000;
+
   private readonly mainProcess: MainProcessFixture;
   private readonly pages: WebViewPrintFixture;
   private readonly heard: JSHandle<string[]>;
+  private step: number = 0;
+  private isFilling: boolean = false;
 
   private constructor(mainProcess: MainProcessFixture, pages: WebViewPrintFixture, heard: JSHandle<string[]>) {
     this.mainProcess = mainProcess;
     this.pages = pages;
     this.heard = heard;
+  }
+
+  public static moveNewOutAsync(mainProcess: MainProcessFixture): Promise<unknown> {
+    return mainProcess.application.evaluate(async ({ webContents }, script) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return await guest?.executeJavaScript(script, true) as unknown;
+    }, `${WebViewVideoFixture.VIDEO}.then(() => { document.body.append(video); return video.requestPictureInPicture(); }).then(() => "moved", error => error.name)`);
   }
 
   public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewVideoFixture> {
@@ -57,6 +76,122 @@ export class WebViewVideoFixture {
 
   public async playAsync(place: string, frame: string | null = null, view: number = 0): Promise<void> {
     await this.pages.readAsync(`${WebViewVideoFixture.VIDEO}.then(() => { ${place}; return true; })`, frame, view);
+  }
+
+  public async enlargeAsync(): Promise<void> {
+    await this.mainProcess.window.locator("[data-fixture-content=pages-content]").evaluate(t => t.setAttribute("style", "min-height: 24rem"));
+    await expect.poll(() => this.pages.readAsync("innerWidth >= 320 && innerHeight >= 240")).toBe(true);
+  }
+
+  public async playLargeAsync(around: string = "document.body", frame: string | null = null): Promise<void> {
+    await this.pages.readAsync(`{
+      document.body.replaceChildren();
+      globalThis.pressed = 0;
+      for (const name of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"])
+        globalThis.addEventListener(name, () => globalThis.pressed += 1, true);
+      globalThis.addEventListener("pointermove", () => globalThis.movedAt = performance.now(), true);
+    }`, frame);
+    await this.playAsync(`video.style = "position:absolute;left:4px;top:8px;width:308px;height:200px"; ${around}.append(video)`, frame);
+  }
+
+  public async growFrameAsync(): Promise<void> {
+    await this.pages.readAsync("void (document.querySelector(\"iframe\").style = \"position:absolute;left:0;top:0;width:320px;height:240px;border:0\")");
+  }
+
+  public async runAsync(script: string, frame: string | null = null): Promise<void> {
+    await this.pages.readAsync(`void (() => { ${script} })()`, frame);
+  }
+
+  public countPressesAsync(frame: string | null = null): Promise<unknown> {
+    return this.pages.readAsync("globalThis.pressed", frame);
+  }
+
+  public async pointAsync(x: number, y: number): Promise<void> {
+    if (this.isFilling) {
+      await this.sendToPageAsync(x, y, "mouseMove");
+      return;
+    }
+    const box = await this.mainProcess.window.locator("webview").first().boundingBox();
+    await this.mainProcess.window.mouse.move((box?.x ?? 0) + x, (box?.y ?? 0) + y);
+  }
+
+  public async expectButtonAsync(expected: string | null, frame: string | null = null): Promise<void> {
+    await expect.poll(() => this.readButtonAsync(frame)).toBe(expected);
+  }
+
+  public async expectButtonAtAsync(x: number, y: number, expected: string, frame: string | null = null): Promise<void> {
+    await expect.poll(async () => {
+      await this.nudgeAsync(x, y);
+      return await this.readButtonAsync(frame);
+    }).toBe(expected);
+  }
+
+  public async pressButtonAsync(x: number, y: number, expected: string, frame: string | null = null): Promise<void> {
+    await expect.poll(async () => {
+      if (await this.isOutAsync(frame))
+        return true;
+      await this.nudgeAsync(x, y);
+      if (await this.readButtonAsync(frame) !== expected)
+        return false;
+      await this.runAsync("globalThis.pressed = 0;", frame);
+      await this.pressMouseAsync(x, y);
+      return await this.isOutAsync(frame);
+    }).toBe(true);
+  }
+
+  public async expectNoButtonAtAsync(x: number, y: number): Promise<void> {
+    await this.runAsync(`
+      const find = () => ${WebViewVideoFixture.FIND_BUTTON} !== undefined;
+      globalThis.isButtonSeen = find();
+      globalThis.movedAt = Infinity;
+      new MutationObserver(() => globalThis.isButtonSeen ||= find()).observe(document, { childList: true, subtree: true });
+      addEventListener("pointermove", () => globalThis.movedAt = performance.now(), { once: true, capture: true });`);
+    await this.pointAsync(x, y);
+    await expect.poll(() => this.pages.readAsync(`performance.now() - globalThis.movedAt > ${WebViewVideoFixture.SETTLED}`)).toBe(true);
+    expect(await this.pages.readAsync("globalThis.isButtonSeen")).toBe(false);
+  }
+
+  public async expectButtonAfterAsync(change: string, expected: string | null): Promise<void> {
+    expect(await this.pages.readAsync(`(async () => { ${change}; return ${WebViewVideoFixture.BUTTON}; })()`)).toBe(expected);
+  }
+
+  public async openByPressAsync(): Promise<void> {
+    await this.runAsync(`
+      globalThis.isEntered = false;
+      addEventListener("click", async () => { await globalThis.enter(); globalThis.isEntered = true; }, { once: true });`);
+    await this.pages.pressAsync(20, 20);
+    await expect.poll(() => this.pages.readAsync("globalThis.isEntered")).toBe(true);
+    this.isFilling = await this.pages.readAsync("document.fullscreenElement !== null") === true;
+  }
+
+  public async openWithoutMoveAsync(): Promise<void> {
+    await expect.poll(() => this.pages.readAsync(`performance.now() - globalThis.movedAt > ${WebViewVideoFixture.SETTLED}`)).toBe(true);
+    await this.mainProcess.application.evaluate(async ({ webContents }) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      await guest?.executeJavaScript("globalThis.enter().then(() => true)", true);
+    });
+    this.isFilling = true;
+    const isInside = `document.fullscreenElement !== null && ${WebViewVideoFixture.FIND_BUTTON}?.parentNode === document.fullscreenElement`;
+    await expect.poll(() => this.pages.readAsync(isInside), { timeout: WebViewVideoFixture.RESTING }).toBe(true);
+  }
+
+  public async leaveFullScreenAsync(): Promise<void> {
+    await this.pages.readAsync("document.fullscreenElement === null || document.exitFullscreen().then(() => true)");
+    await expect.poll(() => this.pages.readAsync("document.fullscreenElement === null")).toBe(true);
+    await expect.poll(() => this.pages.readAsync("innerWidth < screen.width")).toBe(true);
+    this.isFilling = false;
+  }
+
+  public isPressFreshAsync(): Promise<unknown> {
+    return this.pages.readAsync("navigator.userActivation.isActive");
+  }
+
+  public async readMenuAsync(x: number, y: number): Promise<readonly string[]> {
+    return (await this.pages.askAsync(x, y)).readStringArray("actions");
+  }
+
+  public actAsync(action: string): Promise<boolean> {
+    return this.pages.actAsync(action);
   }
 
   public addFrameAsync(): Promise<string> {
@@ -152,5 +287,39 @@ export class WebViewVideoFixture {
   public async expectHeardAsync(...changes: readonly (readonly [boolean, boolean])[]): Promise<void> {
     await expect.poll(() => this.heard.jsonValue()).toEqual(changes.map(([isOpen, isAskedBack]) => JSON.stringify({ isOpen, isAskedBack })));
     await this.heard.evaluate(kept => kept.splice(0));
+  }
+
+  private async pressMouseAsync(x: number, y: number): Promise<void> {
+    if (this.isFilling) {
+      await this.sendToPageAsync(x + this.step, y, "mouseDown", "mouseUp");
+      return;
+    }
+    await this.mainProcess.window.mouse.down();
+    await this.mainProcess.window.mouse.up();
+  }
+
+  private async sendToPageAsync(x: number, y: number, ...types: readonly ("mouseMove" | "mouseDown" | "mouseUp")[]): Promise<void> {
+    await this.mainProcess.application.evaluate(({ BrowserWindow, webContents }, [left, top, names]) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      const bounds = guest?.hostWebContents ? BrowserWindow.fromWebContents(guest.hostWebContents)?.getContentBounds() : undefined;
+      if (bounds === undefined)
+        return;
+      const at = { x: left, y: top, globalX: bounds.x + left, globalY: bounds.y + top };
+      for (const type of names)
+        guest?.sendInputEvent({ type, ...at, button: "left", clickCount: type === "mouseMove" ? 0 : 1 });
+    }, [x, y, types] as const);
+  }
+
+  private async nudgeAsync(x: number, y: number): Promise<void> {
+    this.step = 1 - this.step;
+    await this.pointAsync(x + this.step, y);
+  }
+
+  private readButtonAsync(frame: string | null): Promise<unknown> {
+    return this.pages.readAsync(WebViewVideoFixture.BUTTON, frame);
+  }
+
+  private isOutAsync(frame: string | null): Promise<unknown> {
+    return this.pages.readAsync("document.pictureInPictureElement !== null", frame);
   }
 }

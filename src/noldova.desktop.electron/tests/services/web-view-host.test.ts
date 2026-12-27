@@ -2953,6 +2953,19 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async drawsTheButtonOnAVideoOnlyInTheViewsOfAModuleThatDeclaresIt(isDeclared: boolean): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ ...new WebViewDeclaration().toJson(), videoButton: isDeclared }) });
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const sources = (): readonly string[] => contents.debugger.sent.map(t => String(Reflect.get(t.params, "source"))).filter(t => t.includes("noldovaPrintRule"));
+    await Condition.waitAsync(() => sources().length > 0);
+
+    Assert.areEqual(isDeclared, sources().every(t => t.includes("noldovaHideVideoButton = hideButton")));
+  }
+
+  @TestMethod
   public async saysThatAVideoLeftWhenItsFrameOrItsPagesConnectionEnds(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync({ browser: new WebViewDeclaration() });
     await WebViewHostTests.openAsync(electron);

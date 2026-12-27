@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -26,7 +26,6 @@ import { SessionBusFixture } from "./fixtures/session-bus.fixture.ts";
 
 const HINT_REFUSED: RegExp = /The operating system did not show the hint that Noldova Desktop Sample is still running/;
 const NO_NOTIFICATIONS_SERVER: RegExp = /libnotify-WARNING \*\*: (\d{2}:\d{2}:\d{2}\.\d{3}: )?Failed to connect to proxy/;
-const PLAYWRIGHT_DEBUGGING: RegExp = /^--(inspect|remote-debugging-port)=/;
 const NO_TRAY_HOST: string = "The session has no tray host, which Linux has only with a StatusNotifier host, so the last window's close quits.";
 
 async function keepsRunningAsync(mainProcess: MainProcessFixture): Promise<boolean> {
@@ -66,23 +65,6 @@ async function readToastTagsAsync(appId: string): Promise<string[]> {
 
 async function readNewToastTagsAsync(appId: string, earlier: readonly string[]): Promise<string[]> {
   return (await readToastTagsAsync(appId)).filter(t => !earlier.includes(t));
-}
-
-async function startAgainAsync(mainProcess: MainProcessFixture): Promise<void> {
-  const launch = await mainProcess.application.evaluate(() => ({ executablePath: process.execPath, argv: process.argv, workingDirectory: process.cwd(), environment: process.env }));
-  const args = launch.argv.slice(1).filter(t => !PLAYWRIGHT_DEBUGGING.test(t));
-  expect(args.includes(path.resolve("_build", "development-package")), `Noldova Desktop Sample's arguments name its development package: ${JSON.stringify(launch.argv)}`).toBe(true);
-  const temporary = await mkdtemp(path.join(mainProcess.root, "second-"));
-  const second = spawn(launch.executablePath, args, {
-    cwd: launch.workingDirectory,
-    env: { ...launch.environment, TMPDIR: temporary, TEMP: temporary, TMP: temporary },
-    stdio: ["ignore", "ignore", "pipe"]
-  });
-  let errors = String.empty;
-  second.stderr?.setEncoding("utf8").on("data", (t: string) => errors += t);
-  const ended = await new Promise<[number | null, string | null]>(resolve => second.once("close", (code, signal) => resolve([code, signal])));
-  expect(ended, `The second start ended with ${JSON.stringify(ended)} and wrote: ${errors}`).toEqual([0, null]);
-  expect((await readdir(temporary)).filter(t => t.endsWith("-profile")), "The second start leaves no profile of its own.").toEqual([]);
 }
 
 async function moveOffCursorAsync(mainProcess: MainProcessFixture): Promise<void> {
@@ -145,13 +127,13 @@ test.describe("closing and quitting beside the tray icon", () => {
     await closeIntoTheTrayAsync(mainProcess);
     const reopened = mainProcess.application.waitForEvent("window");
 
-    await startAgainAsync(mainProcess);
+    await mainProcess.startAgainAsync();
     await expect((await reopened).locator("nol-window")).toBeVisible();
     await moveOffCursorAsync(mainProcess);
     const first = await mainProcess.readWindowIdsAsync();
     expect(first.length).toBe(1);
     const opened = process.platform === "darwin" ? null : mainProcess.application.waitForEvent("window");
-    await startAgainAsync(mainProcess);
+    await mainProcess.startAgainAsync();
 
     if (!Object.isNull(opened))
       await expect((await opened).locator("nol-window")).toBeVisible();

@@ -24,6 +24,7 @@ import { RuntimeRequestException } from "../../../src/app/exceptions/runtime-req
 import type { FieldMenuRequest } from "../../../src/app/models/field-menu-request";
 import { IssuedFileGrants } from "../../../src/app/models/issued-file-grants";
 import type { QuitQuestion } from "../../../src/app/models/quit-question";
+import { SaveFailure } from "../../../src/app/models/save-failure";
 import { WindowAppearance } from "../../../src/app/models/window-appearance";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
@@ -86,7 +87,6 @@ describe("PreloadBridgeService", () => {
     onFieldMenu: (): (() => void) => () => undefined,
     replaceMisspelling: (): Promise<boolean> => Promise.resolve(true),
     addToDictionary: (): Promise<boolean> => Promise.resolve(true),
-    onNotificationOpened: (): (() => void) => () => undefined,
     onBrowserLinksWaiting: (): (() => void) => () => undefined,
     browserDefaults: (): Promise<unknown> => Promise.resolve(null),
     takeBrowserLinks: (): Promise<unknown> => Promise.resolve([]),
@@ -200,7 +200,6 @@ describe("PreloadBridgeService", () => {
     ["no onFieldMenu", { ...complete, onFieldMenu: null }],
     ["no replaceMisspelling", { ...complete, replaceMisspelling: null }],
     ["no addToDictionary", { ...complete, addToDictionary: null }],
-    ["no onNotificationOpened", { ...complete, onNotificationOpened: null }],
     ["no onBrowserLinksWaiting", { ...complete, onBrowserLinksWaiting: null }],
     ["no browserDefaults", { ...complete, browserDefaults: null }],
     ["no takeBrowserLinks", { ...complete, takeBrowserLinks: null }],
@@ -316,10 +315,10 @@ describe("PreloadBridgeService", () => {
     bridge.requestClose("second");
 
     expect(requests).toEqual(["first:Close", "quit:Ask"]);
-    expect(await service.answerCloseAsync("first", false)).toBe(true);
+    expect(await service.answerCloseAsync("first", false, [new SaveFailure("Notes couldn't save", "The disk is full.")])).toBe(true);
     expect(await service.holdCloseAsync("quit")).toBe(true);
     expect(await service.setUnsavedTextAsync(true)).toBe(true);
-    expect([bridge.answers, bridge.holds]).toEqual([["first:false"], ["quit"]]);
+    expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full." }]]]);
   });
 
   it("passes an update's save requests on until unsubscribed and answers them with what did not save", async () => {
@@ -799,19 +798,6 @@ describe("PreloadBridgeService", () => {
     const isDone = await service.actOnUpdateAsync(UpdateAction.Restart);
 
     expect([state.kind, state.version, states, isDone, bridge.updateActions, service.processor]).toEqual(["Ready", "1.3.0", ["Checking"], true, ["Restart"], "arm64"]);
-  });
-
-  it("passes on the id of a notification opened from the operating system and ignores a blank one", () => {
-    const bridge = PreloadBridgeFixture.install();
-    const opened: string[] = [];
-
-    const stop = TestBed.inject(PreloadBridgeService).onNotificationOpened(t => opened.push(t));
-    bridge.publishNotificationOpened("n2");
-    bridge.publishNotificationOpened(" ");
-    stop();
-    bridge.publishNotificationOpened("n3");
-
-    expect(opened).toEqual(["n2"]);
   });
 
   it("passes on the device's last appearance and keeps the window's", () => {

@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { QuitQuestion } from "@noldova/desktop.electron";
+import { QuitNotice, QuitQuestion } from "@noldova/desktop.electron";
 
 @TestClass
 export class QuitQuestionTests {
@@ -22,5 +22,15 @@ export class QuitQuestionTests {
     Assert.isTrue(question.isWaiting);
     Assert.areEqual(JSON.stringify({ descriptions: ["Indexing the project"], isWaiting: true, isUpdate: true }), JSON.stringify(question.toJson()));
     Assert.areEqual(JSON.stringify({ descriptions: [], isWaiting: false, isUpdate: false }), JSON.stringify(new QuitQuestion([], false, false).toJson()));
+  }
+
+  @TestMethod
+  public writesItsNoticeOnlyWhenItHasOne(): void {
+    const notice = new QuitNotice("Busy", [], "Quit now", false);
+
+    const question = new QuitQuestion([], false, false, notice);
+
+    Assert.isTrue(question.notice === notice);
+    Assert.areEqual(JSON.stringify({ descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "Busy", paragraphs: [], quitText: "Quit now", losesText: false } }), JSON.stringify(question.toJson()));
   }
 }

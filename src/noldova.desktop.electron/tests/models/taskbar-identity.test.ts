@@ -12,6 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { CommandRun, LauncherEntry, QualifiedName } from "@noldova/desktop.protocol";
 import { TaskbarIdentity } from "@noldova/desktop.electron";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
@@ -115,6 +116,25 @@ export class TaskbarIdentityTests {
     const task = new TaskbarIdentity("com.noldova.desktop", "icon.exe", relaunchCommand).toNewWindowTask();
 
     Assert.areEqual(`${program}|${taskArguments}`, `${task.program}|${task.arguments}`);
+  }
+
+  @TestMethod
+  public makesATaskOfAnEntryWithItsNameOnlyItsTitleOnOneLineAndItsIconFileOrTheAppsIcon(): void {
+    const identity = new TaskbarIdentity("com.noldova.desktop", "icon.exe", "\"C:\\Apps\\Sample.exe\" \"--data-dir=C:\\Data\"");
+    const open = new CommandRun(QualifiedName.parse("terminal.open"), { shell: "zsh" });
+
+    const own = identity.toEntryTask(new LauncherEntry(QualifiedName.parse("terminal.zsh"), "New\n  zsh & more", open, null, "C:\\Apps\\zsh.ico"));
+    const plain = identity.toEntryTask(new LauncherEntry(QualifiedName.parse("terminal.bash"), "b".repeat(300), open));
+
+    Assert.areEqual(JSON.stringify({
+      program: "C:\\Apps\\Sample.exe",
+      arguments: "\"--data-dir=C:\\Data\" --launcher-entry=terminal.zsh",
+      title: "New zsh & more",
+      description: "New zsh & more",
+      iconPath: "C:\\Apps\\zsh.ico",
+      iconIndex: 0
+    }), JSON.stringify(own));
+    Assert.areEqual("icon.exe 255", `${plain.iconPath} ${plain.title.length}`);
   }
 
   @TestMethod

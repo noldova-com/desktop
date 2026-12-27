@@ -944,6 +944,27 @@ describe("WindowPartHostService", () => {
     expect(log).toEqual([]);
   });
 
+  it("keeps the documents of a module that is off or unavailable among the shown tabs with its name and glyph, and their own once it is on", async () => {
+    const part = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load)));
+    const { host, layout } = start([source("clock", part, [], []), source("shade", new Error("unused"), [], []), source("radio", new Error("unused"), [], [])], [
+      { ...status("clock", ModuleState.Off), switchSetting: "clock.enabled" },
+      status("shade", ModuleState.Unavailable, "It doesn't run on Linux."),
+      status("radio", ModuleState.Failed, "Its runtime part failed to activate.")
+    ]);
+    const [clock, shade, radio] = [new DocumentTab("clock.note", "1"), new DocumentTab("shade.note", "1"), new DocumentTab("radio.note", "1")];
+    void TestBed.inject(LayoutStoreService).writeAsync(Layout.createDefault(ViewRegistry.createEmpty()).openDocument(clock).openDocument(shade).openDocument(radio).toJson());
+    const labels = TestBed.inject(TabLabelService);
+    const look = (tab: DocumentTab): readonly string[] => [labels.of(tab).title, labels.of(tab).icon];
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toHaveLength(3));
+
+    const off = [layout.available().documents.tabs, look(clock), look(shade), host.findFailure(clock)?.moduleId];
+    bridge.publishEvent("desktop.modulesChanged", { modules: [status("clock")] });
+    await vi.waitFor(() => expect(host.findContribution(clock)).not.toBeNull());
+
+    expect(off).toEqual([[clock, shade], ["Clock", "toggle_off"], ["Shade", "block"], "clock"]);
+    expect([layout.available().documents.has(clock), look(clock)]).toEqual([true, ["1", "description"]]);
+  });
+
   it("reports a window part that cannot load or activate as failed, withdraws what it registered and blocks its dependents", async () => {
     const failing = new WindowPartFixture("clock", log, t => {
       t.registerView(new ViewContribution("clock.face", "Clock", "schedule", DockSide.Right, true, load));
@@ -3679,6 +3700,7 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(host.failures()).toHaveLength(2));
 
     expect(["clock", "notes", "alarm", "radio", "bell"].map(t => host.findFailure(new ViewTab(`${t}.list`))?.isTurnedOff)).toEqual([true, true, true, false, false]);
+    expect(["clock", "notes", "alarm", "radio", "bell"].map(t => host.findFailure(new DocumentTab(`${t}.note`, "1"))?.moduleId ?? null)).toEqual(["clock", "notes", "alarm", null, null]);
     expect(host.failures().map(t => t.moduleId)).toEqual(["radio", "bell"]);
     expect(["alarm.list", "bell.list"].map(t => TestBed.inject(TabLabelService).of(new ViewTab(t)).icon)).toEqual(["toggle_off", "error"]);
     expect(log).toEqual([]);
@@ -3700,7 +3722,7 @@ describe("WindowPartHostService", () => {
     const shade = host.findFailure(new ViewTab("shade.list"));
     expect(["shade", "notes", "radio"].map(t => host.findFailure(new ViewTab(`${t}.list`))?.isTurnedOff)).toEqual([true, true, false]);
     expect([shade?.state, shade?.cause, shade?.switchSetting, host.failures().map(t => t.moduleId)]).toEqual([ModuleState.Unavailable, "It doesn't run on Linux.", null, ["radio"]]);
-    expect(["shade", "notes", "radio"].map(t => host.findFailure(new DocumentTab(`${t}.note`, "1"))?.moduleId ?? null)).toEqual(["shade", null, null]);
+    expect(["shade", "notes", "radio"].map(t => host.findFailure(new DocumentTab(`${t}.note`, "1"))?.moduleId ?? null)).toEqual(["shade", "notes", null]);
     expect(["shade", "notes", "radio"].map(t => TestBed.inject(TabLabelService).of(new ViewTab(`${t}.list`)).icon)).toEqual(["block", "toggle_off", "error"]);
     expect(log).toEqual([]);
   });
@@ -3744,8 +3766,8 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(host.findFailure(new ViewTab("notes.list"))).toBeNull());
 
     expect(stopped).toEqual(["save clock", "deactivate notes", "deactivate clock"]);
-    expect([offView?.switchSetting, offDocument?.moduleId, blockedView?.state, blockedView?.cause, blockedView?.switchSetting, blockedDocument])
-      .toEqual(["clock.enabled", "clock", ModuleState.Blocked, "It depends on clock, which is off.", null, null]);
+    expect([offView?.switchSetting, offDocument?.moduleId, blockedView?.state, blockedView?.cause, blockedView?.switchSetting, blockedDocument?.moduleId])
+      .toEqual(["clock.enabled", "clock", ModuleState.Blocked, "It depends on clock, which is off.", null, "notes"]);
     expect([failures, offView?.isTurnedOff, blockedView?.isTurnedOff]).toEqual([[], true, true]);
     expect(icons).toEqual(["toggle_off", "toggle_off"]);
     expect(log).toEqual(["activate clock", "activate notes"]);

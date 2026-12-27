@@ -28,10 +28,11 @@ export class TrayRefresher {
   private readonly runtime: RuntimeCaller;
   private readonly device: KnownDevice;
   private readonly notifier: SystemNotifier;
+  private readonly delayAsync: (milliseconds: number) => Promise<void>;
   private readonly log: (text: string) => void;
 
   public constructor(tray: TrayController, settings: readonly DeviceSettingFollower[], deviceState: DeviceState, windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, notifier: SystemNotifier,
-    log: (text: string) => void) {
+    delayAsync: (milliseconds: number) => Promise<void>, log: (text: string) => void) {
     this.tray = tray;
     this.settings = settings;
     this.deviceState = deviceState;
@@ -39,30 +40,36 @@ export class TrayRefresher {
     this.runtime = runtime;
     this.device = device;
     this.notifier = notifier;
+    this.delayAsync = delayAsync;
     this.log = log;
   }
 
   public async refreshAsync(): Promise<void> {
-    const epoch = this.notifier.epoch;
+    const { connection, epoch } = this.notifier;
     const device = await this.device.readAsync();
     if (Object.isNull(device))
       return;
-    const [work, notifications] = await Promise.all([
+    const [work] = await Promise.all([
       this.runtime.callAsync(ShellMethods.work, null),
-      this.runtime.callAsync(ShellMethods.notifications, new NotificationsQuery(device).toJson()),
+      this.showNotificationsAsync(epoch, device),
       ...this.settings.map(t => t.refreshAsync(device))
     ]);
-    if (epoch !== this.notifier.epoch)
+    if (connection !== this.notifier.connection)
       return;
     try {
       if (!work.hasFailed)
         this.tray.receiveWork(WorkReport.fromJson(work.payload));
-      if (!notifications.hasFailed)
-        this.tray.receiveNotifications(NotificationState.fromJson(notifications.payload));
     }
     catch (error) {
       this.log(Resources.formatTrayStateNotRead(String(error)));
     }
+  }
+
+  public async readNotificationsAsync(): Promise<void> {
+    const epoch = this.notifier.epoch;
+    const device = await this.device.readAsync();
+    if (!Object.isNull(device))
+      await this.showNotificationsAsync(epoch, device);
   }
 
   public async setDoNotDisturbAsync(isOn: boolean): Promise<void> {
@@ -87,5 +94,30 @@ export class TrayRefresher {
   public changeHost(isAvailable: boolean): void {
     this.tray.setHostAvailable(isAvailable);
     this.windows.sendToAll(Resources.trayAvailableChannel, isAvailable);
+  }
+
+  private async showNotificationsAsync(epoch: number, device: string): Promise<void> {
+    const response = await this.runtime.callAsync(ShellMethods.notifications, new NotificationsQuery(device).toJson());
+    if (epoch !== this.notifier.epoch)
+      return;
+    if (response.hasFailed) {
+      void this.readAgainAsync(epoch, device);
+      return;
+    }
+    try {
+      const state = NotificationState.fromJson(response.payload);
+      this.tray.receiveNotifications(state);
+      if (this.windows.size === 0)
+        this.notifier.resume(epoch, device, state.sequence);
+    }
+    catch (error) {
+      this.log(Resources.formatTrayStateNotRead(String(error)));
+    }
+  }
+
+  private async readAgainAsync(epoch: number, device: string): Promise<void> {
+    await this.delayAsync(Resources.notificationsRetryDelay);
+    if (epoch === this.notifier.epoch && this.windows.size === 0 && this.notifier.isWaiting)
+      await this.showNotificationsAsync(epoch, device);
   }
 }

@@ -56,6 +56,9 @@ export class ModuleWebViews {
     const history = top.has(Resources.historyField) ? top.get(Resources.historyField) : false;
     if (!Object.isBoolean(history))
       throw fail(Resources.webViewHistoryNotBoolean);
+    const videoButton = top.has(Resources.videoButtonField) ? top.get(Resources.videoButtonField) : false;
+    if (!Object.isBoolean(videoButton))
+      throw fail(Resources.webViewVideoButtonNotBoolean);
     const securityKeys = top.has(Resources.securityKeysField) ? top.get(Resources.securityKeysField) : false;
     if (!Object.isBoolean(securityKeys))
       throw fail(Resources.webViewSecurityKeysNotBoolean);
@@ -64,6 +67,7 @@ export class ModuleWebViews {
       ...popUps ? { popUps } : {},
       ...fileUploads ? { fileUploads } : {},
       ...history ? { history } : {},
+      ...videoButton ? { videoButton } : {},
       ...securityKeys ? { securityKeys } : {},
       ...permissions.length > 0 ? { permissions } : {},
       ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readSwitches(top.get(Resources.filterField), Resources.webViewFilterFields, Resources.webViewFilterInvalid, fail) } : {},

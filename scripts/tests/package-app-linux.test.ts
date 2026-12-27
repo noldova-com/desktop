@@ -7,9 +7,10 @@
  */
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 
 import { StepCommandsFixture } from "./fixtures/step-commands.fixture.ts";
+import { WorkflowShellsFixture } from "./fixtures/workflow-shells.fixture.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
 const WORKFLOW = "package-app.yml";
@@ -23,6 +24,11 @@ const SMOKE_FAKES = {
   "sysctl": "echo 0"
 };
 const LIBFUSE_PROGRAMS = ["grep"];
+const shells = await WorkflowShellsFixture.startAsync(9);
+
+after(async () => {
+  await shells[Symbol.asyncDispose]();
+});
 
 function libfuseFakes(installed: boolean): Readonly<Record<string, string>> {
   return {
@@ -36,7 +42,7 @@ async function runAsync(text: string, commands: Readonly<Record<string, string>>
   Promise<{ status: number | null, calls: readonly string[], programs: readonly string[], output: string }> {
   await using fakes = await StepCommandsFixture.createAsync(commands, programs);
   const temp = StepCommandsFixture.toShell(fakes.folder);
-  const result = await WorkflowStepFixture.runAsync(text, fakes.folder, fakes.bin,
+  const result = await shells.take().runAsync(text, fakes.folder, fakes.bin,
     { RUNNER_OS: "Linux", HOSTED: String(hosted), RUNNER_TEMP: temp, BASH_ENV: fakes.functions });
   const calls = await fakes.readCallsAsync();
   return { status: result.status, calls: calls.map(t => t.replaceAll(temp, "$RUNNER_TEMP")), programs: await fakes.readProgramsAsync(), output: result.output };

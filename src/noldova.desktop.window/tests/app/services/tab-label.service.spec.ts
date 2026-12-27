@@ -26,6 +26,17 @@ describe("TabLabelService", () => {
     expect(labels.of(LayoutFixture.secondTerminal)).toEqual(new TabLabel("Terminal 2", "terminal"));
   });
 
+  it("names a document of an absent module that has no title by that module, a titled one by its title, both with its glyph, and the first by its instance again once the module is back", () => {
+    const labels = TestBed.inject(TabLabelService);
+    labels.setAbsentDocuments(new Map([["notes.note", new TabLabel("Notes", "toggle_off")]]));
+    labels.setTitle(LayoutFixture.todo, "Groceries");
+    const absent = [LayoutFixture.plan, LayoutFixture.todo].map(t => labels.of(t));
+    labels.setAbsentDocuments(new Map());
+
+    expect(absent).toEqual([new TabLabel("Notes", "toggle_off"), new TabLabel("Groceries", "toggle_off")]);
+    expect(labels.of(LayoutFixture.plan)).toEqual(new TabLabel("plan", "description"));
+  });
+
   it("keeps one badge per view for each of its tabs, replaces and clears it, and never badges a document", () => {
     const labels = TestBed.inject(TabLabelService);
     const unread = new ViewBadge(3, "3 unread");

@@ -16,6 +16,7 @@ import { Layout } from "../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { Tab } from "../../../src/app/models/layout/tab";
+import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
@@ -242,6 +243,15 @@ describe("TabDragService", () => {
     document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
 
     expect(layout.layout().group(2)?.tabs).toEqual([LayoutFixture.files, LayoutFixture.changes]);
+  });
+
+  it("moves a tab into a group whose own tabs no module registers", () => {
+    layout.setRegistry(new ViewRegistry(registry.views.filter(t => t.name !== LayoutFixture.changes.name), ["notes.note"]));
+    start(LayoutFixture.files);
+    moveOver("changes", 10);
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(layout.layout().group(2)?.tabs).toEqual([LayoutFixture.changes, LayoutFixture.files]);
   });
 
   it("places nothing and moves no focus on a drop for a document or a view closed during its drag", () => {

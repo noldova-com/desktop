@@ -54,6 +54,10 @@ export class FakeVideoPage {
     runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null, true), this.host);
   }
 
+  public noteHiddenButton(): void {
+    this.host["noldovaHideVideoButton"] = () => this.notes.push("Button hidden");
+  }
+
   public async askAsync(video: unknown): Promise<string> {
     this.page["video"] = video;
     return String(await runInContext("HTMLVideoElement.prototype.requestPictureInPicture.call(video).catch(t => t.name)", this.page));
