@@ -9284,6 +9284,7 @@ export class OpenWebViewTests {
   @TestMethod
   @TestData("loading", "NoPage")
   @TestData("sound", "Sound")
+  @TestData("small window", "PictureInPicture")
   @TestData("camera", "DevicesInUse")
   @TestData("upload", "Sending")
   @TestData("pop-up", "PopUp")
@@ -9616,6 +9617,9 @@ export class OpenWebViewTests {
         break;
       case "sound":
         contents.isAudible = true;
+        break;
+      case "small window":
+        contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteVideo", executionContextId: 1, payload: "Entered" });
         break;
       case "camera":
         void harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);

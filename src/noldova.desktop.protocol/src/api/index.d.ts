@@ -610,6 +610,11 @@ export declare enum WebViewSleepAnswer {
   Sound = "Sound",
 
   /**
+   * A video of the page is in the small window that floats on the screen, also a silent or a paused one.
+   */
+  PictureInPicture = "PictureInPicture",
+
+  /**
    * The page was allowed to use the camera or the microphone.
    */
   DevicesInUse = "DevicesInUse",
