@@ -26,13 +26,14 @@ describe("TabLabelService", () => {
     expect(labels.of(LayoutFixture.secondTerminal)).toEqual(new TabLabel("Terminal 2", "terminal"));
   });
 
-  it("names the document of an absent module by that module alone, and by its instance again once the module is back", () => {
+  it("names a document of an absent module that has no title by that module, a titled one by its title, both with its glyph, and the first by its instance again once the module is back", () => {
     const labels = TestBed.inject(TabLabelService);
     labels.setAbsentDocuments(new Map([["notes.note", new TabLabel("Notes", "toggle_off")]]));
-    const absent = labels.of(LayoutFixture.plan);
+    labels.setTitle(LayoutFixture.todo, "Groceries");
+    const absent = [LayoutFixture.plan, LayoutFixture.todo].map(t => labels.of(t));
     labels.setAbsentDocuments(new Map());
 
-    expect(absent).toEqual(new TabLabel("Notes", "toggle_off"));
+    expect(absent).toEqual([new TabLabel("Notes", "toggle_off"), new TabLabel("Groceries", "toggle_off")]);
     expect(labels.of(LayoutFixture.plan)).toEqual(new TabLabel("plan", "description"));
   });
 

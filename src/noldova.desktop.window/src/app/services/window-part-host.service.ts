@@ -683,13 +683,14 @@ export class WindowPartHostService implements IWindowPartHost {
     this.layout.setRegistry(new ViewRegistry(
       [...views.map(t => this.hostLayout.place(new ViewType(t.name, t.defaultSide, t.isShownByDefault, t.hasInstances, t.tabRowPlace, t.isRenamable, t.defaultGroup, t.defaultOrder))),
         ...failed.map(t => new ViewType(t.name, DockSide.Left, false))],
-      [...ShellDocuments.all.map(t => t.name), ...this.activations.flatMap(t => t.context.documents.map(u => u.name)), ...failures.flatMap(t => t.documentNames)],
+      [...ShellDocuments.all.map(t => t.name), ...this.activations.flatMap(t => t.context.documents.map(u => u.name))],
       new Map(this.activations.flatMap(t => t.context.documents.flatMap((u): [string, string][] => Object.isNull(u.tabRowPlace) ? [] : [[u.name, u.tabRowPlace]]))),
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.isRenamable).map(u => u.name))),
       widths,
       this.hostLayout.collapsedDocks,
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.showsWorkDot).map(u => u.name))),
-      declared.flatMap(t => t.tabRowPlace ?? [])));
+      declared.flatMap(t => t.tabRowPlace ?? []),
+      new Set(failures.flatMap(t => t.documentNames))));
   }
 
   private createPartInjector(context: IWindowPartContext, isActiveDocument: Signal<boolean>): Injector {
@@ -1099,8 +1100,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private describeFailure(status: ModuleStatus, isTurnedOff: boolean): ModuleFailure {
     const source = this.sources.find(t => t.moduleId === status.id);
     const isOff = status.state === ModuleState.Off;
-    const keepsDocuments = isOff || status.state === ModuleState.Unavailable;
-    return new ModuleFailure(status.id, status.displayName, status.state, status.cause, source?.viewNames ?? [], keepsDocuments ? source?.documentNames : [],
+    return new ModuleFailure(status.id, status.displayName, status.state, status.cause, source?.viewNames ?? [], isTurnedOff ? source?.documentNames : [],
       isOff ? status.switchSetting : null, isTurnedOff, status.restorableFrom);
   }
 

@@ -418,10 +418,11 @@ export class LayoutService {
     }
   }
 
-  private update(layout: Layout): void {
+  private update(changed: Layout): void {
     const from = this.layoutState();
-    if (layout === from)
+    if (changed === from)
       return;
+    const layout = changed.selectShown(from, this.registryState());
     for (const listener of [...this.changeListeners])
       listener(from, layout);
     this.layoutState.set(layout);

@@ -11,8 +11,10 @@ import { TestBed } from "@angular/core/testing";
 
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { CommandRow } from "../../../src/app/models/command-row";
+import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
+import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import type { MenuSection } from "../../../src/app/models/menu-section";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { MenuService } from "../../../src/app/services/menu.service";
@@ -59,6 +61,21 @@ describe("TabDestinationsService", () => {
       [["Documents 1"]],
       [[changes.name, "Documents 1", "Documents 2"]]
     ]);
+  });
+
+  it("leaves out a group whose tabs' modules are all absent, numbers the others as they show, and names a group by the views that show", async () => {
+    const absent = new DocumentTab("clock.page", "1");
+    const layout = TestBed.inject(LayoutService);
+    layout.openDocument(absent);
+    layout.place(absent, new SplitDropTarget(0, PanelEdge.Right));
+    layout.place(todo, new SplitDropTarget(layout.layout().groupOf(absent)?.id ?? -1, PanelEdge.Right));
+    const views = registry.views.filter(t => t.name !== files.name);
+    layout.setRegistry(new ViewRegistry(views, ["notes.note", "desktop.settings"]));
+
+    expect(layout.layout().documentGroups).toHaveLength(3);
+    expect(menuOf(plan.key, "desktop.tabMoveTo")).toEqual([["Documents 2"]]);
+    expect(menuOf(todo.key, "desktop.tabMoveTo")).toEqual([["Documents 1"]]);
+    expect(menuOf(changes.key, "desktop.tabMoveTo")).toEqual([[search.name, "Documents 1", "Documents 2"]]);
   });
 
   it("builds the tab menu from the shell's groups, leaving out what can never apply to the tab and disabling what can't run now", () => {

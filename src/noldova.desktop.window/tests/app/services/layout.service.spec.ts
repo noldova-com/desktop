@@ -608,6 +608,26 @@ describe("LayoutService", () => {
     expect(service.layout().toolbars.isEmpty).toBe(true);
   });
 
+  for (const isMoved of [false, true])
+    it(`selects and saves the tab active most recently that shows once the active one ${isMoved ? "moves to another group" : "closes"}, passing over one whose module is absent, which keeps its place`, async () => {
+      const { plan, todo, settings } = LayoutFixture;
+      const absent = new DocumentTab("clock.page", "1");
+      await loadAsync(Layout.createDefault(registry).openDocument(plan).openDocument(todo).openDocument(absent).openDocument(settings));
+
+      if (isMoved)
+        service.place(settings, new SplitDropTarget(0, PanelEdge.Right));
+      else
+        service.close(settings);
+      const group = service.layout().groupOf(todo);
+      vi.runOnlyPendingTimers();
+      await service.saveAsync();
+      const saved = LayoutReader.read(await store.readAsync());
+
+      expect([group?.active, group?.tabs.map(t => t.key)]).toEqual([todo, [plan, todo, absent].map(t => t.key)]);
+      expect(service.activeAfterClose(group?.id ?? 0)).toEqual(todo);
+      expect(saved.groupOf(todo)?.active?.key).toBe(todo.key);
+    });
+
   it("closes several tabs at once, passing over a tab that is not open, and drops the closed documents' looks", async () => {
     await loadAsync(prepared());
     const labels = TestBed.inject(TabLabelService);
