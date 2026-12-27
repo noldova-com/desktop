@@ -4517,7 +4517,9 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async keepsNoHistoryOfAViewClosedBetweenTwoRuntimesForTheNextOne(): Promise<void> {
+  @TestData(false, "restore 0 https://example.com/a ")
+  @TestData(true, "load https://example.com/home")
+  public async givesAClosedViewsHistoryToALaterViewButNotToTheNextRuntimesAlsoWhenItWasClosedBetweenTheTwo(isBetween: boolean, call: string): Promise<void> {
     const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
     second.answers.set("desktop.readWebViewBlockedPorts", Response.success("r", { serial: 1, ports: [] }));
     const launcher = new FakeRuntimeLauncher(first, second);
@@ -4527,20 +4529,27 @@ export class WebViewHostTests {
       await electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, new WebViewDownloadRules().toJson(), new WebViewHistoryRules(null, false, historyOf, false, true).toJson());
       electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
       await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, view, ["https://example.com"]);
-      const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION);
-      await WebViewHostTests.attachAsync(electron, view, guest.contents.id);
+      const windowId = MainProcessStartFixture.firstWindow(electron).webContents.id;
+      const guest = electron.webViews.createGuest(windowId, WebViewHostTests.PARTITION);
+      const isPristine = electron.webViews.claim(windowId, WebViewHostTests.PARTITION, view);
+      electron.webViews.attached(windowId, guest.contents);
+      if (!isPristine)
+        await WebViewHostTests.attachAsync(electron, view, guest.contents.id);
       return guest;
     };
     const closing = await openAsync("1", null, first);
+    await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "https://example.com/a", true);
     closing.contents.show("https://example.com/a");
 
-    launcher.listener?.onDisconnected(null);
+    if (isBetween)
+      launcher.listener?.onDisconnected(null);
     electron.ipcMain.send("desktop:webViewClose", event, "browser", "1");
-    await Condition.waitAsync(() => WebViewHostTests.portAcknowledgements(second).length === 1);
-    const later = await openAsync("2", "1", second);
+    if (isBetween)
+      await Condition.waitAsync(() => WebViewHostTests.portAcknowledgements(second).length === 1);
+    const later = await openAsync("2", "1", isBetween ? second : first);
     await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "2", "https://example.com/home", true);
 
-    Assert.areEqual("load https://example.com/home", later.contents.calls.join("|"));
+    Assert.areEqual(call, later.contents.calls[0]);
   }
 
   @TestMethod
