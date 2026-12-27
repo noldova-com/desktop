@@ -37,7 +37,6 @@ export class SettingListComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly draft: WritableSignal<string> = signal(String.empty);
   private session: number = 0;
-  private pressed: ListRow | null = null;
   private removal: ListRemoval | null = null;
 
   protected readonly resources: typeof Resources = Resources;
@@ -81,14 +80,13 @@ export class SettingListComponent {
 
   protected remove(row: ListRow): void {
     const found = row.item.follow(this.items()());
-    if (Object.isNull(found) || this.pressed === row)
+    if (Object.isNull(found) || this.removal?.row === row)
       return;
     const items = this.items()().filter((_t, index) => index !== found.index);
-    this.pressed = row;
+    this.removal = new ListRemoval(row, found.index, items, this.element.ownerDocument.activeElement);
     afterNextRender(() => {
-      this.pressed = null;
+      this.removal = null;
     }, { injector: this.injector });
-    this.removal = new ListRemoval(found.index, items, this.element.ownerDocument.activeElement);
     this.changed.emit(items);
   }
 

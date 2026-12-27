@@ -44,6 +44,10 @@ describe("SettingListComponent", () => {
     listed.set(items);
   }
 
+  function saveAtOnce(answer: (items: readonly string[]) => readonly string[] = t => t): void {
+    fixture.componentInstance.changed.subscribe(t => show(answer(t)));
+  }
+
   async function press(list: HTMLElement, name: string): Promise<void> {
     DomFixture.one(list, `[aria-label='${name}']`).focus();
     await userEvent.keyboard("{Enter}");
@@ -206,14 +210,13 @@ describe("SettingListComponent", () => {
 
   it("removes an item and takes focus to the next item's Remove, or to Add item after the last", async () => {
     const list = render(["a", "b", "c"]);
+    saveAtOnce();
 
     await page.getByRole("button", { name: "Remove b" }).click();
-    show(changes[0] ?? []);
     await settle();
     const next = document.activeElement?.getAttribute("aria-label");
     DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
     await userEvent.keyboard("{Enter}");
-    show(changes[1] ?? []);
     await settle();
 
     expect([next, changes]).toEqual(["Remove c", [["a", "c"], ["a"]]]);
@@ -222,15 +225,14 @@ describe("SettingListComponent", () => {
 
   it("takes the focus to the item after a removed one when both say the same, and to the open field when that item or a new one is typed", async () => {
     const list = render(["a", "a", "b"]);
+    saveAtOnce();
     DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[0]).focus();
     await userEvent.keyboard("{Enter}");
-    show(changes[0] ?? []);
     await settle();
     const same = document.activeElement === DomFixture.all(list, ".nol-setting-list-remove")[0];
     await press(list, "Edit b");
     await settle();
     await press(list, "Remove a");
-    show(changes[1] ?? []);
     await settle();
     const kept = document.activeElement === field(list);
     await userEvent.keyboard("{Escape}");
@@ -238,7 +240,6 @@ describe("SettingListComponent", () => {
     await page.getByRole("button", { name: "Add item" }).click();
     await settle();
     await press(list, "Remove b");
-    show(changes[2] ?? []);
     await settle();
 
     expect([same, kept, document.activeElement === field(list)]).toEqual([true, true, true]);
@@ -247,16 +248,15 @@ describe("SettingListComponent", () => {
 
   it("takes the focus past an equal item that stays, to the item after the removed one or to Add item, so the next Enter never removes the equal one", async () => {
     const list = render(["a", "a", "b"]);
+    saveAtOnce();
     DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
     await userEvent.keyboard("{Enter}");
-    show(changes[0] ?? []);
     await settle();
     await userEvent.keyboard("{Enter}");
     show(["a", "a"]);
     await settle();
     DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
     await userEvent.keyboard("{Enter}");
-    show(changes[2] ?? []);
     await settle();
 
     expect(changes).toEqual([["a", "b"], ["a"], ["a"]]);
@@ -265,15 +265,15 @@ describe("SettingListComponent", () => {
 
   it("takes the focus to Add item when the items change otherwise than by the removal, and leaves it where the person put it meanwhile", async () => {
     const list = render(["a", "a", "b"]);
+    const answers = [["a", "c"], ["c"]];
+    saveAtOnce(() => answers.shift() ?? []);
     DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
     await userEvent.keyboard("{Enter}");
-    show(["a", "c"]);
     await settle();
     const changed = document.activeElement === DomFixture.one(list, ".nol-setting-list-add");
     DomFixture.one(list, "[aria-label='Remove a']").focus();
-    await userEvent.keyboard("{Enter}");
+    DomFixture.one(list, "[aria-label='Remove a']").click();
     DomFixture.one(list, "[aria-label='Edit c']").focus();
-    show(["c"]);
     await settle();
 
     expect([changed, document.activeElement?.getAttribute("aria-label"), changes]).toEqual([true, "Edit c", [["a", "b"], ["c"]]]);
@@ -299,6 +299,19 @@ describe("SettingListComponent", () => {
     parent.click("Remove a");
 
     expect(parent.sent).toEqual([["b"], ["b"]]);
+  });
+
+  it("takes the focus to Add item when the item of a removal that failed before the list was drawn anew goes later by itself", async () => {
+    const parent = await SettingListParent.createAsync(["a", "b"]);
+    parent.focus("Remove a");
+
+    parent.click("Remove a");
+    parent.fail();
+    await parent.renderAsync();
+    parent.stored.set(["b"]);
+    await parent.renderAsync();
+
+    expect(document.activeElement?.textContent?.trim()).toBe("Add item");
   });
 
   it("keeps a new item's field and its text when the items change under it, and adds to the items as they then are", async () => {
