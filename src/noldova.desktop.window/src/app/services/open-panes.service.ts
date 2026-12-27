@@ -42,6 +42,6 @@ export class OpenPanesService extends OverlayOutsideClickDispatcher {
 
   private static closesAtPress(overlay: OverlayRef): boolean {
     const { hasBackdrop, panelClass } = overlay.getConfig();
-    return hasBackdrop !== true && ![panelClass ?? []].flat().some(t => Resources.standingPaneClasses.includes(t));
+    return hasBackdrop !== true && !Resources.standingPaneClasses.some(t => [panelClass].flat().includes(t));
   }
 }
