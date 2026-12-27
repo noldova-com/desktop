@@ -216,6 +216,16 @@ export class ModuleContextTests {
   }
 
   @TestMethod
+  public async checksAndTakesLauncherEntriesAlsoWhereNothingShowsThem(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
+
+    context.setLauncherEntries([ModuleContextTests.entry("notes.new", "notes.open")]);
+
+    Assert.throws(() => context.setLauncherEntries([ModuleContextTests.entry("tasks.new", "notes.open")]), ArgumentException);
+  }
+
+  @TestMethod
   public async reportsTheModulesAsksToStayAwakeAndEndsTheOpenOnesWhenDisposed(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const awake = new WorkTracker(() => undefined);

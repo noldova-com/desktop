@@ -183,9 +183,10 @@ export class LauncherEntriesTests {
     const fixture = new TrayFixture("win32");
     const saved = Promise.withResolvers<JsonObject | null>();
     const next = new FakeRuntimeConnection();
+    const later = Promise.withResolvers<FakeRuntimeConnection>();
     next.answers.set("desktop.launcherEntries", Response.success("r", { entries: [TrayFixture.entry("clock.stop", "Stop")], sequence: 1 }));
     fixture.files.windowList.heldReads.push(saved.promise);
-    fixture.launcher.answerNext(isReplaced ? next : new Promise<FakeRuntimeConnection>(() => undefined));
+    fixture.launcher.answerNext(isReplaced ? next : later.promise);
     await MainProcessStartFixture.startAsync(fixture.electron, fixture.process, fixture.launcher, undefined, fixture.files, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       undefined, null, true);
     await fixture.electron.app.becomeReadyAsync();
@@ -200,9 +201,13 @@ export class LauncherEntriesTests {
     saved.resolve(null);
     await Condition.waitAsync(() => fixture.electron.windows.length > 0 && next.calls.includes("desktop.launcherEntries") === isReplaced);
     await setImmediate();
+    const rows = fixture.rows;
+    later.resolve(next);
+    await Condition.waitAsync(() => next.calls.includes("desktop.launcherEntries"));
+    await setImmediate();
 
     Assert.areEqual(0, before);
-    Assert.areEqual(expected, fixture.rows.filter(t => t === "Ring" || t === "Stop").join(","));
+    Assert.areEqual(expected, rows.filter(t => t === "Ring" || t === "Stop").join(","));
   }
 
   @TestMethod
