@@ -206,6 +206,32 @@ describe("SettingListComponent", () => {
     expect(document.activeElement === DomFixture.one(list, ".nol-setting-list-add")).toBe(true);
   });
 
+  it("takes the focus to the item after a removed one when both say the same, and to the open field when that item or a new one is typed", async () => {
+    const list = render(["a", "a", "b"]);
+    DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[0]).focus();
+    await userEvent.keyboard("{Enter}");
+    const next = document.activeElement;
+    await settle();
+    fixture.componentRef.setInput("items", changes[0]);
+    await settle();
+    const same = [document.activeElement === next, document.activeElement === DomFixture.all(list, ".nol-setting-list-remove")[0]];
+    await page.getByRole("button", { name: "Edit b" }).click();
+    await settle();
+    await page.getByRole("button", { name: "Remove a" }).click();
+    const edited = document.activeElement === field(list);
+    fixture.componentRef.setInput("items", changes[1]);
+    await settle();
+    const kept = document.activeElement === field(list);
+    await userEvent.keyboard("{Escape}");
+    await settle();
+    await page.getByRole("button", { name: "Add item" }).click();
+    await settle();
+    await page.getByRole("button", { name: "Remove b" }).click();
+
+    expect([same, edited, kept, document.activeElement === field(list)]).toEqual([[true, true], true, true, true]);
+    expect(changes).toEqual([["a", "b"], ["b"], []]);
+  });
+
   it("keeps a new item's field and its text when the items change under it, and adds to the items as they then are", async () => {
     const list = render(["a", "b"]);
     await page.getByRole("button", { name: "Add item" }).click();

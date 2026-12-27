@@ -33,6 +33,7 @@ export class SettingListComponent {
   private readonly index: number = SettingListComponent.count++;
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private removed: number | null = null;
   private readonly draft: WritableSignal<string> = signal(String.empty);
 
   protected readonly resources: typeof Resources = Resources;
@@ -40,7 +41,7 @@ export class SettingListComponent {
   protected readonly errorId: string = `${Resources.settingListErrorIdPrefix}${this.index}`;
   protected readonly rows: Signal<readonly ListRow[]> = linkedSignal<readonly string[], readonly ListRow[]>({
     source: () => this.items(),
-    computation: (items, previous) => ListRow.follow(previous?.value ?? [], items)
+    computation: (items, previous) => ListRow.follow(previous?.value ?? [], items, this.removed)
   });
   protected readonly editing: WritableSignal<ListEdit | null> = linkedSignal<readonly ListRow[], ListEdit | null>({
     source: () => this.rows(),
@@ -78,10 +79,12 @@ export class SettingListComponent {
     this.focusAfterRender(Resources.settingListFieldSelector);
   }
 
-  protected remove(item: number): void {
+  protected remove(row: ListRow, item: number): void {
     const items = this.items().filter((_t, i) => i !== item);
+    this.removed = row.key;
+    const next = item < items.length ? this.removeSelector(item + 1) : Resources.settingListAddSelector;
+    (this.find(next) ?? this.find(Resources.settingListFieldSelector))?.focus();
     this.changed.emit(items);
-    this.focusAfterRender(item < items.length ? this.removeSelector(item) : Resources.settingListAddSelector);
   }
 
   protected type(event: Event): void {
@@ -142,6 +145,10 @@ export class SettingListComponent {
   }
 
   private focusAfterRender(selector: string): void {
-    afterNextRender(() => this.element.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+    afterNextRender(() => this.find(selector)?.focus(), { injector: this.injector });
+  }
+
+  private find(selector: string): HTMLElement | null {
+    return this.element.querySelector<HTMLElement>(selector);
   }
 }

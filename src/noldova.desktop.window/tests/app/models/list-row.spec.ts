@@ -19,6 +19,13 @@ describe("ListRow", () => {
     expect(keysAfter(["a"], [])).toEqual([]);
   });
 
+  it("drops the removed row among equal ones, and only when the rest are the items", () => {
+    const rows = ListRow.follow([], ["a", "a", "b"]);
+
+    expect(ListRow.follow(rows, ["a", "b"], 0).map(t => t.key)).toEqual([1, 2]);
+    expect(ListRow.follow(rows, ["a", "x"], 0).map(t => t.key)).toEqual([0, 4]);
+  });
+
   it("keeps the rows of a list that is as long as before, with their new texts", () => {
     expect(ListRow.follow(ListRow.follow([], ["a", "b"]), ["a", "c"]).map(t => [t.key, t.text])).toEqual([[0, "a"], [1, "c"]]);
   });

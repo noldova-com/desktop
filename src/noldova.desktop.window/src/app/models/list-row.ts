@@ -14,7 +14,10 @@ export class ListRow {
     this.text = text;
   }
 
-  public static follow(rows: readonly ListRow[], items: readonly string[]): readonly ListRow[] {
+  public static follow(rows: readonly ListRow[], items: readonly string[], removed: number | null = null): readonly ListRow[] {
+    const rest = rows.filter(t => t.key !== removed);
+    if (rest.length === items.length && rest.every((t, index) => t.text === items[index]))
+      return rest;
     const shorter = Math.min(rows.length, items.length);
     let start = 0;
     while (start < shorter && rows[start]?.text === items[start])

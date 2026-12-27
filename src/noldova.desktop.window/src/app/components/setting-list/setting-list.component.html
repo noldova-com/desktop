@@ -31,7 +31,7 @@ LICENSE file in the root directory of this source tree.
             <button type="button" nol-icon-button class="nol-setting-list-edit" [icon]="resources.editItemGlyph" [label]="resources.formatEditItemLabel(row.text)"
               [nolTooltip]="resources.formatEditItemLabel(row.text)" [attr.aria-describedby]="refusals()[$index] ? itemErrorId($index) : null" (click)="edit(row)"></button>
             <button type="button" nol-icon-button class="nol-setting-list-remove" [icon]="resources.removeItemGlyph" [label]="resources.formatRemoveItemLabel(row.text)"
-              [nolTooltip]="resources.formatRemoveItemLabel(row.text)" (click)="remove($index)"></button>
+              [nolTooltip]="resources.formatRemoveItemLabel(row.text)" (click)="remove(row, $index)"></button>
           </div>
           @if (refusals()[$index]; as text) {
             <nol-field-message [id]="itemErrorId($index)">{{ text }}</nol-field-message>
