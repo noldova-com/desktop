@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { FailureCode, QuitAnswer, QuitAnswered, ShellMethods, StopPolicy, StopRequest, WorkReport } from "@noldova/desktop.protocol";
 
+import { StopResult } from "../enums/stop-result.js";
 import type { IQuitControlParts } from "../interfaces/i-quit-control-parts.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
 import { QuitNotice } from "../models/quit-notice.js";
@@ -38,7 +39,8 @@ export class QuitControl {
       isLast: t => parts.windows.isLast(t),
       askAllAsync: () => this.askAllAsync(),
       saveAllAsync: () => this.saveAllAsync(),
-      stopAsync: (t, signal) => this.stopAsync(t, signal),
+      stopAsync: (t, withdrawn, ended) => this.stopAsync(t, withdrawn, ended),
+      stay: () => parts.startup.resume(),
       findPromptAsync: () => parts.findPromptAsync(),
       quit: () => parts.quit(),
       exit: () => parts.exit(),
@@ -126,22 +128,22 @@ export class QuitControl {
     this.parts.exitNow();
   }
 
-  private async stopAsync(policy: StopPolicy, signal?: AbortSignal): Promise<boolean> {
-    const response = await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson(), undefined, signal);
-    if (signal?.aborted === true)
-      return false;
+  private async stopAsync(policy: StopPolicy, withdrawn?: AbortSignal, ended?: AbortSignal): Promise<StopResult> {
+    const response = await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson(), undefined, withdrawn);
     const failure = response.failure;
+    if (ended?.aborted === true || withdrawn?.aborted === true && failure?.code === FailureCode.Cancelled)
+      return StopResult.Withdrawn;
     if (failure?.code === FailureCode.Conflict && policy === StopPolicy.IfIdle)
-      return true;
+      return StopResult.Working;
     if (failure?.code === FailureCode.Disconnected)
-      return false;
+      return StopResult.Stopped;
     if (Object.isUndefined(failure) && !Object.isNullOrUndefined(response.payload)) {
       await this.parts.runtime.settingsAnsweredAsync(Resources.settingAnswerTimeout);
-      return false;
+      return StopResult.Stopped;
     }
     if (!Object.isUndefined(failure))
       this.log(Resources.formatRuntimeNotStopped(failure.message));
-    await this.parts.startup.endUnstoppedAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
-    return false;
+    await this.parts.startup.endUnstoppedAsync(ended).catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
+    return StopResult.Stopped;
   }
 }

@@ -165,7 +165,7 @@ export class QuitWatchTests {
   @TestMethod
   public async countsAClosedWindowAndAQuitThatTakesOverAsCancel(): Promise<void> {
     await Watched.runAsync(async watched => {
-      watched.watch.dismiss(watched.prompt);
+      const isDismissed = watched.watch.dismiss(watched.prompt);
       const before = watched.watch.isChosen;
       const asking = watched.watch.askAsync(QuitWatchTests.FAILURES);
       watched.watch.leave();
@@ -174,7 +174,7 @@ export class QuitWatchTests {
       watched.watch.leave();
       await setImmediate();
 
-      Assert.areEqual("false,Cancel,false,true", [before, left, isChosenByAnswer, watched.watch.isChosen].join(","));
+      Assert.areEqual("false,false,Cancel,false,true", [isDismissed, before, left, isChosenByAnswer, watched.watch.isChosen].join(","));
       Assert.areEqual("Cancel", watched.chosen.join(","));
     });
   }
@@ -254,6 +254,76 @@ export class QuitWatchTests {
       Assert.areEqual(QuitChoice.Cancel, answer);
       Assert.areEqual("notice Notes couldn't save,none,notice Busy |  | false false", losing);
       Assert.areEqual("notice Notes couldn't save,none,notice Busy,none,notice Busy,none | Cancel | true true", watched.state);
+    });
+  }
+
+  @TestMethod
+  public async asksAgainWhatIsLostBeforeItQuitsByItselfDuringAShutdown(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.watch.hurry();
+      watched.watch.start();
+      mock.timers.tick(2_000);
+      watched.host.losesText = true;
+      mock.timers.tick(5_000);
+      mock.timers.tick(60_000);
+      await setImmediate();
+      const losing = `${watched.state} ${watched.watch.losesText}`;
+      watched.host.losesText = false;
+      watched.watch.refresh();
+      mock.timers.tick(5_000);
+      await setImmediate();
+
+      Assert.areEqual("notice Busy,notice Busy |  | false false true", losing);
+      Assert.areEqual("notice Busy,notice Busy,notice Busy,none | QuitNow | true true", watched.state);
+    });
+  }
+
+  @TestMethod
+  public async tellsAgainOnlyWhenWhatIsLostChangedAndInItsOwnBoxWithoutAWindow(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.watch.refresh();
+      watched.host.prompt = null;
+      watched.watch.start();
+      mock.timers.tick(2_000);
+      watched.watch.refresh();
+      const same = watched.host.boxes.length;
+      watched.host.losesText = true;
+      watched.watch.refresh();
+      let isClear = false;
+      const clear = watched.watch.whenNothingIsLostAsync().then(() => {
+        isClear = true;
+      });
+      await setImmediate();
+      const whileLosing = isClear;
+      watched.host.answers[0]?.(QuitChoice.QuitNow);
+      watched.host.answers[1]?.(QuitChoice.Cancel);
+      await clear;
+
+      Assert.areEqual("1,2,false", [same, watched.host.boxes.length, whileLosing].join(","));
+      Assert.areEqual("true,true", watched.host.signals.map(t => t.aborted).join(","));
+      Assert.areEqual(" | Cancel | true true", watched.state);
+    });
+  }
+
+  @TestMethod
+  public async withdrawsWhatWasSentOnceItTellsThePersonAndTakesItsNoticeAwayToSendAgain(): Promise<void> {
+    await Watched.runAsync(watched => {
+      watched.watch.start();
+      mock.timers.tick(1_000);
+      const first = watched.watch.send();
+      mock.timers.tick(999);
+      const early = first.aborted;
+      mock.timers.tick(1);
+      const told = first.aborted;
+      const second = watched.watch.send();
+      const shown = watched.state;
+      mock.timers.tick(1_999);
+      const again = second.aborted;
+      watched.watch.leave();
+
+      Assert.areEqual("false,true,false,true", [early, told, again, second.aborted].join(","));
+      Assert.areEqual("notice Busy,none |  | false false", shown);
+      return Promise.resolve();
     });
   }
 }

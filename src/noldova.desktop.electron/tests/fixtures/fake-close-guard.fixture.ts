@@ -11,6 +11,7 @@ import type { ICloseGuard, IQuitPrompt, SaveFailure } from "@noldova/desktop.ele
 export class FakeCloseGuard implements ICloseGuard {
   public readonly prompts: IQuitPrompt[] = [];
   public readonly failures: string[] = [];
+  public readonly refreshed: IQuitPrompt[] = [];
   public canClose: boolean = true;
   public isCovering: boolean = false;
 
@@ -23,6 +24,10 @@ export class FakeCloseGuard implements ICloseGuard {
     const isSaved = await saveAsync();
     this.failures.push(...listFailures().map(t => t.title));
     return isSaved;
+  }
+
+  public refresh(prompt: IQuitPrompt): void {
+    this.refreshed.push(prompt);
   }
 
   public coverAsync(): Promise<boolean> {

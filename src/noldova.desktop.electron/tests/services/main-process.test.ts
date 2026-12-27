@@ -456,6 +456,46 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("Cancel")
+  @TestData("QuitNow")
+  public async keepsTheAppAndItsRuntimeWhenThePersonCancelsWhileItWaitsForTheRuntimeToEnd(choice: string): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const ending = Promise.withResolvers<boolean>();
+    const signals: (AbortSignal | undefined)[] = [];
+    launcher.onEndUnstopped = signal => {
+      signals.push(signal);
+      return ending.promise;
+    };
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    MainProcessTests.paint(electron, "linux", window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => launcher.calls.includes("endUnstopped"));
+      mock.timers.tick(2_000);
+      const isWaiting = signals[0]?.aborted === false;
+      electron.ipcMain.invoke("desktop:quitAnswer", MainProcessStartFixture.trustedEvent("linux"), choice);
+      const isTold = signals[0]?.aborted === true;
+      await setImmediate();
+      ending.resolve(false);
+      await setImmediate();
+      launcher.listener?.onDisconnected(null);
+      await setImmediate();
+
+      Assert.isTrue(isWaiting && isTold);
+      Assert.areEqual(choice === "QuitNow", MainProcessTests.hasExited(electron));
+      Assert.areEqual(choice === "QuitNow", launcher.connections[0]?.isClosed);
+      Assert.areEqual(choice === "QuitNow" ? 1 : 2, launcher.calls.filter(t => t.startsWith("attach")).length);
+      Assert.areEqual(choice === "QuitNow", launcher.calls.includes("endNow"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async saysNothingMoreAboutAQuitOnceTheAppEndsWithoutItsGraphics(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));

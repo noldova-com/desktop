@@ -306,4 +306,19 @@ export class CloseCoordinatorTests {
     Assert.isTrue(await first);
     Assert.isTrue(await second);
   }
+
+  @TestMethod
+  public tellsEachReportAboutUnsavedTextOnceItCounts(): void {
+    const coordinator = new CloseCoordinator(() => true, 1);
+    const reported: boolean[] = [];
+    coordinator.setUnsavedText(true);
+    coordinator.onTextReported(() => reported.push(coordinator.hasUnsavedText));
+
+    coordinator.setUnsavedText(false);
+    coordinator.setUnsavedText(true);
+    coordinator.setUnsavedText("true");
+    coordinator.release();
+
+    Assert.areEqual("false,true,false", reported.join(","));
+  }
 }

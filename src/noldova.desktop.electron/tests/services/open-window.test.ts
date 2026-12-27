@@ -74,6 +74,16 @@ export class OpenWindowTests {
   }
 
   @TestMethod
+  public tellsItsGuardWheneverItsPageReportsUnsavedText(): void {
+    const guard = new FakeCloseGuard();
+    const open = new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), guard, "darwin");
+
+    open.coordinator.setUnsavedText(true);
+
+    Assert.areEqual(1, guard.refreshed.filter(t => t === open).length);
+  }
+
+  @TestMethod
   public tellsItsPageEachTimeTheWindowEntersOrLeavesFullScreen(): void {
     const window = new FakeMainProcessWindow({}, 1);
     new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "darwin");

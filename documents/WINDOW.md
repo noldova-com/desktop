@@ -803,12 +803,17 @@ A web view needs no layer: it is a part of the page.
   With no registration, a timeout still permits closing.
 - A failed save of the layout is logged and closing goes on.
 - Once the documents allowed it, a quit or a close that isn't done after 2 seconds tells the person why, in a dialog of the window: the app is very busy and hasn't saved everything, and they can wait, end it now or cancel.
-  The dialog goes away by itself when the quit or the close goes on.
+  The dialog goes away by itself when the quit or the close goes on, which it does only while nothing would be lost.
+  While it says that unsaved text is lost, the quit or the close waits for the person's answer, also once the runtime answers or is gone, and goes on by itself once the page reports its text saved or cleared; the words and the default button change with that report.
   "Quit now" waits for nothing except the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
   Cancel, Escape and closing the window that shows it end the quit and leave everything running; for a window's close they keep the window open.
+  When that window is the last one, and the app doesn't stay without windows, its close only cancels the quit, and the window stays open.
+  To leave everything running, the quit takes its request to stop back as the dialog opens, and the runtime doesn't act on a request taken back before it stops; the quit asks again once the dialog is gone.
+  When the runtime had already begun to stop, Cancel lets it end and starts it again, and the window says that it connects again.
   "Quit now" is the default, unless the page reported unsaved text, which the dialog then says is lost: Cancel is the default there.
   A second quit while it is open joins the first and shows nothing more.
-  When macOS shuts down, restarts or logs out, the dialog chooses "Quit now" by itself after 5 seconds, so the app doesn't hold the system up; when it says that something is lost, it waits for the person, and macOS stops the shutdown at its own limit.
+  A window whose own close comes to its save during a quit leaves its save to the quit, and stays open when the quit ends there.
+  When macOS shuts down, restarts or logs out, the dialog chooses "Quit now" by itself after 5 seconds, unless something would be lost by then, so the app doesn't hold the system up; when it says that something is lost, it waits for the person, and macOS stops the shutdown at its own limit.
   Windows ends the app without a quit event, and Linux ends its processes, so neither waits for the dialog.
   When the window's page hasn't shown it within another second, or no window can, the main process shows the same in the operating system's message box.
   It keeps quiet while a document or the question about unsaved text or about work in progress asks the person, and the question about unsaved text stays away while it is open.

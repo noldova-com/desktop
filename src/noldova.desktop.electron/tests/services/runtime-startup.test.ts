@@ -9,7 +9,7 @@
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   BuildIdentity, Event, Failure, FailureCode, PreShellData, QualifiedName, Response, RunningWork, RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, StopRequest,
   UpdateSaved
@@ -493,6 +493,38 @@ export class RuntimeStartupTests {
     Assert.isTrue(launcher.connections[0]?.isClosed === true);
     Assert.areEqual(JSON.stringify(["attach main IfIdle", "endUnstopped"]), JSON.stringify(launcher.calls));
     Assert.areEqual("Ready", startup.current.kind);
+  }
+
+  @TestMethod
+  @TestData("before", 2)
+  @TestData("after", 2)
+  @TestData("never", 1)
+  public async connectsAgainOnlyOnceAQuitIsCancelledWhileItWaitsForTheRuntimeToEnd(ends: string, attached: number): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    await startup.startAsync();
+    const cancelled = new AbortController();
+    const signals: (AbortSignal | undefined)[] = [];
+    launcher.onEndUnstopped = signal => {
+      signals.push(signal);
+      if (ends === "before")
+        launcher.listener?.onDisconnected(null);
+      return Promise.resolve(false);
+    };
+
+    const isEnded = await startup.endUnstoppedAsync(cancelled.signal);
+    await setImmediate();
+    const calls = launcher.calls.join(",");
+    const isOpen = launcher.connections[0]?.isClosed === false;
+    startup.resume();
+    startup.resume();
+    if (ends === "after")
+      launcher.listener?.onDisconnected(null);
+    await Condition.waitAsync(() => launcher.calls.filter(t => t.startsWith("attach")).length === attached && startup.current.kind === "Ready");
+
+    Assert.isFalse(isEnded);
+    Assert.isTrue(isOpen && signals[0] === cancelled.signal);
+    Assert.areEqual("attach main IfIdle,endUnstopped", calls);
   }
 
   @TestMethod

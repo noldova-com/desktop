@@ -12,5 +12,6 @@ import type { IQuitPrompt } from "./i-quit-prompt.js";
 export interface ICloseGuard {
   canCloseAsync(prompt: IQuitPrompt): Promise<boolean>;
   saveToCloseAsync(prompt: IQuitPrompt, saveAsync: () => Promise<boolean>, listFailures: () => readonly SaveFailure[]): Promise<boolean>;
+  refresh(prompt: IQuitPrompt): void;
   coverAsync(prompt: IQuitPrompt, signal: AbortSignal): Promise<boolean>;
 }

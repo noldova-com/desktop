@@ -347,6 +347,56 @@ test.describe("quitting while the runtime doesn't answer", () => {
     mainProcess.acceptFailures(endedRuntime);
   });
 
+  for (const works of [false, true])
+    test(`a cancelled quit stops nothing once the runtime goes on, ${works ? "also after the person chose to stop the work" : "without work"}`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const runtime = await mainProcess.readRuntimeProcessIdAsync();
+      if (works) {
+        await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+        await ClockWorkFixture.beginAsync(mainProcess);
+        await quitAsync(mainProcess);
+        await expect(window.getByRole("dialog", { name: "Work is still running" })).toBeVisible();
+      }
+      await freezeAsync(mainProcess);
+      if (works)
+        await window.getByRole("button", { name: "Stop the work and quit" }).click();
+      else
+        await quitAsync(mainProcess);
+      const notice = window.getByRole("dialog", { name: "Noldova Desktop Sample can't quit yet" });
+      await notice.getByRole("button", { name: "Cancel" }).click();
+      await expect(notice).toHaveCount(0);
+
+      await writeFile(thawedFile(mainProcess), String.empty);
+      await PageBridgeFixture.payloadAsync(window, "clock.time", null);
+
+      expect(await ClockWorkFixture.readAsync(mainProcess.dataDirectory)).toEqual(works ? [ClockWorkFixture.WORK] : []);
+      expect(await mainProcess.readRuntimeProcessIdAsync()).toBe(runtime);
+      if (works)
+        await ClockWorkFixture.finishAsync(mainProcess.dataDirectory);
+      mainProcess.acceptFailures(endedRuntime);
+    });
+
+  test("keeps saying that text will be lost once the runtime goes on, until the person answers", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
+    const summary = note.getByRole("textbox", { name: "Summary" });
+    await summary.fill("Draft kept only in this window");
+    await freezeAsync(mainProcess);
+    await quitAsync(mainProcess);
+    const notice = window.getByRole("dialog", { name: "Noldova Desktop Sample can't quit yet" });
+    await expect(notice.getByRole("button", { name: "Cancel" })).toBeFocused();
+
+    await writeFile(thawedFile(mainProcess), String.empty);
+    await PageBridgeFixture.payloadAsync(window, "clock.time", null);
+    await PageBridgeFixture.payloadAsync(window, "clock.time", null);
+    await expect(notice).toBeVisible();
+    await notice.getByRole("button", { name: "Cancel" }).click();
+
+    await expect(notice).toHaveCount(0);
+    await expect(summary).toHaveValue("Draft kept only in this window");
+    mainProcess.acceptFailures(endedRuntime);
+  });
+
   test("quits by itself when macOS shuts down, without an answer from the person", async ({ mainProcess }) => {
     test.skip(process.platform !== "darwin", "Windows and Linux end the app's processes themselves.");
     const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
