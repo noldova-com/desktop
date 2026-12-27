@@ -88,7 +88,7 @@ export interface IWebViewContents {
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;
   executeJavaScriptInFrame(url: string, code: string): Promise<unknown>;
-  executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
+  executeJavaScriptInNamedWorld(worldName: string, code: string, isPress?: boolean): Promise<unknown>;
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
   on(event: "will-prevent-unload", listener: () => void): unknown;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;

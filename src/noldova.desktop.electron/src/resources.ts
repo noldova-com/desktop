@@ -550,6 +550,22 @@ export class Resources {
   public static readonly scrollBackWorld: number = 1998;
   public static readonly sizeWaitScript: string = "new Promise(resolve => { const settle = () => { if (innerWidth === 0 || innerHeight === 0) return; "
     + "removeEventListener('resize', settle, true); resolve(); }; addEventListener('resize', settle, true); settle(); })";
+  public static readonly anchorField: string = "anchor";
+  public static readonly anchorTagField: string = "tag";
+  public static readonly anchorTopField: string = "top";
+  public static readonly anchorFunctions: string = "const childrenOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Element.prototype, 'children').get); "
+    + "const holds = t => [...t.childNodes].some(u => u.nodeType === Node.TEXT_NODE && /[^\\p{N}\\s]/u.test(u.data)); "
+    + "const check = t => { let sum = 5381; for (const u of t.textContent.trim().slice(0, 1000).replace(/\\p{N}+/gu, '').slice(0, 500)) sum = Math.imul(sum, 33) ^ u.codePointAt(0); return sum >>> 0; }; ";
+  public static readonly anchorFindScript: string = `(() => { ${Resources.anchorFunctions}`
+    + "const kinds = new Map(); const countKinds = tag => { const sums = new Map(); for (const t of document.getElementsByTagName(tag)) if (holds(t)) sums.set(check(t), (sums.get(check(t)) ?? 0) + 1); kinds.set(tag, sums); return sums; }; "
+    + "const isAlone = t => (kinds.get(t.localName) ?? countKinds(t.localName)).get(check(t)) === 1; "
+    + "const isPassedOver = t => { const { position, overflowY } = getComputedStyle(t); return t.isContentEditable || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'SELECT'].includes(t.tagName) "
+    + "|| ['fixed', 'sticky'].includes(position) || t !== document.body && (t.scrollTop !== 0 || t.scrollHeight > t.clientHeight && ['auto', 'scroll'].includes(overflowY)); }; "
+    + "const find = t => { const box = t.getBoundingClientRect(); const bottom = box.top + Math.max(box.height, t.scrollHeight); "
+    + "if (box.height > 0 && (bottom <= 0 || box.top >= innerHeight) || isPassedOver(t)) return null; for (const u of childrenOf(t)) { const found = find(u); if (found !== null) return found; } "
+    + "return box.height > 0 && box.bottom > 0 && box.top < innerHeight && holds(t) && isAlone(t) ? t : null; }; "
+    + "const found = scrollY === 0 || document.body === null ? null : find(document.body); "
+    + "return found === null ? null : { tag: found.localName, check: check(found), top: found.getBoundingClientRect().top }; })()";
   public static readonly fullScreenWorld: number = 1996;
   public static readonly fullScreenEntryTimeout: number = 1000;
   public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
@@ -1179,6 +1195,14 @@ export class Resources {
   public static readonly videoHearEventSuffix: string = ".hear";
   public static readonly videoPauseTimeout: number = 150;
   public static readonly videoTakeMemory: number = 1000;
+  public static readonly userGestureField: string = "userGesture";
+  public static readonly videoButtonWidth: number = 300;
+  public static readonly videoButtonHeight: number = 170;
+  public static readonly videoButtonSize: number = 32;
+  public static readonly videoButtonGap: number = 12;
+  public static readonly videoButtonWait: number = 100;
+  public static readonly videoButtonRest: number = 3000;
+  public static readonly videoButtonText: string = "Picture in picture";
   public static readonly videoLookInterval: number = 50;
   public static readonly videoLookLimit: number = 2000;
   public static readonly videoDepthLimit: number = 20;
@@ -2645,9 +2669,8 @@ export class Resources {
     return `Open ${Resources.applicationName} again in a moment. If this keeps happening, its log has the reason.`;
   }
 
-  public static formatMediaScript(x: number, y: number, action: string): string {
-    return `(() => {
-  const find = (root, x, y) => {
+  private static get mediaFindScript(): string {
+    return `const find = (root, x, y) => {
     for (const element of root.elementsFromPoint(x, y)) {
       if (element.getRootNode() !== root)
         continue;
@@ -2661,7 +2684,20 @@ export class Resources {
         return inner;
     }
     return null;
-  };
+  };`;
+  }
+
+  public static formatVideoMoveScript(x: number, y: number): string {
+    return `(() => {
+  ${Resources.mediaFindScript}
+  const video = find(document, ${x}, ${y});
+  return video?.ownerDocument.defaultView?.noldovaMoveVideo?.(video) === true;
+})()`;
+  }
+
+  public static formatMediaScript(x: number, y: number, action: string): string {
+    return `(() => {
+  ${Resources.mediaFindScript}
   const media = find(document, ${x}, ${y});
   if (media === null)
     return false;
@@ -2724,6 +2760,12 @@ export class Resources {
 
   public static formatScrollBackScript(x: number, y: number): string {
     return `scrollTo(${x}, ${y})`;
+  }
+
+  public static formatAnchorBackScript(anchor: string): string {
+    return `(() => { ${Resources.anchorFunctions}const { tag, check: sum, top } = ${anchor}; const found = [...document.getElementsByTagName(tag)].filter(t => holds(t) && check(t) === sum); `
+      + "if (found.length !== 1 || found[0].getClientRects().length === 0 || history.scrollRestoration === 'manual' && scrollY !== 0) return false; "
+      + "scrollBy({ top: found[0].getBoundingClientRect().top - top, behavior: 'instant' }); return true; })()";
   }
 
   public static formatLayoutReadAfterFailedWrite(message: string): string {
@@ -3993,14 +4035,16 @@ export class Resources {
   }`;
   }
 
-  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null): string {
+  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null, hasVideoButton: boolean = false): string {
     return `(() => {
   const isKnown = Object.hasOwn(globalThis, "noldovaPrintRule");
   globalThis.noldovaPrintRule = ${JSON.stringify({ isControlled, host, suffix })};
   if (globalThis.noldovaPrintRule.isControlled && globalThis.origin === ${JSON.stringify(Resources.pdfViewerOrigin)})
     document.documentElement?.remove();
-  if (isKnown)
+  if (isKnown) {
+    globalThis.noldovaHideVideoButton?.();
     return;
+  }
   const key = ${JSON.stringify(key)};
   const needsPress = ({ host, suffix }) => {
     const own = URL.parse(origin)?.hostname ?? "";
@@ -4013,7 +4057,7 @@ export class Resources {
     else
       console.warn(${JSON.stringify(Resources.printRefusedText)});
   };
-  ${Resources.videoWatchScript}
+  ${Resources.videoWatchScript}${hasVideoButton ? Resources.videoButtonScript : String.empty}
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
   addEventListener.call(document, key, event => {
     event.preventDefault();
@@ -4100,6 +4144,14 @@ export class Resources {
     if (navigator.userActivation.isActive)
       tell("${WebViewVideoNote.Asked}");
   };
+  const moveOut = video => {
+    if (globalThis.noldovaPrintRule.isControlled)
+      return false;
+    watch(video);
+    tell("${WebViewVideoNote.Asked}");
+    video.requestPictureInPicture().catch(() => undefined);
+    return true;
+  };
   const watch = video => {
     video.addEventListener("enterpictureinpicture", follow);
     video.addEventListener("leavepictureinpicture", leave);
@@ -4161,9 +4213,177 @@ export class Resources {
     outer = null;
     tell("${WebViewVideoNote.Stays}");
   };
+  globalThis.noldovaMoveVideo = moveOut;
   globalThis.noldovaFollowVideo = followIn;
   globalThis.noldovaWatchVideos = watchPage;
   watchPage();`;
+  }
+
+  private static get videoButtonStyle(): string {
+    const { videoButtonSize: size } = Resources;
+    return `button { all: initial; box-sizing: border-box; display: flex; align-items: center; gap: 6px; min-width: ${size}px; max-width: 100%; height: ${size}px; padding: 0 6px; border-radius: 4px; color-scheme: light dark;
+      background: light-dark(#f8f8f8, #202020); color: light-dark(#3b3b3b, #cccccc); box-shadow: 0 2px 8px #00000055; font: 13px system-ui, sans-serif; white-space: nowrap; }
+    svg { flex: none; width: 20px; height: 20px; fill: currentColor; }
+    span { display: none; overflow: hidden; padding-right: 4px; text-overflow: ellipsis; }
+    button:hover span { display: block; }`;
+  }
+
+  private static get videoButtonScript(): string {
+    return `
+  let shown = null;
+  let button = null;
+  let pointed = "";
+  let at = [0, 0];
+  let waiting = 0;
+  let resting = 0;
+  const takeButton = () => {
+    button?.remove();
+    button = null;
+    for (const name of ["pause", "emptied"])
+      shown?.removeEventListener(name, hideButton);
+    shown = null;
+  };
+  const hideButton = () => {
+    clearTimeout(waiting);
+    clearTimeout(resting);
+    waiting = 0;
+    takeButton();
+  };
+  const listUnder = (root, x, y) => root.elementsFromPoint(x, y).filter(t => t !== button);
+  const isSeen = video => video.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const isUnder = (video, x, y) => {
+    const box = video.getBoundingClientRect();
+    return getComputedStyle(video).pointerEvents === "none" && x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+  };
+  const findVideo = (root, x, y) => {
+    for (const element of listUnder(root, x, y)) {
+      if (element.getRootNode() !== root)
+        continue;
+      const found = element.localName === "video" ? isSeen(element) ? element : null : element.shadowRoot ? findVideo(element.shadowRoot, x, y) : null;
+      if (found)
+        return found;
+    }
+    return [...root.querySelectorAll("video")].find(t => isSeen(t) && isUnder(t, x, y)) ?? null;
+  };
+  const above = element => element.assignedSlot ?? element.parentElement ?? element.getRootNode().host ?? null;
+  const findHome = video => {
+    for (let element = video; element !== null; element = above(element))
+      if (element.matches(":modal"))
+        return element.shadowRoot ?? element;
+    return document.documentElement;
+  };
+  const isCovered = (video, x, y) => {
+    const around = new Set();
+    for (let element = video; element !== null; element = above(element))
+      around.add(element);
+    for (let element = listUnder(video.getRootNode(), x, y)[0] ?? null; element !== null && !around.has(element); element = above(element))
+      if (["fixed", "sticky"].includes(getComputedStyle(element).position))
+        return true;
+    return false;
+  };
+  const mayMove = video => !globalThis.noldovaPrintRule.isControlled && document.pictureInPictureEnabled && !video.disablePictureInPicture
+    && !video.paused && !video.ended && video.videoWidth > 0 && !video.matches(":picture-in-picture");
+  const draw = () => {
+    const make = (space, name, values = {}) => {
+      const element = document.createElementNS(space, name);
+      for (const [key, value] of Object.entries(values))
+        element.setAttribute(key, value);
+      return element;
+    };
+    const html = "http://www.w3.org/1999/xhtml";
+    const svg = "http://www.w3.org/2000/svg";
+    const style = new CSSStyleSheet();
+    style.replaceSync(${JSON.stringify(Resources.videoButtonStyle)});
+    const host = make(html, "div");
+    const root = host.attachShadow({ mode: "closed" });
+    root.adoptedStyleSheets = [style];
+    const words = make(html, "span");
+    words.textContent = ${JSON.stringify(Resources.videoButtonText)};
+    const icon = make(svg, "svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
+    icon.append(make(svg, "path", { "fill-rule": "evenodd", d: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6z" }),
+      make(svg, "rect", { x: 11, y: 11, width: 7, height: 5, rx: 1 }));
+    const press = make(html, "button", { type: "button", tabindex: "-1", "aria-label": words.textContent });
+    press.append(icon, words);
+    root.append(press);
+    host.popover = "manual";
+    return host;
+  };
+  const place = video => {
+    const box = video.getBoundingClientRect();
+    const left = Math.max(box.left, 0);
+    const top = Math.max(box.top, 0);
+    const width = Math.min(box.right, innerWidth) - left;
+    const home = findHome(video);
+    if (width < ${Resources.videoButtonWidth} || Math.min(box.bottom, innerHeight) - top < ${Resources.videoButtonHeight})
+      return false;
+    if (shown !== video || button?.parentNode !== home) {
+      takeButton();
+      shown = video;
+      button = draw();
+      home.append(button);
+      for (const name of ["pause", "emptied"])
+        video.addEventListener(name, hideButton);
+    }
+    const start = left + (width - ${Resources.videoButtonSize}) / 2;
+    const look = { all: "initial", position: "fixed", display: "block", left: start + "px", top: top + ${Resources.videoButtonGap} + "px", "max-width": left + width - start - ${Resources.videoButtonGap} + "px" };
+    for (const [name, value] of Object.entries(look))
+      button.style.setProperty(name, value, "important");
+    if (!button.matches(":popover-open"))
+      button.showPopover();
+    return home.getRootNode().elementFromPoint(start + ${Resources.videoButtonSize} / 2, top + ${Resources.videoButtonGap} + ${Resources.videoButtonSize} / 2) === button;
+  };
+  const showButton = () => {
+    waiting = 0;
+    const video = findVideo(document, ...at);
+    if (video === null || !mayMove(video) || isCovered(video, ...at) || !place(video)) {
+      hideButton();
+      return;
+    }
+    clearTimeout(resting);
+    resting = setTimeout(hideButton, ${Resources.videoButtonRest});
+  };
+  const followVideo = () => {
+    if (shown !== null && (findVideo(document, ...at) !== shown || !place(shown)))
+      hideButton();
+  };
+  const point = event => {
+    const spot = event.screenX + " " + event.screenY;
+    if (!event.isTrusted || event.pointerType === "touch" || spot === pointed)
+      return;
+    pointed = spot;
+    at = [event.clientX, event.clientY];
+    if (waiting === 0)
+      waiting = setTimeout(showButton, ${Resources.videoButtonWait});
+  };
+  const leaveView = event => {
+    if (event.relatedTarget === null)
+      hideButton();
+  };
+  const pressButton = event => {
+    if (button === null || event.composedPath()[0] !== button)
+      return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    if (event.type !== "click" || !event.isTrusted)
+      return;
+    const video = shown;
+    hideButton();
+    moveOut(video);
+  };
+  const watchPointer = () => {
+    globalThis.addEventListener("pointermove", point, true);
+    globalThis.addEventListener("pointerout", leaveView, true);
+    for (const name of ["scroll", "resize"])
+      globalThis.addEventListener(name, followVideo, true);
+    for (const name of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "auxclick", "dblclick", "contextmenu"])
+      globalThis.addEventListener(name, pressButton, true);
+  };
+  globalThis.noldovaHideVideoButton = hideButton;
+  globalThis.noldovaWatchVideos = () => {
+    watchPage();
+    watchPointer();
+  };
+  watchPointer();`;
   }
 
   public static formatWebViewPrintsNotHeld(view: string, reason: string): string {

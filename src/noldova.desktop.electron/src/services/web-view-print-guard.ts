@@ -20,17 +20,19 @@ export class WebViewPrintGuard {
   private readonly key: string;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly log: (text: string) => void;
+  private readonly hasVideoButton: boolean;
   private readonly judges: Map<string | null, WebViewPrintJudge> = new Map();
   private guest: IWebViewContents | null = null;
   private isControlled: boolean = false;
   private leaving: number | null = null;
   private left: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
-  public constructor(view: string, key: string, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
+  public constructor(view: string, key: string, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void, hasVideoButton: boolean = false) {
     this.view = view;
     this.key = key;
     this.waitAsync = waitAsync;
     this.log = log;
+    this.hasVideoButton = hasVideoButton;
   }
 
   public start(guest: IWebViewContents): void {
@@ -158,7 +160,7 @@ export class WebViewPrintGuard {
 
   private renew(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
     const added = this.addAsync(guest, judge, Resources.printRuleName, session, {
-      [Resources.sourceField]: Resources.formatPrintJudgeScript(this.key, this.isControlled, judge.host, judge.suffix),
+      [Resources.sourceField]: Resources.formatPrintJudgeScript(this.key, this.isControlled, judge.host, judge.suffix, this.hasVideoButton),
       [Resources.worldNameField]: Resources.printWorld,
       [Resources.runImmediatelyField]: true
     });

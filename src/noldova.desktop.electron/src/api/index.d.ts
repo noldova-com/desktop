@@ -5000,6 +5000,16 @@ export interface IWebViewMediaFlags {
    * Whether the engine's controls can be shown and hidden.
    */
   readonly canToggleControls: boolean;
+
+  /**
+   * Whether it is a video that can move into the engine's small window.
+   */
+  readonly canShowPictureInPicture: boolean;
+
+  /**
+   * Whether it plays in the engine's small window now.
+   */
+  readonly isShowingPictureInPicture: boolean;
 }
 
 /**
@@ -6216,9 +6226,10 @@ export interface IWebViewContents {
    *
    * @param worldName The isolated world's name.
    * @param code The script to run.
+   * @param isPress Whether the script runs as part of a press of the person's, for what the engine allows only then; `false` by default.
    * @returns A promise that settles with the script's result, by value, once the page's renderer has run it.
    */
-  executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
+  executeJavaScriptInNamedWorld(worldName: string, code: string, isPress?: boolean): Promise<unknown>;
 
   /**
    * Listens for the page going full screen, once the main process allowed its request, or leaving it.
