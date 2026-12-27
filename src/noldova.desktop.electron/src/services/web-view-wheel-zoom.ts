@@ -98,8 +98,7 @@ export class WebViewWheelZoom {
       notches: report.readNumber(Resources.notchesField),
       ratio: report.readNumber(Resources.ratioField),
       time: report.readNumber(Resources.timeField),
-      busy: report.readNumber(Resources.busyField),
-      isLate: report.readBoolean(Resources.isLateField),
+      heard: report.readNumber(Resources.heardField),
       isNew: report.readBoolean(Resources.isNewField)
     };
   }
