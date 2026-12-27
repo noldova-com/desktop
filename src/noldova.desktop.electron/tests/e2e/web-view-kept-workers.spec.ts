@@ -15,7 +15,7 @@ import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 
-test("a page an agent has, its own workers that already run and a frame of another site in it load from the site and not from the service worker a profile still holds, also when that worker answered the page before", async ({ mainProcess }) => {
+test("a page an agent has, its own workers, also one it starts later or from its own memory, and a frame of another site in it load from the site and not from the service worker a profile still holds, also when that worker answered the page before", async ({ mainProcess }) => {
   const window = mainProcess.window;
   const said: string[] = [];
   const write = (by: string): string => `<!doctype html><title>${by}</title><script>
@@ -101,11 +101,18 @@ test("a page an agent has, its own workers that already run and a frame of anoth
     };
 
     const persons = [await openAsync(`${other}/around?page`), await openAsync(`${own}/page?person`)];
+    const inMemory = `{ const source = ${JSON.stringify(`fetch("${own}/data", { cache: "no-store" }).then(t => t.text()).then(t => fetch("${own}/said", { method: "POST", body: "memory " + t }));`)};
+      globalThis.made = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" }))); } null`;
+    const madeBefore = await runAsync(`${own}/page?person`, inMemory, 1);
     const before = await runAsync(`${own}/page?person`, "helper.postMessage(\"before\")", 2);
     await controlAsync(true);
     const taken = await runAsync(`${own}/page?person`, "sayAsync(\"again\")", 1);
     const after = await runAsync(`${own}/page?person`, "helper.postMessage(\"after\")", 2);
-    const agents = [await openAsync(`${own}/page?agent`), await openAsync(`${other}/around?page`)];
+    const madeAfter = await runAsync(`${own}/page?person`, inMemory, 1);
+    const agentsPage = await openAsync(`${own}/page?agent`);
+    const agentsWorkers = await runAsync(`${own}/page?agent`, "globalThis.helper = new Worker(\"/helper\"); helper.postMessage(\"agent\")", 2);
+    const agentsMade = await runAsync(`${own}/page?agent`, inMemory, 1);
+    const agents = [agentsPage, await openAsync(`${other}/around?page`)];
     await controlAsync(false);
     const givenBack = await openAsync(`${own}/page?back`);
     await mainProcess.checkpointAsync("web-view-kept-workers");
@@ -115,6 +122,8 @@ test("a page an agent has, its own workers that already run and a frame of anoth
     expect(before).toEqual(["before inner worker", "before outer worker"]);
     expect(taken).toEqual(["again worker site"]);
     expect(after).toEqual(["after inner site", "after outer site"]);
+    expect([madeBefore, madeAfter, agentsMade]).toEqual([["memory worker"], ["memory site"], ["memory site"]]);
+    expect(agentsWorkers).toEqual(["agent inner site", "agent outer site"]);
     expect(agents).toEqual([["?agent site site"], [" site site"]]);
     expect(givenBack).toEqual(["?back worker worker"]);
   }

@@ -153,10 +153,12 @@ export class WebViewPrivacyGuard {
     return sent;
   }
 
-  public async startWorkerAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, isWaiting: boolean): Promise<void> {
+  public async startWorkerAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, type: string, isWaiting: boolean): Promise<void> {
     const script = controls.workerScript;
     const sent: Promise<unknown>[] = [guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(), session),
       WebViewAbsentRule.removeFromWorkerAsync(guest, session)];
+    if (this.isAgents && type !== Resources.serviceWorkerTarget)
+      sent.push(...WebViewPrivacyGuard.skipWorkers(guest, true, true, session));
     if (!Object.isNull(script) && isWaiting)
       sent.push(guest.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: script, [Resources.silentField]: true }, session).then(t => this.noteEvaluation(t)));
     sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));
