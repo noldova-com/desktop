@@ -3552,6 +3552,172 @@ export declare class WaitingItem {
 }
 
 /**
+ * A row a module adds to the app's own menus outside its windows, such as the
+ * tray menu, which runs one of its commands.
+ */
+export declare class LauncherEntry {
+  /**
+   * The entry's name, owned by its module, such as `terminal.zsh`.
+   */
+  public readonly name: QualifiedName;
+
+  /**
+   * What the row says.
+   */
+  public readonly title: string;
+
+  /**
+   * The command that choosing the row runs in a window.
+   */
+  public readonly open: CommandRun;
+
+  /**
+   * The row's icon, a PNG as a data URL, or `null` for none.
+   */
+  public readonly image: string | null;
+
+  /**
+   * Creates the entry.
+   *
+   * @param name The entry's name, owned by its module.
+   * @param title What the row says.
+   * @param open The command that choosing the row runs in a window.
+   * @param image The row's icon, a whole PNG of 16 by 16 pixels and at most
+   * 16,384 bytes as a data URL; `null`, the default, for none. Checked are
+   * the size, each chunk's checksum, one header, image data in chunks that
+   * follow each other, and an empty end chunk as the last bytes. The pixels
+   * aren't decoded, so a module gives an image that opens.
+   * @throws ArgumentException synchronously when the title is null, empty or
+   * whitespace only, the image isn't such a data URL, or the entry's wire form,
+   * its command's arguments included, has more than 65,536 characters.
+   *
+   * @example
+   * ```ts
+   * import { CommandRun, LauncherEntry, QualifiedName } from "@noldova/desktop.protocol";
+   *
+   * export const entry: LauncherEntry = new LauncherEntry(QualifiedName.parse("notes.newNote"), "New note", new CommandRun(QualifiedName.parse("notes.create"), null));
+   * ```
+   */
+  public constructor(name: QualifiedName, title: string, open: CommandRun, image?: string | null);
+
+  /**
+   * Reads it from its wire form. Unknown fields are ignored.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The value read.
+   * @throws JsonException synchronously when a field is missing or invalid.
+   *
+   * @example
+   * ```ts
+   * import { LauncherEntry } from "@noldova/desktop.protocol";
+   *
+   * export const read: LauncherEntry = LauncherEntry.fromJson({ name: "notes.newNote", title: "New note", open: { name: "notes.create", arguments: null } });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): LauncherEntry;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `name`, `title` and `open` fields, and `image` when it has one.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { CommandRun, LauncherEntry, QualifiedName } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new LauncherEntry(QualifiedName.parse("notes.newNote"), "New note", new CommandRun(QualifiedName.parse("notes.create"), null)).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Every module's launcher entries, as `desktop.launcherEntries` answers and
+ * tells them.
+ */
+export declare class LauncherReport {
+  /**
+   * The entries, in the order the menus show them.
+   */
+  public readonly entries: readonly LauncherEntry[];
+
+  /**
+   * How many times the entries have changed before this report. A client keeps
+   * the report with the higher sequence, since an event may be handled before
+   * an answer that preceded it.
+   */
+  public readonly sequence: number;
+
+  /**
+   * Creates the report.
+   *
+   * @param entries The entries, possibly none. The report keeps its own copy.
+   * @param sequence The report's sequence, a whole number from 0; 0 by default.
+   * @throws ArgumentException synchronously when the sequence is not a whole
+   * number from 0.
+   *
+   * @example
+   * ```ts
+   * import { LauncherReport } from "@noldova/desktop.protocol";
+   *
+   * export const report: LauncherReport = new LauncherReport([], 3);
+   * ```
+   */
+  public constructor(entries: readonly LauncherEntry[], sequence?: number);
+
+  /**
+   * Reads the report from its wire form. Unknown fields are ignored.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The report.
+   * @throws JsonException synchronously when a field is missing or invalid.
+   *
+   * @example
+   * ```ts
+   * import { LauncherReport } from "@noldova/desktop.protocol";
+   *
+   * export const report: LauncherReport = LauncherReport.fromJson({ entries: [], sequence: 0 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): LauncherReport;
+
+  /**
+   * Whether this report is newer than another.
+   *
+   * @param other The other report, or `null` when there is none.
+   * @returns Whether there is no other report or this one's sequence is higher.
+   *
+   * @example
+   * ```ts
+   * import type { LauncherReport } from "@noldova/desktop.protocol";
+   *
+   * export function newest(current: LauncherReport | null, heard: LauncherReport): LauncherReport | null {
+   *   return heard.isNewerThan(current) ? heard : current;
+   * }
+   * ```
+   */
+  public isNewerThan(other: LauncherReport | null): boolean;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `entries` and `sequence` fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { LauncherReport } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new LauncherReport([]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The work a runtime has in progress, as `desktop.work` answers it. Unlike
  * `RunningWork`, the list may be empty.
  */
@@ -7537,6 +7703,12 @@ export declare class ShellEvents {
   public static readonly awake: QualifiedName;
 
   /**
+   * `desktop.launcherEntries`: a module replaced its launcher entries, or
+   * went; its payload is a `LauncherReport` of every module's entries.
+   */
+  public static readonly launcherEntries: QualifiedName;
+
+  /**
    * `desktop.updating`: the runtime is preparing for an update. Every client
    * answers with `desktop.updateSaved`: a main process once its windows have saved,
    * the command line at once. It has no payload.
@@ -7753,6 +7925,12 @@ export declare class ShellMethods {
    * awake; it answers with a `WorkReport` of the open asks' reasons.
    */
   public static readonly awake: QualifiedName;
+
+  /**
+   * `desktop.launcherEntries`: asks the runtime for the modules' launcher
+   * entries; it answers with a `LauncherReport`.
+   */
+  public static readonly launcherEntries: QualifiedName;
 
   /**
    * `desktop.programs`: asks the runtime for the programs its modules run; it

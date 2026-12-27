@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellMethods, type WebViewAction, WindowClosed, WindowKeyList
+  CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellEvents, ShellMethods, type WebViewAction, WindowClosed, WindowKeyList
 } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
@@ -138,6 +138,7 @@ export class MainProcess {
   private readonly surface: AppSurfaceFeed;
   private readonly agents: AgentController;
   private readonly awake: KeepAwakeController;
+  private readonly launcher: LauncherEntries;
   private readonly updates: MainProcessUpdates;
   private readonly webViews: WebViewBridge;
   private readonly services: MainProcessServices;
@@ -228,6 +229,7 @@ export class MainProcess {
       t => this.followKeyBindings(t), t => log.write(t));
     this.agents = new AgentController(this.runtime, this.trays.stopKey, this.trays.tray, keyBindings, t => log.write(t));
     this.awake = new KeepAwakeController(electron.powerSaveBlocker, this.runtime, t => log.write(t));
+    this.launcher = new LauncherEntries(options, this.trays.tray, this.runtime, () => this.openPath(null), t => this.openWaiting(t));
     this.updates = new MainProcessUpdates(options, {
       host: updateHost,
       startup: this.startup,
@@ -293,6 +295,7 @@ export class MainProcess {
       quit: this.quits.coordinator,
       agents: this.agents,
       awake: this.awake,
+      launcher: this.launcher,
       secrets: this.services.secrets,
       trash: this.services.trash,
       trayIcon: this.trays.icon,
@@ -563,7 +566,7 @@ export class MainProcess {
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings, () => this.openAbout());
     electron.app.dock?.setIcon(this.options.icons.dock);
-    LauncherEntries.install(electron.app, electron.menu, this.options.settings.platform, this.options.settings.isManyWindows, this.options.taskbar, () => this.openPath(null));
+    this.launcher.install();
     this.device.begin(this.options.readDeviceAsync(this.options.deviceFolder), t => log.write(t));
     session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.setPermissionCheckHandler(() => false);
@@ -811,7 +814,7 @@ export class MainProcess {
   private forward(event: Event): void {
     if (this.phase.hasPassedBarrier)
       this.events.forward(event);
-    else
+    else if (event.name.text !== ShellEvents.launcherEntries.text)
       this.earlyEvents.push(event);
   }
 
@@ -840,6 +843,7 @@ export class MainProcess {
       this.updates.connect();
       void this.agents.refreshAsync();
       void this.awake.refreshAsync();
+      void this.launcher.refreshAsync();
       this.surface.connect();
       void this.webViews.connectAsync();
       void this.sendWindowKeysAsync();
@@ -849,6 +853,7 @@ export class MainProcess {
       this.surface.disconnect();
       this.agents.disconnect();
       this.awake.disconnect();
+      this.launcher.disconnect();
       this.trays.disconnect();
       this.updates.disconnect();
     }

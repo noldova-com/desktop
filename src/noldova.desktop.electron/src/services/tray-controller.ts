@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { AgentControlState, Notification, NotificationState, WorkReport } from "@noldova/desktop.protocol";
+import type { AgentControlState, LauncherEntry, Notification, NotificationState, WorkReport } from "@noldova/desktop.protocol";
 import type { ProductTrayItem } from "@noldova/desktop.runtime";
 
 import { TrayIconState } from "../enums/tray-icon-state.js";
@@ -38,6 +38,7 @@ export class TrayController {
   private work: WorkReport | null = null;
   private notifications: NotificationState | undefined;
   private agentControl: AgentControlState | undefined;
+  private entries: readonly LauncherEntry[] = [];
   private refusedKey: string | null = null;
   private readyVersion: string | null = null;
   private image: string = String.empty;
@@ -102,6 +103,11 @@ export class TrayController {
 
   public receiveAgentControl(state: AgentControlState): void {
     this.agentControl = state;
+    this.update();
+  }
+
+  public setLauncherEntries(entries: readonly LauncherEntry[]): void {
+    this.entries = entries;
     this.update();
   }
 
@@ -172,9 +178,9 @@ export class TrayController {
     const isStopped = this.agentControl?.isStopped ?? null;
     const isDark = this.icons.isMenuDark;
     const menuKey = JSON.stringify([work, waiting.map(t => t.toJson()), unread.slice(0, Resources.trayNotificationRows).map(t => [t.id, t.post.title]), isDoNotDisturb, isStopped,
-      this.refusedKey, this.readyVersion, isDark]);
+      this.refusedKey, this.readyVersion, isDark, this.entries.map(t => t.toJson())]);
     if (menuKey !== this.menuKey)
-      tray.setContextMenu(this.menu.buildFromTemplate(this.template.build(work, waiting, unread, isDoNotDisturb, isStopped, this.refusedKey, this.readyVersion, isDark)));
+      tray.setContextMenu(this.menu.buildFromTemplate(this.template.build(work, waiting, unread, isDoNotDisturb, isStopped, this.refusedKey, this.readyVersion, isDark, this.entries)));
     this.menuKey = menuKey;
   }
 

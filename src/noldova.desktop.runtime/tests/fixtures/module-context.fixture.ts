@@ -12,7 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { QualifiedName, SettingDefinition, SettingLocality, SettingType, WebViewDeclaration } from "@noldova/desktop.protocol";
 import {
-  type AppSurface, ClientClosures, CommandRegistry, DataDirectory, type DependencyStates, DiagnosticRedactor, type EventRegistry, type MethodRegistry, ModuleContext, ModuleDeclaration, NotificationCenter, NotificationPolicy, type ServiceRegistry,
+  type AppSurface, ClientClosures, CommandRegistry, DataDirectory, type DependencyStates, DiagnosticRedactor, type EventRegistry, type LauncherEntries, type MethodRegistry, ModuleContext, ModuleDeclaration, NotificationCenter, NotificationPolicy, type ServiceRegistry,
   ToolRegistry, type WebViewCenter, type WindowKeys, WorkTracker
 } from "@noldova/desktop.runtime";
 
@@ -53,10 +53,11 @@ export class ModuleContextFixture {
     dependencyStates?: DependencyStates,
     appSurface?: AppSurface,
     windowKeys?: WindowKeys,
-    awake?: WorkTracker): ModuleContext {
+    awake?: WorkTracker,
+    launcher?: LauncherEntries): ModuleContext {
     return new ModuleContext(
       declaration, new DataDirectory(root), methods, events, commands,
       notifications, new NotificationPolicy([declaration], () => true), services, tools,
-      settings.service, work, settings.processes, diagnostics, new DiagnosticRedactor(ModuleContextFixture.HOME), undefined, closures, webViews, undefined, dependencyStates, undefined, appSurface, windowKeys, awake);
+      settings.service, work, settings.processes, diagnostics, new DiagnosticRedactor(ModuleContextFixture.HOME), undefined, closures, webViews, undefined, dependencyStates, undefined, appSurface, windowKeys, awake, undefined, undefined, undefined, launcher);
   }
 }

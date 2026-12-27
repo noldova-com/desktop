@@ -155,6 +155,7 @@ export { UpdatePreparingException } from "../exceptions/update-preparing.excepti
 export { UserIdentityUnreadableException } from "../exceptions/user-identity-unreadable.exception.js";
 export { VerbatimBatchRefusedException } from "../exceptions/verbatim-batch-refused.exception.js";
 export { WorkingFolderChangedException } from "../exceptions/working-folder-changed.exception.js";
+export { LauncherCommandNotAllowedException } from "../exceptions/launcher-command-not-allowed.exception.js";
 export { WaitingCommandNotAllowedException } from "../exceptions/waiting-command-not-allowed.exception.js";
 export { WebViewFailureException } from "../exceptions/web-view-failure.exception.js";
 export { WorkInProgressException } from "../exceptions/work-in-progress.exception.js";
@@ -330,6 +331,7 @@ export { Installation } from "../services/installation/installation.js";
 export { ProcessPresence } from "../services/installation/process-presence.js";
 export { MacFolderWatch } from "../services/files/mac-folder-watch.js";
 export { StaleFileRemoval } from "../services/files/stale-file-removal.js";
+export { LauncherEntries } from "../services/launcher/launcher-entries.js";
 export { AppImageCopyCleanup } from "../services/lifetime/app-image-copy-cleanup.js";
 export { IdleMonitor } from "../services/lifetime/idle-monitor.js";
 export { RuntimeHost } from "../services/lifetime/runtime-host.js";

@@ -1708,6 +1708,7 @@ export class Resources {
   public static readonly trayNotificationRows: number = 3;
   public static readonly trayWorkItem: string = "work";
   public static readonly trayNotificationsItem: string = "notifications";
+  public static readonly trayEntriesItem: string = "entries";
   public static readonly trayAgentsItem: string = "agents";
   public static readonly trayOpenItem: string = "open";
   public static readonly trayNewWindowItem: string = "newWindow";
@@ -1715,7 +1716,7 @@ export class Resources {
   public static readonly trayDoNotDisturbItem: string = "doNotDisturb";
   public static readonly trayQuitItem: string = "quit";
   public static readonly defaultTrayItems: readonly ProductTrayItem[] = [
-    { item: Resources.trayWorkItem }, { item: Resources.trayNotificationsItem }, { separator: true }, { item: Resources.trayAgentsItem }, { item: Resources.trayOpenItem },
+    { item: Resources.trayWorkItem }, { item: Resources.trayNotificationsItem }, { separator: true }, { item: Resources.trayEntriesItem }, { separator: true }, { item: Resources.trayAgentsItem }, { item: Resources.trayOpenItem },
     { item: Resources.trayDoNotDisturbItem }, { separator: true }, { item: Resources.trayQuitItem }
   ].map(t => ProductTrayItem.fromJson(t));
   public static readonly trayLabelLimit: number = 60;
@@ -3355,6 +3356,10 @@ export class Resources {
 
   public static formatAppSurfaceNotSent(method: string, reason: string): string {
     return `The runtime was not told ${method}, so it is sent again at the next change: ${reason}`;
+  }
+
+  public static formatLauncherEntriesNotRead(reason: string): string {
+    return `The modules' launcher entries could not be read, so the menus wait for their next change: ${reason}`;
   }
 
   public static formatAwakeNotRead(reason: string): string {
