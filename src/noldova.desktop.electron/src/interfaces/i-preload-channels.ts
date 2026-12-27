@@ -37,7 +37,6 @@ export interface IPreloadChannels {
   readonly menuBar: string;
   readonly menuCommand: string;
   readonly moduleLog: string;
-  readonly notificationOpened: string;
   readonly openFile: string;
   readonly openLink: string;
   readonly openLogFolder: string;

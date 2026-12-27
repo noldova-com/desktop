@@ -63,7 +63,6 @@ export interface IPreloadBridge {
   edit(action: string): Promise<boolean>;
   setMenuBar(menuBar: JsonObject): void;
   onMenuCommand(listener: (id: string) => void): () => void;
-  onNotificationOpened(listener: (id: string) => void): () => void;
   onBrowserLinksWaiting(listener: () => void): () => void;
   browserDefaults(moduleId: string, ask: boolean): Promise<unknown>;
   takeBrowserLinks(moduleId: string): Promise<unknown>;

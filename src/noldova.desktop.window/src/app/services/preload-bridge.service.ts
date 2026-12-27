@@ -337,13 +337,6 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.addToDictionary(word);
   }
 
-  public onNotificationOpened(listener: (id: string) => void): () => void {
-    return this.bridge.onNotificationOpened(t => {
-      if (Object.isString(t) && !String.isNullOrWhitespace(t))
-        listener(t);
-    });
-  }
-
   public onBrowserLinksWaiting(listener: () => void): () => void {
     return this.bridge.onBrowserLinksWaiting(listener);
   }
@@ -882,7 +875,6 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFieldMenu))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.replaceMisspelling))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.addToDictionary))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onNotificationOpened))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onBrowserLinksWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.browserDefaults))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&
