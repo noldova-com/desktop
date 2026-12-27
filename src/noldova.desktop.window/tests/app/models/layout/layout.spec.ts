@@ -102,6 +102,19 @@ describe("Layout", () => {
     expect(unfolded(maximized.resizeDock(DockSide.Left, 40))).toEqual([DockSide.Left, true, true]);
   });
 
+  it("ends a maximize when a document or a view among the documents opens, comes to the front or moves there, and keeps it when one opens behind the dock", () => {
+    const maximized = initial.openView(search, registry).openDocument(plan).toggleMaximized(DockSide.Left);
+    const unfolded = (layout: Layout): readonly unknown[] => [layout.maximizedSide, layout.dock(DockSide.Right).isCollapsed, layout.docks.some(t => t.isFolded)];
+
+    expect(unfolded(maximized.openDocument(settings))).toEqual([null, false, false]);
+    expect(unfolded(maximized.openDocument(settings, true))).toEqual([null, false, false]);
+    expect(unfolded(maximized.openDocument(settings, false, plan))).toEqual([null, false, false]);
+    expect(unfolded(maximized.openDocument(plan))).toEqual([null, false, false]);
+    expect(unfolded(maximized.moveTab(search, maximized.documents.id, 0))).toEqual([null, false, false]);
+    expect(unfolded(maximized.openDocument(settings, false, null, false))).toEqual([DockSide.Left, true, true]);
+    expect(unfolded(maximized.showInGroup(plan))).toEqual([DockSide.Left, true, true]);
+  });
+
   it("activates a view that is already open and shows its collapsed dock", () => {
     const opened = initial.openView(search, registry).toggleDock(DockSide.Left);
     const shown = opened.openView(files, registry);

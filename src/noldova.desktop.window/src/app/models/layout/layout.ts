@@ -137,7 +137,7 @@ export class Layout {
       return this.withGroup(target.add(tab, Object.isNull(group) ? target.tabs.length : target.tabs.findIndex(t => t.equals(after)) + 1, isPreview));
     }
     if (Object.isNull(group))
-      return this.withGroup(isPreview ? this.documents.openPreview(tab) : this.documents.insert(tab, this.documents.tabs.length));
+      return this.withGroup(isPreview ? this.documents.openPreview(tab) : this.documents.insert(tab, this.documents.tabs.length)).reveal(this.documents.id);
     const index = group.tabs.findIndex(t => t.equals(after)) + 1;
     return this.withGroup(isPreview ? group.openPreview(tab, index) : group.insert(tab, index)).reveal(group.id).focusDocuments(group.id);
   }
@@ -333,7 +333,12 @@ export class Layout {
 
   private reveal(groupId: number): Layout {
     const side = this.sideOf(groupId);
-    return Object.isNull(side) ? this : this.withDock(this.dock(side).withCollapsed(false));
+    return Object.isNull(side) ? this.withoutMaximized() : this.withDock(this.dock(side).withCollapsed(false));
+  }
+
+  private withoutMaximized(): Layout {
+    return Object.isNull(this.maximizedSide) ? this
+      : new Layout(this.docks.map(t => t.unfold()), this.middle, this.bottomSpan, this.toolbars, this.documents.id, this.middleSize, this.viewToolbars);
   }
 
   private copy(docks: readonly Dock[], middle: LayoutNode | null, documentsId: number | undefined = this.documents.id): Layout {
