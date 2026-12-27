@@ -277,6 +277,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private readonly fullScreenAskers: Set<string | null> = new Set();
   private isAtTopEdge: boolean = false;
   private state: string = String.empty;
+  private isLoadUntold: boolean = false;
   private zoomFactor: number = 1;
   private zooms: WebViewZooms = new WebViewZooms(1);
   private zoomedHost: string | null = null;
@@ -648,7 +649,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     OpenWebView.forgetStart(guest);
     const details = this.readState(guest);
     this.state = JSON.stringify(details);
+    this.isLoadUntold = guest.isLoading();
     if (![String.empty, Resources.blankPage].includes(guest.getURL())) {
+      this.isLoadUntold = false;
       this.takeSiteZoom(guest.getURL());
       this.emit(WebViewEventKind.State, details);
     }
@@ -2646,6 +2649,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.boxes.noteStart();
       this.noteLeave();
       this.focus.noteStart(guest, navigation.url);
+      if (this.isLoadUntold && navigation.url !== Resources.blankPage) {
+        this.state = String.empty;
+        this.reportState();
+      }
     }
     if (this.isBound(guest) && !navigation.isMainFrame && Object.isNullOrUndefined(navigation.initiator))
       this.boxes.noteFrameStart();
@@ -3094,6 +3101,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (state === this.state)
       return;
     this.state = state;
+    this.isLoadUntold = false;
     this.emit(WebViewEventKind.State, details);
   }
 
