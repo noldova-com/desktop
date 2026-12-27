@@ -136,6 +136,7 @@ An agent drives views the person doesn't look at, so while a view is marked cont
 - It stays visible, at full opacity, in its place and at its size, behind the shown content, and takes no pointer.
   A view behind another tab of its group keeps its tab's content painted too, since a child can't undo its parent's `opacity`; the tab's content lies under the shown tab, which then paints its card's own background, so nothing of the hidden page shows through.
   A view behind another view of its pane lies under that view.
+  A controlled view its pane doesn't show never gets the keyboard when the tab comes back, also when the person was in it last.
 - The runtime part marks the whole span with `setControlledAsync`, from the agent's first call or its opening the view until it closes the view, the person takes over or stops it, or the session ends.
   The main process keeps the mark for the view, through a move of its tab and a restart of the runtime, and tells only the window, by a `Controlled` event; closing the view ends it.
   A reload of the window closes its views, and the mark with them.
@@ -480,7 +481,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. While an agent controls the view, a reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) does nothing and returns `NoHistory`. |
 | `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
-| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
+| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing) or moves a video into [the small window](#picture-in-picture); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
 | `setDownloadsAsync(id, permit)` | Says whether the view may [download](#who-decides-on-a-download), beside the window part's choice. |
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
@@ -555,6 +556,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
 | `DeveloperTools` | `isOpen`, as the window of the view's [developer tools](#developer-tools) opens and closes; only the window part gets it. |
+| `PictureInPicture` | `isOpen`, as a video of the page moves into the [small window](#picture-in-picture) or leaves it, and `isAskedBack`, true when the person asked for the page back. |
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, and `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent; sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
@@ -747,7 +749,8 @@ A view is opened with one of three choices for the files its page downloads, a `
 - The host takes `Allow`, `Pause`, `Resume`, `Cancel`, `Open`, `ShowInFolder` and `Remove` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, `ShowInFolder` also on a `Kept` one, through the same checks as the window's other files, so a program is shown in its folder but never opened.
   `Remove` takes an ended download out of the window's list and leaves its file.
-- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place.
+- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place: then it ends as `Completed`.
+  Cancelling one that is paused or waits says `Cancelled` at once, but while another download of any window runs, or is paused itself, the engine ends it, and its folder goes, only after that one, since it could end the other one instead.
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
   It gets `DownloadsRunning` with the count of a view's downloads that run or are paused, each time it changes, so it can report them as [work](RUNTIME.md#work-and-quitting) before the app quits; one that waits isn't counted.
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
@@ -1138,7 +1141,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - A mouse press, `DOM.focus` or a script can focus one of the page's elements, which makes the view the window's focused element.
   The window gives the focus back to the element that held the focus when the call started, or takes it out of the view when nothing held it.
   For `DOM.focus` or a script, it does so at once, in the view's own `focusin`, while the call is open.
-  A press moves the window's focus to the view with no `focusin`, and the engine finishes moving the keyboard's focus after the window's `blur`, so for a press the window gives the focus back when the call ends.
+  A press moves the window's focus to the view with no `focusin`, so the window tells one itself, on the view, once it loses its own focus to the page, unless it is about to give the focus back; the engine finishes moving the keyboard's focus after the window's `blur`, so for a press the window gives the focus back when the call ends.
   When the person's focus was in the view when the call started, or the person presses in the page while it runs, the window leaves the focus there and releases the emulation once the call ends.
   The window's own code and a module's window part move the person's focus into the page with `focus()` on the view's element, such as after an address the person entered, an allowed question, a closed dialog or F6; a page or an agent never goes through that call, so the window leaves that focus there too, and a module calls it only for something the person did.
   A focus the window moves on its own for a module, into the view a module shows with `showView` or into the tab that shows once a module closed another, isn't the person's: while a call is open the window gives it back as it does the page's own.
@@ -1603,6 +1606,33 @@ The print dialog blocks its page until the person answers it, so the host decide
 - Known limits: a page may still open the dialog when two things come together: the site's own service worker serves it, so its load passes no check of the host and it can't get the policy above, and the engine took longer than 2 seconds to take the rule.
   A script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the engine's [PDF viewer](#pdf-files), which a view an agent controls doesn't have.
   A page can write the console's line itself and so raise a `RequestRefused` of `print` that nobody refused; it opens nothing.
+
+## Picture in picture
+
+A video can move into the engine's small window, which stays above other programs while the person works elsewhere, whether the site's own button or a module's script asks for it.
+The engine asks for a press of the person's, shows one video at a time, and closes the small window with the video's page.
+
+- The view raises `PictureInPicture` with `isOpen` as a video of its page or of one of its frames moves out or comes back, also a video the page keeps out of its document.
+  When another video follows, also one of another view or of a view's pop-up, the leave of the first one, if it is raised at all, never has `isAskedBack`.
+- The small window's "Back to tab" brings the view's window forward and shows the view's tab; when the person already uses that window with the tab in front, nothing changes.
+  The engine doesn't say which button the person pressed, so the host judges by the video, and tells it as `isAskedBack`:
+
+| What the video does as it leaves | `isAskedBack` |
+|---|---|
+| It plays on, as after "Back to tab" and after the minimize button, which closes the small window too. | `true` |
+| It was paused before, so "Back to tab" and closing look the same. | `true` |
+| Leaving paused it, as closing the small window does. | `false` |
+| It has ended, its page took it back, took it out of the page or has gone, or its site no longer allows the small window. | `false` |
+| An agent's input reached the view within the last second. | `false` |
+
+- A view an agent controls moves no video there: `requestPictureInPicture()` fails with `NotAllowedError`, in the page and in its frames, and the page's console says why.
+  A video that gets there another way, such as by a module's script, leaves at once.
+  A video the person moved there before the agent took the view stays.
+- The host hears the video in the same world of its own as the [print rule](#printing), which the page can't read or change.
+  Where no event of the page shows the move, it looks for the video, for 2 seconds and only after a press that can reach the engine's own video buttons: with the mouse, Enter or Space, on a video or on an element that can hide one.
+- Known limits: on macOS the small window doesn't stay above another program in full screen.
+  A video in a [pop-up](#pop-ups) can move there too, but raises no event, so "Back to tab" brings no window forward.
+  A page can pause or play its own video as it leaves, and so change `isAskedBack`.
 
 ## Limits
 

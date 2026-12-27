@@ -20,9 +20,12 @@ import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { Resources } from "../../../src/resources.js";
 import { AddonBuilder } from "../../../src/services/packages/addon-builder.js";
 import { BuildLayout } from "../../../src/services/packages/build-layout.js";
+import { KeptAddons } from "../../../src/services/packages/kept-addons.js";
 import { NodeGyp } from "../../../src/services/toolchain/node-gyp.js";
+import { VisualStudio } from "../../../src/services/toolchain/visual-studio.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
 import { RecordingRunnerFixture } from "../../fixtures/recording-runner.fixture.js";
+import { VisualStudioFixture } from "../../fixtures/visual-studio.fixture.js";
 
 @TestClass
 export class AddonBuilderTests {
@@ -292,6 +295,56 @@ export class AddonBuilderTests {
         Resources.formatReleaseAddonMissing("darwin-x64", AddonBuilderTests.NAME, "pty-unix", AddonBuilderTests.DIRECTORY, "darwin-x64/pty-unix.node"),
         Resources.formatReleaseAddonMissing("darwin-arm64", AddonBuilderTests.NAME, "pty-unix", AddonBuilderTests.DIRECTORY, "darwin-arm64/pty-unix.node")
       ]), error.message);
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  @TestData("win32", 1, "install rebuild")
+  @TestData("linux", 2, "install rebuild install rebuild")
+  public async compilesAKeptWindowsAddonOnceAndAPosixAddonEachTimeAsync(platform: string, builds: number, expected: string): Promise<void> {
+    const root = await AddonBuilderTests.createRootAsync();
+    const studio = await VisualStudioFixture.createAsync();
+    try {
+      const runner = AddonBuilderTests.createBuildingRunner(new ProcessResult(0, "done", String.empty));
+      const listing = new RecordingRunnerFixture(studio.listing);
+      const nodeGyp = new NodeGyp(runner, studio.environment);
+      const written: string[] = [];
+      const log = AddonBuilderTests.createLog(written);
+      const kept = new KeptAddons(path.join(root, "kept"), nodeGyp, new VisualStudio(listing, studio.environment), studio.environment, log);
+      const builder = new AddonBuilder(new BuildLayout(root), nodeGyp, platform, "x64", String.empty, "x64", path.join(root, "node"), log, 0, kept);
+      const addon = platform === "win32" ? "pty-win" : "pty-unix";
+
+      await builder.buildAsync(AddonBuilderTests.MANIFEST, path.join(root, "first"));
+      await builder.buildAsync(AddonBuilderTests.MANIFEST, path.join(root, "second"));
+
+      Assert.areEqual(expected, runner.calls.map(t => t[2]).join(" "));
+      Assert.areEqual(builds === 1 ? Resources.formatAddonTaken(AddonBuilderTests.NAME, addon) : String.empty, written.join(String.empty));
+      Assert.areEqual("built", await readFile(path.join(root, "second", "native", `${platform}-x64`, `${addon}.node`), "utf8"));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+      await rm(studio.root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async compilesAWindowsAddonEachTimeWhenItsToolsCannotBeReadAsync(): Promise<void> {
+    const root = await AddonBuilderTests.createRootAsync();
+    try {
+      const runner = AddonBuilderTests.createBuildingRunner(new ProcessResult(0, "done", String.empty));
+      const nodeGyp = AddonBuilderTests.createNodeGyp(root, runner);
+      const log = AddonBuilderTests.createLog([]);
+      const kept = new KeptAddons(path.join(root, "kept"), nodeGyp, new VisualStudio(runner, {}), {}, log);
+      const builder = new AddonBuilder(new BuildLayout(root), nodeGyp, "win32", "x64", String.empty, "x64", path.join(root, "node"), log, 0, kept);
+
+      await builder.buildAsync(AddonBuilderTests.MANIFEST, path.join(root, "first"));
+      await builder.buildAsync(AddonBuilderTests.MANIFEST, path.join(root, "second"));
+
+      Assert.areEqual("install rebuild install rebuild", runner.calls.map(t => t[2]).join(" "));
+      Assert.isFalse(existsSync(path.join(root, "kept")));
     }
     finally {
       await rm(root, { recursive: true, force: true });

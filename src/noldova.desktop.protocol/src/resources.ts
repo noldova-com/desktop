@@ -466,6 +466,7 @@ export class Resources {
   public static readonly isLoadingField: string = "isLoading";
   public static readonly isControlledField: string = "isControlled";
   public static readonly isOpenField: string = "isOpen";
+  public static readonly isAskedBackField: string = "isAskedBack";
   public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";

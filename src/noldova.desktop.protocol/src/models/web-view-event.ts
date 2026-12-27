@@ -79,7 +79,8 @@ export class WebViewEvent {
     [WebViewEventKind.Download]: new Map([[Resources.downloadField, WebViewEvent.OBJECT]]),
     [WebViewEventKind.DownloadsRunning]: new Map([[Resources.runningField, WebViewEvent.COUNT]]),
     [WebViewEventKind.ContextMenu]: new Map([[Resources.menuField, WebViewEvent.OBJECT]]),
-    [WebViewEventKind.DeveloperTools]: new Map([[Resources.isOpenField, WebViewEvent.FLAG]])
+    [WebViewEventKind.DeveloperTools]: new Map([[Resources.isOpenField, WebViewEvent.FLAG]]),
+    [WebViewEventKind.PictureInPicture]: new Map([[Resources.isOpenField, WebViewEvent.FLAG], [Resources.isAskedBackField, WebViewEvent.FLAG]])
   };
 
   public readonly module: string;

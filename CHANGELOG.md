@@ -4,6 +4,48 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.89
+
+**Web views**
+
+- A module can put a view to sleep with `handle.sleepAsync()`, which ends its page to give the memory back and keeps its session, so the view comes back at the same page and scroll, with Back and Forward (#1463).
+  It answers `WebViewSleepAnswer.Asleep`, or the reason why the view stays awake, such as sound, typed text or a pop-up; `handle.findAwakeReasonAsync()` tells the reason without ending anything.
+  "A sleeping view" in `WEB-VIEWS.md` has the rules.
+  An app's own test doubles must add `sleepAsync` and `findAwakeReasonAsync` to `IWebViewHandle`, and `isCurrentlyAudible`, `isDevToolsOpened` and `closeUnlessRefusedAsync` to `IWebViewContents`.
+- A page goes on running when its tab moves to another group or a dock: its script, video and sound go on, typed text, scroll and focus stay, and the site gets no request (#1326).
+- On macOS, Cmd and the mouse wheel or two fingers on a trackpad zoom the page under the mouse, as Ctrl and the wheel do on Windows and Linux (#1424, #1532).
+- `clearProfileAsync` takes the kind `WebViewDataKind.SavedFiles`, which clears only the pictures, scripts and other files that the profile's sites saved (#1502).
+  Clearing a profile or a site also removes the engine's compiled copies of the sites' scripts.
+  A module that handles each kind of data must add this one.
+- `startsFresh` in `openAsync` opens a view without the session kept under its `sessionKey`, which goes for good, as for a tab that must come back at its address alone (#1522).
+- `removeKeptEntriesAsync` takes every host that `URL.host` gives, such as one with an underscore, which it refused before (#1521).
+- The last words a person typed in a page are in its kept session, also when a save was already due (#1522).
+- A view whose kept page may not open yet keeps its session, and a page the person asks for loads on top of the kept ones, so Back still leads to them (#1226).
+- A module can tell a site that couldn't be reached from one its view doesn't allow: a refusal carries the new `isUnreachable` (#1494).
+- `handle.watchLink` no longer goes on naming a link after the mouse left it quickly (#1503).
+  `hasLinkAsync` of `IWebViewContents` takes the debugger sessions of the page's other frames as its third parameter.
+- Saving from a web editor works where it did nothing before: web views have no `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`, so a site saves with a usual download (#1526).
+  The window's own pages don't have these functions either.
+- A site can no longer change the number on the app's icon: web views have no `navigator.setAppBadge` and `navigator.clearAppBadge` (#1546).
+- Web views have no FedCM; sites use their usual sign-in.
+
+**Windows**
+
+- `dimmed` of a document's options and updates dims its tab and says why, such as for a page that sleeps (#1463).
+- A tab gives the keyboard back to its web page when the person was in the page last, and to the control beside it when they were there last (#1545).
+- A command chosen from a page's menu or from the window's search keeps the focus it gives, such as to a find field, instead of losing it to the page (#1516).
+- Menus and lists show above a native view that covers a part of the window, in a layer of their own (#758).
+  An app's own test doubles must add `createLayer` to `IElectron`, and the handler of `setWindowOpenHandler` in `IWindowContents` now receives the request.
+- `openBrowserLink` of a window part gets `isStartup`, `true` for the link that started the app (#1511).
+
+**Runtime**
+
+- A module can see when the newest checked backup of its database was made, with `findCheckedBackupAsync()` (#1506).
+
+**Building an app**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.133 <0.1.0` (#1518).
+
 ## 0.0.88
 
 **Web views**

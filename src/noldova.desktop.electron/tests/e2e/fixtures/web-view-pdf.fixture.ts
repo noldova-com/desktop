@@ -209,7 +209,7 @@ export class WebViewPdfFixture {
 
   public readPopUpPagesAsync(): Promise<unknown> {
     return this.mainProcess.application.evaluate(async ({ BrowserWindow }, [viewer, script]) => {
-      const frames = BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.webContents.mainFrame.framesInSubtree ?? [];
+      const frames = BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.webContents.mainFrame.framesInSubtree.filter(Boolean) ?? [];
       return await Promise.all(frames.filter(t => t.origin === viewer).map(t => t.executeJavaScript(script)));
     }, [WebViewPdfFixture.VIEWER, WebViewPdfFixture.ask("toolbar?.docLength ?? 0")] as const);
   }
@@ -235,7 +235,7 @@ export class WebViewPdfFixture {
   private askViewersAsync(script: string): Promise<readonly unknown[]> {
     return this.mainProcess.application.evaluate(async ({ webContents }, [viewer, code]) => {
       const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      return await Promise.all((guest?.mainFrame.framesInSubtree ?? []).filter(t => t.origin === viewer).map(t => t.executeJavaScript(code)));
+      return await Promise.all((guest?.mainFrame.framesInSubtree.filter(Boolean) ?? []).filter(t => t.origin === viewer).map(t => t.executeJavaScript(code)));
     }, [WebViewPdfFixture.VIEWER, WebViewPdfFixture.ask(script)] as const);
   }
 

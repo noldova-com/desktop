@@ -495,8 +495,8 @@ function readLoadingViewAsync(mainProcess: MainProcessFixture, script: string): 
 function readFirstFrameAsync(mainProcess: MainProcessFixture, script: string): Promise<{ address: string; value: unknown } | null> {
   return mainProcess.application.evaluate(async ({ webContents }, code) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const frame = first?.mainFrame.frames[0];
-    return frame === undefined ? null : { address: frame.url, value: await frame.executeJavaScript(code) };
+    const frame = first?.mainFrame.frames[0] ?? null;
+    return frame === null ? null : { address: frame.url, value: await frame.executeJavaScript(code) };
   }, script);
 }
 
@@ -1339,7 +1339,7 @@ test.describe("web views", () => {
       const byTheModule = await takeSentAsync();
 
       expect(["Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate"].map(t => byTheHost.includes(t))).toEqual([true, true, true]);
-      const hostsBindings = [["noldovaNoteLink", "noldova.linkRecord"], ["noldovaNoteFile", "noldova.files"], ["noldovaNoteHistory", "noldova.history"]].map(([name, executionContextName]) => `Runtime.addBinding ${JSON.stringify({ name, executionContextName })}`);
+      const hostsBindings = [["noldovaNoteLink", "noldova.linkRecord"], ["noldovaNoteFile", "noldova.files"], ["noldovaNoteHistory", "noldova.history"], ["noldovaNoteVideo", "noldova.prints"]].map(([name, executionContextName]) => `Runtime.addBinding ${JSON.stringify({ name, executionContextName })}`);
       expect(byTheHost.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate" && !hostsBindings.includes(t))).toEqual([]);
       expect(byTheModule.filter(t => t.startsWith("Runtime.") && !hostsBindings.includes(t))).toEqual(["Runtime.enable", "Runtime.disable"]);
     }
@@ -2036,6 +2036,63 @@ test.describe("web views", () => {
       });
 
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.got.join()")).toBe("mousedown 8,20,mouseup 8,20,click 8,20,mousedown 48,20,mouseup 48,20,click 48,20");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a tab gives the keyboard back to its page or to the control beside it, whichever the person was in last, and to its page when they were in neither, on a click and on the keys that switch tabs", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const pageKey = "document/pages.page/1";
+    const noteKey = "document/notes.note/1";
+    const address = window.locator("[data-fixture-content=pages-address]");
+    const focused = (): Promise<string> => window.evaluate(() => {
+      const active = document.activeElement;
+      return active?.classList.contains("nol-web-view-guest") === true ? "page" : active?.getAttribute("aria-label") ?? active?.tagName ?? "none";
+    });
+    const leaveAsync = async (): Promise<void> => {
+      await TabDragFixture.tab(window, noteKey).click();
+      await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
+      await expect.poll(focused).not.toBe("page");
+    };
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/focus` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Focus - - - 0");
+      const box = await readViewBoxAsync(window);
+      if (box === null)
+        throw new Error("The page's view has no box.");
+
+      await leaveAsync();
+      await TabDragFixture.tab(window, pageKey).click();
+      await expect.poll(focused, { message: "A page nobody was in yet didn't get the keyboard." }).toBe("page");
+
+      await address.click();
+      await expect(address).toBeFocused();
+      await window.mouse.click(box.x + 60, box.y + 25);
+      await expect.poll(focused).toBe("page");
+      await leaveAsync();
+      await TabDragFixture.tab(window, pageKey).click();
+      await expect.poll(focused, { message: "A click on the tab didn't give the page the keyboard back." }).toBe("page");
+      await window.keyboard.type("a");
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.querySelector(\"#first\").value"), { message: "The page's field didn't hear the key." }).toBe("a");
+
+      await leaveAsync();
+      await window.keyboard.press("Control+Shift+Tab");
+      await expect.poll(focused, { message: "The key that switches tabs didn't give the page the keyboard back." }).toBe("page");
+
+      await address.click();
+      await leaveAsync();
+      await TabDragFixture.tab(window, pageKey).click();
+      await expect(address, "The field the person was in last didn't get the keyboard back.").toBeFocused();
     }
     finally {
       await stopServerAsync(server);

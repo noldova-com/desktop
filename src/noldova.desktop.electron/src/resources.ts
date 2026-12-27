@@ -18,6 +18,7 @@ import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
 import { QuitChoice } from "./enums/quit-choice.js";
 import { WebViewBoxKind } from "./enums/web-view-box-kind.js";
+import { WebViewVideoNote } from "./enums/web-view-video-note.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
 import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
 import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
@@ -712,6 +713,7 @@ export class Resources {
   public static readonly goneDocumentErrors: readonly string[] = ["No frame for given id found", "Frame with the given id was not found", "Could not create isolated world"];
   public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly goneWheelErrors: readonly string[] = [...Resources.goneFrameErrors, ...Resources.goneDocumentErrors, "Cannot find context with specified id"];
+  public static readonly goneVideoErrors: readonly string[] = [...Resources.goneWheelErrors, "Could not find object with given id"];
   public static readonly goneFilePageErrors: readonly string[] = [...Resources.goneFrameErrors, "Cannot find context with specified id", "No frame for given id found"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
@@ -729,6 +731,7 @@ export class Resources {
   public static readonly downloadUpdatedEvent: "updated" = "updated";
   public static readonly downloadDoneEvent: "done" = "done";
   public static readonly runningField: string = "running";
+  public static readonly downloadProgressingState: string = "progressing";
   public static readonly downloadCompletedState: string = "completed";
   public static readonly downloadCancelledState: string = "cancelled";
   public static readonly downloadInterruptedState: string = "interrupted";
@@ -1168,6 +1171,22 @@ export class Resources {
       setTimeout(() => tell(event, !event.defaultPrevented));
   }, { capture: true, passive: true });
 })();`;
+  public static readonly videoBinding: string = "noldovaNoteVideo";
+  public static readonly videoEventSuffix: string = ".video";
+  public static readonly videoLeaveEventSuffix: string = ".leave";
+  public static readonly videoHearEventSuffix: string = ".hear";
+  public static readonly videoPauseTimeout: number = 150;
+  public static readonly videoTakeMemory: number = 1000;
+  public static readonly videoLookInterval: number = 50;
+  public static readonly videoLookLimit: number = 2000;
+  public static readonly videoDepthLimit: number = 20;
+  public static readonly videoFollowScript: string = "globalThis.noldovaFollowVideo?.(document) ?? null";
+  public static readonly videoFollowInRootScript: string = "function () { return globalThis.noldovaFollowVideo(this); }";
+  public static readonly videoWatchAgainScript: string = "globalThis.noldovaWatchVideos?.()";
+  public static readonly agentInputMemory: number = 1000;
+  public static readonly documentOpenedEvent: string = "Page.documentOpened";
+  public static readonly videoRefusedText: string = "The video stays in the page: an agent controls it.";
+  public static readonly isAskedBackField: string = "isAskedBack";
   public static readonly wheelBindingParams: object = { [Resources.nameField]: Resources.wheelBinding, [Resources.executionContextNameField]: Resources.wheelWorld };
   public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly isUnsentField: string = "isUnsent";
@@ -1316,6 +1335,7 @@ export class Resources {
   };
 })()`;
   public static readonly printWorld: string = "noldova.prints";
+  public static readonly videoBindingParams: object = { [Resources.nameField]: Resources.videoBinding, [Resources.executionContextNameField]: Resources.printWorld };
   public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
   public static readonly linkRefused: string = "A link was not opened: only well-formed http, https and mailto links without credentials open.";
@@ -3844,8 +3864,44 @@ export class Resources {
   defineProperty(globalThis, "print", { value: print, writable: true, enumerable: true, configurable: true });
   defineProperty(globalThis, "prompt", { value: prompt, writable: true, enumerable: true, configurable: true });
   defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
+  ${Resources.videoWrapScript}
   ${Resources.formatPdfViewerScript()}
 })()`;
+  }
+
+  private static get videoWrapScript(): string {
+    return `const { DOMException, Promise, Proxy, SubmitEvent } = globalThis;
+  const { reject } = Promise;
+  const { value: moveVideo } = Reflect.getOwnPropertyDescriptor(HTMLVideoElement.prototype, "requestPictureInPicture");
+  const { value: leaveVideo } = Reflect.getOwnPropertyDescriptor(Document.prototype, "exitPictureInPicture");
+  const mayMove = video => {
+    try {
+      return !apply(dispatchEvent, port, [new SubmitEvent(key + "${Resources.videoEventSuffix}", { submitter: video, cancelable: true })]);
+    }
+    catch {
+      return false;
+    }
+  };
+  const noteLeft = page => {
+    try {
+      return apply(dispatchEvent, page, [new Event(key + "${Resources.videoLeaveEventSuffix}")]);
+    }
+    catch {
+      return false;
+    }
+  };
+  const requestPictureInPicture = new Proxy(moveVideo, {
+    apply: (move, video, values) => mayMove(video)
+      ? apply(move, video, values) : apply(reject, Promise, [new DOMException(${JSON.stringify(Resources.videoRefusedText)}, "NotAllowedError")])
+  });
+  const exitPictureInPicture = new Proxy(leaveVideo, {
+    apply: (leave, page, values) => {
+      noteLeft(page);
+      return apply(leave, page, values);
+    }
+  });
+  defineProperty(HTMLVideoElement.prototype, "requestPictureInPicture", { value: requestPictureInPicture, writable: true, enumerable: true, configurable: true });
+  defineProperty(Document.prototype, "exitPictureInPicture", { value: exitPictureInPicture, writable: true, enumerable: true, configurable: true });`;
   }
 
   public static formatPdfViewerScript(): string {
@@ -3914,11 +3970,13 @@ export class Resources {
     else
       console.warn(${JSON.stringify(Resources.printRefusedText)});
   };
+  ${Resources.videoWatchScript}
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
   addEventListener.call(document, key, event => {
     event.preventDefault();
     const port = event.relatedTarget;
     port.addEventListener(key, judge);
+    port.addEventListener(key + "${Resources.videoEventSuffix}", judgeVideo);
     port.addEventListener(key + "${Resources.promptEventSuffix}", () => {
       const answer = globalThis.prompt(port.getAttribute("text"), port.getAttribute("preset"));
       if (answer !== null)
@@ -3927,6 +3985,142 @@ export class Resources {
   }, { once: true });
   dispatchEvent.call(document, new Event(key + ".ask"));
 })()`;
+  }
+
+  private static get videoWatchScript(): string {
+    return `let small = null;
+  let outer = null;
+  let isLeftByPage = false;
+  let wasInPage = false;
+  let pausedAt = -Infinity;
+  let looking = 0;
+  let isHeard = false;
+  const forbids = new MutationObserver(() => {
+    isLeftByPage = true;
+  });
+  const tell = note => globalThis.${Resources.videoBinding}?.(note);
+  const hear = () => {
+    isHeard = true;
+  };
+  const hearsPage = () => {
+    isHeard = false;
+    document.dispatchEvent(new Event(key + "${Resources.videoHearEventSuffix}"));
+    return isHeard;
+  };
+  const readLeave = video => {
+    if (isLeftByPage || !hearsPage() || forbids.takeRecords().length > 0 || (wasInPage && !video.isConnected) || video.ended || video.readyState === 0 || video.disablePictureInPicture)
+      return "${WebViewVideoNote.Stays}";
+    if (!video.paused)
+      return "${WebViewVideoNote.PlaysOn}";
+    return performance.now() - pausedAt < ${Resources.videoPauseTimeout} && isPauseCertain(video) ? "${WebViewVideoNote.Stays}" : "${WebViewVideoNote.Unknown}";
+  };
+  const isPauseCertain = video => !document.hidden || video.webkitAudioDecodedByteCount > 0;
+  const refuse = () => void document.exitPictureInPicture().catch(() => undefined);
+  const enter = video => {
+    if (small === video)
+      return;
+    if (globalThis.noldovaPrintRule.isControlled) {
+      refuse();
+      return;
+    }
+    small = video;
+    outer = document.pictureInPictureElement;
+    isLeftByPage = false;
+    wasInPage = video.isConnected;
+    forbids.disconnect();
+    forbids.observe(video, { attributeFilter: ["disablepictureinpicture"] });
+    tell("${WebViewVideoNote.Entered}");
+  };
+  const leave = event => {
+    if (!event.isTrusted || small !== event.target)
+      return;
+    const note = readLeave(small);
+    small = null;
+    outer = null;
+    forbids.disconnect();
+    tell(note);
+  };
+  const pause = event => {
+    if (!event.isTrusted)
+      return;
+    pausedAt = performance.now();
+    if (small === null && isPauseCertain(event.target))
+      tell("${WebViewVideoNote.Paused}");
+  };
+  const judgeVideo = event => {
+    if (globalThis.noldovaPrintRule.isControlled) {
+      console.warn(${JSON.stringify(Resources.videoRefusedText)});
+      return;
+    }
+    event.preventDefault();
+    watch(event.submitter);
+    if (navigator.userActivation.isActive)
+      tell("${WebViewVideoNote.Asked}");
+  };
+  const watch = video => {
+    video.addEventListener("enterpictureinpicture", follow);
+    video.addEventListener("leavepictureinpicture", leave);
+    video.addEventListener("pause", pause);
+  };
+  const move = video => {
+    watch(video);
+    enter(video);
+  };
+  const follow = event => {
+    if (event.isTrusted)
+      move(event.target);
+  };
+  const followIn = root => {
+    let found = root.pictureInPictureElement;
+    while (found !== null && found.shadowRoot)
+      found = found.shadowRoot.pictureInPictureElement;
+    if (!(found instanceof HTMLVideoElement))
+      return found;
+    move(found);
+    return null;
+  };
+  const look = until => {
+    if (followIn(document) !== null && document.pictureInPictureElement !== outer) {
+      if (globalThis.noldovaPrintRule.isControlled)
+        refuse();
+      else
+        tell("${WebViewVideoNote.Hidden}");
+      return;
+    }
+    if (performance.now() < until)
+      looking = setTimeout(look, ${Resources.videoLookInterval}, until);
+  };
+  const reachesVideo = event => (event.type === "pointerup" || event.key === "Enter" || event.key === " ")
+    && /-|^(video|article|aside|blockquote|body|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(event.target.localName ?? "");
+  const press = event => {
+    if (!event.isTrusted || !reachesVideo(event))
+      return;
+    clearTimeout(looking);
+    look(performance.now() + ${Resources.videoLookLimit});
+  };
+  const noteLeft = () => {
+    isLeftByPage = true;
+  };
+  const watchPage = () => {
+    globalThis.addEventListener("enterpictureinpicture", follow, true);
+    globalThis.addEventListener("leavepictureinpicture", leave, true);
+    globalThis.addEventListener("pointerup", press, true);
+    globalThis.addEventListener("keyup", press, true);
+    document.addEventListener(key + "${Resources.videoLeaveEventSuffix}", noteLeft);
+    document.addEventListener(key + "${Resources.videoHearEventSuffix}", hear);
+    if (small === null)
+      return;
+    watch(small);
+    isLeftByPage = true;
+    if (small.matches(":picture-in-picture"))
+      return;
+    small = null;
+    outer = null;
+    tell("${WebViewVideoNote.Stays}");
+  };
+  globalThis.noldovaFollowVideo = followIn;
+  globalThis.noldovaWatchVideos = watchPage;
+  watchPage();`;
   }
 
   public static formatWebViewPrintsNotHeld(view: string, reason: string): string {
@@ -3965,6 +4159,10 @@ export class Resources {
     return `${host ?? "This page"} ${isQuestion ? "asks" : "says"}`;
   }
 
+  public static formatPopUpKey(contents: number): string {
+    return `pop-up ${contents}`;
+  }
+
   public static formatPopUpName(view: string): string {
     return `${view}'s pop-up`;
   }
@@ -3987,6 +4185,10 @@ export class Resources {
 
   public static formatWebViewPauseNotWatched(view: string, reason: string): string {
     return `Web view ${view} can't tell whether its page is paused in the developer tools: ${reason}`;
+  }
+
+  public static formatWebViewVideoNotHeard(view: string, reason: string): string {
+    return `Web view ${view} doesn't hear when a page's video moves to a small window or back: ${reason}`;
   }
 
   public static formatHoldWheel(isHeld: boolean): string {

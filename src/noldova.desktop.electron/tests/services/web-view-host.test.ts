@@ -2688,7 +2688,7 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify([{ data: "AAAA" }, { kind: "NotAllowed" }, { kind: "NotAllowed" }, { kind: "ShortcutRefused" }, {}, { kind: "ShortcutRefused" }, {}, { kind: "NotOwned" },
       { kind: "ViewClosed" }]), JSON.stringify(answers));
-    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
     Assert.areEqual("keyDown k,keyDown k", WebViewHostTests.view(electron, 0).contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
@@ -2920,6 +2920,52 @@ export class WebViewHostTests {
     Assert.areEqual(`${keys} true`, `${JSON.stringify(answer.toJson()["keys"])} ${answer.readBoolean("history")}`);
     Assert.areEqual(JSON.stringify([{ action: "Back" }]), JSON.stringify(pressed()));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "History"));
+  }
+
+  @TestMethod
+  @TestData("darwin", "Unknown", false, "show", "restore,focus")
+  @TestData("linux", "Unknown", false, "", "restore,focus")
+  @TestData("darwin", "Unknown", true, "", "")
+  @TestData("darwin", "Stays", false, "", "")
+  public async bringsItsWindowForwardOnlyWhenAVideoLeavesTheSmallWindowForItsPageAndThePersonIsElsewhere(platform: string, note: string, isFocused: boolean, app: string, calls: string): Promise<void> {
+    const [electron, , connection] = await WebViewHostTests.startAsync({ browser: new WebViewDeclaration() }, platform);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", platform);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+    window.isFocusedNow = isFocused;
+    window.isMinimizedNow = !isFocused;
+    window.calls.length = 0;
+    electron.app.calls.length = 0;
+
+    for (const payload of ["Entered", note])
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteVideo", executionContextId: 1, payload });
+
+    const expected = JSON.stringify([{ isOpen: true, isAskedBack: false }, { isOpen: false, isAskedBack: note === "Unknown" }]);
+    const read = (events: readonly JsonObject[]): string => JSON.stringify(events.filter(t => t["kind"] === "PictureInPicture").map(t => WebViewHostTests.details(t)));
+    electron.webViews.clock.advance(150);
+    await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "PictureInPicture").length === 2);
+    Assert.areEqual(expected, read(WebViewHostTests.windowEvents(window)));
+    await Condition.waitAsync(() => WebViewHostTests.runtimeEvents(connection).filter(t => t["kind"] === "PictureInPicture").length === 2);
+    Assert.areEqual(expected, read(WebViewHostTests.runtimeEvents(connection)));
+    Assert.areEqual(app, electron.app.calls.filter(t => t === "show").join(","));
+    Assert.areEqual(calls, window.calls.filter(t => t === "restore" || t === "focus").join(","));
+  }
+
+  @TestMethod
+  public async saysThatAVideoLeftWhenItsFrameOrItsPagesConnectionEnds(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: new WebViewDeclaration() });
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const call = { name: "noldovaNoteVideo", executionContextId: 1, payload: "Entered" };
+
+    contents.debugger.receive("Runtime.bindingCalled", call, "frame-1");
+    contents.debugger.receive("Target.detachedFromTarget", { sessionId: "frame-1" });
+    contents.debugger.receive("Runtime.bindingCalled", call);
+    contents.debugger.lose();
+
+    Assert.areEqual("true,false,true,false", WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "PictureInPicture")
+      .map(t => String(WebViewHostTests.details(t)["isOpen"])).join(","));
   }
 
   @TestMethod
@@ -4959,6 +5005,24 @@ export class WebViewHostTests {
     Assert.isTrue(loaded);
     Assert.areEqual(JSON.stringify({ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }), JSON.stringify(answer));
     Assert.isTrue(popUp.contents.debugger.methods().includes("Network.setCookieControls"));
+  }
+
+  @TestMethod
+  public async asksForNoPageWhenAPopUpsVideoTakesTheSmallWindow(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const popUp = new FakePopUpWindow(807);
+    const call = { name: "noldovaNoteVideo", executionContextId: 1 };
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+
+    guest.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload: "Entered" });
+    guest.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload: "PlaysOn" });
+    for (const payload of ["Entered", "PlaysOn"])
+      popUp.contents.debugger.receive("Runtime.bindingCalled", { ...call, payload });
+
+    Assert.areEqual([{ isOpen: true, isAskedBack: false }, { isOpen: false, isAskedBack: false }].map(t => `PictureInPicture ${JSON.stringify(t)}`).join("|"),
+      harness.shown.filter(t => t.includes(" PictureInPicture ")).map(t => t.slice(t.indexOf(" ") + 1)).join("|"));
   }
 
   @TestMethod

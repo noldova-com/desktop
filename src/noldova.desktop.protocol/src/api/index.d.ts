@@ -1090,7 +1090,15 @@ export declare enum WebViewEventKind {
    * The view's developer tools opened or closed, also when the person closed their window; its details are `isOpen`.
    * Only the window part gets it.
    */
-  DeveloperTools = "DeveloperTools"
+  DeveloperTools = "DeveloperTools",
+
+  /**
+   * A video of the view's page, also one in a frame, moved into the small picture in picture window or left it. Its details are `isOpen`,
+   * and `isAskedBack`: whether the person asked for the page back, so the module shows the view and the window comes forward by itself.
+   * The engine doesn't say so, so it is a guess from the video: true when it plays on or when nothing certain can be said, such as for a paused one,
+   * false when leaving paused it or it has ended. The small window's minimize button closes it and lets the video play on, so that counts as asked back too.
+   */
+  PictureInPicture = "PictureInPicture"
 }
 
 /**

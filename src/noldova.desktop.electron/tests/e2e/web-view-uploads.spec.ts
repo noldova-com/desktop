@@ -145,7 +145,7 @@ function readAskedAsync(mainProcess: MainProcessFixture): Promise<readonly strin
 function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
   return mainProcess.application.evaluate(async ({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript("globalThis.got?.join(\";\") ?? \"none\"")));
+    const all = await Promise.all((first?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript("globalThis.got?.join(\";\") ?? \"none\"")));
     return all.join("|");
   });
 }
@@ -153,7 +153,7 @@ function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
 function areFieldsPaintedAsync(mainProcess: MainProcessFixture): Promise<boolean> {
   return mainProcess.application.evaluate(async ({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t =>
+    const all = await Promise.all((first?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t =>
       t.executeJavaScript("document.querySelector(\"input\") === null || performance.getEntriesByName(\"first-contentful-paint\").length > 0")));
     return all.length > 0 && all.every(t => t === true);
   });
