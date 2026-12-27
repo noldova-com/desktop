@@ -40,7 +40,7 @@ class KeptTextsFixture {
   }
 
   public static openWindow(key: string): OpenWindow {
-    return new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", key);
+    return new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", false, key);
   }
 
   public static of(moduleId: string, key: string, text: string): KeptModuleText {
