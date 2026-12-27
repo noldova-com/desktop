@@ -12,5 +12,6 @@ export interface IWebViewWheelTurn {
   readonly ratio: number;
   readonly time: number;
   readonly busy: number;
+  readonly isLate: boolean;
   readonly isNew: boolean;
 }

@@ -75,13 +75,21 @@ export class FakeWheelPage {
     this.time = until;
   }
 
+  public draw(): void {
+    FakeWheelPage.run(this.frames);
+  }
+
+  public zoom(factor: number): void {
+    Reflect.set(this.page, "devicePixelRatio", 2 * factor);
+  }
+
   public runTimers(): void {
     FakeWheelPage.run(this.timers);
   }
 
   public rest(): void {
     this.runTimers();
-    FakeWheelPage.run(this.frames);
+    this.draw();
   }
 
   private wait(waits: Map<number, () => void>, action: () => void): number {

@@ -29,7 +29,7 @@ export class WebViewWheelSteps {
     const isBack = way === -this.way;
     const isFresh = turn.isNew || this.isOwed || turn.time - this.time - turn.busy > Resources.wheelNotchPause;
     const isWaiting = !this.isNotched && isBack && !this.isTurning && size < Resources.wheelNotchRise;
-    const isJoined = turn.busy > 0 && !isFresh;
+    const isJoined = turn.isLate && !isFresh;
     const isNotch = !isWaiting && (this.isNotched || isFresh || isBack !== this.isTurning || !isJoined && this.hasRisen(size));
     this.isOwed = isWaiting && isFresh;
     if (isNotch || !isWaiting && !isJoined) {
