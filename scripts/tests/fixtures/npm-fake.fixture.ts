@@ -18,7 +18,6 @@ export class NpmFakeFixture implements AsyncDisposable {
     "import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from \"node:fs\";",
     "import path from \"node:path\";",
     "const folder = import.meta.dirname;",
-    "appendFileSync(path.join(folder, \"starts.txt\"), process.argv[2] + \"\\n\");",
     "if (process.argv[2] === \"ci\") {",
     "  appendFileSync(path.join(folder, \"calls.txt\"), JSON.stringify(process.argv.slice(2)) + \"\\n\");",
     "  const calls = readFileSync(path.join(folder, \"calls.txt\"), \"utf8\").trim().split(\"\\n\").length;",
@@ -34,47 +33,29 @@ export class NpmFakeFixture implements AsyncDisposable {
   public readonly folder: string;
   public readonly script: string;
   public readonly bin: string;
-  public readonly functions: string;
 
   private constructor(folder: string) {
     this.folder = folder;
     this.script = path.join(folder, "npm.mjs");
     this.bin = path.join(folder, "bin");
-    this.functions = StepCommandsFixture.toShell(path.join(folder, "functions.sh"));
   }
 
-  public static async createAsync(plan: readonly NpmFakeRun[], ending: string, stallSeconds: number = 0): Promise<NpmFakeFixture> {
+  public static async createAsync(plan: readonly NpmFakeRun[], ending: string): Promise<NpmFakeFixture> {
     const fake = new NpmFakeFixture(await FolderCreation.createTemporaryAsync("npm-fake-"));
     await writeFile(fake.script, NpmFakeFixture.SCRIPT);
     await writeFile(path.join(fake.folder, "calls.txt"), "");
     await writeFile(path.join(fake.folder, "packs.txt"), "");
-    await writeFile(path.join(fake.folder, "starts.txt"), "");
     await writeFile(path.join(fake.folder, "plan.json"), JSON.stringify(plan.map(t => [t.status, t.lines, ending])));
     await mkdir(fake.bin);
     const command = path.join(fake.bin, "npm");
     const script = `"${StepCommandsFixture.toShell(process.execPath)}" "${StepCommandsFixture.toShell(fake.script)}" "$@"`;
     await writeFile(command, `#!/bin/sh\ncase "$1" in\n  pack) exec ${script} ;;\nesac\n`);
     await chmod(command, 0o755);
-    await writeFile(path.join(fake.folder, "sleeps.txt"), "");
-    await writeFile(fake.functions, [
-      `npm() { if [ "$1" = ci ]; then ${script}; fi; }`,
-      ...StepCommandsFixture.formatPrograms(["mktemp", "grep"], path.join(fake.folder, "starts.txt"), path.join(fake.folder, "empty")),
-      `sleep() { echo "$@" >> "${StepCommandsFixture.toShell(path.join(fake.folder, "sleeps.txt"))}"; SECONDS=$((SECONDS + $1 + ${stallSeconds})); }`,
-      ""
-    ].join("\n"));
     return fake;
   }
 
   public async readCallsAsync(): Promise<readonly string[]> {
     return (await readFile(path.join(this.folder, "calls.txt"), "utf8")).split("\n").filter(t => t.length > 0);
-  }
-
-  public async readSleepsAsync(): Promise<readonly string[]> {
-    return (await readFile(path.join(this.folder, "sleeps.txt"), "utf8")).split("\n").filter(t => t.length > 0);
-  }
-
-  public async readStartsAsync(): Promise<readonly string[]> {
-    return (await readFile(path.join(this.folder, "starts.txt"), "utf8")).split("\n").filter(t => t.length > 0);
   }
 
   public async readPacksAsync(): Promise<readonly string[]> {

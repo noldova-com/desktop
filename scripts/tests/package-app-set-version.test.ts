@@ -9,9 +9,10 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 
 import { StepCommandsFixture } from "./fixtures/step-commands.fixture.ts";
+import { WorkflowShellsFixture } from "./fixtures/workflow-shells.fixture.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
 const NPM = [
@@ -20,13 +21,19 @@ const NPM = [
   "return \"$FAKE_STATUS\""
 ].join("\n");
 
+const shells = await WorkflowShellsFixture.startAsync(3);
+
+after(async () => {
+  await shells[Symbol.asyncDispose]();
+});
+
 async function runAsync(version: string, writes: string, status: number = 0):
   Promise<{ status: number | null, output: string, calls: string, programs: readonly string[], manifest: string }> {
   await using fakes = await StepCommandsFixture.createAsync({ "npm": NPM }, ["node"]);
   const manifest = path.join(fakes.folder, "app", "package.json");
   await mkdir(path.dirname(manifest));
   await writeFile(manifest, JSON.stringify({ name: "app", version: "1.2.3" }));
-  const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("package-app.yml", "Set the version"), fakes.folder, fakes.bin,
+  const result = await shells.take().runAsync(WorkflowStepFixture.readRun("package-app.yml", "Set the version"), fakes.folder, fakes.bin,
     { VERSION: version, APP_FOLDER: "app", FAKE_WRITES: writes, FAKE_STATUS: String(status), BASH_ENV: fakes.functions });
   return { status: result.status, output: result.output, calls: await readFile(path.join(fakes.folder, "arguments.txt"), "utf8"),
     programs: await fakes.readProgramsAsync(), manifest: await readFile(manifest, "utf8") };
