@@ -31,7 +31,7 @@ export class WebViewFrameTypingTests {
   private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
   private readonly sessions: WebViewFrameSessions = new WebViewFrameSessions("1",
     new WebViewPrivacyGuard("1", () => new WebViewPrivacy(), (t, signal) => this.clock.waitAsync(t, signal), () => undefined),
-    new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), () => undefined), () => undefined);
+    new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), () => undefined, true), () => undefined);
   private readonly toPage: string[] = [];
   private readonly outcomes: string[] = [];
   private readonly typing: WebViewFrameTyping = new WebViewFrameTyping(this.sessions, () => this.isLeaving, (_, _method, params) => {

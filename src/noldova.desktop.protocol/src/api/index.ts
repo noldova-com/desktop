@@ -143,6 +143,7 @@ export { WebViewHistoryKeys } from "../models/web-view-history-keys.js";
 export { WebViewInfo } from "../models/web-view-info.js";
 export { WebViewInjection } from "../models/web-view-injection.js";
 export { WebViewKey } from "../models/web-view-key.js";
+export { WebViewKeyAccount } from "../models/web-view-key-account.js";
 export { WebViewWatchedKey } from "../models/web-view-watched-key.js";
 export { WaitingItem } from "../models/waiting-item.js";
 export { WebViewNavigation } from "../models/web-view-navigation.js";

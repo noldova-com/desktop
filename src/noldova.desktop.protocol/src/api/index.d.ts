@@ -1098,7 +1098,21 @@ export declare enum WebViewEventKind {
    * The engine doesn't say so, so it is a guess from the video: true when it plays on or when nothing certain can be said, such as for a paused one,
    * false when leaving paused it or it has ended. The small window's minimize button closes it and lets the video play on, so that counts as asked back too.
    */
-  PictureInPicture = "PictureInPicture"
+  PictureInPicture = "PictureInPicture",
+
+  /**
+   * A page or a frame in it waits for the person's security key, which the engine shows nothing of on macOS and Linux; its details are the request's `id`, the page's `origin`,
+   * `frameOrigin`, the site that asks when it is another one, such as a frame's, or `null`, and `accounts`, each a {@link WebViewKeyAccount}: empty while the page waits for the key, and
+   * sent again with the same `id` and the accounts when the key holds several for the site, so the person picks one.
+   * Only the window part of the view's module gets it, when `webViews.json` has `securityKeys`, and answers with `answerSecurityKeyAsync`.
+   */
+  SecurityKeyRequested = "SecurityKeyRequested",
+
+  /**
+   * A security key request ended without the module's answer, since the key answered, the page gave up, left or closed, or an agent took the view, so the module takes its notice away; its sole detail is the request's `id`.
+   * Only the window part of the view's module gets it.
+   */
+  SecurityKeySettled = "SecurityKeySettled"
 }
 
 /**
@@ -5063,6 +5077,13 @@ export declare class WebViewDeclaration {
   public readonly history: boolean;
 
   /**
+   * Whether the module shows the person that a page waits for a security key
+   * and lets them cancel; the host refuses such a request at once otherwise,
+   * except on Windows, which shows its own window.
+   */
+  public readonly securityKeys: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -5085,6 +5106,8 @@ export declare class WebViewDeclaration {
    * default.
    * @param history Whether the pane takes the mouse's side buttons and the
    * history keys; `false` by default.
+   * @param securityKeys Whether the module shows the person that a page waits
+   * for a security key; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -5101,7 +5124,7 @@ export declare class WebViewDeclaration {
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
-    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean);
+    browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, securityKeys?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -5661,6 +5684,73 @@ export declare class WebViewZooms {
    *
    * export function write(zooms: WebViewZooms): JsonObject {
    *   return zooms.toJson();
+   * }
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * An account a security key holds for a site, for the person to pick from.
+ */
+export declare class WebViewKeyAccount {
+  /**
+   * The account's ID, which the answer names.
+   */
+  public readonly id: string;
+
+  /**
+   * The name the site gave the account, at most 200 characters; it is the
+   * site's text, and empty when the key keeps none.
+   */
+  public readonly name: string;
+
+  /**
+   * Creates the account.
+   *
+   * @param id The account's ID.
+   * @param name The name the site gave it.
+   * @throws ArgumentException synchronously when the ID is blank or the name
+   * is longer than 200 characters.
+   *
+   * @example
+   * ```ts
+   * import { WebViewKeyAccount } from "@noldova/desktop.protocol";
+   *
+   * export const account: WebViewKeyAccount = new WebViewKeyAccount("AQID", "ada@example.com");
+   * ```
+   */
+  public constructor(id: string, name: string);
+
+  /**
+   * Reads the account from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The account.
+   * @throws JsonException synchronously when the value isn't a valid account.
+   *
+   * @example
+   * ```ts
+   * import { WebViewKeyAccount } from "@noldova/desktop.protocol";
+   *
+   * export const account: WebViewKeyAccount = WebViewKeyAccount.fromJson({ id: "AQID", name: "ada@example.com" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewKeyAccount;
+
+  /**
+   * Writes the account in its wire form.
+   *
+   * @returns Its JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import type { WebViewKeyAccount } from "@noldova/desktop.protocol";
+   *
+   * export function write(account: WebViewKeyAccount): JsonObject {
+   *   return account.toJson();
    * }
    * ```
    */

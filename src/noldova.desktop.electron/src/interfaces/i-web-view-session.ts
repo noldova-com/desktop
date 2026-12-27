@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WebViewKeyAccount } from "@noldova/desktop.protocol";
+
 import type { IPreventableEvent } from "./i-preventable-event.js";
 import type { ISpellCheckHost } from "./i-spell-check-host.js";
 import type { IWebViewDownloadItem } from "./i-web-view-download-item.js";
@@ -29,6 +31,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   onResponseStarted(listener: (response: IWebViewRequest) => void): void;
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
   onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void): void;
+  onKeyAccounts?(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void) => void): void;
   on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
   setUserAgent(userAgent: string): void;
   resolveHostAsync(host: string): Promise<readonly string[]>;

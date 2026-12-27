@@ -31,7 +31,7 @@ export class WebViewPrintGuardTests {
 
   private readonly clock: FakeClock = new FakeClock();
   private readonly logs: string[] = [];
-  private readonly guard: WebViewPrintGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
+  private readonly guard: WebViewPrintGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t), true);
   private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
   private added: number = 0;
 
@@ -412,17 +412,17 @@ export class WebViewPrintGuardTests {
     };
     const execCommand = Object.getOwnPropertyDescriptor(FakePrintDocument.prototype, "execCommand");
     try {
-      runInNewContext(Resources.formatPrintWrapScript("key-1"), page);
+      runInNewContext(Resources.formatPrintWrapScript("key-1", true), page);
       runInNewContext("print()", page);
       const isRun = document.execCommand("print");
       const before = shown;
       runInNewContext("const { MouseEvent: Press } = globalThis; var learned = []; globalThis.MouseEvent = class extends Press { constructor(...values) { super(...values); learned.push(values[0]); } }", page);
-      runInNewContext(Resources.formatPrintJudgeScript("key-1", false, null, null), page);
+      runInNewContext(Resources.formatPrintJudgeScript("key-1", false, null, null, true), page);
       runInNewContext("print()", page);
-      runInNewContext(Resources.formatPrintWrapScript("key-1"), page);
-      runInNewContext(Resources.formatPrintJudgeScript("key-1", false, null, null), page);
+      runInNewContext(Resources.formatPrintWrapScript("key-1", true), page);
+      runInNewContext(Resources.formatPrintJudgeScript("key-1", false, null, null, true), page);
       runInNewContext("print()", page);
-      runInNewContext(Resources.formatPrintJudgeScript("key-1", true, null, null), page);
+      runInNewContext(Resources.formatPrintJudgeScript("key-1", true, null, null, true), page);
       runInNewContext("var ports = []; document.addEventListener('key-1', t => ports.push(t)); document.dispatchEvent(new Event('key-1.ask')); print()", page);
 
       Assert.areEqual("0 0", runInNewContext("`${learned.length} ${ports.length}`", page));
@@ -449,9 +449,9 @@ export class WebViewPrintGuardTests {
       asked.push(`${text}|${preset}`);
       return answers.shift() ?? null;
     } });
-    runInContext(Resources.formatPrintWrapScript("key-1"), page);
+    runInContext(Resources.formatPrintWrapScript("key-1", true), page);
     const early: unknown = runInContext("prompt('early')", page);
-    runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null), host);
+    runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null, true), host);
     runInContext("Reflect.apply = () => 'learned'; Element = null; Event = null; EventTarget = null", page);
     const given: unknown[] = ["prompt('Name?', 'Untitled')", "prompt(1)", "prompt(null, undefined)", "prompt()", "prompt()"].map((t): unknown => runInContext(t, page));
 
@@ -484,7 +484,7 @@ export class WebViewPrintGuardTests {
     const texts: unknown[] = [];
     document.addEventListener("key-1.ask", () => document.dispatchEvent(Object.assign(new Event("key-1"), { relatedTarget: port })));
 
-    runInNewContext(Resources.formatPrintJudgeScript("key-1", isControlled, "www.example.com", ".example.com"),
+    runInNewContext(Resources.formatPrintJudgeScript("key-1", isControlled, "www.example.com", ".example.com", true),
       { document, origin, navigator: { userActivation: { hasBeenActive: isPressed } }, console: { warn: (t: unknown) => texts.push(t) }, EventTarget, Event, URL, ...WebViewPrintGuardTests.createVideoGlobals() });
     const isAllowed = !port.dispatchEvent(new Event("key-1", { cancelable: true }));
 
@@ -501,9 +501,9 @@ export class WebViewPrintGuardTests {
     const document = Object.assign(new EventTarget(), { documentElement: { remove: (): void => void (count += 1) } });
     const page = createContext({ document, origin, console, EventTarget, Event, URL, ...WebViewPrintGuardTests.createVideoGlobals() });
 
-    runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null), page);
+    runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null, true), page);
     const before = count;
-    runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null), page);
+    runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null, true), page);
 
     Assert.areEqual(0, before);
     Assert.areEqual(isAway ? 1 : 0, count);
@@ -516,7 +516,7 @@ export class WebViewPrintGuardTests {
       ...WebViewPrintGuardTests.createVideoGlobals()
     });
 
-    runInContext(Resources.formatPrintJudgeScript("key-1", true, null, null), page);
+    runInContext(Resources.formatPrintJudgeScript("key-1", true, null, null, true), page);
 
     Assert.areEqual("true", String(runInContext("noldovaPrintRule.isControlled", page)));
   }

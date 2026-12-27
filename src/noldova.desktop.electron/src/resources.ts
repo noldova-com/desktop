@@ -18,6 +18,7 @@ import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
 import { QuitChoice } from "./enums/quit-choice.js";
 import { WebViewBoxKind } from "./enums/web-view-box-kind.js";
+import { WebViewKeyNote } from "./enums/web-view-key-note.js";
 import { WebViewVideoNote } from "./enums/web-view-video-note.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
 import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
@@ -121,6 +122,7 @@ export class Resources {
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
   public static readonly webViewDownloadsSetChannel: string = "desktop:webViewDownloadsSet";
   public static readonly webViewPermissionAnswerChannel: string = "desktop:webViewPermissionAnswer";
+  public static readonly webViewSecurityKeyAnswerChannel: string = "desktop:webViewSecurityKeyAnswer";
   public static readonly webViewPermissionsChannel: string = "desktop:webViewPermissions";
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
@@ -1185,6 +1187,21 @@ export class Resources {
   public static readonly videoWatchAgainScript: string = "globalThis.noldovaWatchVideos?.()";
   public static readonly agentInputMemory: number = 1000;
   public static readonly documentOpenedEvent: string = "Page.documentOpened";
+  public static readonly keyAskEventSuffix: string = ".key";
+  public static readonly keyEndEventSuffix: string = ".keyEnd";
+  public static readonly keyStopEventSuffix: string = ".keyStop";
+  public static readonly keyHoldEventSuffix: string = ".keyHold";
+  public static readonly keyTellInterval: number = 50;
+  public static readonly keyAccountNameLimit: number = 200;
+  public static readonly keyAccountsLimit: number = 100;
+  public static readonly keyLookScript: string = "true";
+  public static readonly keyStopScript: string = "globalThis.noldovaStopKeys?.()";
+  public static readonly keyRefusedText: string = "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.";
+  public static readonly keyNotForAgentText: string = "The page gets no security key or passkey: an agent controls it.";
+  public static readonly passkeyCapabilities: readonly string[] = ["conditionalCreate", "conditionalGet", "hybridTransport", "passkeyPlatformAuthenticator", "userVerifyingPlatformAuthenticator"];
+  public static readonly selectWebAuthnAccountEvent: "select-webauthn-account" = "select-webauthn-account";
+  public static readonly frameOriginField: string = "frameOrigin";
+  public static readonly accountsField: string = "accounts";
   public static readonly videoRefusedText: string = "The video stays in the page: an agent controls it.";
   public static readonly isAskedBackField: string = "isAskedBack";
   public static readonly wheelBindingParams: object = { [Resources.nameField]: Resources.wheelBinding, [Resources.executionContextNameField]: Resources.wheelWorld };
@@ -1841,6 +1858,7 @@ export class Resources {
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,
     webViewPermissionAnswer: Resources.webViewPermissionAnswerChannel,
+    webViewSecurityKeyAnswer: Resources.webViewSecurityKeyAnswerChannel,
     webViewPermissions: Resources.webViewPermissionsChannel,
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
@@ -3800,7 +3818,7 @@ export class Resources {
     return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
   }
 
-  public static formatPrintWrapScript(key: string): string {
+  public static formatPrintWrapScript(key: string, hidesPasskeys: boolean): string {
     return `(() => {
   if ("noldovaPrints" in globalThis)
     return;
@@ -3854,6 +3872,7 @@ export class Resources {
   defineProperty(globalThis, "prompt", { value: prompt, writable: true, enumerable: true, configurable: true });
   defineProperty(Document.prototype, "execCommand", { value: execCommand, writable: true, enumerable: true, configurable: true });
   ${Resources.videoWrapScript}
+  ${Resources.formatKeyStandScript(hidesPasskeys)}
   ${Resources.formatPdfViewerScript()}
 })()`;
   }
@@ -3891,6 +3910,141 @@ export class Resources {
   });
   defineProperty(HTMLVideoElement.prototype, "requestPictureInPicture", { value: requestPictureInPicture, writable: true, enumerable: true, configurable: true });
   defineProperty(Document.prototype, "exitPictureInPicture", { value: exitPictureInPicture, writable: true, enumerable: true, configurable: true });`;
+  }
+
+  private static formatKeyStandScript(hidesPasskeys: boolean): string {
+    return `const { AbortController, AbortSignal, CredentialsContainer, PublicKeyCredential } = globalThis;
+  const hidesPasskeys = ${hidesPasskeys};
+  const { get: read, getOwnPropertyDescriptor: find } = Reflect;
+  const { isArray } = Array;
+  const { then } = Promise.prototype;
+  const holdKeys = () => {
+    const anyOf = AbortSignal.any.bind(AbortSignal);
+    const { get: hasEnded } = find(AbortSignal.prototype, "aborted");
+    const { get: readSignal } = find(AbortController.prototype, "signal");
+    const { abort } = AbortController.prototype;
+    const standFor = (holder, name, ask) => {
+      const own = find(holder, name);
+      if (own !== undefined)
+        defineProperty(holder, name, { ...own, value: new Proxy(own.value, { apply: ask }) });
+    };
+    const areAllLocal = ways => {
+      if (!isArray(ways) || ways.length === 0)
+        return false;
+      for (let index = 0; index < ways.length; index += 1)
+        if (ways[index] !== "internal" && ways[index] !== "hybrid")
+          return false;
+      return true;
+    };
+    const needsPasskey = (request, isNew) => {
+      try {
+        if (isNew)
+          return request.authenticatorSelection?.authenticatorAttachment === "platform";
+        const known = request.allowCredentials;
+        if (!isArray(known) || known.length === 0)
+          return false;
+        for (let index = 0; index < known.length; index += 1)
+          if (!areAllLocal(known[index].transports))
+            return false;
+        return true;
+      }
+      catch {
+        return false;
+      }
+    };
+    const refuse = stop => apply(abort, stop, [new DOMException(${JSON.stringify(Resources.keyRefusedText)}, "NotAllowedError")]);
+    const askKey = isNew => (native, holder, values) => {
+      const options = values[0];
+      if (options === null || (typeof options !== "object" && typeof options !== "function"))
+        return apply(native, holder, values);
+      let request;
+      let mediation;
+      let isAsked = false;
+      const answer = apply(native, holder, [new Proxy({}, {
+        get: (_, name) => {
+          const value = read(options, name, options);
+          if (name === "publicKey")
+            request = value;
+          if (name === "mediation")
+            mediation = value;
+          if (name !== "signal" || request === undefined || request === null || mediation === "conditional")
+            return value;
+          if (value !== undefined && (!(value instanceof AbortSignal) || apply(hasEnded, value, [])))
+            return value;
+          const stop = new AbortController();
+          const own = apply(readSignal, stop, []);
+          isAsked = !(hidesPasskeys && needsPasskey(request, isNew)) && apply(dispatchEvent, port, [new Event(key + "${Resources.keyAskEventSuffix}", { cancelable: true })]);
+          if (isAsked)
+            apply(addEventListener, port, [key + "${Resources.keyStopEventSuffix}", () => refuse(stop), { once: true }]);
+          else
+            refuse(stop);
+          return value === undefined ? own : anyOf([value, own]);
+        }
+      })]);
+      if (isAsked) {
+        const end = () => void apply(dispatchEvent, port, [new Event(key + "${Resources.keyEndEventSuffix}")]);
+        apply(then, answer, [end, end]);
+      }
+      return answer;
+    };
+    standFor(CredentialsContainer.prototype, "get", askKey(false));
+    standFor(CredentialsContainer.prototype, "create", askKey(true));
+    if (!hidesPasskeys)
+      return;
+    standFor(PublicKeyCredential, "isConditionalMediationAvailable", (native, holder, values) => apply(then, apply(native, holder, values), [() => false]));
+    standFor(PublicKeyCredential, "getClientCapabilities", (native, holder, values) => apply(then, apply(native, holder, values), [found => {
+      for (const name of ${JSON.stringify(Resources.passkeyCapabilities)})
+        if (name in found)
+          found[name] = false;
+      return found;
+    }]));
+  };
+  if (CredentialsContainer !== undefined && PublicKeyCredential !== undefined) {
+    if (hidesPasskeys)
+      holdKeys();
+    else
+      apply(addEventListener, port, [key + "${Resources.keyHoldEventSuffix}", holdKeys, { once: true }]);
+  }`;
+  }
+
+  private static formatKeyWatchScript(tellsKeys: boolean): string {
+    return `const tellsKeys = ${tellsKeys};
+  let keyPort = null;
+  let keys = 0;
+  let areKeysTold = false;
+  const tellKeys = () => {
+    const isAsked = keys > 0;
+    if (areKeysTold === isAsked)
+      return;
+    const tellKey = globalThis.${Resources.videoBinding};
+    if (tellKey === undefined) {
+      setTimeout(tellKeys, ${Resources.keyTellInterval});
+      return;
+    }
+    areKeysTold = isAsked;
+    tellKey(isAsked ? "${WebViewKeyNote.KeyAsked}${Resources.nameSeparator}" + globalThis.origin : "${WebViewKeyNote.KeyEnded}");
+  };
+  const judgeKey = event => {
+    if (globalThis.noldovaPrintRule.isControlled) {
+      event.preventDefault();
+      console.warn(${JSON.stringify(Resources.keyNotForAgentText)});
+    }
+    else if (tellsKeys) {
+      keys += 1;
+      tellKeys();
+    }
+  };
+  const endKey = () => {
+    if (keys > 0) {
+      keys -= 1;
+      tellKeys();
+    }
+  };
+  globalThis.noldovaHoldKeys = () => {
+    if (globalThis.noldovaPrintRule.isControlled)
+      keyPort?.dispatchEvent(new Event(key + "${Resources.keyHoldEventSuffix}"));
+  };
+  globalThis.noldovaStopKeys = () => void keyPort?.dispatchEvent(new Event(key + "${Resources.keyStopEventSuffix}"));`;
   }
 
   public static formatPdfViewerScript(): string {
@@ -3939,14 +4093,16 @@ export class Resources {
   }`;
   }
 
-  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null): string {
+  public static formatPrintJudgeScript(key: string, isControlled: boolean, host: string | null, suffix: string | null, tellsKeys: boolean): string {
     return `(() => {
   const isKnown = Object.hasOwn(globalThis, "noldovaPrintRule");
   globalThis.noldovaPrintRule = ${JSON.stringify({ isControlled, host, suffix })};
   if (globalThis.noldovaPrintRule.isControlled && globalThis.origin === ${JSON.stringify(Resources.pdfViewerOrigin)})
     document.documentElement?.remove();
-  if (isKnown)
+  if (isKnown) {
+    globalThis.noldovaHoldKeys?.();
     return;
+  }
   const key = ${JSON.stringify(key)};
   const needsPress = ({ host, suffix }) => {
     const own = URL.parse(origin)?.hostname ?? "";
@@ -3960,12 +4116,17 @@ export class Resources {
       console.warn(${JSON.stringify(Resources.printRefusedText)});
   };
   ${Resources.videoWatchScript}
+  ${Resources.formatKeyWatchScript(tellsKeys)}
   const { addEventListener, dispatchEvent } = EventTarget.prototype;
   addEventListener.call(document, key, event => {
     event.preventDefault();
     const port = event.relatedTarget;
     port.addEventListener(key, judge);
     port.addEventListener(key + "${Resources.videoEventSuffix}", judgeVideo);
+    port.addEventListener(key + "${Resources.keyAskEventSuffix}", judgeKey);
+    port.addEventListener(key + "${Resources.keyEndEventSuffix}", endKey);
+    keyPort = port;
+    globalThis.noldovaHoldKeys();
     port.addEventListener(key + "${Resources.promptEventSuffix}", () => {
       const answer = globalThis.prompt(port.getAttribute("text"), port.getAttribute("preset"));
       if (answer !== null)
@@ -4110,6 +4271,10 @@ export class Resources {
   globalThis.noldovaFollowVideo = followIn;
   globalThis.noldovaWatchVideos = watchPage;
   watchPage();`;
+  }
+
+  public static formatWebViewKeyNotStopped(view: string, reason: string): string {
+    return `Web view ${view} could not end a page's request for a security key: ${reason}`;
   }
 
   public static formatWebViewPrintsNotHeld(view: string, reason: string): string {

@@ -401,6 +401,11 @@ export class Resources {
   public static readonly popUpsField: string = "popUps";
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
+  public static readonly securityKeysField: string = "securityKeys";
+  public static readonly accountsField: string = "accounts";
+  public static readonly webViewKeyAccountsLimit: number = 100;
+  public static readonly webViewKeyAccountNameLimit: number = 200;
+  public static readonly webViewKeyAccountInvalid: string = "A security key's account needs an ID and a name of at most 200 characters.";
   public static readonly webViewHistoryKeys: readonly string[] = ["Alt+ArrowLeft", "Alt+ArrowRight"];
   public static readonly macWebViewHistoryKeys: readonly string[] = ["Mod+BracketLeft", "Mod+BracketRight"];
   public static readonly permissionsField: string = "permissions";

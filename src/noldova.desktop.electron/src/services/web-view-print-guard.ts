@@ -20,17 +20,20 @@ export class WebViewPrintGuard {
   private readonly key: string;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly log: (text: string) => void;
+  private readonly hidesPasskeys: boolean;
   private readonly judges: Map<string | null, WebViewPrintJudge> = new Map();
   private guest: IWebViewContents | null = null;
   private isControlled: boolean = false;
   private leaving: number | null = null;
   private left: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
-  public constructor(view: string, key: string, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
+  public constructor(view: string, key: string, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void,
+    hidesPasskeys: boolean) {
     this.view = view;
     this.key = key;
     this.waitAsync = waitAsync;
     this.log = log;
+    this.hidesPasskeys = hidesPasskeys;
   }
 
   public start(guest: IWebViewContents): void {
@@ -152,13 +155,13 @@ export class WebViewPrintGuard {
 
   private install(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
     this.judges.set(session, judge);
-    judge.wrapper = this.addAsync(guest, judge, Resources.printWrapperName, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key), [Resources.runImmediatelyField]: true });
+    judge.wrapper = this.addAsync(guest, judge, Resources.printWrapperName, session, { [Resources.sourceField]: Resources.formatPrintWrapScript(this.key, this.hidesPasskeys), [Resources.runImmediatelyField]: true });
     this.renew(guest, judge, session);
   }
 
   private renew(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {
     const added = this.addAsync(guest, judge, Resources.printRuleName, session, {
-      [Resources.sourceField]: Resources.formatPrintJudgeScript(this.key, this.isControlled, judge.host, judge.suffix),
+      [Resources.sourceField]: Resources.formatPrintJudgeScript(this.key, this.isControlled, judge.host, judge.suffix, this.hidesPasskeys),
       [Resources.worldNameField]: Resources.printWorld,
       [Resources.runImmediatelyField]: true
     });

@@ -47,11 +47,11 @@ export class FakeVideoPage {
         this.look = null;
       }
     });
-    runInContext(Resources.formatPrintWrapScript("key-1"), this.page);
+    runInContext(Resources.formatPrintWrapScript("key-1", true), this.page);
   }
 
   public judge(isControlled: boolean): void {
-    runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null), this.host);
+    runInContext(Resources.formatPrintJudgeScript("key-1", isControlled, null, null, true), this.host);
   }
 
   public async askAsync(video: unknown): Promise<string> {

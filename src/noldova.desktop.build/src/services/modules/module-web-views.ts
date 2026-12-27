@@ -56,11 +56,15 @@ export class ModuleWebViews {
     const history = top.has(Resources.historyField) ? top.get(Resources.historyField) : false;
     if (!Object.isBoolean(history))
       throw fail(Resources.webViewHistoryNotBoolean);
+    const securityKeys = top.has(Resources.securityKeysField) ? top.get(Resources.securityKeysField) : false;
+    if (!Object.isBoolean(securityKeys))
+      throw fail(Resources.webViewSecurityKeysNotBoolean);
     const windows = {
       ...newWindows ? { newWindows } : {},
       ...popUps ? { popUps } : {},
       ...fileUploads ? { fileUploads } : {},
       ...history ? { history } : {},
+      ...securityKeys ? { securityKeys } : {},
       ...permissions.length > 0 ? { permissions } : {},
       ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readSwitches(top.get(Resources.filterField), Resources.webViewFilterFields, Resources.webViewFilterInvalid, fail) } : {},
       ...top.has(Resources.webViewPrivacyField) ? { privacy: ModuleWebViews.readPrivacy(top.get(Resources.webViewPrivacyField), fail) } : {},

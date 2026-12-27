@@ -709,6 +709,17 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("permission"))).toEqual(["permission notes 1 3 Block", "permission notes 1 3 Allow", "permission notes 1 3 AllowOnce"]);
   });
 
+  it("answers a page's security key request, but none once the view is closed", async () => {
+    const handle = await openAsync();
+
+    const answers = [await handle.answerSecurityKeyAsync("3", null), await handle.answerSecurityKeyAsync("3", "AQID")];
+    handle.close();
+    answers.push(await handle.answerSecurityKeyAsync("4", null));
+
+    expect(answers).toEqual([true, true, false]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("security-key"))).toEqual(["security-key notes 1 3 null", "security-key notes 1 3 AQID"]);
+  });
+
   it("answers a view's moves, and rejects them once the view is closed or the main process no longer knows it", async () => {
     const handle = await openAsync();
 

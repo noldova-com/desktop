@@ -33,7 +33,7 @@ export class WebViewFrameSessionsTests {
   private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
   private readonly privacyGuard: WebViewPrivacyGuard = new WebViewPrivacyGuard("1", () => new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true),
     (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
-  private readonly printGuard: WebViewPrintGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t));
+  private readonly printGuard: WebViewPrintGuard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t), true);
   private readonly sessions: WebViewFrameSessions = new WebViewFrameSessions("1", this.privacyGuard, this.printGuard, t => this.logs.push(t));
 
   public constructor() {

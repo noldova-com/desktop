@@ -24,6 +24,7 @@ import { WebViewPopUp } from "../../src/services/web-view-pop-up.js";
 import { WebViewPopUpFilter } from "../../src/services/web-view-pop-up-filter.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
+import { WebViewSecurityKey } from "../../src/services/web-view-security-key.js";
 import { WebViewSiteUse } from "../../src/services/web-view-site-use.js";
 import { WebViewSmallVideo } from "../../src/services/web-view-small-video.js";
 import { WebViewSmallWindow } from "../../src/services/web-view-small-window.js";
@@ -72,11 +73,11 @@ class PopUpHarness {
       (t, answer) => {
         this.presses.push(t.key);
         this.answers.push(answer);
-      }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log),
+      }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log, true),
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
       new WebViewSiteUse(true, t => this.uses.push(t), this.sound), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
-      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log));
+      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, log));
     return this.popUp;
   }
 

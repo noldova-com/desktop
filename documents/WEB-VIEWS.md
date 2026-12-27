@@ -481,7 +481,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. While an agent controls the view, a reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) does nothing and returns `NoHistory`. |
 | `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
-| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing) or moves a video into [the small window](#picture-in-picture); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
+| `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing), moves a video into [the small window](#picture-in-picture) or asks for [a security key or a passkey](#security-keys-and-passkeys); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
 | `setDownloadsAsync(id, permit)` | Says whether the view may [download](#who-decides-on-a-download), beside the window part's choice. |
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
@@ -557,6 +557,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
 | `DeveloperTools` | `isOpen`, as the window of the view's [developer tools](#developer-tools) opens and closes; only the window part gets it. |
 | `PictureInPicture` | `isOpen`, as a video of the page moves into the [small window](#picture-in-picture) or leaves it, and `isAskedBack`, true when the person asked for the page back. |
+| `SecurityKeyRequested` | A page waits for the person's [security key](#security-keys-and-passkeys): the request's `id`, the page's `origin`, `frameOrigin`, the site that asks when it is another one, or null, and `accounts`, each with its `id` and `name`, empty until the key holds several for the site; only the window part gets it. |
+| `SecurityKeySettled` | The request with this `id` is over, so its notice goes; only the window part gets it. |
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, and `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent; sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
@@ -1163,7 +1165,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with thirteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; and `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default.
+The file is an object with fourteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; and `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default.
 
 ```json
 {
@@ -1633,6 +1635,36 @@ The engine asks for a press of the person's, shows one video at a time, and clos
 - Known limits: on macOS the small window doesn't stay above another program in full screen.
   A video in a [pop-up](#pop-ups) can move there too, but raises no event, so "Back to tab" brings no window forward.
   A page can pause or play its own video as it leaves, and so change `isAskedBack`.
+
+## Security keys and passkeys
+
+A page asks for a security key or a passkey with `navigator.credentials.get()` or `create()`.
+On Windows the system shows its own window for it, with the passkeys the computer has.
+On macOS and Linux the engine shows nothing and waits, so the module tells the person instead:
+
+- With `securityKeys` in `webViews.json`, the window part gets `SecurityKeyRequested` as the page starts to wait and `SecurityKeySettled` as the wait ends: the person touched the key, the page gave up, its frame, its page or its view has gone, or an agent took the view.
+  Without `securityKeys`, the host refuses each such request at once.
+- `origin` and `frameOrigin` come from the engine, never from what the page says; name both when `frameOrigin` isn't null.
+- The handle's `answerSecurityKeyAsync(request, null)` cancels: the page gets the standard's own `NotAllowedError` and can offer its other ways to sign in.
+  After it, the view refuses each further request at once until the person presses in the page or in its pop-up.
+- When the key holds several accounts for the site, `SecurityKeyRequested` comes again with the same `id` and the `accounts`; `answerSecurityKeyAsync(request, account)` signs in with the one the person picks.
+- A [pop-up](#pop-ups)'s request comes as its view's.
+- A request with `mediation: "conditional"`, for suggestions in a field, waits without an event until the page ends it.
+  Passwords and every other kind of credential reach the engine unchanged.
+
+On macOS and Linux the app has no passkeys of the computer's own and no way to use a phone's, and a page that asks hears just that:
+
+- `isConditionalMediationAvailable()` answers `false`, and so do the passkey and phone entries of `getClientCapabilities()`; every other answer stays the engine's.
+- A request that only such a passkey can answer is refused at once, without an event.
+- So a site that offers a passkey button only where there are passkeys, such as Apple's sign-in page, shows none here.
+  That is right and no fault: the button would lead nowhere.
+  A site that offers security keys goes on offering them.
+
+A view an agent controls asks for no security key and no passkey, on every system: the request fails with `NotAllowedError`, in the page and in its frames, and the page's console says why.
+
+- On macOS and Linux the host stands in front of the page's functions, so their `toString()` differs from the engine's.
+  On Windows a page keeps the engine's own until an agent controls it.
+- Known limits: the host can't ask for a key's PIN, so a key that needs one for a site doesn't sign in there on macOS and Linux.
 
 ## Limits
 

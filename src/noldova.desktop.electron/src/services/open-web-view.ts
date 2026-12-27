@@ -107,6 +107,7 @@ import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewRefusals } from "./web-view-refusals.js";
+import { WebViewSecurityKey } from "./web-view-security-key.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewSmallVideo } from "./web-view-small-video.js";
@@ -287,6 +288,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   public readonly downloads: WebViewDownloadGate;
   public isShown: boolean = false;
   public readonly permissions: WebViewPermissionGate;
+  public readonly securityKey: WebViewSecurityKey;
   public readonly sound: WebViewSound = new WebViewSound();
 
   public constructor(
@@ -337,6 +339,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.historyPress = new WebViewHistoryPress(waitAsync, now);
     this.smallVideo = new WebViewSmallVideo(info.id, smallWindow, waitAsync, () => this.followsAgentInput(), (isOpen, isAskedBack) =>
       this.emit(WebViewEventKind.PictureInPicture, { [Resources.isOpenField]: isOpen, [Resources.isAskedBackField]: isAskedBack }), log);
+    this.securityKey = new WebViewSecurityKey(info.id, declaration.securityKeys, () => this.isControlAsked || this.followsAgentInput(), (kind, details) => this.emit(kind, details), log);
     this.historySwipe = new WebViewHistorySwipe(() => this.maySwipe(), t => this.canStep(t),
       t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), waitAsync, Date.now);
     this.historyScript = OpenWebView.historyScriptOf(declaration.history, platform === Resources.macPlatform);
@@ -573,6 +576,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.endClose(false);
       this.sending.clear();
       this.permissions.leave();
+      this.securityKey.end();
       this.setFullScreen(false);
       this.favicon.close();
       this.filtering.endRequests();
@@ -748,6 +752,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.popUpBoxes?.end();
       this.stuckPage.end();
       this.permissions.noteControl();
+      this.securityKey.end();
     }
     this.takeDrops();
     if (isControlled && this.isPdf && !this.isPdfHidden)
@@ -1465,6 +1470,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return;
     this.setFullScreen(false);
     this.permissions.leave();
+    this.securityKey.end();
     this.isClosed = true;
     this.boxes.close();
     this.watchLink(false);
@@ -1865,6 +1871,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.boxes.end();
     this.link.end();
     this.permissions.leave();
+    this.securityKey.end();
     this.releaseWatchedKeys();
     this.entering = null;
     this.setFullScreen(false);
@@ -2997,6 +3004,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.lastNewPress = isHeld ? this.lastNewPress : now;
         this.lastPagePress = isHeld ? this.lastPagePress : now;
         this.pressCount += isHeld ? 0 : 1;
+        this.securityKey.notePress();
         this.pressRelays = this.relays;
         this.pressedLink = null;
         this.lastLinkPress = now;
@@ -3054,6 +3062,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.favicon.cancel();
     this.isCrashed = true;
     this.smallVideo.reset();
+    this.securityKey.end();
     this.askedLoad = null;
     this.downloads.noteCrash();
     this.permissions.leave();
@@ -3079,6 +3088,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.formGuard.reset();
     this.frameSessions.reset();
     this.smallVideo.reset();
+    this.securityKey.end();
     this.wheelZoom.reset();
     this.resetPause();
     this.frameTyping.reset();
@@ -3116,7 +3126,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.historySwipe.move(swipe, t => this.frameSessions.keepsSidewaysAsync(guest, swipe, t));
       return;
     }
-    if (this.historyPress.receive(method, params) || this.smallVideo.receive(guest, method, params, sessionId) || this.wheelZoom.receive(guest, method, params, sessionId))
+    if (this.historyPress.receive(method, params) || this.securityKey.receive(guest, method, params, sessionId) || this.smallVideo.receive(guest, method, params, sessionId) || this.wheelZoom.receive(guest, method, params, sessionId))
       return;
     this.pause.receive(guest, method, params);
     this.formGuard.receive(guest, method, params, sessionId);
