@@ -52,6 +52,10 @@ export class StepCommandsFixture implements AsyncDisposable {
     return file.split(path.sep).join("/");
   }
 
+  public static quote(text: string): string {
+    return `$'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll("\r", "\\r").replaceAll("\n", "\\n")}'`;
+  }
+
   public async readCallsAsync(): Promise<readonly string[]> {
     return (await readFile(this.calls, "utf8")).split("\n").filter(t => t.length > 0);
   }

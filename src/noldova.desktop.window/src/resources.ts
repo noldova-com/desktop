@@ -424,6 +424,7 @@ export class Resources {
   public static readonly settingNoteIdPrefix: string = "nol-setting-note-";
   public static readonly settingListErrorIdPrefix: string = "nol-setting-list-error-";
   public static readonly settingListItemIdSeparator: string = "-";
+  public static readonly settingListItemSelector: string = "[data-item]";
   public static readonly settingListFieldSelector: string = ".nol-setting-list-field";
   public static readonly settingListAddSelector: string = ".nol-setting-list-add";
   public static readonly settingListEditSelector: string = ".nol-setting-list-edit";
@@ -2159,6 +2160,14 @@ export class Resources {
 
   public static formatListItemFieldLabel(title: string): string {
     return `${title} item`;
+  }
+
+  public static formatSettingListEditedRowKey(session: number): string {
+    return `edited-${session}`;
+  }
+
+  public static formatSettingListRowKey(text: string, count: number): string {
+    return `${count}-${text}`;
   }
 
   public static formatSettingListItemSelector(item: number, control: string): string {

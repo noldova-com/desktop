@@ -9,13 +9,20 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 
 import { StepCommandsFixture } from "./fixtures/step-commands.fixture.ts";
+import { WorkflowShellsFixture } from "./fixtures/workflow-shells.fixture.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
 const SMOKE = WorkflowStepFixture.readRun("package-app.yml", "Install, start and quit the package");
 const SKIPPED = "::notice::Skipped installing the installer package into /Applications, which needs root: this self-hosted runner has none, and CI's run on a GitHub-hosted runner covers it. The smoke below runs the app from the package's payload.";
+
+const shells = await WorkflowShellsFixture.startAsync(4);
+
+after(async () => {
+  await shells[Symbol.asyncDispose]();
+});
 
 async function runAsync(hosted: boolean, isPackageBuilt: boolean): Promise<{ status: number | null, calls: readonly string[], output: string }> {
   await using fakes = await StepCommandsFixture.createAsync({ "npm": "return 0" });
@@ -24,7 +31,7 @@ async function runAsync(hosted: boolean, isPackageBuilt: boolean): Promise<{ sta
   await writeFile(path.join(output, "SampleApp-1.2.3-macos-arm64.dmg"), "image");
   if (isPackageBuilt)
     await writeFile(path.join(output, "SampleApp-1.2.3-macos-arm64.pkg"), "package");
-  const result = await WorkflowStepFixture.runAsync(SMOKE, fakes.folder, fakes.bin, { RUNNER_OS: "macOS", HOSTED: String(hosted), BASH_ENV: fakes.functions });
+  const result = await shells.take().runAsync(SMOKE, fakes.folder, fakes.bin, { RUNNER_OS: "macOS", HOSTED: String(hosted), BASH_ENV: fakes.functions });
   return { status: result.status, calls: await fakes.readCallsAsync(), output: result.output };
 }
 

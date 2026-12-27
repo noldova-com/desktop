@@ -235,7 +235,8 @@ jobs:
           npm_config_ignore_scripts: 'true'
         run: |
           start=$SECONDS
-          logs="$(mktemp -d "${RUNNER_TEMP//\\//}/npm-ci-logs-XXXXXX")"
+          logs="${RUNNER_TEMP//\\//}/npm-ci-logs"
+          wanted='^[0-9]+ (http fetch |error (code|syscall|network) )'
           for pause in 5 30 60 last; do
             status=0
             npm_config_logs_dir="$logs/$pause" npm ci --no-audit --no-fund || status=$?
@@ -245,16 +246,23 @@ jobs:
             if [ "$pause" = last ]; then
               exit "$status"
             fi
-            lines="$(grep -hsE '^[0-9]+ (http fetch |error (code|syscall|network) )' "$logs/$pause"/*.log || true)"
             errors=';'
             requests=()
-            while IFS= read -r line; do
-              line="${line%$'\r'}"
-              case "$line" in
-                *' http fetch '*) requests+=("$line") ;;
-                *) errors+="${line#* error };" ;;
-              esac
-            done <<< "$lines"
+            for log in "$logs/$pause"/*.log; do
+              if [ ! -f "$log" ]; then
+                continue
+              fi
+              while IFS= read -r line || [ -n "$line" ]; do
+                line="${line%$'\r'}"
+                if ! [[ "$line" =~ $wanted ]]; then
+                  continue
+                fi
+                case "$line" in
+                  *' http fetch '*) requests+=("$line") ;;
+                  *) errors+="${line#* error };" ;;
+                esac
+              done < "$log"
+            done
             if ! [[ "$errors" == *';code EIDLETIMEOUT;'* \
               || ( "$errors" == *';code ENOTFOUND;'* && "$errors" == *';syscall getaddrinfo;'* ) \
               || ( ( "$errors" == *';code ETIMEDOUT;'* || "$errors" == *';code ECONNRESET;'* ) \
