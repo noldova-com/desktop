@@ -233,6 +233,7 @@ Which views sleep, and when, is the module's decision; the main process decides 
 | `NoSession` | It was opened without a `sessionKey`, or its profile or window can't keep a session. |
 | `NoPage` | It has no page yet, or the page or a frame of it still loads. |
 | `Sound` | The page plays sound. |
+| `PictureInPicture` | A video of the page or of one of its frames is in the [small window](#picture-in-picture), also a silent or a paused one. |
 | `DevicesInUse` | The page was allowed to use the camera or the microphone. |
 | `Sending` | A request that sends something, such as an upload, has no answer yet. |
 | `PopUp` | A pop-up of the page is open. |

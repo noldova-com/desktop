@@ -523,6 +523,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return WebViewSleepAnswer.NoPage;
     if (guest.isCurrentlyAudible())
       return WebViewSleepAnswer.Sound;
+    if (this.smallVideo.isOut)
+      return WebViewSleepAnswer.PictureInPicture;
     if (this.permissions.holdsDevices)
       return WebViewSleepAnswer.DevicesInUse;
     if (this.sending.size > 0)

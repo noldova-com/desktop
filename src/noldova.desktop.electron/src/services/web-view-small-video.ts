@@ -46,6 +46,10 @@ export class WebViewSmallVideo {
     this.log = log;
   }
 
+  public get isOut(): boolean {
+    return this.holders.size > 0 || !Object.isNull(this.leaving);
+  }
+
   public static hearAsync(guest: IWebViewContents, session?: string): Promise<unknown> {
     return guest.debugger.sendCommand(Resources.addBindingMethod, Resources.videoBindingParams, session);
   }

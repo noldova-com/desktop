@@ -34,6 +34,13 @@ export class WebViewVideoFixture {
     this.heard = heard;
   }
 
+  public static moveNewOutAsync(mainProcess: MainProcessFixture): Promise<unknown> {
+    return mainProcess.application.evaluate(async ({ webContents }, script) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return await guest?.executeJavaScript(script, true) as unknown;
+    }, `${WebViewVideoFixture.VIDEO}.then(() => { document.body.append(video); return video.requestPictureInPicture(); }).then(() => "moved", error => error.name)`);
+  }
+
   public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewVideoFixture> {
     await mainProcess.stopTracingAsync();
     await mainProcess.restartAsync();
