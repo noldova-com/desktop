@@ -498,6 +498,77 @@ export class QuitFlowTests {
   }
 
   @TestMethod
+  @TestData("a quit")
+  @TestData("a shutdown")
+  public async getsThroughByItselfWithOneRequestWhenTheRuntimeAlwaysAnswersThreeSecondsLateIn(kind: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    const flow = QuitFlowTests.create(host, null);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      let late = Promise.withResolvers<void>();
+      host.stopping = late.promise;
+      if (kind === "a shutdown")
+        flow.hurry();
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.at(-1) === "stop IfIdle");
+      for (let round = 0; round < 5 && !host.hasExited; round++) {
+        mock.timers.tick(3_000);
+        const answered = late;
+        late = Promise.withResolvers<void>();
+        host.stopping = late.promise;
+        answered.resolve();
+        await setImmediate();
+      }
+
+      Assert.areEqual("ask,save,stop IfIdle,exit", host.calls.join(","));
+      Assert.areEqual("notice Busy,none", prompt.shown.join(","));
+      Assert.isNull(await quit);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async quitsNowByItselfFiveSecondsAfterItsNoticeInAShutdownAlsoWhenItAsksTheRuntimeToStopMeanwhile(): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    const saving = Promise.withResolvers<void>();
+    const stopping = Promise.withResolvers<void>();
+    host.watched.prompt = prompt;
+    host.saving = saving.promise;
+    host.stopping = stopping.promise;
+    const flow = QuitFlowTests.create(host, null);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      flow.hurry();
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.at(-1) === "save");
+      mock.timers.tick(2_000);
+      mock.timers.tick(4_000);
+      saving.resolve();
+      await Condition.waitAsync(() => host.calls.at(-1) === "stop IfIdle");
+      mock.timers.tick(999);
+      await setImmediate();
+      const early = host.hasExited;
+      mock.timers.tick(1);
+      await setImmediate();
+
+      Assert.isFalse(early);
+      Assert.areEqual("ask,save,stop IfIdle,exit now", host.calls.join(","));
+      Assert.areEqual("notice Busy,none", prompt.shown.join(","));
+      Assert.isNull(await quit);
+      stopping.resolve();
+      await setImmediate();
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async asksAboutWorkOnlyOnceNothingIsLostAnyMore(): Promise<void> {
     const host = new FakeQuitHost();
     const prompt = new FakeQuitPrompt();

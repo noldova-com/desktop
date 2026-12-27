@@ -306,23 +306,44 @@ export class QuitWatchTests {
   }
 
   @TestMethod
-  public async withdrawsWhatWasSentOnceItTellsThePersonAndTakesItsNoticeAwayToSendAgain(): Promise<void> {
+  public async leavesWhatWasSentOnItsWayWhileItsNoticeLosesNothingAndKeepsTheNoticeToSendAgain(): Promise<void> {
     await Watched.runAsync(watched => {
       watched.watch.start();
       mock.timers.tick(1_000);
       const first = watched.watch.send();
-      mock.timers.tick(999);
-      const early = first.aborted;
-      mock.timers.tick(1);
+      mock.timers.tick(1_000);
+      mock.timers.tick(60_000);
       const told = first.aborted;
       const second = watched.watch.send();
       const shown = watched.state;
-      mock.timers.tick(1_999);
+      mock.timers.tick(60_000);
       const again = second.aborted;
-      watched.watch.leave();
+      watched.watch.answer(watched.prompt, QuitChoice.Cancel);
 
-      Assert.areEqual("false,true,false,true", [early, told, again, second.aborted].join(","));
-      Assert.areEqual("notice Busy,none |  | false false", shown);
+      Assert.areEqual("false,false,true", [told, again, second.aborted].join(","));
+      Assert.areEqual("notice Busy |  | false false", shown);
+      return Promise.resolve();
+    });
+  }
+
+  @TestMethod
+  @TestData("before its notice")
+  @TestData("while its notice is shown")
+  public async takesBackWhatWasSentOnceItsNoticeSaysThatTextIsLostAlsoWhenThatStarts(when: string): Promise<void> {
+    await Watched.runAsync(watched => {
+      const isBefore = when === "before its notice";
+      watched.host.losesText = isBefore;
+      const sent = watched.watch.send();
+      mock.timers.tick(1_999);
+      const early = sent.aborted;
+      mock.timers.tick(1);
+      const told = sent.aborted;
+      watched.host.losesText = true;
+      watched.watch.refresh();
+
+      Assert.areEqual(`false,${isBefore},true`, [early, told, sent.aborted].join(","));
+      Assert.areEqual(isBefore ? "notice Busy |  | false false" : "notice Busy,notice Busy |  | false false", watched.state);
+      watched.watch.leave();
       return Promise.resolve();
     });
   }

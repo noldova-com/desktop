@@ -76,8 +76,10 @@ export class QuitWatch {
       return;
     this.wait = notice;
     this.place(notice);
-    if (notice.losesText)
+    if (notice.losesText) {
       this.stopTimer();
+      this.sending?.abort();
+    }
     else {
       this.clear();
       this.quitSoon();
@@ -90,10 +92,6 @@ export class QuitWatch {
   }
 
   public send(): AbortSignal {
-    if (!Object.isNull(this.wait)) {
-      this.stopTimer();
-      this.withdraw();
-    }
     if (Object.isUndefined(this.timer))
       this.start();
     this.sending = new AbortController();
@@ -161,8 +159,9 @@ export class QuitWatch {
     else if (this.host.isLeftToPerson())
       this.start();
     else {
-      this.sending?.abort();
       this.wait = this.host.describeWait();
+      if (this.wait.losesText)
+        this.sending?.abort();
       this.show(this.wait, t => this.choose(t));
       this.quitSoon();
     }

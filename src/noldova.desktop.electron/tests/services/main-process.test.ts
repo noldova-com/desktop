@@ -456,7 +456,9 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async asksTheRuntimeToStopAgainOnceItConfirmsThatItTookTheRequestBack(): Promise<void> {
+  @TestData("before the dialog")
+  @TestData("while the dialog is open")
+  public async asksTheRuntimeToStopAgainOnceNoTextIsLostAnyMoreWhenItLostSome(when: string): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const stopping = Promise.withResolvers<Response>();
     connection.deferred.set("desktop.stop", () => stopping.promise);
@@ -469,16 +471,25 @@ export class MainProcessTests {
       electron.app.quit();
       await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
       await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      if (when === "before the dialog")
+        electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
       mock.timers.tick(2_000);
+      electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+      const isTakenBack = connection.signals[connection.calls.lastIndexOf("desktop.stop")]?.aborted === true;
       const next = Promise.withResolvers<Response>();
       connection.deferred.set("desktop.stop", () => next.promise);
       stopping.resolve(Response.failure("r", new Failure(FailureCode.Cancelled, "It was taken back.")));
+      await setImmediate();
+      const whileLosing = MainProcessTests.stops(connection).length;
+      electron.ipcMain.invoke("desktop:setUnsavedText", event, false);
       await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 2);
       const isWaiting = !window.isGone;
       next.resolve(Response.failure("r", new Failure(FailureCode.Disconnected, "It has stopped.")));
       await Condition.waitAsync(() => window.isGone);
 
-      Assert.isTrue(isWaiting);
+      Assert.isTrue(isTakenBack && isWaiting);
+      Assert.areEqual(1, whileLosing);
       Assert.areEqual(2, MainProcessTests.stops(connection).length);
       Assert.isFalse(launcher.calls.includes("endUnstopped") || launcher.calls.includes("endNow"));
     }
