@@ -13,6 +13,7 @@ import { Failure, FailureCode, Response, SettingValue } from "@noldova/desktop.p
 import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
+import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { TrayFixture } from "../fixtures/tray.fixture.js";
 
 @TestClass
@@ -66,5 +67,35 @@ export class TrayRefresherTests {
 
     Assert.isUndefined(fixture.electron.tray.shown);
     Assert.areEqual(JSON.stringify([{ trayIcon: false }]), JSON.stringify(fixture.files.state.writes));
+  }
+
+  @TestMethod
+  public async showsTheSystemWhatIsPostedAfterTheRuntimeComesBackWhileNoWindowIsOpen(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    MainProcessStartFixture.firstWindow(fixture.electron).destroy();
+    const missed = TrayFixture.notification(1, "Missed");
+    const second = new FakeRuntimeConnection();
+    second.answers.set("desktop.notifications", Response.success("r", { notifications: [missed], isDoNotDisturb: false, mutedModules: [], sequence: 1 }));
+    fixture.launcher.answerNext(second);
+
+    fixture.launcher.listener?.onDisconnected(null);
+    await Condition.waitAsync(() => fixture.rows.includes("Missed"));
+    fixture.send("notifications", { notifications: [TrayFixture.notification(2, "Posted"), missed], quietDevices: [], mutedModules: [], sequence: 2 });
+
+    Assert.areEqual("Posted", fixture.electron.notifications.created.map(t => t.title).join(","));
+  }
+
+  @TestMethod
+  public async leavesTheFirstReadToTheWindowWhileOneIsOpen(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    fixture.connection.answers.set("desktop.notifications",
+      Response.success("r", { notifications: [TrayFixture.notification(1, "Alarm")], isDoNotDisturb: false, mutedModules: [], sequence: 1 }));
+    await fixture.startAsync();
+    await Condition.waitAsync(() => fixture.rows.includes("Alarm"));
+
+    fixture.send("notifications", { notifications: [TrayFixture.notification(2, "Posted")], quietDevices: [], mutedModules: [], sequence: 2 });
+
+    Assert.areEqual(0, fixture.electron.notifications.created.length);
   }
 }

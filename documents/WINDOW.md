@@ -722,7 +722,9 @@ A web view needs no layer: it is a part of the page.
 
 - While the window is focused and Do not disturb, the device setting `desktop.doNotDisturb`, is off, the window shows toasts for notifications from modules that the shared setting `desktop.mutedModules` doesn't list, at most one of a kind every 5 seconds.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
-  Clicking it brings the window focused last forward and runs the notification's command in that window.
+  Clicking it brings the window focused last forward and runs the notification's command in that window, or in a new window once its modules are ready when none is open.
+  Clicks here and in the tray run one at a time, as [Tray](#tray) says.
+- While no window is open, notifications posted since the runtime last connected still show.
 - Every notification stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
 

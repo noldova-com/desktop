@@ -22,7 +22,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { CommandRun, Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, Notification, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
@@ -11606,7 +11606,7 @@ export declare class SenderPolicy {
 
 /**
  * Shows new notifications through the operating system while no Noldova Desktop Sample window is focused. A notification is new when
- * its sequence is above every one seen since the window last read the notifications, so it counts from the same point
+ * its sequence is above every one seen since the notifications were last read, by the window or, while none is open, by the tray, so it counts from the same point
  * as the window's toasts; while a window loads, broadcasts wait for its read. Updates, work in progress, notifications
  * from a muted module and those posted while Do not disturb is on for the device never show. An operating system notification closes
  * when its notification is dismissed or replaced, and a failure to show one is logged once.
@@ -11619,18 +11619,23 @@ export declare class SystemNotifier {
    * @param log Where the first failure to show a notification is written.
    * @param readIcon Gives the application icon's path for each notification.
    * @param isAnyWindowFocused Tells whether a Noldova Desktop Sample window has the focus.
-   * @param open Brings Noldova Desktop Sample forward and opens a clicked notification, by its id.
+   * @param open Brings Noldova Desktop Sample forward and opens a clicked notification, as the runtime last sent it.
    * @example
    * ```ts
    * import type { IMainProcessLog, INotificationHost } from "@noldova/desktop.electron";
    * import { SystemNotifier } from "@noldova/desktop.electron";
    *
    * export function create(host: INotificationHost, log: IMainProcessLog): SystemNotifier {
-   *   return new SystemNotifier(host, log, () => "/noldova-desktop/icon.png", () => false, t => console.log(t));
+   *   return new SystemNotifier(host, log, () => "/noldova-desktop/icon.png", () => false, t => console.log(t.id));
    * }
    * ```
    */
-  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string, isAnyWindowFocused: () => boolean, open: (id: string) => void);
+  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string, isAnyWindowFocused: () => boolean, open: (notification: Notification) => void);
+
+  /**
+   * Whether broadcasts wait for a read of the notifications, as they do until the first {@link begin} after a start, a reset or a hold.
+   */
+  public get isWaiting(): boolean;
 
   /**
    * The number to pass to {@link begin} for a read starting now; a reset or a hold changes it, so a read started before

@@ -58,7 +58,7 @@ export class TrayRefresher {
       if (!work.hasFailed)
         this.tray.receiveWork(WorkReport.fromJson(work.payload));
       if (!notifications.hasFailed)
-        this.tray.receiveNotifications(NotificationState.fromJson(notifications.payload));
+        this.receiveNotifications(epoch, device, NotificationState.fromJson(notifications.payload));
     }
     catch (error) {
       this.log(Resources.formatTrayStateNotRead(String(error)));
@@ -87,5 +87,11 @@ export class TrayRefresher {
   public changeHost(isAvailable: boolean): void {
     this.tray.setHostAvailable(isAvailable);
     this.windows.sendToAll(Resources.trayAvailableChannel, isAvailable);
+  }
+
+  private receiveNotifications(epoch: number, device: string, state: NotificationState): void {
+    this.tray.receiveNotifications(state);
+    if (this.windows.size === 0)
+      this.notifier.begin(epoch, device, state.sequence);
   }
 }

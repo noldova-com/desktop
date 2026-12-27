@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { SystemNotifier } from "@noldova/desktop.electron";
-import { Notification, NotificationBroadcast, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, Notification, NotificationBroadcast, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 
 import { FakeMainProcessLog } from "../fixtures/fake-main-process-log.fixture.js";
 import { FakeNotificationHost } from "../fixtures/fake-notification-host.fixture.js";
@@ -97,9 +97,40 @@ export class SystemNotifierTests {
     notifier.receive(SystemNotifierTests.broadcast([], SystemNotifierTests.notification(3, 3, "Synced")));
     host.created[2]?.fail("The toast was blocked again.");
 
-    Assert.areEqual("1", opened.join(","));
+    Assert.areEqual("1", opened.map(t => t.id).join(","));
     Assert.areEqual("false,false", [alarm?.isClosed, saved?.isClosed].join(","));
     Assert.areEqual(JSON.stringify(["The operating system did not show a notification: The toast was blocked."]), JSON.stringify(log.lines));
+  }
+
+  @TestMethod
+  public opensAClickedOneAsItsLastUpdateLeftIt(): void {
+    const { host, notifier, opened } = SystemNotifierTests.create();
+    const opening = new CommandRun(QualifiedName.parse("clock.open"), null);
+    notifier.begin(notifier.epoch, SystemNotifierTests.DEVICE, 0);
+    notifier.receive(SystemNotifierTests.broadcast([], SystemNotifierTests.notification(1, 1, "Exported")));
+
+    notifier.receive(SystemNotifierTests.broadcast([], SystemNotifierTests.notification(1, 1, "Exported", null, null, "clock.alarm", opening)));
+    host.created[0]?.click();
+
+    Assert.areEqual(1, host.created.length);
+    Assert.areEqual("clock.open", opened.map(t => t.post.open?.name.text).join(","));
+  }
+
+  @TestMethod
+  public waitsForAReadUntilTheFirstOneAndAfterAHoldOrAReset(): void {
+    const { notifier } = SystemNotifierTests.create();
+    const waits = [notifier.isWaiting];
+
+    notifier.begin(notifier.epoch, SystemNotifierTests.DEVICE, 0);
+    waits.push(notifier.isWaiting);
+    notifier.hold();
+    waits.push(notifier.isWaiting);
+    notifier.begin(notifier.epoch, SystemNotifierTests.DEVICE, 0);
+    waits.push(notifier.isWaiting);
+    notifier.reset();
+    waits.push(notifier.isWaiting);
+
+    Assert.areEqual("true,false,true,false,true", waits.join(","));
   }
 
   @TestMethod
@@ -153,10 +184,10 @@ export class SystemNotifierTests {
     Assert.areEqual("Saved,Alarm later", host.created.map(t => t.title).join(","));
   }
 
-  private static create(): { host: FakeNotificationHost; notifier: SystemNotifier; log: FakeMainProcessLog; opened: string[]; focus: { isFocused: boolean } } {
+  private static create(): { host: FakeNotificationHost; notifier: SystemNotifier; log: FakeMainProcessLog; opened: Notification[]; focus: { isFocused: boolean } } {
     const host = new FakeNotificationHost();
     const log = new FakeMainProcessLog();
-    const opened: string[] = [];
+    const opened: Notification[] = [];
     const focus = { isFocused: false };
     const notifier = new SystemNotifier(host, log, () => "/noldova-desktop/icon.png", () => focus.isFocused, t => opened.push(t));
     return { host, notifier, log, opened, focus };
@@ -167,8 +198,8 @@ export class SystemNotifierTests {
   }
 
   private static notification(id: number, sequence: number, title: string, text: string | null = null, progress: number | typeof NotificationPost.indeterminate | null = null,
-    kind: string = "clock.alarm"): Notification {
+    kind: string = "clock.alarm", open: CommandRun | null = null): Notification {
     return new Notification(
-      String(id), sequence, new NotificationPost(QualifiedName.parse(kind), null, title, text, NotificationSeverity.Info, null, [], progress), "2026-10-03T08:00:00.000Z", false);
+      String(id), sequence, new NotificationPost(QualifiedName.parse(kind), null, title, text, NotificationSeverity.Info, open, [], progress), "2026-10-03T08:00:00.000Z", false);
   }
 }

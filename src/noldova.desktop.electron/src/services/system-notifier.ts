@@ -19,15 +19,16 @@ export class SystemNotifier {
   private readonly log: IMainProcessLog;
   private readonly readIcon: () => string;
   private readonly isAnyWindowFocused: () => boolean;
-  private readonly open: (id: string) => void;
-  private readonly shown: Map<string, { sequence: number; notification: ISystemNotification }> = new Map();
+  private readonly open: (notification: Notification) => void;
+  private readonly shown: Map<string, { posted: Notification; notification: ISystemNotification }> = new Map();
   private start: { device: string; highestSequence: number } | undefined;
   private pending: NotificationBroadcast | undefined;
   private isHeld: boolean = false;
   private epochValue: number = 0;
   private hasFailed: boolean = false;
 
-  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string, isAnyWindowFocused: () => boolean, open: (id: string) => void) {
+  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string, isAnyWindowFocused: () => boolean,
+    open: (notification: Notification) => void) {
     this.host = host;
     this.log = log;
     this.readIcon = readIcon;
@@ -39,6 +40,10 @@ export class SystemNotifier {
 
   public get epoch(): number {
     return this.epochValue;
+  }
+
+  public get isWaiting(): boolean {
+    return Object.isUndefined(this.start) || this.isHeld;
   }
 
   public reset(): void {
@@ -67,11 +72,15 @@ export class SystemNotifier {
   }
 
   public receive(broadcast: NotificationBroadcast): void {
-    for (const [id, entry] of [...this.shown])
-      if (!broadcast.notifications.some(t => t.id === id && t.sequence === entry.sequence)) {
+    for (const [id, entry] of [...this.shown]) {
+      const posted = broadcast.notifications.find(t => t.id === id && t.sequence === entry.posted.sequence);
+      if (Object.isUndefined(posted)) {
         this.shown.delete(id);
         entry.notification.close();
       }
+      else
+        entry.posted = posted;
+    }
     const start = this.start;
     if (Object.isUndefined(start) || this.isHeld) {
       this.pending = broadcast;
@@ -93,10 +102,10 @@ export class SystemNotifier {
 
   private show(notification: Notification): void {
     const shown = this.host.create({ title: notification.post.title, body: notification.post.text ?? String.empty, icon: this.readIcon() });
-    const entry = { sequence: notification.sequence, notification: shown };
+    const entry = { posted: notification, notification: shown };
     shown.on(Resources.clickEvent, () => {
       this.forget(notification.id, entry);
-      this.open(notification.id);
+      this.open(entry.posted);
     });
     shown.on(Resources.closeEvent, () => this.forget(notification.id, entry));
     shown.on(Resources.failedEvent, (_event, error) => {
@@ -110,7 +119,7 @@ export class SystemNotifier {
     shown.show();
   }
 
-  private forget(id: string, entry: { sequence: number; notification: ISystemNotification }): void {
+  private forget(id: string, entry: { posted: Notification; notification: ISystemNotification }): void {
     if (this.shown.get(id) === entry)
       this.shown.delete(id);
   }
