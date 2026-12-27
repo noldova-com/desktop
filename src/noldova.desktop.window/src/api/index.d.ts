@@ -2189,11 +2189,15 @@ export interface IWindowPart {
   /**
    * Opens a system link in a new foreground tab after layout restoration.
    * Only the product's browser module receives these links.
-   * @param address An untrusted HTTP or HTTPS address from another program.
+   * @param address An untrusted HTTP or HTTPS address or a saved page’s display address.
    * Set opensLocal and keepsAsking, leaving countsAsPress off so a saved Allow does not apply.
    * @param isStartup True only for the first link that started the app.
+   * @param instance For a saved page only, the document instance chosen by the main process.
+   * Use it once in the receiving window. The id alone gives no file access.
+   * The main process keeps the path and checks the tab’s saved session and profile.
+   * Ignoring the instance leaves the file closed. Web links omit this argument.
    */
-  openBrowserLink?(address: string, isStartup?: boolean): void;
+  openBrowserLink?(address: string, isStartup?: boolean, instance?: string): void;
 
   /**
    * The module's id, which is its folder's name.

@@ -71,6 +71,7 @@ import { WebViewScrollAnchor } from "../models/web-view-scroll-anchor.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
+import { SavedPageFile } from "./saved-page-file.js";
 import type { SiteGate } from "./site-gate.js";
 import { WebViewAskedLoad } from "./web-view-asked-load.js";
 import { WebViewBoxes } from "./web-view-boxes.js";
@@ -270,6 +271,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
   private isAsleepValue: boolean = false;
+  private offeredFile: string | null = null;
+  private file: SavedPageFile | null = null;
   private isControlled: boolean = false;
   private isControlAsked: boolean = false;
   private controlled: Promise<boolean> = Promise.resolve(true);
@@ -734,6 +737,23 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.pdfRefusal;
   }
 
+  public get savedPage(): SavedPageFile | null {
+    return this.file;
+  }
+
+  public get showsFile(): boolean {
+    return !Object.isNull(this.file) && (this.file.access.active || this.guest?.getURL() === this.file.access.address);
+  }
+
+  public offerFile(url: string): void {
+    this.offeredFile = url;
+  }
+
+  private acceptsFile(url: string, policy: WebViewNavigationPolicy): boolean {
+    return !Object.isNull(this.offeredFile) && url === SavedPageFile.displayOf(this.offeredFile) && policy.opensLocal && !Object.isNull(policy.permission) && policy.permission === this.policy.permission
+      && !this.isControlAsked && !this.isControlled && this.sites.isOpen;
+  }
+
   public setControlledAsync(isControlled: boolean): Promise<boolean> {
     this.controlled = this.controlled.then(() => this.changeControlAsync(isControlled));
     return this.controlled;
@@ -748,7 +768,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private async changeControlAsync(isControlled: boolean): Promise<boolean> {
-    if (isControlled && this.permissions.holdsDevices)
+    if (isControlled && (this.permissions.holdsDevices || !Object.isNull(this.offeredFile)))
       return false;
     const guest = this.guest;
     this.pdfRefusal = isControlled && !Object.isNull(guest) && this.frameSessions.holdsPdf ? await this.readPdfRefusalAsync(guest) : null;
@@ -843,7 +863,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.lookupCount += 1;
     const navigations = this.navigationCount;
     const reaches = await this.allowsAsync(url, policy);
-    const isAllowed = reaches && this.permits(url, policy);
+    const isAllowed = reaches && (this.acceptsFile(url, policy) || this.permits(url, policy));
     const isOvertaken = (): boolean => isOpening && this.isStarted || ask < this.loadedAsk;
     const page = this.guest;
     const leaving = !isAllowed || Object.isNull(page) || isOvertaken() ? null : this.leavesAsync(page, url, policy, countsAsPress, OpenWebView.readMove(page, url));
@@ -862,6 +882,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       }
       return OpenWebView.started();
     }
+    const file = !Object.isNull(this.offeredFile) && this.acceptsFile(url, policy) ? SavedPageFile.create(guest.id, this.offeredFile) : null;
+    if (url.startsWith(Resources.fileProtocol) && Object.isNull(file)) {
+      this.endLookup();
+      return this.answerRefusal(url, policy, false);
+    }
     this.loadedAsk = ask;
     this.isStarted = true;
     this.isSavedPending = false;
@@ -873,6 +898,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.startLoad(guest, countsAsPress, () => {
       this.loadingPolicy = policy;
       this.expectLocal(url, policy);
+      this.file?.access.end();
+      if (!Object.isNull(file)) {
+        this.file = file;
+        this.askedLoad = null;
+        this.downloads.expect(null);
+        this.permissions.expect(null, null);
+        void guest.loadURL(file.access.address).catch(() => undefined);
+        return;
+      }
       this.askedLoad = new WebViewAskedLoad(guest, url, policy, this.navigationCount);
       this.downloads.expect(countsAsPress ? this.askedLoad : null);
       this.permissions.expect(this.askedLoad, controls);
@@ -952,6 +986,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         const url = contents.getURL();
         if (url.length === 0 || this.isCrashed)
           return OpenWebView.noHistory();
+        if (isPersons && this.file?.access.address === url)
+          return this.reopenFileAsync(contents, policy, this.file, () => contents.reload());
         const reaches = await this.allowsAsync(url, policy);
         const leaves = reaches && await this.leavesAsync(contents, url, policy, isPersons, null);
         if (this.guest !== contents || contents.isDestroyed())
@@ -1303,6 +1339,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   public noteRequestEnd(requestId: number, isAborted: boolean, isBlocked: boolean = false): void {
+    this.file?.access.finish(requestId);
     this.endRequest(requestId);
     this.printGuard.endLeave(requestId);
     this.answering.delete(requestId);
@@ -1837,6 +1874,12 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         return;
       if (this.loadDroppedAgain())
         return;
+      if (this.file?.access.address === guest.getURL() && this.file.takeFailure())
+        this.emit(WebViewEventKind.LoadFailed, {
+          [Resources.addressField]: this.file.url,
+          [Resources.codeField]: Resources.savedPageFailureCode,
+          [Resources.descriptionField]: Resources.savedPageFailure
+        });
       this.boxes.noteStop();
       if (!this.boxes.isAway)
         this.popUpBoxes?.stay();
@@ -2479,11 +2522,33 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.guest === guest ? this.actAsync(action, policy, isPersons) : this.actOnNewPageAsync(action, policy, isPersons);
   }
 
+  private async reopenFileAsync(guest: IWebViewContents, policy: WebViewNavigationPolicy, previous: SavedPageFile, move: () => void): Promise<JsonObject | null> {
+    const offered = this.offeredFile;
+    const url = previous.url;
+    const count = this.navigationCount;
+    if (Object.isNull(offered) || !this.acceptsFile(url, policy) || !await this.leavesAsync(guest, url, policy, true, previous.access.address)
+      || this.file !== previous || this.navigationCount !== count || !this.isBound(guest) || guest.isDestroyed())
+      return this.answerRefusal(url, policy, false);
+    previous.access.end();
+    this.navigationCount += 1;
+    this.isCrashed = false;
+    this.boxes.noteHistoryMove();
+    this.startLoad(guest, true, () => {
+      this.loadingPolicy = policy;
+      this.file = SavedPageFile.create(guest.id, offered);
+      this.file?.access.expectHistory(previous.access.address);
+      move();
+    });
+    return OpenWebView.started();
+  }
+
   private async moveAsync(guest: IWebViewContents, policy: WebViewNavigationPolicy, isPersons: boolean, action: WebViewAction, offset: number,
     move: () => void): Promise<JsonObject | null> {
     const url = guest.readHistoryEntry(offset);
     if (Object.isNull(url))
       return OpenWebView.noHistory();
+    if (isPersons && this.file?.access.address === url)
+      return this.reopenFileAsync(guest, policy, this.file, move);
     const reaches = await this.allowsAsync(url, policy);
     const leaves = reaches && await this.leavesAsync(guest, url, policy, isPersons, url);
     if (this.guest !== guest || guest.isDestroyed())
@@ -2511,7 +2576,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if ((endsScript || (isPersons && guest.sharesProcess())) && this.guest === guest && !this.isCrashed && guest.getURL().length > 0
       && await this.stuckPage.freeAsync(guest))
       this.log(Resources.formatWebViewStuckScriptEnded(this.info.id));
-    const isPermitted = this.permits(url, policy);
+    const isPermitted = this.acceptsFile(url, policy) || this.permits(url, policy);
     if (!isPermitted && this.guest === guest) {
       this.stayBoxes();
       this.focus.noteStop(guest);
@@ -2544,7 +2609,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private async allowsAsync(url: string, policy: WebViewNavigationPolicy): Promise<boolean> {
-    return this.permits(url, policy) && await this.connectsAsync(url, policy, true, this.local.offers(url, policy));
+    return this.acceptsFile(url, policy) || this.permits(url, policy) && await this.connectsAsync(url, policy, true, this.local.offers(url, policy));
   }
 
   private answerRefusal(url: string, policy: WebViewNavigationPolicy, reaches: boolean): JsonObject {
@@ -2698,6 +2763,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.admittedPages = new Map();
     }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument) {
+      this.file?.access.noteStart(navigation);
       this.isNavigating = true;
       if (this.boxes.mayStillLeave && Object.isNullOrUndefined(navigation.initiator))
         this.leaveBoxes(false, null);
@@ -3126,7 +3192,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private readState(guest: IWebViewContents): JsonObject {
     return {
-      [Resources.addressField]: guest.getURL(),
+      [Resources.addressField]: this.file?.access.address === guest.getURL() ? this.file.url : guest.getURL(),
       [Resources.titleField]: guest.getTitle(),
       [Resources.isLoadingField]: guest.isLoading(),
       [Resources.canGoBackField]: guest.canGoBack(),

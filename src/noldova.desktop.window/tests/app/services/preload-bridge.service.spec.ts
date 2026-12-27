@@ -393,11 +393,12 @@ describe("PreloadBridgeService", () => {
     expect(await service.browserDefaultsAsync("browser", false)).toBeNull();
     expect(await service.browserDefaultsAsync("browser", false)).toEqual({ http: null, https: null });
     const link = { address: "https://example.test/", isStartup: true };
+    const file = { address: "file:///page.html", isStartup: false, instance: crypto.randomUUID() };
     vi.spyOn(bridge, "takeBrowserLinks").mockResolvedValueOnce(null).mockResolvedValueOnce([
-      false, {}, { address: false }, { address: link.address }, { address: link.address, isStartup: "yes" }, link
+      false, {}, { address: false }, { address: link.address }, { address: link.address, isStartup: "yes" }, link, { ...file, instance: 1 }, file
     ]);
     expect(await service.takeBrowserLinksAsync("browser")).toEqual([]);
-    expect(await service.takeBrowserLinksAsync("browser")).toEqual([link]);
+    expect(await service.takeBrowserLinksAsync("browser")).toEqual([link, file]);
   });
 
   it("rejects a layout the main process could not read or write with the runtime's failure", async () => {

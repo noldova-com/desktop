@@ -369,7 +369,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     const links = await this.bridge.takeBrowserLinks(moduleId);
     return Array.isArray(links) ? links.filter((link: unknown): link is IBrowserLink =>
       Object.isObject(link) && Object.isString(PreloadBridgeService.memberOf(link, nameof<IBrowserLink>(t => t.address))) &&
-      Object.isBoolean(PreloadBridgeService.memberOf(link, nameof<IBrowserLink>(t => t.isStartup)))) : [];
+      Object.isBoolean(PreloadBridgeService.memberOf(link, nameof<IBrowserLink>(t => t.isStartup))) &&
+      (!("instance" in link) || Object.isString(link.instance))) : [];
   }
 
   public onCommandWaiting(listener: () => void): () => void {

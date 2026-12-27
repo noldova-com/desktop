@@ -461,8 +461,11 @@ describe("WindowPartHostService", () => {
     const opened: string[] = [];
     const url = "https://example.test/";
     const flags: (boolean | undefined)[] = [];
+    const instances: (string | undefined)[] = [];
+    const instance = crypto.randomUUID();
     const browser = Object.assign(new WindowPartFixture("browser", log), {
-      openBrowserLink(address: string, isStartup?: boolean): void {
+      openBrowserLink(address: string, isStartup?: boolean, instance?: string): void {
+        instances.push(instance);
         opened.push(address);
         flags.push(isStartup);
       }
@@ -472,13 +475,15 @@ describe("WindowPartHostService", () => {
     start([source("other", other), source("browser", browser)], [status("other"), status("browser")]);
     await vi.waitFor(() => expect(opened).toEqual([url]));
 
-    bridge.browserLinks.push({ address: url, isStartup: false }, { address: "http://localhost/", isStartup: false });
+    bridge.browserLinks.push({ address: url, isStartup: false }, { address: "http://localhost/", isStartup: false },
+      { address: "file:///page.html", isStartup: false, instance });
     for (const listener of bridge.browserListeners) {
       listener();
       listener();
     }
-    await vi.waitFor(() => expect(opened).toEqual([url, url, "http://localhost/"]));
-    expect(flags).toEqual([true, false, false]);
+    await vi.waitFor(() => expect(opened).toEqual([url, url, "http://localhost/", "file:///page.html"]));
+    expect(flags).toEqual([true, false, false, false]);
+    expect(instances).toEqual([undefined, undefined, undefined, instance]);
     expect(errors).toEqual([]);
   });
 

@@ -6,8 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rename } from "node:fs/promises";
+import { join } from "node:path";
+
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { WebViewLocalFixture } from "./fixtures/web-view-local.fixture.ts";
 
 const test = base.extend<{ local: WebViewLocalFixture; browserModule: string | null }>({
@@ -22,6 +26,125 @@ const test = base.extend<{ local: WebViewLocalFixture; browserModule: string | n
     await use(local);
   }
 });
+
+const saved = test.extend<{ savedUrl: string }>({
+  local: async ({ mainProcess }, use) => {
+    await using local = await WebViewLocalFixture.openAsync(mainProcess, true);
+    await use(local);
+  },
+  savedUrl: "file:///My%20page.html"
+});
+
+saved("a file handed to the browser opens with its saved pictures and styles only", async ({ local, savedUrl: url, mainProcess }) => {
+  const other = await mainProcess.window.locator("[data-fixture-content=pages-view-1]").getAttribute("data-view");
+  expect(await PageBridgeFixture.evaluateAsync(mainProcess.window, (bridge, [id, address]) =>
+    bridge.navigateWebView("pages", id, address, false, false, true, true), [String(other), url] as const)).toMatchObject({ kind: "Refused" });
+  expect(await local.openForPersonAsync(local.siteOrigin)).toEqual({ kind: "Started" });
+  await expect(local.view).toHaveText("Site");
+  expect(await local.openFromLaunchAsync(url)).toEqual({ kind: "Started" });
+  await expect(local.view).toHaveText("Saved");
+  await expect(local.view).toHaveAttribute("data-address", url);
+  await expect.poll(() => local.runAsync("[self.origin, isSecureContext, document.images[0]?.naturalWidth, getComputedStyle(document.body).color]"))
+    .toEqual(["null", false, 23, "rgb(10, 20, 30)"]);
+  const refused = await PageBridgeFixture.answerAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
+  expect(refused.hasField("payload")).toBe(false);
+  expect(await local.runAsync("Notification.requestPermission()")).toBe("denied");
+  const addresses = new Set([await local.readAddressAsync()]);
+  const length = (await local.readHistoryAsync()).length;
+  for (const action of ["Reload", "Forward", "Back"] as const) {
+    if (action === "Forward") {
+      expect(await local.actForPersonAsync("Back")).toEqual({ kind: "Started" });
+      await expect(local.view).toHaveText("Site");
+    }
+    if (action === "Back") {
+      expect(await local.openForPersonAsync(local.siteOrigin)).toEqual({ kind: "Started" });
+      await expect(local.view).toHaveText("Site");
+    }
+    expect(await local.actForPersonAsync(action)).toEqual({ kind: "Started" });
+    await expect.poll(async () => {
+      const current = await local.readAddressAsync();
+      return current?.startsWith("local-page://") && !addresses.has(current);
+    }, `Fresh saved page after ${action}`).toBe(true);
+    addresses.add(await local.readAddressAsync());
+    await expect(local.view).toHaveAttribute("data-address", url);
+    expect(await local.runAsync("document.images[0]?.naturalWidth")).toBe(23);
+    expect(await local.readHistoryAsync()).toHaveLength(action === "Back" ? length + 1 : length);
+  }
+});
+
+saved("a missing file handed to the browser reports a failed load at its original address", async ({ local, savedUrl, mainProcess }) => {
+  await rename(join(mainProcess.dataDirectory, "My page.html"), join(mainProcess.dataDirectory, "moved.html"));
+  const view = await local.view.getAttribute("data-view");
+  expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+  await expect(local.view).toHaveAttribute("data-address", savedUrl);
+  await expect.poll(() => PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null)).toContain(`${view} LoadFailed`);
+});
+
+saved("a site immediately following a file handed to the browser cannot use its pictures", async ({ local, savedUrl }) => {
+  for (let round = 0; round < 20; round++) {
+    expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+    await expect(local.view).toHaveText("Saved");
+    await expect.poll(() => local.runAsync("document.images[0]?.naturalWidth")).toBe(23);
+    const picture = await local.runAsync("document.images[0].src");
+    await local.runAsync(`void location.assign("${local.siteOrigin}/saved-picture#${encodeURIComponent(String(picture))}")`);
+    await expect(local.view).toHaveText("Blocked");
+  }
+});
+
+for (const action of ["a page reload", "a pop-up taking its opener to about:blank"]) {
+  saved(`a file handed to the browser ends access on ${action}`, async ({ local, savedUrl, mainProcess }) => {
+    saved.setTimeout(180_000);
+    const rounds = 20;
+    for (let round = 0; round < rounds; round++) {
+      const previous = await local.readAddressAsync();
+      expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+      await expect.poll(async () => {
+        const current = await local.readAddressAsync();
+        return current !== previous && current?.startsWith("local-page://");
+      }).toBe(true);
+      await expect.poll(() => local.runAsync("document.images[0]?.naturalWidth")).toBe(23);
+      const picture = await local.runAsync("document.images[0].src");
+      if (action === "a page reload")
+        await local.leaveFromPageAsync(null);
+      else
+        await local.leaveThroughPopUpAsync();
+      expect(await local.readPictureAsync(String(picture) + "?later"), `After ${action}, round ${round}`).toBe("blocked");
+    }
+    if (action !== "a page reload")
+      expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/)).toHaveLength(rounds);
+  });
+}
+
+saved("a file handed to the browser cannot follow a linked folder or open special files", async ({ local, savedUrl }) => {
+  await local.prepareSpecialFilesAsync();
+  expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+  await expect(local.view).toHaveText("Saved");
+  await expect.poll(() => local.runAsync("document.readyState")).toBe("complete");
+  expect(await local.runAsync("document.images[0].naturalWidth")).toBe(23);
+  const names = process.platform === "win32" ? ["picture.svg:stream.svg", "NUL.svg", "CON.svg"] : ["pipe.svg", "link.svg"];
+  for (const name of names)
+    expect(await local.readPictureAsync("My page_files/" + name), name).toBe("blocked");
+  if (process.platform === "win32") {
+    for (const url of ["file://host.invalid/share/a.html", "file:///C:/con.html", "file:///C:/a.txt:page.html"])
+      expect(await local.openFromLaunchAsync(url)).toMatchObject({ kind: "Refused" });
+  }
+  await local.linkSavedFolderAsync();
+  expect(await local.readPictureAsync("My page_files/picture.svg?after")).toBe("blocked");
+});
+
+for (const path of ["/unchanged", "/attachment"]) {
+  saved(`a file handed to the browser stays visible after ${path} without further folder access`, async ({ local, savedUrl }) => {
+    expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+    await expect(local.view).toHaveText("Saved");
+    await expect.poll(() => local.runAsync("document.readyState")).toBe("complete");
+    const address = await local.readAddressAsync();
+    await local.leaveFromPageAsync(local.siteOrigin + path);
+    expect(local.readAsked()).toContain(path);
+    expect(await local.readAddressAsync()).toBe(address);
+    await expect(local.view).toHaveText("Saved");
+    expect(await local.readPictureAsync("My page_files/picture.svg?later")).toBe("blocked");
+  });
+}
 
 const parts = ["/data.txt", "/frame", "/from-worker.txt", "/home", "/icon.svg", "/picture.svg", "/script.js", "/socket", "/style.css", "/worker.js"];
 

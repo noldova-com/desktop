@@ -220,6 +220,29 @@ export class Resources {
     "No file was granted: a window part asked for a name that is not a module's, with options that are not a lifetime of up to 600 000 milliseconds, or with more than 256 files or files that are not files.";
   public static readonly fileGrantUntrusted: string = "No file was granted: the request did not come from the window's current page.";
   public static readonly sharedFileScheme: string = "desktop-file";
+  public static readonly savedPageScheme: string = "local-page";
+  public static readonly missingPageBody: string = "<!doctype html><title></title>";
+  public static readonly missingPageType: string = "text/html; charset=utf-8";
+  public static readonly savedPageFailure: string = "ERR_FILE_NOT_FOUND";
+  public static readonly savedPageFailureCode: number = -6;
+  public static readonly savedPageTicket: string = "X-Desktop-Page-Request";
+  public static readonly savedPageParts: readonly string[] = ["image", "stylesheet"];
+  public static readonly savedPageFolderSuffix: string = "_files";
+  public static readonly savedPageStyle: string = "stylesheet";
+  public static readonly savedPageCss: string = "text/css";
+  public static readonly savedPageHeaders: Readonly<Record<string, string>> = {
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
+  };
+  public static readonly savedPageTypes: ReadonlyMap<string, string> = new Map([
+    [".html", "text/html"], [".htm", "text/html"], [".xhtml", "application/xhtml+xml"]
+  ]);
+  public static readonly savedPartTypes: ReadonlyMap<string, string> = new Map([
+    [".css", Resources.savedPageCss], [".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".gif", "image/gif"],
+    [".webp", "image/webp"], [".avif", "image/avif"], [".ico", "image/x-icon"], [".svg", "image/svg+xml"], [".bmp", "image/bmp"]
+  ]);
   public static readonly sharedFileRequestPattern: string = `${Resources.sharedFileScheme}://*/*`;
   public static readonly sharedFileHostPattern: RegExp = /^[0-9a-f]{32}$/;
   public static readonly sharedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -318,6 +341,8 @@ export class Resources {
   public static readonly imageCopyUntrusted: string = "An image was not copied: the request did not come from the window's own page.";
   public static readonly webViewAddressLimit: number = 32768;
   public static readonly webViewSchemes: readonly string[] = ["http:", "https:"];
+  public static readonly fileProtocol: string = "file:";
+  public static readonly webPageExtensions: readonly string[] = [".html", ".htm", ".xhtml"];
   public static readonly dataScheme: string = "data:";
   public static readonly webViewSubresourceSchemes: readonly string[] = [Resources.dataScheme, "blob:"];
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);

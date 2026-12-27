@@ -42,6 +42,7 @@ import type { KeyringNoticeKind } from "../enums/keyring-notice-kind.js";
 import { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
+import type { IBrowserLink } from "../interfaces/i-browser-link.js";
 import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -73,6 +74,7 @@ import { WebViewUnboundPage } from "../models/web-view-unbound-page.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import type { LocalWindowStateStore } from "./local-window-state-store.js";
+import { SavedPageFile } from "./saved-page-file.js";
 import { OpenWebView } from "./open-web-view.js";
 import type { SiteGate } from "./site-gate.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
@@ -140,6 +142,7 @@ export class WebViewHost {
   private readonly noteSite: (isTemporary: boolean, show: (kind: KeyringNoticeKind) => boolean) => void;
   private readonly toolsPlace: LocalWindowStateStore;
   private readonly displays: IDisplayHost;
+  private readonly offeredFiles = new Map<number, Map<string, string>>();
   private readonly localModule: string | null;
   private readonly inspectable: WeakSet<OpenWebView> = new WeakSet();
   private readonly tools: Map<OpenWebView, WebViewDeveloperTools> = new Map();
@@ -275,6 +278,15 @@ export class WebViewHost {
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
       this.smallWindow);
+    const instance = info.pane.instance;
+    const offered = this.offeredFiles.get(windowId);
+    if (owner === this.localModule && !Object.isNull(instance) && !Object.isUndefined(offered)) {
+      const file = offered.get(instance);
+      if (!Object.isUndefined(file)) {
+        offered.delete(instance);
+        open.offerFile(file);
+      }
+    }
     if (this.clearsOf(profile.id) !== clears)
       WebViewHost.clearView(open, WebViewHost.DATA_KINDS);
     for (const removal of opening.removals)
@@ -324,6 +336,16 @@ export class WebViewHost {
     this.forget(open);
     this.expected.push(open);
     return true;
+  }
+
+  public deliverLink(windowId: number, link: IBrowserLink): IBrowserLink {
+    if (!link.address.startsWith(Resources.fileProtocol))
+      return link;
+    const instance = randomUUID();
+    const offered = this.offeredFiles.get(windowId) ?? new Map<string, string>();
+    offered.set(instance, link.address);
+    this.offeredFiles.set(windowId, offered);
+    return { address: SavedPageFile.displayOf(link.address), isStartup: link.isStartup, instance };
   }
 
   public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false,
@@ -623,6 +645,7 @@ export class WebViewHost {
   }
 
   public closeWindow(windowId: number): void {
+    this.offeredFiles.delete(windowId);
     for (const open of [...this.views.values()].filter(t => t.windowId === windowId))
       this.end(open);
     this.shortcuts.delete(windowId);
@@ -918,10 +941,24 @@ export class WebViewHost {
     const folder = session.locateFolder();
     const cache = new WebViewCacheGuard(session, this.check, this.log, Object.isNull(folder) ? null : new WebViewCacheSign(folder));
     this.followSpelling(session);
+    if (!Object.isNull(this.localModule))
+      session.serveSavedPages?.(async request => {
+        const host = new URL(request.url).host;
+        for (const open of this.views.values()) {
+          const page = open.savedPage;
+          if (open.partition === partition && !Object.isNull(page) && new URL(page.access.address).host === host)
+            return page.serveAsync(request);
+        }
+        return new Response(null, { status: 404 });
+      });
     session.prepareWorkers?.(t => WebViewPrivacyGuard.readWorkerScript(this.privacies.get(WebViewProfile.idOf(partition)) ?? null, t),
       () => this.log(Resources.formatWorkerScriptFailed(partition)));
     session.setPermissionRequestHandler((contents, permission, callback, request) => {
       const open = this.findByContents(contents?.id);
+      if (open?.showsFile) {
+        callback(false);
+        return;
+      }
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
         open.askFullScreen(request);
         callback(true);
@@ -941,11 +978,22 @@ export class WebViewHost {
     });
     session.setPermissionCheckHandler((contents, permission, request) => {
       const open = this.findByContents(contents?.id);
-      return !Object.isNull(open) && (permission === Resources.copyPermission || open.permissions.allows(WebViewPermissionNames.read(permission, request.mediaTypes ?? []), request));
+      return !Object.isNull(open) && !open.showsFile && (permission === Resources.copyPermission || open.permissions.allows(WebViewPermissionNames.read(permission, request.mediaTypes ?? []), request));
     });
     session.setDevicePermissionHandler(() => false);
     session.setDisplayMediaRequestHandler((_contentsId, refuse) => refuse());
     session.onBeforeRequest((request, callback) => {
+      const owner = this.findByContents(request.webContentsId);
+      const access = owner?.savedPage?.access;
+      if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
+        if (owner?.partition === partition && access?.redirects(request))
+          callback({ cancel: false, redirectURL: access.address });
+        else
+          callback({ cancel: owner?.partition !== partition || !access?.admit(request) });
+        return;
+      }
+      if (request.resourceType === Resources.mainFrameResource)
+        access?.end();
       if (this.isStoragePage(request)) {
         callback({ cancel: false });
         return;
@@ -965,9 +1013,20 @@ export class WebViewHost {
       else
         void open.judgeRequestAsync(request).then(callback);
     });
-    session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request),
-      this.findByContents(request.webContentsId)?.asksAnew === true).then(callback));
+    session.onBeforeSendHeaders((request, callback) => {
+      const open = this.findByContents(request.webContentsId);
+      if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
+        const ticket = open?.savedPage?.access.issue(request);
+        callback(Object.isNullOrUndefined(ticket) ? { cancel: true } : { cancel: false, requestHeaders: { [Resources.savedPageTicket]: ticket } });
+        return;
+      }
+      void cache.sendAsync(request, this.judgeHeaders(partition, session, request), open?.asksAnew === true).then(callback);
+    });
     session.onHeadersReceived((request, answer) => {
+      if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
+        answer({ cancel: !this.findByContents(request.webContentsId)?.savedPage?.access.active });
+        return;
+      }
       const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(this.serviceWorkerScripts.guard(request, response)));
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);

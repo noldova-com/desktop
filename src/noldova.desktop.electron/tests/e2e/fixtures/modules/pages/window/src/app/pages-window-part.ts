@@ -14,11 +14,11 @@ export class PagesWindowPart implements IWindowPart {
 
   public readonly moduleId: string = "pages";
 
-  public openBrowserLink?: (address: string, isStartup?: boolean) => void;
+  public openBrowserLink?: (address: string, isStartup?: boolean, instance?: string) => void;
 
   public async activateAsync(context: IWindowPartContext): Promise<void> {
-    this.openBrowserLink = (address, isStartup) => {
-      context.openDocument("pages.page", `link-${++this.linkCount}`, isStartup ? `Startup ${address}` : address);
+    this.openBrowserLink = (address, isStartup, instance) => {
+      context.openDocument("pages.page", instance ?? `link-${++this.linkCount}`, isStartup ? `Startup ${address}` : address);
     };
     context.registerDocument(new DocumentContribution("pages.page",
       () => import("./components/page/page.component").then(t => t.PageComponent)));

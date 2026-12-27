@@ -1280,6 +1280,16 @@ The file is an object with fifteen optional fields: `methods`, each `{ "name": "
 - A declared key the person later binds to a command, or a module's default key, is that command's while it holds the key: the app's shortcuts go first in the view too.
 - The build refuses `webViews.json` in a module without a window part, which opens its views; the hosts read the file again from the declarations and refuse the same methods and keys.
 
+## Saved web pages
+
+A saved web page can load the file itself and only pictures and styles from its own sibling `<name>_files` folder, with no local scripts or fonts.
+
+For a file opened from the system, the main process supplies the browser module with a display address containing just the file name and a new document instance as the third argument of `openBrowserLink`.
+Use that instance for one tab in the receiving window.
+The id alone gives no access. The main process keeps the path and checks the tab, saved session and profile.
+A module that ignores the instance cannot open the file.
+HTTP and HTTPS links still use the first two arguments.
+
 ## Files for a page
 
 A module whose `webViews.json` says `"fileUploads": true` lets a person give its views' pages files.

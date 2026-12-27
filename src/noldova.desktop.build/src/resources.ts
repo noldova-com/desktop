@@ -181,7 +181,10 @@ export class Resources {
   public static readonly browserInstallerSegments: readonly string[] = ["assets", "installer", "browser.nsh"];
   public static readonly browserSchemes: readonly string[] = ["http", "https"];
   public static readonly browserRole: string = "Viewer";
-  public static readonly browserMimeTypes: string = "x-scheme-handler/http;x-scheme-handler/https;";
+  public static readonly browserFileTypes: readonly string[] = ["public.html", "public.xhtml"];
+  public static readonly browserFileTypeName: string = "Web page";
+  public static readonly browserFileRank: string = "Alternate";
+  public static readonly browserMimeTypes: string = "x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;";
   public static readonly browserArguments: readonly string[] = ["--open-web-link", "--"];
   public static readonly installerIncludeSegments: readonly string[] = ["assets", "installer", "installer.nsh"];
   public static readonly entitlementsSegments: readonly string[] = ["assets", "macos", "entitlements.plist"];

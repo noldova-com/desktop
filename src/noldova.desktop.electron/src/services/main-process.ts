@@ -77,6 +77,7 @@ import { IpcRouter } from "./ipc-router.js";
 import { KeepAwakeController } from "./keep-awake-controller.js";
 import { KeyringNotice } from "./keyring-notice.js";
 import { BrowserLinks } from "./browser-links.js";
+import { LaunchFile } from "./launch-file.js";
 import { LaunchLink } from "./launch-link.js";
 import { LaunchPath } from "./launch-path.js";
 import { LauncherEntries } from "./launcher-entries.js";
@@ -161,7 +162,7 @@ export class MainProcess {
     const launchPath = settings.isManyWindows && settings.platform !== Resources.macPlatform
       ? LaunchPath.find(options.argv, options.isPackaged, AppImageEnvironment.locateStartFolder(process))
       : null;
-    if (!Object.isNull(launchPath))
+    if (!Object.isNull(launchPath) && !this.isLinked(launchPath))
       this.openPaths.push(launchPath);
     const policy = new SenderPolicy(settings.windowUrl);
     this.policy = policy;
@@ -293,7 +294,7 @@ export class MainProcess {
         const { links, sites } = this.options;
         if (Object.isNull(links) || electron.browser?.moduleId !== moduleId || this.windows.last !== open || !sites.isOpen || this.quits.isQuitting)
           return [];
-        return links.take();
+        return links.take().map(t => this.webViews.host.deliverLink(open.window.webContents.id, t));
       },
       takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
     });
@@ -390,12 +391,13 @@ export class MainProcess {
             notify();
         });
       }
-      if (!Object.isNull(link))
-        for (const address of link.addresses)
-          links.keep(address, true);
+      const file = Object.isNull(link) && process.platform !== Resources.macPlatform
+        ? LaunchPath.find(process.argv, isPackaged, AppImageEnvironment.locateStartFolder(process)) : null;
+      for (const address of link?.addresses ?? (Object.isNull(file) ? [] : [file]))
+        links.keep(address, true);
     }
     const refused = new RefusedStart(electron.app, electron.dialog, process, log, profileFolder);
-    if (!MainProcess.prepareBeforeReady(electron, process, log)) {
+    if (!MainProcess.prepareBeforeReady(electron, process, log, links?.files)) {
       await refused.endAsync();
       return;
     }
@@ -482,7 +484,7 @@ export class MainProcess {
     app.commandLine.appendSwitch(name, features.length === 0 ? feature : Resources.formatFeatureList(features, feature));
   }
 
-  private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
+  private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog, files?: string[]): boolean {
     const app = electron.app;
     MainProcess.addFeature(app, Resources.enableFeaturesSwitch, MainProcess.readPartitioned(process, log)
       ? Resources.formatFeatureList(Resources.splitCacheFeature, Resources.partitionConnectionsFeature) : Resources.splitCacheFeature);
@@ -495,10 +497,11 @@ export class MainProcess {
     MainProcess.refuseCallNames(app);
     MainProcess.addFeature(app, Resources.disableBlinkFeaturesSwitch, Resources.absentPageFeatures);
     MainProcess.refuseBluetooth(app);
-    if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson()))
+    if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson(files)))
       return false;
     app.enableSandbox();
-    electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme, WindowPageServer.scheme]);
+    electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme, WindowPageServer.scheme,
+      ...Object.isUndefined(electron.browser) ? [] : [{ scheme: Resources.savedPageScheme, privileges: { standard: true } }]]);
     return true;
   }
 
@@ -531,12 +534,26 @@ export class MainProcess {
 
   private listen(): void {
     const app = this.options.electron.app;
-    app.on(Resources.secondInstanceEvent, (_event, argv, workingDirectory, additionalData) =>
-      this.startAgain(argv, LaunchFolder.read(additionalData) ?? workingDirectory));
+    app.on(Resources.secondInstanceEvent, (_event, argv, workingDirectory, additionalData) => {
+      const links = this.options.links;
+      if (!Object.isNull(links)) {
+        let received = false;
+        for (const file of LaunchFolder.filesOf(additionalData)) {
+          if (LaunchFile.addressOf(file) === file && links.keep(file))
+            received = true;
+        }
+        if (received) {
+          this.notifyLinks();
+          return;
+        }
+      }
+      this.startAgain(argv, LaunchFolder.read(additionalData) ?? workingDirectory);
+    });
     if (this.options.settings.isManyWindows)
       app.on(Resources.openFileEvent, (event, path) => {
         event.preventDefault();
-        this.openPath(path);
+        if (!this.isLinked(path))
+          this.openPath(path);
       });
     app.on(Resources.beforeQuitEvent, (event: IPreventableEvent) => this.beforeQuit(event));
     app.on(Resources.windowAllClosedEvent, () => {
@@ -681,15 +698,23 @@ export class MainProcess {
       this.openWaiting(command);
       return;
     }
+    const path = this.options.settings.platform === Resources.macPlatform ? null : LaunchPath.find(argv, this.options.isPackaged, startFolder);
+    if (!Object.isNull(path) && this.isLinked(path)) {
+      this.notifyLinks();
+      return;
+    }
     if (!this.options.settings.isManyWindows || this.options.settings.platform === Resources.macPlatform) {
       this.reopen();
       return;
     }
-    const path = LaunchPath.find(argv, this.options.isPackaged, startFolder);
     if (this.phase.hasPassedBarrier)
       this.openPath(path);
     else if (!Object.isNull(path))
       this.laterPaths.push(path);
+  }
+
+  private isLinked(path: string): boolean {
+    return !Object.isNull(this.options.links) && !Object.isNull(LaunchFile.addressOf(path));
   }
 
   private openPath(path: string | null): void {
