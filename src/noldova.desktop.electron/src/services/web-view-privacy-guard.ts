@@ -30,6 +30,9 @@ export class WebViewPrivacyGuard {
   private confirmed: WebViewPrivacyControls | null = WebViewPrivacyControls.none;
   private isNetworkShared: boolean = false;
   private isNetworkRefused: boolean = false;
+  private isNetworkKept: boolean = false;
+  private isAgents: boolean = false;
+  private isSkipRefused: boolean = false;
   private readonly loading: Map<string | null, WebViewPrivacyControls> = new Map();
   private asked: number = 0;
   private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -58,9 +61,29 @@ export class WebViewPrivacyGuard {
     return this.shown;
   }
 
+  public get skipsWorkers(): boolean {
+    return this.isAgents && !this.isSkipRefused;
+  }
+
   public async attachAsync(guest: IWebViewContents): Promise<void> {
     this.bind(guest);
-    await guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment());
+    this.isNetworkKept = this.isAgents;
+    await Promise.all([guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment()),
+      ...this.isAgents ? WebViewPrivacyGuard.skipWorkers(guest, true, true) : []]);
+  }
+
+  public setControlled(isControlled: boolean, isNetworkEnabled: boolean, sessions: readonly string[]): void {
+    if (this.isAgents === isControlled)
+      return;
+    this.isAgents = isControlled;
+    this.isSkipRefused = false;
+    const guest = this.guest;
+    if (Object.isNull(guest))
+      return;
+    const enables = isControlled && !isNetworkEnabled;
+    this.isNetworkKept ||= isControlled;
+    for (const sent of [...WebViewPrivacyGuard.skipWorkers(guest, isControlled, enables), ...sessions.flatMap(t => WebViewPrivacyGuard.skipWorkers(guest, isControlled, isControlled, t))])
+      void sent.catch((error: unknown) => this.noteSkipFailure(guest, String(error)));
   }
 
   public readPageScripts(origin: string): readonly string[] {
@@ -115,10 +138,13 @@ export class WebViewPrivacyGuard {
     this.shown = WebViewPrivacyControls.none;
     this.confirmed = WebViewPrivacyControls.none;
     this.isNetworkRefused = false;
+    this.isNetworkKept = false;
   }
 
   public startFrame(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string): readonly Promise<unknown>[] {
     const sent = [guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(), session)];
+    if (this.isAgents)
+      sent.push(...WebViewPrivacyGuard.skipWorkers(guest, true, !controls.blocksCookies, session));
     if (controls.blocksCookies)
       sent.push(guest.debugger.sendCommand(Resources.networkEnableMethod, Resources.quietNetworkBuffers, session),
         guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(true), session));
@@ -127,10 +153,12 @@ export class WebViewPrivacyGuard {
     return sent;
   }
 
-  public async startWorkerAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, isWaiting: boolean): Promise<void> {
+  public async startWorkerAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string, type: string, isWaiting: boolean): Promise<void> {
     const script = controls.workerScript;
     const sent: Promise<unknown>[] = [guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(), session),
       WebViewAbsentRule.removeFromWorkerAsync(guest, session)];
+    if (this.isAgents && type !== Resources.serviceWorkerTarget)
+      sent.push(...WebViewPrivacyGuard.skipWorkers(guest, true, true, session));
     if (!Object.isNull(script) && isWaiting)
       sent.push(guest.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: script, [Resources.silentField]: true }, session).then(t => this.noteEvaluation(t)));
     sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));
@@ -143,11 +171,20 @@ export class WebViewPrivacyGuard {
   }
 
   public hides(method: string, isNetworkEnabled: boolean): boolean {
-    return this.wanted.isActive && !isNetworkEnabled && method.startsWith(Resources.networkDomainPrefix);
+    return this.holdsNetwork && !isNetworkEnabled && method.startsWith(Resources.networkDomainPrefix);
   }
 
   public absorbs(method: string): boolean {
-    return this.wanted.isActive && method === Resources.networkDisableMethod;
+    return this.holdsNetwork && method === Resources.networkDisableMethod || this.isAgents && method === Resources.skipServiceWorkersMethod;
+  }
+
+  private get holdsNetwork(): boolean {
+    return this.wanted.isActive || this.isNetworkKept;
+  }
+
+  private static skipWorkers(guest: IWebViewContents, isSkipped: boolean, enables: boolean, session?: string): readonly Promise<unknown>[] {
+    const enabled = enables ? [guest.debugger.sendCommand(Resources.networkEnableMethod, Resources.quietNetworkBuffers, session)] : [];
+    return [...enabled, guest.debugger.sendCommand(Resources.skipServiceWorkersMethod, { [Resources.bypassField]: isSkipped }, session)];
   }
 
   private static readOrigin(url: string): string | null {
@@ -253,7 +290,7 @@ export class WebViewPrivacyGuard {
   private async applyAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, confirmed: WebViewPrivacyControls | null): Promise<void> {
     this.signal.removeLeftovers(guest);
     this.script.removeLeftovers(guest);
-    const changesNetwork = (controls.isActive !== confirmed?.isActive || this.isNetworkRefused) && !this.isNetworkShared;
+    const changesNetwork = (controls.isActive !== confirmed?.isActive || this.isNetworkRefused) && !this.isNetworkShared && !this.isNetworkKept;
     this.isNetworkRefused = false;
     if (changesNetwork && controls.isActive)
       this.send(guest, Resources.networkEnableMethod, Resources.quietNetworkBuffers);
@@ -277,6 +314,11 @@ export class WebViewPrivacyGuard {
       this.isNetworkRefused ||= this.guest === guest;
       this.noteFailure(String(error));
     });
+  }
+
+  private noteSkipFailure(guest: IWebViewContents, reason: string): void {
+    this.isSkipRefused ||= this.guest === guest && !Resources.goneFrameErrors.some(t => reason.includes(t));
+    this.noteFailure(reason);
   }
 
   private noteEvaluation(reply: unknown): void {

@@ -381,7 +381,7 @@ export class OpenWebViewTests {
     Assert.areEqual(JSON.stringify([
       { method: "Runtime.addBinding", params: { name: "noldovaNoteVideo", executionContextName: "noldova.prints" } },
       { method: "Page.enable", params: {} },
-      { method: "Target.setAutoAttach", params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }] } },
+      { method: "Target.setAutoAttach", params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }, { type: "service_worker" }] } },
       { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } },
       { method: "Runtime.addBinding", params: { name: "noldovaNoteFile", executionContextName: "noldova.files" } }
     ]), JSON.stringify(harness.contents.debugger.sent.filter(t => t.method !== "Page.addScriptToEvaluateOnNewDocument")));
@@ -7071,6 +7071,27 @@ export class OpenWebViewTests {
     Assert.areEqual("Unavailable,", [refused, sent].map(t => t.failure?.kind ?? String.empty).join(","));
     Assert.areEqual("content-security-policy", Object.keys(answer.responseHeaders ?? {}).join(","));
     Assert.isFalse(harness.logs.some(t => t.includes("did not answer in time")));
+  }
+
+  @TestMethod
+  public async givesAnAgentNoPageWhoseServiceWorkersTheEngineKeepsRunningAndOneItLeavesOutToTheEnd(): Promise<void> {
+    const skip = "Network.setBypassServiceWorker";
+    const { contents, open } = await OpenWebViewTests.showAsync(WebViewDeclaration.fromJson({ methods: [{ name: "Network.disable" }, { name: skip, parameters: { bypass: {} } }] }));
+    contents.debugger.replies.set(skip, () => Promise.reject(new Error("Broken")));
+    const isRefused = !await open.setControlledAsync(true);
+    contents.debugger.replies.delete(skip);
+
+    const isHeld = await open.setControlledAsync(true);
+    const from = contents.debugger.sent.length;
+    const answers = [await open.sendAsync(1, "Network.disable", {}, 1000), await open.sendAsync(2, skip, { bypass: false }, 1000)];
+    const passed = contents.debugger.methods().slice(from).filter(t => t.startsWith("Network."));
+    await open.setControlledAsync(false);
+
+    Assert.isTrue(isRefused);
+    Assert.isTrue(isHeld);
+    Assert.areEqual(",", answers.map(t => t.failure?.kind ?? String.empty).join(","));
+    Assert.areEqual(String.empty, passed.join(","));
+    Assert.areEqual("true,false,true,false", contents.debugger.sent.filter(t => t.method === skip).map(t => String(Reflect.get(t.params, "bypass"))).join(","));
   }
 
   @TestMethod

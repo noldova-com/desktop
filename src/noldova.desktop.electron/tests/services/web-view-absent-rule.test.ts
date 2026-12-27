@@ -41,6 +41,19 @@ export class WebViewAbsentRuleTests {
   }
 
   @TestMethod
+  @TestData("class ServiceWorkerRegistration { get backgroundFetch() { return {}; } showNotification() {} } globalThis.held = new ServiceWorkerRegistration(); globalThis.ServiceWorkerRegistration = ServiceWorkerRegistration;", "false true")
+  @TestData("globalThis.held = {};", "false false")
+  public async leavesDownloadsInTheBackgroundOutOfARegistrationButNotItsNotifications(setup: string, expected: string): Promise<void> {
+    await WebViewAbsentRule.removeAsync(this.guest);
+
+    const page = createContext({ BackgroundFetchManager: Object });
+    runInContext(`globalThis.Navigator = class {}; ${setup}`, page);
+    runInContext(String(Reflect.get(this.guest.debugger.sent[0]?.params ?? {}, "source")), page);
+    Assert.areEqual(expected, runInContext("`${'backgroundFetch' in held} ${'showNotification' in held}`", page));
+    Assert.isFalse(runInContext("'BackgroundFetchManager' in globalThis", page));
+  }
+
+  @TestMethod
   public async leavesItUndefinedInAWorkerAlsoWhenTheEngineAddsItLater(): Promise<void> {
     await WebViewAbsentRule.removeFromWorkerAsync(this.guest, "worker-1");
 

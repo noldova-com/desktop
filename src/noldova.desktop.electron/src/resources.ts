@@ -378,6 +378,7 @@ export class Resources {
   public static readonly worldNameField: string = "worldName";
   public static readonly runImmediatelyField: string = "runImmediately";
   public static readonly absentInPageScript: string = "delete globalThis.WebTransport; delete Navigator.prototype.serviceWorker; "
+    + "delete globalThis.ServiceWorkerRegistration?.prototype.backgroundFetch; delete globalThis.BackgroundFetchManager; "
     + "delete globalThis.ServiceWorker; delete globalThis.ServiceWorkerContainer; delete globalThis.ServiceWorkerRegistration; "
     + "delete Navigator.prototype.setAppBadge; delete Navigator.prototype.clearAppBadge;";
   public static readonly absentInWorkerScript: string = "Object.defineProperty(globalThis, \"WebTransport\", { value: undefined, writable: false, enumerable: false, configurable: false });";
@@ -663,8 +664,9 @@ export class Resources {
   public static readonly pdfViewerPage: string = `${Resources.pdfViewerAddress}index.html`;
   public static readonly pdfViewerAddresses: readonly string[] = [Resources.pdfViewerAddress, "chrome://resources/"];
   public static readonly xhrResource: string = "xhr";
-  public static readonly serviceWorkerHeader: string = "Service-Worker";
+  public static readonly serviceWorkerHeader: string = "service-worker";
   public static readonly serviceWorkerScript: string = "script";
+  public static readonly serviceWorkerPolicy: string = "connect-src http: https: data: blob:";
   public static readonly nullOrigin: string = "null";
   public static readonly webSocketResource: string = "webSocket";
   public static readonly pingToHeader: string = "ping-to";
@@ -677,6 +679,7 @@ export class Resources {
     "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true, enumerable: true })";
   public static readonly frameTarget: string = "iframe";
   public static readonly workerTarget: string = "worker";
+  public static readonly serviceWorkerTarget: string = "service_worker";
   public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
   public static readonly secureScheme: string = "https:";
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
@@ -718,6 +721,8 @@ export class Resources {
   public static readonly networkDisableMethod: string = "Network.disable";
   public static readonly quietNetworkBuffers: JsonObject = { maxTotalBufferSize: 0, maxResourceBufferSize: 0, maxPostDataSize: 0 };
   public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
+  public static readonly skipServiceWorkersMethod: string = "Network.setBypassServiceWorker";
+  public static readonly bypassField: string = "bypass";
   public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
   public static readonly debuggerEnableMethod: string = "Debugger.enable";
   public static readonly debuggerDisableMethod: string = "Debugger.disable";
@@ -727,6 +732,7 @@ export class Resources {
   public static readonly debuggerPausedEvent: string = "Debugger.paused";
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
   public static readonly detachedFromTargetEvent: string = "Target.detachedFromTarget";
+  public static readonly workerRestartedEvent: string = "Inspector.targetReloadedAfterCrash";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
   public static readonly disableScriptsMethod: string = "Emulation.setScriptExecutionDisabled";
@@ -4712,7 +4718,7 @@ export class Resources {
   }
 
   public static createAttachment(): JsonObject {
-    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, Resources.workerTarget].map(type => ({ type })) };
+    return { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [Resources.frameTarget, Resources.workerTarget, Resources.serviceWorkerTarget].map(type => ({ type })) };
   }
 
   public static formatPrivacyScript(script: string, page: string): string {

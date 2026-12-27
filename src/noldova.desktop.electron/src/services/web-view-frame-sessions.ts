@@ -33,6 +33,7 @@ export class WebViewFrameSessions {
   private readonly hasSwipes: boolean;
   private readonly sessions: Set<string> = new Set();
   private readonly pdfViewers: Set<string> = new Set();
+  private readonly workers: Map<string, string> = new Map();
   private readonly frames: Map<string, string> = new Map();
   private readonly room: WebViewFrameRoom = new WebViewFrameRoom();
   private takesFiles: boolean = false;
@@ -66,6 +67,11 @@ export class WebViewFrameSessions {
       void WebViewFileRule.changeDropsAsync(guest, t => this.noteDrops(t), takesFiles, session);
   }
 
+  public skipWorkers(isSkipped: boolean, isNetworkEnabled: boolean): void {
+    const pageWorkers = [...this.workers].filter(([, type]) => type !== Resources.serviceWorkerTarget).map(([session]) => session);
+    this.privacyGuard.setControlled(isSkipped, isNetworkEnabled, [...this.sessions, ...pageWorkers]);
+  }
+
   public wasPressedAsync(guest: IWebViewContents, request: IWebViewPermissionRequest): Promise<boolean> {
     return WebViewPressRule.wasPressedAsync(guest, request, [...this.sessions]);
   }
@@ -90,6 +96,7 @@ export class WebViewFrameSessions {
   public reset(): void {
     this.sessions.clear();
     this.pdfViewers.clear();
+    this.workers.clear();
     this.frames.clear();
     this.room.reset();
   }
@@ -103,26 +110,33 @@ export class WebViewFrameSessions {
       const ended = JsonReader.fromValue(params).readString(Resources.sessionIdField);
       this.sessions.delete(ended);
       this.pdfViewers.delete(ended);
+      this.workers.delete(ended);
       for (const [frame, session] of this.frames)
         if (session === ended)
           this.frames.delete(frame);
       this.room.endSession(ended);
       this.printGuard.endFrame(ended);
     }
+    const restarted = method === Resources.workerRestartedEvent ? this.workers.get(session) : undefined;
+    if (!Object.isUndefined(restarted))
+      setImmediate(() => void this.privacyGuard.startWorkerAsync(guest, this.privacyGuard.pageControls, session, restarted, true));
     if (method !== Resources.attachedToTargetEvent)
       return;
     const reader = JsonReader.fromValue(params);
     const target = reader.readString(Resources.sessionIdField);
     const info = reader.hasField(Resources.targetInfoField) ? reader.readObject(Resources.targetInfoField) : null;
-    const isWorker = !Object.isNull(info) && info.readString(Resources.typeField) !== Resources.frameTarget;
+    const type = Object.isNull(info) ? Resources.frameTarget : info.readString(Resources.typeField);
+    const isWorker = type !== Resources.frameTarget;
     const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
     const controls = this.privacyGuard.pageControls;
     const isInPdf = this.pdfViewers.has(session);
-    if (!isWorker)
+    if (isWorker)
+      this.workers.set(target, type);
+    else
       this.sessions.add(target);
     if (!isWorker && !Object.isNull(info) && info.hasField(Resources.targetIdField))
       this.frames.set(info.readString(Resources.targetIdField), target);
-    setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, target, isWaiting)
+    setImmediate(() => void (isWorker ? this.privacyGuard.startWorkerAsync(guest, controls, target, type, isWaiting)
       : this.startAsync(guest, controls, target, page, isInPdf).catch((error: unknown) => this.noteFailure(String(error)))));
   }
 

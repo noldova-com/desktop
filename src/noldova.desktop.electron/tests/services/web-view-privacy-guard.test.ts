@@ -26,6 +26,7 @@ export class WebViewPrivacyGuardTests {
   private static readonly PAGE: string = "https://example.com/";
   private static readonly ADD: string = "Page.addScriptToEvaluateOnNewDocument";
   private static readonly REMOVE: string = "Page.removeScriptToEvaluateOnNewDocument";
+  private static readonly SKIP: string = "Network.setBypassServiceWorker";
 
   private readonly clock: FakeClock = new FakeClock();
   private readonly logs: string[] = [];
@@ -356,6 +357,105 @@ export class WebViewPrivacyGuardTests {
   }
 
   @TestMethod
+  public async leavesOutServiceWorkersInThePageAndItsFramesWhileAnAgentHasIt(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const readFrames = (): string => guest.debugger.framed.splice(0).join(",");
+    const readSkips = (): string => guest.debugger.sent.splice(0).filter(t => t.method === WebViewPrivacyGuardTests.SKIP).map(t => String(Reflect.get(t.params, "bypass"))).join(",");
+    await guard.attachAsync(guest);
+    const own = `${guest.debugger.methods().join(",")} ${readSkips()}`;
+
+    guard.setControlled(true, false, ["a"]);
+    guard.setControlled(true, false, ["a"]);
+    const taken = `${guest.debugger.methods().join(",")} ${readFrames()} ${readSkips()}`;
+    await Promise.all(guard.startFrame(guest, guard.pageControls, "b"));
+    const plainFrame = `${readFrames()} ${readSkips()}`;
+    await WebViewPrivacyGuardTests.showAsync(guard, guest, WebViewPrivacyGuardTests.PAGE);
+    const guarded = guest.debugger.methods().join(",");
+    await Promise.all(guard.startFrame(guest, guard.pageControls, "c"));
+    const guardedFrame = readFrames();
+    guest.debugger.sent.length = 0;
+    guard.setControlled(false, false, ["a"]);
+    const givenBack = `${guest.debugger.methods().join(",")} ${readFrames()} ${readSkips()}`;
+
+    const { ADD, SKIP } = WebViewPrivacyGuardTests;
+    Assert.areEqual("Target.setAutoAttach ", own);
+    Assert.areEqual(`Network.enable,${SKIP},Network.enable,${SKIP} a Network.enable,a ${SKIP} true,true`, taken);
+    Assert.areEqual(`b Target.setAutoAttach,b Network.enable,b ${SKIP} true`, plainFrame);
+    Assert.areEqual(`Network.setCookieControls,${ADD}`, guarded);
+    Assert.areEqual(`c Target.setAutoAttach,c ${SKIP},c Network.enable,c Network.setCookieControls,c ${ADD}`, guardedFrame);
+    Assert.areEqual(`${SKIP},${SKIP} a ${SKIP} false,false`, givenBack);
+  }
+
+  @TestMethod
+  public async keepsTheNetworkOnFromAnAgentsTakeUntilThePageIsAttachedAgainSinceTheRuleEndsWithIt(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const { PAGE, SKIP } = WebViewPrivacyGuardTests;
+    const read = (): string => [guard.absorbs("Network.disable"), guard.absorbs(SKIP), guard.hides("Network.requestWillBeSent", false), guard.hides("Network.requestWillBeSent", true)].join(",");
+    await guard.attachAsync(guest);
+    const own = read();
+
+    guard.setControlled(true, true, []);
+    const taken = `${guest.debugger.methods().join(",")} ${read()}`;
+    await WebViewPrivacyGuardTests.showAsync(guard, guest, PAGE);
+    await WebViewPrivacyGuardTests.showAsync(guard, guest, "https://exempt.org/");
+    guard.setControlled(false, true, []);
+    const givenBack = read();
+    const methods = guest.debugger.methods();
+    guard.reset();
+    await guard.attachAsync(guest);
+
+    Assert.areEqual("false,false,false,false", own);
+    Assert.areEqual(`Target.setAutoAttach,${SKIP} true,true,true,false`, taken);
+    Assert.areEqual("true,false,true,false", givenBack);
+    Assert.isFalse(methods.includes("Network.enable") || methods.includes("Network.disable"));
+    Assert.areEqual("false,false,false,false", read());
+  }
+
+  @TestMethod
+  public async leavesOutServiceWorkersFromTheStartInAPageAttachedForAnAgent(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    guard.setControlled(true, false, []);
+    const isBefore = guard.skipsWorkers;
+
+    await guard.attachAsync(guest);
+
+    Assert.isTrue(isBefore);
+    Assert.areEqual(`Target.setAutoAttach,Network.enable,${WebViewPrivacyGuardTests.SKIP}`, guest.debugger.methods().join(","));
+    Assert.isTrue(guard.absorbs("Network.disable"));
+  }
+
+  @TestMethod
+  public async tellsThatServiceWorkersMayRunWhenTheEngineRefusesTheRuleButNotForAFrameThatHasGone(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const other = this.createGuest();
+    const takeAsync = async (reason: string): Promise<boolean> => {
+      guest.debugger.replies.set(WebViewPrivacyGuardTests.SKIP, () => Promise.reject(new Error(reason)));
+      guard.setControlled(true, false, ["a"]);
+      await yieldTurn();
+      const isSkipped = guard.skipsWorkers;
+      guard.setControlled(false, false, []);
+      await yieldTurn();
+      return isSkipped;
+    };
+    await guard.attachAsync(guest);
+
+    const gone = await takeAsync("Session with given id not found.");
+    const refused = await takeAsync("Broken");
+    guard.setControlled(true, false, []);
+    await guard.attachAsync(other);
+    await yieldTurn();
+
+    Assert.isTrue(gone);
+    Assert.isFalse(refused);
+    Assert.isTrue(guard.skipsWorkers);
+    Assert.isTrue(this.logs.length > 0 && this.logs.every(t => t.includes("Broken")));
+  }
+
+  @TestMethod
   public async attachesAPageItsFramesAndWorkersToTheirWorkersAlsoWithoutAScriptAndLetsEachRun(): Promise<void> {
     const guard = this.create();
     const guest = this.createGuest();
@@ -367,7 +467,7 @@ export class WebViewPrivacyGuardTests {
     this.receive(guard, guest, "Target.attachedToTarget", { sessionId: "w", targetInfo: { type: "worker" }, waitingForDebugger: true });
     await Condition.waitAsync(() => guest.debugger.framed.includes("w Runtime.runIfWaitingForDebugger"));
 
-    const all = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }] };
+    const all = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: "iframe" }, { type: "worker" }, { type: "service_worker" }] };
     Assert.areEqual(JSON.stringify([all, all]), attached);
     Assert.areEqual("w Target.setAutoAttach,w Runtime.evaluate,w Runtime.runIfWaitingForDebugger", guest.debugger.framed.join(","));
   }
@@ -379,7 +479,7 @@ export class WebViewPrivacyGuardTests {
 
     for (const failure of ["Session with given id not found.", "refused"]) {
       guest.debugger.replies.set("Runtime.runIfWaitingForDebugger", () => Promise.reject(new Error(failure)));
-      await guard.startWorkerAsync(guest, guard.pageControls, "w", true);
+      await guard.startWorkerAsync(guest, guard.pageControls, "w", "worker", true);
     }
 
     Assert.areEqual("Web view 1 loads a page without its profile's privacy settings: Error: refused", this.logs.join("|"));

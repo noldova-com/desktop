@@ -13,6 +13,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import { WebViewPrintAsk } from "../models/web-view-print-ask.js";
 import { WebViewPrintJudge } from "../models/web-view-print-judge.js";
 import { Resources } from "../resources.js";
+import { WebViewContentPolicy } from "./web-view-content-policy.js";
 import { WebViewSite } from "./web-view-site.js";
 
 export class WebViewPrintGuard {
@@ -183,8 +184,7 @@ export class WebViewPrintGuard {
   }
 
   public static withoutDialogs(headers: Readonly<Record<string, string[]>>): Record<string, string[]> {
-    const name = Object.keys(headers).find(t => t.toLowerCase() === Resources.contentPolicyHeader) ?? Resources.contentPolicyHeader;
-    return { ...headers, [name]: [...headers[name] ?? [], Resources.noDialogsPolicy] };
+    return WebViewContentPolicy.add(headers, Resources.noDialogsPolicy);
   }
 
   private install(guest: IWebViewContents, judge: WebViewPrintJudge, session: string | null): void {

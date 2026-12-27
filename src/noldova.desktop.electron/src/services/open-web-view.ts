@@ -768,13 +768,24 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.takeDrops();
     if (isControlled && this.isPdf && !this.isPdfHidden)
       this.hidePdf();
-    const isHeld = await this.printGuard.setControlledAsync(isControlled);
+    this.skipWorkers(isControlled);
+    let isHeld = await this.printGuard.setControlledAsync(isControlled);
+    if (isControlled && isHeld && !this.privacyGuard.skipsWorkers) {
+      isHeld = false;
+      await this.printGuard.setControlledAsync(false);
+    }
+    if (!isHeld)
+      this.skipWorkers(false);
     if (isControlled) {
       this.markControlled(isHeld);
       this.isControlAsked = isHeld;
       this.takeDrops();
     }
     return isHeld;
+  }
+
+  private skipWorkers(isSkipped: boolean): void {
+    this.frameSessions.skipWorkers(isSkipped, this.enabledDomains.has(Resources.networkDomain));
   }
 
   private async readPdfRefusalAsync(guest: IWebViewContents): Promise<string | null> {
