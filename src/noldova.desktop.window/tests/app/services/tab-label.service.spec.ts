@@ -26,6 +26,18 @@ describe("TabLabelService", () => {
     expect(labels.of(LayoutFixture.secondTerminal)).toEqual(new TabLabel("Terminal 2", "terminal"));
   });
 
+  it("names a document by its registered title alone, and by its instance again once that is gone", () => {
+    const labels = TestBed.inject(TabLabelService);
+    labels.register("notes.note", new TabLabel("Notes", "toggle_off"));
+    const registered = labels.of(LayoutFixture.plan);
+    labels.unregister("notes.other");
+    const kept = labels.of(LayoutFixture.plan);
+    labels.unregister("notes.note");
+
+    expect([registered, kept]).toEqual([new TabLabel("Notes", "toggle_off"), new TabLabel("Notes", "toggle_off")]);
+    expect(labels.of(LayoutFixture.plan)).toEqual(new TabLabel("plan", "description"));
+  });
+
   it("keeps one badge per view for each of its tabs, replaces and clears it, and never badges a document", () => {
     const labels = TestBed.inject(TabLabelService);
     const unread = new ViewBadge(3, "3 unread");

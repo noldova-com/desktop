@@ -944,6 +944,27 @@ describe("WindowPartHostService", () => {
     expect(log).toEqual([]);
   });
 
+  it("keeps the documents of a module that is off or unavailable among the shown tabs with its name and glyph, and their own once it is on", async () => {
+    const part = new WindowPartFixture("clock", log, t => t.registerDocument(new DocumentContribution("clock.note", load)));
+    const { host, layout } = start([source("clock", part, [], []), source("shade", new Error("unused"), [], []), source("radio", new Error("unused"), [], [])], [
+      { ...status("clock", ModuleState.Off), switchSetting: "clock.enabled" },
+      status("shade", ModuleState.Unavailable, "It doesn't run on Linux."),
+      status("radio", ModuleState.Failed, "Its runtime part failed to activate.")
+    ]);
+    const [clock, shade, radio] = [new DocumentTab("clock.note", "1"), new DocumentTab("shade.note", "1"), new DocumentTab("radio.note", "1")];
+    void TestBed.inject(LayoutStoreService).writeAsync(Layout.createDefault(ViewRegistry.createEmpty()).openDocument(clock).openDocument(shade).openDocument(radio).toJson());
+    const labels = TestBed.inject(TabLabelService);
+    const look = (tab: DocumentTab): readonly string[] => [labels.of(tab).title, labels.of(tab).icon];
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toHaveLength(3));
+
+    const off = [layout.available().documents.tabs, look(clock), look(shade), host.findFailure(clock)?.moduleId];
+    bridge.publishEvent("desktop.modulesChanged", { modules: [status("clock")] });
+    await vi.waitFor(() => expect(host.findContribution(clock)).not.toBeNull());
+
+    expect(off).toEqual([[clock, shade], ["Clock", "toggle_off"], ["Shade", "block"], "clock"]);
+    expect([layout.available().documents.has(clock), look(clock)]).toEqual([true, ["1", "description"]]);
+  });
+
   it("reports a window part that cannot load or activate as failed, withdraws what it registered and blocks its dependents", async () => {
     const failing = new WindowPartFixture("clock", log, t => {
       t.registerView(new ViewContribution("clock.face", "Clock", "schedule", DockSide.Right, true, load));

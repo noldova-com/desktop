@@ -219,6 +219,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Before any view closes, the reset runs the save steps of each part that owns one of those views, as on closing, and again for a view opened while they run; a step that rejects leaves the layout as it was, with a notification naming the module, so the person can reset again once it saves.
   The reset saves at most three times: when the third pass's save steps open another view still, it stops as if a step had rejected, naming the module that owns that view.
 - The saved layout restores the person's workspace, its toolbars, each view's and document's toolbar band and its docks, without opening unrelated content as a side effect, and keeps the place of a tab whose module is absent.
+  Such a tab doesn't show, and the tab commands, a drop and the focus after a close go by the tabs that show: no command selects, passes or closes it.
   A tab saved under a document's former name reopens as that document, as [MODULES.md](MODULES.md#former-names) says.
   It keeps each open document's title, so a restored or background tab shows its title before its module titles it again; a title the module gives wins.
   Documents the person, the shell or a module asks for while the saved layout loads open once it has loaded, in the order they were asked for, so the last one asked for ends in front, as when the layout was already there.

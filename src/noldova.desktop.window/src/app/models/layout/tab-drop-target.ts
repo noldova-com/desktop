@@ -21,8 +21,11 @@ export class TabDropTarget extends DropTarget {
     this.index = Math.max(0, Math.round(index));
   }
 
-  public override place(layout: Layout, tab: Tab): Layout {
-    return layout.moveTab(tab, this.groupId, this.index);
+  public override place(layout: Layout, tab: Tab, available: Layout = layout): Layout {
+    const tabs = layout.group(this.groupId)?.tabs ?? [];
+    const next = available.group(this.groupId)?.tabs[this.index] ?? null;
+    const index = tabs.findIndex(t => t.equals(next));
+    return layout.moveTab(tab, this.groupId, index < 0 ? tabs.length : index);
   }
 
   public override preview(): null {

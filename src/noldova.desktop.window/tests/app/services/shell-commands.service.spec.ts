@@ -608,6 +608,36 @@ describe("ShellCommandsService", () => {
     expect(layout.layout().documents.tabs).toEqual([]);
   });
 
+  it("goes by the tabs the window shows, and keeps the place of a document no module registers", async () => {
+    TestBed.resetTestingModule();
+    const absent = new DocumentTab("clock.page", "1");
+    layout = await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry).openDocument(plan).openDocument(absent).openDocument(settings).openDocument(todo).activate(plan));
+    service = TestBed.inject(ShellCommandsService);
+    const tabs = (): readonly string[] => layout.layout().documents.tabs.map(t => t.key);
+    const active = (): string | undefined => layout.layout().documents.active?.key;
+
+    await runAsync("desktop.nextTab");
+    const next = active();
+    await runAsync("desktop.previousTab");
+    const previous = active();
+    await runAsync("desktop.moveTabLeft", tab(settings.key));
+    const left = tabs();
+    await runAsync("desktop.moveTabRight", tab(settings.key));
+    const right = tabs();
+    await runAsync("desktop.closeTabsToTheRight", tab(settings.key));
+    const closed = tabs();
+    await runAsync("desktop.closeOtherTabs", tab(settings.key));
+    const alone = [tabs(), ["desktop.nextTab", "desktop.previousTab", "desktop.closeOtherTabs", "desktop.moveTabLeft", "desktop.splitTabRight"].map(t => enabled(t))];
+    await runAsync("desktop.closeTab");
+
+    expect([next, previous]).toEqual([settings.key, plan.key]);
+    expect(left).toEqual([settings, plan, absent, todo].map(t => t.key));
+    expect(right).toEqual([plan, absent, settings, todo].map(t => t.key));
+    expect(closed).toEqual([plan, absent, settings].map(t => t.key));
+    expect(alone).toEqual([[absent.key, settings.key], [false, false, false, false, false]]);
+    expect([tabs(), enabled("desktop.closeTab")]).toEqual([[absent.key], false]);
+  });
+
   it("moves a tab left and right within its group, and does nothing at either end", async () => {
     expect([enabled("desktop.moveTabLeft", tab(plan.key)), enabled("desktop.moveTabRight", tab(settings.key))]).toEqual([false, false]);
     await runAsync("desktop.moveTabLeft", tab(plan.key));

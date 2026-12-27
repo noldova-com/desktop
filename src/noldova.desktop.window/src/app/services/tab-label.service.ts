@@ -36,6 +36,11 @@ export class TabLabelService {
     this.labels.update(t => new Map([...t, [name, label]]));
   }
 
+  public unregister(name: string): void {
+    if (this.labels().has(name))
+      this.labels.update(t => new Map([...t].filter(([key]) => key !== name)));
+  }
+
   public setBadge(view: string, badge: ViewBadge | null): void {
     this.badges.update(t => new Map([...t].filter(([name]) => name !== view).concat(Object.isNull(badge) ? [] : [[view, badge]])));
   }
@@ -117,7 +122,7 @@ export class TabLabelService {
     if (!Object.isUndefined(title))
       return new TabLabel(title, this.icons().get(tab.key) ?? label?.icon ?? (tab.isMovable ? Resources.viewGlyph : Resources.documentGlyph));
     if (!Object.isUndefined(label))
-      return Object.isUndefined(tab.instance) ? label : new TabLabel(Resources.formatTabInstanceTitle(label.title, tab.instance), label.icon);
+      return Object.isUndefined(tab.instance) || !tab.isMovable ? label : new TabLabel(Resources.formatTabInstanceTitle(label.title, tab.instance), label.icon);
     return new TabLabel(tab.instance ?? tab.name, tab.isMovable ? Resources.viewGlyph : Resources.documentGlyph);
   }
 }

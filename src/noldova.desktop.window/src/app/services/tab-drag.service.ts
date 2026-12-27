@@ -101,7 +101,11 @@ export class TabDragService {
 
   private groupAt(element: Element | null): TabGroup | null {
     const zone = element?.closest<HTMLElement>(Resources.dropGroupSelector) ?? null;
-    return Object.isNull(zone) ? null : this.layout.layout().group(Number(zone.dataset[Resources.dropGroupData]));
+    return Object.isNull(zone) ? null : this.groupOf(Number(zone.dataset[Resources.dropGroupData]));
+  }
+
+  private groupOf(id: number): TabGroup | null {
+    return this.layout.available().group(id) ?? this.layout.layout().group(id);
   }
 
   private targetAt(tab: Tab, element: Element, group: TabGroup | null, isOverRow: boolean, x: number, y: number): DropTarget | null {
@@ -119,7 +123,7 @@ export class TabDragService {
     const isBefore = icon.dataset[Resources.dropAxisData] === Resources.verticalOrientation ? y < bounds.top + bounds.height / 2 : !this.isAfter(icon, x);
     const encoded = String(icon.dataset[isBefore ? Resources.dropBeforeData : Resources.dropAfterData]);
     const separator = encoded.indexOf(Resources.dropTargetSeparator);
-    const group = this.layout.layout().group(Number(encoded.slice(0, separator)));
+    const group = this.groupOf(Number(encoded.slice(0, separator)));
     return Object.isNull(group) || !group.accepts(tab) ? null : new TabDropTarget(group.id, Number(encoded.slice(separator + 1)));
   }
 
