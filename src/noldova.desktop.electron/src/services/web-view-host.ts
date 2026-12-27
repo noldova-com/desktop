@@ -68,6 +68,7 @@ import { WebViewProfile } from "../models/web-view-profile.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
+import { WebViewUnboundPage } from "../models/web-view-unbound-page.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import type { LocalWindowStateStore } from "./local-window-state-store.js";
@@ -162,7 +163,7 @@ export class WebViewHost {
   private isFlushing: boolean = false;
   private claimed: OpenWebView | null = null;
   private attaching: OpenWebView | null = null;
-  private readonly unbound: Map<OpenWebView, number> = new Map();
+  private readonly unbound: Map<OpenWebView, WebViewUnboundPage> = new Map();
   private readonly workerRequests: WebViewWorkerRequests = new WebViewWorkerRequests();
   private readonly serviceWorkerScripts: WebViewServiceWorkerScripts = new WebViewServiceWorkerScripts();
   private readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => this.engine.now());
@@ -297,14 +298,7 @@ export class WebViewHost {
     const guest = this.engine.findGuest(Number(contentsId));
     if (Object.isNull(guest) || guest.hostId !== windowId || guest.partition !== open.partition || this.isBoundElsewhere(open, guest.contents.id))
       return null;
-    this.forget(open);
-    this.unbound.delete(open);
-    const previous = open.contents;
-    if (!Object.isNull(previous) && previous.id !== guest.contents.id)
-      this.remember(previous);
-    this.endToolsOfOther(open, guest.contents);
-    const isBound = await open.bindAsync(guest.contents);
-    return isBound && this.views.get(open.info.id) === open ? { [Resources.isAttachedField]: true } : null;
+    return await this.bindAsync(open, guest.contents) && this.views.get(open.info.id) === open ? { [Resources.isAttachedField]: true } : null;
   }
 
   public async keepAsync(windowId: number, views: unknown): Promise<boolean[]> {
@@ -467,7 +461,14 @@ export class WebViewHost {
 
   public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean {
     const open = this.find(windowId, module, view);
-    if (Object.isNull(open) || !Object.isNull(open.contents) || this.unbound.has(open))
+    if (Object.isNull(open))
+      return false;
+    const page = this.unbound.get(open);
+    if (!Object.isUndefined(page) && page.checkOverdue()) {
+      this.log(Resources.formatWebViewConnectedLate(open.info.module, open.info.id));
+      void this.bindAsync(open, page.contents);
+    }
+    if (!Object.isNull(open.contents) || !Object.isUndefined(page))
       return false;
     if (isLast !== true)
       return true;
@@ -1124,16 +1125,26 @@ export class WebViewHost {
     void open.bindAsync(contents, true);
   }
 
+  private bindAsync(open: OpenWebView, contents: IWebViewContents): Promise<boolean> {
+    this.forget(open);
+    this.unbound.delete(open);
+    const previous = open.contents;
+    if (!Object.isNull(previous) && previous.id !== contents.id)
+      this.remember(previous);
+    this.endToolsOfOther(open, contents);
+    return open.bindAsync(contents);
+  }
+
   private watchUnbound(open: OpenWebView, contents: IWebViewContents): void {
-    this.unbound.set(open, contents.id);
+    this.unbound.set(open, new WebViewUnboundPage(contents));
     const lose = (): void => {
-      if (this.unbound.get(open) !== contents.id || contents.isDestroyed())
+      if (this.unbound.get(open)?.contents !== contents || contents.isDestroyed())
         return;
       this.log(Resources.formatWebViewGuestLost(open.info.module, open.info.id));
       this.end(open);
     };
     contents.on(Resources.destroyedEvent, () => {
-      if (this.unbound.get(open) === contents.id)
+      if (this.unbound.get(open)?.contents === contents)
         this.unbound.delete(open);
     });
     contents.on(Resources.renderProcessGoneEvent, lose);

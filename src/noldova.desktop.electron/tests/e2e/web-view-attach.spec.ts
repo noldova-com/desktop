@@ -144,4 +144,34 @@ test.describe("web view attach", () => {
     expect(mainProcess.acceptFailures(closed)).toHaveLength(1);
     expect(await readGuestsAsync(mainProcess)).toHaveLength(1);
   });
+
+  test("a module's web views whose window misses that their pages are ready still connect, one loads the address that waits for it, and the log names both", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const url = `http://${host}:${portOf(server)}/attached`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await window.evaluate(() => document.addEventListener("dom-ready", event => event.stopImmediatePropagation(), true));
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      const views = [0, 1].map(t => window.locator(`[data-fixture-content=pages-view-${t}]`));
+      for (const view of views)
+        await expect(view).toHaveAttribute("data-view", /./);
+      const missed = await Promise.all(views.map(t => t.getAttribute("data-view")));
+      await PageBridgeFixture.payloadAsync(window, "pages.allow", [new URL(url).origin]);
+
+      const navigated = await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url });
+
+      expect(navigated).toEqual({ kind: "Started", origin: null });
+      await expect.poll(async () => (await Promise.all((await readGuestsAsync(mainProcess)).map(t => mainProcess.application.evaluate(({ webContents }, id) => webContents.fromId(id)?.getTitle(), t))))).toContain(title);
+      const connected = /^main: \S+ Web view (\S+) of pages had its page, but the window never said so, so the main process connected them\.$/u;
+      const named = (): (string | undefined)[] => mainProcess.failures.map(t => connected.exec(t)?.[1]).filter(t => !Object.isUndefined(t)).sort();
+      await expect.poll(named).toEqual([...missed].sort());
+      expect(mainProcess.acceptFailures(connected)).toHaveLength(2);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
 });

@@ -3133,6 +3133,10 @@ export class Resources {
     return `Web view ${view} of ${module} lost its page before the page could attach, so it was closed.`;
   }
 
+  public static formatWebViewConnectedLate(module: string, view: string): string {
+    return `Web view ${view} of ${module} had its page, but the window never said so, so the main process connected them.`;
+  }
+
   public static formatWebViewWithoutPage(module: string, view: string): string {
     return `Web view ${view} of ${module} got no page in time, so it was closed.`;
   }
