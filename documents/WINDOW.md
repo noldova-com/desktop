@@ -421,8 +421,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A query that starts with `>` searches the commands alone, for the text after it; `>` alone lists the recent commands, then every other command by title.
 - Up and Down move the selection and Enter opens the selected row; the footer says so, with "Type > for commands only" at its end.
 - Noldova Desktop's own sources come last, Commands and then Settings.
+  Settings lists what Settings offers at that moment, so a setting it leaves out isn't found, and an open search follows each change of it.
   Commands lists every enabled command and the main menu's rows; its recent items are the commands last run from the search, as many as the shared setting `desktop.recentCommandCount` asks, 5 by default.
   Settings lists every setting the Settings page shows, has no recent items, and opening one opens Settings at that setting.
+  A result whose setting is gone by then opens its page alone, and the one for the key bindings puts the focus on the first command's key.
 
 ### Search sources
 
@@ -465,7 +467,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Until the part registers it, the page shows the kit's spinner, and a page the active part never registered doesn't show; while the module is failed or blocked, or when its component fails to load, which the window reports, the page shows the module's failure card, and while the module is off or unavailable the page doesn't show.
   The settings of the modules that depend on its module and name the page's title as their `page` show after the component, in their groups, as on any page.
   Searching matches the page's title and those settings, and its result opens the page and shows the settings that match; `desktop.openSettings` with `{ "page": <name or title> }` opens Settings on a page.
-  With `"setting": <name>` beside `page`, it opens the page at that setting, brings it into view, marks it as a found one and puts the focus on its control; without `page`, `setting` does nothing.
+  With `"setting": <name>` beside `page`, it opens the page at that setting, brings it into view, marks it as a found one and puts the focus on its control, never on its Reset, or on the page list when the control can't take it; without `page`, `setting` does nothing.
   A page also gives Settings search the rows it draws itself, so a search finds them as it finds settings.
   The part gives them with its context's `setSettingsRows(page, rows)`, where `page` is a page its module declares and `rows` replaces the page's whole list, an empty list clearing it.
   Each row is a `SettingsRow(id, title, description?)`: `id` is unique on the page, written like a setting's name with the module's prefix, such as `notes.sync.runNow`, and `title` and the optional `description` are the text the row shows.
