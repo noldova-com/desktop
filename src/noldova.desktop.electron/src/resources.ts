@@ -658,8 +658,9 @@ export class Resources {
   public static readonly pdfViewerPage: string = `${Resources.pdfViewerAddress}index.html`;
   public static readonly pdfViewerAddresses: readonly string[] = [Resources.pdfViewerAddress, "chrome://resources/"];
   public static readonly xhrResource: string = "xhr";
-  public static readonly serviceWorkerHeader: string = "Service-Worker";
+  public static readonly serviceWorkerHeader: string = "service-worker";
   public static readonly serviceWorkerScript: string = "script";
+  public static readonly serviceWorkerPolicy: string = "connect-src http: https: data: blob:";
   public static readonly nullOrigin: string = "null";
   public static readonly webSocketResource: string = "webSocket";
   public static readonly pingToHeader: string = "ping-to";

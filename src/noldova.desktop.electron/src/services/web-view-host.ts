@@ -89,6 +89,7 @@ import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 import { WebViewPrivacyHeaders } from "./web-view-privacy-headers.js";
 import type { WebViewProfiles } from "./web-view-profiles.js";
+import { WebViewServiceWorkerScripts } from "./web-view-service-worker-scripts.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSessionRecord } from "./web-view-session-record.js";
 import type { WebViewSessionStore } from "./web-view-session-store.js";
@@ -162,6 +163,7 @@ export class WebViewHost {
   private attaching: OpenWebView | null = null;
   private readonly unbound: Map<OpenWebView, number> = new Map();
   private readonly workerRequests: WebViewWorkerRequests = new WebViewWorkerRequests();
+  private readonly serviceWorkerScripts: WebViewServiceWorkerScripts = new WebViewServiceWorkerScripts();
   private readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => this.engine.now());
 
   public constructor(
@@ -855,7 +857,7 @@ export class WebViewHost {
   }
 
   private judgeHeaders(partition: string, session: IWebViewSession, request: IWebViewRequest): IWebViewHeadersAnswer {
-    if (request.requestHeaders?.[Resources.serviceWorkerHeader] === Resources.serviceWorkerScript)
+    if (this.serviceWorkerScripts.note(request))
       return { cancel: true };
     const privacy = this.privacies.get(WebViewProfile.idOf(partition));
     const own = this.findByContents(request.webContentsId) ?? this.findPopUp(request.webContentsId);
@@ -941,7 +943,7 @@ export class WebViewHost {
     session.onBeforeSendHeaders((request, callback) => void cache.sendAsync(request, this.judgeHeaders(partition, session, request),
       this.findByContents(request.webContentsId)?.asksAnew === true).then(callback));
     session.onHeadersReceived((request, answer) => {
-      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(response));
+      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(this.serviceWorkerScripts.guard(request, response)));
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
       if (!Object.isNull(popUp))
@@ -964,6 +966,7 @@ export class WebViewHost {
     session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false, error = null) => {
       void cache.endAsync(requestId, error);
       this.workerRequests.endRequest(requestId);
+      this.serviceWorkerScripts.endRequest(requestId);
       const views = [...this.views.values()];
       for (const open of views.filter(t => Object.isUndefined(contentsId) ? t.partition === partition : t.contents?.id === contentsId))
         open.noteRequestEnd(requestId, isAborted, isBlocked);

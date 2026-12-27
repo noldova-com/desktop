@@ -1960,6 +1960,29 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async refusesTheCodeOfAServiceWorkerAndWouldAnswerItOnlyWithItsPolicyUntilTheRequestEnds(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const contentsId = WebViewHostTests.view(electron, 0).contents.id;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    const request = { id: 9, url: "https://example.com/sw.js", webContentsId: contentsId, resourceType: "script", requestHeaders: { "Service-Worker": "script" } };
+    const readPolicyAsync = async (): Promise<string> => JSON.stringify((await session.answerResponseAsync(request)).responseHeaders ?? null);
+
+    await session.requestAsync(request);
+    const isSent = await session.sendHeadersAsync(request);
+    const during = await readPolicyAsync();
+    session.endRequest(contentsId, 9);
+    await session.requestAsync(request);
+    const after = await readPolicyAsync();
+
+    Assert.isFalse(isSent);
+    Assert.areEqual(JSON.stringify({ "content-security-policy": ["connect-src http: https: data: blob:"] }), during);
+    Assert.areEqual("null", after);
+  }
+
+  @TestMethod
   public async judgesARequestThatNamesNoPageByEveryPageThatShowsTheOriginThatAsked(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { settings: true } }) });
     await WebViewHostTests.openAsync(electron);
