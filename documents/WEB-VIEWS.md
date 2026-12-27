@@ -374,14 +374,17 @@ A page that asks for full screen, such as from a video's button, fills the displ
   These keys are judged after the keys the module declares and the app's shortcuts, below, so a person's binding or a module's own key wins, and a held key keeps zooming.
 - The person also zooms the page under the mouse with the wheel: on Windows and Linux with Ctrl, as the engine reports it, and on macOS with Cmd, by the same steps and within the same limits as the keys.
   Up steps in and down steps out.
-- On macOS, Cmd works with a mouse wheel, one step for each notch, and with two fingers on a trackpad, one step for each 100 pixels they scroll:
+- On macOS, Cmd works with a mouse wheel and with two fingers on a trackpad:
   - The page, or the frame under the mouse, doesn't scroll meanwhile.
     A scroll that began with Cmd leaves the page where it is until it ends, even if Cmd goes up before.
-  - The engine doesn't tell when the fingers lift, and the scroll goes on by itself for a while.
-    The zoom stops almost at once: the host counts no more of a scroll that only gets slower, so one more step can follow at times, and two at most after a very fast flick.
-    A scroll that keeps its speed goes on zooming.
-    A page that is busy after a step gets the turns that came meanwhile as one, so several notches of a mouse wheel can then step once.
-  - A scroll that began without Cmd stays a scroll until it ends, so pressing Cmd while a page still scrolls zooms nothing.
+  - A wheel that tells its notches steps once for each.
+    One that tells only a distance, as a wheel that turns smoothly and a trackpad do, steps once for each 100 pixels, the first time after 50.
+    What is left counts on, also in the next scroll, so a slow or short scroll isn't lost; the other way, a step comes after 50 pixels again.
+  - One turn that the page hears steps once at most, however far it goes, as with Ctrl on Windows and Linux.
+    A page that is busy after a step gets the turns that came meanwhile as one, so several notches can then step once.
+  - The engine doesn't tell when the fingers lift, so a scroll that goes on by itself for a while zooms on too, up to the limit after a fast flick.
+  - A scroll that began without Cmd: with a mouse, pressing Cmd starts a new scroll, which zooms from there, also while the wheel spins on by itself.
+    With a trackpad it stays a scroll until it ends, so pressing Cmd while the page still scrolls zooms nothing.
   - Cmd counts once it is pressed with the app in front; with Cmd held down since another app was in front, the page scrolls.
     A page that is busy as Cmd goes down can scroll too, since it learns of Cmd only afterwards.
   - A page that handles the wheel itself, as a map does, comes first: with `preventDefault` in its `wheel` event it keeps the turn, and the view doesn't zoom.

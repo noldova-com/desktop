@@ -16,6 +16,7 @@ import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { ShellKeysFixture } from "./fixtures/shell-keys.fixture.ts";
+import { WheelRecording } from "../fixtures/wheel-recording.fixture.ts";
 
 const host = "127.0.0.1";
 const inPage = 60;
@@ -101,6 +102,17 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
   }, [sizes, modifiers, x, isWheel] as const);
 }
 
+function playAsync(mainProcess: MainProcessFixture, name: string): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, turns) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const begun = performance.now();
+    for (const { time, down } of turns) {
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, begun + time - performance.now())));
+      shown?.sendInputEvent({ type: "mouseWheel", x: 60, y: 30, deltaX: 0, deltaY: -down, wheelTicksY: -down / 40, hasPreciseScrollingDeltas: true, canScroll: true, modifiers: ["meta"] });
+    }
+  }, WheelRecording.read(name));
+}
+
 async function beginScrollAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
   const { window } = mainProcess;
   const place = await window.locator("webview").first().boundingBox();
@@ -142,6 +154,18 @@ test.describe("a page that zooms by the wheel", () => {
       await endScrollAsync(mainProcess);
     }
     await mainProcess.checkpointAsync("web-view-wheel-zoom");
+  });
+
+  test("zooms with Cmd and a mouse wheel that turns slowly, as recorded from a real one", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Other systems zoom with Ctrl.");
+    await openAsync(mainProcess, server);
+
+    await holdAsync(mainProcess, true);
+    await playAsync(mainProcess, "slow");
+    await expectZoomAsync(mainProcess, /^0\.(8|75)$/);
+    await holdAsync(mainProcess, false);
+    expect(await readFramesAsync(mainProcess, "scrollY")).toEqual([start, start]);
+    await mainProcess.checkpointAsync("web-view-wheel-recorded");
   });
 
   test("leaves a scroll to the page without Cmd, one that began before Cmd, and one the page takes itself", async ({ mainProcess, server }) => {
