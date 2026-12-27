@@ -146,8 +146,8 @@ export class MigratedDatabase implements Disposable {
         throw new DatabaseBusyException(this.file);
       throw error;
     }
-    await this.reads.pauseAsync();
-    if (this.read(Resources.truncateLogStatement)?.[Resources.busyColumn] === Resources.checkpointBusy)
+    const checkpoint = await this.reads.runBetweenReadsAsync(() => this.read(Resources.truncateLogStatement));
+    if (checkpoint?.[Resources.busyColumn] === Resources.checkpointBusy)
       throw new DatabaseBusyException(this.file);
   }
 

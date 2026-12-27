@@ -6,18 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rename } from "node:fs/promises";
+import { realpath, rename } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import type { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseDamagedException, DataDirectory, ModuleDatabase, ReadNotFinishedException } from "@noldova/desktop.runtime";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { DatabaseDamagedException, DatabaseIoException, DataDirectory, ModuleDatabase, ReadNotFinishedException } from "@noldova/desktop.runtime";
 
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { FailingReadThreadFixture } from "../../fixtures/failing-read-thread.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
+import { ReadOrderFixture } from "../../fixtures/read-order.fixture.js";
 import { RefusedThreadFixture } from "../../fixtures/refused-thread.fixture.js";
+import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WorkerAnswersFixture } from "../../fixtures/worker-answers.fixture.js";
@@ -119,7 +122,7 @@ export class BackgroundReadsTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     using database = await BackgroundReadsTests.openAsync(directory);
-    const file = directory.locateModuleDatabase("notes");
+    const file = await realpath(directory.locateModuleDatabase("notes"));
 
     await database.readAllAsync(BackgroundReadsTests.TITLES);
     const running = Assert.throwsAsync(() => database.readAllAsync(BackgroundReadsTests.COUNT_TO, [BackgroundReadsTests.LONG_COUNT]), ReadNotFinishedException);
@@ -176,15 +179,102 @@ export class BackgroundReadsTests {
   }
 
   @TestMethod
+  public async emptiesTheLogTwiceAfterOneReadThoughNoOtherFollows(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await BackgroundReadsTests.openAsync(new DataDirectory(folder.path));
+    using answers = new WorkerAnswersFixture();
+    let reclaimed = 0;
+
+    answers.isHolding = true;
+    const read = database.readAllAsync(BackgroundReadsTests.ECHO, ["only"]);
+    await WaitFixture.reachAsync("the answer", () => answers.heldCount === 1);
+    const reclaiming = (async (): Promise<void> => {
+      await database.reclaimSpaceAsync();
+      reclaimed++;
+      await database.reclaimSpaceAsync();
+      reclaimed++;
+    })();
+    await WaitFixture.isPendingAsync(reclaiming);
+    const before = reclaimed;
+    answers.release();
+    await WaitFixture.reachAsync("the second emptying of the log", () => reclaimed === 2);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual("only", BackgroundReadsTests.titlesOf(await read));
+  }
+
+  @TestMethod
+  public async startsNoReadBeforeTheLogIsEmptiedWhetherItsThreadIsIdleOrFails(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await BackgroundReadsTests.openAsync(new DataDirectory(folder.path));
+    const workers: Worker[] = [];
+    using _watch = new WorkerWatchFixture(t => workers.push(t));
+    using order = new ReadOrderFixture();
+
+    await database.readAllAsync(BackgroundReadsTests.ECHO, ["warm"]);
+    const idle = database.reclaimSpaceAsync();
+    const afterIdle = await database.readAllAsync(BackgroundReadsTests.ECHO, ["after idle"]);
+    await idle;
+    const idleSteps = order.steps.splice(0).join();
+    const running = Assert.throwsAsync(() => database.readAllAsync(BackgroundReadsTests.COUNT_TO, [BackgroundReadsTests.LONG_COUNT]), ReadNotFinishedException);
+    const failing = database.reclaimSpaceAsync();
+    const afterFailure = database.readAllAsync(BackgroundReadsTests.ECHO, ["after failure"]);
+    await workers[0]?.terminate();
+    await running;
+    await failing;
+
+    Assert.areEqual("after idle,after failure", BackgroundReadsTests.titlesOf([...afterIdle, ...await afterFailure]));
+    Assert.areEqual("read,checkpoint,read", idleSteps);
+    Assert.areEqual("read,checkpoint,read", order.steps.join());
+  }
+
+  @TestMethod
+  @TestData("BEGIN")
+  @TestData("SAVEPOINT kept")
+  public async refusesAReadThatLeavesATransactionOpenAndSeesTheNewestCommitInTheNext(statement: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await BackgroundReadsTests.openAsync(new DataDirectory(folder.path));
+
+    const failure = await Assert.throwsAsync(() => database.readAllAsync(statement), Error);
+    const before = await database.readAllAsync(BackgroundReadsTests.TITLES);
+    database.run(BackgroundReadsTests.ADD, "First");
+    const after = await database.readAllAsync(BackgroundReadsTests.TITLES);
+
+    Assert.areEqual("A read in the background can't leave a transaction open.", failure.message);
+    Assert.areEqual(0, before.length);
+    Assert.areEqual("First", BackgroundReadsTests.titlesOf(after));
+  }
+
+  @TestMethod
+  public async readsWithTheValuesItWasAskedWithThoughTheyChangeBeforeItsTurn(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await BackgroundReadsTests.openAsync(new DataDirectory(folder.path));
+    using answers = new WorkerAnswersFixture();
+    const bytes = new Uint8Array([1]);
+    const values = ["asked", bytes];
+
+    answers.isHolding = true;
+    const first = database.readAllAsync(BackgroundReadsTests.ECHO, ["first"]);
+    const queued = database.readAllAsync("SELECT ? || hex(?) AS title", values);
+    await WaitFixture.reachAsync("the first answer", () => answers.heldCount === 1);
+    values[0] = "changed";
+    bytes[0] = 2;
+    answers.isHolding = false;
+    answers.release();
+
+    Assert.areEqual("first,asked01", BackgroundReadsTests.titlesOf([...await first, ...await queued]));
+  }
+
+  @TestMethod
   public async startsANewThreadAfterOneEndedDuringAReadOrBetweenTwo(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using database = await BackgroundReadsTests.openAsync(new DataDirectory(folder.path));
     const workers: Worker[] = [];
 
     using _first = new WorkerWatchFixture(t => workers.push(t));
+    await database.readAllAsync(BackgroundReadsTests.ECHO, ["warm"]);
     const running = Assert.throwsAsync(() => database.readAllAsync(BackgroundReadsTests.COUNT_TO, [BackgroundReadsTests.LONG_COUNT]), ReadNotFinishedException);
     const next = database.readAllAsync(BackgroundReadsTests.ECHO, ["next"]);
-    await WaitFixture.reachAsync("the first thread", () => workers.length === 1);
     using _second = new WorkerWatchFixture(t => workers.push(t));
     await workers[0]?.terminate();
     const ended = await running;
@@ -248,6 +338,30 @@ export class BackgroundReadsTests {
 
     Assert.areEqual("Notes's database is damaged. 26", `${failure.message} ${failure.errcode}`);
     Assert.areEqual(failure, met[0]);
+  }
+
+  @TestMethod
+  public async saysThatTheDiskFailedAsAReadOnTheMainThreadDoesAndGoesOnReading(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const met: DatabaseDamagedException[] = [];
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", [ModuleDatabaseFixture.NOTES], undefined, undefined, undefined, undefined, "Notes", t => met.push(t));
+    let expected: DatabaseIoException;
+    {
+      using _failure = new SqliteIoFailureFixture("notes.sqlite");
+      expected = Assert.throws(() => database.readAll(BackgroundReadsTests.TITLES), DatabaseIoException);
+    }
+    let failure: DatabaseIoException;
+    {
+      using _thread = new FailingReadThreadFixture();
+      failure = await Assert.throwsAsync(() => database.readAllAsync(BackgroundReadsTests.TITLES), DatabaseIoException);
+    }
+    const rows = await database.readAllAsync(BackgroundReadsTests.ECHO, ["next"]);
+
+    Assert.areEqual(266, failure.errcode);
+    Assert.areEqual([expected.message, expected.file, expected.code, expected.errcode, expected.errstr].join(),
+      [failure.message, failure.file, failure.code, failure.errcode, failure.errstr].join());
+    Assert.areEqual(0, met.length);
+    Assert.areEqual("next", BackgroundReadsTests.titlesOf(rows));
   }
 
   private static openAsync(directory: DataDirectory): Promise<ModuleDatabase> {

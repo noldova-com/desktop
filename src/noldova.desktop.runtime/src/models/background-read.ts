@@ -20,7 +20,7 @@ export class BackgroundRead {
 
   public constructor(statement: string, values: readonly SQLInputValue[], signal: AbortSignal, onAborted: (read: BackgroundRead) => void) {
     this.statement = statement;
-    this.values = values;
+    this.values = structuredClone(values);
     this.signal = signal;
     this.abort = () => {
       onAborted(this);

@@ -9712,19 +9712,21 @@ export interface IModuleDatabase {
    *
    * One thread runs a database's reads, one after another in the order they were asked for. It sees everything that was committed when it
    * started the read, and nothing of a transaction that was still open then. Its connection only reads, so a statement that changes the
-   * database fails. It knows no function that {@link IModuleDatabase.addFunction} added.
+   * database fails. One that leaves a transaction open, such as `BEGIN`, fails too and is rolled back, so the next read sees what was
+   * committed since. It knows no function that {@link IModuleDatabase.addFunction} added.
    *
    * An aborted `signal` rejects the promise at once with the signal's reason. A read that hasn't started is then never run. One that has goes on
    * to its end in the thread, since nothing can interrupt it, and the next read waits for that. When the module's part deactivates, every read
    * without an answer is refused, and the database closes only once the thread has ended its query. Keep a query to seconds for both reasons.
    *
-   * All rows are copied from the thread at once, so ask for few, such as with a `LIMIT`; a short query is quicker with {@link IModuleDatabase.readAll}.
+   * The values are copied when you ask, so you can change them afterwards. All rows are copied from the thread at once, so ask for few, such as
+   * with a `LIMIT`; a short query is quicker with {@link IModuleDatabase.readAll}.
    *
    * @param statement The SQL statement, with `?` placeholders.
    * @param values The placeholders' values, in order; none by default.
    * @param signal Stops the read when it aborts; it is never stopped by default.
    * @returns A promise of the rows, in the query's order.
-   * @throws Error As the rejection of the promise, when the statement fails.
+   * @throws Error As the rejection of the promise, when the statement fails or leaves a transaction open.
    * @throws {ReadNotFinishedException} As the rejection of the promise, when the database closes first or the thread ends.
    * @throws {DatabaseDamagedException} As the rejection of the promise, when the database is damaged.
    * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read the database's files; the message names the file and SQLite's code.

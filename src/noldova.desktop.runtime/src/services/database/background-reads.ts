@@ -23,7 +23,7 @@ export class BackgroundReads {
   private readonly prepare: () => void;
   private readonly describe: (error: unknown) => unknown;
   private readonly waiting: BackgroundRead[] = [];
-  private readonly pauses: PromiseWithResolvers<void>[] = [];
+  private readonly turns: (() => void)[] = [];
   private state: Int32Array = BackgroundReads.createState();
   private worker: Worker | null = null;
   private running: BackgroundRead | null = null;
@@ -47,12 +47,19 @@ export class BackgroundReads {
     return await read.rows;
   }
 
-  public async pauseAsync(): Promise<void> {
+  public async runBetweenReadsAsync<T>(action: () => T): Promise<T> {
     if (Object.isNull(this.running))
-      return;
-    const pause = Promise.withResolvers<void>();
-    this.pauses.push(pause);
-    await pause.promise;
+      return action();
+    const turn = Promise.withResolvers<T>();
+    this.turns.push(() => {
+      try {
+        turn.resolve(action());
+      }
+      catch (error) {
+        turn.reject(error);
+      }
+    });
+    return await turn.promise;
   }
 
   public async endAsync(): Promise<void> {
@@ -71,7 +78,8 @@ export class BackgroundReads {
     if (Object.isNull(worker))
       return;
     this.worker = null;
-    this.endPauses();
+    this.running = null;
+    queueMicrotask(() => this.runTurns());
     worker.postMessage(null);
     Atomics.compareExchange(this.state, Resources.flushStateIndex, Resources.flushWaiting, Resources.flushStopped);
     Atomics.wait(this.state, Resources.flushStateIndex, Resources.flushRunning);
@@ -98,6 +106,7 @@ export class BackgroundReads {
 
   private goOn(): void {
     this.running = null;
+    this.runTurns();
     for (let read = this.waiting.shift(); !Object.isUndefined(read); read = this.waiting.shift())
       try {
         const worker = this.worker ??= this.open();
@@ -124,6 +133,8 @@ export class BackgroundReads {
         timeout: Resources.databaseBusyTimeout,
         details: [Resources.nodeErrorCodeField, Resources.errorCodeField, Resources.errorTextField],
         state: this.state,
+        transactionLeft: Resources.readLeftTransaction,
+        rollback: Resources.rollbackStatement,
         stateIndex: Resources.flushStateIndex,
         waiting: Resources.flushWaiting,
         running: Resources.flushRunning,
@@ -140,21 +151,13 @@ export class BackgroundReads {
       read.finish(answer.rows);
     else
       read.refuse(this.describe(DatabaseIo.describe(Object.assign(answer.failure, answer.details), this.file)));
-    const goOn = (): void => {
-      if (worker === this.worker)
-        this.goOn();
-    };
-    if (this.pauses.length === 0)
-      goOn();
-    else {
-      this.endPauses();
-      setImmediate(goOn);
-    }
+    if (worker === this.worker)
+      this.goOn();
   }
 
-  private endPauses(): void {
-    for (const pause of this.pauses.splice(0))
-      pause.resolve();
+  private runTurns(): void {
+    for (const turn of this.turns.splice(0))
+      turn();
   }
 
   private fail(worker: Worker, reason: string, error?: unknown): void {
@@ -162,7 +165,6 @@ export class BackgroundReads {
       return;
     this.worker = null;
     this.running?.refuse(new ReadNotFinishedException(this.file, reason, new ExceptionOptions(error)));
-    this.endPauses();
     this.goOn();
   }
 }

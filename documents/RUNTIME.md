@@ -469,7 +469,7 @@ SQLite holds every durable record.
   A module runs a query that would hold the runtime for long with its database's `readAllAsync`.
   A second thread of the runtime's then runs it with a connection of its own that is opened read-only, so a statement that writes fails.
   Each database has at most one such thread, which starts with the first read and is kept; the reads wait in the runtime and go to it one at a time, so one whose signal aborts before its turn is never run.
-  A read sees what was committed when it started; while it runs, the log can't be emptied, so the background saves leave the log as it is, and `reclaimSpaceAsync` waits for its end before it empties the log.
+  A read sees what was committed when it started; while it runs, the log can't be emptied, so the background saves leave the log as it is, and `reclaimSpaceAsync` waits for its end and empties the log before the next read starts.
   When the module deactivates, at quit, when it is turned off and before a restore, the runtime refuses the reads without an answer with `ReadNotFinishedException` and waits for the thread to end its query and close its connection before it closes the database; other modules run on meanwhile.
   Node.js can't interrupt a statement that runs, so a long query holds that close; the app's stop limit ends it with the process.
   When the thread fails, the read it ran is refused, and the next one starts a new thread.

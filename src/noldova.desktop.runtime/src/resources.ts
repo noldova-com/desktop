@@ -514,8 +514,13 @@ export class Resources {
     "  const answer = read => {",
     "    try {",
     "      database ??= new DatabaseSync(workerData.file, { readOnly: true, timeout: workerData.timeout });",
-    "      return { rows: database.prepare(read.statement).all(...read.values), failure: null, details: {} };",
+    "      const rows = database.prepare(read.statement).all(...read.values);",
+    "      if (database.isTransaction)",
+    "        throw new Error(workerData.transactionLeft);",
+    "      return { rows, failure: null, details: {} };",
     "    } catch (error) {",
+    "      if (database?.isTransaction)",
+    "        database.exec(workerData.rollback);",
     "      return { rows: [], failure: error, details: Object.fromEntries(workerData.details.filter(t => t in error).map(t => [t, error[t]])) };",
     "    }",
     "  };",
@@ -528,6 +533,7 @@ export class Resources {
     "}"
   ].join("\n");
   public static readonly databaseClosing: string = "the database is closing";
+  public static readonly readLeftTransaction: string = "A read in the background can't leave a transaction open.";
   public static readonly rewriteWatchScript: string = [
     "const { spawn } = require('node:child_process');",
     "const { parentPort, workerData } = require('node:worker_threads');",
