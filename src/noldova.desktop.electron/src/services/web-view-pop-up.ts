@@ -27,6 +27,7 @@ import { Resources } from "../resources.js";
 import { WebViewContentsRules } from "./web-view-contents-rules.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
+import { WebViewLocalAccess } from "./web-view-local-access.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 import type { WebViewPopUpFilter } from "./web-view-pop-up-filter.js";
 import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
@@ -58,6 +59,7 @@ export class WebViewPopUp {
   private readonly name: string;
   private readonly smallVideo: WebViewSmallVideo;
   private readonly securityKey: WebViewSecurityKey;
+  private readonly local: WebViewLocalAccess;
   private readonly redirects: Set<number> = new Set();
   private readonly replays: IKeyStroke[] = [];
   private readonly attached: Promise<boolean>;
@@ -82,7 +84,9 @@ export class WebViewPopUp {
     closed: () => void,
     log: (text: string) => void,
     smallVideo: WebViewSmallVideo,
-    securityKey: WebViewSecurityKey) {
+    securityKey: WebViewSecurityKey,
+    offersLocal: boolean) {
+    this.local = new WebViewLocalAccess(check, offersLocal);
     this.smallVideo = smallVideo;
     this.securityKey = securityKey;
     this.window = window;
@@ -123,16 +127,18 @@ export class WebViewPopUp {
     const policy = this.readPolicy();
     if (isPage || request.resourceType === Resources.subFrameResource)
       this.noteAddress(request.url);
-    const allows = await this.attached && !this.isClosed && this.allows(request, policy) && await this.connectsAsync(request.url, policy, isPage || request.resourceType === Resources.subFrameResource);
+    const local = WebViewLocalAccess.listed(this.local.judge(request, this.redirects.has(request.id), policy));
+    const allows = await this.attached && !this.isClosed && this.allows(request, policy, local)
+      && await this.connectsAsync(request.url, WebViewPopUp.join(policy, local), !Object.isNull(policy.permission), isPage || request.resourceType === Resources.subFrameResource);
     const [answer] = allows
       ? await Promise.all([this.filter.judgeAsync(request), isPage ? this.privacyGuard.prepareAsync(contents, request.url, false, this.redirects.has(request.id)) : undefined])
       : [{ cancel: true }];
-    if (!answer.cancel && !this.isClosed && this.allows(request, this.readPolicy()))
+    if (!answer.cancel && !this.isClosed && this.allows(request, this.readPolicy(), local))
       return answer;
     this.redirects.delete(request.id);
-    this.filter.noteRequestEnd(request.id);
+    this.noteRequestEnd(request.id);
     if (isPage && !this.isClosed)
-      this.refusePage(request.url);
+      this.refusePage(request.url, local);
     return { cancel: true };
   }
 
@@ -150,6 +156,8 @@ export class WebViewPopUp {
     if (this.isClosed)
       return { cancel: true };
     this.filter.startCommit(request);
+    if (isPage)
+      this.local.noteAnswer(request.id);
     if (isRuled)
       return { cancel: false };
     this.log(Resources.formatWebViewPageWithoutDialogs(this.name));
@@ -162,6 +170,7 @@ export class WebViewPopUp {
   }
 
   public noteRequestEnd(requestId: number): void {
+    this.local.endRequest(requestId);
     this.filter.noteRequestEnd(requestId);
   }
 
@@ -179,38 +188,40 @@ export class WebViewPopUp {
       this.window.close();
   }
 
-  private refusePage(url: string): void {
+  private refusePage(url: string, local: readonly string[]): void {
     this.log(Resources.formatWebViewPopUpPageRefused(this.name));
     const { origin, protocol } = new URL(url);
     const policy = this.readPolicy();
-    if (!Resources.webViewSchemes.includes(protocol) || this.check.allowsNavigation(origin, policy.origins, false, !Object.isNull(policy.permission)))
+    if (!Resources.webViewSchemes.includes(protocol) || !Object.isNull(this.local.offersPage(url, policy))
+      || this.check.allowsNavigation(origin, WebViewPopUp.join(policy, local), false, !Object.isNull(policy.permission)))
       return;
     this.close();
     this.noteRefusal(origin);
   }
 
-  private allows(request: IWebViewRequest, policy: WebViewNavigationPolicy): boolean {
+  private allows(request: IWebViewRequest, policy: WebViewNavigationPolicy, local: readonly string[]): boolean {
+    const origins = WebViewPopUp.join(policy, local);
     const isPublic = !Object.isNull(policy.permission);
     const isFrame = request.resourceType === Resources.subFrameResource;
-    return isFrame || request.resourceType === Resources.mainFrameResource ? this.check.allowsNavigation(request.url, policy.origins, isFrame, isPublic)
-      : this.check.allowsRequest(request.url, policy.origins, isPublic);
+    return isFrame || request.resourceType === Resources.mainFrameResource ? this.check.allowsNavigation(request.url, origins, isFrame, isPublic)
+      : this.check.allowsRequest(request.url, origins, isPublic);
   }
 
-  private async connectsAsync(url: string, policy: WebViewNavigationPolicy, isDocument: boolean): Promise<boolean> {
+  private async connectsAsync(url: string, origins: readonly string[], isPublic: boolean, isDocument: boolean): Promise<boolean> {
     const parsed = new URL(url);
     if (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol))
       return true;
     const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
-    if (addresses.length === 0 && !Object.isNull(policy.permission)
-      && !(isDocument ? this.check.allowsNavigation(url, policy.origins, false) : this.check.allowsRequest(url, policy.origins)))
+    if (addresses.length === 0 && isPublic
+      && !(isDocument ? this.check.allowsNavigation(url, origins, false) : this.check.allowsRequest(url, origins)))
       return false;
-    return addresses.every(t => this.check.allowsConnection(url, policy.origins, t));
+    return addresses.every(t => this.check.allowsConnection(url, origins, t));
   }
 
   private async reachesAsync(request: IWebViewRequest): Promise<boolean> {
     const ip = request.ip ?? String.empty;
-    return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, this.readPolicy().origins, ip)
+    return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, WebViewPopUp.join(this.readPolicy(), WebViewLocalAccess.listed(this.local.find(request))), ip)
       || await this.session.resolveProxyAsync(request.url).catch(() => Resources.directProxy) !== Resources.directProxy;
   }
 
@@ -240,6 +251,8 @@ export class WebViewPopUp {
     contents.on(Resources.willFrameNavigateEvent, navigation => {
       if (navigation.url.startsWith(Resources.pdfViewerAddress) && !WebViewPdfViewer.allowsNavigation(navigation))
         navigation.preventDefault();
+      else
+        this.local.startNavigation(navigation, this.local.findNavigation(navigation, this.readPolicy()));
     });
     contents.on(Resources.beforeInputEvent, (event, input) => {
       if (!this.takesKey(event, input))
@@ -257,6 +270,7 @@ export class WebViewPopUp {
     });
     contents.on(Resources.didNavigateEvent, (_event, url) => {
       this.siteUse.noteDocument(contents, url ?? contents.getURL());
+      this.local.noteShown(url ?? contents.getURL());
       this.privacyGuard.noteNavigation(contents);
       this.window.showOrigin();
     });
@@ -264,7 +278,11 @@ export class WebViewPopUp {
       this.noteAddress(url);
       this.window.showOrigin();
     });
-    contents.on(Resources.didStopLoadingEvent, () => void this.privacyGuard.noteStopAsync(contents, false));
+    contents.on(Resources.didStopLoadingEvent, () => {
+      if (!contents.isLoading())
+        this.local.endLoad();
+      void this.privacyGuard.noteStopAsync(contents, false);
+    });
     contents.on(Resources.renderProcessGoneEvent, () => this.close());
     contents.on(Resources.destroyedEvent, () => this.end());
     contents.debugger.on(Resources.messageEvent, (_event, method, params, sessionId) => {
@@ -315,6 +333,7 @@ export class WebViewPopUp {
       return;
     this.isClosed = true;
     this.redirects.clear();
+    this.local.clear();
     this.privacyGuard.reset();
     this.printGuard.reset();
     this.smallVideo.reset();
@@ -322,6 +341,10 @@ export class WebViewPopUp {
     this.siteUse.forgetDocument();
     this.filter.end();
     this.closed();
+  }
+
+  private static join(policy: WebViewNavigationPolicy, local: readonly string[]): readonly string[] {
+    return Object.isNull(policy.permission) ? policy.origins : [...policy.origins, ...local];
   }
 
   private static isSameStroke(replayed: IKeyStroke, pressed: IKeyStroke): boolean {

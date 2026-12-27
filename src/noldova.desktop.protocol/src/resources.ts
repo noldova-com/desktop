@@ -501,6 +501,7 @@ export class Resources {
   public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly isProxiedField: string = "isProxied";
   public static readonly fromLinkField: string = "fromLink";
+  public static readonly formField: string = "form";
   public static readonly requestField: string = "request";
   public static readonly paramsField: string = "params";
   public static readonly isCutField: string = "isCut";

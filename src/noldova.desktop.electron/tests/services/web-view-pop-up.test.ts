@@ -53,8 +53,11 @@ class PopUpHarness {
   public filterScript: string | null = null;
   public closings: number = 0;
   public popUp: WebViewPopUp | null = null;
+  public ports: readonly number[] = [];
+  private readonly offersLocal: boolean;
 
-  public constructor() {
+  public constructor(offersLocal: boolean = false) {
+    this.offersLocal = offersLocal;
     this.session.addresses.set("example.com", ["93.184.215.14"]);
     this.session.addresses.set("example.net", ["93.184.215.15"]);
     this.session.addresses.set("intranet.example.org", ["10.0.0.5"]);
@@ -69,7 +72,7 @@ class PopUpHarness {
       signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
     });
     const log = (text: string): number => this.logs.push(text);
-    this.popUp = new WebViewPopUp("4", this.window, this.session, new WebViewOriginCheck(), () => this.policy, t => this.shortcuts.includes(t.key),
+    this.popUp = new WebViewPopUp("4", this.window, this.session, new WebViewOriginCheck([], this.ports), () => this.policy, t => this.shortcuts.includes(t.key),
       (t, answer) => {
         this.presses.push(t.key);
         this.answers.push(answer);
@@ -77,7 +80,7 @@ class PopUpHarness {
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
       new WebViewSiteUse(true, t => this.uses.push(t), this.sound), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
-      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, log));
+      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, log), this.offersLocal);
     return this.popUp;
   }
 
@@ -202,6 +205,89 @@ export class WebViewPopUpTests {
     Assert.areEqual("0,1,1", [before, harness.window.closes, harness.closings].join(","));
     Assert.areEqual(origin, harness.refusals.join(","));
     Assert.isFalse(harness.logs.some(t => t.includes("example.") || t.includes("10.0.0.5")));
+  }
+
+  @TestMethod
+  public async followsASignInBackToALocalAddressAndGivesItsPageThatOriginAlone(): Promise<void> {
+    const harness = new PopUpHarness(true);
+    harness.policy = new WebViewNavigationPolicy([], Symbol());
+    const popUp = harness.start();
+    const back = "http://127.0.0.1:1455/callback?code=1";
+    const part = (id: number, url: string, initiatorOrigin: string, ip: string = String.empty): IWebViewRequest =>
+      ({ id, url, webContentsId: 21, resourceType: "image", initiatorOrigin, ip });
+    const judgeAsync = async (request: IWebViewRequest): Promise<boolean> => !(await popUp.judgeRequestAsync(request)).cancel;
+    const own = new FakeWebViewFrame(1, "http://127.0.0.1:1455");
+    const frame = new FakeWebViewFrame(2, "null", own);
+
+    await judgeAsync(PopUpHarness.page("https://example.com/sign-in"));
+    popUp.noteRedirect({ id: 1, webContentsId: 21, url: "https://example.com/sign-in", redirectURL: back });
+    const page = [await judgeAsync(PopUpHarness.page(back)), !(await popUp.judgeResponseAsync({ ...PopUpHarness.page(back), ip: "127.0.0.1" })).cancel];
+    harness.contents.show(back);
+    harness.contents.emit("did-stop-loading");
+    const image = part(2, "http://127.0.0.1:1455/a.png", "http://127.0.0.1:1455", "127.0.0.1");
+    const parts = [await judgeAsync(image), !(await popUp.judgeResponseAsync(image)).cancel, await judgeAsync(part(3, "http://127.0.0.1:1455/a.png", "https://example.com")),
+      await judgeAsync(part(4, "http://127.0.0.1:1456/a.png", "http://127.0.0.1:1455"))];
+    const isFramePrevented = harness.contents.navigateFrame("http://127.0.0.1:1455/menu", false, frame, own);
+    const menu = await judgeAsync({ id: 5, url: "http://127.0.0.1:1455/menu", webContentsId: 21, resourceType: "subFrame", frame });
+    harness.policy = new WebViewNavigationPolicy([]);
+    const listed = [await judgeAsync({ ...image, id: 6 }), await judgeAsync(PopUpHarness.page(back, 7))];
+
+    Assert.areEqual("true,true", page.join(","));
+    Assert.areEqual("true,true,false,false", parts.join(","));
+    Assert.areEqual("false,true", [isFramePrevented, menu].join(","));
+    Assert.areEqual("false,false,1", [...listed, harness.window.closes].join(","));
+  }
+
+  @TestMethod
+  @TestData("another app", "http://127.0.0.1:1455/", false)
+  @TestData("a name of the local network", "http://nas/", true)
+  @TestData("a link-local address", "http://169.254.1.1/", true)
+  public async closesWhenItsPageLeadsToALocalAddressItMayNotOpen(_name: string, url: string, isBrowser: boolean): Promise<void> {
+    const harness = new PopUpHarness(isBrowser);
+    harness.policy = new WebViewNavigationPolicy([], Symbol());
+
+    const answer = await harness.start().judgeRequestAsync(PopUpHarness.page(url));
+
+    Assert.isTrue(answer.cancel);
+    Assert.areEqual(String([1, new URL(url).origin]), String([harness.window.closes, harness.refusals.join(",")]));
+    Assert.areEqual(0, harness.session.lookedUp.length);
+  }
+
+  @TestMethod
+  public async refusesAPublicNameThatLeadsToThisComputerAlsoAfterARedirect(): Promise<void> {
+    const harness = new PopUpHarness(true);
+    harness.policy = new WebViewNavigationPolicy([], Symbol());
+    harness.session.addresses.set("example.org", ["127.0.0.1"]);
+    const popUp = harness.start();
+    const url = "http://example.org:1455/";
+    const opensAsync = async (id: number): Promise<boolean> =>
+      !(await popUp.judgeRequestAsync(PopUpHarness.page(url, id))).cancel && !(await popUp.judgeResponseAsync({ ...PopUpHarness.page(url, id), ip: "127.0.0.1" })).cancel;
+
+    const opened = [await opensAsync(2)];
+    await popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in"));
+    popUp.noteRedirect({ id: 1, webContentsId: 21, url: "https://example.com/sign-in", redirectURL: url });
+    opened.push(await opensAsync(1));
+
+    Assert.areEqual("false,false", opened.join(","));
+  }
+
+  @TestMethod
+  @TestData("its number", "http://127.0.0.1:4600/")
+  @TestData("another loopback number", "http://127.0.0.2:4600/")
+  @TestData("its number in the newer form", "http://[::1]:4600/")
+  @TestData("its number within the newer form", "http://[::ffff:127.0.0.1]:4600/")
+  @TestData("localhost", "http://localhost:4600/")
+  @TestData("localhost with a dot", "http://localhost.:4600/")
+  @TestData("a name under localhost", "http://x.localhost:4600/")
+  public async staysOpenAtAPortOfTheAppAsAtOneWhereNothingListens(_name: string, url: string): Promise<void> {
+    const harness = new PopUpHarness(true);
+    harness.ports = [4600];
+    harness.policy = new WebViewNavigationPolicy([], Symbol());
+
+    const answer = await harness.start().judgeRequestAsync(PopUpHarness.page(url));
+
+    Assert.isTrue(answer.cancel);
+    Assert.areEqual("0,", [harness.window.closes, harness.refusals.join(",")].join(","));
   }
 
   @TestMethod

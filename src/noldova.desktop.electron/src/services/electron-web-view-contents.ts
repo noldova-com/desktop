@@ -23,6 +23,7 @@ import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js"
 import { WebViewBoxRequest } from "../models/web-view-box-request.js";
 import { WebViewHistory } from "../models/web-view-history.js";
 import { WebViewMouseCommand } from "../models/web-view-mouse-command.js";
+import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
@@ -45,8 +46,12 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.debugger = page.debugger;
   }
 
-  public loadURL(url: string): Promise<void> {
-    return this.page.loadURL(url);
+  public loadURL(url: string, form: WebViewSentForm | null = null): Promise<void> {
+    return Object.isNull(form) ? this.page.loadURL(url)
+      : this.page.loadURL(url, {
+        postData: form.body.map(t => ({ type: Resources.rawDataType, bytes: Buffer.from(t) })),
+        extraHeaders: `${Resources.contentTypeHeader}: ${form.contentType}`
+      });
   }
 
   public startProcess(): void {

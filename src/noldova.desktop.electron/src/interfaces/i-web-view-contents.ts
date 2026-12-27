@@ -27,13 +27,14 @@ import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
 import type { IWindowNavigation } from "./i-window-navigation.js";
 import type { IWindowOpenDetails } from "./i-window-open-details.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
+import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 
 export interface IWebViewContents {
   readonly id: number;
   readonly debugger: IWebViewDebugger;
 
-  loadURL(url: string): Promise<void>;
+  loadURL(url: string, form?: WebViewSentForm | null): Promise<void>;
   startProcess(): void;
   getURL(): string;
   getTitle(): string;
