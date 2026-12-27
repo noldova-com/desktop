@@ -637,6 +637,33 @@ export class QuitFlowTests {
     }
   }
 
+  @TestMethod
+  @TestData("asks", false)
+  @TestData("waits", false)
+  @TestData("asks", true)
+  public async keepsTheLastWindowOpenWhenItsCloseCancelsTheQuitThatAsksAboutWorkUnlessTheAppStaysWithoutWindows(state: string, keepsRunning: boolean): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.busy.push(true);
+    host.prompt = prompt;
+    host.keepsRunning = keepsRunning;
+    const asker = new QuitCoordinator(() => Promise.resolve(new WorkReport(["Indexing"], 1)));
+    const flow = new QuitFlow(host, asker);
+
+    const quit = flow.quitAsync();
+    await Condition.waitAsync(() => prompt.shown.length === 1);
+    if (state === "waits")
+      asker.answer(prompt, QuitChoice.Wait);
+    const canClose = await flow.canCloseAsync(prompt);
+
+    Assert.areEqual(keepsRunning, canClose);
+    Assert.areEqual(QuitAnswer.Stayed, await quit);
+    Assert.areEqual("prompt", host.calls.at(-1));
+    Assert.areEqual("none", prompt.shown.at(-1));
+    Assert.areEqual(keepsRunning, await flow.canCloseAsync(prompt));
+    Assert.areEqual(keepsRunning ? "prompt" : "quit", host.calls.at(-1));
+  }
+
   private static create(host: FakeQuitHost, work: WorkReport | null): QuitFlow {
     return new QuitFlow(host, new QuitCoordinator(() => Promise.resolve(work)));
   }

@@ -125,6 +125,28 @@ test.describe("quitting while a module works", () => {
     expect(existsSync(path.join(mainProcess.dataDirectory, "work", "clock", "stopped"))).toBe(false);
   });
 
+  test("closing the last window while it asks about the work cancels the quit, and the window and the work stay", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+    test.skip(process.platform === "darwin" || await PageBridgeFixture.evaluateAsync(window, t => t.readTrayAvailable()), "The app keeps running without a window here, so the window closes.");
+    await ClockWorkFixture.beginAsync(mainProcess);
+    const asking = window.getByRole("dialog", { name: "Work is still running" });
+    const closeAsync = (): Promise<void> => mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+
+    await closeAsync();
+    await expect(asking).toBeVisible();
+    await closeAsync();
+    await expect(asking).toHaveCount(0);
+    expect(await mainProcess.isVisibleAsync()).toBe(true);
+    expect(await ClockWorkFixture.readAsync(mainProcess.dataDirectory)).toEqual([ClockWorkFixture.WORK]);
+
+    await closeAsync();
+    await expect(asking).toBeVisible();
+    const exited = waitForExitAsync(mainProcess);
+    await asking.getByRole("button", { name: "Stop the work and quit" }).click();
+    expect(await exited).toBe(0);
+  });
+
   test("File ends with Exit on Windows, and with Quit and Ctrl+Q on Linux, each asking about the work as the app's own Quit does", async ({ mainProcess }) => {
     test.skip(process.platform === "darwin", "macOS keeps Quit in the app's menu.");
     const window = mainProcess.window;

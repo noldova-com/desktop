@@ -45,8 +45,7 @@ export class QuitFlow implements ICloseGuard {
   public async canCloseAsync(prompt: IQuitPrompt): Promise<boolean> {
     let hasCancelled = false;
     if (!Object.isUndefined(this.quitting)) {
-      this.asker.dismiss(prompt);
-      hasCancelled = this.watch?.dismiss(prompt) ?? false;
+      hasCancelled = this.asker.dismiss(prompt) || this.watch?.dismiss(prompt) === true;
       await this.quitting;
       if (this.refusal?.windows.includes(prompt) === true)
         return false;

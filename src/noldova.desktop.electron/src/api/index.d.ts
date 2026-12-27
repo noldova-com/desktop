@@ -2464,16 +2464,17 @@ export declare class QuitCoordinator {
    * Takes the question away and stays, because the person closed the window that shows it; another window is ignored.
    *
    * @param prompt The window that is closing.
+   * @returns Whether that window showed the question, so its close cancelled the quit.
    * @example
    * ```ts
    * import type { IQuitPrompt, QuitCoordinator } from "@noldova/desktop.electron";
    *
-   * export function closing(coordinator: QuitCoordinator, prompt: IQuitPrompt): void {
-   *   coordinator.dismiss(prompt);
+   * export function closing(coordinator: QuitCoordinator, prompt: IQuitPrompt): boolean {
+   *   return coordinator.dismiss(prompt);
    * }
    * ```
    */
-  public dismiss(prompt: IQuitPrompt): void;
+  public dismiss(prompt: IQuitPrompt): boolean;
 
   /**
    * Lets an open question close and quitting go ahead, because the runtime is gone.
