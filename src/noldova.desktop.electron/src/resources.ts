@@ -407,12 +407,16 @@ export class Resources {
   public static readonly isInnerField: string = "isInner";
   public static readonly wheelZoomDistance: number = 100;
   public static readonly wheelZoomEndTime: number = 150;
+  public static readonly wheelNotchPause: number = 55;
+  public static readonly wheelNotchRise: number = 3;
+  public static readonly wheelNotchGrowth: number = 1.5;
   public static readonly wheelNotchSize: number = 120;
   public static readonly wheelNotchDrift: number = 0.05;
   public static readonly mouseWheelType: string = "mouseWheel";
   public static readonly metaKeyName: string = "Meta";
   public static readonly notchesField: string = "notches";
   public static readonly ratioField: string = "ratio";
+  public static readonly timeField: string = "time";
   public static readonly isNewField: string = "isNew";
   public static readonly wheelWorld: string = "noldova.wheel";
   public static readonly wheelBinding: string = "noldovaNoteWheel";
@@ -433,7 +437,7 @@ export class Resources {
     timer = setTimeout(() => { frame = requestAnimationFrame(end); }, ${Resources.wheelZoomEndTime});
     if (!event.metaKey || event.deltaY === 0)
       return;
-    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, isNew }));
+    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, isNew }));
     isNew = false;
   };
   const leave = () => {

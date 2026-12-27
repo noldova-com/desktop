@@ -12,28 +12,44 @@ import { Resources } from "../resources.js";
 export class WebViewWheelSteps {
   private isNotched: boolean = false;
   private scale: number = 1;
+  private time: number = 0;
   private way: number = 0;
+  private size: number = 0;
   private rest: number = 0;
+  private isRising: boolean = false;
+  private isTurning: boolean = false;
+  private isOwed: boolean = false;
 
   public count(turn: IWebViewWheelTurn, zoom: number): number {
     if (turn.isNew)
       this.start(turn, zoom);
     this.isNotched &&= this.isWhole(turn);
     const way = Math.sign(turn.down);
-    if (this.isNotched)
-      return -way;
-    if (way !== this.way && way * this.rest > 0)
-      this.rest = 0;
+    const size = Math.round(Math.abs(turn.down) * turn.ratio / this.scale);
+    const isBack = way === -this.way;
+    const isFresh = turn.isNew || this.isOwed || turn.time - this.time > Resources.wheelNotchPause;
+    const isWaiting = !this.isNotched && isBack && !this.isTurning && size < Resources.wheelNotchRise;
+    const isNotch = !isWaiting && (this.isNotched || isFresh || isBack !== this.isTurning || this.hasRisen(size));
+    this.isOwed = isWaiting && isFresh;
+    this.isTurning = isWaiting;
+    this.isRising = isFresh || isBack || size > this.size;
+    this.time = turn.time;
     this.way = way;
-    this.rest += Math.round(turn.down * turn.ratio / this.scale);
-    const steps = Math.round(Math.abs(this.rest) / Resources.wheelZoomDistance);
-    this.rest -= way * steps * Resources.wheelZoomDistance;
-    return steps === 0 ? 0 : -way;
+    this.size = size;
+    this.rest = isNotch || isWaiting ? 0 : this.rest + size;
+    if (!isNotch && this.rest < Resources.wheelZoomDistance)
+      return 0;
+    this.rest %= Resources.wheelZoomDistance;
+    return -way;
   }
 
   private start(turn: IWebViewWheelTurn, zoom: number): void {
     this.scale = turn.ratio / zoom;
     this.isNotched = true;
+  }
+
+  private hasRisen(size: number): boolean {
+    return !this.isRising && size >= this.size * Resources.wheelNotchGrowth && size >= this.size + Resources.wheelNotchRise;
   }
 
   private isWhole(turn: IWebViewWheelTurn): boolean {
