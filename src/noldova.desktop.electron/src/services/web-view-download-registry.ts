@@ -225,9 +225,10 @@ export class WebViewDownloadRegistry {
     const isStopped = !Object.isNull(download.failure);
     entry.isDiskFull &&= isStopped;
     this.report(entry);
+    if (!entry.isRunning)
+      this.cancelDropped();
     if (!isStopped)
       return;
-    this.cancelDropped();
     entry.interruptions += 1;
     const interruption = entry.interruptions;
     const isDiskFull = await this.isDiskFullAsync(entry, download);
@@ -248,7 +249,8 @@ export class WebViewDownloadRegistry {
       if (entry.download.isActive)
         entry.settleFailed(finished, isDiskFull);
     }
-    this.report(entry);
+    if (this.entries.has(entry.id))
+      this.report(entry);
     const store = entry.store;
     if (!Object.isNull(store))
       await this.removeAsync(store);

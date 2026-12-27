@@ -79,8 +79,9 @@ export class WebViewDownloadEntry {
   }
 
   public finish(): WebViewDownload {
-    const read = this.read(true);
-    const finished = this.isDropped ? WebViewDownloadEntry.change(read, null, WebViewDownloadState.Cancelled) : read;
+    const finished = this.read(true);
+    if (this.isDropped)
+      return finished.isActive && !Object.isNull(finished.path) ? finished : WebViewDownloadEntry.change(finished, null, WebViewDownloadState.Cancelled);
     this.finished = finished.state === WebViewDownloadState.Failed
       ? WebViewDownloadEntry.change(finished, finished.path, WebViewDownloadState.Progressing) : finished;
     return finished;

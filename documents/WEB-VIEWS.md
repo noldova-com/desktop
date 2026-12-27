@@ -748,7 +748,7 @@ A view is opened with one of three choices for the files its page downloads, a `
 - The host takes `Allow`, `Pause`, `Resume`, `Cancel`, `Open`, `ShowInFolder` and `Remove` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, `ShowInFolder` also on a `Kept` one, through the same checks as the window's other files, so a program is shown in its folder but never opened.
   `Remove` takes an ended download out of the window's list and leaves its file.
-- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place.
+- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place: then it ends as `Completed`.
   Cancelling one that is paused or waits says `Cancelled` at once, but while another download of any window runs, or is paused itself, the engine ends it, and its folder goes, only after that one, since it could end the other one instead.
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
   It gets `DownloadsRunning` with the count of a view's downloads that run or are paused, each time it changes, so it can report them as [work](RUNTIME.md#work-and-quitting) before the app quits; one that waits isn't counted.
