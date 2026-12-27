@@ -466,6 +466,23 @@ export class WebViewSmallVideoTests {
   }
 
   @TestMethod
+  public hidesTheVideoButtonAtOnceWhenAnAgentTakesTheView(): void {
+    const page = new FakeVideoPage();
+    try {
+      page.judge(false);
+      page.noteHiddenButton();
+      Assert.areEqual("", page.notes.join(","));
+
+      page.judge(true);
+
+      Assert.areEqual("Button hidden", page.notes.join(","));
+    }
+    finally {
+      page.restore();
+    }
+  }
+
+  @TestMethod
   public asksTheHostForAVideoInAClosedRootOnceAndFollowsItFromThere(): void {
     const page = new FakeVideoPage();
     const video = new FakeVideo();

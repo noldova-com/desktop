@@ -55,6 +55,21 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  public async givesThePageAndItsFramesTheVideoButtonOnlyWhenAskedTo(): Promise<void> {
+    const counts: number[] = [];
+    for (const hasButton of [false, true]) {
+      const guard = new WebViewPrintGuard("1", "key-1", (t, signal) => this.clock.waitAsync(t, signal), t => this.logs.push(t), hasButton);
+      this.guest.debugger.sent.length = 0;
+      guard.start(this.guest);
+      guard.startFrame(this.guest, "frame-1", "https://www.example.com/a");
+      await yieldTurn();
+      counts.push(this.guest.debugger.sent.filter(t => String(Reflect.get(t.params, "source")).includes("noldovaHideVideoButton = hideButton")).length);
+    }
+
+    Assert.areEqual("0,2", counts.join(","));
+  }
+
+  @TestMethod
   public async tellsThePageAndEachFrameThatAnAgentTookItAndRemovesTheirEarlierJudges(): Promise<void> {
     this.guard.start(this.guest);
     this.guard.startFrame(this.guest, "frame-1", "https://www.example.com/a");

@@ -16,7 +16,8 @@ export class WebViewMenuParamsFixture {
     canUndo: false, canRedo: false, canCut: false, canCopy: false, canPaste: false, canDelete: false, canSelectAll: false, canEditRichly: false
   };
   private static readonly MEDIA: IWebViewMediaFlags = {
-    inError: false, isPaused: false, isMuted: false, hasAudio: false, isLooping: false, canLoop: false, isControlsVisible: false, canToggleControls: false
+    inError: false, isPaused: false, isMuted: false, hasAudio: false, isLooping: false, canLoop: false, isControlsVisible: false, canToggleControls: false,
+    canShowPictureInPicture: false, isShowingPictureInPicture: false
   };
 
   public static create(params: Partial<IWebViewMenuParams> = {}, edit: Partial<IWebViewEditFlags> = {},

@@ -401,6 +401,7 @@ export class Resources {
   public static readonly popUpsField: string = "popUps";
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
+  public static readonly videoButtonField: string = "videoButton";
   public static readonly webViewHistoryKeys: readonly string[] = ["Alt+ArrowLeft", "Alt+ArrowRight"];
   public static readonly macWebViewHistoryKeys: readonly string[] = ["Mod+BracketLeft", "Mod+BracketRight"];
   public static readonly permissionsField: string = "permissions";

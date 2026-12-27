@@ -944,6 +944,7 @@ export class Resources {
     [WebViewMenuAction.StopLoopingMedia, "desktop.stopLoopingMedia"],
     [WebViewMenuAction.ShowMediaControls, "desktop.showMediaControls"],
     [WebViewMenuAction.HideMediaControls, "desktop.hideMediaControls"],
+    [WebViewMenuAction.OpenPictureInPicture, "desktop.openPictureInPicture"],
     [WebViewMenuAction.ReplaceMisspelling, Resources.replacePageWordCommand],
     [WebViewMenuAction.AddToDictionary, Resources.addPageWordCommand],
     [WebViewMenuAction.Inspect, "desktop.inspectPage"]
@@ -963,6 +964,7 @@ export class Resources {
     [WebViewMenuAction.StopLoopingMedia, "Stop looping"],
     [WebViewMenuAction.ShowMediaControls, "Show controls"],
     [WebViewMenuAction.HideMediaControls, "Hide controls"],
+    [WebViewMenuAction.OpenPictureInPicture, "Picture in picture"],
     [WebViewMenuAction.ReplaceMisspelling, Resources.replaceMisspellingTitle],
     [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryTitle],
     [WebViewMenuAction.Inspect, "Inspect"]
@@ -982,6 +984,7 @@ export class Resources {
     [WebViewMenuAction.StopLoopingMedia, "repeat_on"],
     [WebViewMenuAction.ShowMediaControls, "visibility"],
     [WebViewMenuAction.HideMediaControls, "visibility_off"],
+    [WebViewMenuAction.OpenPictureInPicture, "picture_in_picture_alt"],
     [WebViewMenuAction.AddToDictionary, Resources.addToDictionaryGlyph],
     [WebViewMenuAction.Inspect, "code"]
   ]);
@@ -991,7 +994,8 @@ export class Resources {
   ];
   public static readonly pageMediaActions: readonly WebViewMenuAction[] = [
     WebViewMenuAction.PlayMedia, WebViewMenuAction.PauseMedia, WebViewMenuAction.MuteMedia, WebViewMenuAction.UnmuteMedia,
-    WebViewMenuAction.LoopMedia, WebViewMenuAction.StopLoopingMedia, WebViewMenuAction.ShowMediaControls, WebViewMenuAction.HideMediaControls
+    WebViewMenuAction.LoopMedia, WebViewMenuAction.StopLoopingMedia, WebViewMenuAction.ShowMediaControls, WebViewMenuAction.HideMediaControls,
+    WebViewMenuAction.OpenPictureInPicture
   ];
   public static readonly pageAddressCommands: Readonly<Record<PageAddress, string>> = {
     [PageAddress.Link]: "desktop.copyLinkAddress",
