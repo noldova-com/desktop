@@ -133,7 +133,7 @@ export class WebViewMenuFixture {
   public readAsync(script: string, frame: string | null = null, view: number = 0): Promise<unknown> {
     return this.mainProcess.application.evaluate(async ({ webContents }, [code, address, index]) => {
       const guest = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index];
-      const place = address === null ? guest?.mainFrame : guest?.mainFrame.framesInSubtree.find(t => t.url === address);
+      const place = address === null ? guest?.mainFrame : guest?.mainFrame.framesInSubtree.filter(Boolean).find(t => t.url === address);
       return place === undefined ? null : await place.executeJavaScript(code) as unknown;
     }, [script, frame, view] as const);
   }
@@ -141,7 +141,7 @@ export class WebViewMenuFixture {
   public async keepBusyAsync(frame: string): Promise<void> {
     await this.mainProcess.application.evaluate(({ webContents }, [address, path]) => {
       const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      const place = guest?.mainFrame.framesInSubtree.find(t => t.url === address);
+      const place = guest?.mainFrame.framesInSubtree.filter(Boolean).find(t => t.url === address);
       void place?.executeJavaScript(`{
         const request = new XMLHttpRequest();
         request.open("GET", ${JSON.stringify(path)}, false);

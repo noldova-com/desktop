@@ -63,7 +63,7 @@ function readGotAsync(mainProcess: MainProcessFixture, isPopUp: boolean): Promis
   return mainProcess.application.evaluate(async ({ BrowserWindow, webContents }, wantsPopUp) => {
     const contents = wantsPopUp ? BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.webContents
       : webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0];
-    const all = await Promise.all((contents?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript("globalThis.got?.join(\",\") ?? \"none\"")));
+    const all = await Promise.all((contents?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript("globalThis.got?.join(\",\") ?? \"none\"")));
     return all.join("|");
   }, isPopUp);
 }

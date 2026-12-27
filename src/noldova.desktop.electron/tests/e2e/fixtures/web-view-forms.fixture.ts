@@ -112,7 +112,7 @@ export class WebViewFormsFixture {
   public runInFramesAsync(script: string): Promise<readonly unknown[]> {
     return this.mainProcess.application.evaluate(({ webContents }, code) => {
       const [view] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      return Promise.all((view?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript(code).catch(() => null)));
+      return Promise.all((view?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript(code).catch(() => null)));
     }, script);
   }
 
