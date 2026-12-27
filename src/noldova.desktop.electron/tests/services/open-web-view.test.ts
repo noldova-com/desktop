@@ -8392,7 +8392,7 @@ export class OpenWebViewTests {
       results.push(`${OpenWebViewTests.describe(await answering)} ${harness.inputs.join(",")}`);
     }
 
-    Assert.areEqual(Array.from({ length: 4 }, () => "1 null Unavailable Start,End").join("|"), results.join("|"));
+    Assert.areEqual(Array.from({ length: 4 }, () => "1 null Unavailable Start,End,Press").join("|"), results.join("|"));
   }
 
   @TestMethod
@@ -8447,7 +8447,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async endsTheOldGuestsCallToThePageWhenAMoveBindsTheNewGuestFirstSoAPressOnTheNewGuestBeforeTheOldIsDestroyedComesAsNoPress(): Promise<void> {
+  public async endsTheOldGuestsCallToThePageWhenAMoveBindsTheNewGuestFirstSoAPressOnTheNewGuestBeforeTheOldIsDestroyedIsThePersonsOwn(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const reached = new Promise<void>(started => {
       harness.contents.onIsolated = () => {
@@ -8466,11 +8466,11 @@ export class OpenWebViewTests {
     OpenWebViewTests.destroy(harness);
     await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual("Start,End|Start,End", [between, harness.inputs.join(",")].join("|"));
+    Assert.areEqual("Start,End,Press|Start,End,Press", [between, harness.inputs.join(",")].join("|"));
   }
 
   @TestMethod
-  public async tellsTheWindowOfThePersonsPressInThePageWhileACallToThePageIsOpenButNotOfTheRelaysOwnPressOrOutsideACall(): Promise<void> {
+  public async tellsTheWindowOfEachPressOfThePersonInThePageAlsoWhileACallToThePageIsOpenButNotOfTheRelaysOwnPress(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const roundTrips: ((value: unknown) => void)[] = [];
     harness.contents.onIsolated = () => new Promise(resolve => roundTrips.push(resolve));
@@ -8489,7 +8489,7 @@ export class OpenWebViewTests {
     await answering;
     harness.contents.inputInPage("mouseDown");
 
-    Assert.areEqual(JSON.stringify(["Start", "Press", "Press", "End"]), JSON.stringify(harness.inputs));
+    Assert.areEqual(JSON.stringify(["Press", "Start", "Press", "Press", "End", "Press"]), JSON.stringify(harness.inputs));
   }
 
   @TestMethod

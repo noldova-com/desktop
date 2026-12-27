@@ -446,7 +446,10 @@ The mouse's side buttons and the system's keys for back and forward are the pane
   It goes on to the view's page as sent, even when the module declares or watches it, and never raises `Key` or `WatchedKey`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
 ### Closing something open over a page
 
-While a page has the focus, its clicks and keys go to the page alone, so the window part doesn't notice a click or Escape there that should close something of its own, such as a list below its toolbar.
+A menu, a submenu, a popover and a list of the UI components close at the person's press in a page, as at one anywhere else outside them, and the page gets the press too: `OpenPanesService` tells each open one, also one a module's window part opens, so a module does nothing for it.
+A press the runtime part sends to the page closes none of them, and neither does a touch in a frame of another site.
+
+For anything else of its own, such as a list it draws below its toolbar itself, the window part doesn't notice a click or Escape in a page, since the clicks and keys of a page that has the focus go to the page alone.
 `handle.watchDismissal(listener)` waits for the first of them and calls the listener once, with a `WebViewDismissal`:
 
 | Reason | When |

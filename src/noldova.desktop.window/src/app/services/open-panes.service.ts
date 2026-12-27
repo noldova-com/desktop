@@ -8,6 +8,7 @@
 
 import { OverlayOutsideClickDispatcher, type OverlayRef } from "@angular/cdk/overlay";
 import { Injectable, type Signal, type WritableSignal, signal } from "@angular/core";
+import { Subject } from "rxjs";
 
 import "@noldova/context.core";
 
@@ -32,6 +33,15 @@ export class OpenPanesService extends OverlayOutsideClickDispatcher {
     super.remove(overlay);
     this.panes.delete(overlay);
     this.open.set(this.panes.size > 0);
+  }
+
+  public noteOutsidePress(): void {
+    const press = new MouseEvent(Resources.contextMenuEvent);
+    for (const overlay of [...this.panes].reverse()) {
+      const presses = overlay.outsidePointerEvents();
+      if (presses instanceof Subject)
+        presses.next(press);
+    }
   }
 
   private static closesAtPress(overlay: OverlayRef): boolean {

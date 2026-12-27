@@ -75,6 +75,22 @@ describe("OpenPanesService", () => {
     expect([dialog, service.isOpen()]).toEqual([false, true]);
   });
 
+  it("tells each open pane of a press the window can't see, the last opened first, and none that has closed or that no press outside closes", () => {
+    const pressed: string[] = [];
+    const listen = (name: string, pane: OverlayRef): OverlayRef => {
+      pane.outsidePointerEvents().subscribe(t => pressed.push(`${name} ${String(t.target)}`));
+      return pane;
+    };
+    listen("box", open("nol-popover-pane"));
+    listen("list", open("nol-dropdown-pane"));
+    listen("closed", open("nol-menu-pane")).detach();
+    listen("tooltip", open("nol-tooltip-pane"));
+
+    service.noteOutsidePress();
+
+    expect(pressed).toEqual(["list null", "box null"]);
+  });
+
   it("still tells a pane of a press outside it", () => {
     const pane = open("nol-menu-pane");
     const pressed: string[] = [];

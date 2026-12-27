@@ -87,29 +87,44 @@ test.describe("a press on the title row's empty part", () => {
     await expect.poll(() => layer.readRowsAsync(menu)).toEqual([]);
   });
 
-  test("still drags the window and maximizes it with a double-click once the menu has closed", async ({ mainProcess }) => {
+  test.describe("with nothing open any more", () => {
     test.skip(process.platform === "linux", "The tests' Linux screen has no window manager, which would move the window.");
-    const window = mainProcess.window;
-    const mouse = new SystemMouse(mainProcess);
-    const tab = window.locator("nol-tab[data-tab-key=\"view/notes.list\"]");
-    await expect(tab).toBeVisible();
-    const at = await findEmptyPartAsync(window);
-    await tab.click({ button: "right" });
-    await expect(window.locator(menu)).toHaveCount(1);
-    await mouse.pressAsync(at);
-    await expect(window.locator(menu)).toHaveCount(0);
-    const before = await readBoundsAsync(mainProcess);
 
-    await mouse.dragAsync(at, { x: 40, y: 30 });
+    let at: IPoint;
 
-    await expect.poll(async () => {
-      const after = await readBoundsAsync(mainProcess);
-      return [after?.x !== before?.x, after?.y !== before?.y, after?.width === before?.width];
-    }).toEqual([true, true, true]);
-    const moved = await readBoundsAsync(mainProcess);
+    test.beforeEach(async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const tab = window.locator("nol-tab[data-tab-key=\"view/notes.list\"]");
+      await expect(tab).toBeVisible();
+      at = await findEmptyPartAsync(window);
+      await tab.click({ button: "right" });
+      await expect(window.locator(menu)).toHaveCount(1);
+      await new SystemMouse(mainProcess).pressAsync(at);
+      await expect(window.locator(menu)).toHaveCount(0);
+    });
 
-    await mouse.pressTwiceAsync(at);
+    test("drags the window again", async ({ mainProcess }) => {
+      const before = await readBoundsAsync(mainProcess);
 
-    await expect.poll(async () => ((await readBoundsAsync(mainProcess))?.width ?? 0) > (moved?.width ?? 0)).toBe(true);
+      await new SystemMouse(mainProcess).dragAsync(at, { x: 40, y: 30 });
+
+      await expect.poll(async () => {
+        const after = await readBoundsAsync(mainProcess);
+        return [after?.x !== before?.x, after?.y !== before?.y, after?.width === before?.width];
+      }).toEqual([true, true, true]);
+    });
+
+    test("does with a double-click what the system is set to do, minimizing the window or making it larger", async ({ mainProcess }) => {
+      const before = await readBoundsAsync(mainProcess);
+      const isMinimizing = await mainProcess.application.evaluate(({ systemPreferences }) =>
+        process.platform === "darwin" && systemPreferences.getUserDefault("AppleActionOnDoubleClick", "string") === "Minimize");
+
+      await new SystemMouse(mainProcess).pressTwiceAsync(at);
+
+      await expect.poll(async () => {
+        const isMinimized = await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isMinimized());
+        return [isMinimized, ((await readBoundsAsync(mainProcess))?.width ?? 0) > (before?.width ?? 0)];
+      }).toEqual([isMinimizing, !isMinimizing]);
+    });
   });
 });

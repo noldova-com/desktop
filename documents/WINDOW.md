@@ -303,6 +303,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - While a menu, a submenu, a popover or a list is open, the row is no drag region: the system keeps each press on a drag region to itself, so the page would never hear of it.
   A press on the row then closes what is open, as one anywhere else does, and the next one drags the window or is the first of a double-click.
   `OpenPanesService` knows of each open pane, also of one a module's window part opens; a dialog, a tooltip and a card that shows only while the pointer or the focus is on it leave the row as it is.
+  A press in a web page closes what is open too, as [WEB-VIEWS.md](WEB-VIEWS.md#closing-something-open-over-a-page) says.
 - An app whose `titleBar` sets `documentTabs`, as [BUILD.md](BUILD.md#an-apps-inputs) says, shows the tab row of its first document group in reading order, the top-start one, in the window row, after the row's buttons and 6rem of drag region before the search field, which then stands after the tabs at its 27.5rem, down to 12rem, instead of in the window's centre; every app that leaves it out keeps the centred field and every group its own tab row.
   The row's tabs are that group's own, so selecting, closing, renaming, dragging, the group's actions and the overflow list work as in the group, and once the group closes the next group in reading order takes its place.
   The group's actions follow its last tab, as in a title bar's tab group, and the row stays a drag region from them to the search field.

@@ -35,6 +35,7 @@ import { CommandService } from "../../../src/app/services/command.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
 import { MenuBarService } from "../../../src/app/services/menu-bar.service";
+import { OpenPanesService } from "../../../src/app/services/open-panes.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { TabDragService } from "../../../src/app/services/tab-drag.service";
 import { TabFocusService } from "../../../src/app/services/tab-focus.service";
@@ -2263,6 +2264,21 @@ describe("WebViewService", () => {
 
       expect([before, after]).toEqual([true, document.body]);
       expect(bridge.webViewCalls).toEqual([]);
+    });
+
+    it("tells the window's open panes of each press of the person's in a page, whether or not an agent's input is open, and of nothing else", async () => {
+      const handle = await focusableAsync();
+      const told = vi.spyOn(TestBed.inject(OpenPanesService), "noteOutsidePress");
+
+      input(handle, WebViewInputKind.Press);
+      const alone = told.mock.calls.length;
+      input(handle, WebViewInputKind.Start);
+      const started = told.mock.calls.length;
+      input(handle, WebViewInputKind.Press);
+      input(handle, WebViewInputKind.End);
+      input(handle, WebViewInputKind.Press, "other");
+
+      expect([alone, started, told.mock.calls.length]).toEqual([1, 1, 2]);
     });
 
     it("sends no release for a view whose page's focus was never held, or that closed during the input", async () => {
