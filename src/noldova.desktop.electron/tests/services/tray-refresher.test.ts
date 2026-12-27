@@ -83,7 +83,7 @@ export class TrayRefresherTests {
     await Condition.waitAsync(() => fixture.rows.includes("Missed"));
     fixture.send("notifications", { notifications: [TrayFixture.notification(2, "Posted"), missed], quietDevices: [], mutedModules: [], sequence: 2 });
 
-    Assert.areEqual("Posted", fixture.electron.notifications.created.map(t => t.title).join(","));
+    Assert.areEqual("Noldova Desktop Sample is still running,Posted", fixture.electron.notifications.created.map(t => t.title).join(","));
   }
 
   @TestMethod

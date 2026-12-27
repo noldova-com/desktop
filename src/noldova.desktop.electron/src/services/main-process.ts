@@ -785,7 +785,7 @@ export class MainProcess {
         this.webViews.sessions.dropWindow(key);
       void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId, key, isForgotten).toJson());
       if (this.windows.size === 0 && !this.quits.isQuitting && this.phase.isReady && this.notifier.isWaiting)
-        this.trays.connect();
+        this.trays.readNotifications();
       this.closeToBackground();
       this.followDock();
     });

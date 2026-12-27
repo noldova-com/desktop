@@ -47,9 +47,9 @@ export class TrayRefresher {
     const device = await this.device.readAsync();
     if (Object.isNull(device))
       return;
-    const [work, notifications] = await Promise.all([
+    const [work] = await Promise.all([
       this.runtime.callAsync(ShellMethods.work, null),
-      this.runtime.callAsync(ShellMethods.notifications, new NotificationsQuery(device).toJson()),
+      this.showNotificationsAsync(epoch, device),
       ...this.settings.map(t => t.refreshAsync(device))
     ]);
     if (epoch !== this.notifier.epoch)
@@ -57,12 +57,17 @@ export class TrayRefresher {
     try {
       if (!work.hasFailed)
         this.tray.receiveWork(WorkReport.fromJson(work.payload));
-      if (!notifications.hasFailed)
-        this.receiveNotifications(epoch, device, NotificationState.fromJson(notifications.payload));
     }
     catch (error) {
       this.log(Resources.formatTrayStateNotRead(String(error)));
     }
+  }
+
+  public async readNotificationsAsync(): Promise<void> {
+    const epoch = this.notifier.epoch;
+    const device = await this.device.readAsync();
+    if (!Object.isNull(device))
+      await this.showNotificationsAsync(epoch, device);
   }
 
   public async setDoNotDisturbAsync(isOn: boolean): Promise<void> {
@@ -89,9 +94,18 @@ export class TrayRefresher {
     this.windows.sendToAll(Resources.trayAvailableChannel, isAvailable);
   }
 
-  private receiveNotifications(epoch: number, device: string, state: NotificationState): void {
-    this.tray.receiveNotifications(state);
-    if (this.windows.size === 0)
-      this.notifier.begin(epoch, device, state.sequence);
+  private async showNotificationsAsync(epoch: number, device: string): Promise<void> {
+    const response = await this.runtime.callAsync(ShellMethods.notifications, new NotificationsQuery(device).toJson());
+    if (response.hasFailed || epoch !== this.notifier.epoch)
+      return;
+    try {
+      const state = NotificationState.fromJson(response.payload);
+      this.tray.receiveNotifications(state);
+      if (this.windows.size === 0)
+        this.notifier.begin(epoch, device, state.sequence);
+    }
+    catch (error) {
+      this.log(Resources.formatTrayStateNotRead(String(error)));
+    }
   }
 }

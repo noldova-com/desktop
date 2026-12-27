@@ -75,6 +75,10 @@ export class MainProcessTray {
     void this.refresher.refreshAsync();
   }
 
+  public readNotifications(): void {
+    void this.refresher.readNotificationsAsync();
+  }
+
   public disconnect(): void {
     this.tray.clear();
   }

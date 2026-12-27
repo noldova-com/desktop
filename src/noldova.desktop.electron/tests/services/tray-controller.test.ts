@@ -225,12 +225,12 @@ export class TrayControllerTests {
 
     fixture.send("notifications", { notifications: [TrayFixture.opening(3, "Alarm"), TrayFixture.notification(2, "Plain"), earlier], quietDevices: [], mutedModules: [], sequence: 3 });
     const titles = electron.notifications.created.map(t => t.title).join(",");
-    electron.notifications.created[0]?.click();
+    electron.notifications.created[1]?.click();
     const afterPlain = electron.windows.length;
     electron.windows[1]?.destroy();
-    electron.notifications.created[1]?.click();
+    electron.notifications.created[2]?.click();
 
-    Assert.areEqual("Plain,Alarm|2|3", [titles, afterPlain, electron.windows.length].join("|"));
+    Assert.areEqual("Noldova Desktop Sample is still running,Plain,Alarm|2|3", [titles, afterPlain, electron.windows.length].join("|"));
     Assert.isNull(await TrayControllerTests.takeAsync(electron, 2));
     Assert.areEqual(JSON.stringify({ name: "clock.open", arguments: { alarm: "Alarm" } }), JSON.stringify(await TrayControllerTests.takeAsync(electron, 3)));
   }
