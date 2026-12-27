@@ -721,6 +721,8 @@ A web view needs no layer: it is a part of the page.
 ## Notifications on screen
 
 - While the window is focused and Do not disturb, the device setting `desktop.doNotDisturb`, is off, the window shows toasts for notifications from modules that the shared setting `desktop.mutedModules` doesn't list, at most one of a kind every 5 seconds.
+  At most three stand at once; one that waits is left out when it was read or silenced before there is room.
+  Information and success close after 8 seconds, counted again when a new notification with the same key takes the place, and not while the pointer or the keyboard is on them.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
   Clicking it brings the window focused last forward and runs the notification's command in that window.
 - Every notification stays in the list, which marks them read when the person opens it.

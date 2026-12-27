@@ -24,6 +24,7 @@ export class ToastService {
   private readonly visibleIds: WritableSignal<readonly string[]> = signal([]);
   private readonly lastByKind: Map<string, number> = new Map();
   private readonly timers: Map<string, { handle: ReturnType<typeof setTimeout> | null; remaining: number; startedAt: number }> = new Map();
+  private readonly held: Set<string> = new Set();
   private queue: string[] = [];
   private shown: Notification[] = [];
   private firstRead: NotificationState | null = null;
@@ -53,6 +54,7 @@ export class ToastService {
   }
 
   public pause(id: string): void {
+    this.held.add(id);
     const timer = this.timers.get(id);
     if (Object.isUndefined(timer) || Object.isNull(timer.handle))
       return;
@@ -61,6 +63,7 @@ export class ToastService {
   }
 
   public resume(id: string): void {
+    this.held.delete(id);
     const timer = this.timers.get(id);
     if (Object.isUndefined(timer) || !Object.isNull(timer.handle))
       return;
@@ -68,9 +71,8 @@ export class ToastService {
   }
 
   private remove(id: string): void {
-    const timer = this.timers.get(id);
-    ToastService.clear(timer?.handle ?? null);
-    this.timers.delete(id);
+    this.stopTimer(id);
+    this.held.delete(id);
     this.queue = this.queue.filter(t => t !== id);
     if (!this.visibleIds().includes(id))
       return;
@@ -94,14 +96,16 @@ export class ToastService {
     for (const notification of [...notifications].reverse())
       if (notification.sequence > highest)
         this.offer(notification, state);
-    for (const notification of notifications)
-      if (this.visibleIds().includes(notification.id) && !this.timers.has(notification.id) && ToastService.closesByItself(notification))
+    for (const notification of notifications.filter(t => this.visibleIds().includes(t.id)))
+      if (!ToastService.closesByItself(notification))
+        this.stopTimer(notification.id);
+      else if (notification.sequence > highest || !this.timers.has(notification.id))
         this.startTimer(notification.id, Resources.toastDuration);
     this.announce();
   }
 
   private offer(notification: Notification, state: NotificationState): void {
-    if (state.isDoNotDisturb || state.mutedModules.includes(notification.post.kind.owner) || notification.isRead || !this.document.hasFocus() || this.visibleIds().includes(notification.id) || this.queue.includes(notification.id))
+    if (ToastService.isSilent(notification, state) || !this.document.hasFocus() || this.visibleIds().includes(notification.id) || this.queue.includes(notification.id))
       return;
     const now = Date.now();
     const last = this.lastByKind.get(notification.post.kind.text);
@@ -115,8 +119,9 @@ export class ToastService {
   }
 
   private show(id: string): boolean {
-    const notification = this.notifications.state().notifications.find(t => t.id === id);
-    if (Object.isUndefined(notification))
+    const state = this.notifications.state();
+    const notification = state.notifications.find(t => t.id === id);
+    if (Object.isUndefined(notification) || ToastService.isSilent(notification, state))
       return false;
     this.visibleIds.update(t => [...t, id]);
     this.shown.push(notification);
@@ -135,7 +140,18 @@ export class ToastService {
   }
 
   private startTimer(id: string, milliseconds: number): void {
-    this.timers.set(id, { handle: setTimeout(() => this.close(id), milliseconds), remaining: milliseconds, startedAt: Date.now() });
+    this.stopTimer(id);
+    const handle = this.held.has(id) ? null : setTimeout(() => this.close(id), milliseconds);
+    this.timers.set(id, { handle, remaining: milliseconds, startedAt: Date.now() });
+  }
+
+  private stopTimer(id: string): void {
+    ToastService.clear(this.timers.get(id)?.handle ?? null);
+    this.timers.delete(id);
+  }
+
+  private static isSilent(notification: Notification, state: NotificationState): boolean {
+    return state.isDoNotDisturb || state.mutedModules.includes(notification.post.kind.owner) || notification.isRead;
   }
 
   private static closesByItself(notification: Notification): boolean {
