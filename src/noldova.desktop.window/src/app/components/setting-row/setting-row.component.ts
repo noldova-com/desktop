@@ -45,7 +45,8 @@ export class SettingRowComponent {
   protected readonly kinds: typeof SettingKind = SettingKind;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly current: Signal<JsonValue> = computed(() => {
-    const value = this.value();
+    const newest = this.newest();
+    const value = Object.isUndefined(newest) ? this.value() : newest();
     const type = this.definition().type;
     return Object.isUndefined(value) || (Object.isNull(value) && !type.isUnlimited) || type.hides(value) ? this.definition().defaultValue : value;
   });
@@ -99,11 +100,12 @@ export class SettingRowComponent {
   protected readonly items: Signal<readonly string[]> = computed(() => {
     const value = this.current();
     return Array.isArray(value) ? value.filter((t): t is string => Object.isString(t)) : [];
-  });
+  }, { equal: (one, other) => one.length === other.length && one.every((t, index) => t === other[index]) });
   protected readonly chosen: Signal<ReadonlySet<string>> = computed(() => new Set(this.items()));
 
   public readonly definition = input.required<SettingDefinition>();
   public readonly value = input<JsonValue | undefined>(undefined);
+  public readonly newest = input<Signal<JsonValue | undefined> | undefined>(undefined);
   public readonly isSet = input<boolean>(false);
   public readonly query = input<string>(String.empty);
   public readonly modules = input<readonly SelectOption[]>([]);
