@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
+import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRun, Event, FrameWriter, LauncherEntry, QualifiedName, ShellEvents } from "@noldova/desktop.protocol";
+import { CommandRun, Event, FrameWriter, LauncherEntry, LauncherReport, QualifiedName, ShellEvents } from "@noldova/desktop.protocol";
 import { LauncherEntries } from "@noldova/desktop.runtime";
 
 @TestClass
@@ -85,6 +86,40 @@ export class LauncherEntriesTests {
     Assert.areEqual(4, frames.length);
     Assert.isTrue(frames.every(t => t.length > 10 * 65_536));
     Assert.areEqual(Array.from({ length: 10 }, (_, t) => `notes.entry${t}`).join(","), LauncherEntriesTests.names(entries));
+  }
+
+  @TestMethod
+  public keepsItsOwnCopyOfAnEntrysArgumentsAlsoWhileTheEntryIsHidden(): void {
+    const texts = ["short"];
+    const entries = new LauncherEntries(["terminal", "notes"], () => undefined);
+    entries.set("terminal", Array.from({ length: 10 }, (_, t) => LauncherEntriesTests.entry(`terminal.shell${t}`)));
+    entries.set("notes", [LauncherEntriesTests.holding("notes.new", texts)]);
+
+    texts.push("a".repeat(65_536));
+    entries.clear("terminal");
+
+    Assert.areEqual("notes.new", LauncherEntriesTests.names(entries));
+    Assert.areEqual("[\"short\"]", JSON.stringify(LauncherReport.fromJson(entries.report.toJson()).entries[0]?.open.commandArguments));
+  }
+
+  @TestMethod
+  public refusesAnEntryWhoseArgumentsHaveGrownTooLongAndKeepsTheListBefore(): void {
+    let changes = 0;
+    const texts = ["short"];
+    const entries = new LauncherEntries(["notes"], () => changes++);
+    const grown = LauncherEntriesTests.holding("notes.new", texts);
+    entries.set("notes", [LauncherEntriesTests.entry("notes.find")]);
+
+    texts.push("a".repeat(65_536));
+    const refused = Assert.throws(() => entries.set("notes", [grown]), ArgumentException);
+
+    Assert.areEqual("open", refused.parameterName);
+    Assert.areEqual("notes.find", LauncherEntriesTests.names(entries));
+    Assert.areEqual(1, changes);
+  }
+
+  private static holding(name: string, texts: string[]): LauncherEntry {
+    return new LauncherEntry(QualifiedName.parse(name), "New", new CommandRun(QualifiedName.parse(name), texts));
   }
 
   private static longest(name: string): LauncherEntry {

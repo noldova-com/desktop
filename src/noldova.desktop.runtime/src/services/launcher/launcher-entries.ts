@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type LauncherEntry, LauncherReport } from "@noldova/desktop.protocol";
+import { CommandRun, LauncherEntry, LauncherReport } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../resources.js";
 
@@ -32,13 +32,17 @@ export class LauncherEntries {
       this.clear(owner);
       return;
     }
-    this.lists.set(owner, [...entries]);
+    this.lists.set(owner, entries.map(t => LauncherEntries.copy(t)));
     this.notify();
   }
 
   public clear(owner: string): void {
     if (this.lists.delete(owner))
       this.notify();
+  }
+
+  private static copy(entry: LauncherEntry): LauncherEntry {
+    return new LauncherEntry(entry.name, entry.title, new CommandRun(entry.open.name, structuredClone(entry.open.commandArguments)), entry.image);
   }
 
   private notify(): void {

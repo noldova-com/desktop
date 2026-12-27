@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { crc32 } from "node:zlib";
+
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
@@ -40,13 +42,40 @@ export class LauncherEntryTests {
   @TestMethod
   public refusesABlankTitleAndAnImageThatIsNoSmallPng(): void {
     const create = (title: string, image: string | null): LauncherEntry => new LauncherEntry(LauncherEntryTests.NAME, title, LauncherEntryTests.OPEN, image);
-    const pad = (length: number): string => `${LauncherEntryTests.IMAGE.slice(0, 54)}${"A".repeat(length - 74)}${LauncherEntryTests.IMAGE.slice(-20)}`;
 
     Assert.areEqual("title", Assert.throws(() => create(" ", null), ArgumentException).parameterName);
     for (const image of ["", "https://notes.example/icon.png", "data:image/svg+xml;base64,AAAA", "data:image/png;base64,", "data:image/png;base64,AAAA", LauncherEntryTests.LARGE_IMAGE,
-      LauncherEntryTests.IMAGE.slice(0, -20), LauncherEntryTests.IMAGE.replace("AAAADUlE", "AAA\nDUlE"), pad(21_874)])
+      LauncherEntryTests.IMAGE.slice(0, -20), LauncherEntryTests.IMAGE.replace("AAAADUlE", "AAA\nDUlE")])
       Assert.areEqual("image", Assert.throws(() => create("New note", image), ArgumentException).parameterName);
-    Assert.areEqual(21_870, create("New note", pad(21_870)).image?.length);
+  }
+
+  @TestMethod
+  public takesAnImageOnlyWithWholeChunksImageDataAndNothingAfterItsEnd(): void {
+    const create = (...parts: readonly Buffer[]): LauncherEntry =>
+      new LauncherEntry(LauncherEntryTests.NAME, "New note", LauncherEntryTests.OPEN, `data:image/png;base64,${Buffer.concat(parts).toString("base64")}`);
+    const whole = Buffer.from(LauncherEntryTests.IMAGE.slice(LauncherEntryTests.IMAGE.indexOf(",") + 1), "base64");
+    const [head, data, end] = [whole.subarray(0, 33), whole.subarray(33, -12), whole.subarray(-12)];
+    const damaged = Buffer.from(data);
+    damaged.writeUInt8(damaged.readUInt8(12) ^ 1, 12);
+
+    for (const parts of [
+      [head, end], [head, LauncherEntryTests.chunk("IDAT", Buffer.alloc(0)), end], [head, Buffer.alloc(300), end], [head, damaged, end], [head, data], [head, data, end.subarray(0, -1)],
+      [head, Buffer.alloc(12, 0xff), data, end], [head, data, end, Buffer.alloc(3)], [head, data, LauncherEntryTests.chunk("IEND", Buffer.alloc(0)), end]])
+      Assert.areEqual("image", Assert.throws(() => create(...parts), ArgumentException).parameterName);
+    Assert.areEqual(LauncherEntryTests.IMAGE, create(head, data, end).image);
+  }
+
+  @TestMethod
+  public takesAnImageOfAtMost16384Bytes(): void {
+    const whole = Buffer.from(LauncherEntryTests.IMAGE.slice(LauncherEntryTests.IMAGE.indexOf(",") + 1), "base64");
+    const pad = (length: number): string => `data:image/png;base64,${Buffer.concat([
+      whole.subarray(0, -12), LauncherEntryTests.chunk("tEXt", Buffer.alloc(length - whole.length - 12, "a")), whole.subarray(-12)]).toString("base64")}`;
+    const create = (image: string): LauncherEntry => new LauncherEntry(LauncherEntryTests.NAME, "New note", LauncherEntryTests.OPEN, image);
+
+    Assert.areEqual(pad(16_384), create(pad(16_384)).image);
+    Assert.areEqual(pad(16_384).length, pad(16_386).length);
+    for (const length of [16_385, 16_386, 16_387])
+      Assert.areEqual("image", Assert.throws(() => create(pad(length)), ArgumentException).parameterName);
   }
 
   @TestMethod
@@ -68,5 +97,13 @@ export class LauncherEntryTests {
     Assert.areEqual("$.title", Assert.throws(() => LauncherEntry.fromJson({ ...json, title: " " }), JsonException).path);
     Assert.areEqual("$.open.arguments", Assert.throws(() => LauncherEntry.fromJson({ ...json, open: { name: "notes.create" } }), JsonException).path);
     Assert.areEqual("$.image", Assert.throws(() => LauncherEntry.fromJson({ ...json, image: "icon.png" }), JsonException).path);
+  }
+
+  private static chunk(type: string, data: Buffer): Buffer {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const [length, checksum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    checksum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, checksum]);
   }
 }

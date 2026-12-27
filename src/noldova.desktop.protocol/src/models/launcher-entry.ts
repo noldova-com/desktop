@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import { LauncherImage } from "../services/launcher-image.js";
 import { WireContract } from "../services/wire-contract.js";
 import { CommandRun } from "./command-run.js";
 import { QualifiedName } from "./qualified-name.js";
@@ -23,7 +24,7 @@ export class LauncherEntry {
 
   public constructor(name: QualifiedName, title: string, open: CommandRun, image: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(title, Resources.titleField);
-    if (!Object.isNull(image) && (image.length > Resources.launcherImageLengthLimit || !Resources.webViewIconPattern.test(image) || !Resources.launcherImagePattern.test(image)))
+    if (!Object.isNull(image) && !LauncherImage.isWhole(image))
       throw new ArgumentException(Resources.launcherImageInvalid, Resources.imageField);
 
     this.name = name;
