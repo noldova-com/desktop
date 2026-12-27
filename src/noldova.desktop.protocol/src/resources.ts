@@ -492,7 +492,7 @@ export class Resources {
   public static readonly hostsField: string = "hosts";
   public static readonly addressesField: string = "addresses";
   public static readonly webViewKeptEntriesLimit: number = 100;
-  public static readonly savedPageDisplayPattern: RegExp = /^file:\/\/\/(?!.*%(?:00|2f|5c))[^/?#\\]+\.(?:html?|xhtml)$/iu;
+  public static readonly savedPageDisplayPattern: RegExp = /^file:\/\/\/(?![^#]*%(?:00|2f|5c))[^/?#\\]+\.(?:html?|xhtml)(?:#.*)?$/iu;
   public static readonly webViewKeptAddressPattern: RegExp = /^https?:\/\/[^\s/]/;
   public static readonly webViewKeptHostPrefixes: readonly string[] = ["https://", "http://"];
   public static readonly isRedirectField: string = "isRedirect";

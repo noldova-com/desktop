@@ -460,10 +460,11 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  @TestData(true, false)
-  @TestData(false, false)
-  @TestData(true, true)
-  public async servesOnlyTheOfferedFileToItsTabUntilCleared(exists: boolean, restart: boolean): Promise<void> {
+  @TestData(true, false, false)
+  @TestData(false, false, false)
+  @TestData(true, true, false)
+  @TestData(true, true, true)
+  public async servesOnlyTheOfferedFileToItsTabUntilCleared(exists: boolean, restart: boolean, stopped: boolean): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const file = join(folder, "Trip.html");
@@ -509,6 +510,10 @@ export class WebViewHostTests {
       Assert.areEqual(404, (await session.servePageAsync(new Request(`${Resources.savedPageScheme}://other/Trip.html`))).status);
       Assert.isFalse(JSON.stringify(harness.shown).includes(folder));
       if (restart) {
+        if (stopped) {
+          await harness.host.actAsync(1, "browser", "1", WebViewAction.Reload);
+          await harness.host.actAsync(1, "browser", "1", WebViewAction.Stop);
+        }
         harness.host.closeWindow(1);
         await harness.settleAsync();
         Assert.areEqual(1, await harness.filesAsync());
@@ -584,9 +589,10 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  @TestData(WebViewAction.Reload)
-  @TestData(WebViewAction.Back)
-  public async opensAFileUnderAFreshAddressForEachHistoryMove(action: WebViewAction): Promise<void> {
+  @TestData(WebViewAction.Reload, false)
+  @TestData(WebViewAction.Reload, true)
+  @TestData(WebViewAction.Back, false)
+  public async opensAFileUnderAFreshAddressForEachHistoryMove(action: WebViewAction, stopped: boolean): Promise<void> {
     const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
     await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
     const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
@@ -599,7 +605,13 @@ export class WebViewHostTests {
       throw new Error("Expected a file navigation.");
     const start = { url, isMainFrame: true, isSameDocument: false };
     guest.contents.emit("did-start-navigation", start);
+    harness.host.zoom(1, "browser", "1", { usual: 1, hosts: {} });
     guest.contents.show(url);
+    harness.host.zoom(1, "browser", "1", 1.5);
+    if (stopped) {
+      await harness.host.actAsync(1, "browser", "1", WebViewAction.Reload);
+      await harness.host.actAsync(1, "browser", "1", WebViewAction.Stop);
+    }
     if (action === WebViewAction.Back)
       guest.contents.show("https://example.com/");
     await harness.host.actAsync(1, "browser", "1", action);
@@ -614,6 +626,9 @@ export class WebViewHostTests {
     Assert.isTrue(await session.requestAsync({ ...request, url: next, id: 19 }));
     Assert.isFalse(await session.requestAsync(request));
     Assert.isFalse(await session.sendHeadersAsync({ ...request, url: next, id: 19 }));
+    guest.contents.show(next);
+    if (action === WebViewAction.Reload)
+      Assert.areEqual(1.5, harness.host.zoom(1, "browser", "1", null));
   }
 
   @TestMethod
@@ -726,8 +741,16 @@ export class WebViewHostTests {
       dialog?.answer({ canceled, filePaths: [path] });
       return pending;
     };
+    const before = electron.dialog.boxes.length;
     Assert.isNull(await pickAsync(file, true));
+    Assert.areEqual(before, electron.dialog.boxes.length);
+    electron.dialog.answers.push(0);
     Assert.isNull(await pickAsync(file + ".txt"));
+    const notice = electron.dialog.boxes[before];
+    Assert.areEqual(window.id, notice?.windowId);
+    Assert.areEqual("Can't open this file", notice?.options.message);
+    Assert.areEqual("Choose an .html, .htm or .xhtml file on this computer.", notice?.options.detail);
+    Assert.isFalse(JSON.stringify(notice).includes("private"));
     const first = JsonReader.fromValue(await pickAsync(file));
     const second = JsonReader.fromValue(await pickAsync(file));
     Assert.areEqual("file:///Picked.html", first.readString("address"));

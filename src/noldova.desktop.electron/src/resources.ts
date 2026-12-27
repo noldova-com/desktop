@@ -229,7 +229,7 @@ export class Resources {
   public static readonly missingPageBody: string = "<!doctype html><title></title>";
   public static readonly missingPageType: string = "text/html; charset=utf-8";
   public static readonly closedPageFailure: string = "ERR_FILE_ACCESS_DENIED";
-  public static readonly savedPageDisplayPattern: RegExp = /^file:\/\/\/(?!.*%(?:00|2f|5c))[^/?#\\]+\.(?:html?|xhtml)$/iu;
+  public static readonly savedPageDisplayPattern: RegExp = /^file:\/\/\/(?![^#]*%(?:00|2f|5c))[^/?#\\]+\.(?:html?|xhtml)(?:#.*)?$/iu;
   public static readonly savedPageFailure: string = "ERR_FILE_NOT_FOUND";
   public static readonly savedPageFailureCode: number = -6;
   public static readonly savedPageTicket: string = "X-Desktop-Page-Request";
@@ -1135,6 +1135,8 @@ export class Resources {
   public static readonly pageFolderLimit: number = 10000;
   public static readonly anyExtension: string = "*";
   public static readonly savedPagesFilter: string = "Saved web pages";
+  public static readonly refusedPageTitle: string = "Can't open this file";
+  public static readonly refusedPageDetail: string = "Choose an .html, .htm or .xhtml file on this computer.";
   public static readonly pageFilesFilter: string = "Files this page accepts";
   public static readonly allFilesFilter: string = "All files";
   public static readonly uploadButton: string = "Upload";

@@ -12,6 +12,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane, type WebViewPermissionAnswer, type WebViewSleepAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
+import type { IBrowserFile } from "../interfaces/i-browser-file.js";
 import type { IWebViewFindOptions } from "../interfaces/i-web-view-find-options.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewLink } from "../interfaces/i-web-view-link.js";
@@ -113,7 +114,7 @@ export class WebViewHandle implements IOwnedWebView {
     return this.host.actAsync(this, WebViewAction.Forward);
   }
 
-  public chooseBrowserFileAsync(): Promise<{ readonly address: string; readonly instance: string } | null> {
+  public chooseBrowserFileAsync(): Promise<IBrowserFile | null> {
     return this.host.chooseBrowserFileAsync(this);
   }
 

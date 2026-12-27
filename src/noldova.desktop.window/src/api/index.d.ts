@@ -1338,6 +1338,21 @@ export interface IWebViewPoint {
 }
 
 /**
+ * A saved web page chosen in the system dialog.
+ */
+export interface IBrowserFile {
+  /**
+   * The display address containing only the file name.
+   */
+  readonly address: string;
+
+  /**
+   * The new tab instance supplied by the main process for this choice.
+   */
+  readonly instance: string;
+}
+
+/**
  * The result of a search in a web view's page.
  */
 export interface IWebViewFound {
@@ -1599,7 +1614,7 @@ export interface IWebViewHandle {
    * }
    * ```
    */
-  chooseBrowserFileAsync?(): Promise<{ readonly address: string; readonly instance: string } | null>;
+  chooseBrowserFileAsync?(): Promise<IBrowserFile | null>;
 
   /**
    * Stops the view's loading, also of an address whose name is still looked up.

@@ -153,6 +153,21 @@ export class SavedPageFileTests {
   }
 
   @TestMethod
+  public async refusesPicturesUntilThePageFileHasBeenCheckedAsync(): Promise<void> {
+    await using root = await TemporaryFolderFixture.createAsync();
+    const folder = join(root.path, "Trip_files");
+    await mkdir(folder);
+    await writeFile(join(folder, "map.png"), "picture");
+    const page = SavedPageFileTests.page(join(root.path, "Trip.html"));
+    const url = page.access.address;
+    const request = { url, webContentsId: 7, resourceType: "mainFrame", method: "GET", id: 7 };
+    Assert.isTrue(page.access.admit(request));
+    const ticket = page.access.issue(request);
+    Assert.areEqual(request.id, page.access.take(new Request(url, { headers: { [Resources.savedPageTicket]: ticket ?? String.empty } }))?.id);
+    Assert.areEqual(404, (await SavedPageFileTests.loadAsync(page, "Trip_files/map.png", "image")).status);
+  }
+
+  @TestMethod
   public async servesOnlyThePageAndItsOwnPicturesAndStylesAsync(): Promise<void> {
     await using root = await TemporaryFolderFixture.createAsync();
     const file = join(root.path, "My page.HTM");

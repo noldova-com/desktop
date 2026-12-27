@@ -37,6 +37,8 @@ test("a file handed to the browser reopens in its tab after an editor replaces i
   const address = "file:///Resume.html";
   expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
+  await local.runAsync("location.hash = 'section'");
+  await expect(local.view).toHaveAttribute("data-address", address + "#section");
   const original = await local.readAddressAsync();
   const file = join(mainProcess.dataDirectory, "Resume.html");
   await rename(file, join(mainProcess.dataDirectory, "original.html"));
@@ -62,7 +64,7 @@ test("a file handed to the browser reopens in its tab after an editor replaces i
   const restored = await local.readAddressAsync();
   expect(restored).toMatch(/^local-page:\/\//u);
   expect([original, edited]).not.toContain(restored);
-  await expect(local.view).toHaveAttribute("data-address", address);
+  await expect(local.view).toHaveAttribute("data-address", address + "#section");
 });
 
 test("a file handed to the browser checks the file again when the tab wakes", async ({ mainProcess }) => {
@@ -72,6 +74,8 @@ test("a file handed to the browser checks the file again when the tab wakes", as
   const address = "file:///Resume.html";
   expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
+  await local.runAsync("location.hash = 'section'");
+  await expect(local.view).toHaveAttribute("data-address", address + "#section");
   const previous = await local.readAddressAsync();
   const view = await local.view.getAttribute("data-view");
   expect(await PageBridgeFixture.evaluateAsync(mainProcess.window, (bridge, id) => {
@@ -86,6 +90,7 @@ test("a file handed to the browser checks the file again when the tab wakes", as
   await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [local.siteOrigin] });
   expect(await local.openFromLaunchAsync(address, true)).toEqual({ kind: "Started" });
   await expect(local.view).toHaveText("Awake");
+  await expect(local.view).toHaveAttribute("data-address", address + "#section");
   expect(await local.readAddressAsync()).not.toBe(previous);
   expect(await local.openFromLaunchAsync(String(previous))).toMatchObject({ kind: "Refused" });
 });
@@ -203,6 +208,27 @@ const saved = test.extend<{ savedUrl: string }>({
     await use(local);
   },
   savedUrl: "file:///My%20page.html"
+});
+
+saved("a file handed to the browser keeps its section and lazy pictures across history moves", async ({ local, savedUrl }) => {
+  expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+  await expect(local.view).toHaveText("Saved");
+  await local.runAsync("const a = document.createElement('a'); a.href = '#section'; document.body.append(a); a.click()");
+  await expect(local.view).toHaveAttribute("data-address", savedUrl + "#section");
+  for (const [index, action] of (["Back", "Forward", "Reload", "Back", "Forward"] as const).entries()) {
+    const previous = await local.readAddressAsync();
+    expect(await local.actForPersonAsync(action)).toEqual({ kind: "Started" });
+    await expect.poll(async () => {
+      const current = await local.readAddressAsync();
+      return current?.startsWith("local-page://") && current !== previous;
+    }, action).toBe(true);
+    await expect(local.view).toHaveAttribute("data-address", action === "Back" ? savedUrl : savedUrl + "#section");
+    expect(await local.runAsync(`new Promise(resolve => {
+      const image = new Image();
+      image.onload = image.onerror = () => resolve(image.naturalWidth);
+      image.src = "My page_files/picture.svg?section=${index}";
+    })`), action).toBe(23);
+  }
 });
 
 saved("a file handed to the browser opens with its saved pictures and styles only", async ({ local, savedUrl: url, mainProcess }) => {

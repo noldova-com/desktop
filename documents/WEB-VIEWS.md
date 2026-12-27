@@ -1288,7 +1288,8 @@ The file is an object with sixteen optional fields: `methods`, each `{ "name": "
 
 ## Saved web pages
 
-A saved web page can load the file itself and only pictures and styles from its own sibling `<name>_files` folder, with no scripts or fonts.
+From this computer, a saved web page can load only the file itself and pictures and styles from its own sibling `<name>_files` folder.
+It can load pictures and styles from the web as other pages do. Scripts and fonts stay blocked.
 Reloading or restoring a saved page can show new content at the same location after an editor replaces it.
 This relies on blocking scripts, including inline scripts, and limiting local resources to that page’s pictures and styles.
 
@@ -1309,6 +1310,9 @@ HTTP and HTTPS links still use the first two arguments.
 
 The same tab can reopen a saved page after a restart when its session has protected storage.
 The host checks the file again when the tab opens, wakes, reloads or returns to the entry in its history.
+On Windows, restoring a file outside the person's home folder after a restart requires the same file number and creation time as when the tab last loaded it.
+If an editor replaced it since then, the person must choose it again.
+Links to sections keep the section in the displayed address and in the tab's history.
 A missing or unreadable file leaves the tab open with a notice.
 Copies and recently closed tabs keep the display name and their web history but require a new choice for each saved page.
 

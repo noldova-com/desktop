@@ -50,7 +50,7 @@ export class WebViewSavedSession {
       return null;
     try {
       const location = SavedPageLocation.restore(JsonReader.fromValue(entry.savedPage), binding);
-      return location?.display === entry.url ? location : null;
+      return location?.display === SavedPageLocation.pageOf(entry.url) ? location : null;
     }
     catch {
       return null;

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import { Resources } from "../../src/resources.js";
@@ -116,6 +116,35 @@ export class SavedPageAccessTests {
     access.noteStart({ isMainFrame: false, isSameDocument: false, url: "about:blank" });
     access.noteStart({ isMainFrame: true, isSameDocument: true, url: access.address });
     Assert.isTrue(access.admit({ ...image, resourceType: "stylesheet" }));
+  }
+
+  @TestMethod
+  @TestData("script")
+  @TestData("xhr")
+  public refusesActiveRequestsForAnotherLocalFile(resourceType: string): void {
+    const access = SavedPageAccessTests.open();
+    const request = { ...SavedPageAccessTests.image(access), resourceType, url: new URL("other.html", access.address).href };
+    Assert.isFalse(access.admit(request));
+    Assert.isNull(access.issue(request));
+  }
+
+  @TestMethod
+  @TestData("subFrame", false)
+  @TestData("image", false)
+  @TestData("stylesheet", false)
+  @TestData("mainFrame", false)
+  @TestData("mainFrame", true)
+  public refusesAWebPagesRequestsForLocalContentIncludingLinksAndRedirects(resourceType: string, redirected: boolean): void {
+    const access = SavedPageAccessTests.open();
+    const frame = Object.assign(new FakeWebViewFrame(1), { url: "https://example.test/" });
+    const image = SavedPageAccessTests.image(access);
+    const url = resourceType === "image" ? image.url : resourceType === "stylesheet" ? new URL("a_files/style.css", access.address).href : access.address;
+    const request = { ...image, frame, resourceType, url };
+    if (redirected)
+      access.noteStart({ isMainFrame: true, isSameDocument: false, url: "https://example.test/redirect" });
+    Assert.isFalse(access.redirects(request));
+    Assert.isFalse(access.admit(request));
+    Assert.isNull(access.issue(request));
   }
 
   @TestMethod

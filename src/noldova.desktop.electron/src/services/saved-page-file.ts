@@ -82,7 +82,7 @@ export class SavedPageFile {
   }
 
   public isFailure(id: number, url: string): boolean {
-    return this.failedRequest === id && this.access.address === url;
+    return this.failedRequest === id && this.access.address === SavedPageLocation.pageOf(url);
   }
 
   public get hasFailure(): boolean {

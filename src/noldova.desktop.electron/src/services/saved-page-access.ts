@@ -12,6 +12,7 @@ import "@noldova/context.core";
 
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWindowNavigation } from "../interfaces/i-window-navigation.js";
+import { SavedPageLocation } from "../models/saved-page-location.js";
 import { Resources } from "../resources.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 
@@ -22,6 +23,7 @@ export class SavedPageAccess {
   private readonly contents: number;
   private readonly requests = new Map<number, IWebViewRequest>();
   private readonly tickets = new Map<number, string>();
+  private fragment: string = String.empty;
   private previous: string | null = null;
   private expectsStart: boolean = true;
   private expectsPage: boolean = true;
@@ -37,13 +39,19 @@ export class SavedPageAccess {
     return this.isOpen;
   }
 
+  public get redirectAddress(): string {
+    return this.address + this.fragment;
+  }
+
   public expectHistory(address: string): void {
-    if (this.expectsStart)
-      this.previous = address;
+    if (this.expectsStart) {
+      this.previous = SavedPageLocation.pageOf(address);
+      this.fragment = SavedPageLocation.fragmentOf(address);
+    }
   }
 
   public redirects(request: IWebViewRequest): boolean {
-    if (this.expectsStart || request.url !== this.previous || request.resourceType !== Resources.mainFrameResource
+    if (this.expectsStart || SavedPageLocation.pageOf(request.url) !== this.previous || request.resourceType !== Resources.mainFrameResource
       || request.webContentsId !== this.contents || request.method !== Resources.getMethod)
       return false;
     this.previous = null;
@@ -53,7 +61,7 @@ export class SavedPageAccess {
   public noteStart(navigation: IWindowNavigation): void {
     if (!navigation.isMainFrame || navigation.isSameDocument)
       return;
-    if (!this.expectsStart || navigation.url !== (this.previous ?? this.address) || !Object.isNullOrUndefined(navigation.initiator))
+    if (!this.expectsStart || SavedPageLocation.pageOf(navigation.url) !== (this.previous ?? this.address) || !Object.isNullOrUndefined(navigation.initiator))
       this.end();
     this.expectsStart = false;
   }
@@ -62,14 +70,14 @@ export class SavedPageAccess {
     const page = request.resourceType === Resources.mainFrameResource;
     const own = request.webContentsId === this.contents && request.method === Resources.getMethod;
     if (page) {
-      const allowed = own && this.expectsPage && !this.expectsStart && request.url === this.address
+      const allowed = own && this.expectsPage && !this.expectsStart && SavedPageLocation.pageOf(request.url) === this.address
         && Object.isNull(this.previous);
       this.end();
       if (!allowed)
         return false;
     }
     else if (!own || !this.isOpen || !request.url.startsWith(this.base) || !Resources.savedPageParts.includes(request.resourceType)
-      || WebViewFrameValues.readOne(() => Object.isNull(request.frame?.parent) && request.frame?.url === this.address) !== true)
+      || WebViewFrameValues.readOne(() => Object.isNull(request.frame?.parent) && SavedPageLocation.pageOf(request.frame?.url ?? String.empty) === this.address) !== true)
       return false;
     // Electron can end the history request and assign a new id to the redirected load.
     this.requests.set(request.id, request);
@@ -93,7 +101,7 @@ export class SavedPageAccess {
     if (Object.isUndefined(admitted) || this.tickets.get(id) !== ticket)
       return null;
     this.finish(id);
-    if (request.method !== Resources.getMethod || admitted.url !== request.url)
+    if (request.method !== Resources.getMethod || SavedPageLocation.pageOf(admitted.url) !== SavedPageLocation.pageOf(request.url))
       return null;
     if (admitted.resourceType === Resources.mainFrameResource)
       this.isOpen = true;

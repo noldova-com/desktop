@@ -68,6 +68,15 @@ export class SavedPageLocation {
     };
   }
 
+  public static pageOf(url: string): string {
+    const index = url.indexOf("#");
+    return index < 0 ? url : url.slice(0, index);
+  }
+
+  public static fragmentOf(url: string): string {
+    return url.slice(SavedPageLocation.pageOf(url).length);
+  }
+
   public static restore(reader: JsonReader, binding: string): SavedPageLocation | null {
     if (reader.readString(Resources.keyField) !== binding)
       return null;

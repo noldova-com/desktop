@@ -407,7 +407,7 @@ export class WebViewHost {
     return !Object.isNull(book) && (Object.isNull(origin) || Object.isString(origin)) && book.clearAsync(origin);
   }
 
-  public async chooseBrowserFileAsync(windowId: number, module: unknown, view: unknown): Promise<IBrowserLink | null> {
+  public async chooseBrowserFileAsync(windowId: number, module: unknown, view: unknown, explainAsync: () => Promise<void>): Promise<IBrowserLink | null> {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open) || open.info.module !== this.localModule || !open.canChooseFile)
       return null;
@@ -417,7 +417,11 @@ export class WebViewHost {
     if (Object.isUndefined(picked) || this.closesOf(windowId) !== closes)
       return null;
     const address = LaunchFile.addressOf(picked);
-    return Object.isNull(address) ? null : this.deliverLink(windowId, { address, isStartup: false });
+    if (Object.isNull(address)) {
+      await explainAsync();
+      return null;
+    }
+    return this.deliverLink(windowId, { address, isStartup: false });
   }
 
   public async actAsync(windowId: number, module: unknown, view: unknown, action: unknown): Promise<JsonObject | null> {
@@ -1050,7 +1054,7 @@ export class WebViewHost {
       const access = owner?.savedPage?.access;
       if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
         if (owner?.partition === partition && access?.redirects(request))
-          callback({ cancel: false, redirectURL: access.address });
+          callback({ cancel: false, redirectURL: access.redirectAddress });
         else
           callback({ cancel: owner?.partition !== partition || !access?.admit(request) });
         return;

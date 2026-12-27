@@ -27,6 +27,7 @@ import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { PreloadBridgeException } from "../exceptions/preload-bridge.exception.js";
 import { RuntimeDisconnectedException } from "../exceptions/runtime-disconnected.exception.js";
 import { RuntimeRequestException } from "../exceptions/runtime-request.exception.js";
+import type { IBrowserFile } from "../interfaces/i-browser-file.js";
 import type { IBrowserLink } from "../interfaces/i-browser-link.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
@@ -365,7 +366,7 @@ export class PreloadBridgeService extends ClipboardWriter {
     return new BrowserAssociations(Object.isBoolean(answer[0]) ? answer[0] : null, Object.isBoolean(answer[1]) ? answer[1] : null);
   }
 
-  public async chooseBrowserFileAsync(moduleId: string, view: string): Promise<{ readonly address: string; readonly instance: string } | null> {
+  public async chooseBrowserFileAsync(moduleId: string, view: string): Promise<IBrowserFile | null> {
     const link = await this.bridge.chooseBrowserFile(moduleId, view);
     return Object.isObject(link) && "address" in link && Object.isString(link.address) && "instance" in link && Object.isString(link.instance)
       ? { address: link.address, instance: link.instance } : null;
