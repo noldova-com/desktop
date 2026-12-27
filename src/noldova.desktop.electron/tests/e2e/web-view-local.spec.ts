@@ -52,6 +52,8 @@ async function saveMapAsync(directory: string): Promise<void> {
 }
 
 test("a file handed to the browser returns to a section after the renderer crashes", async ({ mainProcess }) => {
+  if (process.platform === "linux")
+    await mainProcess.prepareStartsAsync(WebViewSessionsFixture.protectAsync);
   await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
   await saveMapAsync(mainProcess.dataDirectory);
   expect(await local.openFromLaunchAsync("file:///Resume.html")).toEqual({ kind: "Started" });
