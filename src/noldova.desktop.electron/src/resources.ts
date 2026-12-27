@@ -677,6 +677,15 @@ export class Resources {
   public static readonly webSocketResource: string = "webSocket";
   public static readonly pingToHeader: string = "ping-to";
   public static readonly cookieHeader: string = "cookie";
+  public static readonly cookieSeparator: string = "; ";
+  public static readonly cookieValueSeparator: string = "=";
+  public static readonly cookiesOfOwnSite: ReadonlySet<string> = new Set(["strict"]);
+  public static readonly cookiesOfOwnSiteAndLinks: ReadonlySet<string> = new Set(["strict", "lax", "unspecified"]);
+  public static readonly crossSite: string = "cross-site";
+  public static readonly fetchSiteHeader: string = "sec-fetch-site";
+  public static readonly originHeader: string = "origin";
+  public static readonly safeMethods: ReadonlySet<string> = new Set(["GET", "HEAD"]);
+  public static readonly sameOrigin: string = "same-origin";
   public static readonly setCookieHeader: string = "set-cookie";
   public static readonly refererHeader: string = "referer";
   public static readonly globalPrivacyControlHeader: string = "Sec-GPC";
@@ -1112,6 +1121,12 @@ export class Resources {
   public static readonly unpressedDownloadLimit: number = 3;
   public static readonly pressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
+  public static readonly formField: string = "form";
+  public static readonly rawDataType: "rawData" = "rawData";
+  public static readonly ledAddressLimit: number = 500;
+  public static readonly isLedField: string = "isLed";
+  public static readonly sentFormLimit: number = 1_048_576;
+  public static readonly sentFormMilliseconds: number = 60_000;
   public static readonly newWindowDisposition: string = "new-window";
   public static readonly featureSeparator: string = ",";
   public static readonly featureValueSeparator: string = "=";
@@ -5068,6 +5083,10 @@ export class Resources {
 
   public static formatWindowSize(name: string, minimum: number): string {
     return `The window ${name} is a whole number of at least ${minimum} pixels.`;
+  }
+
+  public static formatFormBoundary(contentType: string, boundary: string): string {
+    return `${contentType}; boundary=${boundary}`;
   }
 
   public static formatIpv4(first: number, second: number, third: number, fourth: number): string {

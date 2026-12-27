@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IWebViewDownloadItem, IWebViewHeadersAnswer, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewResponseAnswer, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewCookie, IWebViewDownloadItem, IWebViewHeadersAnswer, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewResponseAnswer, IWebViewSession } from "@noldova/desktop.electron";
 import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
 
 import { Resources } from "../../src/resources.js";
@@ -32,6 +32,8 @@ export class FakeWebViewSession implements IWebViewSession {
   public failWorkerScript: (() => void) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
   public readonly lookedUp: string[] = [];
+  public readonly cookieReads: string[] = [];
+  public cookies: readonly IWebViewCookie[] | null = [];
   public readonly freshLookups: string[] = [];
   public readonly lookups: Map<string, Promise<readonly string[]>> = new Map();
   public readonly proxyRequests: string[] = [];
@@ -95,6 +97,11 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void {
     this.requestListener = listener;
+  }
+
+  public readCookiesAsync(url: string): Promise<readonly IWebViewCookie[]> {
+    this.cookieReads.push(url);
+    return Object.isNull(this.cookies) ? Promise.reject(new Error("The cookies can't be read.")) : Promise.resolve(this.cookies);
   }
 
   public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void {

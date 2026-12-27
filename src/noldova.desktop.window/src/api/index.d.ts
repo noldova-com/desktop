@@ -1280,9 +1280,27 @@ export interface IWebViewNavigateOptions {
    * computer or its network that the allowed origins don't name. It counts only in the module that makes the app a web browser, in an app
    * without a permissions module, and in a view open to public pages. For openBrowserLink also set keepsAsking and leave countsAsPress off,
    * which opens no name of the local network, such as nas or printer.local.
-   * Never set it for a link in a page or a tab's restored address. Defaults to false.
+   * Never set it for a link in a page or a tab's restored address; for an address a page chose, set
+   * {@link IWebViewNavigateOptions.pageOrigin} instead. Defaults to false.
    */
   readonly opensLocal?: boolean;
+
+  /**
+   * The origin of the page that chose this address, as the event of its new-window request names it, or null when it names
+   * none. Set it for every address a page chose and the module opens in another view, such as a new tab. In the module that makes the app a
+   * web browser, under the same conditions as opensLocal, the address may then be an IP address on this computer or its
+   * network, or localhost, but no name of the local network, also with opensLocal. A server there gets the request as one
+   * that another site sent, without the cookies it keeps for its own pages. Leave it out when no page chose the address.
+   */
+  readonly pageOrigin?: string | null;
+
+  /**
+   * The form of the new-window request, as its event names it. The view then sends the form to the address instead of only
+   * opening it. It counts once, together with {@link IWebViewNavigateOptions.pageOrigin}, for exactly the event's address
+   * and in a view of the same module and profile, while the view that asked is open. Without it, or when it no longer counts, the address opens
+   * without the form.
+   */
+  readonly form?: string;
 }
 
 /**

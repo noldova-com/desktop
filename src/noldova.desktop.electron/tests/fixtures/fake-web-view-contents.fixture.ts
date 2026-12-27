@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type IFindInPageOptions, type IIsolatedScript, type IWebViewBoxRequest, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory, type WindowOpenAnswer } from "@noldova/desktop.electron";
+import { type IFindInPageOptions, type IIsolatedScript, type IWebViewBoxRequest, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenBody, type IWindowOpenDetails, WebViewHistory, type WebViewSentForm, type WindowOpenAnswer } from "@noldova/desktop.electron";
 
 import { FakeFrameNavigation } from "./fake-frame-navigation.fixture.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -88,8 +88,8 @@ export class FakeWebViewContents implements IWebViewContents {
     this.id = id;
   }
 
-  public loadURL(url: string): Promise<void> {
-    this.calls.push(`load ${url}`);
+  public loadURL(url: string, form: WebViewSentForm | null = null): Promise<void> {
+    this.calls.push(`load ${url}${Object.isNull(form) ? String.empty : ` with ${form.contentType}`}`);
     this.begin();
     return Object.isNull(this.loadFailure) ? Promise.resolve() : Promise.reject(this.loadFailure);
   }
@@ -424,8 +424,9 @@ export class FakeWebViewContents implements IWebViewContents {
     return navigation.isPrevented;
   }
 
-  public openWindow(url: string, referrer: string = String.empty, disposition: string | null = "foreground-tab", features?: string): WindowOpenAnswer | undefined {
-    return this.openHandler?.({ url, referrer: { url: referrer }, ...Object.isNull(disposition) ? {} : { disposition }, ...Object.isUndefined(features) ? {} : { features } });
+  public openWindow(url: string, referrer: string = String.empty, disposition: string | null = "foreground-tab", features?: string,
+    postBody: IWindowOpenBody | null = null): WindowOpenAnswer | undefined {
+    return this.openHandler?.({ url, referrer: { url: referrer }, ...Object.isNull(disposition) ? {} : { disposition }, ...Object.isUndefined(features) ? {} : { features }, postBody });
   }
 
   public show(url: string, title: string = String.empty): void {

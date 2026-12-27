@@ -11,26 +11,29 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import "@noldova/context.core";
 import { expect, type ElectronApplication, type Locator } from "@playwright/test";
-import type { HeadersReceivedResponse, OnHeadersReceivedListenerDetails } from "electron";
+import type { HeadersReceivedResponse, OnHeadersReceivedListenerDetails, WebContents } from "electron";
 
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
 import { CommandSearchFixture } from "./command-search.fixture.ts";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+import { ViewPressFixture } from "./view-press.fixture.ts";
 
 export class WebViewLocalFixture implements AsyncDisposable {
-  public static readonly NAMED_ARGUMENTS: readonly string[] = ["--host-resolver-rules=MAP nas 127.0.0.1"];
+  public static readonly NAMED_ARGUMENTS: readonly string[] = ["--host-resolver-rules=MAP nas 127.0.0.1, MAP site.example localhost"];
   public static readonly NAS: string = "192.168.1.20";
   private static readonly NAME: string = "nas";
   private static readonly ROUTER: string = "127.0.0.1";
   private static readonly SITE: string = "localhost";
+  private static readonly PUBLIC_SITE: string = "site.example";
   private static readonly TYPES: ReadonlyMap<string, string> = new Map([["css", "text/css"], ["js", "text/javascript"], ["svg", "image/svg+xml"], ["txt", "text/plain"]]);
 
   private readonly mainProcess: MainProcessFixture;
   private readonly router: Server;
   private readonly site: Server;
   private readonly asked: string[] = [];
-  private redirected: number = 0;
+  private readonly senders: string[] = [];
+  private hasTurned: boolean = false;
 
   private constructor(mainProcess: MainProcessFixture) {
     this.mainProcess = mainProcess;
@@ -65,6 +68,10 @@ export class WebViewLocalFixture implements AsyncDisposable {
     return WebViewLocalFixture.originOf(this.router, WebViewLocalFixture.ROUTER);
   }
 
+  public get localhostOrigin(): string {
+    return WebViewLocalFixture.originOf(this.router, WebViewLocalFixture.SITE);
+  }
+
   public get namedOrigin(): string {
     return WebViewLocalFixture.originOf(this.router, WebViewLocalFixture.NAME);
   }
@@ -73,8 +80,16 @@ export class WebViewLocalFixture implements AsyncDisposable {
     return WebViewLocalFixture.originOf(this.site, WebViewLocalFixture.SITE);
   }
 
+  public get publicSiteOrigin(): string {
+    return WebViewLocalFixture.originOf(this.site, WebViewLocalFixture.PUBLIC_SITE);
+  }
+
   public get view(): Locator {
     return this.mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+  }
+
+  public get newTab(): Locator {
+    return this.mainProcess.window.locator("[data-fixture-content=pages-view-1]");
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
@@ -85,8 +100,36 @@ export class WebViewLocalFixture implements AsyncDisposable {
     }
   }
 
-  public get redirects(): number {
-    return this.redirected;
+  public takeSenders(): readonly string[] {
+    return this.senders.splice(0);
+  }
+
+  public async askForNewTabAsync(script: string): Promise<void> {
+    await this.runAsync(`void setTimeout(() => { ${script}; })`);
+  }
+
+  public async leadNewTabAsync(url: string): Promise<unknown> {
+    const view = await this.newTab.getAttribute("data-view");
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address, origin]) => bridge.navigateWebView("pages", id, address, false, false, false, false, origin),
+      [String(view), url, this.siteOrigin] as const);
+  }
+
+  public async refuseAsync(script: string): Promise<void> {
+    await this.listenAsync("NavigationRefused");
+    await this.runAsync(`void setTimeout(() => { ${script}; })`);
+    await this.mainProcess.window.evaluate(() => Reflect.get(globalThis, "next event"));
+  }
+
+  public async actOnNewTabAsync(action: "Back" | "Reload"): Promise<unknown> {
+    const view = await this.newTab.getAttribute("data-view");
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, name]) => bridge.actOnWebView("pages", id, name), [String(view), action] as const);
+  }
+
+  public runInNewTabAsync(script: string): Promise<unknown> {
+    return this.mainProcess.application.evaluate(({ webContents }, code) => {
+      const newest = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id).at(-1);
+      return newest === undefined ? null : newest.executeJavaScript(code);
+    }, script);
   }
 
   public takeAsked(): readonly string[] {
@@ -135,11 +178,51 @@ export class WebViewLocalFixture implements AsyncDisposable {
     }, script);
   }
 
+  public runWhileLoadingAsync(script: string): Promise<unknown> {
+    return this.mainProcess.application.evaluate(({ webContents }, code) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first === undefined ? null : first.mainFrame.executeJavaScript(code);
+    }, script);
+  }
+
+  public async openPopUpAsync(url: string): Promise<void> {
+    await this.runAsync(`void document.addEventListener("mousedown", () => { globalThis.popUp = window.open(${JSON.stringify(url)}, "sign-in", "popup,width=480,height=400") ?? globalThis.popUp; })`);
+    await expect(async () => {
+      expect(await new ViewPressFixture(this.mainProcess).pressAsync(null, 30, 250, "left")).toBe(true);
+      await expect.poll(() => this.readPopUpAsync(), { timeout: 2000 }).not.toBeNull();
+    }).toPass({ timeout: 15_000 });
+  }
+
+  public readPopUpAsync(): Promise<string | null> {
+    return this.mainProcess.application.evaluate(({ BrowserWindow }) => {
+      const page: WebContents | null | undefined = BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.webContents;
+      return page === null || page === undefined || page.isDestroyed() ? null : `${page.getURL()} ${page.getTitle()}`;
+    });
+  }
+
+  public async closePopUpAsync(): Promise<void> {
+    await this.runAsync("globalThis.popUp.close()");
+    await expect.poll(() => this.readPopUpAsync()).toBeNull();
+  }
+
   public readHistoryAsync(): Promise<readonly string[]> {
     return this.mainProcess.application.evaluate(({ webContents }) => {
       const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       return first === undefined ? [] : first.navigationHistory.getAllEntries().map(t => t.url);
     });
+  }
+
+  private listenAsync(kind: string): Promise<void> {
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, name) => {
+      Reflect.set(globalThis, "next event", new Promise<unknown>(resolve => {
+        const stop = bridge.onWebViewEvent(event => {
+          if (typeof event !== "object" || event === null || Reflect.get(event, "kind") !== name)
+            return;
+          stop();
+          resolve(Reflect.get(event, "details"));
+        });
+      }));
+    }, kind);
   }
 
   private static answerNamesAsync(this: void, application: ElectronApplication): Promise<void> {
@@ -154,6 +237,8 @@ export class WebViewLocalFixture implements AsyncDisposable {
         known.add(profile);
         const lookUpAsync = profile.resolveHost.bind(profile);
         profile.resolveHost = async (host, how) => {
+          if (host === "site.example")
+            return { endpoints: [{ address: "93.184.216.34", family: "ipv4" }] };
           if (host !== "nas")
             return lookUpAsync(host, how);
           Reflect.set(globalThis, "nas lookups", Number(Reflect.get(globalThis, "nas lookups") ?? 0) + 1);
@@ -165,6 +250,8 @@ export class WebViewLocalFixture implements AsyncDisposable {
           onHeaders((details, callback) => {
             if (Reflect.has(details, "ip") && new URL(details.url).hostname === "nas")
               Reflect.set(details, "ip", read());
+            if (Reflect.has(details, "ip") && new URL(details.url).hostname === "site.example")
+              Reflect.set(details, "ip", "93.184.216.34");
             listener(details, callback);
           }));
         return profile;
@@ -174,7 +261,21 @@ export class WebViewLocalFixture implements AsyncDisposable {
 
   private serveRouter(request: IncomingMessage, response: ServerResponse): void {
     const path = request.url ?? String.empty;
-    this.asked.push(path);
+    this.asked.push(request.method === "POST" ? `${path} by POST` : path);
+    if (path === "/hang")
+      return;
+    if (path === "/sign") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": ["own=1; SameSite=Strict", "linked=2; SameSite=Lax"] }).end("<!doctype html><title>Signed</title><body>Signed</body>");
+      return;
+    }
+    if (path === "/told") {
+      const body: string[] = [];
+      request.setEncoding("utf8").on("data", (text: string) => body.push(text)).on("end", () => {
+        this.senders.push([request.method, request.headers["sec-fetch-site"], request.headers.origin ?? [], request.headers.cookie ?? "no cookies", ...body].flat().join(" "));
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end("<!doctype html><title>Told</title><body>Told</body>");
+      });
+      return;
+    }
     if (path === "/") {
       response.writeHead(302, { Location: "/home" }).end();
       return;
@@ -197,15 +298,29 @@ export class WebViewLocalFixture implements AsyncDisposable {
       case "/next":
         return "<!doctype html><title>Next</title>";
       default:
-        return String.empty;
+        return path.includes(".") ? String.empty : "<!doctype html><title>Signed in</title><body>Signed in</body>";
     }
   }
 
   private serveSite(request: IncomingMessage, response: ServerResponse): void {
     const path = request.url ?? String.empty;
-    if (path === "/to-router") {
-      this.redirected += 1;
-      response.writeHead(302, { Location: `${this.routerOrigin}/from-redirect` }).end();
+    if (path === "/to-nas") {
+      response.writeHead(302, { Location: `${this.namedOrigin}/from-redirect` }).end();
+      return;
+    }
+    if (path === "/turn" && this.hasTurned) {
+      response.writeHead(302, { Location: `${this.routerOrigin}/told`, "Cache-Control": "no-store" }).end();
+      return;
+    }
+    if (path === "/turn" || path === "/turned") {
+      this.hasTurned = path === "/turned";
+      const script = path === "/turn" ? "location.href = \"/turned\"" : "history.back()";
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
+        .end(`<!doctype html><title>Turn</title><body>Turn<script>addEventListener("load", () => setTimeout(() => { ${script}; }));</script></body>`);
+      return;
+    }
+    if (path === "/to-router" || path === "/to-localhost" || path === "/to-told") {
+      response.writeHead(302, { Location: path === "/to-told" ? `${this.routerOrigin}/told` : `${path === "/to-router" ? this.routerOrigin : this.localhostOrigin}/from-redirect` }).end();
     }
     else
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Site</title><body>Site${path.startsWith("/leave") ? this.formatLeaving(path) : String.empty}</body>`);

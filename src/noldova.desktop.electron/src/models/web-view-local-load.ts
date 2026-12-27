@@ -63,7 +63,7 @@ export class WebViewLocalLoad {
       && target.hostname === this.address.hostname;
   }
 
-  private static withoutFragment(url: string): URL {
+  public static withoutFragment(url: string): URL {
     const address = new URL(url);
     address.hash = String.empty;
     return address;

@@ -1704,6 +1704,58 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async sendsAPagesFormFromAnotherViewAsThatPagesRequest(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewDeclaration.fromJson({ newWindows: true })]]);
+    process.localAddressModule = "browser";
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const url = "http://127.0.0.1:1455/callback";
+    const navigateAsync = (view: string, ...options: readonly unknown[]): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewNavigate", MainProcessStartFixture.trustedEvent("linux"), "browser", view, url, false, false, false, false, ...options));
+    for (const view of ["1", "2"]) {
+      await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance: view });
+      await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, view, []);
+    }
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const [opener, opened] = [WebViewHostTests.view(electron, 0).contents, WebViewHostTests.view(electron, 1).contents];
+    const body = { contentType: "application/x-www-form-urlencoded", data: [{ type: "rawData", bytes: new TextEncoder().encode("code=1") }] };
+    opener.openWindow("https://example.com/next", "https://example.com/", "foreground-tab", undefined, body);
+    opener.openWindow(url, "https://example.com/", "foreground-tab", undefined, body);
+    await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "NewWindowRequested").length === 2);
+    const forms = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "NewWindowRequested").map(t => WebViewHostTests.details(t)["form"]);
+    session.cookies = [{ name: "own", sameSite: "strict" }, { name: "shared", sameSite: "no_restriction" }];
+    const sendAsync = async (id: number): Promise<string> => {
+      const request = { id, url, webContentsId: opened.id, resourceType: "mainFrame", method: "POST", requestHeaders: { "Sec-Fetch-Site": "none", Cookie: "own=1; shared=2" } };
+      await session.requestAsync(request);
+      const headers = Object.entries((await session.answerHeadersAsync(request))?.requestHeaders ?? {});
+      return JSON.stringify(Object.fromEntries(headers.filter(([t]) => t in request.requestHeaders)));
+    };
+
+    const answers = [await navigateAsync("2", "https://example.com", "unknown"), await navigateAsync("2", "https://example.com", forms[1]), await navigateAsync("2", null, forms[1])];
+    const led = await sendAsync(1);
+    session.cookies = null;
+    await navigateAsync("2", "https://example.com");
+    const unread = await sendAsync(2);
+    await navigateAsync("2", "https://example.com");
+    const plain = { id: 3, url, webContentsId: opened.id, resourceType: "mainFrame" };
+    await session.requestAsync(plain);
+    const withoutHeaders = await session.answerHeadersAsync(plain);
+    await navigateAsync("2");
+    const refused = await navigateAsync("2", 1);
+
+    Assert.areEqual("undefined,string", forms.map(t => typeof t).join(","));
+    Assert.areEqual(3, answers.filter(t => JsonReader.fromValue(t).readString("kind") === "Started").length);
+    Assert.areEqual([`load ${url}`, `load ${url} with application/x-www-form-urlencoded`, `load ${url}`, `load ${url}`, `load ${url}`].join(","), opened.calls.filter(t => t.startsWith(`load ${url}`)).join(","));
+    Assert.areEqual(JSON.stringify({ "Sec-Fetch-Site": "cross-site", Cookie: "shared=2" }), led);
+    Assert.areEqual(JSON.stringify({ "Sec-Fetch-Site": "cross-site" }), unread);
+    Assert.areEqual("false if-unmodified-since", `${withoutHeaders?.cancel} ${Object.keys(withoutHeaders?.requestHeaders ?? {}).join(",")}`);
+    Assert.areEqual("Refused", JsonReader.fromValue(refused).readString("kind"));
+  }
+
+  @TestMethod
   public async navigatesOnlyToAnAllowedOriginWhoseNameResolvesToAddressesTheCheckAllowsOrToNone(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");

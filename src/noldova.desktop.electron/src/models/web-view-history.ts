@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { NavigationEntry } from "electron";
+import type { IWebViewHistoryEntry } from "../interfaces/i-web-view-history-entry.js";
 
 export class WebViewHistory {
-  public readonly entries: readonly NavigationEntry[];
+  public readonly entries: readonly IWebViewHistoryEntry[];
   public readonly index: number;
 
-  public constructor(entries: readonly NavigationEntry[], index: number) {
+  public constructor(entries: readonly IWebViewHistoryEntry[], index: number) {
     this.entries = [...entries];
     this.index = index;
   }
