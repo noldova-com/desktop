@@ -17,12 +17,16 @@ export class ListRow {
   public static follow(rows: readonly ListRow[], items: readonly string[], known: readonly (readonly ListRow[])[] = []): readonly ListRow[] {
     if (ListRow.areSame(rows, items))
       return rows;
-    const own = [...known].reverse().find(t => ListRow.areSame(t, items) && rows.every(u => t.some(v => v.key === u.key) || !items.includes(u.text)));
+    const own = [...known].reverse().find(t => ListRow.areSame(t, items) && rows.every(u => ListRow.has(t, u) || t.every(v => v.text !== u.text || ListRow.has(rows, v))));
     if (!Object.isUndefined(own))
       return own;
     const kept = ListRow.match(rows, items);
     const next = Math.max(-1, ...[rows, ...known].flatMap(t => t.map(u => u.key))) + 1;
     return items.map((t, index) => kept.get(index) ?? new ListRow(next + index, t));
+  }
+
+  private static has(rows: readonly ListRow[], row: ListRow): boolean {
+    return rows.some(t => t.key === row.key);
   }
 
   private static areSame(rows: readonly ListRow[], items: readonly string[]): boolean {
