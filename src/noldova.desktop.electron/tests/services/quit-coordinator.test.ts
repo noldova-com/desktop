@@ -133,6 +133,22 @@ export class QuitCoordinatorTests {
     Assert.areEqual(0, stranger.shown.length);
   }
 
+  @TestMethod
+  public async staysWithoutAskingWhenItMayNoLongerAskAndCanBeAskedAgain(): Promise<void> {
+    const prompt = new FakeQuitPrompt();
+    const coordinator = QuitCoordinatorTests.create(new WorkReport(["Indexing"], 1));
+
+    const refused = await coordinator.askAsync(prompt, () => false);
+    const shownThen = prompt.shown.length;
+    const asking = coordinator.askAsync(prompt, () => true);
+    await Condition.waitAsync(() => prompt.shown.length === 1);
+    coordinator.answer(prompt, QuitChoice.Stop);
+
+    Assert.areEqual(QuitOutcome.Stay, refused);
+    Assert.areEqual(0, shownThen);
+    Assert.areEqual(QuitOutcome.StopWork, await asking);
+  }
+
   private static create(report: WorkReport): QuitCoordinator {
     return new QuitCoordinator(() => Promise.resolve(report));
   }

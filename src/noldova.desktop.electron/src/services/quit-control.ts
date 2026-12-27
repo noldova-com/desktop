@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { setTimeout as delay } from "node:timers/promises";
-
 import "@noldova/context.core";
 import { FailureCode, QuitAnswer, QuitAnswered, ShellMethods, StopPolicy, StopRequest, WorkReport } from "@noldova/desktop.protocol";
 
@@ -121,7 +119,10 @@ export class QuitControl {
     this.parts.phase.isExiting = true;
     this.log(Resources.quitNowRecord);
     const ending = this.parts.startup.endNowAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
-    await Promise.race([ending, delay(Resources.quitNowLimit)]);
+    const limit = Promise.withResolvers<void>();
+    const timer = setTimeout(() => limit.resolve(), Resources.quitNowLimit);
+    await Promise.race([ending, limit.promise]);
+    clearTimeout(timer);
     this.parts.exitNow();
   }
 

@@ -11,6 +11,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { QuitNotice } from "../../src/models/quit-notice.js";
 import { QuitQuestion } from "../../src/models/quit-question.js";
 import { OpenWindow } from "../../src/services/open-window.js";
 import { QuitQuestionBox } from "../../src/services/quit-question-box.js";
@@ -28,7 +29,7 @@ class Asked {
   public readonly answers: string[] = [];
 
   public constructor() {
-    new QuitQuestionBox(this.open, this.dialog, this.log, t => void this.answers.push(t), 5_000);
+    new QuitQuestionBox(this.open, this.dialog, this.log, t => void this.answers.push(t), 5_000, 1_000);
   }
 
   public get boxes(): string[] {
@@ -69,6 +70,33 @@ export class QuitQuestionBoxTests {
         asked.boxes.join("\n"));
       Assert.areEqual(expected, asked.answers.join(","));
       Assert.isTrue(asked.log.lines.includes("The window's page didn't show the question about work in progress within 5 s, so a message box asks it."));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async asksWhyItIsNotQuitYetInItsOwnBoxSoonerThanAboutWork(): Promise<void> {
+    const asked = new Asked();
+    const notice = new QuitNotice("Busy", ["Wait."], "Quit now", false);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      asked.open.show(new QuitQuestion([], false, false, notice));
+      mock.timers.tick(999);
+      const before = asked.boxes.length;
+      mock.timers.tick(1);
+      await asked.chooseAsync(0);
+      asked.open.show(null);
+      asked.open.show(new QuitQuestion([], false, false, notice));
+      mock.timers.tick(1_000);
+      asked.open.show(null);
+      await setImmediate();
+
+      Assert.areEqual(0, before);
+      Assert.areEqual('7 Busy | Wait. | ["Quit now","Cancel"] 0 1\n7 Busy | Wait. | ["Quit now","Cancel"] 0 1', asked.boxes.join("\n"));
+      Assert.areEqual("QuitNow", asked.answers.join(","));
+      Assert.isTrue(asked.log.lines.includes("The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it."));
     }
     finally {
       mock.timers.reset();

@@ -24,6 +24,7 @@ import { RuntimeRequestException } from "../../../src/app/exceptions/runtime-req
 import type { FieldMenuRequest } from "../../../src/app/models/field-menu-request";
 import { IssuedFileGrants } from "../../../src/app/models/issued-file-grants";
 import type { QuitQuestion } from "../../../src/app/models/quit-question";
+import { SaveFailure } from "../../../src/app/models/save-failure";
 import { WindowAppearance } from "../../../src/app/models/window-appearance";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
@@ -314,10 +315,10 @@ describe("PreloadBridgeService", () => {
     bridge.requestClose("second");
 
     expect(requests).toEqual(["first:Close", "quit:Ask"]);
-    expect(await service.answerCloseAsync("first", false)).toBe(true);
+    expect(await service.answerCloseAsync("first", false, [new SaveFailure("Notes couldn't save", "The disk is full.")])).toBe(true);
     expect(await service.holdCloseAsync("quit")).toBe(true);
     expect(await service.setUnsavedTextAsync(true)).toBe(true);
-    expect([bridge.answers, bridge.holds]).toEqual([["first:false"], ["quit"]]);
+    expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full." }]]]);
   });
 
   it("passes an update's save requests on until unsubscribed and answers them with what did not save", async () => {

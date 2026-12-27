@@ -12,6 +12,7 @@ import { TestBed } from "@angular/core/testing";
 import { NotificationPost, NotificationSeverity, ShellNotifications } from "@noldova/desktop.protocol";
 
 import { WindowPartFailureException } from "../../../src/app/exceptions/window-part-failure.exception";
+import { SaveFailure } from "../../../src/app/models/save-failure";
 import { ClosingService } from "../../../src/app/services/closing.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
@@ -83,11 +84,11 @@ describe("ClosingService", () => {
     const before = isSettled;
     release();
 
-    expect(await saving).toBe(true);
+    expect(await saving).toEqual([]);
     expect([order, before, errors, posts()]).toEqual([["notes 1", "notes 2", "tasks", "layout"], false, [], []]);
   });
 
-  it("keeps Noldova Desktop Sample open when a part's save fails, logging it and posting an error that names the module, while the other parts still save", async () => {
+  it("names each part whose save fails and why, logging it without posting a notification, while the other parts still save", async () => {
     const full = new Error("The disk is full.");
     let isTasksSaved = false;
     saves.set("notes", [() => Promise.reject(full)]);
@@ -99,20 +100,18 @@ describe("ClosingService", () => {
       isTasksSaved = true;
     }]);
 
-    const canClose = await TestBed.inject(ClosingService).saveAsync();
+    const failures = await TestBed.inject(ClosingService).saveAsync();
 
-    expect([canClose, isTasksSaved]).toEqual([false, true]);
+    expect(isTasksSaved).toBe(true);
+    expect(failures.map(t => `${t.title}: ${t.text}`).sort()).toEqual([
+      "Clock couldn't save: offline", "Drafts couldn't save: Drafts are read-only.", "Notes couldn't save: The disk is full."
+    ]);
     expect(errors.map(t => t instanceof WindowPartFailureException ? [t.moduleId, t.message, t.cause] : t).sort()).toEqual([
       ["clock", "Its window part failed to save while Noldova Desktop Sample was closing.", "offline"],
       ["drafts", "Its window part failed to save while Noldova Desktop Sample was closing.", new Error("Drafts are read-only.")],
       ["notes", "Its window part failed to save while Noldova Desktop Sample was closing.", full]
     ]);
-    expect(posts()).toEqual(expect.arrayContaining([
-      failed("notes", "Notes couldn't save, so Noldova Desktop Sample stayed open", "The disk is full."),
-      failed("drafts", "Drafts couldn't save, so Noldova Desktop Sample stayed open", "Drafts are read-only."),
-      failed("clock", "Clock couldn't save, so Noldova Desktop Sample stayed open", "offline")
-    ]));
-    expect(posts().length).toBe(3);
+    expect(posts()).toEqual([]);
   });
 
   it("lets Noldova Desktop Sample close after 4 seconds without a part that has not settled, logging it and posting a warning that names the module", async () => {
@@ -132,13 +131,13 @@ describe("ClosingService", () => {
     finishTasks();
     const isSettled = await Promise.race([saving.then(() => true), Promise.resolve(false)]);
     await vi.advanceTimersByTimeAsync(1);
-    const canClose = await saving;
+    const failures = await saving;
     const errorsBefore = [...errors];
     const late = new Error("Too late.");
     failDrafts(late);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect([isSettled, canClose, errorsBefore]).toEqual([false, true, []]);
+    expect([isSettled, failures, errorsBefore]).toEqual([false, [], []]);
     expect(errors.map(t => t instanceof WindowPartFailureException ? [t.moduleId, t.message, t.cause] : t))
       .toEqual([["drafts", "Its window part failed to save after Noldova Desktop Sample stopped waiting for it.", late]]);
     const unfinished = (moduleId: string, title: string): unknown => new NotificationPost(
@@ -148,7 +147,7 @@ describe("ClosingService", () => {
     expect(bridge.errorsLogged).toEqual([["notes", logged], ["drafts", logged]]);
   });
 
-  it("answers from the saves alone, without waiting for the notifications it posts", async () => {
+  it("answers from the saves alone, without waiting for the notification it posts", async () => {
     vi.useFakeTimers();
     bridge.responses.set("desktop.postNotification", new Promise(() => undefined));
     saves.set("notes", [() => Promise.reject(new Error("The disk is full."))]);
@@ -158,8 +157,8 @@ describe("ClosingService", () => {
     await vi.advanceTimersByTimeAsync(4000);
     const answer = await Promise.race([saving, Promise.resolve("waiting")]);
 
-    expect(answer).toBe(false);
-    expect(posts().length).toBe(2);
+    expect(answer).toEqual([new SaveFailure("Notes couldn't save", "The disk is full.")]);
+    expect(posts().length).toBe(1);
   });
 
   it("logs a failed layout save and a notification the runtime refuses, and still lets Noldova Desktop Sample close", async () => {
@@ -173,7 +172,7 @@ describe("ClosingService", () => {
     const saving = TestBed.inject(ClosingService).saveAsync();
     await vi.advanceTimersByTimeAsync(4000);
 
-    expect(await saving).toBe(true);
+    expect(await saving).toEqual([]);
     await vi.advanceTimersByTimeAsync(0);
     expect(errors.length).toBe(2);
     expect(errors[0]).toBe(layoutFailure);
@@ -203,9 +202,9 @@ describe("ClosingService", () => {
       void switches.setAsync("clock.step", value);
     await Promise.resolve();
 
-    const canClose = await TestBed.inject(ClosingService).saveAsync();
+    const failures = await TestBed.inject(ClosingService).saveAsync();
 
-    expect([canClose, changes()]).toEqual([true, [{ name: "clock.step", value: 1 }, { name: "clock.step", value: 3 }]]);
+    expect([failures, changes()]).toEqual([[], [{ name: "clock.step", value: 1 }, { name: "clock.step", value: 3 }]]);
   });
 
   it("keeps a setting's changes in turn when a part's save fails, since Noldova Desktop Sample stays open", async () => {
@@ -216,9 +215,9 @@ describe("ClosingService", () => {
       void switches.setAsync("clock.step", value);
     await Promise.resolve();
 
-    const canClose = await TestBed.inject(ClosingService).saveAsync();
+    const failures = await TestBed.inject(ClosingService).saveAsync();
 
-    expect([canClose, changes()]).toEqual([false, [{ name: "clock.step", value: 1 }]]);
+    expect([failures.length, changes()]).toEqual([1, [{ name: "clock.step", value: 1 }]]);
   });
 
   it("names nothing for an update when every part saved", async () => {

@@ -55,7 +55,7 @@ export class ClosingService implements IModuleSaver {
     return outcomes.flatMap(([moduleId, outcome]) => {
       const name = this.statuses.nameOf(moduleId);
       return outcome === PartSaveOutcome.Saved ? []
-        : [outcome === PartSaveOutcome.Failed ? Resources.formatPartSaveFailedForUpdate(name) : Resources.formatPartSaveUnfinished(name)];
+        : [outcome === PartSaveOutcome.Failed ? Resources.formatPartSaveFailed(name) : Resources.formatPartSaveUnfinished(name)];
     });
   }
 

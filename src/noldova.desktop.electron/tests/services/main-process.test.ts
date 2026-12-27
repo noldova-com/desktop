@@ -337,7 +337,7 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async tellsTheRuntimeWhetherADocumentOrUnsavedTextKeptItOpenInEitherPhase(): Promise<void> {
+  public async tellsTheRuntimeWhetherADocumentOrUnsavedTextOrThePersonKeptItOpen(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
     const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
@@ -355,25 +355,158 @@ export class MainProcessTests {
     await Condition.waitAsync(() => answersOf().length === 1);
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
-      for (const kind of ["Ask", "Save"]) {
-        const answered = answersOf().length;
-        const asked = requestsOf(kind).length;
-        electron.answersCloseAsks = kind === "Save";
-        launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
-        await Condition.waitAsync(() => requestsOf(kind).length > asked);
-        mock.timers.tick(5_000);
-        electron.dialog.pendingBoxes.at(-1)?.({ response: 0, checkboxChecked: false });
-        await Condition.waitAsync(() => answersOf().length > answered);
-      }
+      launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+      await Condition.waitAsync(() => requestsOf("Ask").length === 2);
+      mock.timers.tick(5_000);
+      electron.dialog.pendingBoxes[0]?.({ response: 0, checkboxChecked: false });
+      await Condition.waitAsync(() => answersOf().length === 2);
+      electron.answersCloseAsks = true;
+      launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
+      await Condition.waitAsync(() => requestsOf("Save").length === 1);
+      mock.timers.tick(2_000);
+      electron.ipcMain.send("desktop:quitShown", event);
+      mock.timers.tick(3_000);
+      await setImmediate();
+      electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
+      await Condition.waitAsync(() => answersOf().length === 3);
     }
     finally {
       mock.timers.reset();
     }
 
-    Assert.areEqual("[{\"answer\":\"KeptOpen\"},{\"answer\":\"KeptUnsavedText\"},{\"answer\":\"KeptUnsavedText\"}]", JSON.stringify(answersOf()));
-    Assert.areEqual(2, electron.dialog.boxes.length);
+    Assert.areEqual("[{\"answer\":\"KeptOpen\"},{\"answer\":\"KeptUnsavedText\"},{\"answer\":\"Stayed\"}]", JSON.stringify(answersOf()));
+    Assert.areEqual(1, electron.dialog.boxes.length);
+    Assert.areEqual("Noldova Desktop Sample can't quit yet true", MainProcessTests.noticesOf(window).join(","));
     Assert.isFalse(window.isGone);
     window.destroy();
+  }
+
+  @TestMethod
+  @TestData("ended")
+  @TestData("failed")
+  @TestData("unanswered")
+  public async quitsNowWithoutTheRuntimeThatDoesNotAnswerItsStopWhenThePersonChoosesTo(end: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
+    const launcher = new FakeRuntimeLauncher(connection);
+    launcher.onEndNow = () => end === "failed" ? Promise.reject(new Error("It is still running.")) : end === "ended" ? Promise.resolve(true) : new Promise<boolean>(() => undefined);
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    MainProcessTests.paint(electron, "linux", window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      mock.timers.tick(1_999);
+      const early = MainProcessTests.noticesOf(window).length;
+      mock.timers.tick(1);
+      const isTaken = electron.ipcMain.invoke("desktop:quitAnswer", event, "QuitNow");
+      await Condition.waitAsync(() => launcher.calls.includes("endNow"));
+      await setImmediate();
+      const isWaiting = !MainProcessTests.hasExited(electron);
+      mock.timers.tick(3_000);
+      await Condition.waitAsync(() => MainProcessTests.hasExited(electron));
+      mock.timers.tick(2_000);
+
+      Assert.areEqual(0, early);
+      Assert.areEqual("Noldova Desktop Sample can't quit yet false", MainProcessTests.noticesOf(window).join(","));
+      Assert.isTrue(isTaken === true);
+      Assert.areEqual(end === "unanswered", isWaiting);
+      Assert.isTrue(connection.signals[connection.calls.lastIndexOf("desktop.stop")]?.aborted === true);
+      Assert.isFalse(launcher.calls.includes("endUnstopped"));
+      Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The person chose to quit now, so the runtime is ended without waiting for its work.").length);
+      Assert.areEqual(end === "failed" ? 1 : 0, MainProcessStartFixture.readErrors(process,
+        "The runtime held the data directory after Noldova Desktop Sample asked it to stop, but could not be ended: Error: It is still running.").length);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async exitsOnceMoreAtALimitAfterThePersonChoseToQuitNowInItsBox(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    MainProcessTests.paint(electron, "linux", window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      mock.timers.tick(2_000);
+      mock.timers.tick(1_000);
+      electron.dialog.pendingBoxes[0]?.({ response: 0, checkboxChecked: false });
+      await Condition.waitAsync(() => MainProcessTests.hasExited(electron));
+      mock.timers.tick(2_000);
+
+      Assert.areEqual("Noldova Desktop Sample can't quit yet", electron.dialog.boxes.map(t => t.options.message).join(","));
+      Assert.areEqual(2, electron.app.calls.filter(t => t.startsWith("exit ")).length);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("darwin")
+  @TestData("linux")
+  public async saysWhyAWindowThatIsNotTheLastToQuitDoesNotCloseAndClosesItWhenThePersonChooses(platform: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, new FakeRuntimeLauncher(), new FakeElectron(), undefined, undefined, undefined, undefined, null, true);
+    if (platform === "linux") {
+      electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent(platform), "NewWindow");
+      await Condition.waitAsync(() => electron.windows.length === 2);
+    }
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent(platform);
+    MainProcessTests.paint(electron, platform, window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      window.close();
+      await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
+      electron.ipcMain.invoke("desktop:closeAnswer", event, MainProcessStartFixture.closeRequests(window)[0], false, [{ title: "Notes couldn't save", text: "The disk is full." }]);
+      await Condition.waitAsync(() => MainProcessTests.noticesOf(window).length === 1);
+      electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
+      await setImmediate();
+      const isOpen = !window.isGone;
+      window.close();
+      await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 2);
+      mock.timers.tick(2_000);
+      electron.ipcMain.invoke("desktop:quitAnswer", event, "QuitNow");
+      await Condition.waitAsync(() => window.isGone);
+
+      Assert.isTrue(isOpen);
+      Assert.areEqual("Notes couldn't save true,This window can't close yet false", MainProcessTests.noticesOf(window).join(","));
+      Assert.isFalse(electron.app.calls.includes("quit"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async saysWhyItDoesNotQuitInABoxOfItsOwnWithoutAPaintedWindow(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      mock.timers.tick(2_000);
+      electron.dialog.pendingBoxes[0]?.({ response: 1, checkboxChecked: false });
+      await setImmediate();
+
+      Assert.areEqual("null Noldova Desktop Sample can't quit yet", electron.dialog.boxes.map(t => `${t.windowId} ${t.options.message}`).join(","));
+      Assert.isFalse(electron.app.calls.includes("quit") || MainProcessTests.hasExited(electron));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
@@ -3080,6 +3213,13 @@ export class MainProcessTests {
 
   private static hasExited(electron: FakeElectron): boolean {
     return electron.app.calls.some(t => t.startsWith("exit "));
+  }
+
+  private static noticesOf(window: FakeMainProcessWindow): readonly string[] {
+    return MainProcessTests.quitQuestions(window).flatMap(t => {
+      const notice = Object.isNull(t) ? null : JsonReader.fromValue(t).toJson()["notice"];
+      return Object.isNullOrUndefined(notice) ? [] : [`${JsonReader.fromValue(notice).readString("title")} ${JsonReader.fromValue(notice).readBoolean("losesText")}`];
+    });
   }
 
   private static quitQuestions(window: FakeMainProcessWindow): unknown[] {

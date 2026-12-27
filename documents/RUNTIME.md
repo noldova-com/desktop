@@ -829,6 +829,7 @@ A runtime part moves its module's own files to the system's trash through its co
 - Before an app quits, restarts for an update or stops for a newer build while work is in progress, it asks the person whether to wait for the work or stop it, and never interrupts work without that choice.
   A newer build that waits for an older runtime's work asks it again every 2 seconds to stop if idle: a runtime sends events only to clients of its own build, and an older build already installed can't be changed to send its work to a newer one, so there is no event to wait for.
 - Quitting first has every window save, as [WINDOW.md](WINDOW.md#closing-and-quitting) says, then asks the runtime to stop only if idle and only while no other client uses it.
+  When the runtime doesn't answer that within 2 seconds, the person is told and can quit now, as [WINDOW.md](WINDOW.md#closing-and-quitting) says: the main process then ends the runtime and the processes it started without asking it, so its work stops without cleaning up, even when another client uses it.
 - The runtime stops on SIGINT, SIGTERM and SIGHUP.
 
 ## The command line

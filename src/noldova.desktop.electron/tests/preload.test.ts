@@ -286,7 +286,7 @@ export class PreloadTests {
     const api = electron.api("desktop");
 
     const replies = await Promise.all([
-      PreloadTests.invoke(api["answerClose"], "request", true),
+      PreloadTests.invoke(api["answerClose"], "request", true, [{ title: "Notes couldn't save", text: "The disk is full." }]),
       PreloadTests.invoke(api["holdClose"], "request"),
       PreloadTests.invoke(api["setUnsavedText"], true),
       PreloadTests.invoke(api["answerUpdateSave"], "request", ["Notes couldn't save"]),
@@ -348,7 +348,7 @@ export class PreloadTests {
     ]);
 
     Assert.areEqual(JSON.stringify([
-      ["desktop:closeAnswer", "request", true],
+      ["desktop:closeAnswer", "request", true, [{ title: "Notes couldn't save", text: "The disk is full." }]],
       ["desktop:closeHold", "request"],
       ["desktop:setUnsavedText", true],
       ["desktop:updateSaveAnswer", "request", ["Notes couldn't save"]],

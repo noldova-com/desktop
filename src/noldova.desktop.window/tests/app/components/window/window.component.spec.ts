@@ -20,6 +20,7 @@ import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandRow } from "../../../../src/app/models/command-row";
 import { MenuSection } from "../../../../src/app/models/menu-section";
+import { SaveFailure } from "../../../../src/app/models/save-failure";
 import { Toolbar } from "../../../../src/app/models/toolbar";
 import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { ClosingService } from "../../../../src/app/services/closing.service";
@@ -489,7 +490,7 @@ describe("WindowComponent", () => {
     const bridge = PreloadBridgeFixture.install();
     const fixture = TestBed.createComponent(WindowComponent);
     await fixture.whenStable();
-    vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue(false);
+    vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue([new SaveFailure("Notes couldn't save", "The disk is full.")]);
 
     bridge.requestClose("request");
 
@@ -530,7 +531,7 @@ describe("WindowComponent", () => {
     const fixture = TestBed.createComponent(WindowComponent);
     await fixture.whenStable();
     const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync");
-    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue(false);
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue([new SaveFailure("Notes couldn't save", "The disk is full.")]);
 
     bridge.requestClose("request", CloseRequestKind.Save);
 

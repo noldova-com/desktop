@@ -9,6 +9,7 @@
 export class Resources {
   public static readonly timeMethod: string = "clock.time";
   public static readonly recordMethod: string = "clock.record";
+  public static readonly freezeMethod: string = "clock.freeze";
   public static readonly readingsMigration: string = "create-readings";
   public static readonly createReadingsStatement: string = "CREATE TABLE readings (time TEXT NOT NULL) STRICT";
   public static readonly insertReadingStatement: string = "INSERT INTO readings (time) VALUES (?)";

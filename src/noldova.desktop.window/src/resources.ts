@@ -1839,10 +1839,6 @@ export class Resources {
     return `${moduleName} couldn't save, so the layout wasn't reset`;
   }
 
-  public static formatPartSaveFailedForUpdate(moduleName: string): string {
-    return `${moduleName} couldn't save`;
-  }
-
   public static formatSelectionNotCopied(reason: string): string {
     return `The selection was not copied: ${reason}`;
   }

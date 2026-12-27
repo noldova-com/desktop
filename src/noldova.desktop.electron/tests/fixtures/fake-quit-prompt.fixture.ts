@@ -15,6 +15,10 @@ export class FakeQuitPrompt implements IQuitPrompt {
   public canShow: boolean = true;
 
   public show(question: QuitQuestion | null): boolean {
+    if (!Object.isNullOrUndefined(question?.notice)) {
+      this.shown.push(`notice ${question.notice.title}`);
+      return this.canShow;
+    }
     this.shown.push(Object.isNull(question) ? "none" : `${question.descriptions.join("+")}${question.isWaiting ? " waiting" : String.empty}${question.isUpdate ? " update" : String.empty}`);
     return this.canShow;
   }

@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { mock } from "node:test";
+import { setImmediate } from "node:timers/promises";
+
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { QuitAnswer, WorkReport } from "@noldova/desktop.protocol";
-import { QuitChoice, QuitCoordinator, QuitFlow, QuitRefusal } from "@noldova/desktop.electron";
+import { QuitChoice, QuitCoordinator, QuitFlow, QuitRefusal, SaveFailure } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeQuitHost } from "../fixtures/fake-quit-host.fixture.js";
@@ -16,6 +19,208 @@ import { FakeQuitPrompt } from "../fixtures/fake-quit-prompt.fixture.js";
 
 @TestClass
 export class QuitFlowTests {
+  private static readonly FAILURES: readonly SaveFailure[] = [new SaveFailure("Notes couldn't save", "The disk is full.")];
+
+  @TestMethod
+  @TestData("save", "QuitNow", "null", "ask,save,exit now")
+  @TestData("save", "Cancel", "Stayed", "ask,save")
+  @TestData("stop", "QuitNow", "null", "ask,save,stop IfIdle,exit now")
+  @TestData("stop", "Cancel", "Stayed", "ask,save,stop IfIdle")
+  public async letsThePersonEndAQuitThatWaitsForASaveOrTheRuntimeAndDropsItsLateAnswer(step: string, choice: string, answer: string, calls: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    const late = Promise.withResolvers<void>();
+    host.watched.prompt = prompt;
+    host[step === "save" ? "saving" : "stopping"] = late.promise;
+    const flow = QuitFlowTests.create(host, null);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.at(-1) === (step === "save" ? "save" : "stop IfIdle"));
+      mock.timers.tick(2_000);
+      const taken = [flow.answer(new FakeQuitPrompt(), choice), flow.answer(prompt, choice)];
+      const cause = await quit;
+      late.resolve();
+      await setImmediate();
+
+      Assert.areEqual("false,true", taken.join(","));
+      Assert.areEqual(answer, String(cause));
+      Assert.areEqual(calls, host.calls.join(","));
+      Assert.areEqual("notice Busy,none", prompt.shown.join(","));
+      Assert.isFalse(flow.isQuitting || flow.answer(prompt, choice));
+      Assert.isTrue(host.signals.every(t => t.aborted));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("save again")
+  @TestData("stop again")
+  public async letsThePersonEndAQuitThatWaitsAfterTheQuestionAboutWork(step: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    const asker = new QuitCoordinator(() => Promise.resolve(new WorkReport(["Indexing"], 1)));
+    const flow = new QuitFlow(host, asker);
+    const late = Promise.withResolvers<void>();
+    host.watched.prompt = prompt;
+    host.prompt = prompt;
+    host.busy.push(true);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => prompt.shown.length === 1);
+      mock.timers.tick(10_000);
+      const whileAsking = prompt.shown.join(",");
+      host[step === "save again" ? "saving" : "stopping"] = late.promise;
+      asker.answer(prompt, QuitChoice.Stop);
+      await Condition.waitAsync(() => host.calls.at(-1) === (step === "save again" ? "save" : "stop StopWork"));
+      mock.timers.tick(2_000);
+      flow.answer(prompt, QuitChoice.Cancel);
+      const cause = await quit;
+      late.resolve();
+      await setImmediate();
+
+      Assert.areEqual("Indexing", whileAsking);
+      Assert.areEqual(QuitAnswer.Stayed, cause);
+      Assert.areEqual("Indexing,none,notice Busy,none", prompt.shown.join(","));
+      Assert.isFalse(host.calls.includes("exit"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async doesNotAskAboutWorkOnceThePersonEndedTheQuit(): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    const work = Promise.withResolvers<WorkReport | null>();
+    let isRead = false;
+    const flow = new QuitFlow(host, new QuitCoordinator(() => {
+      isRead = true;
+      return work.promise;
+    }));
+    host.watched.prompt = prompt;
+    host.prompt = prompt;
+    host.busy.push(true);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => isRead);
+      mock.timers.tick(2_000);
+      flow.answer(prompt, QuitChoice.Cancel);
+      await quit;
+      work.resolve(new WorkReport(["Indexing"], 1));
+      await setImmediate();
+
+      Assert.areEqual("notice Busy,none", prompt.shown.join(","));
+      Assert.areEqual("ask,save,stop IfIdle,prompt", host.calls.join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("QuitNow", "null", "ask,save,stop IfIdle,prompt,stop IfIdle,exit")
+  @TestData("Cancel", "SaveFailed", "ask,save")
+  public async asksAboutWhatCouldNotBeSavedOnceAndSavesNothingAgainWhenThePersonQuitsAnyway(choice: string, answer: string, calls: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.busy.push(true);
+    host.saves.push(new QuitRefusal(QuitAnswer.SaveFailed, [prompt], QuitFlowTests.FAILURES));
+    const flow = QuitFlowTests.create(host, null);
+
+    const quit = flow.quitAsync();
+    await Condition.waitAsync(() => prompt.shown.length === 1);
+    flow.answer(prompt, choice);
+    const cause = await quit;
+
+    Assert.areEqual(answer, String(cause));
+    Assert.areEqual(calls, host.calls.join(","));
+    Assert.areEqual("notice Notes couldn't save,none", prompt.shown.join(","));
+  }
+
+  @TestMethod
+  public async cancelsTheQuitWhenTheWindowThatSaysWhyItWaitsCloses(): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.isLastWindow = false;
+    host.watched.prompt = prompt;
+    host.stopping = new Promise<void>(() => undefined);
+    const flow = QuitFlowTests.create(host, null);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.includes("stop IfIdle"));
+      mock.timers.tick(2_000);
+      const canClose = await flow.canCloseAsync(prompt);
+
+      Assert.areEqual(QuitAnswer.Stayed, await quit);
+      Assert.isTrue(canClose);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("saved", "true", "")
+  @TestData("refused", "false", "")
+  @TestData("failed Cancel", "false", "notice Notes couldn't save,none")
+  @TestData("failed QuitNow", "true", "notice Notes couldn't save,none")
+  @TestData("busy Cancel", "false", "notice Busy,none")
+  @TestData("busy QuitNow", "true", "notice Busy,none")
+  public async letsThePersonCloseAWindowThatCannotSaveOrWaits(state: string, expected: string, shown: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    const flow = QuitFlowTests.create(host, null);
+    const [outcome, choice] = state.split(" ");
+    const save = (): Promise<boolean> => outcome === "busy" ? new Promise(() => undefined) : Promise.resolve(outcome === "saved");
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const closing = flow.saveToCloseAsync(prompt, save, () => outcome === "failed" ? QuitFlowTests.FAILURES : []);
+      await setImmediate();
+      if (outcome === "busy")
+        mock.timers.tick(2_000);
+      flow.answer(prompt, choice);
+
+      Assert.areEqual(expected, String(await closing));
+      Assert.areEqual(shown, prompt.shown.join(","));
+      Assert.isFalse(flow.answer(prompt, "Cancel"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async endsTheNoticeOfAClosingWindowWhenTheAppQuitsAndCoversOtherQuestionsMeanwhile(): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    const flow = QuitFlowTests.create(host, null);
+    const { signal } = new AbortController();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const before = await flow.coverAsync(prompt, signal);
+      const closing = flow.saveToCloseAsync(prompt, () => new Promise(() => undefined), () => []);
+      mock.timers.tick(2_000);
+      const covering = flow.coverAsync(prompt, signal);
+      await flow.quitAsync();
+
+      Assert.areEqual("false,false,true", [before, await closing, await covering].join(","));
+      Assert.areEqual("ask,save,stop IfIdle,exit", host.calls.join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
   @TestMethod
   public async refusesOnlyTheCloseOfTheWindowThatKeptTheQuitOpenInEitherPhase(): Promise<void> {
     for (const answer of [QuitAnswer.KeptOpen, QuitAnswer.KeptUnsavedText, QuitAnswer.SaveFailed]) {

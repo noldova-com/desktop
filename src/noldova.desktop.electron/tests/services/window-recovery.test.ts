@@ -23,7 +23,8 @@ import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 class Recovered {
   public readonly window: FakeMainProcessWindow = new FakeMainProcessWindow({}, 7);
   public readonly log: FakeMainProcessLog = new FakeMainProcessLog();
-  public readonly open: OpenWindow = new OpenWindow(this.window, new FakeDisplayHost(), this.log, new FakeCloseGuard(), "win32");
+  public readonly guard: FakeCloseGuard = new FakeCloseGuard();
+  public readonly open: OpenWindow = new OpenWindow(this.window, new FakeDisplayHost(), this.log, this.guard, "win32");
   public readonly dialog: FakeDialogHost;
   public readonly process: FakeMainProcessEnvironment = new FakeMainProcessEnvironment("linux");
   public quits: number = 0;
@@ -77,6 +78,24 @@ export class WindowRecoveryTests {
       Assert.isTrue(await retry);
       Assert.isTrue(recovered.dialog.boxes[2]?.options.signal?.aborted === true);
       Assert.areEqual(4, recovered.boxes.length);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async doesNotAskAboutUnsavedTextWhileTheReasonOfTheCloseIsShown(): Promise<void> {
+    const recovered = new Recovered([]);
+    recovered.guard.isCovering = true;
+    recovered.open.coordinator.setUnsavedText(true);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const close = recovered.open.coordinator.requestAsync();
+      mock.timers.tick(5_000);
+
+      Assert.isFalse(await close);
+      Assert.areEqual(0, recovered.boxes.length);
     }
     finally {
       mock.timers.reset();

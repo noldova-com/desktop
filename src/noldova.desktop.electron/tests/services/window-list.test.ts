@@ -517,19 +517,29 @@ export class WindowListTests {
       for (const [index, asked] of asksOf(phase).entries())
         electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(asked.window), asked.requestId, index > 0);
       const kept = asksOf(phase)[0]?.window;
-      await Condition.waitAsync(() => asksOf("Close").length > 0);
-      for (const asked of asksOf("Close"))
-        electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(asked.window), asked.requestId, true);
-      await Condition.waitAsync(() => electron.windows.some(t => t.isGone));
+      const earlier = WindowListTests.closeRequestsOf(electron).length;
+      const seen = new Set(WindowListTests.closeRequestsOf(electron).map(t => t.requestId));
+      const later: SentCloseRequest[] = [];
+      await Condition.waitAsync(() => {
+        for (const asked of WindowListTests.closeRequestsOf(electron).filter(t => !seen.has(t.requestId))) {
+          seen.add(asked.requestId);
+          later.push(asked);
+          electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(asked.window), asked.requestId, true);
+        }
+        return electron.windows.some(t => t.isGone);
+      });
       await setImmediate();
 
       Assert.areEqual(String(kept), electron.windows.filter(t => !t.isGone).map(t => t.webContents.id).join(","), phase);
-      Assert.isFalse(asksOf("Close").some(t => t.window === kept), phase);
+      Assert.isTrue(earlier > 0 && later.length > 0, phase);
+      Assert.isFalse(later.some(t => t.window === kept), phase);
     }
   }
 
   @TestMethod
-  public async tellsTheRuntimeASaveFailedWhenAnotherWindowWasKeptOpenForItsText(): Promise<void> {
+  @TestData(false, "SaveFailed")
+  @TestData(true, "KeptUnsavedText")
+  public async tellsTheRuntimeWhatKeptItOpenWhenAWindowWasKeptForItsTextWhileAnotherAsked(isOtherSaved: boolean, expected: string): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
     const files = new FakeDeviceFiles();
@@ -542,18 +552,19 @@ export class WindowListTests {
     try {
       launcher.listener?.onEvent(new Event(ShellEvents.quitting, null));
       await Condition.waitAsync(() => savesOf().length === 2);
-      const failing = savesOf().find(t => t.window === 2);
-      electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(2), failing?.requestId, false);
+      const other = savesOf().find(t => t.window === 2);
+      electron.ipcMain.invoke("desktop:closeHold", WindowListTests.event(2), other?.requestId);
       mock.timers.tick(5_000);
       await Condition.waitAsync(() => electron.dialog.boxes.length === 1);
       electron.dialog.pendingBoxes[0]?.({ response: 0, checkboxChecked: false });
+      electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(2), other?.requestId, isOtherSaved);
       await Condition.waitAsync(() => connection.calls.includes("desktop.quitAnswered"));
     }
     finally {
       mock.timers.reset();
     }
 
-    Assert.areEqual(JSON.stringify([{ answer: "SaveFailed" }]), JSON.stringify(WindowListTests.payloadsOf(connection, "desktop.quitAnswered")));
+    Assert.areEqual(JSON.stringify([{ answer: expected }]), JSON.stringify(WindowListTests.payloadsOf(connection, "desktop.quitAnswered")));
     Assert.isTrue(electron.windows.every(t => !t.isGone));
   }
 
