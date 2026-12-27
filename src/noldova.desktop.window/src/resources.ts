@@ -540,7 +540,7 @@ export class Resources {
   public static readonly settingsSearchLabel: string = "Settings";
   public static readonly settingsPlaceholderName: string = "settings";
   public static readonly settingsSearchGlyph: IconName = "settings";
-  public static readonly settingControlSelector: string = "input, select, textarea, button, [tabindex]:not([tabindex=\"-1\"])";
+  public static readonly settingRowControlSelector: string = ".nol-setting-row-control";
   public static readonly recentCommandCountSetting: string = "desktop.recentCommandCount";
   public static readonly searchPaneClass: string = "nol-search-pane";
   public static readonly searchMarginProbeStyle: string = "position: fixed; visibility: hidden; height: var(--nol-quick-input-margin)";
@@ -1726,7 +1726,7 @@ export class Resources {
   }
 
   public static formatSettingRowControlSelector(name: string): string {
-    return `[data-setting="${CSS.escape(name)}"] .nol-setting-row-control :is(${Resources.tabbableSelector})`;
+    return `[data-setting="${CSS.escape(name)}"] ${Resources.settingRowControlSelector} :is(${Resources.tabbableSelector})`;
   }
 
   public static formatNotificationDismissSelector(id: string): string {

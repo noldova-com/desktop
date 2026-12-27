@@ -16,7 +16,6 @@ import { ButtonComponent, ButtonVariant, SelectComponent, SelectOption, TextFiel
 import type { JsonValue } from "@noldova/context.json";
 import { DatePattern, type SettingDefinition, SettingKind } from "@noldova/desktop.protocol";
 
-import { UpdateStateKind } from "../../enums/update-state-kind.js";
 import { GalleryTokens } from "../../models/gallery-tokens.js";
 import type { SettingNoteAction } from "../../models/setting-note-action.js";
 import { SettingsPage } from "../../models/settings/settings-page.js";
@@ -35,11 +34,11 @@ import { ModuleSwitchService } from "../../services/module-switch.service.js";
 import { SettingCheckService } from "../../services/setting-check.service.js";
 import { SettingNoteService } from "../../services/setting-note.service.js";
 import { SettingOptionsService } from "../../services/setting-options.service.js";
+import { OfferedSettingsService } from "../../services/offered-settings.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
 import { SettingsService } from "../../services/settings.service.js";
 import { SpellingService } from "../../services/spelling.service.js";
 import { StartupService } from "../../services/startup.service.js";
-import { UpdateService } from "../../services/update.service.js";
 import { AboutComponent } from "../about/about.component.js";
 import { HighlightedTextComponent } from "../highlighted-text/highlighted-text.component.js";
 import { RuntimeStatusComponent } from "../runtime-status/runtime-status.component.js";
@@ -83,16 +82,10 @@ export class SettingsComponent {
   private marked: Element | null = null;
   private revealer: MutationObserver | null = null;
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
-  private readonly updates: UpdateService = inject(UpdateService);
   private readonly parts: WindowPartHostService = inject(WindowPartHostService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
+  private readonly offered: OfferedSettingsService = inject(OfferedSettingsService);
   private readonly startup: StartupService = inject(StartupService);
-  private readonly offeredDefinitions: Signal<readonly SettingDefinition[]> = computed(() => {
-    const isTrayIconOn = this.settings.values().get(Resources.trayIconSetting) === true;
-    const definitions = this.settings.definitions().flatMap(t => t.name.text === Resources.timeFormatSetting ? [this.clock.definition, t]
-      : t.name.text === Resources.hideDockSetting && !isTrayIconOn ? [] : [t]);
-    return this.updates.state().kind === UpdateStateKind.Off ? definitions.filter(t => t.page !== Resources.aboutPage) : definitions;
-  });
   private readonly currentTitle: Signal<string> = computed(() =>
     [this.selected(), Resources.generalPage].map(t => this.pages().find(u => u.title === t || u.entry?.name === t)).find(t => !Object.isUndefined(t))?.title ?? Resources.appearancePage);
 
@@ -114,7 +107,7 @@ export class SettingsComponent {
   protected readonly isRuntimeReady: Signal<boolean> = computed(() => this.startup.state().isReady);
   protected readonly isSearching: Signal<boolean> = computed(() => this.query().trim().length > 0);
   protected readonly pages: Signal<readonly SettingsPage[]> = computed(() =>
-    SettingsPage.pagesOf(this.offeredDefinitions(), Object.isNull(this.gallery) ? [] : [SettingsPage.galleryOf(Resources.galleryPage)], this.parts.settingsPages()));
+    SettingsPage.pagesOf(this.offered.definitions(), Object.isNull(this.gallery) ? [] : [SettingsPage.galleryOf(Resources.galleryPage)], this.parts.settingsPages()));
   protected readonly currentPage: Signal<SettingsPage | undefined> = computed(() => this.pages().find(t => t.title === this.currentTitle()));
   protected readonly pageNodes: Signal<readonly TreeNode[]> = computed(() => this.pages().map(t => new TreeNode(t.title, t.title)));
   protected readonly pageOptions: Signal<readonly SelectOption[]> = computed(() => this.pages().map(t => new SelectOption(t.title, t.title)));
@@ -170,7 +163,7 @@ export class SettingsComponent {
         untracked(() => {
           this.isOpening.set(false);
           if (document.activeElement === document.body)
-            this.focusControl(this.firstControl(Resources.tabbableSelector));
+            this.focusControl(this.firstControl(this.column().nativeElement, Resources.tabbableSelector));
         });
     });
     afterNextRender(() => {
@@ -247,14 +240,16 @@ export class SettingsComponent {
   }
 
   protected change(definition: SettingDefinition, value: JsonValue): void {
+    this.revealer?.disconnect();
     this.dropDraft(definition);
     const changing = definition === this.clock.definition ? this.clock.chooseAsync(value) : this.switches.setAsync(definition.name.text, value);
     changing.catch((error: unknown) => this.errors.handleError(error));
   }
 
   protected reset(definition: SettingDefinition): void {
+    this.revealer?.disconnect();
     this.dropDraft(definition);
-    this.focusControl(this.firstControl(Resources.formatSettingRowControlSelector(definition.name.text)));
+    this.focusControl(this.firstControl(this.column().nativeElement, Resources.formatSettingRowControlSelector(definition.name.text)));
     const resetting = definition === this.clock.definition ? this.clock.resetAsync() : this.switches.resetAsync(definition);
     resetting.catch((error: unknown) => this.errors.handleError(error));
   }
@@ -285,8 +280,7 @@ export class SettingsComponent {
       row.scrollIntoView({ block: Resources.foundRowBlock });
       row.classList.add(Resources.foundRowClass);
       this.marked = row;
-      for (const control of [...row.querySelectorAll<HTMLElement>(Resources.settingControlSelector)].slice(0, 1))
-        control.focus();
+      this.focusControl(this.firstControl(row.querySelector(Resources.settingRowControlSelector) ?? row, Resources.tabbableSelector));
       return true;
     };
     if (find())
@@ -299,8 +293,8 @@ export class SettingsComponent {
     this.revealer = revealer;
   }
 
-  private firstControl(selector: string): HTMLElement | null {
-    return [...this.column().nativeElement.querySelectorAll<HTMLElement>(selector)].find(t => this.checker.isFocusable(t) && this.checker.isTabbable(t)) ?? null;
+  private firstControl(root: Element, selector: string): HTMLElement | null {
+    return [...root.querySelectorAll<HTMLElement>(selector)].find(t => this.checker.isFocusable(t) && this.checker.isTabbable(t)) ?? null;
   }
 
   private focusControl(control: HTMLElement | null): void {

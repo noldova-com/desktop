@@ -54,7 +54,7 @@ describe("ShellSearchSourcesService", () => {
     menuRows = signal([new MenuSearchRow("desktop.view/notes.shown/0", "Forecast", null, "View")]);
     const commands = [command("notes.newNote", "New note"), command("terminal.toggle", "Toggle terminal"), command("terminal.new", "New terminal"), command("notes.archive", "Archive"),
       command("desktop.hidden", "Hidden command")];
-    const definitions: readonly SettingDefinition[] = [SettingsFixture.timeFormat, SettingsFixture.panelSize, SettingsFixture.updateChecks];
+    const definitions: readonly SettingDefinition[] = [SettingsFixture.timeFormat, SettingsFixture.panelSize, SettingsFixture.updateChecks, SettingsFixture.hideDock];
     TestBed.configureTestingModule({
       providers: [
         {
@@ -145,6 +145,16 @@ describe("ShellSearchSourcesService", () => {
 
     await updates[0]?.openAsync();
     expect(opened).toEqual([["About", "desktop.updateChecks"]]);
+  });
+
+  it("finds a setting only while Settings offers it", async () => {
+    const findAsync = async (): Promise<readonly string[]> =>
+      (await sources.settingsSource.searchAsync("dock", new AbortController().signal)).results.map(t => t.id);
+
+    const off = await findAsync();
+    values.set(new Map([["desktop.trayIcon", true]]));
+
+    expect([off, await findAsync()]).toEqual([[], ["desktop.hideDockWithoutWindows"]]);
   });
 
   it("finds the rows a page lists by their page and title, apart from a setting of the same id, and opens Settings at the row", async () => {
