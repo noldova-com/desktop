@@ -686,6 +686,19 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async logsWhyTheKeptTextsCouldNotBeReadAndGivesNone(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const files = new FakeDeviceFiles();
+    files.keptTexts.readFailure = new Error("The disk is gone.");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, process, files);
+
+    const read = await electron.ipcMain.invoke("desktop:readKeptTexts", MainProcessStartFixture.trustedEvent("linux"), "notes");
+
+    Assert.areEqual("[]", JSON.stringify(read));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The unsaved texts kept on the device could not be read: Error: The disk is gone.").length);
+  }
+
+  @TestMethod
   public async saysWhyItDoesNotQuitInABoxOfItsOwnWithoutAPaintedWindow(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
