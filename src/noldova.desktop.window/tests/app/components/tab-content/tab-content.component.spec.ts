@@ -35,6 +35,7 @@ import { WindowPartSource } from "../../../../src/app/models/window-part-source"
 import { PageTokens } from "../../../../src/app/models/page-tokens";
 import { WindowPartTokens } from "../../../../src/app/models/window-part-tokens";
 import { DockGrowthService } from "../../../../src/app/services/dock-growth.service";
+import { TabFocusService } from "../../../../src/app/services/tab-focus.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { ToolbarDragService } from "../../../../src/app/services/toolbar-drag.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
@@ -453,6 +454,67 @@ describe("TabContentComponent", () => {
           AppearanceFixture.reset();
         }
       });
+
+  it("moves an asked focus into its web view before its first control, and on from that control into a view that shows later, and then back where it was", async () => {
+    const tab = new ViewTab("notes.board");
+    const page = await BandPageFixture.renderFieldsAsync(host);
+    const focus = TestBed.inject(TabFocusService);
+    const content = DomFixture.present(page.first.parentElement);
+    const view = content.appendChild(document.createElement("div"));
+    view.className = "nol-web-view-guest";
+    view.tabIndex = -1;
+    const askAsync = async (): Promise<Element | null> => {
+      focus.focusContent(tab);
+      await vi.waitFor(() => expect(focus.isContentAsked(tab)).toBe(false));
+      return document.activeElement;
+    };
+
+    view.style.visibility = "hidden";
+    const control = await askAsync();
+    view.style.visibility = "";
+    focus.enterView(tab, view);
+    const shown = document.activeElement;
+    view.blur();
+    const again = await askAsync();
+    page.second.focus();
+    page.second.blur();
+    const back = await askAsync();
+
+    expect([control instanceof HTMLElement && content.contains(control), control === view, shown, again, back]).toEqual([true, false, view, view, page.second]);
+  });
+
+  it("leaves a web view out of an asked focus while it only paints behind for an agent, also when it had the focus last", async () => {
+    const tab = new ViewTab("notes.board");
+    const page = await BandPageFixture.renderFieldsAsync(host);
+    const focus = TestBed.inject(TabFocusService);
+    const frame = DomFixture.present(page.first.parentElement).appendChild(document.createElement("div"));
+    const view = frame.appendChild(document.createElement("div"));
+    view.className = "nol-web-view-guest";
+    view.tabIndex = -1;
+    view.focus();
+    view.blur();
+    frame.className = "nol-web-view-behind";
+
+    focus.focusContent(tab);
+    await vi.waitFor(() => expect(focus.isContentAsked(tab)).toBe(false));
+    const active = document.activeElement;
+
+    expect([active === view, active !== document.body && frame.parentElement?.contains(active)]).toEqual([false, true]);
+  });
+
+  it("moves an asked focus into its web view when nothing in it had the focus yet", async () => {
+    const tab = new ViewTab("notes.board");
+    const page = await BandPageFixture.renderFieldsAsync(host);
+    const focus = TestBed.inject(TabFocusService);
+    const view = DomFixture.present(page.first.parentElement).appendChild(document.createElement("div"));
+    view.className = "nol-web-view-guest";
+    view.tabIndex = -1;
+
+    focus.focusContent(tab);
+    await vi.waitFor(() => expect(focus.isContentAsked(tab)).toBe(false));
+
+    expect(document.activeElement).toBe(view);
+  });
 
   it("gives the focus back where it was in its page on Escape in the page's toolbar band, and to the page's first control when it had none", async () => {
     const page = await BandPageFixture.renderFieldsAsync(host);

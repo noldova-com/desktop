@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, keepsFormText, historyOf, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, startsFresh, keepsFormText, historyOf, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start, and `startsFresh`, `false` when left out, drops the one kept before. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -136,6 +136,7 @@ An agent drives views the person doesn't look at, so while a view is marked cont
 - It stays visible, at full opacity, in its place and at its size, behind the shown content, and takes no pointer.
   A view behind another tab of its group keeps its tab's content painted too, since a child can't undo its parent's `opacity`; the tab's content lies under the shown tab, which then paints its card's own background, so nothing of the hidden page shows through.
   A view behind another view of its pane lies under that view.
+  A controlled view its pane doesn't show never gets the keyboard when the tab comes back, also when the person was in it last.
 - The runtime part marks the whole span with `setControlledAsync`, from the agent's first call or its opening the view until it closes the view, the person takes over or stops it, or the session ends.
   The main process keeps the mark for the view, through a move of its tab and a restart of the runtime, and tells only the window, by a `Controlled` event; closing the view ends it.
   A reload of the window closes its views, and the mark with them.
@@ -150,6 +151,8 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
   So the window part calls it once for each view it opens, with the address it wants when there is nothing to restore, such as a browser tab's saved one.
   A call of the relay's `sendAsync` before that also restores it.
+- A view opened with `startsFresh` too drops what is kept under the key, also where the secret storage doesn't answer: its opening navigation loads its URL, the old session never comes back, and what the view shows from then on is kept, except in a [temporary session](#sign-ins-the-system-protects), which drops the old one too and keeps nothing new.
+  That is for a tab that must come back with its address alone; without the key instead, the old session would stay and come back at a later start, when the tab has long moved on.
 - An opening navigation never takes the place of another: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
   Every other `navigateAsync`, from either part, loads its address unless one asked for after it has loaded first, as when the later one's host name is looked up faster; the earlier one then loads nothing and answers `Started`, so the view ends on the address asked for last.
   The engine can drop that newest load, without a word, when it shows an older page just then, most often in a view's first load; the view then stops the older page's load, loads the address once more, once only, and writes a line to the main process's log.
@@ -179,6 +182,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   The main log says which.
   Back and Forward to a restored entry are judged as any other navigation.
 - The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
+  When more comes before that save, it saves once more two seconds later, since the engine gives what a person typed up to a second after the last key.
   It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position.
   The session of a view whose tab is open stays, however many tabs there are and however long ago it was saved; of those that belong to no open tab, a module keeps the last 200.
   A pane counts as one tab here: while it is open, it keeps every session saved under its keys, also one whose view was never opened again, since the host can't tell whether the module still needs it.
@@ -341,6 +345,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
     A scroll that began with Cmd leaves the page where it is until it ends, even if Cmd goes up before.
   - The engine doesn't tell when the fingers lift, and the scroll goes on by itself for a while.
     The zoom stops almost at once: the host counts no more of a scroll that only gets slower, so one more step can follow at times, and two at most after a very fast flick.
+    A scroll that keeps its speed goes on zooming.
     A page that is busy after a step gets the turns that came meanwhile as one, so several notches of a mouse wheel can then step once.
   - A scroll that began without Cmd stays a scroll until it ends, so pressing Cmd while a page still scrolls zooms nothing.
   - Cmd counts once it is pressed with the app in front; with Cmd held down since another app was in front, the page scrolls.
@@ -519,6 +524,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
   A normal quit waits until the files are done; a crash or a power cut can end a call before that.
   So a module that must be sure notes what it takes out before it calls, removes the note once every call for it has answered, and keeps it when one fails as `Unavailable`.
   At its next start it repeats the call for each note, and waits for the answers before it opens a view with a `sessionKey`: a view could otherwise come back to a page that was taken out.
+  A view that can't wait that long opens with `startsFresh`.
 - The profile's other data stays, no pending call ends and no view raises `ProfileCleared`.
 
 ### Clearing a profile
@@ -743,7 +749,8 @@ A view is opened with one of three choices for the files its page downloads, a `
 - The host takes `Allow`, `Pause`, `Resume`, `Cancel`, `Open`, `ShowInFolder` and `Remove` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, `ShowInFolder` also on a `Kept` one, through the same checks as the window's other files, so a program is shown in its folder but never opened.
   `Remove` takes an ended download out of the window's list and leaves its file.
-- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place.
+- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place: then it ends as `Completed`.
+  Cancelling one that is paused or waits says `Cancelled` at once, but while another download of any window runs, or is paused itself, the engine ends it, and its folder goes, only after that one, since it could end the other one instead.
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
   It gets `DownloadsRunning` with the count of a view's downloads that run or are paused, each time it changes, so it can report them as [work](RUNTIME.md#work-and-quitting) before the app quits; one that waits isn't counted.
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
@@ -793,6 +800,10 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
 
 - The host sends none when the page shows a menu of its own, or when an agent has sent input to the view since the person last asked for a menu, or was sending some as they asked.
   The person asks with the right button, Ctrl with the left button on macOS, a touch, the context menu key or Shift+F10.
+- Once the menu closes, the view's page gets the focus back, and only then does the chosen row's command run.
+  A page takes the focus a moment after the window gives it, through the main process, so the window waits for the main process's answer first; a command that focuses something of its own, such as a find field, then keeps the focus.
+  A page that hangs doesn't hold the command back, since the main process answers, not the page.
+  The window's search does the same with a chosen result, when a page had the focus before the search opened.
 - A page can't add, hide or name a row of the menu; only its owner, the module that holds the view, adds rows to it.
 - The actions are:
   - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
@@ -1130,7 +1141,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - A mouse press, `DOM.focus` or a script can focus one of the page's elements, which makes the view the window's focused element.
   The window gives the focus back to the element that held the focus when the call started, or takes it out of the view when nothing held it.
   For `DOM.focus` or a script, it does so at once, in the view's own `focusin`, while the call is open.
-  A press moves the window's focus to the view with no `focusin`, and the engine finishes moving the keyboard's focus after the window's `blur`, so for a press the window gives the focus back when the call ends.
+  A press moves the window's focus to the view with no `focusin`, so the window tells one itself, on the view, once it loses its own focus to the page, unless it is about to give the focus back; the engine finishes moving the keyboard's focus after the window's `blur`, so for a press the window gives the focus back when the call ends.
   When the person's focus was in the view when the call started, or the person presses in the page while it runs, the window leaves the focus there and releases the emulation once the call ends.
   The window's own code and a module's window part move the person's focus into the page with `focus()` on the view's element, such as after an address the person entered, an allowed question, a closed dialog or F6; a page or an agent never goes through that call, so the window leaves that focus there too, and a module calls it only for something the person did.
   A focus the window moves on its own for a module, into the view a module shows with `showView` or into the tab that shows once a module closed another, isn't the person's: while a call is open the window gives it back as it does the page's own.
@@ -1326,10 +1337,14 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
   The connection candidates a page gets still hold no local address: every web view, and the window itself, sets the engine's WebRTC policy for that.
 - Web views have no shared workers: `SharedWorker` isn't defined, so a site uses its other way.
   The app turns them off at its start, for its own window's pages too.
+- Web views have no FedCM, so a site uses its usual sign-in.
+- Web views have no `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`, so a site uses a usual file field and a usual download, which follow the rules for [files](#files-for-a-page) and [downloads](#downloads).
+  The app turns them off at its start, for its own window's pages too.
 - Web views have no service workers: `navigator.serviceWorker` isn't defined, so a site uses its other way instead of waiting for one.
   They may come back with full support.
 - Web views have no `WebTransport`: a page and its workers find it undefined, so a site uses its other way.
-- For both, the sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this is so.
+- Web views have no `navigator.setAppBadge` and `navigator.clearAppBadge`, so a site can't change the number on the app's icon.
+- For these three, the sandboxed `srcdoc` frame that [the limits](#privacy) name can run its first scripts before this is so.
 - A page's own workers run, also in a frame of another site, and so do a worker that another worker starts and a worker from a `data:` address.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
@@ -1433,7 +1448,7 @@ Noldova Desktop then sees to two things, for every app with web views; no module
   A key that comes later counts from the next start.
 - In a temporary session, sites know nothing of the person and keep nothing after the start.
   Their other saved data, such as local storage, is away for that start too, and comes back with the next start that gets the key.
-  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are.
+  The permissions the person gave sites hold and are saved as always, and the kept sessions of views stay as they are, except one whose view opens with `startsFresh`, which is dropped, and what the module has taken out of them.
 - `clearSiteDataAsync` and `findStoredSitesAsync` fail with `Unavailable` there, since they'd have to open the kept session.
   Clearing the whole profile empties both sessions, and the next start is a usual one again, also without a key.
 - On Windows the engine makes a new key where the old one is lost, so there is no temporary session.

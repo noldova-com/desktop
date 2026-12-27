@@ -48,7 +48,7 @@ for (const crashed of ["page", "frame"])
 
       const crashAsync = (): Promise<boolean> => mainProcess.application.evaluate(({ webContents }, [url, frameUrl, isPage]) => {
         const page = webContents.getAllWebContents().find(t => t.getURL() === url && !t.isLoading());
-        const frame = page?.mainFrame.framesInSubtree.find(t => t.url === frameUrl);
+        const frame = page?.mainFrame.framesInSubtree.filter(Boolean).find(t => t.url === frameUrl);
         if (page === undefined || frame === undefined)
           return false;
         if (isPage)
@@ -60,7 +60,7 @@ for (const crashed of ["page", "frame"])
       await expect.poll(crashAsync).toBe(true);
       const countReadableAsync = (): Promise<number> => mainProcess.application.evaluate(({ webContents }, url) => {
         try {
-          return webContents.getAllWebContents().find(t => t.getURL() === url)?.mainFrame.framesInSubtree.filter(t => t.osProcessId > 0).length ?? 0;
+          return webContents.getAllWebContents().find(t => t.getURL() === url)?.mainFrame.framesInSubtree.filter(Boolean).filter(t => t.osProcessId > 0).length ?? 0;
         }
         catch {
           return 0;

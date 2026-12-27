@@ -62,6 +62,8 @@ export class WebViewMenuFixture {
       + "<input id=\"field\" style=\"position:absolute;left:124px;top:76px;width:180px;height:26px;box-sizing:border-box;font-size:14px\"></body>"],
     ["/form", "<!doctype html><title>Form</title><body style=\"background:white\"><form method=\"post\" action=\"/sent\">"
       + "<input name=\"note\" value=\"ideas\"></form></body>"],
+    ["/find", "<!doctype html><title>Find</title><body style=\"margin:0;background:white;font-size:14px\">Roses"
+      + "<input value=\"beds\" style=\"position:absolute;left:150px;top:40px;width:100px;height:24px;box-sizing:border-box\"></body>"],
     ["/empty", "<!doctype html><title>Empty</title>"]
   ]);
 
@@ -131,7 +133,7 @@ export class WebViewMenuFixture {
   public readAsync(script: string, frame: string | null = null, view: number = 0): Promise<unknown> {
     return this.mainProcess.application.evaluate(async ({ webContents }, [code, address, index]) => {
       const guest = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index];
-      const place = address === null ? guest?.mainFrame : guest?.mainFrame.framesInSubtree.find(t => t.url === address);
+      const place = address === null ? guest?.mainFrame : guest?.mainFrame.framesInSubtree.filter(Boolean).find(t => t.url === address);
       return place === undefined ? null : await place.executeJavaScript(code) as unknown;
     }, [script, frame, view] as const);
   }
@@ -139,7 +141,7 @@ export class WebViewMenuFixture {
   public async keepBusyAsync(frame: string): Promise<void> {
     await this.mainProcess.application.evaluate(({ webContents }, [address, path]) => {
       const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      const place = guest?.mainFrame.framesInSubtree.find(t => t.url === address);
+      const place = guest?.mainFrame.framesInSubtree.filter(Boolean).find(t => t.url === address);
       void place?.executeJavaScript(`{
         const request = new XMLHttpRequest();
         request.open("GET", ${JSON.stringify(path)}, false);
@@ -153,6 +155,24 @@ export class WebViewMenuFixture {
   public release(): void {
     for (const response of this.held.splice(0))
       response.writeHead(200).end();
+  }
+
+  public async pressWhileBusyAsync(selector: string, busyFor: number): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, [row, time]) => {
+      const window = webContents.getAllWebContents().find(t => t.getType() === "window");
+      void window?.executeJavaScript(`document.querySelector(${JSON.stringify(row)}).click()`, true);
+      const end = Date.now() + time;
+      while (Date.now() < end);
+    }, [selector, busyFor] as const);
+  }
+
+  public async openCommandsAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }) => {
+      const view = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0];
+      view?.focus();
+      for (const type of ["keyDown", "keyUp"] as const)
+        view?.sendInputEvent({ type, keyCode: "P", modifiers: [process.platform === "darwin" ? "meta" : "control", "shift"] });
+    });
   }
 
   public readFocusAsync(view: number = 0): Promise<string | null> {

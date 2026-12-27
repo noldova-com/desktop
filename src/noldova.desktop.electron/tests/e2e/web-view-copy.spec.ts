@@ -98,7 +98,7 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
 function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
   return mainProcess.application.evaluate(async ({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript("globalThis.got?.join(\",\") ?? \"none\"")));
+    const all = await Promise.all((first?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript("globalThis.got?.join(\",\") ?? \"none\"")));
     return all.join("|");
   });
 }
@@ -106,7 +106,7 @@ function readGotAsync(mainProcess: MainProcessFixture): Promise<string> {
 function readStatesAsync(mainProcess: MainProcessFixture): Promise<string> {
   return mainProcess.application.evaluate(async ({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const all = await Promise.all((first?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript("navigator.permissions.query({ name: \"clipboard-write\" }).then(u => u.state)")));
+    const all = await Promise.all((first?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript("navigator.permissions.query({ name: \"clipboard-write\" }).then(u => u.state)")));
     return all.join("|");
   });
 }

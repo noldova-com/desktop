@@ -59,6 +59,18 @@ export class WebViewWheelStepsTests {
   }
 
   @TestMethod
+  @TestData(10, 1)
+  @TestData(10, -1)
+  @TestData(5, 1)
+  @TestData(1, 1)
+  public goesOnSteppingWhileTheFingersKeepOneSpeed(size: number, direction: number): void {
+    const counted = Array.from({ length: 300 / size }, (_, index) => this.count(size * direction, 1, index === 0));
+    const told = counted.flatMap((t, index) => t === 0 ? [] : [`${(index + 1) * size} ${t * direction}`]);
+
+    Assert.areEqual("100 -1,200 -1,300 -1", told.join(","));
+  }
+
+  @TestMethod
   public countsEachNewScrollFromItsStart(): void {
     const counted = [60, 90, 60, 90].map((t, index) => this.count(t, 1, index % 2 === 0));
 

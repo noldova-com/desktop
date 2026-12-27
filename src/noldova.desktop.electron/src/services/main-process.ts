@@ -477,7 +477,8 @@ export class MainProcess {
       ? Resources.formatFeatureList(Resources.splitCacheFeature, Resources.partitionConnectionsFeature) : Resources.splitCacheFeature);
     if (!app.commandLine.hasSwitch(Resources.cacheSizeSwitch))
       app.commandLine.appendSwitch(Resources.cacheSizeSwitch, String(electron.webViews.cacheSize * Resources.bytesPerMegabyte));
-    const disabled = [Resources.failureReportsFeature, Resources.localNameFeature, Resources.looseCacheMatchFeature].reduce((t, u) => Resources.formatFeatureList(t, u));
+    const disabled = [Resources.failureReportsFeature, Resources.localNameFeature, Resources.looseCacheMatchFeature, Resources.signInFeature]
+      .reduce((t, u) => Resources.formatFeatureList(t, u));
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform
       ? Resources.formatFeatureList(disabled, Resources.secretPortalFeature) : disabled);
     MainProcess.refuseCallNames(app);

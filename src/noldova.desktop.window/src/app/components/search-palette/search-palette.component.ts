@@ -18,6 +18,7 @@ import type { SearchSession } from "../../models/search-session.js";
 import type { TextRange } from "../../models/text-range.js";
 import { SearchPaletteService } from "../../services/search-palette.service.js";
 import { SearchService } from "../../services/search.service.js";
+import { WebViewFocusService } from "../../services/web-view-focus.service.js";
 import { Resources } from "../../../resources.js";
 
 @Component({
@@ -29,6 +30,7 @@ import { Resources } from "../../../resources.js";
 export class SearchPaletteComponent {
   private readonly palette: SearchPaletteService = inject(SearchPaletteService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly focus: WebViewFocusService = inject(WebViewFocusService);
   private readonly session: SearchSession = inject(SearchService).createSession();
   private readonly rows: Signal<ReadonlyMap<string, SearchRow>> = computed(() => new Map(this.session.groups().flatMap(t => t.rows).map(t => [t.id, t])));
 
@@ -74,7 +76,7 @@ export class SearchPaletteComponent {
     const row = this.rows().get(item.id);
     this.palette.close();
     if (!Object.isUndefined(row))
-      row.result.openAsync().catch((error: unknown) => this.errors.handleError(error));
+      this.focus.runSettled(() => void row.result.openAsync().catch((error: unknown) => this.errors.handleError(error)));
   }
 
   protected close(): void {

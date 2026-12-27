@@ -1060,6 +1060,7 @@ export class Resources {
   public static readonly regionPassedSelector: string = "nol-sash";
   public static readonly webViewGuestSelector: string = ".nol-web-view-guest";
   public static readonly webViewFrameSelector: string = ".nol-web-view";
+  public static readonly behindWebViewSelector: string = ".nol-web-view-behind";
   public static readonly regionVisibility: CheckVisibilityOptions = { visibilityProperty: true, opacityProperty: true };
   public static readonly tabbableSelector: string = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
   public static readonly groupsGroup: string = "desktop.groups";
@@ -1438,6 +1439,7 @@ export class Resources {
   public static readonly webViewGuestAttachedEvent: string = "did-attach";
   public static readonly webViewLoadCommitEvent: string = "load-commit";
   public static readonly webViewFrameClass: string = "nol-web-view";
+  public static readonly behindWebViewClass: string = "nol-web-view-behind";
   public static readonly webViewGuestClass: string = "nol-web-view-guest";
   public static readonly mouseDownEvent: "mousedown" = "mousedown";
   public static readonly mouseUpEvent: "mouseup" = "mouseup";

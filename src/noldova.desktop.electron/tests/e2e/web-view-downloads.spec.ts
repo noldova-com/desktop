@@ -26,8 +26,20 @@ const host = "127.0.0.1";
 const half = 262_144;
 const body = Buffer.from(Array.from({ length: half * 2 }, (_, index) => index % 251));
 const engineFilePattern = process.platform === "win32" ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/u : /^\.[A-Za-z0-9.-]+\.[A-Za-z0-9]{6}$/u;
+
+function saveInPage(): void {
+  document.getElementById("save")?.addEventListener("click", () => {
+    if ("showSaveFilePicker" in globalThis)
+      return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["edited"]));
+    link.download = "report.txt";
+    link.click();
+  });
+}
+
 const linksPage = "<!doctype html><title>Files</title><a id=\"report\" href=\"/report.txt\" download>Report</a>"
-  + "<a id=\"slow\" href=\"/slow.bin\" download>Slow</a>";
+  + "<a id=\"slow\" href=\"/slow.bin\" download>Slow</a><button id=\"save\">Save</button><script>(" + saveInPage.toString() + ")();</script>";
 
 let server: Server;
 let ranges: string[];
@@ -85,6 +97,14 @@ async function startSlowAsync(mainProcess: MainProcessFixture): Promise<void> {
   await expect(download(mainProcess.window, "1")).toHaveAttribute("data-state", "Progressing");
   await expect.poll(() => held.length).toBe(1);
   await expect.poll(async () => (await readdir(folder)).map(t => t.startsWith(".download-"))).toEqual([true]);
+}
+
+async function breakAsync(response: ServerResponse | undefined): Promise<void> {
+  if (response === undefined)
+    throw new Error("The server holds no such download.");
+  const isClosed = once(response, "close");
+  response.socket?.resetAndDestroy();
+  await isClosed;
 }
 
 function permitAsync(window: Page, permit: string): Promise<unknown> {
@@ -197,7 +217,7 @@ test.describe("web view downloads", () => {
     await once(server, "close");
   });
 
-  test("a page's file links save to the downloads folder under free names, marked as from the web, and the module opens one and shows it in its folder", async ({ mainProcess }) => {
+  test("a page's file links save to the downloads folder under free names, marked as from the web, and the module opens one and shows it in its folder, while a site that saves with its own code gets a download too, which leaves the file of that name as it is", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await openPageAsync(mainProcess, "Open the saving page");
     const asked = await mainProcess.application.evaluateHandle(({ shell }) => {
@@ -228,6 +248,10 @@ test.describe("web view downloads", () => {
     expect([first, second]).toEqual([path.join(folder, "report.txt"), path.join(folder, "report (1).txt")]);
     await expect.poll(async () => (await readdir(folder)).sort()).toEqual(["report (1).txt", "report.txt"]);
     expect([await readFile(first, "utf8"), await readFile(second, "utf8")]).toEqual(["report", "report"]);
+    await followAsync(mainProcess, "save");
+    await expect(download(window, "3")).toHaveAttribute("data-state", "Completed");
+    await expect(download(window, "3")).toHaveAttribute("data-path", path.join(folder, "report (2).txt"));
+    expect([await readFile(first, "utf8"), await readFile(path.join(folder, "report (2).txt"), "utf8")]).toEqual(["report", "edited"]);
     const calls = await asked.jsonValue();
     expect(calls.map(t => [t.slice(0, 5), path.basename(t)])).toEqual([["open ", "report.txt"], ["show ", "report (1).txt"]]);
     await expectMarkAsync(first);
@@ -297,6 +321,34 @@ test.describe("web view downloads", () => {
 
     await expect(download(window, "1")).toHaveAttribute("data-state", "Cancelled");
     await expect.poll(() => readdir(folder)).toEqual([]);
+  });
+
+  test("cancelling a paused download whose connection broke leaves the one that runs alone, and no file of its own", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the waiting page");
+    await permitAsync(window, "Allow");
+    for (let round = 0; round < 3; round += 1) {
+      const paused = String(round * 3 + 1);
+      const running = String(round * 3 + 3);
+      await goToAsync(window, "/slow.bin");
+      await expect(download(window, paused)).toHaveAttribute("data-received", String(half));
+      await press(window, paused, "Pause");
+      await expect(download(window, paused)).toHaveAttribute("data-state", "Paused");
+      await breakAsync(held[round * 2]);
+      await goToAsync(window, "/attached.txt");
+      await expect(download(window, String(round * 3 + 2))).toHaveAttribute("data-state", "Completed");
+      await goToAsync(window, "/slow.bin");
+      await expect(download(window, running)).toHaveAttribute("data-received", String(half));
+
+      await press(window, paused, "Cancel");
+      await expect(download(window, paused)).toHaveAttribute("data-state", "Cancelled");
+      held[round * 2 + 1]?.end(body.subarray(half));
+
+      await expect(download(window, running)).toHaveAttribute("data-state", "Completed");
+      const saved = await readFile(path.join(folder, round === 0 ? "slow.bin" : `slow (${round}).bin`));
+      expect(saved.equals(body)).toBe(true);
+    }
+    await expect.poll(async () => (await readdir(folder)).sort()).toEqual(["attached (1).txt", "attached (2).txt", "attached.txt", "slow (1).bin", "slow (2).bin", "slow.bin"]);
   });
 
   test("quitting the app during a download leaves no file", async ({ mainProcess }) => {

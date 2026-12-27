@@ -114,7 +114,7 @@ async function expectShownAsync(mainProcess: MainProcessFixture, title: string, 
 function readFramesAsync(mainProcess: MainProcessFixture, script: string, view: number = 0): Promise<unknown[]> {
   return mainProcess.application.evaluate(async ({ webContents }, [text, index]) => {
     const shown = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index];
-    return await Promise.all((shown?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript(text)));
+    return await Promise.all((shown?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript(text)));
   }, [script, view] as const);
 }
 

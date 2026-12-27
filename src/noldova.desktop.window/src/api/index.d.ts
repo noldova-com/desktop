@@ -4928,6 +4928,16 @@ export interface IWebViewOpenOptions {
   readonly historyOf?: string;
 
   /**
+   * Whether the host drops the session it kept under
+   * {@link IWebViewOpenOptions.sessionKey}, as for a tab that comes back with
+   * its address alone: the view starts without the session, which never comes
+   * back later, and what it shows from then on is kept under the key. The
+   * opening navigation then loads its URL. Changes nothing without a key;
+   * `false` when left out.
+   */
+  readonly startsFresh?: boolean;
+
+  /**
    * Whether the person may open developer tools on the view's page: the page's
    * menu then offers Inspect, and {@link IWebViewHandle.openDeveloperToolsAsync}
    * opens them. `false` when left out.

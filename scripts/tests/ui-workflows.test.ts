@@ -19,10 +19,10 @@ function formatBuilds(folder: UiWorkflowsFolderFixture): readonly string[] {
   return UiWorkflowsResources.builds.map(t => folder.format(process.execPath, [Resources.buildCommandLineSegments.join("/"), Resources.buildCommand, ...t.buildArguments]));
 }
 
-function formatRun(folder: UiWorkflowsFolderFixture, filter: string): readonly string[] {
+function formatRun(folder: UiWorkflowsFolderFixture, ...filters: readonly string[]): readonly string[] {
   return [
     folder.format(process.execPath, [UiWorkflowsResources.typeScriptCli.join("/"), UiWorkflowsResources.projectOption, UiWorkflowsResources.endToEndProject]),
-    folder.format(process.execPath, [UiWorkflowsResources.playwrightCli.join("/"), UiWorkflowsResources.testCommand, UiWorkflowsResources.configOption, UiWorkflowsResources.playwrightConfig, filter])
+    folder.format(process.execPath, [UiWorkflowsResources.playwrightCli.join("/"), UiWorkflowsResources.testCommand, UiWorkflowsResources.configOption, UiWorkflowsResources.playwrightConfig, ...filters])
   ];
 }
 
@@ -56,5 +56,44 @@ describe("the UI workflows' build-only run", () => {
     assert.equal(folder.readOutput(), UiWorkflowsResources.building + UiWorkflowsResources.formatBuildTimedOut(stalled.buildArguments));
     assert.deepEqual(folder.ran, formatBuilds(folder).slice(0, 2));
     assert.equal(folder.binary.prepared, 0);
+  });
+});
+
+describe("the UI workflows' shards", () => {
+  it("gives Playwright a shard's spec files, split by their measured time, and says which", async () => {
+    await using folder = await UiWorkflowsFolderFixture.createAsync();
+    await folder.addSpecsAsync(["quit.spec.ts", "tray-quit.spec.ts", "web-views.spec.ts", "fixtures/run-setup.ts"]);
+
+    const exitCode = await folder.runWorkflowsAsync(["--shard=2/2"]);
+    const specs = ["quit.spec.ts", "tray-quit.spec.ts"];
+
+    assert.equal(exitCode, 0);
+    assert.ok(folder.readOutput().startsWith(UiWorkflowsResources.formatShard(2, 2, specs)));
+    assert.deepEqual(folder.ran.slice(-2), formatRun(folder, ...specs.map(t => UiWorkflowsResources.formatSpecFilter(t))));
+  });
+
+  it("leaves the split to Playwright when the run names its specs, or for every shard when there are fewer files than shards", async () => {
+    await using folder = await UiWorkflowsFolderFixture.createAsync();
+    await folder.addSpecsAsync(["quit.spec.ts"]);
+
+    await folder.runWorkflowsAsync(["--shard=1/2", "quit.spec.ts"]);
+    const named = folder.ran.slice(-2);
+    const few: (readonly string[])[] = [];
+    for (const shard of ["--shard=1/2", "--shard=2/2"]) {
+      await folder.runWorkflowsAsync([shard]);
+      few.push(folder.ran.slice(-2));
+    }
+
+    assert.deepEqual(named, formatRun(folder, "--shard=1/2", "quit.spec.ts"));
+    assert.deepEqual(few, [formatRun(folder, "--shard=1/2"), formatRun(folder, "--shard=2/2")]);
+  });
+
+  it("leaves a shard past the last one to Playwright, which refuses it, rather than running every spec", async () => {
+    await using folder = await UiWorkflowsFolderFixture.createAsync();
+    await folder.addSpecsAsync(["quit.spec.ts", "tray-quit.spec.ts", "web-views.spec.ts", "docking.spec.ts"]);
+
+    await folder.runWorkflowsAsync(["--shard=4/3"]);
+
+    assert.deepEqual(folder.ran.slice(-2), formatRun(folder, "--shard=4/3"));
   });
 });

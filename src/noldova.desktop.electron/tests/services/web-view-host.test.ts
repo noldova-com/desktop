@@ -99,8 +99,8 @@ class SessionHostHarness implements AsyncDisposable {
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
-    keepsFormText: boolean = false, historyOf: string | null = null): Promise<FakeWebView> {
-    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(), new WebViewHistoryRules(sessionKey, keepsFormText, historyOf).toJson());
+    keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false): Promise<FakeWebView> {
+    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(), new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh).toJson());
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
     const guest = this.engine.createGuest(1, partition);
@@ -4657,6 +4657,82 @@ export class WebViewHostTests {
 
       Assert.isNotNull(opened);
       Assert.areEqual(0, await harness.filesAsync());
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  @TestData(false, "2,0,1,restore 0 https://example.com/new ")
+  @TestData(true, "2,0,0,load https://example.com/home")
+  public async bringsTheOldSessionOfAViewThatStartsFreshBackNeitherThenNorAtTheNextStart(isLocked: boolean, expected: string): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      await using first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      for (const [view, key] of [["1", "tab-1"], ["2", "tab-2"]] as const) {
+        const guest = await first.openAsync(key);
+        await first.host.navigateAsync(1, "browser", view, "https://example.com/old");
+        guest.contents.show("https://example.com/old");
+      }
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      const counts = [await first.filesAsync()];
+      await using second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      second.storage.hasFixedKey = isLocked;
+      const guest = await second.openAsync("tab-1", undefined, undefined, false, null, true);
+      await second.openAsync("tab-2", undefined, undefined, false, null, true);
+      await second.settleAsync();
+      counts.push(await second.filesAsync());
+      await second.host.navigateAsync(1, "browser", "1", "https://example.com/new", true);
+      const opened = guest.contents.calls.filter(t => !t.startsWith("close")).join(",");
+      guest.contents.show("https://example.com/new");
+      second.host.closeWindow(1);
+      await second.settleAsync();
+      counts.push(await second.filesAsync());
+      await using third = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const reopened = await third.openAsync("tab-1");
+      await third.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
+
+      Assert.areEqual("load https://example.com/new", opened);
+      Assert.isTrue([...counts, reopened.contents.calls[0]].join(",").startsWith(expected), [...counts, reopened.contents.calls[0]].join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  @TestData(true, "1,0,load https://example.com/home")
+  @TestData(false, "1,1,restore 0 https://example.com/old ")
+  public async dropsTheOldSessionOfAViewThatStartsFreshInATemporarySessionTooAndKeepsAnothers(startsFresh: boolean, expected: string): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      await using first = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const old = await first.openAsync("tab-1");
+      await first.host.navigateAsync(1, "browser", "1", "https://example.com/old");
+      old.contents.show("https://example.com/old");
+      first.host.closeWindow(1);
+      await first.settleAsync();
+      const counts = [await first.filesAsync()];
+      await CookiesFileFixture.writeAsync(join(first.profile, "Cookies"), ["v11abc"]);
+      await using second = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      second.storage.hasFixedKey = true;
+      const guest = await second.openAsync("tab-1", undefined, "browser.workspace-1", false, null, startsFresh);
+      second.engine.session("browser.workspace-1").addresses.set("example.com", ["93.184.216.34"]);
+      await second.host.navigateAsync(1, "browser", "1", "https://example.com/new", true);
+      guest.contents.show("https://example.com/new");
+      second.host.closeWindow(1);
+      await second.settleAsync();
+      counts.push(await second.filesAsync());
+      await rm(join(first.profile, "Cookies"));
+      await using third = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const reopened = await third.openAsync("tab-1");
+      await third.host.navigateAsync(1, "browser", "1", "https://example.com/home", true);
+
+      const actual = [...counts, reopened.contents.calls[0]].join(",");
+      Assert.areEqual("true", [...new Set(second.temporaryNotes)].join(","));
+      Assert.isTrue(actual.startsWith(expected), actual);
     }
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

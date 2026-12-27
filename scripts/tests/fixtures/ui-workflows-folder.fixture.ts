@@ -16,6 +16,7 @@ import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/
 import { ProcessTimeoutException } from "../../../src/noldova.desktop.build/src/exceptions/process-timeout.exception.ts";
 import { ProcessResult } from "../../../src/noldova.desktop.build/src/models/processes/process-result.ts";
 import { ProcessRunner } from "../../../src/noldova.desktop.build/src/services/processes/process-runner.ts";
+import { Resources } from "../../resources.ts";
 import { UiWorkflows } from "../../ui-workflows.ts";
 import type { UiWorkflowBuild } from "../../ui-workflow-build.ts";
 import { UiWorkflowsResources } from "../../ui-workflows.resources.ts";
@@ -25,6 +26,7 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
   public readonly root: string;
   public readonly ran: string[] = [];
   public readonly captured: string[] = [];
+  public readonly tracked: string[] = [];
   public readonly timeouts: (number | null)[] = [];
   public stalled: UiWorkflowBuild | null = null;
   public readonly binary: PreparedBinaryFixture;
@@ -49,6 +51,15 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
     return [path.basename(command), ...commandArguments.map(t => path.isAbsolute(t) ? path.relative(this.root, t).split(path.sep).join(path.posix.sep) : t)].join(" ");
   }
 
+  public async addSpecsAsync(specs: readonly string[]): Promise<void> {
+    for (const spec of specs) {
+      const file = `${UiWorkflowsResources.specFolder}${spec}`;
+      await mkdir(path.dirname(path.join(this.root, file)), { recursive: true });
+      await writeFile(path.join(this.root, file), String.empty);
+      this.tracked.push(file);
+    }
+  }
+
   public async runWorkflowsAsync(commandArguments: readonly string[]): Promise<number> {
     return await new UiWorkflows(this.root, this, this.output, this.binary).runAsync(commandArguments);
   }
@@ -59,7 +70,7 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
 
   public override captureAsync(command: string, commandArguments: readonly string[]): Promise<ProcessResult> {
     this.captured.push(this.format(command, commandArguments));
-    return Promise.resolve(new ProcessResult(0, String.empty, String.empty));
+    return Promise.resolve(new ProcessResult(0, commandArguments === Resources.repositoryFilesListArguments ? this.tracked.join(Resources.repositoryFilesEntrySeparator) : String.empty, String.empty));
   }
 
   public override async runAsync(command: string, commandArguments: readonly string[], _directory: string, _environment?: NodeJS.ProcessEnv,

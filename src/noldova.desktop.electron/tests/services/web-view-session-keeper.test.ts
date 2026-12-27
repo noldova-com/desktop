@@ -46,7 +46,6 @@ export class WebViewSessionKeeperTests {
     const early = reads;
     clock.advance(1);
     await Condition.waitAsync(() => record.writes.length === 1);
-    keeper.noteChange(read("a"));
     clock.advance(2000);
     await Condition.waitAsync(() => reads === 2);
     keeper.noteChange(read("b"));
@@ -56,6 +55,26 @@ export class WebViewSessionKeeperTests {
     Assert.areEqual(0, early);
     Assert.areEqual('b 0 {"x":0,"y":5}', record.lastWrite);
     Assert.areEqual("2000,2000,2000", clock.waits.join(","));
+  }
+
+  @TestMethod
+  public async savesOnceMoreAfterAChangeThatCameRightBeforeASaveAndWasReadTooEarly(): Promise<void> {
+    const { keeper, record, clock } = new KeeperHarness();
+    let page = "early";
+    const readAsync = (): Promise<WebViewSavedSession> => Promise.resolve(WebViewSessionKeeperTests.session([page]));
+
+    keeper.noteChange(readAsync);
+    clock.advance(1900);
+    keeper.noteChange(readAsync);
+    clock.advance(100);
+    await Condition.waitAsync(() => record.writes.length === 1);
+    page = "late";
+    clock.advance(2000);
+    await Condition.waitAsync(() => record.writes.length === 2);
+    await setImmediate();
+
+    Assert.areEqual("late 0 null", record.lastWrite);
+    Assert.areEqual("2000,2000", clock.waits.join(","));
   }
 
   @TestMethod

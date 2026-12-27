@@ -332,6 +332,31 @@ describe("PageMenuComponent", () => {
     expect([focus.mock.calls, bridge.webViewCalls.filter(t => t.startsWith("leave"))]).toEqual([[], []]);
   });
 
+  it("runs a row's command once the menu is closed and the view has the focus back, then asks for the focus in the menu's field", async () => {
+    let answer: (isInFront: boolean) => void = () => undefined;
+    bridge.inFront = new Promise<boolean>(resolve => {
+      answer = resolve;
+    });
+    await askAsync({ isEditable: true, actions: ["Paste"] });
+    await pressAsync("desktop.pasteInPage");
+    const early = [menu(), document.activeElement === handle.guest, [...bridge.webViewCalls].filter(t => t.includes("menu "))];
+    answer(true);
+    await vi.waitFor(() => expect(bridge.webViewCalls.filter(t => t.includes("menu "))).toHaveLength(2));
+
+    expect([early, bridge.webViewCalls.filter(t => t.includes("menu "))]).toEqual([[null, true, []], [`menu notes ${handle.id} 1 Paste none`, `leave menu notes ${handle.id} 1`]]);
+  });
+
+  it("asks for the focus back in a menu's field when it closes without a choice, also after a row of an earlier menu was pressed", async () => {
+    await askAsync({ isEditable: true, actions: ["Paste"] });
+    await pressAsync("desktop.pasteInPage");
+    await vi.waitFor(() => expect(bridge.webViewCalls.filter(t => t.startsWith("leave"))).toHaveLength(1));
+    await askAsync({ isEditable: true, isKeyboard: true, actions: ["Paste"] });
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
+    await settledAsync();
+
+    expect(bridge.webViewCalls.filter(t => t.startsWith("leave"))).toHaveLength(2);
+  });
+
   it("copies an address with the press of its row", async () => {
     await askAsync();
     const before = [...bridge.copied];

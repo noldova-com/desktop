@@ -204,15 +204,17 @@ export class Resources {
   public static readonly packageTestResultExtension: string = ".json";
   public static readonly packageTestLogExtension: string = ".log";
   public static readonly packageTestRuntimePackage: string = "@noldova/desktop.runtime";
-  public static readonly packageTestRuntimeProcessPaths: readonly string[] = [
+  public static readonly packageTestRuntimeLongProcessPaths: readonly string[] = [
+    "services/database/daily-judgement-states.test.js",
+    "services/database/daily-judgement-stories.test.js"
+  ];
+  public static readonly packageTestRuntimeCliProcessPaths: readonly string[] = [
     "services/process",
     "services/client",
     "models/app-image-source.test.js",
     "models/process-launch-command.test.js",
     "models/watched-pseudo-terminal-handle.test.js",
     "services/database/app-databases.test.js",
-    "services/database/daily-judgement-states.test.js",
-    "services/database/daily-judgement-stories.test.js",
     "services/database/database-backup.test.js",
     "services/database/migrated-database.test.js",
     "services/discovery/discovery.reader.test.js",
@@ -224,9 +226,9 @@ export class Resources {
     "services/lifetime/move-aside-method.test.js",
     "services/lifetime/update-preparation.test.js"
   ];
-  public static readonly packageTestRuntimeCliProcessPaths: readonly string[] = ["services/database/restore-states.test.js"];
+  public static readonly packageTestRuntimeBuildProcessPaths: readonly string[] = ["services/database/restore-states.test.js", "services/runtime-program.test.js"];
   public static readonly packageTestRuntimeOtherProcessPaths: readonly string[] = [
-    ...Resources.packageTestRuntimeProcessPaths, ...Resources.packageTestRuntimeCliProcessPaths
+    ...Resources.packageTestRuntimeLongProcessPaths, ...Resources.packageTestRuntimeCliProcessPaths, ...Resources.packageTestRuntimeBuildProcessPaths
   ];
   public static readonly packageTestElectronPackage: string = "@noldova/desktop.electron";
   public static readonly packageTestCliPackage: string = "@noldova/desktop.cli";

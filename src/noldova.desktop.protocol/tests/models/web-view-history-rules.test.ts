@@ -14,9 +14,9 @@ import { WebViewHistoryRules } from "@noldova/desktop.protocol";
 export class WebViewHistoryRulesTests {
   @TestMethod
   public pinsItsWireForm(): void {
-    const rules = new WebViewHistoryRules("tab-1", true, "7");
+    const rules = new WebViewHistoryRules("tab-1", true, "7", true);
 
-    Assert.areEqual("{\"sessionKey\":\"tab-1\",\"keepsFormText\":true,\"historyOf\":\"7\"}", JSON.stringify(rules.toJson()));
+    Assert.areEqual("{\"sessionKey\":\"tab-1\",\"keepsFormText\":true,\"historyOf\":\"7\",\"startsFresh\":true}", JSON.stringify(rules.toJson()));
     Assert.areEqual(JSON.stringify(rules.toJson()), JSON.stringify(WebViewHistoryRules.fromJson(rules.toJson()).toJson()));
   }
 
@@ -24,7 +24,7 @@ export class WebViewHistoryRulesTests {
   public keepsAndCopiesNothingByDefault(): void {
     const rules = new WebViewHistoryRules();
 
-    Assert.areEqual("{\"sessionKey\":null,\"keepsFormText\":false,\"historyOf\":null}", JSON.stringify(rules.toJson()));
+    Assert.areEqual("{\"sessionKey\":null,\"keepsFormText\":false,\"historyOf\":null,\"startsFresh\":false}", JSON.stringify(rules.toJson()));
     Assert.areEqual(JSON.stringify(rules.toJson()), JSON.stringify(WebViewHistoryRules.fromJson(rules.toJson()).toJson()));
   }
 
@@ -34,6 +34,7 @@ export class WebViewHistoryRulesTests {
 
     Assert.areEqual("$.sessionKey", Assert.throws(() => WebViewHistoryRules.fromJson({ ...valid, sessionKey: 1 }), JsonException).path);
     Assert.areEqual("$.keepsFormText", Assert.throws(() => WebViewHistoryRules.fromJson({ ...valid, keepsFormText: "yes" }), JsonException).path);
+    Assert.areEqual("$.startsFresh", Assert.throws(() => WebViewHistoryRules.fromJson({ ...valid, startsFresh: "yes" }), JsonException).path);
     Assert.areEqual("$.extra", Assert.throws(() => WebViewHistoryRules.fromJson({ ...valid, extra: 1 }), JsonException).path);
   }
 }

@@ -72,7 +72,7 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
 function readFramesAsync(mainProcess: MainProcessFixture, script: string): Promise<unknown[]> {
   return mainProcess.application.evaluate(async ({ webContents }, text) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    return await Promise.all((shown?.mainFrame.framesInSubtree ?? []).map(t => t.executeJavaScript(text)));
+    return await Promise.all((shown?.mainFrame.framesInSubtree.filter(Boolean) ?? []).map(t => t.executeJavaScript(text)));
   }, script);
 }
 

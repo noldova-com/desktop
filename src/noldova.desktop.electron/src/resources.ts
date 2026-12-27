@@ -374,7 +374,8 @@ export class Resources {
   public static readonly worldNameField: string = "worldName";
   public static readonly runImmediatelyField: string = "runImmediately";
   public static readonly absentInPageScript: string = "delete globalThis.WebTransport; delete Navigator.prototype.serviceWorker; "
-    + "delete globalThis.ServiceWorker; delete globalThis.ServiceWorkerContainer; delete globalThis.ServiceWorkerRegistration;";
+    + "delete globalThis.ServiceWorker; delete globalThis.ServiceWorkerContainer; delete globalThis.ServiceWorkerRegistration; "
+    + "delete Navigator.prototype.setAppBadge; delete Navigator.prototype.clearAppBadge;";
   public static readonly absentInWorkerScript: string = "Object.defineProperty(globalThis, \"WebTransport\", { value: undefined, writable: false, enumerable: false, configurable: false });";
   public static readonly accessKeyWorld: string = "noldova.accessKeys";
   public static readonly historyField: string = "history";
@@ -730,6 +731,7 @@ export class Resources {
   public static readonly downloadUpdatedEvent: "updated" = "updated";
   public static readonly downloadDoneEvent: "done" = "done";
   public static readonly runningField: string = "running";
+  public static readonly downloadProgressingState: string = "progressing";
   public static readonly downloadCompletedState: string = "completed";
   public static readonly downloadCancelledState: string = "cancelled";
   public static readonly downloadInterruptedState: string = "interrupted";
@@ -1704,11 +1706,12 @@ export class Resources {
   public static readonly waylandPlatform: string = "wayland";
   public static readonly splitCacheFeature: string = "SplitCacheByNetworkIsolationKey";
   public static readonly looseCacheMatchFeature: string = "HttpCacheNoVarySearch";
+  public static readonly signInFeature: string = "FedCm";
   public static readonly featureDetailPattern: RegExp = /^\*|[<:].*$/gu;
   public static readonly cacheSizeSwitch: string = "disk-cache-size";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
-  public static readonly absentPageFeatures: string = "WebBluetooth,SharedWorker";
+  public static readonly absentPageFeatures: string = "WebBluetooth,SharedWorker,FileSystemAccessLocal";
   public static readonly windowsIcon: string = "icon-dark.ico";
   public static readonly windowIcon: string = "icon-dark-512.png";
   public static readonly lightWindowsIcon: string = "icon-light.ico";
