@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, ErrorHandler, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
+import { ChangeDetectorRef, Component, DestroyRef, ElementRef, ErrorHandler, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { QuickInputComponent, QuickInputItem } from "@noldova/ui.components.angular";
@@ -56,6 +56,8 @@ export class SearchPaletteComponent {
     this.session.choose(this.palette.request.source);
     this.search(this.query());
     inject(DestroyRef).onDestroy(() => this.session.close());
+    const changes = inject(ChangeDetectorRef);
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.addEventListener(Resources.keyDownEvent, () => changes.detectChanges(), { capture: true });
   }
 
   protected search(text: string): void {
