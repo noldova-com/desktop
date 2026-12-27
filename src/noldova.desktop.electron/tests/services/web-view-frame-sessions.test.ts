@@ -359,6 +359,82 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  @TestData(false, "Page.setInterceptFileChooserDialog", 1)
+  @TestData(true, "Page.setInterceptFileChooserDialog", 1)
+  @TestData(false, "Page.addScriptToEvaluateOnNewDocument", 1)
+  @TestData(true, "Page.addScriptToEvaluateOnNewDocument", 1)
+  @TestData(true, "Page.addScriptToEvaluateOnNewDocument,Emulation.setScriptExecutionDisabled", 2)
+  @TestData(false, "Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument", 1)
+  @TestData(true, "Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setScriptExecutionDisabled", 2)
+  @TestData(false, "Page.enable,Runtime.addBinding,Target.setAutoAttach", 0)
+  public async letsAFrameGoWithALineInTheLogWhenTheEngineNeverAnswers(isAgents: boolean, held: string, waits: number): Promise<void> {
+    const { ADD, CHOOSERS, DISABLE, PAGE, RUN } = WebViewFrameSessionsTests;
+    const methods = held.split(",");
+    this.printGuard.start(this.guest);
+    await this.printGuard.setControlledAsync(isAgents);
+    for (const method of methods)
+      this.guest.debugger.replies.set(method, () => new Promise(() => undefined));
+
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, PAGE, String.empty);
+    for (let wait = 0; wait < waits; wait += 1) {
+      await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${wait === 0 ? CHOOSERS : DISABLE}`) && this.clock.pending > 0);
+      Assert.isFalse(this.guest.debugger.framed.includes(`a ${RUN}`));
+      this.clock.advance(2000);
+    }
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
+
+    const told = [CHOOSERS, DISABLE].filter(t => this.logs.includes(`Web view 1 loads a frame before the engine answered ${t}: it took longer than 2000 ms`));
+    Assert.areEqual([CHOOSERS, DISABLE].filter(t => methods.includes(t)).join(","), told.join(","));
+    Assert.areEqual(isAgents && methods.includes(ADD), this.guest.debugger.framed.includes(`a ${DISABLE}`));
+    Assert.areEqual(0, this.clock.pending);
+  }
+
+  @TestMethod
+  @TestData(false, false, "")
+  @TestData(false, true, "Web view 1 loads a frame without its settings: Error: refused")
+  @TestData(true, false, "")
+  @TestData(true, true, "Web view 1 loads a frame without its settings: Error: refused")
+  public async keepsTheRulesOfAFrameWhoseAnswersComeAfterItWasLetGo(isAgents: boolean, isRefused: boolean, expected: string): Promise<void> {
+    const { ADD, CHOOSERS, DISABLE, PAGE, RUN } = WebViewFrameSessionsTests;
+    const late = isAgents ? DISABLE : CHOOSERS;
+    const answer = Promise.withResolvers<unknown>();
+    this.printGuard.start(this.guest);
+    await this.printGuard.setControlledAsync(isAgents);
+    if (isAgents)
+      this.guest.debugger.replies.set(ADD, () => Promise.reject(new Error("refused")));
+    this.guest.debugger.replies.set(late, () => answer.promise);
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${late}`) && this.clock.pending > 0);
+    this.clock.advance(2000);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
+    const sent = this.guest.debugger.framed.join(",");
+    this.logs.length = 0;
+
+    if (isRefused)
+      answer.reject(new Error("refused"));
+    else
+      answer.resolve({});
+    await yieldTurn();
+
+    Assert.isTrue(sent.indexOf(`a ${late}`) < sent.indexOf(`a ${RUN}`));
+    Assert.areEqual(sent, this.guest.debugger.framed.join(","));
+    Assert.areEqual(1, this.guest.debugger.framed.filter(t => t === `a ${late}`).length);
+    Assert.areEqual(expected, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async letsAFrameGoWhenItsSessionWasGoneForTheFileChoosersOnly(): Promise<void> {
+    const { CHOOSERS, RUN } = WebViewFrameSessionsTests;
+    this.printGuard.start(this.guest);
+    this.guest.debugger.replies.set(CHOOSERS, () => Promise.reject(new Error("Session with given id not found.")));
+
+    const sent = await this.attachAsync("a");
+
+    Assert.isTrue(sent.endsWith(`,${RUN}`), sent);
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
   public async keepsAFrameWaitingWhenTheEngineRefusesToTurnItsScriptsOffToo(): Promise<void> {
     const { ADD, DISABLE, RUN } = WebViewFrameSessionsTests;
     this.printGuard.start(this.guest);

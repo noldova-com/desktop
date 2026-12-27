@@ -1692,6 +1692,8 @@ The print dialog blocks its page until the person answers it, so the host decide
   For this, the engine gives each frame of another process a debugging session, which starts the frame a little later, once the engine has confirmed the rule for that frame.
   When the engine refuses the rule for a frame or takes longer than 2 seconds, the main process logs it, and the frame loads as in a browser, with its scripts, in a person's view, since a payment or sign-in frame must not come up dead; such a frame could open the dialog.
   In a view an agent controls, such a frame loads without its scripts, and when the engine refuses that too, it stays empty.
+  A frame also stays empty when the engine refuses to keep its file choosers away.
+  When one of these two calls gets no answer within 2 seconds, the main process logs it and the frame loads: the engine takes a session's calls in their order, so the call comes before the one that lets the frame go.
   An agent keeps a view in which such a frame starts while it takes the view, since that frame waits for its own rule; a view that holds a frame which loaded with its scripts but without the rule can't be taken by an agent until that frame is gone.
 - While the engine hasn't confirmed the rule, a page that loads gets a `Content-Security-Policy` of `sandbox` that allows everything but dialogs, so the engine itself ignores `print()` in the page and its frames, and the main process logs it.
   A PDF gets none, since the engine shows no PDF under such a policy.

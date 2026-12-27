@@ -146,14 +146,15 @@ export class WebViewFrameSessions {
       ...Object.isNull(this.historyScript) ? [] : [WebViewHistoryPress.hearAsync(guest, this.historyScript, session)]];
     const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page, isInPdf);
-    await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);
+    await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), this.resumeAsync(guest, session, choosers)]);
   }
 
-  private async resumeAsync(guest: IWebViewContents, session: string): Promise<void> {
-    const isInPlace = await this.printGuard.isInPlaceAsync(guest, session);
+  private async resumeAsync(guest: IWebViewContents, session: string, choosers: Promise<void>): Promise<void> {
+    const [, isInPlace] = await Promise.all([this.waitForAnswerAsync(Resources.interceptFileChooserMethod, choosers.catch(WebViewFrameSessions.passGone)),
+      this.printGuard.isInPlaceAsync(guest, session)]);
     if (!isInPlace && this.printGuard.isAgents) {
       this.printGuard.endFrame(session);
-      await guest.debugger.sendCommand(Resources.disableScriptsMethod, { [Resources.valueField]: true }, session);
+      await this.waitForAnswerAsync(Resources.disableScriptsMethod, guest.debugger.sendCommand(Resources.disableScriptsMethod, { [Resources.valueField]: true }, session));
       this.log(Resources.formatWebViewFrameWithoutScripts(this.view));
     }
     else if (!isInPlace) {
@@ -161,6 +162,18 @@ export class WebViewFrameSessions {
       this.log(Resources.formatWebViewFrameWithoutRule(this.view));
     }
     await guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session);
+  }
+
+  private async waitForAnswerAsync(method: string, answer: Promise<unknown>): Promise<void> {
+    if (await this.printGuard.isAnsweredAsync(answer))
+      return;
+    this.log(Resources.formatWebViewFrameNotAnswered(this.view, method));
+    void answer.catch((error: unknown) => this.noteFailure(String(error)));
+  }
+
+  private static passGone(error: unknown): void {
+    if (!Resources.goneFrameErrors.some(t => String(error).includes(t)))
+      throw error;
   }
 
   private static async isUnsavedAsync(guest: IWebViewContents, session: string): Promise<boolean | null> {
