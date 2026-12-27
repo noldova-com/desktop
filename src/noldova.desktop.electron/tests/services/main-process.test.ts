@@ -474,9 +474,9 @@ export class MainProcessTests {
       connection.deferred.set("desktop.stop", () => next.promise);
       stopping.resolve(Response.failure("r", new Failure(FailureCode.Cancelled, "It was taken back.")));
       await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 2);
-      const isWaiting = !MainProcessTests.hasExited(electron);
+      const isWaiting = !window.isGone;
       next.resolve(Response.failure("r", new Failure(FailureCode.Disconnected, "It has stopped.")));
-      await Condition.waitAsync(() => MainProcessTests.hasExited(electron));
+      await Condition.waitAsync(() => window.isGone);
 
       Assert.isTrue(isWaiting);
       Assert.areEqual(2, MainProcessTests.stops(connection).length);
