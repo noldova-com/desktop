@@ -456,6 +456,38 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async asksTheRuntimeToStopAgainOnceItConfirmsThatItTookTheRequestBack(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const stopping = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.stop", () => stopping.promise);
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    MainProcessTests.paint(electron, "linux", window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      mock.timers.tick(2_000);
+      const next = Promise.withResolvers<Response>();
+      connection.deferred.set("desktop.stop", () => next.promise);
+      stopping.resolve(Response.failure("r", new Failure(FailureCode.Cancelled, "It was taken back.")));
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 2);
+      const isWaiting = !MainProcessTests.hasExited(electron);
+      next.resolve(Response.failure("r", new Failure(FailureCode.Disconnected, "It has stopped.")));
+      await Condition.waitAsync(() => MainProcessTests.hasExited(electron));
+
+      Assert.isTrue(isWaiting);
+      Assert.areEqual(2, MainProcessTests.stops(connection).length);
+      Assert.isFalse(launcher.calls.includes("endUnstopped") || launcher.calls.includes("endNow"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   @TestData("Cancel")
   @TestData("QuitNow")
   public async keepsTheAppAndItsRuntimeWhenThePersonCancelsWhileItWaitsForTheRuntimeToEnd(choice: string): Promise<void> {

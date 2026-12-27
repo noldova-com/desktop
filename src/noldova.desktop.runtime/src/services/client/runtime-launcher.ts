@@ -109,15 +109,16 @@ export class RuntimeLauncher {
       return false;
     const stopping = await this.ender.findAsync();
     const watch = FolderWatch.open(directory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
+    const isOver = (): boolean => signal?.aborted === true || !OwnershipLock.isOwned(directory);
     try {
       const deadline = Date.now() + this.settings.stopTimeout;
-      while (signal?.aborted !== true && OwnershipLock.isOwned(directory) && Date.now() < deadline)
-        await watch.waitAsync(deadline - Date.now(), () => signal?.aborted === true || !OwnershipLock.isOwned(directory));
+      while (!isOver() && Date.now() < deadline)
+        await watch.waitAsync(deadline - Date.now(), isOver);
     }
     finally {
       watch[Symbol.dispose]();
     }
-    return signal?.aborted !== true && OwnershipLock.isOwned(directory) && await this.ender.endFoundAsync(stopping);
+    return !isOver() && await this.ender.endFoundAsync(stopping);
   }
 
   public async endNowAsync(): Promise<boolean> {
