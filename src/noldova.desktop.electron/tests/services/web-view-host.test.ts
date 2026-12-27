@@ -2815,7 +2815,7 @@ export class WebViewHostTests {
     contents.inputInPage("mouseDown");
 
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "Dismissed", dismissal: { watch: 4, reason: "Click" } }]),
-      JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:webViewInput").map(t => t[1])));
+      JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:webViewInput").map(t => WebViewHostTests.json(t[1])).filter(t => t["kind"] === "Dismissed")));
   }
 
   @TestMethod

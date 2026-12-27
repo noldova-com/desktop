@@ -211,7 +211,6 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private uncountedInputs: number = 0;
   private refusedPages: ReadonlyMap<number, string> = new Map();
   private admittedPages: ReadonlyMap<number, string> = new Map();
-  private openPageCalls: number = 0;
   private navigationWaits: Set<() => void> = new Set();
   private mainFrameId: string | null = null;
   private isNavigating: boolean = false;
@@ -2918,12 +2917,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private startPageCall(): void {
-    this.openPageCalls += 1;
     this.input(Resources.inputStartKind);
   }
 
   private endPageCall(): void {
-    this.openPageCalls -= 1;
     this.input(Resources.inputEndKind);
   }
 
@@ -3120,7 +3117,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.siteUse.notePress(type, isHeld);
       }
     }
-    if (this.openPageCalls > 0 && isPress && this.uncountedInputs === 0)
+    if (isPress && this.uncountedInputs === 0)
       this.input(Resources.inputPressKind);
   }
 

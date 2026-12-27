@@ -7,7 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { Component, type Signal, computed, inject, signal } from "@angular/core";
+import { OverlayOutsideClickDispatcher, createOverlayRef } from "@angular/cdk/overlay";
+import { ComponentPortal } from "@angular/cdk/portal";
+import { Component, Injector, type Signal, computed, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type {} from "@vitest/browser-playwright";
 import { userEvent } from "vitest/browser";
@@ -28,6 +30,7 @@ import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
+import { OpenPanesService } from "../../../../src/app/services/open-panes.service";
 import { SearchService } from "../../../../src/app/services/search.service";
 import { WindowRowTabsService } from "../../../../src/app/services/window-row-tabs.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -51,6 +54,10 @@ class WindowHostComponent {
   private readonly layout: LayoutService = inject(LayoutService);
 
   public readonly frames: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames);
+}
+
+@Component({ template: "Pane" })
+class PaneComponent {
 }
 
 describe("The document tabs in the window row", () => {
@@ -212,6 +219,23 @@ describe("The document tabs in the window row", () => {
     expect([tabs, DomFixture.one(tabs, ".nol-tab-group-tabs")].map(t => getComputedStyle(t).getPropertyValue("app-region"))).not.toContain("no-drag");
     expect(controls.length).toBeGreaterThan(2);
     expect(controls.map(t => getComputedStyle(t).getPropertyValue("app-region"))).toEqual(Array<string>(controls.length).fill("no-drag"));
+  });
+
+  it("is no drag region while a pane that a press outside closes is open, and is one again once it has closed", async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: OverlayOutsideClickDispatcher, useExisting: OpenPanesService }] });
+    useDocumentTabs(true);
+    await renderAsync("win32");
+    const region = (): string => getComputedStyle(row()).getPropertyValue("app-region");
+    const overlay = createOverlayRef(TestBed.inject(Injector));
+
+    const before = region();
+    overlay.attach(new ComponentPortal(PaneComponent));
+    fixture.detectChanges();
+    const open = region();
+    overlay.dispose();
+    fixture.detectChanges();
+
+    expect([before, open, region()]).toEqual(["drag", "no-drag", "drag"]);
   });
 
   it("selects a tab clicked in the row and focuses its group", async () => {

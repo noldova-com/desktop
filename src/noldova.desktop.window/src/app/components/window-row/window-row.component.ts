@@ -36,6 +36,7 @@ import { LayoutService } from "../../services/layout.service.js";
 import { LayoutMenuService } from "../../services/layout-menu.service.js";
 import { MenuBarService } from "../../services/menu-bar.service.js";
 import { MenuService } from "../../services/menu.service.js";
+import { OpenPanesService } from "../../services/open-panes.service.js";
 import { SearchPaletteService } from "../../services/search-palette.service.js";
 import { SearchService } from "../../services/search.service.js";
 import { SettingsService } from "../../services/settings.service.js";
@@ -63,6 +64,7 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-browser-tabs]": "documentTabs.isBrowserStyle",
     "[class.nol-window-row-split-tabs]": "documentTabs.segments().length > 1",
     "[class.nol-window-row-holding-tabs]": "isHoldingTabs()",
+    "[class.nol-window-row-under-pane]": "panes.isOpen()",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
     "(document:pointerdown)": "pointed()"
@@ -141,6 +143,7 @@ export class WindowRowComponent {
   protected readonly menuBar: MenuBarService = inject(MenuBarService);
   protected readonly search: SearchService = inject(SearchService);
   protected readonly palette: SearchPaletteService = inject(SearchPaletteService);
+  protected readonly panes: OpenPanesService = inject(OpenPanesService);
   protected readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   protected readonly isHoldingTabs: Signal<boolean> = computed(() => !Object.isNull(this.heldTabsWidth()));
   protected readonly tabsBasis: Signal<string | null> = computed(() => {
