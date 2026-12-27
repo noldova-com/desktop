@@ -200,9 +200,7 @@ export class LiveViewService {
     const left = this.left.get(slot);
     const before = this.held.get(slot);
     if (!view.ref.instance.isLoaded() && !Object.isUndefined(left)) {
-      const kept = Object.isUndefined(before) || left.ref.instance.isLoaded() ? left : before;
-      if (!Object.isUndefined(before) && kept !== before)
-        this.drop(slot, before);
+      const kept = before ?? left;
       clearTimeout(this.limits.get(slot));
       this.held.set(slot, kept);
       this.limits.set(slot, setTimeout(() => this.drop(slot, kept), LiveViewService.holdLimit()));

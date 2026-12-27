@@ -340,6 +340,26 @@ describe("LiveViewService", () => {
     expect([...stateOf(planned, plan), ...stateOf(kept, firstNote), shown.isLoaded()]).toEqual([false, false, false, false, true]);
   });
 
+  it("keeps the view it holds when the next one is replaced after its content loaded but before that rendered", async () => {
+    const gate = gateOf(firstNote);
+    gateOf(secondNote);
+    const planned = await showAsync(plan, 0);
+    views.hide(plan, slot(0));
+    const loading = views.show(firstNote, slot(0), false);
+    application.tick();
+
+    gate.release();
+    for (let turn = 0; turn < 100 && !loading.isLoaded(); turn++)
+      await Promise.resolve();
+    const drawn = [loading.isLoaded(), textOf(loading)];
+    views.hide(firstNote, slot(0));
+    views.show(secondNote, slot(0), false);
+    application.tick();
+
+    expect(drawn).toEqual([true, undefined]);
+    expect([...stateOf(planned, plan), ...stateOf(loading, firstNote)]).toEqual([true, true, false, false]);
+  });
+
   it("keeps the view it holds when that view's tab closes, and destroys it once the next view's content renders", async () => {
     const gate = gateOf(firstNote);
     const planned = await showAsync(plan, 0);
