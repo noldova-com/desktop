@@ -50,6 +50,7 @@ The window part reaches its views through `context.webViews`.
   A page that ends because its element left the window, in a move or as the window closes, isn't counted as lost: a moved view binds its next page, and a closing window ends its views as before, with no such line.
   A `<webview>` whose page never starts gives no event, so the window asks the main process about it, a second after its last answer: a view whose element has been in the window for 15 such answers in a row, and still has no page, is closed the same way, and the main process's log names the view and its module.
   Time in which the main process or the window stands still, the computer sleeps or the element is out of the window doesn't count.
+  A page that is ready at two of these checks in a row, while the window still hasn't asked to bind it, is bound by the main process itself, whose log names the view and its module, so the address that waits loads.
   A page that has started but isn't ready yet is never closed for the time it takes: only its own failure, as above, ends it.
   The runtime's `sendAsync` also waits, for the page to bind and its debugger to attach, as when a page is destroyed and the view waits for the next one: within the call's own timeout, after which it fails as `TimedOut`, or as `ViewClosed`, `Crashed` or `ProfileCleared` when the view closes, its page crashes or its profile is cleared first.
   Calls that waited go out in the order they came, once the attach has finished, and a call that comes while any still wait goes out after them.

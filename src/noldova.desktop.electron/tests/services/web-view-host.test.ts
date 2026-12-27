@@ -727,6 +727,35 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async connectsAViewWhosePageIsReadyAtTwoOfItsWindowsChecksInARowLoadsTheAddressThatWaitedAndLogsTheViewAndModule(): Promise<void> {
+    const [electron, , , process] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openUnattachedAsync(electron);
+    const navigation = WebViewHostTests.settled(electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "about:blank"));
+    const guest = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+    electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
+    electron.webViews.attached(window.webContents.id, guest.contents);
+    const loads = (): number => guest.contents.calls.filter(t => t.startsWith("load")).length;
+    const counts: number[] = [];
+    for (const [url, isLoading] of [["", false], ["about:blank", true], ["about:blank", false], ["about:blank", true], ["about:blank", false]] as const) {
+      guest.contents.url = url;
+      guest.contents.loading = isLoading;
+      Assert.areEqual(false, await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true));
+      counts.push(loads());
+    }
+
+    const last = await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", false);
+    const answer = await navigation.answer;
+    await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
+    await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true);
+
+    Assert.areEqual("0,0,0,0,0|false|{\"kind\":\"Started\"}|1", [counts.join(","), String(last), JSON.stringify(answer), loads()].join("|"));
+    Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 of browser had its page, but the window never said so, so the main process connected them.").length);
+  }
+
+  @TestMethod
   public async keepsAViewWhosePageOnlyStoppedALoadOrIsLostAfterItAttachedOrWhosePageInAnotherWindowIsLostAndClosesOnlyTheViewWhosePageIsLost(): Promise<void> {
     const [electron, , , process] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);

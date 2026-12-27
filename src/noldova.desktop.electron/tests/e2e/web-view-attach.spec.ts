@@ -144,4 +144,32 @@ test.describe("web view attach", () => {
     expect(mainProcess.acceptFailures(closed)).toHaveLength(1);
     expect(await readGuestsAsync(mainProcess)).toHaveLength(1);
   });
+
+  test("a module's web view whose window misses that its page is ready still loads the address that waits for it, and is named in the log", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const url = `http://${host}:${portOf(server)}/attached`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await window.evaluate(() => document.addEventListener("dom-ready", event => event.stopImmediatePropagation(), { capture: true, once: true }));
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      const view = window.locator("[data-fixture-content=pages-view-0]");
+      await expect(view).toHaveAttribute("data-view", /./);
+      const missed = await view.getAttribute("data-view");
+      await PageBridgeFixture.payloadAsync(window, "pages.allow", [new URL(url).origin]);
+
+      const navigated = await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url });
+
+      expect(navigated).toEqual({ kind: "Started", origin: null });
+      await expect.poll(async () => (await Promise.all((await readGuestsAsync(mainProcess)).map(t => mainProcess.application.evaluate(({ webContents }, id) => webContents.fromId(id)?.getTitle(), t))))).toContain(title);
+      const connected = new RegExp(`Web view ${missed} of pages had its page, but the window never said so, so the main process connected them\\.$`, "u");
+      await expect.poll(() => mainProcess.failures.filter(t => connected.test(t)).length).toBe(1);
+      expect(mainProcess.acceptFailures(connected)).toHaveLength(1);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
 });
