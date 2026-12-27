@@ -214,6 +214,28 @@ export class TrayControllerTests {
   }
 
   @TestMethod
+  public async opensAWindowForAClickedNotificationOfTheSystemWhenNoneIsOpen(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    const { electron } = fixture;
+    const earlier = TrayFixture.notification(1, "Earlier");
+    fixture.connection.answers.set("desktop.notifications", Response.success("r", { notifications: [earlier], isDoNotDisturb: false, mutedModules: [], sequence: 1 }));
+    MainProcessStartFixture.firstWindow(electron).destroy();
+    await Condition.waitAsync(() => fixture.rows.includes("Earlier"));
+
+    fixture.send("notifications", { notifications: [TrayFixture.opening(3, "Alarm"), TrayFixture.notification(2, "Plain"), earlier], quietDevices: [], mutedModules: [], sequence: 3 });
+    const titles = electron.notifications.created.map(t => t.title).join(",");
+    electron.notifications.created[1]?.click();
+    const afterPlain = electron.windows.length;
+    electron.windows[1]?.destroy();
+    electron.notifications.created[2]?.click();
+
+    Assert.areEqual("Noldova Desktop Sample is still running,Plain,Alarm|2|3", [titles, afterPlain, electron.windows.length].join("|"));
+    Assert.isNull(await TrayControllerTests.takeAsync(electron, 2));
+    Assert.areEqual(JSON.stringify({ name: "clock.open", arguments: { alarm: "Alarm" } }), JSON.stringify(await TrayControllerTests.takeAsync(electron, 3)));
+  }
+
+  @TestMethod
   public async showsTheUnreadImageWithoutWorkAndChangesOnlyWhatChanged(): Promise<void> {
     const fixture = new TrayFixture("win32");
     await fixture.startAsync();
@@ -237,14 +259,15 @@ export class TrayControllerTests {
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
 
-    fixture.send("notifications", { notifications: [TrayFixture.notification(1, "Alarm & clock")], quietDevices: [FakeDeviceIdentity.ID], mutedModules: [], sequence: 1 });
+    fixture.send("notifications", { notifications: [TrayFixture.opening(1, "Alarm & clock")], quietDevices: [FakeDeviceIdentity.ID], mutedModules: [], sequence: 1 });
     fixture.click("Alarm && clock");
     fixture.click("Turn off Do not disturb");
     await Condition.waitAsync(() => fixture.connection.calls.includes("desktop.setSetting"));
     fixture.send("notifications", { notifications: [], quietDevices: ["desk"], mutedModules: [], sequence: 1 });
 
     Assert.isTrue(fixture.rows.includes("Turn on Do not disturb"));
-    Assert.areEqual(JSON.stringify([["desktop:notificationOpened", "1"]]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:notificationOpened")));
+    Assert.areEqual(1, window.webContents.sent.filter(t => t[0] === "desktop:commandWaiting").length);
+    Assert.areEqual(JSON.stringify({ name: "clock.open", arguments: { alarm: "Alarm & clock" } }), JSON.stringify(await TrayControllerTests.takeAsync(fixture.electron, 1)));
     const set = SettingValue.fromJson(fixture.connection.payloads[fixture.connection.calls.indexOf("desktop.setSetting")]);
     Assert.areEqual(`desktop.doNotDisturb ${FakeDeviceIdentity.ID} false`, `${set.key.name.text} ${set.key.device ?? String.empty} ${String(set.value)}`);
   }

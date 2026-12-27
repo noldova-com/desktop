@@ -275,7 +275,6 @@ export class Resources {
   public static readonly installCommandChannel: string = "desktop:installCommand";
   public static readonly readUpdateChannel: string = "desktop:readUpdate";
   public static readonly updateActionChannel: string = "desktop:updateAction";
-  public static readonly notificationOpenedChannel: string = "desktop:notificationOpened";
   public static readonly browserLinksWaitingChannel: string = "desktop:browserLinksWaiting";
   public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
   public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
@@ -1783,7 +1782,6 @@ export class Resources {
     menuBar: Resources.menuBarChannel,
     menuCommand: Resources.menuCommandChannel,
     moduleLog: Resources.moduleLogChannel,
-    notificationOpened: Resources.notificationOpenedChannel,
     openFile: Resources.openFileChannel,
     openLink: Resources.openLinkChannel,
     openLogFolder: Resources.openLogFolderChannel,
@@ -2171,6 +2169,7 @@ export class Resources {
   public static readonly windowCascadeStep: number = 32;
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
+  public static readonly notificationsRetryDelay: number = 1000;
   public static readonly settingAnswerTimeout: number = 5000;
   public static readonly updateBarrierInterval: number = 1000;
   public static readonly barrierRecheckDelay: number = 100;

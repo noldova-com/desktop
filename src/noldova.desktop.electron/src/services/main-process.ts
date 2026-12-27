@@ -212,7 +212,7 @@ export class MainProcess {
       notifier: this.notifier,
       open: () => this.reopen(),
       openNewWindow: () => this.openPath(null),
-      openNotification: t => this.openFromTray(t),
+      openNotification: t => this.openWaiting(t.post.open),
       openWaiting: t => this.openWaiting(t),
       stopAgents: () => void this.agents.stopAsync(Resources.stopSourceTray),
       stopAgentsByKeyAsync: t => this.agents.stopAsync(Resources.formatStopSourceKey(t.label(process.platform))),
@@ -787,6 +787,10 @@ export class MainProcess {
       if (isForgotten)
         this.webViews.sessions.dropWindow(key);
       void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId, key, isForgotten).toJson());
+      if (this.windows.size === 0 && !this.quits.isQuitting && this.phase.isReady && this.notifier.isWaiting) {
+        this.notifier.hold();
+        this.trays.readNotifications();
+      }
       this.closeToBackground();
       this.followDock();
     });
@@ -928,26 +932,25 @@ export class MainProcess {
     });
   }
 
-  private openNotification(id: string): void {
+  private openNotification(notification: Notification): void {
     const open = this.windows.last;
+    if (Object.isNull(open)) {
+      this.openWaiting(notification.post.open);
+      return;
+    }
     this.unhide();
-    open?.focus();
-    open?.window.webContents.send(Resources.notificationOpenedChannel, id);
+    open.focus();
+    MainProcess.giveCommand(open, notification.post.open);
   }
 
-  private openFromTray(notification: Notification): void {
-    const command = notification.post.open;
-    if (!Object.isNull(this.windows.last))
-      this.comeForward()?.window.webContents.send(Resources.notificationOpenedChannel, notification.id);
-    else if (Object.isNull(command))
-      this.reopen();
-    else
-      this.openWaiting(command);
-  }
-
-  private openWaiting(command: CommandRun): void {
+  private openWaiting(command: CommandRun | null): void {
     this.reopen();
-    this.windows.last?.giveCommand(command);
+    MainProcess.giveCommand(this.windows.last, command);
+  }
+
+  private static giveCommand(open: OpenWindow | null, command: CommandRun | null): void {
+    if (!Object.isNull(command))
+      open?.giveCommand(command);
   }
 
   private openAbout(): void {
