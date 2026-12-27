@@ -219,15 +219,12 @@ describe("SettingListComponent", () => {
     const list = render(["a", "a", "b"]);
     DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[0]).focus();
     await userEvent.keyboard("{Enter}");
-    const next = document.activeElement;
-    await settle();
     show(changes[0] ?? []);
     await settle();
-    const same = [document.activeElement === next, document.activeElement === DomFixture.all(list, ".nol-setting-list-remove")[0]];
+    const same = document.activeElement === DomFixture.all(list, ".nol-setting-list-remove")[0];
     await page.getByRole("button", { name: "Edit b" }).click();
     await settle();
     await page.getByRole("button", { name: "Remove a" }).click();
-    const edited = document.activeElement === field(list);
     show(changes[1] ?? []);
     await settle();
     const kept = document.activeElement === field(list);
@@ -236,8 +233,10 @@ describe("SettingListComponent", () => {
     await page.getByRole("button", { name: "Add item" }).click();
     await settle();
     await page.getByRole("button", { name: "Remove b" }).click();
+    show(changes[2] ?? []);
+    await settle();
 
-    expect([same, edited, kept, document.activeElement === field(list)]).toEqual([[true, true], true, true, true]);
+    expect([same, kept, document.activeElement === field(list)]).toEqual([true, true, true]);
     expect(changes).toEqual([["a", "b"], ["b"], []]);
   });
 
@@ -314,6 +313,49 @@ describe("SettingListComponent", () => {
     expect([changes, texts(list)]).toEqual([[["b", "c"], ["bx", "b", "c"]], ["b", "b", "c"]]);
   });
 
+  it("shows the item's own text when the person goes from one of two equal items to the other without saving", async () => {
+    const list = render(["a", "a"]);
+    await page.getByRole("button", { name: "Edit a" }).first().click();
+    await settle();
+    await userEvent.keyboard("{End}x");
+
+    await page.getByRole("button", { name: "Edit a" }).click();
+    await settle();
+    const opened = [field(list).value, document.activeElement === field(list), DomFixture.closest(field(list), "li").getAttribute("data-item")];
+    await userEvent.keyboard("{End}y{Enter}");
+
+    expect([opened, changes]).toEqual([["a", true, "1"], [["a", "ay"]]]);
+  });
+
+  it("takes the focus of an open field, an Edit or a Remove whose item goes by itself to Add item, never to another item, and leaves it where the person put it", async () => {
+    const list = render(["a", "b", "c", "d"]);
+    const focused = (): string => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? String.empty;
+    const places: string[] = [];
+    await page.getByRole("button", { name: "Edit b" }).click();
+    await settle();
+    show(["a", "c", "d"]);
+    await settle();
+    places.push(focused());
+    DomFixture.one(list, "[aria-label='Edit c']").focus();
+    show(["a", "d"]);
+    await settle();
+    places.push(focused());
+    DomFixture.one(list, "[aria-label='Remove a']").focus();
+    show(["b", "c"]);
+    await settle();
+    places.push(focused());
+    DomFixture.one(list, "[aria-label='Remove c']").focus();
+    show(["c"]);
+    await settle();
+    places.push(focused());
+    DomFixture.one(list, "[aria-label='Remove c']").blur();
+    show([]);
+    await settle();
+    places.push(String(document.activeElement === document.body));
+
+    expect(places).toEqual(["Add item", "Add item", "Add item", "Remove c", "true"]);
+  });
+
   it("follows the nearest of the items that say what the edited one did", async () => {
     const list = render(["b", "a", "a", "b"]);
     await page.getByRole("button", { name: "Edit b" }).last().click();
@@ -361,7 +403,8 @@ describe("SettingListComponent", () => {
 
     show(reset);
     await settle();
-    await userEvent.keyboard("{Enter}");
+    if (sent[1] === "bx")
+      await userEvent.keyboard("{Enter}");
     await settle();
 
     expect([changes.at(-1), list.querySelector(".nol-setting-list-field"), texts(list)]).toEqual([sent, null, reset]);
@@ -396,6 +439,17 @@ describe("SettingListComponent", () => {
     await parent.renderAsync();
 
     expect([gone, parent.sent, parent.field()]).toEqual([[], [["d", "c"]], null]);
+  });
+
+  it("takes the focus to the next item's Remove when the list has just changed before a removal", async () => {
+    const parent = await SettingListParent.createAsync(["a", "b", "c"]);
+    parent.focus("Remove b");
+
+    parent.stored.set(["b", "c"]);
+    parent.click("Remove b");
+    await parent.renderAsync();
+
+    expect([parent.sent, document.activeElement?.getAttribute("aria-label")]).toEqual([[["c"]], "Remove c"]);
   });
 
   it.each([1, 2, 3, 4, 5, 6, 7, 8])("changes no item but the edited or removed one in any order of edits, removals, failed saves and resets, order %i", async seed => {

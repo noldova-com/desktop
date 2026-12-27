@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, ElementRef, Injector, type Signal, type WritableSignal, afterNextRender, computed, inject, input, linkedSignal, output, signal, untracked } from "@angular/core";
+import { Component, ElementRef, Injector, type Signal, type WritableSignal, afterNextRender, computed, effect, inject, input, linkedSignal, output, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import { ButtonComponent, ButtonVariant, FieldMessageComponent, IconButtonComponent, TextFieldComponent, TooltipDirective } from "@noldova/ui.components.angular";
@@ -35,6 +35,9 @@ export class SettingListComponent {
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly draft: WritableSignal<string> = signal(String.empty);
+  private drawn: readonly ListRow[] = [];
+  private session: number = 0;
+  private removed: string | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -43,7 +46,7 @@ export class SettingListComponent {
     source: () => this.items()(),
     computation: (items, previous) => previous?.value?.follow(items) ?? null
   });
-  protected readonly rows: Signal<readonly ListRow[]> = computed(() => ListRow.list(this.items()(), this.editing()?.item ?? null));
+  protected readonly rows: Signal<readonly ListRow[]> = computed(() => ListRow.list(this.items()(), this.editing()));
   protected readonly refusals: Signal<readonly (string | null)[]> = computed(() => {
     const check = this.check();
     const items = this.items()();
@@ -57,28 +60,30 @@ export class SettingListComponent {
   public readonly check = input<((value: string) => string | null) | null>(null);
   public readonly changed = output<string[]>();
 
+  public constructor() {
+    effect(() => this.keepFocus(this.rows()));
+  }
+
   protected itemErrorId(item: number): string {
     return `${this.errorId}${Resources.settingListItemIdSeparator}${item}`;
   }
 
   protected add(): void {
-    this.open(new ListEdit(null, String.empty));
+    this.open(null, String.empty);
   }
 
   protected edit(item: ListItem): void {
     const found = item.follow(this.items()());
     if (!Object.isNull(found))
-      this.open(new ListEdit(found, found.text));
+      this.open(found, found.text);
   }
 
-  protected remove(item: ListItem): void {
-    const found = item.follow(this.items()());
+  protected remove(row: ListRow): void {
+    const found = row.item.follow(this.items()());
     if (Object.isNull(found))
       return;
-    const items = this.items()().filter((_t, index) => index !== found.index);
-    const next = found.index < items.length ? this.removeSelector(found.index + 1) : Resources.settingListAddSelector;
-    (this.find(next) ?? this.find(Resources.settingListFieldSelector))?.focus();
-    this.changed.emit(items);
+    this.removed = row.key;
+    this.changed.emit(this.items()().filter((_t, index) => index !== found.index));
   }
 
   protected type(event: Event): void {
@@ -98,12 +103,13 @@ export class SettingListComponent {
     const items = [...this.items()()];
     const found = edit.follow(items);
     if (Object.isNull(found)) {
-      this.open(new ListEdit(null, text));
+      this.open(null, text);
       return;
     }
     const message = this.check()?.(typed) ?? null;
     if (!Object.isNull(message)) {
-      this.open(new ListEdit(found.item, text, message));
+      this.editing.set(new ListEdit(found.session, found.item, text, message));
+      this.focusAfterRender(Resources.settingListFieldSelector);
       return;
     }
     items.splice(found.item?.index ?? items.length, 1, typed);
@@ -122,9 +128,9 @@ export class SettingListComponent {
     return event instanceof KeyboardEvent && (event.isComposing || event.keyCode === Resources.compositionKeyCode);
   }
 
-  private open(edit: ListEdit): void {
-    this.editing.set(edit);
-    this.draft.set(edit.text);
+  private open(item: ListItem | null, text: string): void {
+    this.editing.set(new ListEdit(++this.session, item, text));
+    this.draft.set(text);
     this.focusAfterRender(Resources.settingListFieldSelector);
   }
 
@@ -132,6 +138,25 @@ export class SettingListComponent {
     this.editing.set(null);
     this.draft.set(String.empty);
     this.focusAfterRender(Object.isNull(edit.item) ? Resources.settingListAddSelector : this.editSelector(edit.item.index));
+  }
+
+  private keepFocus(rows: readonly ListRow[]): void {
+    const drawn = this.drawn;
+    const removed = this.removed;
+    this.drawn = rows;
+    this.removed = null;
+    const page = this.element.ownerDocument;
+    const focused = page.activeElement;
+    const line = this.element.contains(focused) ? focused?.closest<HTMLElement>(Resources.settingListItemSelector) ?? null : null;
+    if (Object.isNull(focused) || Object.isNull(line))
+      return;
+    const following = drawn.slice(Number(line.dataset["item"]));
+    const next = following[0]?.key === removed ? following.map(t => rows.findIndex(row => row.key === t.key)).find(t => t >= 0) : undefined;
+    afterNextRender(() => {
+      if (page.activeElement !== page.body)
+        return;
+      (this.find(Object.isUndefined(next) ? Resources.settingListAddSelector : this.removeSelector(next)) ?? this.find(Resources.settingListFieldSelector))?.focus();
+    }, { injector: this.injector });
   }
 
   private editSelector(item: number): string {

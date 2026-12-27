@@ -498,6 +498,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
   Add item and Edit open a field in the item's place, with OK and Cancel at its end, and put the focus in it; Enter or OK saves the trimmed item, and Escape, Cancel or a blank item closes the field without a change, Escape not passing on.
   Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.
+  When the item with the focus goes for another reason, the focus goes to Add item, so the next key never changes another item.
   An open field keeps its text when the items change under it, such as when an earlier change fails and is taken back: a new item's field stays, and an item's field stays while the list still has an item with the text it was opened for, at the nearest one.
   Saving, and Remove, change only an item that still has that text in the newest list; when none has it, saving changes nothing and moves the typed text into the field for a new item.
   An item the module's check refuses keeps the field open with the typed text and the message under the field; a stored item it refuses shows the message under that item, which describes the item's Edit.

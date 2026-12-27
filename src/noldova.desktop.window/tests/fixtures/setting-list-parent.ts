@@ -59,6 +59,10 @@ export class SettingListParent {
     DomFixture.one(this.element(), `[aria-label='${label}']`).click();
   }
 
+  public focus(label: string): void {
+    DomFixture.one(this.element(), `[aria-label='${label}']`).focus();
+  }
+
   public type(text: string): void {
     const field = DomFixture.oneOf(this.element(), ".nol-setting-list-field", HTMLInputElement);
     field.value = text;

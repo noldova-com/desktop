@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { Resources } from "../../resources.js";
+import type { ListEdit } from "./list-edit.js";
 import { ListItem } from "./list-item.js";
 
 export class ListRow {
@@ -17,14 +18,18 @@ export class ListRow {
     this.item = item;
   }
 
-  public static list(items: readonly string[], edited: ListItem | null): readonly ListRow[] {
+  public static list(items: readonly string[], edited: ListEdit | null): readonly ListRow[] {
     const counts = new Map<string, number>();
     const rows: ListRow[] = [];
     for (const [index, text] of [...items.entries()].reverse()) {
-      const count = index === edited?.index ? 0 : (counts.get(text) ?? 0) + 1;
-      if (count > 0)
-        counts.set(text, count);
-      rows.unshift(new ListRow(count > 0 ? Resources.formatSettingListRowKey(text, count) : Resources.settingListEditedRowKey, new ListItem(text, index)));
+      const item = new ListItem(text, index);
+      if (index === edited?.item?.index) {
+        rows.unshift(new ListRow(Resources.formatSettingListEditedRowKey(edited.session), item));
+        continue;
+      }
+      const count = (counts.get(text) ?? 0) + 1;
+      counts.set(text, count);
+      rows.unshift(new ListRow(Resources.formatSettingListRowKey(text, count), item));
     }
     return rows;
   }
