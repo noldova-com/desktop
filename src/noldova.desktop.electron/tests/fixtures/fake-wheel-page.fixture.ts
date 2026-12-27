@@ -14,10 +14,13 @@ import type { JsonObject } from "@noldova/context.json";
 import { Resources } from "../../src/resources.js";
 
 export class FakeWheelPage {
+  private static readonly FRAME: number = 16;
+
   private readonly page: object;
   private readonly timers: Map<number, () => void> = new Map<number, () => void>();
   private readonly frames: Map<number, () => void> = new Map<number, () => void>();
   private lastWait: number = 0;
+  private time: number = 0;
 
   public readonly told: string[] = [];
   public listeners: readonly ((event: object) => void)[] = [];
@@ -33,6 +36,7 @@ export class FakeWheelPage {
         this.listeners = this.listeners.filter(t => t !== listener);
       },
       devicePixelRatio: 2,
+      performance: { now: () => this.time },
       noldovaNoteWheel: (report: string) => this.told.push(report),
       setTimeout: (action: () => void) => this.wait(this.timers, action),
       clearTimeout: (timer: number | undefined) => FakeWheelPage.drop(this.timers, timer),
@@ -46,6 +50,7 @@ export class FakeWheelPage {
   }
 
   public turn(timeStamp: number, change: JsonObject = {}): boolean {
+    this.time = Math.max(this.time, timeStamp);
     let isStopped = false;
     const event = {
       isTrusted: true, cancelable: true, defaultPrevented: false, ctrlKey: false, metaKey: true, deltaX: 0, deltaY: 4, wheelDeltaY: 0, timeStamp, ...change,
@@ -56,6 +61,18 @@ export class FakeWheelPage {
     for (const listener of this.listeners)
       listener(event);
     return isStopped;
+  }
+
+  public pass(until: number): void {
+    while (this.time + FakeWheelPage.FRAME < until) {
+      this.time += FakeWheelPage.FRAME;
+      FakeWheelPage.run(this.frames);
+    }
+    this.time = Math.max(this.time, until);
+  }
+
+  public block(until: number): void {
+    this.time = until;
   }
 
   public runTimers(): void {

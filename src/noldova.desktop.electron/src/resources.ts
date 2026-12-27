@@ -408,6 +408,7 @@ export class Resources {
   public static readonly wheelZoomDistance: number = 100;
   public static readonly wheelZoomEndTime: number = 150;
   public static readonly wheelNotchPause: number = 55;
+  public static readonly wheelFrameTime: number = 17;
   public static readonly wheelNotchRise: number = 3;
   public static readonly wheelNotchGrowth: number = 1.5;
   public static readonly wheelNotchSize: number = 120;
@@ -417,6 +418,7 @@ export class Resources {
   public static readonly notchesField: string = "notches";
   public static readonly ratioField: string = "ratio";
   public static readonly timeField: string = "time";
+  public static readonly busyField: string = "busy";
   public static readonly isNewField: string = "isNew";
   public static readonly wheelWorld: string = "noldova.wheel";
   public static readonly wheelBinding: string = "noldovaNoteWheel";
@@ -427,6 +429,20 @@ export class Resources {
   let isNew = true;
   let timer;
   let frame;
+  let beat = 0;
+  let beatAt = 0;
+  let heardAt = 0;
+  let busy = 0;
+  const note = () => {
+    const now = performance.now();
+    const gap = now - beatAt;
+    busy += gap > ${2 * Resources.wheelFrameTime} ? gap - ${Resources.wheelFrameTime} : 0;
+    beatAt = now;
+  };
+  const follow = () => {
+    note();
+    beat = beatAt - heardAt - busy > ${Resources.wheelNotchPause} ? 0 : requestAnimationFrame(follow);
+  };
   const hear = event => {
     if (!event.isTrusted || !event.cancelable || event.defaultPrevented || event.ctrlKey || isOver && (!event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)))
       return;
@@ -437,8 +453,14 @@ export class Resources {
     timer = setTimeout(() => { frame = requestAnimationFrame(end); }, ${Resources.wheelZoomEndTime});
     if (!event.metaKey || event.deltaY === 0)
       return;
-    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, isNew }));
+    if (beat !== 0)
+      note();
+    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, busy: Math.round(busy), isNew }));
     isNew = false;
+    busy = 0;
+    heardAt = beatAt = performance.now();
+    cancelAnimationFrame(beat);
+    beat = requestAnimationFrame(follow);
   };
   const leave = () => {
     if (isHeld || !isHeard || !isOver)

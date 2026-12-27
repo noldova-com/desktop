@@ -27,15 +27,18 @@ export class WebViewWheelSteps {
     const way = Math.sign(turn.down);
     const size = Math.round(Math.abs(turn.down) * turn.ratio / this.scale);
     const isBack = way === -this.way;
-    const isFresh = turn.isNew || this.isOwed || turn.time - this.time > Resources.wheelNotchPause;
+    const isFresh = turn.isNew || this.isOwed || turn.time - this.time - turn.busy > Resources.wheelNotchPause;
     const isWaiting = !this.isNotched && isBack && !this.isTurning && size < Resources.wheelNotchRise;
-    const isNotch = !isWaiting && (this.isNotched || isFresh || isBack !== this.isTurning || this.hasRisen(size));
+    const isJoined = turn.busy > 0 && !isFresh;
+    const isNotch = !isWaiting && (this.isNotched || isFresh || isBack !== this.isTurning || !isJoined && this.hasRisen(size));
     this.isOwed = isWaiting && isFresh;
+    if (isNotch || !isWaiting && !isJoined) {
+      this.isRising = isFresh || isBack !== this.isTurning || size > this.size;
+      this.size = size;
+    }
     this.isTurning = isWaiting;
-    this.isRising = isFresh || isBack || size > this.size;
     this.time = turn.time;
     this.way = way;
-    this.size = size;
     this.rest = isNotch || isWaiting ? 0 : this.rest + size;
     if (!isNotch && this.rest < Resources.wheelZoomDistance)
       return 0;
