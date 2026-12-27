@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { OverlayOutsideClickDispatcher } from "@angular/cdk/overlay";
 import { type ApplicationRef, ErrorHandler, inject, provideBrowserGlobalErrorListeners } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { ClipboardWriter, provideOverlayLayer, provideTimeFormats } from "@noldova/ui.components.angular";
@@ -20,6 +21,7 @@ import { ModuleSwitchTokens } from "./module-switch-tokens.js";
 import { ProductName } from "./product-name.js";
 import { ProductNameException } from "../exceptions/product-name.exception.js";
 import { ClosingService } from "../services/closing.service.js";
+import { OpenPanesService } from "../services/open-panes.service.js";
 import { OverlayLayerService } from "../services/overlay-layer.service.js";
 import { PreloadBridgeService } from "../services/preload-bridge.service.js";
 import { TimeFormatsService } from "../services/time-formats.service.js";
@@ -47,6 +49,7 @@ export class WindowApplication {
         { provide: GalleryTokens.component, useValue: inputs.gallery },
         { provide: ClipboardWriter, useExisting: PreloadBridgeService },
         { provide: ModuleSwitchTokens.saver, useExisting: ClosingService },
+        { provide: OverlayOutsideClickDispatcher, useExisting: OpenPanesService },
         provideOverlayLayer(() => inject(OverlayLayerService)),
         provideTimeFormats(() => inject(TimeFormatsService).formats),
         ...inputs.providers ?? []

@@ -556,6 +556,8 @@ export class Resources {
   public static readonly commandsOnlyHint: string = "Type > for commands only";
   public static readonly windowPalettePaneClass: string = "nol-window-palette-pane";
   public static readonly windowRowSelector: string = "nol-window-row";
+  public static readonly windowCoverPaneClass: string = "nol-window-cover-pane";
+  public static readonly standingPaneClasses: readonly string[] = ["nol-tooltip-pane", "nol-link-reference-card-pane", Resources.windowCoverPaneClass];
   public static readonly windowRowTabsSelector: string = "nol-window-row [data-drop-tabs]";
   public static readonly detailSeparator: string = " ";
   public static readonly keyboardFocusOrigin: FocusOrigin = "keyboard";
