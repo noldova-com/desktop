@@ -33,7 +33,7 @@ export class WebViewFrameSessions {
   private readonly hasSwipes: boolean;
   private readonly sessions: Set<string> = new Set();
   private readonly pdfViewers: Set<string> = new Set();
-  private readonly workers: Set<string> = new Set();
+  private readonly workers: Map<string, string> = new Map();
   private readonly frames: Map<string, string> = new Map();
   private readonly room: WebViewFrameRoom = new WebViewFrameRoom();
   private takesFiles: boolean = false;
@@ -68,7 +68,8 @@ export class WebViewFrameSessions {
   }
 
   public skipWorkers(isSkipped: boolean, isNetworkEnabled: boolean): void {
-    this.privacyGuard.setControlled(isSkipped, isNetworkEnabled, [...this.sessions]);
+    const pageWorkers = [...this.workers].filter(([, type]) => type !== Resources.serviceWorkerTarget).map(([session]) => session);
+    this.privacyGuard.setControlled(isSkipped, isNetworkEnabled, [...this.sessions, ...pageWorkers]);
   }
 
   public wasPressedAsync(guest: IWebViewContents, request: IWebViewPermissionRequest): Promise<boolean> {
@@ -123,12 +124,13 @@ export class WebViewFrameSessions {
     const reader = JsonReader.fromValue(params);
     const target = reader.readString(Resources.sessionIdField);
     const info = reader.hasField(Resources.targetInfoField) ? reader.readObject(Resources.targetInfoField) : null;
-    const isWorker = !Object.isNull(info) && info.readString(Resources.typeField) !== Resources.frameTarget;
+    const type = Object.isNull(info) ? Resources.frameTarget : info.readString(Resources.typeField);
+    const isWorker = type !== Resources.frameTarget;
     const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
     const controls = this.privacyGuard.pageControls;
     const isInPdf = this.pdfViewers.has(session);
     if (isWorker)
-      this.workers.add(target);
+      this.workers.set(target, type);
     else
       this.sessions.add(target);
     if (!isWorker && !Object.isNull(info) && info.hasField(Resources.targetIdField))

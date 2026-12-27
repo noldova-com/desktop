@@ -15,7 +15,7 @@ import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 
-test("a page an agent has, and a frame of another site in it, load from the site and not from the service worker a profile still holds, also when the worker answered the page before", async ({ mainProcess }) => {
+test("a page an agent has, its own workers that already run and a frame of another site in it load from the site and not from the service worker a profile still holds, also when that worker answered the page before", async ({ mainProcess }) => {
   const window = mainProcess.window;
   const said: string[] = [];
   const write = (by: string): string => `<!doctype html><title>${by}</title><script>
@@ -24,7 +24,14 @@ test("a page an agent has, and a frame of another site in it, load from the site
       await fetch("/said", { method: "POST", body: [name, ${JSON.stringify(by)}, answer].join(" ") });
     };
     void sayAsync(location.search);
+    globalThis.helper = location.search === "?person" ? new Worker("/helper") : null;
   </script>`;
+  const helper = `const inner = location.search ? null : new Worker("/helper?inner");
+    onmessage = async ({ data }) => {
+      inner?.postMessage(data);
+      const answer = await (await fetch("/data", { cache: "no-store" })).text();
+      await fetch("/said", { method: "POST", body: [data, location.search ? "inner" : "outer", answer].join(" ") });
+    };`;
   const worker = `addEventListener("install", () => skipWaiting());
     addEventListener("activate", event => event.waitUntil(clients.claim()));
     addEventListener("fetch", event => {
@@ -45,6 +52,7 @@ test("a page an agent has, and a frame of another site in it, load from the site
       ["/page", write("site")],
       ["/data", "site"],
       ["/worker", worker],
+      ["/helper", helper],
       ["/register", register],
       ["/around", `<!doctype html><title>Around</title><iframe src="${own}/${query}"></iframe>`]
     ]);
@@ -52,7 +60,7 @@ test("a page an agent has, and a frame of another site in it, load from the site
     request.setEncoding("utf8").on("data", (t: string) => body += t).on("end", () => {
       if (place === "/said")
         said.push(body);
-      response.writeHead(200, { "Content-Type": place === "/worker" ? "text/javascript" : "text/html", "Cache-Control": "no-store" }).end(texts.get(place) ?? String.empty);
+      response.writeHead(200, { "Content-Type": place === "/worker" || place === "/helper" ? "text/javascript" : "text/html", "Cache-Control": "no-store" }).end(texts.get(place) ?? String.empty);
     });
   });
   server.listen(0);
@@ -86,15 +94,17 @@ test("a page an agent has, and a frame of another site in it, load from the site
       return await hearAsync(1);
     };
     const controlAsync = (isControlled: boolean): Promise<unknown> => PageBridgeFixture.payloadAsync(window, "pages.control", { view: 0, isControlled });
-    const askAgainAsync = async (url: string): Promise<readonly string[]> => {
-      await mainProcess.application.evaluate(({ webContents }, shown): Promise<unknown> | undefined =>
-        webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === shown)?.executeJavaScript("sayAsync(\"again\")"), url);
-      return await hearAsync(1);
+    const runAsync = async (url: string, script: string, count: number): Promise<readonly string[]> => {
+      await mainProcess.application.evaluate(({ webContents }, asked): Promise<unknown> | undefined =>
+        webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === asked.url)?.executeJavaScript(asked.script), { url, script });
+      return (await hearAsync(count)).toSorted();
     };
 
     const persons = [await openAsync(`${other}/around?page`), await openAsync(`${own}/page?person`)];
+    const before = await runAsync(`${own}/page?person`, "helper.postMessage(\"before\")", 2);
     await controlAsync(true);
-    const taken = await askAgainAsync(`${own}/page?person`);
+    const taken = await runAsync(`${own}/page?person`, "sayAsync(\"again\")", 1);
+    const after = await runAsync(`${own}/page?person`, "helper.postMessage(\"after\")", 2);
     const agents = [await openAsync(`${own}/page?agent`), await openAsync(`${other}/around?page`)];
     await controlAsync(false);
     const givenBack = await openAsync(`${own}/page?back`);
@@ -102,7 +112,9 @@ test("a page an agent has, and a frame of another site in it, load from the site
 
     expect(registered.toSorted()).toEqual([" ready", "?alone ready"]);
     expect(persons).toEqual([[" worker worker"], ["?person worker worker"]]);
+    expect(before).toEqual(["before inner worker", "before outer worker"]);
     expect(taken).toEqual(["again worker site"]);
+    expect(after).toEqual(["after inner site", "after outer site"]);
     expect(agents).toEqual([["?agent site site"], [" site site"]]);
     expect(givenBack).toEqual(["?back worker worker"]);
   }

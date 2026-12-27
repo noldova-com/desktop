@@ -114,6 +114,28 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
+  public async leavesOutServiceWorkersInThePagesOwnWorkersThatAlreadyRunWhenAnAgentTakesIt(): Promise<void> {
+    const { PAGE, RUN } = WebViewFrameSessionsTests;
+    const attach = (session: string, type: string, parent: string): void =>
+      this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: session, targetInfo: { type }, waitingForDebugger: true }, PAGE, parent);
+    await this.privacyGuard.attachAsync(this.guest);
+    attach("outer", "worker", String.empty);
+    attach("inner", "worker", "outer");
+    attach("gone", "worker", String.empty);
+    attach("service", "service_worker", String.empty);
+    await Condition.waitAsync(() => ["outer", "inner", "gone", "service"].every(t => this.guest.debugger.framed.includes(`${t} ${RUN}`)));
+    this.sessions.receive(this.guest, "Target.detachedFromTarget", { sessionId: "gone" }, PAGE, String.empty);
+    this.guest.debugger.framed.splice(0);
+
+    this.sessions.skipWorkers(true, false);
+    const taken = this.guest.debugger.framed.splice(0).join(",");
+    this.sessions.skipWorkers(false, false);
+
+    Assert.areEqual("outer Network.enable,outer Network.setBypassServiceWorker,inner Network.enable,inner Network.setBypassServiceWorker", taken);
+    Assert.areEqual("outer Network.setBypassServiceWorker,inner Network.setBypassServiceWorker", this.guest.debugger.framed.join(","));
+  }
+
+  @TestMethod
   public async tellsNoFrameThatHasGoneOfAnAgent(): Promise<void> {
     this.printGuard.start(this.guest);
     await this.attachAsync("a");
