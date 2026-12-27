@@ -19,23 +19,14 @@ import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
-import { SettingsFixture } from "./fixtures/settings.fixture.ts";
 import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
+import { TrayFixture } from "./fixtures/tray.fixture.ts";
 
 const quitNow = /^main: \S+ The person chose to quit now, so the runtime is ended without waiting for its work\.$|^main: \S+ The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it\.$/;
 const endedRuntime = /RuntimeRequestException: The runtime did not answer desktop\.\w+ in time\.|^main: Window error:     at |^main: \S+ The window closed without saving its bounds, because the runtime could not be reached; |^main: \S+ The runtime \d+ held the data directory but did not stop or answer, so it and the processes it started were ended\.$/;
 
 async function quitAsync(mainProcess: MainProcessFixture): Promise<void> {
   await mainProcess.application.evaluate(({ app }) => app.quit());
-}
-
-async function turnTrayIconOffAsync(mainProcess: MainProcessFixture): Promise<void> {
-  if (await PageBridgeFixture.evaluateAsync(mainProcess.window, t => t.readTrayAvailable()) !== true)
-    return;
-  const state = path.join(mainProcess.root, "device", mainProcess.instanceFileOf("device-state.json"));
-  await SettingsFixture.openPageAsync(mainProcess.window, "Notifications");
-  await mainProcess.window.locator("nol-setting-row[data-setting=\"desktop.trayIcon\"]").getByRole("checkbox").click();
-  await expect.poll(async () => existsSync(state) ? JsonReader.parse(await readFile(state, "utf8")).toJson() : null).toMatchObject({ trayIcon: false });
 }
 
 async function waitForExitAsync(mainProcess: MainProcessFixture): Promise<number | null> {
@@ -139,15 +130,21 @@ test.describe("quitting while a module works", () => {
     test.skip(process.platform === "darwin", "The app keeps running without a window on macOS, so the window closes.");
     const window = mainProcess.window;
     await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
-    await turnTrayIconOffAsync(mainProcess);
+    await TrayFixture.turnOffAsync(mainProcess);
     await ClockWorkFixture.beginAsync(mainProcess);
     const asking = window.getByRole("dialog", { name: "Work is still running" });
     const closeAsync = (): Promise<void> => mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+    const quits = await mainProcess.application.evaluateHandle(({ app }) => {
+      const times: number[] = [];
+      app.on("before-quit", () => times.push(Date.now()));
+      return times;
+    });
 
     await closeAsync();
     await expect(asking).toBeVisible();
     await closeAsync();
     await expect(asking).toHaveCount(0);
+    expect(await quits.evaluate(t => t.length), "the close that cancels the quit doesn't start another").toBe(1);
     expect(await mainProcess.isVisibleAsync()).toBe(true);
     expect(await ClockWorkFixture.readAsync(mainProcess.dataDirectory)).toEqual([ClockWorkFixture.WORK]);
 
