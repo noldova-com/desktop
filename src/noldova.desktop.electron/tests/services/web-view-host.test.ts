@@ -23,6 +23,7 @@ import {
 import { KeyringNoticeKind } from "../../src/enums/keyring-notice-kind.js";
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
+import { Resources } from "../../src/resources.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { ShellOpener } from "../../src/services/shell-opener.js";
 import { SiteGate } from "../../src/services/site-gate.js";
