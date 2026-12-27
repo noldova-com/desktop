@@ -230,6 +230,49 @@ export class QuitWatchTests {
   }
 
   @TestMethod
+  public async describesAShownWaitAgainOnceTextIsKeptAndQuitsByItselfOnlyWhileNothingIsLost(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.host.losesText = true;
+      watched.watch.hurry();
+      watched.watch.refresh();
+      watched.watch.start();
+      mock.timers.tick(2_000);
+      watched.host.losesText = false;
+      watched.watch.refresh();
+      mock.timers.tick(4_999);
+      watched.host.losesText = true;
+      watched.watch.refresh();
+      mock.timers.tick(60_000);
+      const losing = watched.state;
+      watched.host.losesText = false;
+      watched.watch.refresh();
+      mock.timers.tick(5_000);
+      await setImmediate();
+      watched.watch.refresh();
+
+      Assert.areEqual("notice Busy,notice Busy,notice Busy |  | false false", losing);
+      Assert.areEqual("notice Busy,notice Busy,notice Busy,notice Busy,none | QuitNow | true true", watched.state);
+    });
+  }
+
+  @TestMethod
+  public async leavesAFailuresNoticeAndTheSystemsOwnBoxAsTheyAreWhenTextIsKept(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      const asking = watched.watch.askAsync(QuitWatchTests.FAILURES);
+      watched.watch.refresh();
+      const failing = watched.state;
+      watched.watch.answer(watched.prompt, QuitChoice.Cancel);
+      await asking;
+      watched.host.prompt = null;
+      mock.timers.tick(2_000);
+      watched.watch.refresh();
+
+      Assert.areEqual("notice Notes couldn't save |  | false false", failing);
+      Assert.areEqual("Busy", watched.host.boxes.join(","));
+    });
+  }
+
+  @TestMethod
   public async waitsForThePersonDuringAShutdownWhenSomethingIsLostOrTheyAnswerFirst(): Promise<void> {
     await Watched.runAsync(async watched => {
       watched.watch.hurry();

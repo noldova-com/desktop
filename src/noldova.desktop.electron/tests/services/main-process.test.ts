@@ -635,7 +635,7 @@ export class MainProcessTests {
     try {
       window.close();
       await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
-      electron.ipcMain.invoke("desktop:closeAnswer", event, MainProcessStartFixture.closeRequests(window)[0], false, [{ title: "Notes couldn't save", text: "The disk is full." }]);
+      electron.ipcMain.invoke("desktop:closeAnswer", event, MainProcessStartFixture.closeRequests(window)[0], false, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]);
       await Condition.waitAsync(() => MainProcessTests.noticesOf(window).length === 1);
       electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
       await setImmediate();
@@ -653,6 +653,80 @@ export class MainProcessTests {
     finally {
       mock.timers.reset();
     }
+  }
+
+  @TestMethod
+  public async saysThatAnUnsavedTextIsKeptOnceItIsOnTheDeviceAndGivesItBack(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const text = { key: "plan", name: "Your note “Plan”", text: "Ship it.", hasFiles: false };
+    MainProcessTests.paint(electron, "linux", window);
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      mock.timers.tick(2_000);
+      const isKept = await electron.ipcMain.invoke("desktop:keepTexts", event, [{ module: "notes", text }], true);
+      const read = await electron.ipcMain.invoke("desktop:readKeptTexts", event, "notes");
+      const isForgotten = await electron.ipcMain.invoke("desktop:forgetKeptText", event, "notes", "plan");
+      electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
+
+      Assert.areEqual("Noldova Desktop Sample can't quit yet true,Noldova Desktop Sample can't quit yet false", MainProcessTests.noticesOf(window).join(","));
+      Assert.areEqual(`true ${JSON.stringify([text])} true`, `${String(isKept)} ${JSON.stringify(read)} ${String(isForgotten)}`);
+      Assert.areEqual("[]", JSON.stringify(await electron.ipcMain.invoke("desktop:readKeptTexts", event, "notes")));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async warnsAboutTextThatIsNotKeptBesideAFailedSaveWhoseTextIs(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher());
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const text = { key: "plan", name: "Your note “Plan”", text: "Ship it.", hasFiles: false };
+    MainProcessTests.paint(electron, "linux", window);
+    electron.ipcMain.invoke("desktop:setUnsavedText", event, true);
+
+    electron.app.quit();
+    await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
+    await electron.ipcMain.invoke("desktop:keepTexts", event, [{ module: "notes", text }], false);
+    electron.ipcMain.invoke("desktop:closeAnswer", event, MainProcessStartFixture.closeRequests(window)[0], false, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: true }]);
+    await Condition.waitAsync(() => MainProcessTests.noticesOf(window).length === 1);
+    electron.ipcMain.invoke("desktop:quitAnswer", event, "Cancel");
+
+    Assert.areEqual("Notes couldn't save true", MainProcessTests.noticesOf(window).join(","));
+  }
+
+  @TestMethod
+  public async givesAWindowTheTextOfOneThatIsNotOpenAnyMore(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    const text = { key: "plan", name: "Your note “Plan”", text: "Ship it.", hasFiles: false };
+    files.keptTexts.kept = { texts: [{ module: "notes", window: "gone", text }] };
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, undefined, files);
+
+    const read = await electron.ipcMain.invoke("desktop:readKeptTexts", MainProcessStartFixture.trustedEvent("linux"), "notes");
+
+    Assert.areEqual(JSON.stringify([text]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  public async logsWhyTheKeptTextsCouldNotBeReadAndGivesNone(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const files = new FakeDeviceFiles();
+    files.keptTexts.readFailure = new Error("The disk is gone.");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, process, files);
+
+    const read = await electron.ipcMain.invoke("desktop:readKeptTexts", MainProcessStartFixture.trustedEvent("linux"), "notes");
+
+    Assert.areEqual("[]", JSON.stringify(read));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The unsaved texts kept on the device could not be read: Error: The disk is gone.").length);
   }
 
   @TestMethod

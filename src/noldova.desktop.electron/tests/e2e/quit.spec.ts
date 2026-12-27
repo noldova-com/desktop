@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -20,6 +20,7 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
+import { TrayFixture } from "./fixtures/tray.fixture.ts";
 
 const quitNow = /^main: \S+ The person chose to quit now, so the runtime is ended without waiting for its work\.$|^main: \S+ The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it\.$/;
 const endedRuntime = /RuntimeRequestException: The runtime did not answer desktop\.\w+ in time\.|^main: Window error:     at |^main: \S+ The window closed without saving its bounds, because the runtime could not be reached; |^main: \S+ The runtime \d+ held the data directory but did not stop or answer, so it and the processes it started were ended\.$/;
@@ -123,6 +124,35 @@ test.describe("quitting while a module works", () => {
 
     expect(await exited).toBe(0);
     expect(existsSync(path.join(mainProcess.dataDirectory, "work", "clock", "stopped"))).toBe(false);
+  });
+
+  test("closing the last window while it asks about the work cancels the quit, and the window and the work stay", async ({ mainProcess }) => {
+    test.skip(process.platform === "darwin", "The app keeps running without a window on macOS, so the window closes.");
+    const window = mainProcess.window;
+    await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
+    await TrayFixture.turnOffAsync(mainProcess);
+    await ClockWorkFixture.beginAsync(mainProcess);
+    const asking = window.getByRole("dialog", { name: "Work is still running" });
+    const closeAsync = (): Promise<void> => mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+    const quits = await mainProcess.application.evaluateHandle(({ app }) => {
+      const times: number[] = [];
+      app.on("before-quit", () => times.push(Date.now()));
+      return times;
+    });
+
+    await closeAsync();
+    await expect(asking).toBeVisible();
+    await closeAsync();
+    await expect(asking).toHaveCount(0);
+    expect(await quits.evaluate(t => t.length), "the close that cancels the quit doesn't start another").toBe(1);
+    expect(await mainProcess.isVisibleAsync()).toBe(true);
+    expect(await ClockWorkFixture.readAsync(mainProcess.dataDirectory)).toEqual([ClockWorkFixture.WORK]);
+
+    await closeAsync();
+    await expect(asking).toBeVisible();
+    const exited = waitForExitAsync(mainProcess);
+    await asking.getByRole("button", { name: "Stop the work and quit" }).click();
+    expect(await exited).toBe(0);
   });
 
   test("File ends with Exit on Windows, and with Quit and Ctrl+Q on Linux, each asking about the work as the app's own Quit does", async ({ mainProcess }) => {
@@ -347,6 +377,36 @@ test.describe("quitting while the runtime doesn't answer", () => {
     mainProcess.acceptFailures(endedRuntime);
   });
 
+  test("keeps a text the module couldn't save on the device, says so, and has it back at the next start", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const file = path.join(mainProcess.root, "device", mainProcess.instanceFileOf("kept-texts.json"));
+    const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
+    await freezeAsync(mainProcess);
+    await note.getByRole("textbox", { name: "Summary" }).fill("Written while nothing answers");
+    const notice = window.getByRole("dialog", { name: "Noldova Desktop Sample can't quit yet" });
+
+    await quitAsync(mainProcess);
+    await expect(notice).toBeVisible();
+    await expect(notice.locator(".nol-quit-text")).toHaveText(["It's very busy and hasn't saved everything.",
+      "You can wait, or quit now. Work that is still running stops.", /^Your summary of “.+” is kept for next time\.$/]);
+    await expect(notice.getByRole("button", { name: "Quit now" })).toBeFocused();
+    await mainProcess.checkpointAsync("quit-busy-text-kept");
+    const written = await stat(file);
+    const exited = waitForExitAsync(mainProcess);
+    await notice.getByRole("button", { name: "Quit now" }).click();
+    expect(await exited).toBe(0);
+    if (process.platform !== "win32")
+      expect(written.mode & 0o777).toBe(0o600);
+    expect(mainProcess.acceptFailures(quitNow)).toHaveLength(1);
+    mainProcess.acceptFailures(endedRuntime);
+
+    await mainProcess.startAfterExitAsync();
+    const again = await TabContentFixture.openAsync(mainProcess.window, "document/notes.note/1");
+    await expect(again.getByRole("textbox", { name: "Summary" })).toHaveValue("Written while nothing answers");
+    await expect.poll(() => existsSync(file)).toBe(false);
+    await again.getByRole("textbox", { name: "Summary" }).clear();
+  });
+
   for (const works of [false, true])
     test(`a cancelled quit stops nothing once the runtime goes on, ${works ? "also after the person chose to stop the work" : "without work"}`, async ({ mainProcess }) => {
       const window = mainProcess.window;
@@ -380,7 +440,7 @@ test.describe("quitting while the runtime doesn't answer", () => {
     const window = mainProcess.window;
     const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
     const summary = note.getByRole("textbox", { name: "Summary" });
-    await summary.fill("Draft kept only in this window");
+    await summary.fill("Private: kept only in this window");
     await freezeAsync(mainProcess);
     await quitAsync(mainProcess);
     const notice = window.getByRole("dialog", { name: "Noldova Desktop Sample can't quit yet" });
@@ -393,7 +453,7 @@ test.describe("quitting while the runtime doesn't answer", () => {
     await notice.getByRole("button", { name: "Cancel" }).click();
 
     await expect(notice).toHaveCount(0);
-    await expect(summary).toHaveValue("Draft kept only in this window");
+    await expect(summary).toHaveValue("Private: kept only in this window");
     mainProcess.acceptFailures(endedRuntime);
   });
 

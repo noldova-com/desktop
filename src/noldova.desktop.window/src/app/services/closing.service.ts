@@ -21,6 +21,7 @@ import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { LayoutService } from "./layout.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { ModuleSwitchService } from "./module-switch.service.js";
+import { UnsavedTextsService } from "./unsaved-texts.service.js";
 import { WindowPartHostService } from "./window-part-host.service.js";
 
 @Injectable({ providedIn: "root" })
@@ -30,12 +31,13 @@ export class ClosingService implements IModuleSaver {
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
   private readonly switches: ModuleSwitchService = inject(ModuleSwitchService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
+  private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
 
   public async saveAsync(): Promise<readonly SaveFailure[]> {
-    const failures: SaveFailure[] = [];
-    await this.saveAllAsync(false, (moduleId, text) => failures.push(new SaveFailure(Resources.formatPartSaveFailed(this.statuses.nameOf(moduleId)), text)));
-    return failures;
+    const failed: Map<string, string> = new Map();
+    await this.saveAllAsync(false, (moduleId, text) => failed.set(moduleId, text));
+    return [...failed].map(([moduleId, text]) => new SaveFailure(Resources.formatPartSaveFailed(this.statuses.nameOf(moduleId)), text, this.unsaved.keepsAll(moduleId)));
   }
 
   public async saveModulesAsync(moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string): Promise<boolean> {
@@ -60,10 +62,12 @@ export class ClosingService implements IModuleSaver {
   }
 
   private async saveAllAsync(isUpdate: boolean, onFailed: (moduleId: string, text: string) => void): Promise<readonly (readonly [string, PartSaveOutcome])[]> {
+    const stopKeeping = this.unsaved.startKeeping();
     const [outcomes] = await Promise.all([
       Promise.all([...this.parts.listSaves()].map(async ([moduleId, saves]): Promise<readonly [string, PartSaveOutcome]> => [moduleId, await this.savePartAsync(moduleId, saves, isUpdate, onFailed)])),
       this.saveLayoutAsync()
-    ]);
+    ]).finally(stopKeeping);
+    await this.unsaved.settleAsync();
     if (outcomes.every(([, outcome]) => outcome !== PartSaveOutcome.Failed))
       this.switches.sendQueued();
     return outcomes;

@@ -245,7 +245,7 @@ export class OpenWindowTests {
     await Condition.waitAsync(() => OpenWindowTests.closeRequests(window).length === 1);
     open.coordinator.answer(OpenWindowTests.closeRequests(window)[0], true);
     await Condition.waitAsync(() => OpenWindowTests.closeRequests(window).length === 2);
-    open.coordinator.answer(OpenWindowTests.closeRequests(window)[1], false, [{ title: "Notes couldn't save", text: "The disk is full." }]);
+    open.coordinator.answer(OpenWindowTests.closeRequests(window)[1], false, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]);
     await Condition.waitAsync(() => guard.failures.length === 1);
 
     Assert.areEqual("Notes couldn't save", guard.failures.join(","));

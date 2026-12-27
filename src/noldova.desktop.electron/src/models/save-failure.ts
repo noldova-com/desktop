@@ -14,10 +14,12 @@ import { Resources } from "../resources.js";
 export class SaveFailure {
   public readonly title: string;
   public readonly text: string;
+  public readonly isKept: boolean;
 
-  public constructor(title: string, text: string) {
+  public constructor(title: string, text: string, isKept: boolean = false) {
     this.title = title;
     this.text = text;
+    this.isKept = isKept;
   }
 
   public static listFrom(value: unknown): readonly SaveFailure[] {
@@ -27,7 +29,7 @@ export class SaveFailure {
     try {
       return listed.slice(0, Resources.saveFailureLimit).map(t => {
         const json = JsonReader.fromValue(t);
-        return new SaveFailure(SaveFailure.cut(json.readString(Resources.titleField)), SaveFailure.cut(json.readString(Resources.textField)));
+        return new SaveFailure(SaveFailure.cut(json.readString(Resources.titleField)), SaveFailure.cut(json.readString(Resources.textField)), json.readBoolean(Resources.isKeptField));
       });
     }
     catch {

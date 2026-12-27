@@ -12,7 +12,7 @@ import { TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
+  type AgentControlState, KeptText, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
   type WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, WebViewDownloads, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission
 } from "@noldova/desktop.protocol";
 
@@ -131,9 +131,18 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     this.calls.push(`forget ${moduleId} ${name} ${instance}`);
   }
 
-  public registerUnsavedText(): () => void {
-    this.calls.push("unsaved");
-    return () => this.calls.push("released");
+  public registerUnsavedText(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void {
+    this.calls.push(`unsaved ${moduleId} ${read?.().text ?? "unread"}`);
+    return isSaved => this.calls.push(isSaved ? "released" : "left");
+  }
+
+  public readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]> {
+    return Promise.resolve([new KeptText("plan", "Your plan", `Kept for ${moduleId}`)]);
+  }
+
+  public forgetKeptTextAsync(moduleId: string, key: string): Promise<void> {
+    this.calls.push(`forget text ${moduleId} ${key}`);
+    return Promise.resolve();
   }
 
   public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {

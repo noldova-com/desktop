@@ -13,7 +13,7 @@ import { TestBed } from "@angular/core/testing";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
+  KeptText, ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
   WebViewDownloadRules, WebViewHistoryRules, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission
 } from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
@@ -97,6 +97,7 @@ import { UndoService } from "../../../src/app/services/undo.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
+import { UnsavedTextsService } from "../../../src/app/services/unsaved-texts.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { WindowTranslucencyService } from "../../../src/app/services/window-translucency.service";
 import { AccentEdgeFixture } from "../../fixtures/accent-edge.fixture";
@@ -541,6 +542,16 @@ describe("WindowPartHostService", () => {
     expect(bridge.unsavedText).toEqual([true, true]);
     releases[1]?.();
     expect(bridge.unsavedText).toEqual([true, true, false]);
+  });
+
+  it("reads and forgets the texts the device keeps for a part's module", async () => {
+    const kept = new KeptText("plan", "Your note “Plan”", "Ship it.");
+    bridge.keptTexts = [kept.toJson()];
+    const { host } = start([], []);
+
+    expect(await host.readKeptTextsAsync("notes")).toEqual([kept]);
+    await host.forgetKeptTextAsync("notes", "plan");
+    expect(bridge.textCalls).toEqual(["read notes", "forget notes plan"]);
   });
 
   it("lists the save steps of the active parts that registered any, by module", async () => {
@@ -3016,6 +3027,22 @@ describe("WindowPartHostService", () => {
     expect(loads.length).toBe(1);
     expect(errors.map(t => FailureFixture.of(t, Error).message)).toEqual(["tasks did not stop"]);
     expect(host.findContribution(new ViewTab("notes.list"))?.context?.moduleId).toBe("notes");
+  });
+
+  it("leaves a text on the device that a view releases as it's destroyed with its part", async () => {
+    const releases: (() => void)[] = [];
+    const notes = new WindowPartFixture("notes", log, t => releases.push(t.registerUnsavedText(() => new KeptText("plan", "Your plan", "Ship it."))));
+    const { host } = start([source("notes", notes)], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    await TestBed.inject(UnsavedTextsService).settleAsync();
+    vi.spyOn(TestBed.inject(LiveViewService), "destroy").mockImplementation(() => releases[0]?.());
+
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+
+    expect(log).toEqual(["activate notes", "reconnect notes", "deactivate notes", "activate notes"]);
+    expect(bridge.textCalls.map(t => t.split(" ")[0])).toEqual(["keep"]);
   });
 
   it("destroys the live views of a part it rebuilds before deactivating the part, and keeps those of a part that continues", async () => {
