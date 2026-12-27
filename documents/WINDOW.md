@@ -117,7 +117,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A side dock the person drags while that tab is in front keeps its size, and the tab's docks give way to the width the drag leaves, until Reset layout gives the tab its declared width again.
   A side dock a view grows while that tab is in front keeps its size the same way until the growth is released, or until the person drags a dock, whose width then holds instead; the latest growth holds while several do.
   The bottom dock opens at its default height, 12.5 rem in the default look, in a workspace at least 46.5 rem high, the default 1280×800 window's; in a shorter one that height gives way in proportion, down to the minimum, so a 905×616 window's bottom dock is 10 rem, and a height the person chose stays as it is.
-  A dock opened from its strip or its toggle, or by showing one of its views, whether the person or a window part shows it, opens anyway, at what the document's minimum leaves, down to its groups' own minimum, such as 6.25 rem for a bottom dock of one group, and stays closed when even that doesn't fit.
+  A dock opened from its strip or its toggle, or by showing one of its views, opening an instance in it or moving a view into it, whether the person or a window part does it, opens anyway, at what the document's minimum leaves, down to its groups' own minimum, such as 6.25 rem for a bottom dock of one group, and stays closed when even that doesn't fit.
   The window keeps one such dock open at a time, so opening another lets it close the one before, and it stops keeping it once the window has room for it.
 - A view shows in a dock or in the middle, and a document in a tab of a document group.
 - A window part may ask for an accent edge on the group that holds one of its module's tabs, with the context's `showViewAccentEdge` for a view's tab or `showDocumentAccentEdge` for a document's, naming one or more sides, `Top`, `End`, `Bottom` or `Start`, each once; it gets a function that ends the ask.
@@ -148,7 +148,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
   A maximized dock fills the workspace: the documents area hides, keeping its tabs, and each other open dock folds to its strip on its edge.
   The button then restores the dock's size, its label and tooltip saying which it does, and the saved layout keeps the dock maximized across a reload.
-  Hiding the dock, or showing another dock, such as from its strip, ends the maximize.
+  Hiding the dock, showing another dock, such as from its strip, or showing a document or a view in the documents area ends the maximize.
   While the row scrolls, the maximize button moves into "Show all tabs" with Panel actions, so the tabs keep the room.
   The command `desktop.maximizeDock` does what the button does, for the dock its arguments name, `{ "dock": "Left" }`, `"Right"` or `"Bottom"`, as a window part's `viewDockOf` gives it, for the dock that holds a tab, `{ "tab": "<key>" }`, or with no arguments for the dock that holds the current group, so a key run from a docked view acts on that view's dock.
   A `dock` that names none of the three sides, an empty one included, leaves it disabled rather than taking the current group's dock, and a window part may name only a tab of its own module or of a module it depends on.
@@ -586,6 +586,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Launching the app again on Windows or Linux opens a new window, 32 pixels down and right of the window focused last, or at the default place while none is open.
   On macOS, launching it again, or clicking its Dock icon, brings the window focused last forward, or opens the listed windows while none is open, as before.
 - The app's launcher entries offer New window too: on Windows, the taskbar's jump list has a New window task, which runs the app's program, with the switches it started with, and `--new-window`; on macOS, the Dock icon's menu has New Window; on Linux, the `.desktop` file has a New Window action, which runs the program with `--new-window`, from its install folder in the Debian package and through `AppRun` in the AppImage.
+  On macOS, the Dock icon's menu also lists the entries the app's modules offer, below New Window, while the app runs, as [Tray](#tray) says of its own menu, without their images.
   A launch with `--new-window` opens a new window as any later launch does, and the first start opens its listed windows; an app that keeps one window gets no entry, and its jump list is cleared at start.
 - A path given at launch opens in a window: on Windows and Linux, the first positional argument on the command line, resolved against the folder the launch ran in, with the app's folder skipped in development; on macOS, a path macOS asks the app to open, such as a file dropped on its Dock icon, since its command line carries the system's own switches.
   A later launch's path, and a path macOS gives once the app has started, go to the new window it opens; the first start's path, and those macOS gives before the windows open, go to the window it restores last, and any further ones each to a new window.
@@ -721,6 +722,8 @@ A web view needs no layer: it is a part of the page.
 ## Notifications on screen
 
 - While the window is focused and Do not disturb, the device setting `desktop.doNotDisturb`, is off, the window shows toasts for notifications from modules that the shared setting `desktop.mutedModules` doesn't list, at most one of a kind every 5 seconds.
+  At most three stand at once; one that waits is left out when it was read or silenced before there is room.
+  Information and success close after 8 seconds, counted again when a new notification with the same key takes the place, and not while the pointer or the keyboard is on them.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
   Clicking it brings the window focused last forward and runs the notification's command in that window, or in a new window once its modules are ready when none is open.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.
@@ -746,6 +749,8 @@ A web view needs no layer: it is a part of the page.
   The row goes as soon as the module takes it back; a click that comes later than that runs the command all the same, so the command only shows something and answers nothing, and one that no module offers any more does nothing.
   The running work is one disabled row that counts it by kind, such as "35 commands and 2 replies running", and while none is counted the menu has no such row.
   A module names the kind when it begins the work; work without one counts as a task, and work begun with `null` isn't counted in the row, the icon or the tooltip, while the question asked before quitting still lists it.
+  A module offers entries of its own, such as a new terminal with one of the shells the computer has, through its runtime context's `setLauncherEntries`, each with a title, a command and, if it has one, an image; [RUNTIME.md](RUNTIME.md#work-and-quitting) says what a list may hold.
+  They stand below the notifications, and a click runs the entry's command the way a click on what waits does.
   A click on an unread notification opens it the same way, in a new window when none is open.
   The window comes to the front with the keyboard focus, whether it was behind another app's, hidden or minimized.
   A Wayland desktop lets an app bring its own window forward only with an activation token, which the tray's click doesn't carry, so there the main process hides the window and shows it again unless it's focused: it keeps its size, or stays maximized or in full screen.
@@ -755,11 +760,13 @@ A web view needs no layer: it is a part of the page.
 - An app lists the menu's items in its build's `desktop.product.tray`, as [BUILD.md](BUILD.md) says, and without a list its menu is the one above.
   A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window and Quit, and the work item's `text` is the row shown while none is counted, which the menu otherwise leaves out.
   `newWindow`, New window, opens another window, as [Several windows](#several-windows) says, and only an app whose `manyWindows` is `true` may list it.
+  `entries`, the modules' own entries, shows a row for each, and a list without it shows none of them.
   `agents`, Stop agents, is an item only of an app that names a permissions module.
   Stop agents and Do not disturb take `text` for the label of their usual state, Stop agents and Turn on Do not disturb, and `toggledText` for the label once switched, Resume agents and Turn off Do not disturb; each replaces only its own label, and a refused stop key's hint still follows the label.
-  The notifications' rows keep the posts' titles.
+  The notifications' and the entries' rows keep their own titles.
   A command item runs its module's command through the runtime, as the command palette does, and a list item the window doesn't know, such as a command that isn't a module's qualified name, is left out.
   An item's `icon` shows beside its label, and on Windows and Linux its `iconDark` while the app's theme is dark; on macOS a template image follows the menu's colours.
+  An entry with an image of its own shows that instead of the item's `icon`.
   A separator at either end of the menu or next to another one is left out, so an item that shows no row, such as the notifications while none is unread, leaves no doubled line.
   The main process takes the stop key system-wide only when the list holds `agents`; the key works inside the app either way.
 - While a downloaded update is ready, the menu starts with Restart to update, naming the version, which restarts through the same path and checks as the status bar's `desktop.restartToUpdate`, and the tooltip says that an update is ready; the item goes when no update is ready.

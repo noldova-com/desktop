@@ -919,6 +919,7 @@ export class Resources {
   public static readonly styleField: string = "style";
   public static readonly addressField: string = "address";
   public static readonly isOpenField: string = "isOpen";
+  public static readonly isAskedBackField: string = "isAskedBack";
   public static readonly fontNameQuote: string = "\"";
   public static readonly fontSourceProperty: string = "src";
   public static readonly fontFamilyProperty: string = "font-family";

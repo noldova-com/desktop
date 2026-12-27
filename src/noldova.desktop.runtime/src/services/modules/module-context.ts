@@ -10,7 +10,8 @@ import type { Writable } from "node:stream";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import { type NotificationPost, QualifiedName, type WaitingItem, WorkKind } from "@noldova/desktop.protocol";
+import { ArgumentException } from "@noldova/context.exceptions";
+import { type LauncherEntry, type NotificationPost, QualifiedName, type WaitingItem, WorkKind } from "@noldova/desktop.protocol";
 
 import { EventWithdrawnException } from "../../exceptions/event-withdrawn.exception.js";
 import { ModuleDatabaseException } from "../../exceptions/module-database.exception.js";
@@ -21,6 +22,7 @@ import { ServiceMissingException } from "../../exceptions/service-missing.except
 import { ServiceNotAllowedException } from "../../exceptions/service-not-allowed.exception.js";
 import { ServiceNotOwnedException } from "../../exceptions/service-not-owned.exception.js";
 import { ServiceTypeMismatchException } from "../../exceptions/service-type-mismatch.exception.js";
+import { LauncherCommandNotAllowedException } from "../../exceptions/launcher-command-not-allowed.exception.js";
 import { WaitingCommandNotAllowedException } from "../../exceptions/waiting-command-not-allowed.exception.js";
 import type { IMethodHandler } from "../../interfaces/i-method-handler.js";
 import type { IModuleDailyBackup } from "../../interfaces/i-module-daily-backup.js";
@@ -65,6 +67,7 @@ import { ClientClosures } from "../endpoint/client-closures.js";
 import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { ModuleFiles } from "../files/module-files.js";
+import { LauncherEntries } from "../launcher/launcher-entries.js";
 import { AppUpdates } from "../lifetime/app-updates.js";
 import { ModuleAppUpdates } from "../lifetime/module-app-updates.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
@@ -99,6 +102,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   private readonly services: ServiceRegistry;
   private readonly work: WorkTracker;
   private readonly awake: WorkTracker;
+  private readonly launcher: LauncherEntries;
   private readonly processes: ProcessSupervisor;
   private readonly workFolder: string;
   private readonly registrations: Disposable[] = [];
@@ -150,7 +154,8 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     trash: IModuleTrash = new TrashCenter(),
     updates: AppUpdates = new AppUpdates(diagnostics),
     openDailyBackup: (moduleId: string) => IModuleDailyBackup & Disposable =
-    t => new ModuleDailyBackup(t, dataDirectory.backupsFolder, diagnostics, () => undefined, () => null)) {
+    t => new ModuleDailyBackup(t, dataDirectory.backupsFolder, diagnostics, () => undefined, () => null),
+    launcher: LauncherEntries = new LauncherEntries([], () => undefined)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;
@@ -162,6 +167,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.services = services;
     this.work = work;
     this.awake = awake;
+    this.launcher = launcher;
     this.processes = processes;
     this.closures = closures;
     this.windowKeys = windowKeys;
@@ -225,6 +231,22 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     if (this.stopping.signal.aborted)
       return ModuleContext.ended(reason);
     return this.awake.begin(reason, this.declaration.id);
+  }
+
+  public setLauncherEntries(entries: readonly LauncherEntry[]): void {
+    const names = new Set<string>();
+    for (const entry of entries) {
+      const command = entry.open.name;
+      if (entry.name.owner !== this.declaration.id)
+        throw new ArgumentException(Resources.formatLauncherEntryOwnerInvalid(this.declaration.id, entry.name.text), Resources.entriesParameterName);
+      if (names.has(entry.name.text))
+        throw new ArgumentException(Resources.formatLauncherEntryRepeated(entry.name.text), Resources.entriesParameterName);
+      if (command.owner !== this.declaration.id && !this.declaration.dependencies.includes(command.owner))
+        throw new LauncherCommandNotAllowedException(this.declaration.id, command.text);
+      names.add(entry.name.text);
+    }
+    if (!this.stopping.signal.aborted)
+      this.launcher.set(this.declaration.id, entries);
   }
 
   public readEnvironmentAsync(): Promise<Readonly<Record<string, string>>> {
@@ -381,6 +403,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.notifications.dismissOwnedBy(this.declaration.id);
     this.work.endOwnedBy(this.declaration.id);
     this.awake.endOwnedBy(this.declaration.id);
+    this.launcher.clear(this.declaration.id);
   }
 
   private static ended(description: string): WorkItem {

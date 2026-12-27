@@ -66,6 +66,10 @@ export class TrayFixture {
     return { title, open: { name: "clock.open", arguments: { alarm: title } } };
   }
 
+  public static entry(name: string, title: string, image?: string): JsonObject {
+    return { name, title, open: { name: "clock.open", arguments: { alarm: title } }, ...Object.isUndefined(image) ? {} : { image } };
+  }
+
   public async startAsync(moduleUrl: string = MainProcessStartFixture.MODULE_URL, tray: readonly ProductTrayItem[] | null = null, isManyWindows: boolean = false,
     offersAgentControl: boolean = true, isTrayIconOnByDefault: boolean | undefined = undefined): Promise<void> {
     await MainProcessStartFixture.startReadyAsync(this.process.platform, this.launcher, this.electron, new FakeDeviceIdentity(), this.process, this.files, moduleUrl, tray, isManyWindows,
@@ -76,7 +80,7 @@ export class TrayFixture {
 
   public send(name: string, payload: JsonObject): void {
     const event = name === "work" ? ShellEvents.work : name === "notifications" ? ShellEvents.notifications : name === "agentControl" ? ShellEvents.agentControlChanged
-      : name === "awake" ? ShellEvents.awake : ShellEvents.settingsChanged;
+      : name === "awake" ? ShellEvents.awake : name === "launcherEntries" ? ShellEvents.launcherEntries : ShellEvents.settingsChanged;
     this.launcher.listener?.onEvent(new Event(event, payload));
   }
 

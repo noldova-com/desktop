@@ -319,6 +319,19 @@ describe("ViewInstancesService", () => {
     expect([wasShown, isShown(DockSide.Left), layout.layout().groupOf(files)?.active]).toEqual([false, true, files]);
   });
 
+  it("opens an instance in a dock the short window closed, a new one and one that is open, and leaves the dock closed when asked not to reveal it", () => {
+    const opened = [true, false].map(revealDock => ["1", "2"].map(instance => {
+      measure(120, 60);
+      instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+      layout.setViewport(120, 21.25);
+      const wasShown = isShown(DockSide.Bottom);
+      instances.openInstance("terminal.shell", instance, new DocumentHeading("pwsh"), null, null, revealDock);
+      return [wasShown, isShown(DockSide.Bottom)];
+    }));
+
+    expect(opened).toEqual([[[false, true], [false, true]], [[false, false], [false, false]]]);
+  });
+
   it("hides the dock that holds a view's tab, with instances and without, on each side, keeping its tabs so showing the view shows it there again", () => {
     measure(120, 60);
     instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);

@@ -52,8 +52,8 @@ export class WebViewFrameSessionsTests {
     const guarded = await this.attachAsync("b");
 
     const { ADD, CHOOSERS, RUN } = WebViewFrameSessionsTests;
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
-    Assert.areEqual(`Page.enable,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
+    Assert.areEqual(`Page.enable,Runtime.addBinding,Target.setAutoAttach,${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, plain);
+    Assert.areEqual(`Page.enable,Runtime.addBinding,Target.setAutoAttach,Network.enable,Network.setCookieControls,${ADD},${ADD},${CHOOSERS},${ADD},${ADD},Runtime.addBinding,${ADD},${RUN}`, guarded);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 

@@ -84,6 +84,8 @@ import { MainProcessCheck } from "../endpoint/main-process-check.js";
 import { RuntimeServer } from "../endpoint/runtime-server.js";
 import { WindowClosedMethod } from "../endpoint/window-closed-method.js";
 import { WindowKeysMethod } from "../endpoint/window-keys-method.js";
+import { LauncherEntries } from "../launcher/launcher-entries.js";
+import { LauncherEntriesMethod } from "../launcher/launcher-entries-method.js";
 import { ModuleDeclarationReader } from "../modules/module-declaration.reader.js";
 import { CommandsMethod } from "../modules/commands-method.js";
 import { ModuleHost } from "../modules/module-host.js";
@@ -219,6 +221,7 @@ export class RuntimeHost implements IIdleParticipant {
   public readonly identity: BuildIdentity;
   public readonly work: WorkTracker;
   public readonly awake: WorkTracker;
+  public readonly launcherEntries: LauncherEntries;
   public readonly methods: MethodRegistry = new MethodRegistry();
   public readonly commands: CommandRegistry;
   public readonly events: EventRegistry;
@@ -273,6 +276,8 @@ export class RuntimeHost implements IIdleParticipant {
     this.awakeEvent = this.events.declare(ShellEvents.awake);
     const commandsChanged = this.events.declare(ShellEvents.commandsChanged);
     this.programsEvent = this.events.declare(ShellEvents.programsChanged);
+    const launcherEntriesChanged = this.events.declare(ShellEvents.launcherEntries);
+    this.launcherEntries = new LauncherEntries(declarations.map(t => t.id), () => launcherEntriesChanged.publish(this.launcherEntries.report.toJson()));
     this.commands = new CommandRegistry(t => commandsChanged.publish(t.toJson()));
     this.webViews = new WebViewCenter(log.diagnostics, this.events.declare(ShellEvents.webViewCommand), this.events.declare(ShellEvents.webViewBlockedPorts));
     this.grants = new FileGrantTable(lock.dataDirectory, this.server.closures);
@@ -290,7 +295,7 @@ export class RuntimeHost implements IIdleParticipant {
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(options.permissionsModule),
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash,
-      (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t));
+      (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t), Resources.moduleStopNoticeLimit, this.launcherEntries);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, () => this.server.handshakesEndedAsync(), t => this.server.countOtherClients(t) + this.server.connectingCount - this.quit.countWaiting(t),
       (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.stopAnswered(t)));
@@ -299,6 +304,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
     this.methods.register(ShellMethods.work, new WorkMethod(this.work));
     this.methods.register(ShellMethods.awake, new WorkMethod(this.awake));
+    this.methods.register(ShellMethods.launcherEntries, new LauncherEntriesMethod(this.launcherEntries));
     this.methods.register(ShellMethods.windowClosed, new WindowClosedMethod(this.server));
     this.methods.register(ShellMethods.windowKeys, new WindowKeysMethod(this.server.windowKeys));
     this.methods.register(ShellMethods.appWindowsChanged, new AppWindowsChangedMethod(appSurface));

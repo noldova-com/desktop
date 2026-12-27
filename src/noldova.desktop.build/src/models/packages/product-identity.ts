@@ -326,10 +326,10 @@ export class ProductIdentity {
         Resources.productTrayItemExpected);
       ProductIdentity.require(Object.isNull(command), Resources.formatTrayFieldPath(index, Resources.productTrayCommandField), Resources.productTrayCommandExpected);
     }
-    const isNotifications = item === Resources.productTrayNotificationsItem;
-    ProductIdentity.require(!isNotifications || Object.isNull(text), Resources.formatTrayFieldPath(index, Resources.productTrayTextField), Resources.productTrayNotificationsTextExpected);
-    ProductIdentity.require(!isNotifications || Object.isNull(entry.toggledText), Resources.formatTrayFieldPath(index, Resources.productTrayToggledTextField),
-      Resources.productTrayNotificationsTextExpected);
+    const isTitled = !Object.isNull(item) && Resources.productTrayTitledItems.includes(item);
+    ProductIdentity.require(!isTitled || Object.isNull(text), Resources.formatTrayFieldPath(index, Resources.productTrayTextField), Resources.productTrayTitledTextExpected);
+    ProductIdentity.require(!isTitled || Object.isNull(entry.toggledText), Resources.formatTrayFieldPath(index, Resources.productTrayToggledTextField),
+      Resources.productTrayTitledTextExpected);
     ProductIdentity.require(ProductIdentity.isLabel(text), Resources.formatTrayFieldPath(index, Resources.productTrayTextField), Resources.productTrayTextExpected);
     ProductIdentity.require(Object.isNull(entry.toggledText) || (!Object.isNull(item) && Resources.productTrayToggleItems.includes(item) && ProductIdentity.isLabel(entry.toggledText)),
       Resources.formatTrayFieldPath(index, Resources.productTrayToggledTextField), Resources.productTrayToggledTextExpected);

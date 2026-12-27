@@ -403,6 +403,8 @@ export class WebViewService {
       return;
     if (event.kind === WebViewEventKind.FullScreen)
       this.followFullScreen(handle, event);
+    if (event.kind === WebViewEventKind.PictureInPicture && event.details[Resources.isAskedBackField] === true && !handle.isShown)
+      this.layout.activate(handle.tab);
     if (event.kind === WebViewEventKind.DeveloperTools)
       handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
     try {

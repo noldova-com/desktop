@@ -56,6 +56,8 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
       return Promise.resolve(answer);
     if (method.text === ShellMethods.work.text || method.text === ShellMethods.awake.text)
       return Promise.resolve(Response.success("r", { descriptions: [], sequence: 0 }));
+    if (method.text === ShellMethods.launcherEntries.text)
+      return Promise.resolve(Response.success("r", { entries: [], sequence: 0 }));
     if ([ShellMethods.stop, ShellMethods.updateSaved, ShellMethods.quitAnswered, ShellMethods.windowClosed, ShellMethods.windowKeys, ShellMethods.webViewAnswered, ShellMethods.webViewEvents, ShellMethods.runCommand,
       ShellMethods.secretAnswered, ShellMethods.trashAnswered, ShellMethods.grantFile, ShellMethods.endFileGrants, ShellMethods.discardFileGrants, ShellMethods.appWindowsChanged,
       ShellMethods.appShortcutsChanged, ShellMethods.mainWindowChanged, ShellMethods.webViewPortsBlocked].some(t => t.text === method.text))
