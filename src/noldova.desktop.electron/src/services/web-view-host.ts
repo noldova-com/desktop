@@ -983,11 +983,14 @@ export class WebViewHost {
         popUp.noteRequestEnd(requestId);
     });
     session.onKeyAccounts?.((contentsId, accounts, choose) => {
-      const asker = this.findByContents(contentsId) ?? this.findPopUp(contentsId);
-      if (Object.isNull(asker) || Object.isNull(contentsId))
+      const view = this.findByContents(contentsId);
+      const popUp = this.findPopUp(contentsId);
+      if (!Object.isNull(contentsId) && !Object.isNull(view))
+        view.securityKey.choose(contentsId, accounts, choose);
+      else if (Object.isNull(popUp))
         choose(null);
       else
-        asker.securityKey.choose(contentsId, accounts, choose);
+        popUp.chooseKeyAccount(accounts, choose);
     });
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);

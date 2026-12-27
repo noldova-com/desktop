@@ -75,7 +75,8 @@ export class WebViewSecurityKeyFixture {
   }
 
   public async askInPopUpAsync(): Promise<void> {
-    await this.readPopUpAsync(WebViewSecurityKeyFixture.formatAsk(WebViewSecurityKeyFixture.ASK, String.empty));
+    await this.readPopUpAsync(WebViewSecurityKeyFixture.formatAsk(WebViewSecurityKeyFixture.ASK, String.empty)
+      .replace("answer = \"key\"", "answer = [\"key\", new TextDecoder().decode(t.response.userHandle)].join(\" of \")").replace("then(() =>", "then(t =>"));
   }
 
   public async expectAnswerAsync(expected: string, frame: string | null = null): Promise<void> {
@@ -103,10 +104,27 @@ export class WebViewSecurityKeyFixture {
   }
 
   public async saveAccountAsync(name: string): Promise<void> {
-    expect(await this.pages.readAsync(`navigator.credentials.create({ publicKey: {
-      challenge: new Uint8Array(32), rp: { name: "Garden" }, user: { id: new TextEncoder().encode("${name}"), name: "${name}", displayName: "${name}" },
-      pubKeyCredParams: [{ type: "public-key", alg: -7 }], authenticatorSelection: { residentKey: "required", userVerification: "discouraged" }
-    } }).then(t => t instanceof PublicKeyCredential, error => error.name)`)).toBe(true);
+    expect(await this.pages.readAsync(WebViewSecurityKeyFixture.formatSave(name))).toBe(true);
+  }
+
+  public async saveAccountInPopUpAsync(name: string): Promise<void> {
+    expect(await this.readPopUpAsync(WebViewSecurityKeyFixture.formatSave(name))).toBe(true);
+  }
+
+  public async answerPopUpBoxesAsync(button: string): Promise<void> {
+    await this.mainProcess.application.evaluate(({ BrowserWindow, dialog }, wanted) => {
+      const asked = globalThis.desktopAskedBoxes ?? [];
+      globalThis.desktopAskedBoxes = asked;
+      dialog.showMessageBox = (first: unknown, second?: Electron.MessageBoxOptions) => {
+        const isOnPopUp = first instanceof BrowserWindow && first.getParentWindow() !== null;
+        asked.push(`${second?.message ?? ""} ${isOnPopUp ? "pop-up" : "window"}`);
+        return Promise.resolve({ response: second?.buttons?.indexOf(wanted) ?? -1, checkboxChecked: false });
+      };
+    }, button);
+  }
+
+  public readPopUpBoxesAsync(): Promise<readonly string[]> {
+    return this.mainProcess.application.evaluate(() => globalThis.desktopAskedBoxes ?? []);
   }
 
   public async plugInAsync(isTouched: boolean = false, isPopUp: boolean = false): Promise<void> {
@@ -190,6 +208,13 @@ export class WebViewSecurityKeyFixture {
 
   private async readHeardAsync(): Promise<readonly HeardKeyEvent[]> {
     return (await this.heard.jsonValue()).map(t => new HeardKeyEvent(t));
+  }
+
+  private static formatSave(name: string): string {
+    return `navigator.credentials.create({ publicKey: {
+      challenge: new Uint8Array(32), rp: { name: "Garden" }, user: { id: new TextEncoder().encode("${name}"), name: "${name}", displayName: "${name}" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }], authenticatorSelection: { residentKey: "required", userVerification: "discouraged" }
+    } }).then(t => t instanceof PublicKeyCredential, error => error.name)`;
   }
 
   private static formatAsk(options: string, rest: string): string {

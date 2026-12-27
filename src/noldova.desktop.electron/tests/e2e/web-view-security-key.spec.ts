@@ -78,6 +78,30 @@ test("a security key signs the person in, and of several accounts the module let
   await expect.poll(() => keys.readLastAsync()).toBe("ended");
 });
 
+test("a pop-up asks on its own window which of the key's several accounts to use, and the module hears only its request", async ({ mainProcess }) => {
+  test.skip(process.platform === "win32", ownWindowReason);
+  await using keys = await WebViewSecurityKeyFixture.openAsync(mainProcess);
+  await keys.openPopUpAsync("/plain");
+  await keys.plugInAsync(true, true);
+  for (const name of ["Ada", "Grace"]) {
+    await keys.saveAccountInPopUpAsync(name);
+    await keys.expectHeardAsync(keys.origin, "ended");
+  }
+
+  await keys.answerPopUpBoxesAsync("Grace");
+  await keys.askInPopUpAsync();
+  await expect.poll(() => keys.readPopUpAsync("globalThis.answer")).toBe("key of Grace");
+  await keys.expectHeardAsync(keys.origin, "ended");
+
+  await keys.answerPopUpBoxesAsync("Cancel");
+  await keys.askInPopUpAsync();
+  await expect.poll(() => keys.readPopUpAsync("globalThis.answer")).toBe("NotAllowedError");
+  await keys.expectHeardAsync(keys.origin, "ended");
+  const { host } = new URL(keys.origin);
+  expect(await keys.readPopUpBoxesAsync()).toEqual(Array.from({ length: 2 }, () => `${host} asks which account on your security key to use. pop-up`));
+  await keys.closePopUpAsync();
+});
+
 test("a page's suggestions in a field wait without a notice, and its passwords and its functions' names stay the engine's", async ({ mainProcess }) => {
   await using keys = await WebViewSecurityKeyFixture.openAsync(mainProcess);
 

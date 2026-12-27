@@ -11,9 +11,11 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { WebViewEventKind, type WebViewKeyAccount } from "@noldova/desktop.protocol";
 
 import { WebViewKeyNote } from "../enums/web-view-key-note.js";
+import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import { WebViewKeyRequest } from "../models/web-view-key-request.js";
 import { Resources } from "../resources.js";
+import { WebViewKeyAccountBox } from "./web-view-key-account-box.js";
 
 export class WebViewSecurityKey {
   private readonly view: string;
@@ -68,7 +70,7 @@ export class WebViewSecurityKey {
     return true;
   }
 
-  public choose(contentsId: number, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void): void {
+  public choose(contentsId: number, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, popUp: IPopUpWindow | null = null): void {
     const request = this.request;
     const [first] = accounts;
     if (this.isAgents() || Object.isUndefined(first))
@@ -79,8 +81,12 @@ export class WebViewSecurityKey {
       choose(null);
     else {
       request.accounts = accounts.slice(0, Resources.keyAccountsLimit);
-      request.choose = choose;
-      this.tell(request);
+      if (Object.isNull(popUp)) {
+        request.choose = choose;
+        this.tell(request);
+      }
+      else
+        void this.askInPopUpAsync(request, popUp, choose);
     }
   }
 
@@ -118,6 +124,23 @@ export class WebViewSecurityKey {
     const isOwn = page === Resources.nullOrigin || page === origin;
     this.request = new WebViewKeyRequest(String(this.asked), guest, context, session, isOwn ? origin : page, isOwn ? null : origin);
     this.tell(this.request);
+  }
+
+  private async askInPopUpAsync(request: WebViewKeyRequest, popUp: IPopUpWindow, choose: (account: string | null) => void): Promise<void> {
+    const ended = new AbortController();
+    request.choose = t => {
+      ended.abort();
+      choose(t);
+    };
+    const account = await new WebViewKeyAccountBox(popUp, request).askAsync(ended.signal).catch(() => null);
+    if (ended.signal.aborted)
+      return;
+    if (Object.isNull(account)) {
+      this.isDeclined = true;
+      this.end();
+    }
+    else
+      this.answer(request.id, account);
   }
 
   private tell(request: WebViewKeyRequest): void {

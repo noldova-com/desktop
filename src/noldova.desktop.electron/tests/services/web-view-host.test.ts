@@ -5127,13 +5127,15 @@ export class WebViewHostTests {
     const answers = [harness.host.answerSecurityKey(1, "browser", "none", "1", null), harness.host.answerSecurityKey(1, "browser", view, "1", 4), harness.host.answerSecurityKey(1, "browser", view, "1", null)];
     popUp.contents.inputInPage("mouseDown");
     popUp.contents.debugger.receive("Runtime.bindingCalled", call);
+    popUp.answerAsync = () => Promise.resolve({ response: 1, checkboxChecked: false });
     session.chooseAccount(808, accounts, t => chosen.push(t));
-    const isPicked = harness.host.answerSecurityKey(1, "browser", view, "2", "two");
+    await setImmediate();
     popUp.close();
 
-    Assert.areEqual("false,false,true,true", [...answers, isPicked].join(","));
+    Assert.areEqual("false,false,true", answers.join(","));
+    Assert.areEqual("Ada,Grace,Cancel", popUp.questions.map(t => t.buttons?.join(",")).join("|"));
     Assert.areEqual("null,null,two", chosen.map(String).join(","));
-    Assert.areEqual("SecurityKeyRequested,SecurityKeyRequested,SecurityKeyRequested,SecurityKeySettled",
+    Assert.areEqual("SecurityKeyRequested,SecurityKeyRequested,SecurityKeySettled",
       harness.shown.filter(t => t.includes(" SecurityKey")).map(t => t.split(" ")[1]).join(","));
   }
 
