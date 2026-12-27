@@ -290,6 +290,17 @@ describe("SettingListComponent", () => {
     expect(parent.sent).toEqual([["a", "b"], ["b"]]);
   });
 
+  it("removes an item on a new press when the first removal failed before the list was drawn anew", async () => {
+    const parent = await SettingListParent.createAsync(["a", "b"]);
+
+    parent.click("Remove a");
+    parent.fail();
+    await parent.renderAsync();
+    parent.click("Remove a");
+
+    expect(parent.sent).toEqual([["b"], ["b"]]);
+  });
+
   it("keeps a new item's field and its text when the items change under it, and adds to the items as they then are", async () => {
     const list = render(["a", "b"]);
     await page.getByRole("button", { name: "Add item" }).click();

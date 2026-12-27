@@ -46,6 +46,10 @@ export class SettingListParent {
     this.waiting.update(t => [...t, items]);
   }
 
+  public fail(): void {
+    this.waiting.set([]);
+  }
+
   public async renderAsync(): Promise<void> {
     this.host().detectChanges();
     await this.host().whenStable();

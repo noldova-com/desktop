@@ -10,12 +10,10 @@ import type { ListRow } from "./list-row.js";
 export class ListRemoval {
   private readonly items: readonly string[];
 
-  public readonly row: ListRow;
   public readonly index: number;
   public readonly focused: Element | null;
 
-  public constructor(row: ListRow, index: number, items: readonly string[], focused: Element | null) {
-    this.row = row;
+  public constructor(index: number, items: readonly string[], focused: Element | null) {
     this.index = index;
     this.items = items;
     this.focused = focused;
