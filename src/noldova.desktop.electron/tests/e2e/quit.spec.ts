@@ -128,7 +128,7 @@ test.describe("quitting while a module works", () => {
   test("closing the last window while it asks about the work cancels the quit, and the window and the work stay", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
-    test.skip(process.platform === "darwin" || await PageBridgeFixture.evaluateAsync(window, t => t.readTrayAvailable()), "The app keeps running without a window here, so the window closes.");
+    test.skip(process.platform === "darwin" || await PageBridgeFixture.evaluateAsync(window, t => t.readTrayAvailable()) === true, "The app keeps running without a window here, so the window closes.");
     await ClockWorkFixture.beginAsync(mainProcess);
     const asking = window.getByRole("dialog", { name: "Work is still running" });
     const closeAsync = (): Promise<void> => mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
