@@ -4186,7 +4186,13 @@ export class Resources {
     }
     return [...root.querySelectorAll("video")].find(t => isSeen(t) && isUnder(t, x, y)) ?? null;
   };
-  const above = element => element.parentElement ?? element.getRootNode().host ?? null;
+  const above = element => element.assignedSlot ?? element.parentElement ?? element.getRootNode().host ?? null;
+  const findHome = video => {
+    for (let element = video; element !== null; element = above(element))
+      if (element.matches(":modal"))
+        return element.shadowRoot ?? element;
+    return document.documentElement;
+  };
   const isCovered = (video, x, y) => {
     const around = new Set();
     for (let element = video; element !== null; element = above(element))
@@ -4228,13 +4234,14 @@ export class Resources {
     const left = Math.max(box.left, 0);
     const top = Math.max(box.top, 0);
     const width = Math.min(box.right, innerWidth) - left;
+    const home = findHome(video);
     if (width < ${Resources.videoButtonWidth} || Math.min(box.bottom, innerHeight) - top < ${Resources.videoButtonHeight})
       return false;
-    if (shown !== video || !button?.isConnected) {
+    if (shown !== video || button?.parentNode !== home) {
       hideButton();
       shown = video;
       button = draw();
-      document.documentElement.append(button);
+      home.append(button);
       for (const name of ["pause", "emptied"])
         video.addEventListener(name, hideButton);
     }
@@ -4244,7 +4251,7 @@ export class Resources {
       button.style.setProperty(name, value, "important");
     if (!button.matches(":popover-open"))
       button.showPopover();
-    return true;
+    return home.getRootNode().elementFromPoint(start + ${Resources.videoButtonSize} / 2, top + ${Resources.videoButtonGap} + ${Resources.videoButtonSize} / 2) === button;
   };
   const showButton = () => {
     waiting = 0;
@@ -4274,7 +4281,7 @@ export class Resources {
       hideButton();
   };
   const pressButton = event => {
-    if (button === null || event.target !== button)
+    if (button === null || event.composedPath()[0] !== button)
       return;
     event.stopImmediatePropagation();
     event.preventDefault();

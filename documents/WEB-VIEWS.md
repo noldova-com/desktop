@@ -1644,6 +1644,8 @@ In the views of a module with `"videoButton": true` in its [webViews.json](#webv
 - It goes 3 seconds after the pointer rests, and at once when the pointer leaves the video or the video stops; the next move of the pointer brings it back.
 - It comes only on a video that plays, whose part on screen is at least 300 by 170 CSS pixels, and that may move: none on one whose site forbids the small window, on one that is there already, or in a view an agent controls.
   Something fixed in front of the video, such as a dialog, keeps it away; a player's own layer over its video doesn't.
+- For a video in a page's full screen or in a modal dialog, the host puts the button inside that element, since the engine lets a press reach nothing outside it.
+  Where a press can't reach the button, none shows, as on a video that is in full screen by itself.
 - It follows the app's Light or Dark, and a frame of the page has it for its own videos.
 - The host draws it in a closed shadow root from its world of its own, and keeps its presses from the page.
   The page can see that an element was added, and can remove it.
