@@ -725,7 +725,7 @@ A web view needs no layer: it is a part of the page.
   Clicking it brings the window focused last forward and runs the notification's command in that window, or in a new window once its modules are ready when none is open.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.
 - While no window is open, the main process reads the notifications once the runtime connects, again each second while that read fails, and shows those posted after it; those it already holds only stand in the list.
-  When the last window closes before it read them, those posted since the last read on that connection show.
+  When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.
 - Every notification stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
 

@@ -25,6 +25,7 @@ export class SystemNotifier {
   private pending: NotificationBroadcast | undefined;
   private isHeld: boolean = false;
   private epochValue: number = 0;
+  private connectionValue: number = 0;
   private hasFailed: boolean = false;
 
   public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string, isAnyWindowFocused: () => boolean,
@@ -42,6 +43,10 @@ export class SystemNotifier {
     return this.epochValue;
   }
 
+  public get connection(): number {
+    return this.connectionValue;
+  }
+
   public get isWaiting(): boolean {
     return Object.isUndefined(this.start) || this.isHeld;
   }
@@ -54,6 +59,7 @@ export class SystemNotifier {
     for (const entry of shown)
       entry.close();
     this.epochValue++;
+    this.connectionValue++;
   }
 
   public hold(): void {

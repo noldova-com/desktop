@@ -45,7 +45,7 @@ export class TrayRefresher {
   }
 
   public async refreshAsync(): Promise<void> {
-    const epoch = this.notifier.epoch;
+    const { connection, epoch } = this.notifier;
     const device = await this.device.readAsync();
     if (Object.isNull(device))
       return;
@@ -54,7 +54,7 @@ export class TrayRefresher {
       this.showNotificationsAsync(epoch, device),
       ...this.settings.map(t => t.refreshAsync(device))
     ]);
-    if (epoch !== this.notifier.epoch)
+    if (connection !== this.notifier.connection)
       return;
     try {
       if (!work.hasFailed)

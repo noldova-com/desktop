@@ -11644,6 +11644,11 @@ export declare class SystemNotifier {
   public get epoch(): number;
 
   /**
+   * The number of the runtime connection; only a reset changes it, so an answer from an earlier connection is ignored.
+   */
+  public get connection(): number;
+
+  /**
    * Forgets the runtime's notifications and closes those shown, when the runtime connection ends or starts again.
    *
    * @example
@@ -11658,7 +11663,8 @@ export declare class SystemNotifier {
   public reset(): void;
 
   /**
-   * Holds broadcasts while a window loads, until its read of the notifications answers.
+   * Holds broadcasts until a read of the notifications started after it answers, as while a window loads or once the last
+   * one closed before its read answered.
    *
    * @example
    * ```ts

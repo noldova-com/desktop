@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response, SettingValue } from "@noldova/desktop.protocol";
@@ -116,5 +118,60 @@ export class TrayRefresherTests {
     fixture.send("notifications", { notifications: [TrayFixture.notification(2, "Posted")], quietDevices: [], mutedModules: [], sequence: 2 });
 
     Assert.areEqual(0, fixture.electron.notifications.created.length);
+  }
+
+  @TestMethod
+  public async showsWhatCameWhileTheLastWindowReadOnceWhenTheClosedWindowsAnswerComesFirst(): Promise<void> {
+    Assert.areEqual("Missed", await TrayRefresherTests.closeWhileReadingAsync(false));
+  }
+
+  @TestMethod
+  public async showsWhatCameWhileTheLastWindowReadOnceWhenTheTraysAnswerComesFirst(): Promise<void> {
+    Assert.areEqual("Missed", await TrayRefresherTests.closeWhileReadingAsync(true));
+  }
+
+  @TestMethod
+  public async showsTheWorkReadAtTheConnectionWhenTheLastWindowClosesBeforeItAnswers(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    const work = Promise.withResolvers<Response>();
+    fixture.connection.deferred.set("desktop.work", () => work.promise);
+    await fixture.startAsync();
+    await Condition.waitAsync(() => fixture.connection.calls.includes("desktop.work"));
+
+    MainProcessStartFixture.firstWindow(fixture.electron).destroy();
+    work.resolve(Response.success("r", { descriptions: ["Backing up"], sequence: 1 }));
+
+    await Condition.waitAsync(() => fixture.rows.some(t => t.includes("Backing up")));
+  }
+
+  private static async closeWhileReadingAsync(isTrayFirst: boolean): Promise<string> {
+    const fixture = new TrayFixture("win32");
+    const seen = TrayFixture.notification(1, "Seen");
+    const missed = TrayFixture.notification(2, "Missed");
+    const event = MainProcessStartFixture.trustedEvent("win32");
+    fixture.connection.answers.set("desktop.notifications", Response.success("r", { notifications: [seen], isDoNotDisturb: false, mutedModules: [], sequence: 1 }));
+    await fixture.startAsync();
+    await fixture.electron.ipcMain.invoke("desktop:request", event, "desktop.notifications", {}, undefined);
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    const reads: PromiseWithResolvers<Response>[] = [];
+    fixture.connection.deferred.set("desktop.notifications", () => {
+      const read = Promise.withResolvers<Response>();
+      reads.push(read);
+      return read.promise;
+    });
+
+    window.webContents.startLoading();
+    const closed = fixture.electron.ipcMain.invoke("desktop:request", event, "desktop.notifications", {}, undefined);
+    await Condition.waitAsync(() => reads.length === 1);
+    fixture.send("notifications", { notifications: [missed, seen], quietDevices: [], mutedModules: [], sequence: 2 });
+    window.destroy();
+    await Condition.waitAsync(() => reads.length === 2);
+    for (const read of isTrayFirst ? [...reads].reverse() : reads) {
+      read.resolve(Response.success("r", { notifications: [missed, seen], isDoNotDisturb: false, mutedModules: [], sequence: 2 }));
+      await setImmediate();
+    }
+    await closed;
+    await setImmediate();
+    return fixture.electron.notifications.created.map(t => t.title).filter(t => t !== "Noldova Desktop Sample is still running").join(",");
   }
 }
