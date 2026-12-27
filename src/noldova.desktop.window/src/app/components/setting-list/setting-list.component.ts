@@ -13,9 +13,8 @@ import { ButtonComponent, ButtonVariant, FieldMessageComponent, IconButtonCompon
 
 import { Resources } from "../../../resources.js";
 import { ListEdit } from "../../models/list-edit.js";
-import { ListItems } from "../../models/list-items.js";
-import type { ListRow } from "../../models/list-row.js";
-import { ListRows } from "../../models/list-rows.js";
+import type { ListItem } from "../../models/list-item.js";
+import { ListRow } from "../../models/list-row.js";
 
 @Component({
   selector: "nol-setting-list",
@@ -36,32 +35,24 @@ export class SettingListComponent {
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly draft: WritableSignal<string> = signal(String.empty);
-  private readonly list: WritableSignal<ListRows> = linkedSignal<ListItems, ListRows>({
-    source: () => new ListItems(this.items(), this.stored()),
-    computation: (items, previous) => (previous?.value ?? ListRows.empty).follow(items)
-  });
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly errorId: string = `${Resources.settingListErrorIdPrefix}${this.index}`;
-  protected readonly rows: Signal<readonly ListRow[]> = computed(() => this.list().shown);
-  protected readonly editing: WritableSignal<ListEdit | null> = linkedSignal<readonly ListRow[], ListEdit | null>({
-    source: () => this.rows(),
-    computation: (rows, previous) => {
-      const edit = previous?.value ?? null;
-      return Object.isNull(edit) || Object.isNull(edit.key) || rows.some(t => t.key === edit.key) ? edit : null;
-    }
+  protected readonly editing: WritableSignal<ListEdit | null> = linkedSignal<readonly string[], ListEdit | null>({
+    source: () => this.items()(),
+    computation: (items, previous) => previous?.value?.follow(items) ?? null
   });
+  protected readonly rows: Signal<readonly ListRow[]> = computed(() => ListRow.list(this.items()(), this.editing()?.item ?? null));
   protected readonly refusals: Signal<readonly (string | null)[]> = computed(() => {
     const check = this.check();
-    const items = this.items();
+    const items = this.items()();
     return Object.isNull(check) ? [] : untracked(() => items.map(t => check(t)));
   });
 
   public readonly label = input.required<string>();
   public readonly describedBy = input<string | null>(null);
-  public readonly items = input<readonly string[]>([]);
-  public readonly stored = input<readonly string[] | null>(null);
+  public readonly items = input.required<Signal<readonly string[]>>();
   public readonly maxLength = input<number | null>(null);
   public readonly check = input<((value: string) => string | null) | null>(null);
   public readonly changed = output<string[]>();
@@ -71,21 +62,21 @@ export class SettingListComponent {
   }
 
   protected add(): void {
-    this.editing.set(new ListEdit(null, String.empty));
-    this.draft.set(String.empty);
-    this.focusAfterRender(Resources.settingListFieldSelector);
+    this.open(new ListEdit(null, String.empty));
   }
 
-  protected edit(row: ListRow): void {
-    this.editing.set(new ListEdit(row.key, row.text));
-    this.draft.set(row.text);
-    this.focusAfterRender(Resources.settingListFieldSelector);
+  protected edit(item: ListItem): void {
+    const found = item.follow(this.items()());
+    if (!Object.isNull(found))
+      this.open(new ListEdit(found, found.text));
   }
 
-  protected remove(row: ListRow, item: number): void {
-    const items = this.items().filter((_t, i) => i !== item);
-    this.list.update(t => t.remove(row.key));
-    const next = item < items.length ? this.removeSelector(item + 1) : Resources.settingListAddSelector;
+  protected remove(item: ListItem): void {
+    const found = item.follow(this.items()());
+    if (Object.isNull(found))
+      return;
+    const items = this.items()().filter((_t, index) => index !== found.index);
+    const next = found.index < items.length ? this.removeSelector(found.index + 1) : Resources.settingListAddSelector;
     (this.find(next) ?? this.find(Resources.settingListFieldSelector))?.focus();
     this.changed.emit(items);
   }
@@ -99,25 +90,24 @@ export class SettingListComponent {
     if (SettingListComponent.isComposing(event))
       return;
     const text = this.draft();
-    const item = text.trim();
-    if (item.length === 0) {
+    const typed = text.trim();
+    if (typed.length === 0) {
       this.close(edit);
       return;
     }
-    const message = this.check()?.(item) ?? null;
-    if (!Object.isNull(message)) {
-      this.editing.set(new ListEdit(edit.key, text, message));
-      this.focusAfterRender(Resources.settingListFieldSelector);
+    const items = [...this.items()()];
+    const found = edit.follow(items);
+    if (Object.isNull(found)) {
+      this.open(new ListEdit(null, text));
       return;
     }
-    const items = [...this.items()];
-    const key = edit.key;
-    if (Object.isNull(key))
-      items.push(item);
-    else
-      items.splice(this.indexOf(key), 1, item);
-    this.list.update(t => Object.isNull(key) ? t.add(item) : t.replace(key, item));
-    this.close(edit);
+    const message = this.check()?.(typed) ?? null;
+    if (!Object.isNull(message)) {
+      this.open(new ListEdit(found.item, text, message));
+      return;
+    }
+    items.splice(found.item?.index ?? items.length, 1, typed);
+    this.close(found);
     this.changed.emit(items);
   }
 
@@ -132,13 +122,16 @@ export class SettingListComponent {
     return event instanceof KeyboardEvent && (event.isComposing || event.keyCode === Resources.compositionKeyCode);
   }
 
-  private close(edit: ListEdit): void {
-    this.editing.set(null);
-    this.focusAfterRender(Object.isNull(edit.key) ? Resources.settingListAddSelector : this.editSelector(this.indexOf(edit.key)));
+  private open(edit: ListEdit): void {
+    this.editing.set(edit);
+    this.draft.set(edit.text);
+    this.focusAfterRender(Resources.settingListFieldSelector);
   }
 
-  private indexOf(key: number): number {
-    return this.rows().findIndex(t => t.key === key);
+  private close(edit: ListEdit): void {
+    this.editing.set(null);
+    this.draft.set(String.empty);
+    this.focusAfterRender(Object.isNull(edit.item) ? Resources.settingListAddSelector : this.editSelector(edit.item.index));
   }
 
   private editSelector(item: number): string {

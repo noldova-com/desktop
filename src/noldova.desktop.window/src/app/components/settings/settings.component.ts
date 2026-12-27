@@ -113,6 +113,9 @@ export class SettingsComponent {
   protected readonly values: Signal<ReadonlyMap<string, JsonValue>> = computed(() => new Map([...this.settings.values(), [Resources.clockSetting, this.clock.value()]]));
   protected readonly setFlags: Signal<ReadonlyMap<string, Signal<boolean>>> = computed(() =>
     new Map([...this.settings.definitions().map(t => [t.name.text, this.settings.isSet(t.name.text)] as const), [Resources.clockSetting, this.clock.isSet]]));
+  protected readonly lists: Signal<ReadonlyMap<string, Signal<JsonValue | undefined>>> = computed(() =>
+    new Map(this.settings.definitions().filter(t => SettingsComponent.LISTED_KINDS.has(t.type.kind)).map(t =>
+      [t.name.text, computed(() => this.switches.pending().get(t.name.text) ?? this.values().get(t.name.text))] as const)));
   protected readonly isRuntimeReady: Signal<boolean> = computed(() => this.startup.state().isReady);
   protected readonly isSearching: Signal<boolean> = computed(() => this.query().trim().length > 0);
   protected readonly pages: Signal<readonly SettingsPage[]> = computed(() =>
@@ -246,10 +249,6 @@ export class SettingsComponent {
 
   protected draft(definition: SettingDefinition, text: string): void {
     this.drafts.update(t => new Map([...t, [definition.name.text, [text, this.storedText(definition)] as const]]));
-  }
-
-  protected pendingOf(definition: SettingDefinition): JsonValue | undefined {
-    return SettingsComponent.LISTED_KINDS.has(definition.type.kind) ? this.switches.pending().get(definition.name.text) : undefined;
   }
 
   protected change(definition: SettingDefinition, value: JsonValue): void {

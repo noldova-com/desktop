@@ -23,15 +23,15 @@ LICENSE file in the root directory of this source tree.
   <ul class="nol-setting-list-items">
     @for (row of rows(); track row.key) {
       <li class="nol-setting-list-item" [attr.data-item]="$index">
-        @if (editing()?.key === row.key) {
+        @if (editing()?.item?.index === $index) {
           <ng-container *ngTemplateOutlet="editor; context: { $implicit: editing() }" />
         } @else {
           <div class="nol-setting-list-line">
-            <span class="nol-setting-list-text">{{ row.text }}</span>
-            <button type="button" nol-icon-button class="nol-setting-list-edit" [icon]="resources.editItemGlyph" [label]="resources.formatEditItemLabel(row.text)"
-              [nolTooltip]="resources.formatEditItemLabel(row.text)" [attr.aria-describedby]="refusals()[$index] ? itemErrorId($index) : null" (click)="edit(row)"></button>
-            <button type="button" nol-icon-button class="nol-setting-list-remove" [icon]="resources.removeItemGlyph" [label]="resources.formatRemoveItemLabel(row.text)"
-              [nolTooltip]="resources.formatRemoveItemLabel(row.text)" (click)="remove(row, $index)"></button>
+            <span class="nol-setting-list-text">{{ row.item.text }}</span>
+            <button type="button" nol-icon-button class="nol-setting-list-edit" [icon]="resources.editItemGlyph" [label]="resources.formatEditItemLabel(row.item.text)"
+              [nolTooltip]="resources.formatEditItemLabel(row.item.text)" [attr.aria-describedby]="refusals()[$index] ? itemErrorId($index) : null" (click)="edit(row.item)"></button>
+            <button type="button" nol-icon-button class="nol-setting-list-remove" [icon]="resources.removeItemGlyph" [label]="resources.formatRemoveItemLabel(row.item.text)"
+              [nolTooltip]="resources.formatRemoveItemLabel(row.item.text)" (click)="remove(row.item)"></button>
           </div>
           @if (refusals()[$index]; as text) {
             <nol-field-message [id]="itemErrorId($index)">{{ text }}</nol-field-message>
@@ -41,7 +41,7 @@ LICENSE file in the root directory of this source tree.
     }
   </ul>
 }
-@if (editing()?.key === null) {
+@if (editing()?.item === null) {
   <ng-container *ngTemplateOutlet="editor; context: { $implicit: editing() }" />
 } @else {
   <button type="button" nol-button class="nol-setting-list-add" [variant]="secondary" (click)="add()">{{ resources.addItemLabel }}</button>

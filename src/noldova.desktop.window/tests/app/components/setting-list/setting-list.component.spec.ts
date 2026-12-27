@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import type {} from "@vitest/browser-playwright";
@@ -17,17 +18,21 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { SettingListComponent } from "../../../../src/app/components/setting-list/setting-list.component";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { SeededRandom } from "../../../fixtures/seeded-random";
+import { SettingListParent } from "../../../fixtures/setting-list-parent";
 
 describe("SettingListComponent", () => {
   let fixture: ComponentFixture<SettingListComponent>;
   let changes: (readonly string[])[];
+  let listed: WritableSignal<readonly string[]>;
 
   function render(items: readonly string[], check: ((value: string) => string | null) | null = null, theme: Theme = DefaultTheme.theme, mode: ThemeMode = ThemeMode.Light): HTMLElement {
     AppearanceFixture.apply(theme, mode);
     fixture = TestBed.createComponent(SettingListComponent);
     fixture.componentRef.setInput("label", "Ignored files");
     fixture.componentRef.setInput("describedBy", "notes-ignored-description");
-    fixture.componentRef.setInput("items", items);
+    listed = signal(items);
+    fixture.componentRef.setInput("items", listed);
     fixture.componentRef.setInput("maxLength", 40);
     fixture.componentRef.setInput("check", check);
     fixture.componentInstance.changed.subscribe(t => changes.push(t));
@@ -35,9 +40,8 @@ describe("SettingListComponent", () => {
     return DomFixture.host(fixture);
   }
 
-  function show(items: readonly string[], stored: readonly string[] | null = null): void {
-    fixture.componentRef.setInput("items", items);
-    fixture.componentRef.setInput("stored", stored);
+  function show(items: readonly string[]): void {
+    listed.set(items);
   }
 
   function withoutSpaces(value: string): string | null {
@@ -199,12 +203,12 @@ describe("SettingListComponent", () => {
     const list = render(["a", "b", "c"]);
 
     await page.getByRole("button", { name: "Remove b" }).click();
-    fixture.componentRef.setInput("items", changes[0]);
+    show(changes[0] ?? []);
     await settle();
     const next = document.activeElement?.getAttribute("aria-label");
     DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
     await userEvent.keyboard("{Enter}");
-    fixture.componentRef.setInput("items", changes[1]);
+    show(changes[1] ?? []);
     await settle();
 
     expect([next, changes]).toEqual(["Remove c", [["a", "c"], ["a"]]]);
@@ -217,14 +221,14 @@ describe("SettingListComponent", () => {
     await userEvent.keyboard("{Enter}");
     const next = document.activeElement;
     await settle();
-    fixture.componentRef.setInput("items", changes[0]);
+    show(changes[0] ?? []);
     await settle();
     const same = [document.activeElement === next, document.activeElement === DomFixture.all(list, ".nol-setting-list-remove")[0]];
     await page.getByRole("button", { name: "Edit b" }).click();
     await settle();
     await page.getByRole("button", { name: "Remove a" }).click();
     const edited = document.activeElement === field(list);
-    fixture.componentRef.setInput("items", changes[1]);
+    show(changes[1] ?? []);
     await settle();
     const kept = document.activeElement === field(list);
     await userEvent.keyboard("{Escape}");
@@ -243,7 +247,7 @@ describe("SettingListComponent", () => {
     await settle();
     await userEvent.keyboard("dra");
 
-    fixture.componentRef.setInput("items", ["a", "b", "c"]);
+    show(["a", "b", "c"]);
     await settle();
     await userEvent.keyboard("ft{Enter}");
     await settle();
@@ -258,7 +262,7 @@ describe("SettingListComponent", () => {
     await settle();
     await userEvent.keyboard("{End}d");
 
-    fixture.componentRef.setInput("items", ["a", "b", "c"]);
+    show(["a", "b", "c"]);
     await settle();
     const kept = [field(list).value, document.activeElement === field(list), DomFixture.closest(field(list), "li").getAttribute("data-item"), texts(list)];
     await userEvent.keyboard("e{Enter}");
@@ -266,7 +270,7 @@ describe("SettingListComponent", () => {
     const refocused = document.activeElement === DomFixture.all(list, ".nol-setting-list-edit")[2];
     await page.getByRole("button", { name: "Edit c" }).click();
     await settle();
-    fixture.componentRef.setInput("items", ["a", "b"]);
+    show(["a", "b"]);
     await settle();
 
     expect(kept).toEqual(["cd", true, "2", ["a", "b"]]);
@@ -279,24 +283,24 @@ describe("SettingListComponent", () => {
     await settle();
     await userEvent.keyboard("{End}x");
 
-    fixture.componentRef.setInput("items", ["a", "b"]);
+    show(["a", "b"]);
     await settle();
     const kept = [field(list).value, document.activeElement === field(list), texts(list)];
     await userEvent.keyboard("y{Enter}");
     await settle();
     await page.getByRole("button", { name: "Edit b" }).click();
     await settle();
-    fixture.componentRef.setInput("items", ["a", "d"]);
+    show(["a", "d"]);
     await settle();
 
     expect(kept).toEqual(["bx", true, ["a"]]);
     expect([changes, list.querySelector(".nol-setting-list-field"), texts(list)]).toEqual([[["a", "bxy"]], null, ["a", "d"]]);
   });
 
-  it("saves over the second of two equal items when the removed first one comes back while the second is edited", async () => {
+  it("saves over one of two equal items alone when the removed one comes back while the other is edited", async () => {
     const list = render(["b", "b", "c"]);
     await page.getByRole("button", { name: "Remove b" }).first().click();
-    show(changes[0] ?? [], ["b", "b", "c"]);
+    show(changes[0] ?? []);
     await settle();
     await page.getByRole("button", { name: "Edit b" }).click();
     await settle();
@@ -307,15 +311,29 @@ describe("SettingListComponent", () => {
     await userEvent.keyboard("{Enter}");
     await settle();
 
-    expect([changes, texts(list)]).toEqual([[["b", "c"], ["b", "bx", "c"]], ["b", "b", "c"]]);
+    expect([changes, texts(list)]).toEqual([[["b", "c"], ["bx", "b", "c"]], ["b", "b", "c"]]);
   });
 
-  it("keeps the field of an item whose earlier change is taken back, and the text typed since", async () => {
-    render(["a", "b"]);
+  it("follows the nearest of the items that say what the edited one did", async () => {
+    const list = render(["b", "a", "a", "b"]);
+    await page.getByRole("button", { name: "Edit b" }).last().click();
+    await settle();
+    await userEvent.keyboard("{End}x");
+
+    show(["b", "a", "b"]);
+    await settle();
+    const kept = [field(list).value, document.activeElement === field(list), DomFixture.closest(field(list), "li").getAttribute("data-item")];
+    await userEvent.keyboard("{Enter}");
+
+    expect([kept, changes]).toEqual([["bx", true, "2"], [["b", "a", "bx"]]]);
+  });
+
+  it("closes the field of an item whose earlier change is taken back", async () => {
+    const list = render(["a", "b"]);
     await page.getByRole("button", { name: "Edit b" }).click();
     await settle();
     await userEvent.keyboard("{End}x{Enter}");
-    show(changes[0] ?? [], ["a", "b"]);
+    show(changes[0] ?? []);
     await settle();
     await page.getByRole("button", { name: "Edit bx" }).click();
     await settle();
@@ -323,43 +341,81 @@ describe("SettingListComponent", () => {
 
     show(["a", "b"]);
     await settle();
-    await userEvent.keyboard("{Enter}");
 
-    expect(changes).toEqual([["a", "bx"], ["a", "bxy"]]);
+    expect([changes, list.querySelector(".nol-setting-list-field"), texts(list)]).toEqual([[["a", "bx"]], null, ["a", "b"]]);
   });
 
   it.each([
-    ["before", ["b", "c"]],
-    ["after", null]
-  ])("saves over the edited item alone when the list is reset to what it was before two saved edits, %s the window shows them saved", async (_name, shown) => {
-    const list = render(["a", "b"]);
-    const editAsync = async (name: string, text: string): Promise<void> => {
-      await page.getByRole("button", { name: `Edit ${name}` }).click();
-      await settle();
-      await userEvent.keyboard(`{End}{Backspace}${text}`);
-    };
-    await editAsync("b", "c{Enter}");
-    show(["a", "c"], ["a", "b"]);
+    ["saves over the edited item alone when it is still listed", ["a", "b"], ["a", "bx"]],
+    ["closes the field when the edited item is gone", ["a", "d"], ["b", "c"]]
+  ])("%s after a reset that follows a saved edit", async (_name, reset, sent) => {
+    const list = render(["a", "c"]);
+    await page.getByRole("button", { name: "Edit a" }).click();
     await settle();
-    await editAsync("a", "b{Enter}");
-    show(["b", "c"], ["a", "b"]);
+    await userEvent.keyboard("{End}{Backspace}b{Enter}");
+    show(["b", "c"]);
     await settle();
-    show(["b", "c"], ["a", "c"]);
+    await page.getByRole("button", { name: "Edit b" }).click();
     await settle();
-    show(["b", "c"], ["b", "c"]);
-    await settle();
-    await editAsync("b", "bx");
+    await userEvent.keyboard("{End}x");
 
-    show(["b", "c"], shown);
-    await settle();
-    show(["b", "c"], Object.isNull(shown) ? null : ["a", "b"]);
-    await settle();
-    show(["a", "b"]);
+    show(reset);
     await settle();
     await userEvent.keyboard("{Enter}");
     await settle();
 
-    expect([changes.at(-1), texts(list)]).toEqual([["a", "bx"], ["a", "b"]]);
+    expect([changes.at(-1), list.querySelector(".nol-setting-list-field"), texts(list)]).toEqual([sent, null, reset]);
+  });
+
+  it("changes nothing on Enter when the edited item has just gone, and moves the typed text into a new item's field", async () => {
+    const parent = await SettingListParent.createAsync(["a", "b"]);
+    parent.click("Edit b");
+    await parent.renderAsync();
+    parent.type("bx");
+
+    parent.stored.set(["a", "c"]);
+    parent.press("Enter");
+    await parent.renderAsync();
+    const moved = [parent.field()?.value, parent.field()?.closest("li") ?? null, document.activeElement === parent.field(), [...parent.sent]];
+    parent.press("Enter");
+    parent.press("Enter");
+
+    expect(moved).toEqual(["bx", null, true, []]);
+    expect(parent.sent).toEqual([["a", "c", "bx"]]);
+  });
+
+  it("opens and removes nothing when the item has just gone, and removes only that item when the list has just changed", async () => {
+    const parent = await SettingListParent.createAsync(["a", "b", "c"]);
+
+    parent.stored.set(["b", "c"]);
+    parent.click("Remove a");
+    parent.click("Edit a");
+    const gone = [...parent.sent];
+    parent.stored.set(["d", "b", "c"]);
+    parent.click("Remove b");
+    await parent.renderAsync();
+
+    expect([gone, parent.sent, parent.field()]).toEqual([[], [["d", "c"]], null]);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])("changes no item but the edited or removed one in any order of edits, removals, failed saves and resets, order %i", async seed => {
+    const parent = await SettingListParent.createAsync(["a", "b", "a", "c"]);
+    const random = new SeededRandom(seed);
+    const counts = new Map<string, number>();
+
+    for (let step = 0; step < 200; step++) {
+      const count = parent.sent.length;
+      const action = await parent.actAsync(random);
+      const sent = parent.sent.slice(count);
+      const newest = parent.newest.slice(count);
+      const isExpected = sent.length === 0 || (sent.length === 1 && action.allows(DomFixture.present(newest[0]), DomFixture.present(sent[0])));
+      counts.set(action.name, (counts.get(action.name) ?? 0) + sent.length);
+      expect(isExpected, JSON.stringify([step, action, newest, sent])).toBe(true);
+      if (random.below(2) === 0)
+        await parent.renderAsync();
+    }
+
+    expect(["add", "edit", "remove"].filter(t => (counts.get(t) ?? 0) === 0)).toEqual([]);
   });
 
   it("refuses an item its check answers with a message under the field, keeps the typed text, and saves it once fixed", async () => {
