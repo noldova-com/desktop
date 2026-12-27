@@ -115,6 +115,24 @@ describe("SearchPaletteComponent", () => {
     return [...host.querySelectorAll<HTMLButtonElement>(".nol-search-filter")].map(t => [t.getAttribute("data-source"), [...t.childNodes].filter(u => u.nodeType !== Node.COMMENT_NODE).map(u => String(u.textContent).trim()).filter(u => u.length > 0).join(" "), t.getAttribute("aria-pressed")]);
   }
 
+  it("moves the choice among the answers to the text just typed when an arrow key comes before they are drawn", async () => {
+    const fixture = await renderAsync();
+    const host = DomFixture.host(fixture);
+    const field = DomFixture.oneOf(host, ".nol-quick-input-field", HTMLInputElement);
+    const chosen = (): readonly (string | null)[] => [...host.querySelectorAll("[role=option]")].map(t => t.getAttribute("aria-selected"));
+
+    field.value = "term";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    for (let turn = 0; turn < 50; turn++)
+      await Promise.resolve();
+    const drawn = [...host.querySelectorAll("[role=option]")].map(t => t.getAttribute("data-item"));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    await settle(fixture, hasAnswered);
+
+    expect(drawn).toEqual(["chat.chats/chat.fix"]);
+    expect(chosen().slice(0, 3)).toEqual(["false", "true", "false"]);
+  });
+
   it("names its field after the sources, shows their recent items under their headings before typing, and the filters and the footer's hints", async () => {
     const host = DomFixture.host(await renderAsync());
     const field = DomFixture.oneOf(host, ".nol-quick-input-field", HTMLInputElement);
