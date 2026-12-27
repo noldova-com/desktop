@@ -30,7 +30,7 @@ export class FakeRuntimeLauncher implements IRuntimeLauncher {
     this.outcomes = outcomes;
   }
 
-  public answerNext(connection: FakeRuntimeConnection): void {
+  public answerNext(connection: FakeRuntimeConnection | Promise<FakeRuntimeConnection>): void {
     this.outcomes.push(connection);
   }
 

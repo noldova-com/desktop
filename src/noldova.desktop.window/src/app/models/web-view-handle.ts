@@ -57,6 +57,7 @@ export class WebViewHandle implements IOwnedWebView {
   public agentInputs: number = 0;
   public keptFocus: HTMLElement | null = null;
   public isFocusHeld: boolean = false;
+  public hasClosedTab: boolean = false;
 
   public constructor(info: WebViewInfo, tab: Tab, injector: Injector, host: WebViewService, frame: HTMLElement, guest: IWebViewGuest, history: boolean = false) {
     this.id = info.id;

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { MenuItemConstructorOptions } from "electron";
 
-import { type Notification, QualifiedName, type WaitingItem, type WorkCount } from "@noldova/desktop.protocol";
+import { type LauncherEntry, type Notification, QualifiedName, type WaitingItem, type WorkCount } from "@noldova/desktop.protocol";
 import type { ProductTrayItem } from "@noldova/desktop.runtime";
 
 import type { ITrayActions } from "../interfaces/i-tray-actions.js";
@@ -34,16 +34,16 @@ export class TrayMenuTemplate {
   }
 
   public build(work: readonly WorkCount[], waiting: readonly WaitingItem[], unread: readonly Notification[], isDoNotDisturb: boolean, isStopped: boolean | null, refusedKey: string | null, readyVersion: string | null,
-    isDark: boolean): MenuItemConstructorOptions[] {
+    isDark: boolean, entries: readonly LauncherEntry[]): MenuItemConstructorOptions[] {
     const update: MenuItemConstructorOptions[] = Object.isNull(readyVersion)
       ? []
       : [{ label: TrayMenuTemplate.labelOf(Resources.formatRestartToUpdateLabel(readyVersion)), click: () => this.actions.restartToUpdate() }, TrayMenuTemplate.SEPARATOR];
-    const rows = this.items.flatMap(t => this.rowsOf(t, work, unread, isDoNotDisturb, isStopped, refusedKey).map(u => this.withIcon(u, t, isDark)));
+    const rows = this.items.flatMap(t => this.rowsOf(t, work, unread, isDoNotDisturb, isStopped, refusedKey, entries).map(u => this.withIcon(u, t, isDark)));
     return TrayMenuTemplate.collapse([...this.waitingRows(waiting), TrayMenuTemplate.SEPARATOR, ...update, ...rows]);
   }
 
   private rowsOf(entry: ProductTrayItem, work: readonly WorkCount[], unread: readonly Notification[], isDoNotDisturb: boolean, isStopped: boolean | null,
-    refusedKey: string | null): MenuItemConstructorOptions[] {
+    refusedKey: string | null, entries: readonly LauncherEntry[]): MenuItemConstructorOptions[] {
     if (entry.isSeparator)
       return [TrayMenuTemplate.SEPARATOR];
     const command = Object.isNull(entry.command) ? null : QualifiedName.find(entry.command);
@@ -54,6 +54,8 @@ export class TrayMenuTemplate {
         return TrayMenuTemplate.workRows(work, entry.text);
       case Resources.trayNotificationsItem:
         return unread.slice(0, Resources.trayNotificationRows).map(t => ({ label: TrayMenuTemplate.labelOf(t.post.title), click: () => this.actions.openNotification(t) }));
+      case Resources.trayEntriesItem:
+        return entries.map(t => this.entryRow(t));
       case Resources.trayAgentsItem:
         return [isStopped === true
           ? { label: TrayMenuTemplate.labelOf(entry.toggledText ?? Resources.resumeAgentsLabel), click: () => this.actions.resumeAgents() }
@@ -73,10 +75,15 @@ export class TrayMenuTemplate {
     }
   }
 
+  private entryRow(entry: LauncherEntry): MenuItemConstructorOptions {
+    const row: MenuItemConstructorOptions = { label: TrayMenuTemplate.labelOf(entry.title), click: () => this.actions.openWaiting(entry.open) };
+    return Object.isNull(entry.image) ? row : { ...row, icon: this.host.createMenuIcon(entry.image, false) };
+  }
+
   private withIcon(row: MenuItemConstructorOptions, entry: ProductTrayItem, isDark: boolean): MenuItemConstructorOptions {
     const dark = isDark ? entry.iconDark : null;
     const icon = dark ?? entry.icon;
-    if (row === TrayMenuTemplate.SEPARATOR || Object.isNull(icon))
+    if (row === TrayMenuTemplate.SEPARATOR || Object.isNull(icon) || !Object.isUndefined(row.icon))
       return row;
     return { ...row, icon: this.host.createMenuIcon(icon, Object.isNull(dark) && entry.isTemplate) };
   }
@@ -105,7 +112,7 @@ export class TrayMenuTemplate {
     return kept;
   }
 
-  private static labelOf(text: string): string {
+  public static labelOf(text: string): string {
     const line = text.replace(Resources.trayLabelSpacesPattern, Resources.trayLabelSpace).trim();
     const short = line.length > Resources.trayLabelLimit ? `${line.slice(0, Resources.trayLabelLimit - 1).trimEnd()}${Resources.trayEllipsis}` : line;
     return short.replaceAll(Resources.mnemonicMarker, Resources.escapedMnemonicMarker);

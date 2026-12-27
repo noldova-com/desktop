@@ -1549,6 +1549,57 @@ describe("SettingsComponent", () => {
     expect([texts("[aria-selected=true]"), pages.requested()]).toEqual([["Notifications"], null]);
   });
 
+  it("focuses the control of a changed setting a search asks for, not its Reset, and the page list for one whose control can't take the focus", async () => {
+    settings.definitions.set([...SettingsFixture.all, SettingsFixture.alarms]);
+    settings.sets.set(new Set(["desktop.mode", "desktop.panelSize"]));
+    render();
+    await fixture.whenStable();
+    const focusedAsync = async (title: string, name: string): Promise<readonly (string | null | undefined)[]> => {
+      TestBed.inject(SettingsPageService).open(title, name);
+      TestBed.tick();
+      await fixture.whenStable();
+      const focused = document.activeElement;
+      return [focused?.closest("[data-setting]")?.getAttribute("data-setting"), focused?.getAttribute("aria-label") ?? focused?.textContent?.trim()];
+    };
+
+    expect(await focusedAsync("Appearance", "desktop.panelSize")).toEqual(["desktop.panelSize", "Interface text size"]);
+    expect(element().querySelectorAll("[data-setting='desktop.panelSize'] .nol-setting-row-reset")).toHaveLength(1);
+    expect(await focusedAsync("Appearance", "desktop.mode")).toEqual(["desktop.mode", "Dark"]);
+    expect((await focusedAsync("Clock", "clock.alarms"))[0]).toBeUndefined();
+    expect(document.activeElement?.closest("nol-tree")).not.toBeNull();
+  });
+
+  it("focuses the first command's key, not Reset all, for the key bindings a search asks for, marking no row", async () => {
+    settings.sets.set(new Set(["desktop.keyBindings"]));
+    render();
+    await fixture.whenStable();
+    TestBed.inject(SettingsPageService).open("Keyboard shortcuts", "desktop.keyBindings");
+    TestBed.tick();
+    await fixture.whenStable();
+
+    expect(DomFixture.oneOf(element(), ".nol-shortcuts-reset-all", HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement === DomFixture.one(element(), ".nol-shortcut-key")).toBe(true);
+    expect(element().querySelector(".nol-setting-row-found")).toBeNull();
+  });
+
+  it("leaves the focus where the person changes a setting when that offers one a search asked for earlier", async () => {
+    settings.definitions.set([...SettingsFixture.all, SettingsFixture.trayIcon, SettingsFixture.hideDock]);
+    settings.values.set(new Map([["desktop.trayIcon", false]]));
+    settings.held = Promise.resolve();
+    render();
+    await fixture.whenStable();
+    TestBed.inject(SettingsPageService).open("Notifications", "desktop.hideDockWithoutWindows");
+    TestBed.tick();
+    await fixture.whenStable();
+
+    await userEvent.click(DomFixture.one(element(), "[data-setting='desktop.trayIcon'] input"));
+    await expect.poll(() => element().querySelectorAll("[data-setting='desktop.hideDockWithoutWindows']").length).toBe(1);
+    await fixture.whenStable();
+
+    expect(document.activeElement?.closest("[data-setting]")?.getAttribute("data-setting")).toBe("desktop.trayIcon");
+    expect(element().querySelector(".nol-setting-row-found")).toBeNull();
+  });
+
   it("leaves the Updates group out of About and out of a search while the build turns updates off", async () => {
     settings.definitions.set([SettingsFixture.updateChecks, ...SettingsFixture.all]);
     render();

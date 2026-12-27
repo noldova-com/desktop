@@ -69,6 +69,8 @@ export class Resources {
   public static readonly isTruncatedField: string = "isTruncated";
   public static readonly terminalField: string = "terminal";
   public static readonly sequenceField: string = "sequence";
+  public static readonly entriesParameterName: string = "entries";
+  public static readonly launcherEntryLimit: number = 10;
   public static readonly optionalDependenciesField: string = "optionalDependencies";
   public static readonly switchSettingField: string = "switchSetting";
   public static readonly platformsField: string = "platforms";
@@ -2406,6 +2408,18 @@ export class Resources {
 
   public static formatWaitingCommandNotAllowed(moduleId: string, command: string): string {
     return `The module ${moduleId} may not offer the command ${command} for what waits for the person; it must be its own or a dependency's.`;
+  }
+
+  public static formatLauncherCommandNotAllowed(moduleId: string, command: string): string {
+    return `The module ${moduleId} may not offer the command ${command} in the launcher; it must be its own or a dependency's.`;
+  }
+
+  public static formatLauncherEntryOwnerInvalid(moduleId: string, name: string): string {
+    return `The launcher entry ${name} must be named after its module, ${moduleId}.`;
+  }
+
+  public static formatLauncherEntryRepeated(name: string): string {
+    return `The launcher entry ${name} is in the list twice.`;
   }
 
   public static formatNotificationCommandNotAllowed(moduleId: string, command: string): string {

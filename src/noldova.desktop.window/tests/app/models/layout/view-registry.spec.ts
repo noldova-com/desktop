@@ -75,6 +75,13 @@ describe("ViewRegistry", () => {
     expect(["notes.note", "browser.page", "gone.page"].map(t => registry.showsWorkDot(t))).toEqual([true, false, false]);
   });
 
+  it("shows a document it holds and one whose module is absent, and holds only the first", () => {
+    const registry = new ViewRegistry([], ["browser.page"], new Map(), new Set(), new Map(), new Set(), new Set(), [], new Set(["notes.note"]));
+    const names = ["browser.page", "notes.note", "gone.page"];
+
+    expect([names.map(t => registry.showsDocument(t)), names.map(t => registry.hasDocument(t))]).toEqual([[true, true, false], [true, false, false]]);
+  });
+
   it("refuses a work-dot document it does not hold", () => {
     expect(() => new ViewRegistry([], ["browser.page"], new Map(), new Set(), new Map(), new Set(), new Set(["notes.note"])))
       .toThrowError(ArgumentException);

@@ -403,6 +403,8 @@ export class WebViewService {
       return;
     if (event.kind === WebViewEventKind.FullScreen)
       this.followFullScreen(handle, event);
+    if (event.kind === WebViewEventKind.PictureInPicture && event.details[Resources.isAskedBackField] === true && !handle.isShown)
+      this.layout.activate(handle.tab);
     if (event.kind === WebViewEventKind.DeveloperTools)
       handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
     try {
@@ -760,10 +762,13 @@ export class WebViewService {
   private follow(layout: Layout, shownTabs: ReadonlySet<string>): void {
     this.shownTabs = shownTabs;
     for (const handle of [...this.handles.values()]) {
-      if (layout.isOpen(handle.tab))
-        this.apply(handle);
-      else
+      const isOpen = layout.isOpen(handle.tab);
+      const isLeaving = handle.hasClosedTab || !isOpen;
+      handle.hasClosedTab = isLeaving;
+      if (isLeaving && (isOpen || !shownTabs.has(handle.tab.key)))
         this.close(handle);
+      else
+        this.apply(handle);
     }
   }
 

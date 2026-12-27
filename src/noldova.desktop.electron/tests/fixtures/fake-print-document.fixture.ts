@@ -9,14 +9,33 @@
 import { FakePrintElement } from "./fake-print-element.fixture.js";
 
 export class FakePrintDocument extends EventTarget {
+  private readonly heard: (readonly [string, EventListenerOrEventListenerObject | null, boolean | AddEventListenerOptions | undefined])[] = [];
   public readonly commands: string[] = [];
+  public hidden: boolean = false;
+  public exits: number = 0;
+  public pictureInPictureElement: object | null = null;
 
   public get readyState(): string {
     return "complete";
   }
 
+  public override addEventListener(name: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void {
+    this.heard.push([name, listener, options]);
+    super.addEventListener(name, listener, options);
+  }
+
+  public forget(): void {
+    for (const [name, listener, options] of this.heard.splice(0))
+      super.removeEventListener(name, listener, options);
+  }
+
   public createElement(): FakePrintElement {
     return new FakePrintElement();
+  }
+
+  public exitPictureInPicture(): Promise<void> {
+    this.exits += 1;
+    return Promise.resolve();
   }
 
   public execCommand(command: string): boolean {

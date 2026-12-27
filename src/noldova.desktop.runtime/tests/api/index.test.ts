@@ -110,6 +110,8 @@ export class RuntimeApiTests {
       "StopRefusedException",
       "StopTimedOutException",
       "LaunchSettings",
+      "LauncherCommandNotAllowedException",
+      "LauncherEntries",
       "LogFile",
       "LogFileClosedException",
       "LogText",

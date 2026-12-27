@@ -11,7 +11,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 
 import "@noldova/context.core";
-import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, LauncherEntry, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import {
   type IRuntimePart, type IRuntimePartContext, LastingPseudoTerminalOptions, Migration, type OwnedProcess, ProcessRequest, type PseudoTerminal, PseudoTerminalRequest,
   RuntimeCommand, type WorkItem
@@ -120,6 +120,12 @@ export class RuntimePart implements IRuntimePart {
     context.registerCommand(new RuntimeCommand(Resources.keepAwakeCommand, Resources.keepAwakeTitle, null, null, {
       handleAsync: async () => {
         this.awake.push(context.keepAwake(Resources.awakeReason));
+        return null;
+      }
+    }));
+    context.registerCommand(new RuntimeCommand(Resources.offerEntriesCommand, Resources.offerEntriesTitle, null, null, {
+      handleAsync: async () => {
+        context.setLauncherEntries([new LauncherEntry(QualifiedName.parse(Resources.tickEntry), Resources.tickEntryTitle, new CommandRun(QualifiedName.parse(Resources.tickCommand), null))]);
         return null;
       }
     }));

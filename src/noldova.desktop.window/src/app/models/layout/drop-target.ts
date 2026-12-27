@@ -12,7 +12,7 @@ import type { LayoutGeometry } from "./layout-geometry.js";
 import type { Tab } from "./tab.js";
 
 export abstract class DropTarget {
-  public abstract place(layout: Layout, tab: Tab): Layout;
+  public abstract place(layout: Layout, tab: Tab, available?: Layout): Layout;
 
   public abstract preview(geometry: LayoutGeometry): Bounds | null;
 

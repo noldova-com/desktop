@@ -12,6 +12,7 @@ import { DockSide } from "../../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { SplitAxis } from "../../../../src/app/enums/split-axis";
 import { Bounds } from "../../../../src/app/models/layout/bounds";
+import { DocumentGroup } from "../../../../src/app/models/layout/document-group";
 import type { GroupFrame } from "../../../../src/app/models/layout/group-frame";
 import { TabGroup } from "../../../../src/app/models/layout/tab-group";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
@@ -94,6 +95,35 @@ describe("TabGroup", () => {
     expect(new TabGroup(3, [gone, files], gone).withVisibleTabs(registry)).toEqual(new TabGroup(3, [files], files));
     expect(new TabGroup(3, [gone, files, search], search).withVisibleTabs(registry)?.active).toBe(search);
     expect(group.withVisibleTabs(ViewRegistry.createEmpty())).toBeNull();
+  });
+
+  it("shows, for an active tab that isn't available, the one active most recently that is, else the next after it, else the last", () => {
+    const registry = LayoutFixture.createRegistry();
+    const gone = new ViewTab("gone.view");
+    const shownOf = (tabs: readonly ViewTab[], recent: readonly ViewTab[] = []): string | undefined => new TabGroup(3, tabs, gone, null, recent).withVisibleTabs(registry)?.active?.name;
+
+    expect(shownOf([files, search, gone, changes], [gone, search, files])).toBe(search.name);
+    expect(shownOf([files, gone, changes])).toBe(changes.name);
+    expect(shownOf([files, search, gone])).toBe(search.name);
+  });
+
+  it("selects an available tab once its active tab left and one that isn't available took its place, by the same order, and changes nothing else", () => {
+    const registry = LayoutFixture.createRegistry();
+    const gone = new ViewTab("gone.view");
+    const selected = (from: TabGroup, left: ViewTab): string | undefined => from.without(left)?.selectShown(from, registry).active?.name;
+    const visited = new TabGroup(3, [files, search, gone, terminal], terminal, null, [terminal, gone, search, files]);
+    const alone = new TabGroup(3, [gone, terminal], terminal);
+    const rest = alone.without(terminal);
+
+    expect([visited.without(terminal)?.active, selected(visited, terminal)]).toEqual([gone, search.name]);
+    expect(selected(new TabGroup(3, [files, search, gone, changes], search), search)).toBe(changes.name);
+    expect(selected(new TabGroup(3, [files, gone, changes], changes), changes)).toBe(files.name);
+    expect(rest?.selectShown(alone, registry)).toBe(rest);
+    expect(selected(visited, search)).toBe(terminal.name);
+    expect(new TabGroup(3, [files, gone], gone).selectShown(null, registry).active).toBe(gone);
+    expect(new TabGroup(3, [files, gone], gone).selectShown(new TabGroup(3, [files, terminal], terminal), registry).active).toBe(gone);
+    expect(DocumentGroup.createEmpty().selectShown(DocumentGroup.createEmpty(), registry).active).toBeNull();
+    expect(DocumentGroup.createEmpty().selectShown(new DocumentGroup([plan], plan), registry).active).toBeNull();
   });
 
   it("replaces, removes and splits itself by id", () => {

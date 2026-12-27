@@ -21,7 +21,7 @@ import { inspect } from "node:util";
 import { type ArgumentException, type ArgumentOutOfRangeException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
-  AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
+  AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, LauncherEntry, LauncherReport, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WaitingItem, WebViewAction,
   WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDataKind, WebViewDeclaration, WebViewDocument, WebViewDownloadPermit, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
 } from "@noldova/desktop.protocol";
@@ -5800,6 +5800,38 @@ export declare class WaitingCommandNotAllowedException extends RegistrationExcep
 }
 
 /**
+ * The exception thrown when a module offers a launcher entry with a command that is neither its own nor a dependency's.
+ */
+export declare class LauncherCommandNotAllowedException extends RegistrationException {
+  /**
+   * The offering module.
+   */
+  public readonly moduleId: string;
+
+  /**
+   * The qualified name of the offered command.
+   */
+  public readonly command: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param moduleId The offering module.
+   * @param command The qualified name of the offered command.
+   * @param options The failure that caused it, if any.
+   * @example
+   * ```ts
+   * import { LauncherCommandNotAllowedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new LauncherCommandNotAllowedException("notes", "tasks.open");
+   * }
+   * ```
+   */
+  public constructor(moduleId: string, command: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when a module registers a second answerer for permission requests.
  */
 export declare class AnswererRegisteredException extends RegistrationException {
@@ -10498,6 +10530,38 @@ export interface IRuntimePartContext {
   keepAwake(reason: string): WorkItem;
 
   /**
+   * Sets the entries the module offers where the system starts the app: the
+   * app's tray menu, and on macOS its Dock menu while the app runs. A click
+   * runs the entry's command in a window, opening one when none is open.
+   *
+   * The list replaces the one the module set before, and an empty one takes
+   * its entries away, as the part's deactivation does. The app shows the
+   * first ten entries of all its modules, in the modules' order.
+   *
+   * @param entries The entries, in the order they show. They are copied, so a
+   * later change of a command's arguments changes no row.
+   * @throws {ArgumentException} When an entry isn't named after the module,
+   * two have the same name, or one's arguments have grown so that its wire form
+   * has more than 65,536 characters; the list set before stays.
+   * @throws {LauncherCommandNotAllowedException} When a command is neither the
+   * module's own nor a dependency's; the list set before stays.
+   *
+   * @example
+   * ```ts
+   * import { CommandRun, LauncherEntry, QualifiedName } from "@noldova/desktop.protocol";
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function offerShells(context: IRuntimePartContext, shells: ReadonlyMap<string, string>): void {
+   *   context.setLauncherEntries([...shells].map(([id, shell]) => new LauncherEntry(
+   *     new QualifiedName(context.moduleId, id), `New ${shell} terminal`, new CommandRun(new QualifiedName(context.moduleId, "open"), { shell }))));
+   * }
+   *
+   * export const shells: ReadonlyMap<string, string> = new Map([["gitBash", "Git Bash"], ["powerShell", "pwsh.exe"]]);
+   * ```
+   */
+  setLauncherEntries(entries: readonly LauncherEntry[]): void;
+
+  /**
    * Reads the person's current environment, as a new terminal would see it,
    * for a program the module starts, such as through {@link startProcessAsync}
    * with the variables as the request's environment. On Windows it is the
@@ -13079,8 +13143,8 @@ export declare class ProductInfo {
  */
 export declare class ProductTrayItem {
   /**
-   * The built-in row's name, `work`, `notifications`, `agents`, `open`,
-   * `doNotDisturb` or `quit`, or `null` for a separator or a command's row.
+   * The built-in row's name, `work`, `notifications`, `entries`, `agents`,
+   * `open`, `newWindow`, `doNotDisturb` or `quit`, or `null` for a separator or a command's row.
    */
   public readonly item: string | null;
 
@@ -15266,6 +15330,12 @@ export declare class RuntimeHost implements IIdleParticipant {
   public readonly awake: WorkTracker;
 
   /**
+   * The entries the modules offer where the system starts the app, which
+   * `desktop.launcherEntries` lists and announces.
+   */
+  public readonly launcherEntries: LauncherEntries;
+
+  /**
    * The registry requests are routed through; `desktop.stop` is registered, and `desktop.moveAside` when the runtime started refusing.
    */
   public readonly methods: MethodRegistry;
@@ -15443,6 +15513,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @param updates Whether an update is being prepared, which its `updates`
    * reads; a state in which none ever is, by default.
    * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
+   * @param launcher The modules' launcher entries, which its `setLauncherEntries`
+   * sets; a list no one hears by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -15488,7 +15560,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     awake?: WorkTracker,
     trash?: IModuleTrash,
     updates?: AppUpdates,
-    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable);
+    openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
+    launcher?: LauncherEntries);
 
   /**
    * The module's id.
@@ -15635,6 +15708,28 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * ```
    */
   public keepAwake(reason: string): WorkItem;
+
+  /**
+   * See {@link IRuntimePartContext.setLauncherEntries}.
+   *
+   * @param entries The entries, in the order they show. They are copied, so a
+   * later change of a command's arguments changes no row.
+   * @throws {ArgumentException} When an entry isn't named after the module,
+   * two have the same name, or one's arguments have grown so that its wire form
+   * has more than 65,536 characters; the list set before stays.
+   * @throws {LauncherCommandNotAllowedException} When a command is neither the
+   * module's own nor a dependency's; the list set before stays.
+   *
+   * @example
+   * ```ts
+   * import type { ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function clearEntries(context: ModuleContext): void {
+   *   context.setLauncherEntries([]);
+   * }
+   * ```
+   */
+  public setLauncherEntries(entries: readonly LauncherEntry[]): void;
 
   /**
    * See {@link IRuntimePartContext.readEnvironmentAsync}.
@@ -16618,6 +16713,8 @@ export declare class ModuleHost {
    * is, by default.
    * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @param stopNoticeLimit How long a module's stop may take, in milliseconds, before `diagnostics` names it; 5 seconds by default.
+   * @param launcher The modules' launcher entries, which every module's `setLauncherEntries` sets; a list no one hears by
+   * default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -16661,7 +16758,8 @@ export declare class ModuleHost {
     onDatabaseDamaged?: (moduleId: string, damage: DatabaseDamagedException) => void,
     updates?: AppUpdates,
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
-    stopNoticeLimit?: number);
+    stopNoticeLimit?: number,
+    launcher?: LauncherEntries);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
@@ -17638,6 +17736,68 @@ export declare class RuntimeEntry {
    * ```
    */
   public static settleAsync(run: Promise<number>, error: Writable, exit: Pick<NodeJS.Process, "exitCode">): Promise<void>;
+}
+
+/**
+ * Keeps the entries each module offers where the system starts the app.
+ */
+export declare class LauncherEntries {
+  /**
+   * Creates the list, which is empty.
+   *
+   * @param order The modules' ids, in the order their entries show.
+   * @param changed Called whenever a module's entries change.
+   * @example
+   * ```ts
+   * import { LauncherEntries } from "@noldova/desktop.runtime";
+   *
+   * export function createEntries(changed: () => void): LauncherEntries {
+   *   return new LauncherEntries(["notes", "tasks"], changed);
+   * }
+   * ```
+   */
+  public constructor(order: readonly string[], changed: () => void);
+
+  /**
+   * The first ten entries, in the modules' order and then in each module's
+   * own, as `desktop.launcherEntries` reports them, with how many times they
+   * have changed.
+   */
+  public get report(): LauncherReport;
+
+  /**
+   * Replaces a module's entries with copies of these.
+   *
+   * @param owner The module's id.
+   * @param entries The module's entries; an empty list takes them away.
+   * @throws {ArgumentException} When an entry's wire form has more than 65,536
+   * characters by now; the list set before stays.
+   * @example
+   * ```ts
+   * import type { LauncherEntry } from "@noldova/desktop.protocol";
+   * import type { LauncherEntries } from "@noldova/desktop.runtime";
+   *
+   * export function offer(entries: LauncherEntries, entry: LauncherEntry): void {
+   *   entries.set("notes", [entry]);
+   * }
+   * ```
+   */
+  public set(owner: string, entries: readonly LauncherEntry[]): void;
+
+  /**
+   * Takes a module's entries away, as its runtime part deactivates.
+   *
+   * @param owner The module's id.
+   * @example
+   * ```ts
+   * import type { LauncherEntries } from "@noldova/desktop.runtime";
+   *
+   * export function clearNotes(entries: LauncherEntries): void {
+   *   entries.clear("notes");
+   * }
+   * ```
+   */
+  public clear(owner: string): void;
 }
 
 /**

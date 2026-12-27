@@ -274,6 +274,10 @@ export class Layout {
     return this.copy(this.docks.map(t => t.withVisibleTabs(registry)), this.middle.withVisibleTabs(registry)).withoutEmptyDocuments();
   }
 
+  public selectShown(from: Layout, registry: ViewRegistry): Layout {
+    return this.groups.reduce<Layout>((layout, t) => layout.withGroup(t.selectShown(from.group(t.id), registry)), this);
+  }
+
   public toJson(): JsonObject {
     return {
       [Resources.versionField]: Resources.layoutFormatVersion,

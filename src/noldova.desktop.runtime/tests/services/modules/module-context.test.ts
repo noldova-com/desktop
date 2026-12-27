@@ -15,7 +15,7 @@ import { setImmediate } from "node:timers/promises";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AppShortcut, AppShortcutList, AppWindow, AppWindowList, CommandRun, type Event, FailureCode, KeyChord, ModuleState, ModuleStatus, NotificationAction, NotificationPost, NotificationSeverity,
+import { AppShortcut, AppShortcutList, AppWindow, AppWindowList, CommandRun, type Event, FailureCode, KeyChord, LauncherEntry, ModuleState, ModuleStatus, NotificationAction, NotificationPost, NotificationSeverity,
   QualifiedName, ShellEvents, WaitingItem, WebViewAction, WebViewDownloadPermit, WebViewEvent, WebViewEventKind, WebViewEvents, WorkKind } from "@noldova/desktop.protocol";
 import {
   AgentControlException,
@@ -27,6 +27,8 @@ import {
   EventRegistry,
   EventWithdrawnException,
   type IToolDescriptor,
+  LauncherCommandNotAllowedException,
+  LauncherEntries,
   MethodFailureException,
   MethodRegistry,
   type ModuleContext,
@@ -184,6 +186,43 @@ export class ModuleContextTests {
     Assert.areEqual("A note needs a name", report.waiting.map(t => t.title).join(","));
     Assert.areEqual("notes calendar.open", `${refused.moduleId} ${refused.command}`);
     Assert.areEqual(0, work.report.waiting.length);
+  }
+
+  @TestMethod
+  public async offersItsLauncherEntriesUntilTheModuleStops(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const launcher = new LauncherEntries(["notes"], () => undefined);
+    const context = ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, launcher);
+
+    context.setLauncherEntries([ModuleContextTests.entry("notes.new", "notes.open"), ModuleContextTests.entry("notes.task", "tasks.open")]);
+    const offered = launcher.report.entries.map(t => t.name.text).join(",");
+    const foreign = Assert.throws(() => context.setLauncherEntries([ModuleContextTests.entry("tasks.new", "notes.open")]), ArgumentException);
+    const repeated = Assert.throws(() => context.setLauncherEntries([ModuleContextTests.entry("notes.new", "notes.open"), ModuleContextTests.entry("notes.new", "notes.open")]), ArgumentException);
+    const refused = Assert.throws(() => context.setLauncherEntries([ModuleContextTests.entry("notes.new", "calendar.open")]), LauncherCommandNotAllowedException);
+    const kept = launcher.report;
+    context[Symbol.dispose]();
+    const stopped = launcher.report;
+    context.setLauncherEntries([ModuleContextTests.entry("notes.new", "notes.open")]);
+
+    Assert.areEqual("notes.new,notes.task", offered);
+    Assert.isTrue(foreign.message.startsWith("The launcher entry tasks.new must be named after its module, notes."));
+    Assert.isTrue(repeated.message.startsWith("The launcher entry notes.new is in the list twice."));
+    Assert.areEqual("notes calendar.open", `${refused.moduleId} ${refused.command}`);
+    Assert.areEqual("2 1", `${kept.entries.length} ${kept.sequence}`);
+    Assert.areEqual("0 2", `${stopped.entries.length} ${stopped.sequence}`);
+    Assert.areEqual(2, launcher.report.sequence);
+  }
+
+  @TestMethod
+  public async checksAndTakesLauncherEntriesAlsoWhereNothingShowsThem(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
+
+    context.setLauncherEntries([ModuleContextTests.entry("notes.new", "notes.open")]);
+
+    Assert.throws(() => context.setLauncherEntries([ModuleContextTests.entry("tasks.new", "notes.open")]), ArgumentException);
   }
 
   @TestMethod
@@ -917,6 +956,10 @@ export class ModuleContextTests {
 
     Assert.areEqual("notes,notes,notes,notes,notes,notes,notes,notes,notes", refused.map(t => t.moduleId).join(","));
     Assert.areEqual(sent, sink.sent.length);
+  }
+
+  private static entry(name: string, command: string): LauncherEntry {
+    return new LauncherEntry(QualifiedName.parse(name), "New", new CommandRun(QualifiedName.parse(command), null));
   }
 
   private static post(kind: string, title: string, action: string | null): NotificationPost {

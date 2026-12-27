@@ -22,7 +22,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { CommandRun, Event, Failure, FileGrant, KeptText, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, KeptText, Notification, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
@@ -12604,10 +12604,10 @@ export declare class SenderPolicy {
 
 /**
  * Shows new notifications through the operating system while no Noldova Desktop Sample window is focused. A notification is new when
- * its sequence is above every one seen since the window last read the notifications, so it counts from the same point
+ * its sequence is above every one seen since the notifications were last read, by the window or, while none is open, by the tray, so it counts from the same point
  * as the window's toasts; while a window loads, broadcasts wait for its read. Updates, work in progress, notifications
  * from a muted module and those posted while Do not disturb is on for the device never show. An operating system notification closes
- * when its notification is dismissed or replaced, and a failure to show one is logged once.
+ * when its notification is dismissed or replaced, a click on it after that does nothing, and a failure to show one is logged once.
  */
 export declare class SystemNotifier {
   /**
@@ -12617,24 +12617,34 @@ export declare class SystemNotifier {
    * @param log Where the first failure to show a notification is written.
    * @param readIcon Gives the application icon's path for each notification.
    * @param isAnyWindowFocused Tells whether a Noldova Desktop Sample window has the focus.
-   * @param open Brings Noldova Desktop Sample forward and opens a clicked notification, by its id.
+   * @param open Brings Noldova Desktop Sample forward and opens a clicked notification, as the runtime last sent it.
    * @example
    * ```ts
    * import type { IMainProcessLog, INotificationHost } from "@noldova/desktop.electron";
    * import { SystemNotifier } from "@noldova/desktop.electron";
    *
    * export function create(host: INotificationHost, log: IMainProcessLog): SystemNotifier {
-   *   return new SystemNotifier(host, log, () => "/noldova-desktop/icon.png", () => false, t => console.log(t));
+   *   return new SystemNotifier(host, log, () => "/noldova-desktop/icon.png", () => false, t => console.log(t.id));
    * }
    * ```
    */
-  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string, isAnyWindowFocused: () => boolean, open: (id: string) => void);
+  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string, isAnyWindowFocused: () => boolean, open: (notification: Notification) => void);
+
+  /**
+   * Whether broadcasts wait for a read of the notifications, as they do until the first {@link begin} after a start, a reset or a hold.
+   */
+  public get isWaiting(): boolean;
 
   /**
    * The number to pass to {@link begin} for a read starting now; a reset or a hold changes it, so a read started before
    * them is ignored.
    */
   public get epoch(): number;
+
+  /**
+   * The number of the runtime connection; only a reset changes it, so an answer from an earlier connection is ignored.
+   */
+  public get connection(): number;
 
   /**
    * Forgets the runtime's notifications and closes those shown, when the runtime connection ends or starts again.
@@ -12651,7 +12661,8 @@ export declare class SystemNotifier {
   public reset(): void;
 
   /**
-   * Holds broadcasts while a window loads, until its read of the notifications answers.
+   * Holds broadcasts until a read of the notifications started after it answers, as while a window loads or once the last
+   * one closed before its read answered.
    *
    * @example
    * ```ts
@@ -12680,6 +12691,24 @@ export declare class SystemNotifier {
    * ```
    */
   public begin(epoch: number, device: string, sequence: number): void;
+
+  /**
+   * Goes on after a read that no window made. It shows what came after the last notification seen on this connection, also when
+   * the read already holds it. Without one it starts from the read, as {@link begin} does.
+   *
+   * @param epoch The {@link epoch} when the read started.
+   * @param device This device's id, to know when its Do not disturb is on.
+   * @param sequence The sequence the read returned.
+   * @example
+   * ```ts
+   * import type { SystemNotifier } from "@noldova/desktop.electron";
+   *
+   * export function goOn(notifier: SystemNotifier, device: string, sequence: number): void {
+   *   notifier.resume(notifier.epoch, device, sequence);
+   * }
+   * ```
+   */
+  public resume(epoch: number, device: string, sequence: number): void;
 
   /**
    * Follows a broadcast of the runtime's notifications.

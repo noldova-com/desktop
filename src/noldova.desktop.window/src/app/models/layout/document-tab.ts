@@ -27,7 +27,7 @@ export class DocumentTab extends Tab {
   }
 
   public override isAvailable(registry: ViewRegistry): boolean {
-    return registry.hasDocument(this.name);
+    return registry.showsDocument(this.name);
   }
 
   public override isRenamable(registry: ViewRegistry): boolean {

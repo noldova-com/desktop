@@ -608,6 +608,57 @@ describe("LayoutService", () => {
     expect(service.layout().toolbars.isEmpty).toBe(true);
   });
 
+  for (const isMoved of [false, true])
+    it(`selects and saves the tab active most recently that shows once the active one ${isMoved ? "moves to another group" : "closes"}, passing over one whose module is absent, which keeps its place`, async () => {
+      const { plan, todo, settings } = LayoutFixture;
+      const absent = new DocumentTab("clock.page", "1");
+      await loadAsync(Layout.createDefault(registry).openDocument(plan).openDocument(todo).openDocument(absent).openDocument(settings));
+
+      if (isMoved)
+        service.place(settings, new SplitDropTarget(0, PanelEdge.Right));
+      else
+        service.close(settings);
+      const group = service.layout().groupOf(todo);
+      vi.runOnlyPendingTimers();
+      await service.saveAsync();
+      const saved = LayoutReader.read(await store.readAsync());
+
+      expect([group?.active, group?.tabs.map(t => t.key)]).toEqual([todo, [plan, todo, absent].map(t => t.key)]);
+      expect(service.activeAfterClose(group?.id ?? 0)).toEqual(todo);
+      expect(saved.groupOf(todo)?.active?.key).toBe(todo.key);
+    });
+
+  for (const isMoved of [false, true])
+    it(`selects and saves the next tab that shows once the one shown in an absent active tab's place ${isMoved ? "moves to another group" : "closes"}, and keeps the absent one`, async () => {
+      const { plan, todo } = LayoutFixture;
+      const absent = new DocumentTab("clock.page", "1");
+      await loadAsync(Layout.createDefault(registry).openDocument(plan).openDocument(todo).openDocument(absent));
+
+      if (isMoved)
+        service.place(todo, new SplitDropTarget(0, PanelEdge.Right));
+      else
+        service.close(todo);
+      const group = service.layout().groupOf(plan);
+      vi.runOnlyPendingTimers();
+      await service.saveAsync();
+      const saved = LayoutReader.read(await store.readAsync());
+
+      expect([group?.active, group?.tabs.map(t => t.key)]).toEqual([plan, [plan, absent].map(t => t.key)]);
+      expect(service.activeAfterClose(group?.id ?? 0)).toEqual(plan);
+      expect(saved.groupOf(plan)?.active?.key).toBe(plan.key);
+    });
+
+  it("keeps an absent active tab selected when a tab behind the one shown in its place closes", async () => {
+    const { plan, todo } = LayoutFixture;
+    const absent = new DocumentTab("clock.page", "1");
+    await loadAsync(Layout.createDefault(registry).openDocument(plan).openDocument(todo).openDocument(absent));
+
+    service.close(plan);
+
+    expect(service.layout().groupOf(todo)?.active?.key).toBe(absent.key);
+    expect(service.layout().withVisibleTabs(registry).groupOf(todo)?.active).toEqual(todo);
+  });
+
   it("closes several tabs at once, passing over a tab that is not open, and drops the closed documents' looks", async () => {
     await loadAsync(prepared());
     const labels = TestBed.inject(TabLabelService);

@@ -148,12 +148,21 @@ export class TabGroup extends LayoutNode {
 
   public override withVisibleTabs(registry: ViewRegistry): TabGroup | null {
     const available = this.tabs.filter(t => t.isAvailable(registry));
-    const [first] = available;
+    const last = available.at(-1);
     if (available.length === this.tabs.length)
       return this;
-    if (Object.isUndefined(first))
+    if (Object.isUndefined(last))
       return this.emptied();
-    return this.copy(available, available.find(t => t.equals(this.active)) ?? first, available.find(t => t.equals(this.preview)) ?? null);
+    return this.copy(available, this.nextAfter(this, this.active, available) ?? last, available.find(t => t.equals(this.preview)) ?? null);
+  }
+
+  public selectShown(from: TabGroup | null, registry: ViewRegistry): TabGroup {
+    const shown = from?.withVisibleTabs(registry)?.active ?? null;
+    if (Object.isNull(from) || Object.isNull(shown) || Object.isNull(this.active) || this.has(shown) || !from.has(this.active) || this.active.isAvailable(registry))
+      return this;
+    const available = this.tabs.filter(t => t.isAvailable(registry));
+    const next = this.nextAfter(from, shown, available) ?? available.at(-1);
+    return Object.isUndefined(next) ? this : this.activate(next);
   }
 
   public override arrange(bounds: Bounds, side: DockSide | null, frames: GroupFrame[]): void {
@@ -169,6 +178,11 @@ export class TabGroup extends LayoutNode {
       ...(preview < 0 ? {} : { [Resources.previewField]: preview }),
       ...(this.recent.length < 2 ? {} : { [Resources.recentField]: this.recent.map(t => this.tabs.findIndex(u => u.equals(t))) })
     };
+  }
+
+  private nextAfter(from: TabGroup, left: Tab | null, available: readonly Tab[]): Tab | undefined {
+    const later = from.tabs.slice(from.tabs.findIndex(t => t.equals(left)));
+    return [...this.recent, ...later].find(t => available.some(u => u.equals(t)));
   }
 
   protected copy(tabs: readonly Tab[], active: Tab | null, preview: Tab | null): TabGroup {

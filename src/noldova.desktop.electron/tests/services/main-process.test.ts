@@ -982,7 +982,7 @@ export class MainProcessTests {
     const window = MainProcessStartFixture.firstWindow(electron);
     await MainProcessStartFixture.showAsync(electron, "linux", window);
     await MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("linux"), "desktop.notifications", {});
-    fixture.send("notifications", { notifications: [MainProcessTests.wireNotification(1, "Alarm")], quietDevices: [], mutedModules: [], sequence: 1 });
+    fixture.send("notifications", { notifications: [TrayFixture.opening(1, "Alarm")], quietDevices: [], mutedModules: [], sequence: 1 });
     window.isMinimizedNow = true;
     const calls: string[] = [];
     const clicks = [() => electron.notifications.created[0]?.click(), () => fixture.click("Alarm"), () => fixture.click("Open Noldova Desktop Sample"), () => electron.app.emit("second-instance")];
@@ -994,8 +994,29 @@ export class MainProcessTests {
     }
 
     Assert.areEqual("restore,focus|restore,show,focus|restore,show,focus|restore,show,focus", calls.join("|"));
-    Assert.areEqual(JSON.stringify([["desktop:notificationOpened", "1"], ["desktop:notificationOpened", "1"]]),
-      JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:notificationOpened")));
+    const command = { name: "clock.open", arguments: { alarm: "Alarm" } };
+    const taken = [await MainProcessTests.takeCommandAsync(electron), await MainProcessTests.takeCommandAsync(electron), await MainProcessTests.takeCommandAsync(electron)];
+    Assert.areEqual(JSON.stringify([command, command, null]), JSON.stringify(taken));
+  }
+
+  @TestMethod
+  public async runsTheCommandATrayRowHasNowWhenOnlyThatChanged(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    const { electron } = fixture;
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "win32", window);
+    const posts = [{ name: "clock.open", arguments: { alarm: "Old" } }, { name: "clock.open", arguments: { alarm: "New" } }, undefined, { name: "clock.edit", arguments: {} }];
+    const taken: unknown[] = [];
+
+    for (const open of posts) {
+      const post = { kind: "clock.alarm", title: "Alarm", severity: "Info", actions: [], ...Object.isUndefined(open) ? {} : { open } };
+      fixture.send("notifications", { notifications: [{ ...TrayFixture.notification(1, "Alarm"), post }], quietDevices: [], mutedModules: [], sequence: 1 });
+      fixture.click("Alarm");
+      taken.push(await electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent("win32")));
+    }
+
+    Assert.areEqual(JSON.stringify([posts[0], posts[1], null, posts[3]]), JSON.stringify(taken));
   }
 
   @TestMethod
@@ -2342,7 +2363,7 @@ export class MainProcessTests {
     const launcher = new FakeRuntimeLauncher(connection);
     const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
     const window = MainProcessStartFixture.firstWindow(electron);
-    const later = MainProcessTests.wireNotification(2, "Later");
+    const later = TrayFixture.opening(2, "Later");
     await MainProcessStartFixture.showAsync(electron, "linux", window);
 
     launcher.listener?.onEvent(new Event(ShellEvents.notifications, { notifications: [early], quietDevices: [], mutedModules: [], sequence: 1 }));
@@ -2356,7 +2377,7 @@ export class MainProcessTests {
     Assert.areEqual("Later", electron.notifications.created.map(t => t.title).join(","));
     Assert.isTrue(String(electron.notifications.created[0]?.options.icon).endsWith("icon-dark-512.png"));
     Assert.areEqual("restore,focus", window.calls.filter(t => t === "restore" || t === "focus").join(","));
-    Assert.areEqual(JSON.stringify([["desktop:notificationOpened", "2"]]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:notificationOpened")));
+    Assert.areEqual(JSON.stringify({ name: "clock.open", arguments: { alarm: "Later" } }), JSON.stringify(await MainProcessTests.takeCommandAsync(electron)));
   }
 
   @TestMethod
@@ -2764,7 +2785,7 @@ export class MainProcessTests {
     electron.ipcMain.send("desktop:ready", MainProcessStartFixture.trustedEvent("linux"), MainProcessStartFixture.APPEARANCE);
     await Condition.waitAsync(() => window.isShown);
 
-    Assert.areEqual("desktop.agentControl,desktop.readSetting", connection.calls.filter(t => !t.startsWith("desktop.app") && !["desktop.awake", "desktop.mainWindowChanged", "desktop.readWebViewBlockedPorts", "desktop.webViewPortsBlocked", "desktop.windowKeys"].includes(t)).join(","));
+    Assert.areEqual("desktop.agentControl,desktop.readSetting", connection.calls.filter(t => !t.startsWith("desktop.app") && !["desktop.awake", "desktop.launcherEntries", "desktop.mainWindowChanged", "desktop.readWebViewBlockedPorts", "desktop.webViewPortsBlocked", "desktop.windowKeys"].includes(t)).join(","));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "This device's identity could not be read, so window bounds are not kept:").length);
   }
 
@@ -3421,6 +3442,10 @@ export class MainProcessTests {
 
   private static quitQuestions(window: FakeMainProcessWindow): unknown[] {
     return window.webContents.sent.filter(t => t[0] === "desktop:quitQuestion").map(t => t[1]);
+  }
+
+  private static async takeCommandAsync(electron: FakeElectron): Promise<unknown> {
+    return await electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent("linux"));
   }
 
   private static wireNotification(id: number, title: string): JsonObject {

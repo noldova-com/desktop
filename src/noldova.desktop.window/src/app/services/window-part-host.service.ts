@@ -679,6 +679,7 @@ export class WindowPartHostService implements IWindowPartHost {
     const failed = failures.flatMap(t => t.viewNames.map(u => ({ name: u, failure: t })));
     for (const view of failed)
       this.labels.register(view.name, new TabLabel(view.failure.displayName, view.failure.glyph));
+    this.labels.setAbsentDocuments(new Map(failures.flatMap(t => t.documentNames.map((u): [string, TabLabel] => [u, new TabLabel(t.displayName, t.glyph)]))));
     const widths = new Map<string, number>();
     for (const contribution of [...views, ...this.activations.flatMap(t => t.context.documents)])
       if (!Object.isNull(contribution.preferredWidth))
@@ -692,7 +693,8 @@ export class WindowPartHostService implements IWindowPartHost {
       widths,
       this.hostLayout.collapsedDocks,
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.showsWorkDot).map(u => u.name))),
-      declared.flatMap(t => t.tabRowPlace ?? [])));
+      declared.flatMap(t => t.tabRowPlace ?? []),
+      new Set(failures.flatMap(t => t.documentNames))));
   }
 
   private createPartInjector(context: IWindowPartContext, isActiveDocument: Signal<boolean>): Injector {
@@ -1098,8 +1100,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private describeFailure(status: ModuleStatus, isTurnedOff: boolean): ModuleFailure {
     const source = this.sources.find(t => t.moduleId === status.id);
     const isOff = status.state === ModuleState.Off;
-    const keepsDocuments = isOff || status.state === ModuleState.Unavailable;
-    return new ModuleFailure(status.id, status.displayName, status.state, status.cause, source?.viewNames ?? [], keepsDocuments ? source?.documentNames : [],
+    return new ModuleFailure(status.id, status.displayName, status.state, status.cause, source?.viewNames ?? [], isTurnedOff ? source?.documentNames : [],
       isOff ? status.switchSetting : null, isTurnedOff, status.restorableFrom);
   }
 

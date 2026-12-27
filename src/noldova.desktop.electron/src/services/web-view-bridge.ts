@@ -20,6 +20,7 @@ import {
   WebViewCommand,
   type WebViewDeclaration,
   type WebViewEvent,
+  WebViewEventKind,
   WebViewFailure,
   WebViewFailureKind
 } from "@noldova/desktop.protocol";
@@ -55,6 +56,8 @@ export class WebViewBridge {
   public readonly downloads: WebViewDownloadRegistry;
   public readonly sessions: WebViewSessionStore;
   private readonly process: IMainProcessEnvironment;
+  private readonly isMac: boolean;
+  private readonly showApp: () => void;
   private readonly windows: WindowRegistry;
   private readonly runtime: RuntimeCaller;
   private readonly log: MainProcessLog;
@@ -66,6 +69,8 @@ export class WebViewBridge {
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
     isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice, toolsPlace: LocalWindowStateStore) {
     this.process = options.process;
+    this.isMac = options.settings.isMac;
+    this.showApp = () => options.electron.app.show();
     this.windows = windows;
     this.runtime = runtime;
     this.log = options.log;
@@ -149,6 +154,17 @@ export class WebViewBridge {
 
   private sendEvent(windowId: number, event: WebViewEvent): void {
     this.windows.sendTo(windowId, Resources.webViewEventChannel, event.toJson());
+    if (event.kind === WebViewEventKind.PictureInPicture && event.details[Resources.isAskedBackField] === true)
+      this.comeForward(windowId);
+  }
+
+  private comeForward(windowId: number): void {
+    const open = this.windows.find(windowId);
+    if (Object.isNull(open) || open.window.isFocused())
+      return;
+    if (this.isMac)
+      this.showApp();
+    open.comeForward();
   }
 
   private fillScreen(windowId: number, isFullScreen: boolean): void {

@@ -163,6 +163,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Each open tab has one live view, made the first time the tab shows and kept until the tab closes or its window part deactivates, so typed text, a selection or a scroll position stays when the person switches tabs, moves a tab or collapses its dock.
   A view behind another tab of its group stays in the page, hidden by `visibility` and `opacity` and inert, so it takes no pointer or focus and a module's web view keeps its page; a view with a web view whose tab moves to another group or a dock never leaves the page, so its web view keeps its page there too; any other view that moves, and one that goes into a dialog or whose dock collapses, leaves the page until it shows in its new place, where a web view gets a new page, which after a dialog restores its form fields and scroll but not its script's state, as [WEB-VIEWS.md](WEB-VIEWS.md#the-window-bridge) says, and after a collapse loads its address again.
   A tab left for one whose content hasn't loaded yet, such as one shown for the first time, stays in sight, its web view included, until that content renders, and goes in the frame that draws it, so a switch never shows an empty group; after a second without that content, it goes and the group shows the new tab as it loads.
+  That is so too for a tab that closes as it's left, such as a preview that the next one replaces: its view, and the web view in it, go for good only once the next tab's content renders, or after that second.
+  A closed tab that opens again in that time gets a new view.
+  Where tabs change faster than they load, the last one that had loaded stays in sight.
   Such a view, and any view behind another tab, is `aria-hidden` as well as inert, so neither assistive technology nor a test's role query finds its fields, even while it stays in sight under the tab that replaced it.
 - A page's components read signals of `WindowPartTokens`: `shown`, true while the page is in view, so a hidden page can pause its timers and stop its endless animations, and `activeDocument`, true while the page is the window's active document, the active tab of the active document group.
   With documents side by side in several groups, each is shown and only one is the active document; the signal follows the active group as the person moves between groups by pointer or by keyboard, and as a saved layout restores, so a module that keeps one current item for the window, such as a selected record another of its views highlights, follows the person rather than the page that showed last.
@@ -219,6 +222,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Before any view closes, the reset runs the save steps of each part that owns one of those views, as on closing, and again for a view opened while they run; a step that rejects leaves the layout as it was, with a notification naming the module, so the person can reset again once it saves.
   The reset saves at most three times: when the third pass's save steps open another view still, it stops as if a step had rejected, naming the module that owns that view.
 - The saved layout restores the person's workspace, its toolbars, each view's and document's toolbar band and its docks, without opening unrelated content as a side effect, and keeps the place of a tab whose module is absent.
+  Such a tab doesn't show, and the tab commands, a drop and the focus after a close go by the tabs that show: no command selects, passes or closes it, and Move to lists and numbers the groups that show.
+  When the active tab closes or moves away, the most recently active tab that shows becomes active, and is saved so.
+  The same holds for the tab that shows in the place of an absent active one.
   A tab saved under a document's former name reopens as that document, as [MODULES.md](MODULES.md#former-names) says.
   It keeps each open document's title, so a restored or background tab shows its title before its module titles it again; a title the module gives wins.
   Documents the person, the shell or a module asks for while the saved layout loads open once it has loaded, in the order they were asked for, so the last one asked for ends in front, as when the layout was already there.
@@ -339,7 +345,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A pane that [moves through its own history](WEB-VIEWS.md#back-and-forward-in-a-pane), such as a browser's, takes the mouse's back and forward buttons over it and the keys of Back and Forward while it has the focus; the buttons do nothing anywhere else.
   Back and Forward skip a place whose view has no listener, whose instance's tab is closed or that its part forgot with `forgetPlace`, drop a module's places when its part deactivates, and step from a place back to the document shown under it, though that document is the active one.
   A document closed since, by the person, by its part or by the next preview, stays a place: going to it opens it again as a preview with the title and breadcrumb it last had.
-  They skip a document its part forgot and one whose module no longer offers it.
+  They skip a document its part forgot, one whose module no longer offers it, and a closed one whose module is off.
   Their keys are Alt+Left and Alt+Right on Windows and Linux, and Cmd+[ and Cmd+] on macOS, where Option+Left moves by a word in text.
 - A menu row shows its command's title and icon, unless it gives its own: a declared item may give a label, and a row a window part supplies to a dynamic group, a `MenuRowContribution`, a label and a Material Symbols icon, which it shows in a menu, a submenu, a tab row's buttons, a toolbar and search.
   A choice shows its place's checked row's title and icon, or its place's title and icon when no row is checked, and its place's icon when the checked row has none.
@@ -421,8 +427,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A query that starts with `>` searches the commands alone, for the text after it; `>` alone lists the recent commands, then every other command by title.
 - Up and Down move the selection and Enter opens the selected row; the footer says so, with "Type > for commands only" at its end.
 - Noldova Desktop's own sources come last, Commands and then Settings.
+  Settings lists what Settings offers at that moment, so a setting it leaves out isn't found, and an open search follows each change of it.
   Commands lists every enabled command and the main menu's rows; its recent items are the commands last run from the search, as many as the shared setting `desktop.recentCommandCount` asks, 5 by default.
   Settings lists every setting the Settings page shows, has no recent items, and opening one opens Settings at that setting.
+  A result whose setting is gone by then opens its page alone, and the one for the key bindings puts the focus on the first command's key.
 
 ### Search sources
 
@@ -450,6 +458,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A source whose call rejects shows no group and no count, and its failure goes to the window's log; the other sources never wait for a late or failed one.
   The palette tells its quick input, as `itemsQuery`, the text as typed that its rows answer: that text once the list holds the first answer with a match for its query, or once every source has answered or failed with none, so Enter pressed while a new query loads waits only until then and opens the row then selected, such as the Best match, even while a late source is still answering.
   When Noldova Desktop's commands change while the palette is open, such as when the window's start ends, the palette asks Commands again for the open query and its recent items, and shows the newest answer, dropping an older one that comes later; a module's source is asked once per query.
+  Under a source's filter only that source counts for this, so Enter waits for it even when another source already has a match.
+  Choosing another filter, or the source going away, also when another of its name takes its place, drops an Enter that still waits.
+  A source that comes while the palette is open, such as when its module loads late, is asked at once for the open query and its recent items.
 
 ## Settings and modules
 
@@ -465,7 +476,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Until the part registers it, the page shows the kit's spinner, and a page the active part never registered doesn't show; while the module is failed or blocked, or when its component fails to load, which the window reports, the page shows the module's failure card, and while the module is off or unavailable the page doesn't show.
   The settings of the modules that depend on its module and name the page's title as their `page` show after the component, in their groups, as on any page.
   Searching matches the page's title and those settings, and its result opens the page and shows the settings that match; `desktop.openSettings` with `{ "page": <name or title> }` opens Settings on a page.
-  With `"setting": <name>` beside `page`, it opens the page at that setting, brings it into view, marks it as a found one and puts the focus on its control; without `page`, `setting` does nothing.
+  With `"setting": <name>` beside `page`, it opens the page at that setting, brings it into view, marks it as a found one and puts the focus on its control, never on its Reset, or on the page list when the control can't take it; without `page`, `setting` does nothing.
   A page also gives Settings search the rows it draws itself, so a search finds them as it finds settings.
   The part gives them with its context's `setSettingsRows(page, rows)`, where `page` is a page its module declares and `rows` replaces the page's whole list, an empty list clearing it.
   Each row is a `SettingsRow(id, title, description?)`: `id` is unique on the page, written like a setting's name with the module's prefix, such as `notes.sync.runNow`, and `title` and the optional `description` are the text the row shows.
@@ -520,7 +531,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   While a module is failed or blocked, a status bar item opens it; a failed module's views keep their places and say why it didn't start, and nothing retries.
   A view or document whose component fails to load shows its module's failure card in its place, saying its page could not be loaded, and the window reports the failure once; a shell page that fails to load stays empty, and the window reports it once.
   An off module, as [MODULES.md](MODULES.md#lifecycle) says, shows as off, its views and documents keep their places, their tabs marked off rather than failed, and say it is off, with its setting's checkbox to turn it on where a failed view gives its cause, and no status bar item calls for it.
-  A module that depends on it, directly or through other blocked modules, is blocked by it and says so, but its tabs are marked off too, and no status bar item calls for it, since the person turned it off.
+  A module that depends on it, directly or through other blocked modules, is blocked by it and says so, but its tabs, its documents' included, are marked off too, and no status bar item calls for it, since the person turned it off.
   The window writes one change to a switch at a time, in the order they were made, so a change still saving its modules before it turns them off never writes over a later one.
   The Modules document gives every module that has a switch setting its checkbox, on or off, under Switch.
   A module unavailable on the platform, as [MODULES.md](MODULES.md#lifecycle) says, shows as unavailable with its cause, its icon muted as an off module's, with no Switch, no Copy details and no Open log folder; it and the modules it blocks are marked off rather than failed, and no status bar item calls for them, since nothing can make it run there.
@@ -586,6 +597,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Launching the app again on Windows or Linux opens a new window, 32 pixels down and right of the window focused last, or at the default place while none is open.
   On macOS, launching it again, or clicking its Dock icon, brings the window focused last forward, or opens the listed windows while none is open, as before.
 - The app's launcher entries offer New window too: on Windows, the taskbar's jump list has a New window task, which runs the app's program, with the switches it started with, and `--new-window`; on macOS, the Dock icon's menu has New Window; on Linux, the `.desktop` file has a New Window action, which runs the program with `--new-window`, from its install folder in the Debian package and through `AppRun` in the AppImage.
+  On macOS, the Dock icon's menu also lists the entries the app's modules offer, below New Window, while the app runs, as [Tray](#tray) says of its own menu, without their images.
   A launch with `--new-window` opens a new window as any later launch does, and the first start opens its listed windows; an app that keeps one window gets no entry, and its jump list is cleared at start.
 - A path given at launch opens in a window: on Windows and Linux, the first positional argument on the command line, resolved against the folder the launch ran in, with the app's folder skipped in development; on macOS, a path macOS asks the app to open, such as a file dropped on its Dock icon, since its command line carries the system's own switches.
   A later launch's path, and a path macOS gives once the app has started, go to the new window it opens; the first start's path, and those macOS gives before the windows open, go to the window it restores last, and any further ones each to a new window.
@@ -724,7 +736,10 @@ A web view needs no layer: it is a part of the page.
   At most three stand at once; one that waits is left out when it was read or silenced before there is room.
   Information and success close after 8 seconds, counted again when a new notification with the same key takes the place, and not while the pointer or the keyboard is on them.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
-  Clicking it brings the window focused last forward and runs the notification's command in that window.
+  Clicking it brings the window focused last forward and runs the notification's command in that window, or in a new window once its modules are ready when none is open.
+  Clicks here and in the tray run one at a time, as [Tray](#tray) says.
+- While no window is open, the main process reads the notifications once the runtime connects, again each second while that read fails, and shows those posted after it; those it already holds only stand in the list.
+  When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.
 - Every notification stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
 
@@ -745,6 +760,8 @@ A web view needs no layer: it is a part of the page.
   The row goes as soon as the module takes it back; a click that comes later than that runs the command all the same, so the command only shows something and answers nothing, and one that no module offers any more does nothing.
   The running work is one disabled row that counts it by kind, such as "35 commands and 2 replies running", and while none is counted the menu has no such row.
   A module names the kind when it begins the work; work without one counts as a task, and work begun with `null` isn't counted in the row, the icon or the tooltip, while the question asked before quitting still lists it.
+  A module offers entries of its own, such as a new terminal with one of the shells the computer has, through its runtime context's `setLauncherEntries`, each with a title, a command and, if it has one, an image; [RUNTIME.md](RUNTIME.md#work-and-quitting) says what a list may hold.
+  They stand below the notifications, and a click runs the entry's command the way a click on what waits does.
   A click on an unread notification opens it the same way, in a new window when none is open.
   The window comes to the front with the keyboard focus, whether it was behind another app's, hidden or minimized.
   A Wayland desktop lets an app bring its own window forward only with an activation token, which the tray's click doesn't carry, so there the main process hides the window and shows it again unless it's focused: it keeps its size, or stays maximized or in full screen.
@@ -754,11 +771,13 @@ A web view needs no layer: it is a part of the page.
 - An app lists the menu's items in its build's `desktop.product.tray`, as [BUILD.md](BUILD.md) says, and without a list its menu is the one above.
   A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window and Quit, and the work item's `text` is the row shown while none is counted, which the menu otherwise leaves out.
   `newWindow`, New window, opens another window, as [Several windows](#several-windows) says, and only an app whose `manyWindows` is `true` may list it.
+  `entries`, the modules' own entries, shows a row for each, and a list without it shows none of them.
   `agents`, Stop agents, is an item only of an app that names a permissions module.
   Stop agents and Do not disturb take `text` for the label of their usual state, Stop agents and Turn on Do not disturb, and `toggledText` for the label once switched, Resume agents and Turn off Do not disturb; each replaces only its own label, and a refused stop key's hint still follows the label.
-  The notifications' rows keep the posts' titles.
+  The notifications' and the entries' rows keep their own titles.
   A command item runs its module's command through the runtime, as the command palette does, and a list item the window doesn't know, such as a command that isn't a module's qualified name, is left out.
   An item's `icon` shows beside its label, and on Windows and Linux its `iconDark` while the app's theme is dark; on macOS a template image follows the menu's colours.
+  An entry with an image of its own shows that instead of the item's `icon`.
   A separator at either end of the menu or next to another one is left out, so an item that shows no row, such as the notifications while none is unread, leaves no doubled line.
   The main process takes the stop key system-wide only when the list holds `agents`; the key works inside the app either way.
 - While a downloaded update is ready, the menu starts with Restart to update, naming the version, which restarts through the same path and checks as the status bar's `desktop.restartToUpdate`, and the tooltip says that an update is ready; the item goes when no update is ready.
