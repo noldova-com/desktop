@@ -131,7 +131,7 @@ export class TrayRefresherTests {
   }
 
   @TestMethod
-  public async showsTheWorkReadAtTheConnectionWhenTheLastWindowClosesBeforeItAnswers(): Promise<void> {
+  public async showsWhatWaitsReadAtTheConnectionWhenTheLastWindowClosesBeforeItAnswers(): Promise<void> {
     const fixture = new TrayFixture("win32");
     const work = Promise.withResolvers<Response>();
     fixture.connection.deferred.set("desktop.work", () => work.promise);
@@ -139,9 +139,9 @@ export class TrayRefresherTests {
     await Condition.waitAsync(() => fixture.connection.calls.includes("desktop.work"));
 
     MainProcessStartFixture.firstWindow(fixture.electron).destroy();
-    work.resolve(Response.success("r", { descriptions: ["Backing up"], sequence: 1 }));
+    work.resolve(Response.success("r", { descriptions: [], sequence: 1, waiting: [TrayFixture.waiting("Which logo?")] }));
 
-    await Condition.waitAsync(() => fixture.rows.some(t => t.includes("Backing up")));
+    await Condition.waitAsync(() => fixture.rows.some(t => t.includes("Which logo?")));
   }
 
   private static async closeWhileReadingAsync(isTrayFirst: boolean): Promise<string> {
