@@ -31,7 +31,8 @@ class WorkerPreload {
   }
 
   private static run(script: string): void {
-    electron.contextBridge.executeInMainWorld({ func: Reflect.construct(Function, [script]) });
+    const made: object = { func: Reflect.construct(Function, [script]) };
+    electron.contextBridge.executeInMainWorld({ func: Reflect.get(made, "func") });
   }
 }
 
