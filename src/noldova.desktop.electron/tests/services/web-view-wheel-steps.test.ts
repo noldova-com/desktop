@@ -12,6 +12,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { IWebViewWheelTurn } from "../../src/interfaces/i-web-view-wheel-turn.js";
 import { Resources } from "../../src/resources.js";
 import { WebViewWheelSteps } from "../../src/services/web-view-wheel-steps.js";
+import { CountedWheelTurn } from "../fixtures/counted-wheel-turn.fixture.js";
 import { FakeWheelPage } from "../fixtures/fake-wheel-page.fixture.js";
 import { WheelRecording } from "../fixtures/wheel-recording.fixture.js";
 
@@ -136,7 +137,7 @@ export class WebViewWheelStepsTests {
     return this.steps.count({ down, notches: -3 * down / 120, ratio: zoom, isNew }, zoom);
   }
 
-  private play(name: string): readonly { readonly time: number; readonly down: number; readonly step: number }[] {
+  private play(name: string): readonly CountedWheelTurn[] {
     const page = new FakeWheelPage();
     page.hold(true);
     let last = 0;
@@ -148,7 +149,7 @@ export class WebViewWheelStepsTests {
       page.turn(time, { deltaY: down, wheelDeltaY: -3 * down, metaKey: hasCmd, cancelable: isFree });
       return page.told.slice(heard).map(t => {
         const turn: IWebViewWheelTurn = JSON.parse(t);
-        return { time, down, step: this.steps.count(turn, 1) };
+        return new CountedWheelTurn(time, down, this.steps.count(turn, 1));
       });
     });
   }

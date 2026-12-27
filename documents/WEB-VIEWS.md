@@ -379,7 +379,8 @@ A page that asks for full screen, such as from a video's button, fills the displ
     A scroll that began with Cmd leaves the page where it is until it ends, even if Cmd goes up before.
   - A wheel that tells its notches steps once for each.
     One that tells only a distance, as a wheel that turns smoothly and a trackpad do, steps once for each 100 pixels, the first time after 50.
-    What is left counts on, also in the next scroll, so a slow or short scroll isn't lost; the other way, a step comes after 50 pixels again.
+    What is left counts on, also in the next scroll, so a slow or short scroll isn't lost.
+    The other way uses up first what is left, so a step back comes after 50 to 100 pixels.
   - One turn that the page hears steps once at most, however far it goes, as with Ctrl on Windows and Linux.
     A page that is busy after a step gets the turns that came meanwhile as one, so several notches can then step once.
   - The engine doesn't tell when the fingers lift, so a scroll that goes on by itself for a while zooms on too, up to the limit after a fast flick.
