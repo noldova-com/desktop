@@ -35,7 +35,8 @@ export class LauncherImage {
 
   private static hasWholeChunks(bytes: readonly number[]): boolean {
     let start = Resources.pngSignatureLength;
-    let hasData = false;
+    let dataEnd = 0;
+    let dataLength = 0;
     while (start + Resources.pngChunkFrameLength <= bytes.length) {
       const length = LauncherImage.readNumber(bytes, start);
       const end = start + Resources.pngChunkFrameLength + length;
@@ -43,8 +44,15 @@ export class LauncherImage {
         return false;
       const type = LauncherImage.readNumber(bytes, start + 4);
       if (type === Resources.pngEndChunk)
-        return hasData && end === bytes.length;
-      hasData ||= type === Resources.pngDataChunk && length > 0;
+        return dataLength > 0 && length === 0 && end === bytes.length;
+      if (type === Resources.pngHeaderChunk && start > Resources.pngSignatureLength)
+        return false;
+      if (type === Resources.pngDataChunk) {
+        if (dataEnd > 0 && dataEnd !== start)
+          return false;
+        dataEnd = end;
+        dataLength += length;
+      }
       start = end;
     }
     return false;

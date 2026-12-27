@@ -3583,8 +3583,10 @@ export declare class LauncherEntry {
    * @param title What the row says.
    * @param open The command that choosing the row runs in a window.
    * @param image The row's icon, a whole PNG of 16 by 16 pixels and at most
-   * 16,384 bytes as a data URL; `null`, the default, for none. Each chunk's
-   * checksum must be right, and one must hold image data.
+   * 16,384 bytes as a data URL; `null`, the default, for none. Checked are
+   * the size, each chunk's checksum, one header, image data in chunks that
+   * follow each other, and an empty end chunk as the last bytes. The pixels
+   * aren't decoded, so a module gives an image that opens.
    * @throws ArgumentException synchronously when the title is null, empty or
    * whitespace only, the image isn't such a data URL, or the entry's wire form,
    * its command's arguments included, has more than 65,536 characters.
