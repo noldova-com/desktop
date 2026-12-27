@@ -779,6 +779,36 @@ describe("SettingsComponent", () => {
     expect(settings.calls).toEqual(["set desktop.mutedModules [\"notes\"]"]);
   });
 
+  it("keeps both of two quick changes to a list while the first is still on its way, and shows what is stored again when a change fails", async () => {
+    render();
+    await page.getByRole("treeitem", { name: "Notifications", exact: true }).click();
+    fixture.detectChanges();
+    const boxes = (): boolean[] => [...DomFixture.one(element(), "[data-setting='desktop.mutedModules']").querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map(t => t.checked);
+    let release: () => void = () => undefined;
+    settings.held = new Promise<void>(resolve => {
+      release = resolve;
+    });
+
+    await page.getByRole("checkbox", { name: "Notes notifications" }).click();
+    fixture.detectChanges();
+    await page.getByRole("checkbox", { name: "Reminder notifications" }).click();
+    fixture.detectChanges();
+    const waiting = boxes();
+    release();
+    await vi.waitFor(() => expect(settings.values().get("desktop.mutedModules")).toHaveLength(2));
+    await fixture.whenStable();
+    const stored = boxes();
+    settings.held = null;
+    settings.failure = new Error("The disk is full.");
+    await page.getByRole("checkbox", { name: "Notes notifications" }).click();
+    await vi.waitFor(() => expect(errors).toEqual([settings.failure]));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(settings.calls.map(t => t.split(" ").at(-1))).toEqual(["[\"notes\"]", "[\"notes\",\"reminder\"]", "[\"reminder\"]"]);
+    expect([waiting, stored, boxes()]).toEqual([[false, false], [false, false], [false, false]]);
+  });
+
   it("shows a module's own page after its module's settings page under its title, loading until its component loads, then the component with its part's context, and leaves it when the page goes away", async () => {
     let release: (type: Type<unknown>) => void = () => undefined;
     ownPages.set([accountEntry(() => new Promise(resolve => {

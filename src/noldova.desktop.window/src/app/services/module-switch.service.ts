@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, Injector, inject } from "@angular/core";
+import { Injectable, Injector, type Signal, type WritableSignal, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
@@ -25,14 +25,17 @@ export class ModuleSwitchService {
   private readonly injector: Injector = inject(Injector);
   private readonly changes: Map<string, QueuedSettingChange[]> = new Map<string, QueuedSettingChange[]>();
   private readonly ends: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+  private readonly pendingValues: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
+
+  public readonly pending: Signal<ReadonlyMap<string, JsonValue>> = this.pendingValues.asReadonly();
 
   public setAsync(name: string, value: JsonValue): Promise<void> {
-    return this.queueAsync(name, new QueuedSettingChange(() => this.maySetAsync(name, value), () => this.settings.setAsync(name, value)));
+    return this.queueAsync(name, value, new QueuedSettingChange(() => this.maySetAsync(name, value), () => this.settings.setAsync(name, value)));
   }
 
   public resetAsync(definition: SettingDefinition): Promise<void> {
     const name = definition.name.text;
-    return this.queueAsync(name, new QueuedSettingChange(() => this.maySetAsync(name, definition.defaultValue), () => this.settings.resetAsync(name)));
+    return this.queueAsync(name, definition.defaultValue, new QueuedSettingChange(() => this.maySetAsync(name, definition.defaultValue), () => this.settings.resetAsync(name)));
   }
 
   public sendQueued(): void {
@@ -43,11 +46,16 @@ export class ModuleSwitchService {
     }
   }
 
-  private queueAsync(name: string, change: QueuedSettingChange): Promise<void> {
+  private queueAsync(name: string, value: JsonValue, change: QueuedSettingChange): Promise<void> {
     const changes = this.changes.get(name) ?? [];
     this.changes.set(name, changes);
     changes.push(change);
-    const run = (): Promise<void> => change.runAsync().finally(() => changes.shift());
+    this.pendingValues.update(t => new Map([...t, [name, value]]));
+    const run = (): Promise<void> => change.runAsync().finally(() => {
+      changes.shift();
+      if (changes.length === 0)
+        this.pendingValues.update(t => new Map([...t].filter(([key]) => key !== name)));
+    });
     const queued = (this.ends.get(name) ?? Promise.resolve()).then(run, run);
     this.ends.set(name, queued);
     return queued;

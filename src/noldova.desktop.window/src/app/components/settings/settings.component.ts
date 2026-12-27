@@ -60,6 +60,8 @@ import { ShortcutsComponent } from "../shortcuts/shortcuts.component.js";
   }
 })
 export class SettingsComponent {
+  private static readonly LISTED_KINDS: ReadonlySet<SettingKind> = new Set([SettingKind.List, SettingKind.Modules, SettingKind.Languages]);
+
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly switches: ModuleSwitchService = inject(ModuleSwitchService);
   private readonly commands: CommandService = inject(CommandService);
@@ -244,6 +246,12 @@ export class SettingsComponent {
 
   protected draft(definition: SettingDefinition, text: string): void {
     this.drafts.update(t => new Map([...t, [definition.name.text, [text, this.storedText(definition)] as const]]));
+  }
+
+  protected valueOf(definition: SettingDefinition): JsonValue | undefined {
+    const name = definition.name.text;
+    const value = this.values().get(name);
+    return SettingsComponent.LISTED_KINDS.has(definition.type.kind) ? this.switches.pending().get(name) ?? value : value;
   }
 
   protected change(definition: SettingDefinition, value: JsonValue): void {

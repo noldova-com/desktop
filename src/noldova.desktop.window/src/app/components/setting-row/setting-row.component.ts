@@ -99,7 +99,7 @@ export class SettingRowComponent {
   protected readonly items: Signal<readonly string[]> = computed(() => {
     const value = this.current();
     return Array.isArray(value) ? value.filter((t): t is string => Object.isString(t)) : [];
-  });
+  }, { equal: (one, other) => one.length === other.length && one.every((t, index) => t === other[index]) });
   protected readonly chosen: Signal<ReadonlySet<string>> = computed(() => new Set(this.items()));
 
   public readonly definition = input.required<SettingDefinition>();
