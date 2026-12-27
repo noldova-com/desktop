@@ -33,6 +33,7 @@ export type { IIpcEvent } from "../interfaces/i-ipc-event.js";
 export type { IIpcHost } from "../interfaces/i-ipc-host.js";
 export type { IMenuHost } from "../interfaces/i-menu-host.js";
 export type { INotificationHost } from "../interfaces/i-notification-host.js";
+export type { IPowerMonitorHost } from "../interfaces/i-power-monitor-host.js";
 export type { IPowerSaveHost } from "../interfaces/i-power-save-host.js";
 export type { IThemeHost } from "../interfaces/i-theme-host.js";
 export type { ITray } from "../interfaces/i-tray.js";

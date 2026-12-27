@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -263,19 +263,22 @@ test.describe("quitting while a module works", () => {
 
 test.describe("quitting while the runtime doesn't answer", () => {
   const limit = "a timing lower bound: the person is told only once the quit or the close has taken 2 s; a busy machine only lengthens it";
+  const thawedFile = (mainProcess: MainProcessFixture): string => path.join(mainProcess.dataDirectory, "thawed");
   const freezeAsync = async (mainProcess: MainProcessFixture): Promise<void> => {
     await expect(mainProcess.window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]")).toBeVisible();
     await PageBridgeFixture.payloadAsync(mainProcess.window, "clock.time", null);
-    await PageBridgeFixture.evaluateAsync(mainProcess.window, t => {
-      void t.request("clock.freeze", null);
-    });
+    await PageBridgeFixture.evaluateAsync(mainProcess.window, (t, file) => {
+      void t.request("clock.freeze", file);
+    }, thawedFile(mainProcess));
   };
   const clickMenuQuitAsync = async (mainProcess: MainProcessFixture): Promise<void> => {
     if (process.platform === "darwin") {
-      await mainProcess.application.evaluate(({ Menu }) => {
+      const role = await mainProcess.application.evaluate(({ Menu }) => {
         const quit = Menu.getApplicationMenu()?.items[0]?.submenu?.items.at(-1);
-        quit?.click();
+        Menu.sendActionToFirstResponder("terminate:");
+        return quit?.role;
       });
+      expect(role).toBe("quit");
       return;
     }
     await mainProcess.window.locator("nol-menu-bar").getByRole("menuitem", { name: "File" }).click();
@@ -314,6 +317,53 @@ test.describe("quitting while the runtime doesn't answer", () => {
       expect(mainProcess.acceptFailures(quitNow)).toHaveLength(1);
       mainProcess.acceptFailures(endedRuntime);
     });
+
+  test("takes the question away and quits by itself once the runtime answers, and a second quit meanwhile opens no other", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
+    await freezeAsync(mainProcess);
+    await mainProcess.application.evaluate(({ dialog }) => {
+      const asked: string[] = [];
+      globalThis.desktopAskedBoxes = asked;
+      dialog.showMessageBox = (first: unknown) => {
+        asked.push(String(first));
+        return Promise.resolve({ response: 0, checkboxChecked: false });
+      };
+    });
+
+    await quitAsync(mainProcess);
+    await expect(window.getByRole("dialog", { name: "Noldova Desktop Sample can't quit yet" })).toBeVisible();
+    await quitAsync(mainProcess);
+    if (process.platform === "darwin")
+      await clickMenuQuitAsync(mainProcess);
+    await expect(window.getByRole("dialog")).toHaveCount(1);
+    expect(await mainProcess.application.evaluate(() => globalThis.desktopAskedBoxes)).toEqual([]);
+    const exited = waitForExitAsync(mainProcess);
+    await writeFile(thawedFile(mainProcess), String.empty);
+
+    expect(await exited).toBe(0);
+    await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 30_000 }).toBe(false);
+    expect(mainProcess.acceptFailures(quitNow)).toHaveLength(0);
+    mainProcess.acceptFailures(endedRuntime);
+  });
+
+  test("quits by itself when macOS shuts down, without an answer from the person", async ({ mainProcess }) => {
+    test.skip(process.platform !== "darwin", "Windows and Linux end the app's processes themselves.");
+    const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
+    await freezeAsync(mainProcess);
+    const exited = waitForExitAsync(mainProcess);
+
+    await mainProcess.application.evaluate(({ app, powerMonitor }) => {
+      powerMonitor.emit("shutdown");
+      app.quit();
+    });
+    await expect(mainProcess.window.getByRole("dialog", { name: "Noldova Desktop Sample can't quit yet" })).toBeVisible();
+
+    expect(await exited).toBe(0);
+    await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 10_000 }).toBe(false);
+    expect(mainProcess.acceptFailures(quitNow)).toHaveLength(1);
+    mainProcess.acceptFailures(endedRuntime);
+  });
 
   test("says so for the window's close button, and closing it now needs nothing from the runtime", async ({ mainProcess }) => {
     const window = mainProcess.window;

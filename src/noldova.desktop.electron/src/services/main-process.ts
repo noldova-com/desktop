@@ -573,6 +573,8 @@ export class MainProcess {
     session.on(Resources.willDownloadEvent, (_event, item) => this.webViews.downloads.watch(item));
     this.services.engineFolder.remove(this.services.engineFolder.list());
     this.router.listen();
+    if (this.options.settings.platform === Resources.macPlatform)
+      electron.powerMonitor.on(Resources.shutdownEvent, () => this.quits.flow.hurry());
     electron.app.on(Resources.activateEvent, () => {
       if (this.phase.hasPassedBarrier && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting)
         this.restore();

@@ -13,6 +13,7 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   public readonly signals: AbortSignal[] = [];
   public readonly answers: ((choice: QuitChoice) => void)[] = [];
   public isLeft: boolean = false;
+  public losesText: boolean = false;
   public prompt: IQuitPrompt | null = null;
 
   public isLeftToPerson(): boolean {
@@ -20,7 +21,7 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   }
 
   public describeWait(): QuitNotice {
-    return new QuitNotice("Busy", ["Wait"], "Quit now", false);
+    return new QuitNotice("Busy", ["Wait"], "Quit now", this.losesText);
   }
 
   public describeFailures(failures: readonly SaveFailure[]): QuitNotice {

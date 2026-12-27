@@ -204,4 +204,56 @@ export class QuitWatchTests {
       Assert.areEqual("false,false,true", [unshown, whileOpen, isCovered].join(","));
     });
   }
+
+  @TestMethod
+  @TestData("before")
+  @TestData("while told")
+  public async quitsByItselfSoonOnceTheSystemShutsDownWhenNothingIsLost(when: string): Promise<void> {
+    await Watched.runAsync(async watched => {
+      if (when === "before")
+        watched.watch.hurry();
+      watched.watch.start();
+      mock.timers.tick(2_000);
+      if (when !== "before")
+        watched.watch.hurry();
+      mock.timers.tick(3_000);
+      watched.watch.hurry();
+      watched.watch.start();
+      mock.timers.tick(1_999);
+      const waiting = watched.state;
+      mock.timers.tick(1);
+      await setImmediate();
+
+      Assert.areEqual("notice Busy |  | false false", waiting);
+      Assert.areEqual("notice Busy,none | QuitNow | true true", watched.state);
+    });
+  }
+
+  @TestMethod
+  public async waitsForThePersonDuringAShutdownWhenSomethingIsLostOrTheyAnswerFirst(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.watch.hurry();
+      const asking = watched.watch.askAsync(QuitWatchTests.FAILURES);
+      mock.timers.tick(60_000);
+      const unsaved = watched.state;
+      watched.watch.answer(watched.prompt, QuitChoice.Cancel);
+      const answer = await asking;
+      watched.host.losesText = true;
+      mock.timers.tick(2_000);
+      mock.timers.tick(60_000);
+      const losing = watched.state;
+      watched.watch.end();
+      watched.host.losesText = false;
+      watched.watch.start();
+      mock.timers.tick(2_000);
+      watched.watch.answer(watched.prompt, QuitChoice.Cancel);
+      mock.timers.tick(5_000);
+      await setImmediate();
+
+      Assert.areEqual("notice Notes couldn't save |  | false false", unsaved);
+      Assert.areEqual(QuitChoice.Cancel, answer);
+      Assert.areEqual("notice Notes couldn't save,none,notice Busy |  | false false", losing);
+      Assert.areEqual("notice Notes couldn't save,none,notice Busy,none,notice Busy,none | Cancel | true true", watched.state);
+    });
+  }
 }

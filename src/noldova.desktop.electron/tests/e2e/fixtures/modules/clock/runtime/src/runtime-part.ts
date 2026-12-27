@@ -43,8 +43,11 @@ export class RuntimePart implements IRuntimePart {
       }
     });
     context.registerMethod(Resources.freezeMethod, {
-      handleAsync: async () => {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0);
+      handleAsync: async request => {
+        const thawed = String(request.payload);
+        const blocker = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+        while (!existsSync(thawed))
+          Atomics.wait(blocker, 0, 0, Resources.thawInterval);
         return null;
       }
     });

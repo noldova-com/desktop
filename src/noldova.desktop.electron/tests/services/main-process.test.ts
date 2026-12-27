@@ -428,6 +428,40 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("darwin", 1)
+  @TestData("win32", 0)
+  @TestData("linux", 0)
+  public async quitsNowByItselfWhenMacOSShutsDownAndListensForThatOnNoOtherSystem(platform: string, listeners: number): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    MainProcessTests.paint(electron, platform, window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.powerMonitor.shutDown();
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, platform, window, 1);
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      mock.timers.tick(2_000);
+      mock.timers.tick(5_000);
+      await setImmediate();
+      const endsByItself = launcher.calls.includes("endNow");
+      electron.ipcMain.invoke("desktop:quitAnswer", MainProcessStartFixture.trustedEvent(platform), "QuitNow");
+      await Condition.waitAsync(() => launcher.calls.includes("endNow"));
+      mock.timers.tick(3_000);
+      await Condition.waitAsync(() => MainProcessTests.hasExited(electron));
+
+      Assert.areEqual(listeners, electron.powerMonitor.count);
+      Assert.areEqual(platform === "darwin", endsByItself);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async exitsOnceMoreAtALimitAfterThePersonChoseToQuitNowInItsBox(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));

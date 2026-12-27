@@ -2404,6 +2404,21 @@ export declare class QuitWatch {
   public start(): void;
 
   /**
+   * Doesn't wait for the person any more, because the system shuts down: a notice that says the wait loses nothing chooses `QuitNow` by itself after
+   * 5 seconds. One that says something is lost still waits for the person.
+   *
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function hurry(watch: QuitWatch): void {
+   *   watch.hurry();
+   * }
+   * ```
+   */
+  public hurry(): void;
+
+  /**
    * Stops the limit and takes a shown notice away, while the person is asked something else.
    *
    * @returns Whether it did; `false` once the person ended the wait.
@@ -2590,6 +2605,21 @@ export declare class QuitFlow implements ICloseGuard {
    * ```
    */
   public quitAsync(): Promise<QuitAnswer | null>;
+
+  /**
+   * Makes the quit that is running, or one that starts within a minute, the system's own shutdown: its {@link QuitWatch} no longer waits for the
+   * person where nothing is lost. A quit that ends without exiting, such as when the person cancels it, ends this too.
+   *
+   * @example
+   * ```ts
+   * import type { QuitFlow } from "@noldova/desktop.electron";
+   *
+   * export function onShutdown(flow: QuitFlow): void {
+   *   flow.hurry();
+   * }
+   * ```
+   */
+  public hurry(): void;
 
   /**
    * See {@link ICloseGuard.saveToCloseAsync}. A quit that starts meanwhile cancels the close, since it closes the window itself.
@@ -7904,6 +7934,29 @@ export interface INotificationHost {
 }
 
 /**
+ * The operating system's power events, as Electron's `powerMonitor` provides them.
+ */
+export interface IPowerMonitorHost {
+  /**
+   * Listens for the system shutting down, restarting or logging out. Noldova Desktop listens on macOS only: Windows has no such event, and on
+   * Linux a listener holds the shutdown back.
+   *
+   * @param event `shutdown`, the only event Noldova Desktop uses.
+   * @param listener Called before the system asks the app to quit.
+   * @returns The host.
+   * @example
+   * ```ts
+   * import type { IPowerMonitorHost } from "@noldova/desktop.electron";
+   *
+   * export function follow(host: IPowerMonitorHost, onShutdown: () => void): void {
+   *   host.on("shutdown", onShutdown);
+   * }
+   * ```
+   */
+  on(event: "shutdown", listener: () => void): unknown;
+}
+
+/**
  * The operating system's sleep blocks, as Electron's `powerSaveBlocker` provides them.
  */
 export interface IPowerSaveHost {
@@ -9360,6 +9413,11 @@ export interface IElectron {
    * module asks for it.
    */
   readonly powerSaveBlocker: IPowerSaveHost;
+
+  /**
+   * Electron's `powerMonitor`, which tells on macOS that the system shuts down.
+   */
+  readonly powerMonitor: IPowerMonitorHost;
 
   /**
    * The displays, for placing a window on one that shows it.

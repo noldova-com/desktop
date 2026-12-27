@@ -14,6 +14,7 @@ import type { IQuitWatchHost } from "../interfaces/i-quit-watch-host.js";
 import type { QuitNotice } from "../models/quit-notice.js";
 import { QuitQuestion } from "../models/quit-question.js";
 import type { SaveFailure } from "../models/save-failure.js";
+import { Resources } from "../resources.js";
 
 export class QuitWatch {
   private readonly host: IQuitWatchHost;
@@ -22,6 +23,8 @@ export class QuitWatch {
   private readonly ended: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly stop: AbortController = new AbortController();
   private isForcedValue: boolean = false;
+  private isHurried: boolean = false;
+  private losesNothing: boolean = false;
   private timer: NodeJS.Timeout | undefined;
   private prompt: IQuitPrompt | null = null;
   private box: AbortController | undefined;
@@ -47,9 +50,15 @@ export class QuitWatch {
   }
 
   public start(): void {
+    if (this.isChosen || !Object.isNull(this.settle))
+      return;
     this.stopTimer();
-    if (!this.isChosen && Object.isNull(this.settle))
-      this.timer = setTimeout(() => this.tell(), this.limit);
+    this.timer = setTimeout(() => this.tell(), this.limit);
+  }
+
+  public hurry(): void {
+    this.isHurried = true;
+    this.quitSoon();
   }
 
   public hold(): boolean {
@@ -112,8 +121,17 @@ export class QuitWatch {
       this.choose(QuitChoice.QuitNow);
     else if (this.host.isLeftToPerson())
       this.start();
-    else
-      this.show(this.host.describeWait(), t => this.choose(t));
+    else {
+      const notice = this.host.describeWait();
+      this.show(notice, t => this.choose(t));
+      this.losesNothing = !notice.losesText;
+      this.quitSoon();
+    }
+  }
+
+  private quitSoon(): void {
+    if (this.isHurried && this.losesNothing && Object.isUndefined(this.timer))
+      this.timer = setTimeout(() => this.finish(QuitChoice.QuitNow), Resources.shutdownNoticeLimit);
   }
 
   private show(notice: QuitNotice, settle: (choice: QuitChoice) => void): void {
@@ -147,6 +165,7 @@ export class QuitWatch {
     const prompt = this.prompt;
     this.settle = null;
     this.prompt = null;
+    this.losesNothing = false;
     this.box?.abort();
     this.box = undefined;
     prompt?.show(null);

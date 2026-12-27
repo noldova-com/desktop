@@ -93,6 +93,82 @@ export class QuitFlowTests {
   }
 
   @TestMethod
+  @TestData("save", "ask,save,stop IfIdle,exit")
+  @TestData("stop", "ask,save,stop IfIdle,exit")
+  public async takesItsNoticeAwayAndQuitsByItselfOnceTheRuntimeAnswersAndASecondQuitOpensNoOther(step: string, calls: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    const late = Promise.withResolvers<void>();
+    host.watched.prompt = prompt;
+    host[step === "save" ? "saving" : "stopping"] = late.promise;
+    const flow = QuitFlowTests.create(host, null);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.at(-1) === (step === "save" ? "save" : "stop IfIdle"));
+      mock.timers.tick(2_000);
+      const isSame = flow.quitAsync() === quit;
+      mock.timers.tick(60_000);
+      await setImmediate();
+      const whileOpen = prompt.shown.join(",");
+      late.resolve();
+      const cause = await quit;
+
+      Assert.isTrue(isSame);
+      Assert.areEqual("notice Busy", whileOpen);
+      Assert.isNull(cause);
+      Assert.areEqual("notice Busy,none", prompt.shown.join(","));
+      Assert.areEqual(0, host.watched.boxes.length);
+      Assert.areEqual(calls, host.calls.join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("before", "null", "ask,save,exit now")
+  @TestData("meanwhile", "null", "ask,save,exit now")
+  @TestData("too early", "Stayed", "ask,save")
+  @TestData("for a cancelled quit", "Stayed", "ask,save,ask,save")
+  public async quitsNowByItselfOnlyForTheSystemsOwnShutdown(when: string, answer: string, calls: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.saving = new Promise<void>(() => undefined);
+    const flow = QuitFlowTests.create(host, null);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      if (when !== "meanwhile")
+        flow.hurry();
+      if (when === "too early")
+        mock.timers.tick(60_000);
+      if (when === "for a cancelled quit") {
+        const cancelled = flow.quitAsync();
+        await Condition.waitAsync(() => host.calls.length === 2);
+        mock.timers.tick(2_000);
+        flow.answer(prompt, QuitChoice.Cancel);
+        await cancelled;
+      }
+      const started = host.calls.length;
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.length === started + 2);
+      mock.timers.tick(2_000);
+      if (when === "meanwhile")
+        flow.hurry();
+      mock.timers.tick(5_000);
+      await setImmediate();
+      flow.answer(prompt, QuitChoice.Cancel);
+
+      Assert.areEqual(answer, String(await quit));
+      Assert.areEqual(calls, host.calls.join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async doesNotAskAboutWorkOnceThePersonEndedTheQuit(): Promise<void> {
     const host = new FakeQuitHost();
     const prompt = new FakeQuitPrompt();

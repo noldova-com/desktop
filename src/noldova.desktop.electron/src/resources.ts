@@ -2153,6 +2153,9 @@ export class Resources {
   public static readonly quitNoticeShownTimeout: number = 1_000;
   public static readonly quitNowLimit: number = 3_000;
   public static readonly quitExitLimit: number = 2_000;
+  public static readonly shutdownEvent: "shutdown" = "shutdown";
+  public static readonly shutdownNoticeLimit: number = 5_000;
+  public static readonly shutdownQuitLimit: number = 60_000;
   public static readonly quitNowButton: string = "Quit now";
   public static readonly busyQuitting: string = "It's very busy and hasn't saved everything.";
   public static readonly quitNowChoice: string = "You can wait, or quit now. Work that is still running stops.";

@@ -807,6 +807,9 @@ A web view needs no layer: it is a part of the page.
   "Quit now" waits for nothing except the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
   Cancel, Escape and closing the window that shows it end the quit and leave everything running; for a window's close they keep the window open.
   "Quit now" is the default, unless the page reported unsaved text, which the dialog then says is lost: Cancel is the default there.
+  A second quit while it is open joins the first and shows nothing more.
+  When macOS shuts down, restarts or logs out, the dialog chooses "Quit now" by itself after 5 seconds, so the app doesn't hold the system up; when it says that something is lost, it waits for the person, and macOS stops the shutdown at its own limit.
+  Windows ends the app without a quit event, and Linux ends its processes, so neither waits for the dialog.
   When the window's page hasn't shown it within another second, or no window can, the main process shows the same in the operating system's message box.
   It keeps quiet while a document or the question about unsaved text or about work in progress asks the person, and the question about unsaved text stays away while it is open.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.

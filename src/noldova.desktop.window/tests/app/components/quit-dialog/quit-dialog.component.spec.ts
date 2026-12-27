@@ -119,10 +119,11 @@ describe("QuitDialogComponent", () => {
     await userEvent.keyboard("{Enter}");
     button(other).click();
     await userEvent.keyboard("{Escape}");
+    document.querySelector<HTMLButtonElement>(".nol-dialog-header .nol-dialog-close")?.click();
 
     expect(shown).toEqual(["It can't quit yet", ["It's very busy.", "You can wait."], ["Cancel", "Quit now"]]);
     expect([button(first), button(other)].map(t => t.classList.contains("nol-button-secondary"))).toEqual([false, true]);
-    expect(quit.bridge.quitAnswers).toEqual([first, other, "Cancel"]);
+    expect(quit.bridge.quitAnswers).toEqual([first, other, "Cancel", "Cancel"]);
   });
 
   it("asks the same question before an update, with choices that name the update", async () => {

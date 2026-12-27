@@ -16,6 +16,7 @@ import type { IQuitHost } from "../interfaces/i-quit-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
 import type { QuitRefusal } from "../models/quit-refusal.js";
 import type { SaveFailure } from "../models/save-failure.js";
+import { Resources } from "../resources.js";
 import type { QuitCoordinator } from "./quit-coordinator.js";
 import type { QuitWatch } from "./quit-watch.js";
 
@@ -25,6 +26,7 @@ export class QuitFlow implements ICloseGuard {
   private quitting: Promise<QuitAnswer | null> | undefined;
   private refusal: QuitRefusal | null = null;
   private watch: QuitWatch | undefined;
+  private shutdown: NodeJS.Timeout | undefined;
   private readonly closes: Map<IQuitPrompt, QuitWatch> = new Map();
 
   public constructor(host: IQuitHost, asker: QuitCoordinator) {
@@ -32,6 +34,7 @@ export class QuitFlow implements ICloseGuard {
     this.asker = asker;
     this.quitting = undefined;
     this.watch = undefined;
+    this.shutdown = undefined;
   }
 
   public get isQuitting(): boolean {
@@ -59,8 +62,15 @@ export class QuitFlow implements ICloseGuard {
   public quitAsync(): Promise<QuitAnswer | null> {
     this.quitting ??= this.runAsync().finally(() => {
       this.quitting = undefined;
+      this.forgetShutdown();
     });
     return this.quitting;
+  }
+
+  public hurry(): void {
+    this.forgetShutdown();
+    this.shutdown = setTimeout(() => this.forgetShutdown(), Resources.shutdownQuitLimit).unref();
+    this.watch?.hurry();
   }
 
   public async saveToCloseAsync(prompt: IQuitPrompt, saveAsync: () => Promise<boolean>, listFailures: () => readonly SaveFailure[]): Promise<boolean> {
@@ -94,6 +104,8 @@ export class QuitFlow implements ICloseGuard {
       return this.refusal.answer;
     const watch = this.host.watch(null);
     this.watch = watch;
+    if (!Object.isUndefined(this.shutdown))
+      watch.hurry();
     watch.start();
     try {
       const chosen = watch.whenChosenAsync().then(t => this.obeyAsync(t));
@@ -103,6 +115,11 @@ export class QuitFlow implements ICloseGuard {
       watch.end();
       this.watch = undefined;
     }
+  }
+
+  private forgetShutdown(): void {
+    clearTimeout(this.shutdown);
+    this.shutdown = undefined;
   }
 
   private async obeyAsync(choice: QuitChoice): Promise<QuitAnswer | null> {
