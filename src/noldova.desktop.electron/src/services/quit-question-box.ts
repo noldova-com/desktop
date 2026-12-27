@@ -93,7 +93,7 @@ export class QuitQuestionBox {
       this.take(box, choice);
       return;
     }
-    const choices = question.isWaiting ? [QuitChoice.Cancel, QuitChoice.Stop] : [QuitChoice.Wait, QuitChoice.Stop, QuitChoice.Cancel];
+    const choices: readonly Exclude<QuitChoice, QuitChoice.QuitNow>[] = question.isWaiting ? [QuitChoice.Cancel, QuitChoice.Stop] : [QuitChoice.Wait, QuitChoice.Stop, QuitChoice.Cancel];
     const cancelId = choices.indexOf(QuitChoice.Cancel);
     const options: MessageBoxOptions = {
       type: Resources.warningBoxType,

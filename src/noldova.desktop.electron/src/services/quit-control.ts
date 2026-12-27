@@ -107,7 +107,7 @@ export class QuitControl {
     const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
     const box = new QuitNoticeBox(this.parts.dialog);
     return new QuitWatch({
-      isLeftToPerson: () => listWindows().some(t => t.coordinator.isLeftToPerson),
+      isLeftToPerson: () => this.parts.phase.isExiting || listWindows().some(t => t.coordinator.isLeftToPerson),
       describeWait: () => QuitNotice.ofWait(isQuit, listWindows().some(t => t.coordinator.hasUnsavedText)),
       describeFailures: t => QuitNotice.ofFailures(isQuit, t),
       findPrompt: () => isQuit ? this.parts.findPrompt() : prompt,

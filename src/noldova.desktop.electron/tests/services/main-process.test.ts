@@ -428,6 +428,57 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async leavesTheRuntimeRunningWhenItAnswersItsStopOnlyAfterThePersonCancelled(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const stopping = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.stop", () => stopping.promise);
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    MainProcessTests.paint(electron, "linux", window);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      mock.timers.tick(2_000);
+      const isTaken = electron.ipcMain.invoke("desktop:quitAnswer", MainProcessStartFixture.trustedEvent("linux"), "Cancel");
+      stopping.resolve(Response.failure("r", new Failure(FailureCode.Internal, "It could not stop.")));
+      await setImmediate();
+
+      Assert.isTrue(isTaken === true);
+      Assert.isFalse(launcher.calls.includes("endUnstopped") || launcher.calls.includes("endNow"));
+      Assert.isFalse(MainProcessTests.hasExited(electron) || window.isGone);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async saysNothingMoreAboutAQuitOnceTheAppEndsWithoutItsGraphics(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      electron.app.quit();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+      await Condition.waitAsync(() => MainProcessTests.stops(connection).length === 1);
+      MainProcessTests.failGraphicsStarts(electron);
+      await Condition.waitAsync(() => MainProcessTests.hasExited(electron));
+      mock.timers.tick(2_000);
+      mock.timers.tick(2_000);
+
+      Assert.areEqual(0, MainProcessTests.noticesOf(window).length + electron.dialog.boxes.length);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   @TestData("darwin", 1)
   @TestData("win32", 0)
   @TestData("linux", 0)

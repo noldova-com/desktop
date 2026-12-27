@@ -4104,7 +4104,7 @@ export class Resources {
     return `The window's page did not stop when asked, and its process could not be ended, so the main process reloads it: ${reason}`;
   }
 
-  public static formatQuitChoice(choice: QuitChoice, isUpdate: boolean): string {
+  public static formatQuitChoice(choice: Exclude<QuitChoice, QuitChoice.QuitNow>, isUpdate: boolean): string {
     switch (choice) {
       case QuitChoice.Wait:
         return isUpdate ? Resources.waitThenUpdate : Resources.waitThenQuit;
@@ -4112,8 +4112,6 @@ export class Resources {
         return isUpdate ? Resources.stopWorkAndUpdate : Resources.stopWorkAndQuit;
       case QuitChoice.Cancel:
         return Resources.cancelButton;
-      case QuitChoice.QuitNow:
-        return Resources.quitNowButton;
     }
   }
 

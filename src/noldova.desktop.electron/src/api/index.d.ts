@@ -421,7 +421,7 @@ export interface ICloseGuard {
  */
 export interface IQuitWatchHost {
   /**
-   * Whether the person is being asked something else, such as by a document, so that the wait is theirs.
+   * Whether the person is being asked something else, such as by a document, so that the wait is theirs, or the app is ending already.
    *
    * @returns Whether the watch keeps quiet for now.
    * @example

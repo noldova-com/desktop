@@ -919,7 +919,7 @@ export class MainProcess {
   }
 
   private findOpenPrompt(): IQuitPrompt | null {
-    const open = this.isReleased ? null : this.comeForward();
+    const open = this.comeForward();
     return open?.isPagePainted === true ? open : null;
   }
 
