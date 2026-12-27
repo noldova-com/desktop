@@ -115,6 +115,8 @@ export class IpcRouter {
     ipc.handle(Resources.webViewAttachChannel, (event, module, view, contentsId) => this.onWebView(event, null, t => views.attachAsync(t, module, view, contentsId)));
     ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form) =>
       this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form)));
+    ipc.handle(Resources.chooseBrowserFileChannel, (event, module, view) =>
+      this.findTrusted(event)?.window.isFocused() === true ? views.chooseBrowserFileAsync(event.sender.id, module, view) : null);
     ipc.handle(Resources.webViewActChannel, (event, module, view, action) => this.onWebView(event, null, t => views.actAsync(t, module, view, action)));
     ipc.handle(Resources.webViewMenuActChannel, (event, module, view, number, action, suggestion) =>
       this.onWebView(event, false, t => views.actOnMenuAsync(t, module, view, number, action, suggestion)));

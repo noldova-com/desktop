@@ -113,6 +113,10 @@ export class WebViewHandle implements IOwnedWebView {
     return this.host.actAsync(this, WebViewAction.Forward);
   }
 
+  public chooseBrowserFileAsync(): Promise<{ readonly address: string; readonly instance: string } | null> {
+    return this.host.chooseBrowserFileAsync(this);
+  }
+
   public reloadAsync(): Promise<WebViewNavigation> {
     return this.host.actAsync(this, WebViewAction.Reload);
   }

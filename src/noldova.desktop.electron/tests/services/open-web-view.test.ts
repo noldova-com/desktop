@@ -5372,7 +5372,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("false,false,false,false,false,false,false,false,true,false,false,true", results.join(","));
     Assert.areEqual(1, harness.popUps.length);
-    Assert.areEqual(first, harness.popUps[0]);
+    Assert.isTrue(first === harness.popUps[0]);
   }
 
   @TestMethod

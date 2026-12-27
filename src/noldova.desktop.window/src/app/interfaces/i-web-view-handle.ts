@@ -31,6 +31,7 @@ export interface IWebViewHandle {
   navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation>;
   goBackAsync(): Promise<WebViewNavigation>;
   goForwardAsync(): Promise<WebViewNavigation>;
+  chooseBrowserFileAsync?(): Promise<{ readonly address: string; readonly instance: string } | null>;
   reloadAsync(): Promise<WebViewNavigation>;
   stopAsync(): Promise<WebViewNavigation>;
   leaveFullScreenAsync(): Promise<void>;

@@ -7,7 +7,9 @@
  */
 
 import type { NavigationEntry } from "electron";
+import type { JsonObject } from "@noldova/context.json";
 
 export interface IWebViewHistoryEntry extends NavigationEntry {
+  readonly savedPage?: JsonObject;
   readonly isLed?: boolean;
 }

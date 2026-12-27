@@ -365,6 +365,12 @@ export class PreloadBridgeService extends ClipboardWriter {
     return new BrowserAssociations(Object.isBoolean(answer[0]) ? answer[0] : null, Object.isBoolean(answer[1]) ? answer[1] : null);
   }
 
+  public async chooseBrowserFileAsync(moduleId: string, view: string): Promise<{ readonly address: string; readonly instance: string } | null> {
+    const link = await this.bridge.chooseBrowserFile(moduleId, view);
+    return Object.isObject(link) && "address" in link && Object.isString(link.address) && "instance" in link && Object.isString(link.instance)
+      ? { address: link.address, instance: link.instance } : null;
+  }
+
   public async takeBrowserLinksAsync(moduleId: string): Promise<readonly IBrowserLink[]> {
     const links = await this.bridge.takeBrowserLinks(moduleId);
     return Array.isArray(links) ? links.filter((link: unknown): link is IBrowserLink =>
@@ -903,6 +909,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.addToDictionary))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onBrowserLinksWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.browserDefaults))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.chooseBrowserFile))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&

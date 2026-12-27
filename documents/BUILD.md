@@ -100,10 +100,10 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
   An entry that passes `productHideMacLayoutButton` as `hideMacLayoutButton` hides the layout button on macOS when it is true, and one that passes none keeps the button.
   The build also writes `productStatusBar`, the app's `statusBar`, true when it is left out.
   An entry that passes `productStatusBar` as `statusBar` leaves the status bar out when it is false, and one that passes none keeps it.
-  Only an app that names `browserModule` offers to open HTTP and HTTPS links from the system.
-  On macOS the build adds both schemes to `CFBundleURLTypes` before signing.
-  The Windows installer registers the app's URL class and capabilities for the current user and removes its registration on uninstall, keeping it through an update.
-  On Linux the Debian package and AppImage list both scheme handlers in their desktop entries and keep the New Window action separate.
+  Only an app that names `browserModule` offers to open HTTP and HTTPS links and `.html`, `.htm` and `.xhtml` files from the system.
+  On macOS the build adds both schemes to `CFBundleURLTypes` and `public.html` and `public.xhtml` to `CFBundleDocumentTypes` before signing.
+  The Windows installer registers the app's URL and file classes, capabilities and `OpenWithProgids` entries for the current user and removes them on uninstall, keeping them through an update.
+  On Linux the Debian package and AppImage list both scheme handlers, `text/html` and `application/xhtml+xml` in their desktop entries and keep the New Window action separate.
   Windows and Linux put the addresses after `--open-web-link --` so the app never reads an address as a launch option.
   Packaging and installing the app leave the choice of default browser to the person.
   The build also writes `productIsBrowserApp`, true when the app names a `browserModule`.

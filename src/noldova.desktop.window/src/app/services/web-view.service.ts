@@ -252,6 +252,10 @@ export class WebViewService {
     return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form));
   }
 
+  public async chooseBrowserFileAsync(handle: WebViewHandle): Promise<{ readonly address: string; readonly instance: string } | null> {
+    return handle.isClosed ? null : this.bridge.chooseBrowserFileAsync(handle.moduleId, handle.id);
+  }
+
   public async actAsync(handle: WebViewHandle, action: WebViewAction): Promise<WebViewNavigation> {
     return WebViewService.require(handle.isClosed ? null : await this.bridge.actOnWebViewAsync(handle.moduleId, handle.id, action));
   }

@@ -7189,7 +7189,7 @@ export interface IWebViewSession extends ISpellCheckHost {
    * }
    * ```
    */
-  serveSavedPages?(serve: (request: Request) => Promise<Response>): void;
+  serveSavedPages?(serve: (request: Request) => Promise<globalThis.Response>): void;
 
   /**
    * Gives the session's service workers the profile's privacy script, before their own code runs, each time one starts.

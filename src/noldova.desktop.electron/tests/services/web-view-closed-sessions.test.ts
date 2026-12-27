@@ -31,6 +31,21 @@ export class WebViewClosedSessionsTests {
   }
 
   @TestMethod
+  public keepsOnlyTheDisplayAddressAndTitleOfAClosedFile(): void {
+    const closed = new WebViewClosedSessions();
+    const entry = { url: "file:///Saved.html", title: "Saved", pageState: "old state", savedPage: { path: "private" } };
+    const session = new WebViewSavedSession(new WebViewHistory([entry], 0), null);
+    closed.keep(WebViewClosedSessionsTests.info("1"), session);
+
+    const copy = closed.take("browser", "main", "1");
+    Assert.areEqual(entry.url, copy?.history.currentUrl);
+    Assert.areEqual(entry.title, copy?.history.entries[0]?.title);
+    Assert.isUndefined(copy?.history.entries[0]?.savedPage);
+    Assert.isUndefined(copy?.history.entries[0]?.pageState);
+    Assert.isNotNull(session.history.entries[0]?.savedPage);
+  }
+
+  @TestMethod
   public keepsNothingOfAViewWithoutAPage(): void {
     const closed = new WebViewClosedSessions();
 

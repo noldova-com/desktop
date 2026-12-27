@@ -16,12 +16,14 @@ export class WebViewFileRequest {
   public readonly isMultiple: boolean;
   public readonly isFolder: boolean;
   public readonly site: string;
+  public readonly isSavedPage: boolean;
 
-  public constructor(accept: string, isMultiple: boolean, isFolder: boolean, site: string) {
+  public constructor(accept: string, isMultiple: boolean, isFolder: boolean, site: string, isSavedPage: boolean = false) {
     this.accept = accept;
     this.isMultiple = isMultiple;
     this.isFolder = isFolder;
     this.site = site;
+    this.isSavedPage = isSavedPage;
   }
 
   public get extensions(): readonly string[] {

@@ -1583,6 +1583,25 @@ export interface IWebViewHandle {
   reloadAsync(): Promise<WebViewNavigation>;
 
   /**
+   * Asks the person to choose a saved page in the system file dialog in a browser app.
+   * Only the main process handles the path. Open the result as a new browser link
+   * with the returned instance. A copy or a recently closed tab needs a new choice.
+   *
+   * @returns The display address and new tab instance, or `null` on cancellation or refusal.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function choose(view: IWebViewHandle, open: (address: string, instance: string) => void): Promise<void> {
+   *   const file = await view.chooseBrowserFileAsync?.();
+   *   if (file)
+   *     open(file.address, file.instance);
+   * }
+   * ```
+   */
+  chooseBrowserFileAsync?(): Promise<{ readonly address: string; readonly instance: string } | null>;
+
+  /**
    * Stops the view's loading, also of an address whose name is still looked up.
    *
    * @returns A promise of `Started`; it rejects once the view is closed.

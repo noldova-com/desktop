@@ -31,6 +31,6 @@ export class WindowOpenAnswerTests {
 
     Assert.isTrue(answer.isAllowed);
     Assert.areEqual(1, prepared.length);
-    Assert.areEqual(window, prepared[0]);
+    Assert.isTrue(window === prepared[0]);
   }
 }

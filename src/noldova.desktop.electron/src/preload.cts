@@ -177,6 +177,7 @@ class Preload {
       actOnWindow: (action: string): Promise<unknown> => this.invokeAsync("windowAction", action),
       browserDefaults: (moduleId: string, ask: boolean): Promise<unknown> =>
         this.invokeAsync("browserDefaults", moduleId, ask === true && navigator.userActivation.isActive),
+      chooseBrowserFile: (moduleId: string, view: string): Promise<unknown> => this.invokeAsync("chooseBrowserFile", moduleId, view),
       takeBrowserLinks: (moduleId: string): Promise<unknown> => this.invokeAsync("takeBrowserLinks", moduleId),
       takeCommand: (): Promise<unknown> => this.invokeAsync("takeCommand"),
       takeOpenPath: (hasOpener: boolean): Promise<unknown> => this.invokeAsync("takeOpenPath", hasOpener),

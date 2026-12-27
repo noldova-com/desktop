@@ -92,6 +92,7 @@ describe("PreloadBridgeService", () => {
     addToDictionary: (): Promise<boolean> => Promise.resolve(true),
     onBrowserLinksWaiting: (): (() => void) => () => undefined,
     browserDefaults: (): Promise<unknown> => Promise.resolve(null),
+    chooseBrowserFile: (): Promise<unknown> => Promise.resolve(null),
     takeBrowserLinks: (): Promise<unknown> => Promise.resolve([]),
     onCommandWaiting: (): (() => void) => () => undefined,
     onFileDialogOpened: (): (() => void) => () => undefined,
@@ -208,6 +209,7 @@ describe("PreloadBridgeService", () => {
     ["no addToDictionary", { ...complete, addToDictionary: null }],
     ["no onBrowserLinksWaiting", { ...complete, onBrowserLinksWaiting: null }],
     ["no browserDefaults", { ...complete, browserDefaults: null }],
+    ["no chooseBrowserFile", { ...complete, chooseBrowserFile: null }],
     ["no takeBrowserLinks", { ...complete, takeBrowserLinks: null }],
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
     ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
@@ -394,6 +396,13 @@ describe("PreloadBridgeService", () => {
     expect(await service.browserDefaultsAsync("browser", false)).toEqual({ http: null, https: null });
     const link = { address: "https://example.test/", isStartup: true };
     const file = { address: "file:///page.html", isStartup: false, instance: crypto.randomUUID() };
+    const choose = vi.spyOn(bridge, "chooseBrowserFile");
+    for (const answer of [null, {}, { address: 1 }, link, { ...file, instance: 1 }]) {
+      choose.mockResolvedValueOnce(answer);
+      expect(await service.chooseBrowserFileAsync("browser", "3")).toBeNull();
+    }
+    choose.mockResolvedValueOnce(file);
+    expect(await service.chooseBrowserFileAsync("browser", "3")).toEqual({ address: file.address, instance: file.instance });
     vi.spyOn(bridge, "takeBrowserLinks").mockResolvedValueOnce(null).mockResolvedValueOnce([
       false, {}, { address: false }, { address: link.address }, { address: link.address, isStartup: "yes" }, link, { ...file, instance: 1 }, file
     ]);

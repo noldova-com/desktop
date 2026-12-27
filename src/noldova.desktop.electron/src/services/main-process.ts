@@ -294,7 +294,7 @@ export class MainProcess {
         const { links, sites } = this.options;
         if (Object.isNull(links) || electron.browser?.moduleId !== moduleId || this.windows.last !== open || !sites.isOpen || this.quits.isQuitting)
           return [];
-        return links.take().map(t => this.webViews.host.deliverLink(open.window.webContents.id, t));
+        return this.webViews.host.deliverLinks(open.window.webContents.id, links.take());
       },
       takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
     });

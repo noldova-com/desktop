@@ -54,14 +54,20 @@ export class WebViewLocalFixture implements AsyncDisposable {
     return WebViewLocalFixture.openAsync(mainProcess);
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture, saved: boolean = false): Promise<WebViewLocalFixture> {
+  public static async openAsync(mainProcess: MainProcessFixture, saved: boolean = false, restores: boolean = false): Promise<WebViewLocalFixture> {
     const local = new WebViewLocalFixture(mainProcess);
     local.router.listen(0, WebViewLocalFixture.ROUTER);
     local.site.listen(0, WebViewLocalFixture.SITE);
     await Promise.all([local.router, local.site].map(t => once(t, "listening")));
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-    if (saved) {
+    if (restores) {
+      const file = join(mainProcess.dataDirectory, "Resume.html");
+      await writeFile(file, "<title>Original</title>");
+      await mainProcess.launchLinkAgainAsync(pathToFileURL(file).href);
+      await expect(window.getByRole("tab", { name: "file:///Resume.html", exact: true })).toBeVisible();
+    }
+    else if (saved) {
       await mainProcess.launchLinkAgainAsync(await local.prepareSavedPageAsync());
       await expect(window.getByRole("tab", { name: "file:///My%20page.html", exact: true })).toBeVisible();
     }
@@ -172,7 +178,7 @@ export class WebViewLocalFixture implements AsyncDisposable {
     await writeFile(join(folder, "style.css"), "body { color: rgb(10, 20, 30) }");
     await writeFile(join(folder, "picture.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="23" height="10"></svg>');
     await writeFile(join(folder, "script.js"), 'document.title = "Wrong"');
-    await writeFile(path, '<title>Saved</title><link rel="stylesheet" href="My page_files/style.css"><img src="My page_files/picture.svg"><script src="My page_files/script.js"></script>');
+    await writeFile(path, '<title>Saved</title><script>document.title = "Inline script ran"</script><link rel="stylesheet" href="My page_files/style.css"><img src="My page_files/picture.svg"><script src="My page_files/script.js"></script>');
     return url;
   }
 
@@ -200,9 +206,10 @@ export class WebViewLocalFixture implements AsyncDisposable {
     })`);
   }
 
-  public async openFromLaunchAsync(url: string): Promise<unknown> {
+  public async openFromLaunchAsync(url: string, opening: boolean = false): Promise<unknown> {
     const view = await this.view.getAttribute("data-view");
-    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address]) => bridge.navigateWebView("pages", id, address, false, false, true, true), [String(view), url] as const);
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address, initial]) =>
+      bridge.navigateWebView("pages", id, address, initial, false, true, true), [String(view), url, opening] as const);
   }
 
   public async openForPersonAsync(url: string): Promise<unknown> {
@@ -230,7 +237,8 @@ export class WebViewLocalFixture implements AsyncDisposable {
       if (view === undefined)
         throw new Error("No page is open.");
       const stopped = new Promise<void>(resolve => view.once("did-stop-loading", () => resolve()));
-      await view.executeJavaScript(address === null ? "location.reload()" : `void location.assign(${JSON.stringify(address)})`);
+      const code = address === null ? "location.reload()" : `void location.assign(${JSON.stringify(address)})`;
+      await view.executeJavaScriptInIsolatedWorld(1635, [{ code }]);
       await stopped;
     }, url);
   }
@@ -245,7 +253,9 @@ export class WebViewLocalFixture implements AsyncDisposable {
   public runAsync(script: string): Promise<unknown> {
     return this.mainProcess.application.evaluate(({ webContents }, code) => {
       const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      return first === undefined ? null : first.executeJavaScript(code);
+      if (first === undefined)
+        return null;
+      return first.getURL().startsWith("local-page://") ? first.executeJavaScriptInIsolatedWorld(1635, [{ code }]) : first.executeJavaScript(code);
     }, script);
   }
 

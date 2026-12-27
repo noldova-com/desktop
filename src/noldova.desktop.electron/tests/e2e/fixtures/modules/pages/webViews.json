@@ -1,4 +1,5 @@
 {
+  "savedPageProfile": "main",
   "methods": [
     { "name": "Page.captureScreenshot", "parameters": { "format": { "values": ["png"] } } },
     { "name": "Input.dispatchKeyEvent", "parameters": { "type": { "values": ["rawKeyDown", "keyUp"] }, "key": {}, "code": {}, "modifiers": {}, "nativeVirtualKeyCode": {} } },
