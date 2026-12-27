@@ -35,6 +35,7 @@ export class SearchSession {
   private readonly withdrawals: Map<SearchSourceContribution, AbortController> = new Map();
   private searching: AbortController | null = null;
   private typed: string = String.empty;
+  private filterMoves: number = 0;
 
   private readonly searched: Signal<readonly SearchSourceContribution[]> = computed(() =>
     this.queryValue().isCommandsOnly ? this.sources().filter(t => t.name === this.commandsSource) : this.sources());
@@ -94,6 +95,10 @@ export class SearchSession {
       this.askRecent(source);
   }
 
+  public get filterChanges(): number {
+    return this.filterMoves;
+  }
+
   public search(typed: string): void {
     this.typed = typed;
     const query = SearchQuery.parse(typed);
@@ -117,7 +122,7 @@ export class SearchSession {
     }
     const names = new Set(left.map(t => t.name));
     const kept = <T>(map: ReadonlyMap<string, T>): ReadonlyMap<string, T> => new Map([...map].filter(([name]) => !names.has(name)));
-    this.sources.set(sources);
+    this.changeFilter(() => this.sources.set(sources));
     this.recentValue.update(kept);
     this.answersValue.update(kept);
     this.waitingValue.update(t => new Set([...t].filter(u => !names.has(u))));
@@ -127,7 +132,7 @@ export class SearchSession {
   }
 
   public choose(source: string | null): void {
-    this.filterValue.set(source);
+    this.changeFilter(() => this.filterValue.set(source));
     this.markAnswered();
   }
 
@@ -142,6 +147,13 @@ export class SearchSession {
     this.searching?.abort();
     this.searching = null;
     this.waitingValue.set(new Set());
+  }
+
+  private changeFilter(change: () => void): void {
+    const before = this.activeFilter();
+    change();
+    if (this.activeFilter() !== before)
+      this.filterMoves++;
   }
 
   private ask(query: SearchQuery): void {

@@ -294,6 +294,48 @@ describe("SearchPaletteComponent", () => {
     expect([waiting, opened, closes]).toEqual([[], ["chat.terminal"], 1]);
   });
 
+  for (const isWithdrawn of [false, true])
+    it(`drops an Enter that still waits for a filter's result once ${isWithdrawn ? "its source is withdrawn" : "another filter is chosen"}, and opens on a fresh Enter`, async () => {
+      const slow = new SearchSourceContribution("chat.chats", "Chats", "chats", "In Chats", null, "forum", () => Promise.resolve([]), () => new Promise<SearchAnswer>(() => undefined));
+      const session = new SearchSession([slow, commands], "desktop.commands", () => undefined);
+      TestBed.overrideProvider(SearchService, { useValue: { placeholder: signal("Search chats"), createSession: () => session } });
+      const fixture = await renderAsync(() => true);
+      const host = DomFixture.host(fixture);
+      const field = DomFixture.one(host, ".nol-quick-input-field");
+      DomFixture.oneOf(host, "[data-source='chat.chats']", HTMLButtonElement).click();
+      await typeAsync(fixture, "terminal", t => !Object.isNull(t.querySelector("[data-source='desktop.commands'] .nol-search-filter-count")));
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await settle(fixture);
+
+      if (isWithdrawn)
+        session.follow([commands]);
+      else
+        DomFixture.oneOf(host, "[data-source='desktop.commands']", HTMLButtonElement).click();
+      await settle(fixture, t => !Object.isNull(t.querySelector("[role=option]")));
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true }));
+      await settle(fixture);
+      const dropped = [opened.length, closes];
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await settle(fixture, () => opened.length === 1);
+
+      expect([dropped, opened, closes]).toEqual([[0, 0], ["desktop.0"], 1]);
+    });
+
+  it("opens a clicked row after the filter changed, and a click beside the rows opens nothing", async () => {
+    const fixture = await renderAsync();
+    const host = DomFixture.host(fixture);
+    await typeAsync(fixture, "terminal", hasAnswered);
+    DomFixture.oneOf(host, "[data-source='desktop.commands']", HTMLButtonElement).click();
+    await settle(fixture, t => t.querySelectorAll("[role=option]").length === 2);
+    DomFixture.one(host, ".nol-search-hint").click();
+    await settle(fixture);
+    const beside = [...opened];
+    DomFixture.one(host, "[data-item='desktop.commands/desktop.1']").click();
+    await settle(fixture, () => opened.length === 1);
+
+    expect([beside, opened, closes]).toEqual([[], ["desktop.1"], 1]);
+  });
+
   it("only closes for a chosen item that has no result", async () => {
     const fixture = await renderAsync();
     fixture.debugElement.query(By.directive(QuickInputComponent)).injector.get(QuickInputComponent).chosen.emit(new QuickInputItem("chat.chats/gone", "Gone", null, null, null));
