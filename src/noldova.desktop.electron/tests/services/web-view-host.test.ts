@@ -4496,6 +4496,55 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async givesTheHistoryOfAViewThatOnlyKeepsItForALaterOneAlsoWhenItsPageIsGone(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const openAsync = async (view: string, historyOf: string | null): Promise<FakeWebView> => {
+      const guest = await harness.openAsync(null, undefined, undefined, false, historyOf, false, true);
+      await harness.host.navigateAsync(1, "browser", view, "https://example.com/home", true);
+      return guest;
+    };
+    const first = await openAsync("1", null);
+    first.contents.show("https://example.com/a");
+    harness.host.close(1, "browser", "1");
+
+    const second = await openAsync("2", "1");
+    second.contents.destroyed = true;
+    harness.host.close(1, "browser", "2");
+    const third = await openAsync("3", "2");
+
+    Assert.areEqual("restore 0 https://example.com/a ", second.contents.calls[0]);
+    Assert.areEqual("restore 0 https://example.com/a ", third.contents.calls[0]);
+  }
+
+  @TestMethod
+  public async keepsNoHistoryOfAViewClosedBetweenTwoRuntimesForTheNextOne(): Promise<void> {
+    const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
+    second.answers.set("desktop.readWebViewBlockedPorts", Response.success("r", { serial: 1, ports: [] }));
+    const launcher = new FakeRuntimeLauncher(first, second);
+    const [electron] = await WebViewHostTests.startWithAsync(launcher);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const openAsync = async (view: string, historyOf: string | null): Promise<FakeWebView> => {
+      await electron.ipcMain.invoke("desktop:webViewOpen", event, "browser", WebViewHostTests.PANE, "workspace-1", null, null, new WebViewHistoryRules(null, false, historyOf, false, true).toJson());
+      const guest = electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION);
+      await WebViewHostTests.attachAsync(electron, view, guest.contents.id);
+      return guest;
+    };
+    electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
+    const closing = await openAsync("1", null);
+    await this.commandAsync(launcher, first, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+    closing.contents.show("https://example.com/a");
+
+    launcher.listener?.onDisconnected(null);
+    electron.ipcMain.send("desktop:webViewClose", event, "browser", "1");
+    await Condition.waitAsync(() => WebViewHostTests.portAcknowledgements(second).length === 1);
+    const later = await openAsync("2", "1");
+    await this.commandAsync(launcher, second, WebViewAction.SetAllowedOrigins, "2", ["https://example.com"]);
+    await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "2", "https://example.com/home", true);
+
+    Assert.areEqual("load https://example.com/home", later.contents.calls.join("|"));
+  }
+
+  @TestMethod
   @TestData("clear")
   @TestData("clear files")
   @TestData("remove")

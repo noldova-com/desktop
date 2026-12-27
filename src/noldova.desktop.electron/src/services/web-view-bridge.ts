@@ -116,6 +116,7 @@ export class WebViewBridge {
   public async connectAsync(): Promise<void> {
     const connection = {};
     this.connection = connection;
+    this.host.dropClosed();
     const response = await this.runtime.callAsync(ShellMethods.readWebViewBlockedPorts, null);
     if (this.connection !== connection)
       return;

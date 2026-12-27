@@ -1183,7 +1183,8 @@ export class WebViewHost {
     const record = Object.isNull(key) || Object.isNull(recordFolder) ? null : new WebViewSessionRecord(this.store, recordFolder, key);
     const saved = Object.isNull(record) || rules.startsFresh ? null : await record.readAsync();
     const copy = Object.isNull(rules.historyOf) ? null : await this.readHistoryAsync(windowId, info, rules.historyOf);
-    return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, rules.keepsFormText || !Object.isNull(record));
+    const keepsFormText = rules.keepsFormText || !Object.isNull(record);
+    return new WebViewSessionKeeper(record, copy ?? saved, waitAsync, keepsFormText, keepsFormText || rules.keepsClosedHistory);
   }
 
   private async readHistoryAsync(windowId: number, info: WebViewInfo, view: string): Promise<WebViewSavedSession | null> {

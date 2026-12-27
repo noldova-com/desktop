@@ -23,6 +23,7 @@ import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewPoint } from "../../src/models/web-view-point.js";
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
+import { WebViewSessionRemoval } from "../../src/models/web-view-session-removal.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { WebViewBoxOutcome } from "../../src/enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdict.js";
@@ -2810,6 +2811,7 @@ export class OpenWebViewTests {
     const unscrolled = await harness.open.copySessionAsync();
 
     Assert.areEqual(saved, await waiting.open.copySessionAsync());
+    Assert.areEqual(saved, waiting.open.copyLastSession());
     Assert.isNull(await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).open.copySessionAsync());
     Assert.areEqual(harness.contents.getURL(), copy?.history.currentUrl);
     Assert.isNull(failed);
@@ -8967,6 +8969,27 @@ export class OpenWebViewTests {
     Assert.areEqual(calls, contents.calls.join(","));
     Assert.areEqual("Web view 1 of browser did not restore its kept session, as its page is not one the view may open now.", harness.logs.join("|"));
     Assert.areEqual("none", harness.record.lastWrite);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async leavesNoHistoryBehindOnceItWasTakenOutBeforeItLoadedAndTheNextPageFailed(isCleared: boolean): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    const contents = OpenWebViewTests.rendererless();
+    contents.loadFailure = new Error("ERR_FAILED");
+
+    const before = harness.open.copyLastSession();
+    harness.open.removeKept(isCleared ? null : new WebViewSessionRemoval(["example.com"], []));
+    const binding = harness.open.bindAsync(contents, true);
+    await harness.open.navigateAsync("https://example.com/home", true);
+    await binding;
+    await OpenWebViewTests.drainAsync();
+    contents.destroyed = true;
+
+    Assert.areEqual("https://example.com/b", before?.history.currentUrl);
+    Assert.isNull(harness.open.copyLastSession());
   }
 
   @TestMethod
