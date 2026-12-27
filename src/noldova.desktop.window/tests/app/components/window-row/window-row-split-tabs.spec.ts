@@ -45,6 +45,7 @@ import { GroundHoleFixture } from "../../../fixtures/ground-hole.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { NotificationsFixture } from "../../../fixtures/notifications.fixture";
+import { PointerFixture } from "../../../fixtures/pointer.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
 
@@ -202,6 +203,27 @@ describe("The tab rows of a split window with browser-style document tabs", () =
       expect(boxOf(DomFixture.tabOf(host, first)).left).toBeGreaterThanOrEqual(start);
       expect(boxOf(left).right).toBeLessThanOrEqual(boxOf(card(first)).right + 0.5);
       expect(boxOf(right).right).toBeLessThanOrEqual(box(".nol-window-row-middle").left + 0.5);
+    });
+
+  for (const platform of ["win32", "darwin"])
+    it(`puts the tabs of a window that opens under the pointer above their own pages, on ${platform}`, async () => {
+      await PointerFixture.moveToAsync(400, 16);
+      try {
+        await renderAsync(platform);
+        await expect.poll(() => host.querySelectorAll(".nol-window-row-holding-tabs").length).toBe(1);
+        await settleAsync();
+        const held = [first, plan, todo].map(t => boxOf(DomFixture.tabOf(host, t))).map(t => [t.left, t.width]);
+        AppearanceFixture.expectPixels(pillStart(todo), boxOf(card(todo)).left);
+
+        await PointerFixture.leavePageAsync();
+        await expect.poll(() => host.querySelectorAll(".nol-window-row-holding-tabs").length).toBe(0);
+        await settleAsync();
+
+        expect([first, plan, todo].map(t => boxOf(DomFixture.tabOf(host, t))).map(t => [t.left, t.width])).toEqual(held);
+      }
+      finally {
+        await PointerFixture.leavePageAsync();
+      }
     });
 
   it("draws a lower group's tabs as the top ones, the new-tab button right beside the last tab and the tab's image above the page's first button", async () => {
