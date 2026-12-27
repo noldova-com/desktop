@@ -108,6 +108,24 @@ describe("QuitDialogComponent", () => {
     }
   });
 
+  it.each([
+    [false, "QuitNow", "Cancel"],
+    [true, "Cancel", "QuitNow"]
+  ])("says why the app isn't closed yet, with the choice that loses nothing in front (loses text: %s)", async (losesText, first, other) => {
+    quit.bridge.askToQuit({ descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "It can't quit yet", paragraphs: ["It's very busy.", "You can wait."], quitText: "Quit now", losesText } });
+    await vi.waitFor(() => expect(document.activeElement).toBe(button(first)));
+
+    const shown = [title(), [...document.querySelectorAll(".nol-quit-text")].map(t => t.textContent?.trim()), buttons()];
+    await userEvent.keyboard("{Enter}");
+    button(other).click();
+    await userEvent.keyboard("{Escape}");
+    document.querySelector<HTMLButtonElement>(".nol-dialog-header .nol-dialog-close")?.click();
+
+    expect(shown).toEqual(["It can't quit yet", ["It's very busy.", "You can wait."], ["Cancel", "Quit now"]]);
+    expect([button(first), button(other)].map(t => t.classList.contains("nol-button-secondary"))).toEqual([false, true]);
+    expect(quit.bridge.quitAnswers).toEqual([first, other, "Cancel", "Cancel"]);
+  });
+
   it("asks the same question before an update, with choices that name the update", async () => {
     quit.bridge.askToQuit({ descriptions: ["Indexing the project (/work/data)"], isWaiting: false, isUpdate: true });
     await vi.waitFor(() => expect(document.activeElement).toBe(button("Wait")));

@@ -17,7 +17,7 @@ import { promisify } from "node:util";
 
 import {
   BrowserWindow, Menu, Notification, Tray, app, autoUpdater, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, protocol, safeStorage, screen, session, shell,
-  powerSaveBlocker, systemPreferences, utilityProcess
+  powerMonitor, powerSaveBlocker, systemPreferences, utilityProcess
 } from "electron";
 import { AppImageUpdater, DebUpdater, MacUpdater, NsisUpdater } from "electron-updater";
 
@@ -152,6 +152,7 @@ await MainProcess.startAsync(
     webViews: new ElectronWebViewEngine(ProductInfo.current.webCacheSize),
     safeStorage,
     powerSaveBlocker,
+    powerMonitor,
     createWindow: t => new BrowserWindow(t),
     createLayer: t => new ElectronWindowLayer(t.id)
   },

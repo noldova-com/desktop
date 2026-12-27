@@ -1366,6 +1366,10 @@ export class Resources {
   public static readonly descriptionsField: string = "descriptions";
   public static readonly isWaitingField: string = "isWaiting";
   public static readonly isUpdateField: string = "isUpdate";
+  public static readonly noticeField: string = "notice";
+  public static readonly paragraphsField: string = "paragraphs";
+  public static readonly quitTextField: string = "quitText";
+  public static readonly losesTextField: string = "losesText";
   public static readonly quitTitle: string = "Work is still running";
   public static readonly quitHint: string = "Wait for it to finish, or stop it now.";
   public static readonly quitWaitingTitle: string = "Waiting for the work to finish";
@@ -1382,6 +1386,8 @@ export class Resources {
   public static readonly confirmationCancelFocusSelector: string = "[data-nol-confirmation=Cancel]";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
+  public static readonly quitNowFocusSelector: string = "[data-nol-quit=QuitNow]";
+  public static readonly quitCancelFocusSelector: string = "[data-nol-quit=Cancel]";
   public static readonly updateFailureTitle: string = "The update failed";
   public static readonly closeUpdateFailure: string = "Close";
   public static readonly updateRetryFocusSelector: string = "[data-nol-update-failure=Retry]";
@@ -1825,8 +1831,8 @@ export class Resources {
     return `color-mix(in srgb, ${color}, ${color})`;
   }
 
-  public static formatPartSaveFailed(productName: string, moduleName: string): string {
-    return `${moduleName} couldn't save, so ${productName} stayed open`;
+  public static formatPartSaveFailed(moduleName: string): string {
+    return `${moduleName} couldn't save`;
   }
 
   public static formatPartSaveFailedStayedOn(moduleName: string): string {
@@ -1839,10 +1845,6 @@ export class Resources {
 
   public static formatPartSaveFailedBeforeReset(moduleName: string): string {
     return `${moduleName} couldn't save, so the layout wasn't reset`;
-  }
-
-  public static formatPartSaveFailedForUpdate(moduleName: string): string {
-    return `${moduleName} couldn't save`;
   }
 
   public static formatSelectionNotCopied(reason: string): string {

@@ -28,6 +28,7 @@ export class QuitDialogComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly productName: string = ProductName.current;
   protected readonly choices: typeof QuitChoice = QuitChoice;
+  protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly quit: QuitService = inject(QuitService);
 

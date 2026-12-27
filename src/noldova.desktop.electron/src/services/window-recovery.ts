@@ -91,6 +91,8 @@ export class WindowRecovery {
   }
 
   private async confirmCloseAsync(signal: AbortSignal): Promise<boolean> {
+    if (await this.open.coverAsync(signal))
+      return false;
     this.isConfirmingClose = true;
     this.unresponsiveBox?.abort();
     let choice: string | null;

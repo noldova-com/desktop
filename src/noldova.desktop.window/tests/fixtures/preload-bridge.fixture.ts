@@ -96,6 +96,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
+  public readonly saveFailures: unknown[] = [];
   public quitsShown: number = 0;
   public readonly logged: string[] = [];
   public readonly errorsLogged: (readonly [string | null, string])[] = [];
@@ -206,8 +207,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.listeners.delete(listener);
   }
 
-  public answerClose(requestId: string, isSaved: boolean): Promise<boolean> {
+  public answerClose(requestId: string, isSaved: boolean, failures: unknown): Promise<boolean> {
     this.answers.push(`${requestId}:${isSaved}`);
+    this.saveFailures.push(failures);
     return Promise.resolve(true);
   }
 

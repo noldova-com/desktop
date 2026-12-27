@@ -8,6 +8,7 @@
 
 import { JsonException } from "@noldova/context.json";
 
+import { QuitNotice } from "../../../src/app/models/quit-notice";
 import { QuitQuestion } from "../../../src/app/models/quit-question";
 
 describe("QuitQuestion", () => {
@@ -17,6 +18,16 @@ describe("QuitQuestion", () => {
 
     expect([question.shown, question.hiddenCount, question.isWaiting, question.isUpdate]).toEqual([["One", "Two", "Three", "Four", "Five"], 1, true, true]);
     expect([short.shown, short.hiddenCount, short.isWaiting, short.isUpdate]).toEqual([["One"], 0, false, false]);
+  });
+
+  it("reads why the app isn't closed yet when the question says so", () => {
+    const notice = { title: "Busy", paragraphs: ["Wait."], quitText: "Quit now", losesText: true };
+
+    const question = QuitQuestion.fromJson({ descriptions: [], isWaiting: false, isUpdate: false, notice });
+
+    expect(question.notice).toEqual(new QuitNotice("Busy", ["Wait."], "Quit now", true));
+    expect(QuitQuestion.fromJson({ descriptions: [], isWaiting: false, isUpdate: false }).notice).toBeNull();
+    expect(() => QuitQuestion.fromJson({ descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "Busy" } })).toThrow(JsonException);
   });
 
   it("refuses a question without its fields", () => {

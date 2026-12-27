@@ -103,21 +103,26 @@ export class RuntimeLauncher {
     return this.attachAsync(clientName, listener, policy);
   }
 
-  public async endUnstoppedAsync(): Promise<boolean> {
+  public async endUnstoppedAsync(signal?: AbortSignal): Promise<boolean> {
     const directory = this.settings.dataDirectory;
     if (!OwnershipLock.isOwned(directory))
       return false;
     const stopping = await this.ender.findAsync();
     const watch = FolderWatch.open(directory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
+    const isOver = (): boolean => signal?.aborted === true || !OwnershipLock.isOwned(directory);
     try {
       const deadline = Date.now() + this.settings.stopTimeout;
-      while (OwnershipLock.isOwned(directory) && Date.now() < deadline)
-        await watch.waitAsync(deadline - Date.now(), () => !OwnershipLock.isOwned(directory));
+      while (!isOver() && Date.now() < deadline)
+        await watch.waitAsync(deadline - Date.now(), isOver);
     }
     finally {
       watch[Symbol.dispose]();
     }
-    return OwnershipLock.isOwned(directory) && await this.ender.endFoundAsync(stopping);
+    return !isOver() && await this.ender.endFoundAsync(stopping);
+  }
+
+  public async endNowAsync(): Promise<boolean> {
+    return OwnershipLock.isOwned(this.settings.dataDirectory) && await this.ender.endAsync();
   }
 
   private static requireCurrentData(client: RuntimeClient): RuntimeClient {

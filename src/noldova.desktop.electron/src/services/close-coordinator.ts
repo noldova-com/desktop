@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 
 import { CloseRequestKind } from "../enums/close-request-kind.js";
+import { SaveFailure } from "../models/save-failure.js";
 import { Resources } from "../resources.js";
 
 export class CloseCoordinator {
@@ -23,7 +24,10 @@ export class CloseCoordinator {
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private hasUnsavedTextValue: boolean = false;
   private isKeptByTimeoutValue: boolean = false;
+  private isAccepted: boolean = false;
+  private failuresValue: readonly SaveFailure[] = [];
   private confirmAsync: (signal: AbortSignal) => Promise<boolean> = () => Promise.resolve(false);
+  private onReported: () => void = () => undefined;
   private question: AbortController | undefined;
   private decision: Promise<boolean> | undefined;
 
@@ -44,8 +48,20 @@ export class CloseCoordinator {
     return this.isKeptByTimeoutValue;
   }
 
+  public get isLeftToPerson(): boolean {
+    return !Object.isUndefined(this.question) || this.pending.size > 0 && this.isAccepted || [...this.pending.keys()].some(t => !this.timers.has(t));
+  }
+
+  public get failures(): readonly SaveFailure[] {
+    return this.failuresValue;
+  }
+
   public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void {
     this.confirmAsync = confirmAsync;
+  }
+
+  public onTextReported(onReported: () => void): void {
+    this.onReported = onReported;
   }
 
   public setUnsavedText(value: unknown): boolean {
@@ -57,7 +73,8 @@ export class CloseCoordinator {
 
   public requestAsync(kind: CloseRequestKind = CloseRequestKind.Close): Promise<boolean> {
     if (kind !== CloseRequestKind.Save && this.pending.size === 0 && Object.isUndefined(this.question))
-      this.decision = undefined;
+      this.forgetDecision();
+    this.failuresValue = [];
     const requestId = randomUUID();
     return new Promise<boolean>(resolve => {
       const finish = (canClose: boolean | Promise<boolean>): void => {
@@ -72,11 +89,12 @@ export class CloseCoordinator {
     });
   }
 
-  public answer(requestId: unknown, isSaved: unknown): boolean {
+  public answer(requestId: unknown, isSaved: unknown, failures?: unknown): boolean {
     const finish = Object.isString(requestId) ? this.pending.get(requestId) : undefined;
     if (Object.isUndefined(finish) || !Object.isBoolean(isSaved))
       return false;
     this.isKeptByTimeoutValue = false;
+    this.failuresValue = SaveFailure.listFrom(failures);
     finish(isSaved);
     return true;
   }
@@ -96,8 +114,9 @@ export class CloseCoordinator {
 
   private report(hasUnsavedText: boolean, reason?: symbol): void {
     this.hasUnsavedTextValue = hasUnsavedText;
-    this.decision = undefined;
+    this.forgetDecision();
     this.question?.abort(reason);
+    this.onReported();
   }
 
   private async allowTimeoutAsync(): Promise<boolean> {
@@ -106,6 +125,7 @@ export class CloseCoordinator {
     this.decision ??= this.askAsync();
     const canClose = await this.decision;
     this.isKeptByTimeoutValue = !canClose;
+    this.isAccepted = canClose && this.hasUnsavedTextValue;
     return canClose;
   }
 
@@ -116,6 +136,11 @@ export class CloseCoordinator {
     if (this.question === question)
       this.question = undefined;
     return question.signal.aborted ? question.signal.reason === CloseCoordinator.TEXT_CLEARED && !this.hasUnsavedTextValue : canClose;
+  }
+
+  private forgetDecision(): void {
+    this.decision = undefined;
+    this.isAccepted = false;
   }
 
   private stopTimer(requestId: string): void {

@@ -6,7 +6,21 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (quit.question(); as question) {
+@if (quit.question()?.notice; as notice) {
+  <nol-dialog [title]="notice.title" (dismissed)="quit.answer(choices.Cancel)">
+    <div class="nol-quit-notice" aria-live="polite">
+      @for (paragraph of notice.paragraphs; track $index) {
+        <p class="nol-quit-text">{{ paragraph }}</p>
+      }
+    </div>
+    <button nol-button nolDialogAction="cancel" type="button" [variant]="notice.losesText ? primary : secondary" [attr.data-nol-quit]="choices.Cancel" (click)="quit.answer(choices.Cancel)">
+      {{ resources.cancel }}
+    </button>
+    <button nol-button nolDialogAction="main" type="button" [variant]="notice.losesText ? secondary : primary" [attr.data-nol-quit]="choices.QuitNow" (click)="quit.answer(choices.QuitNow)">
+      {{ notice.quitText }}
+    </button>
+  </nol-dialog>
+} @else if (quit.question(); as question) {
   <nol-dialog [title]="question.isWaiting ? resources.quitWaitingTitle : resources.quitTitle" (dismissed)="quit.answer(choices.Cancel)">
     <div class="nol-quit-work" aria-live="polite">
       <p class="nol-quit-text">{{ question.isWaiting ? (question.isUpdate ? resources.formatUpdateWaitingText(productName) : resources.formatQuitWaitingText(productName)) : resources.formatQuitText(productName) }}</p>

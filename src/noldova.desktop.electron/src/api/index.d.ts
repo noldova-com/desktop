@@ -113,7 +113,12 @@ export declare enum QuitChoice {
   /**
    * Keep Noldova Desktop Sample open.
    */
-  Cancel = "Cancel"
+  Cancel = "Cancel",
+
+  /**
+   * Quit at once, or close the window at once, without waiting for what isn't saved; the answer to a {@link QuitNotice}.
+   */
+  QuitNow = "QuitNow"
 }
 
 /**
@@ -184,6 +189,26 @@ export declare enum QuitOutcome {
    * Stop quitting; Noldova Desktop Sample stays open.
    */
   Stay = "Stay"
+}
+
+/**
+ * What came of asking the runtime to stop.
+ */
+export declare enum StopResult {
+  /**
+   * The runtime stopped, was already gone, or goes on for another client.
+   */
+  Stopped = "Stopped",
+
+  /**
+   * It refused under `StopPolicy.IfIdle`, because work is in progress.
+   */
+  Working = "Working",
+
+  /**
+   * The request was withdrawn before the runtime acted on it, so nothing stopped.
+   */
+  Withdrawn = "Withdrawn"
 }
 
 /**
@@ -374,6 +399,140 @@ export interface ICloseGuard {
    * ```
    */
   canCloseAsync(prompt: IQuitPrompt): Promise<boolean>;
+
+  /**
+   * Saves a window that may close, and tells the person why when it takes longer than two seconds or fails.
+   *
+   * @param prompt The closing window.
+   * @param saveAsync Asks the window's page to save and resolves whether it did.
+   * @param listFailures Lists what the page couldn't save, once `saveAsync` resolved `false`.
+   * @returns A promise of whether the window closes: it saved, or the person chose to close it now.
+   * @example
+   * ```ts
+   * import type { ICloseGuard, OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function saveToCloseAsync(guard: ICloseGuard, open: OpenWindow): Promise<boolean> {
+   *   return guard.saveToCloseAsync(open, () => open.saveAsync(), () => open.coordinator.failures);
+   * }
+   * ```
+   */
+  saveToCloseAsync(prompt: IQuitPrompt, saveAsync: () => Promise<boolean>, listFailures: () => readonly SaveFailure[]): Promise<boolean>;
+
+  /**
+   * Tells the person again why the window isn't closed yet, once what would be lost changed while they are told.
+   *
+   * @param prompt The window whose page reported whether it has unsaved text.
+   * @example
+   * ```ts
+   * import type { ICloseGuard, IQuitPrompt } from "@noldova/desktop.electron";
+   *
+   * export function reported(guard: ICloseGuard, prompt: IQuitPrompt): void {
+   *   guard.refresh(prompt);
+   * }
+   * ```
+   */
+  refresh(prompt: IQuitPrompt): void;
+
+  /**
+   * Whether the person is already told why the window isn't closed yet, so that no second question about the same close opens.
+   *
+   * @param prompt The closing window.
+   * @param signal Ends the wait when the second question is no longer needed.
+   * @returns A promise of `false` at once when nothing is told, or of `true` once the notice ended or the signal aborted.
+   * @example
+   * ```ts
+   * import type { ICloseGuard, IQuitPrompt } from "@noldova/desktop.electron";
+   *
+   * export function isCoveredAsync(guard: ICloseGuard, prompt: IQuitPrompt): Promise<boolean> {
+   *   return guard.coverAsync(prompt, new AbortController().signal);
+   * }
+   * ```
+   */
+  coverAsync(prompt: IQuitPrompt, signal: AbortSignal): Promise<boolean>;
+}
+
+/**
+ * What {@link QuitWatch} asks of the main process while a quit or a close waits.
+ */
+export interface IQuitWatchHost {
+  /**
+   * Whether the person is being asked something else, such as by a document, so that the wait is theirs, or the app is ending already.
+   *
+   * @returns Whether the watch keeps quiet for now.
+   * @example
+   * ```ts
+   * import type { IQuitWatchHost } from "@noldova/desktop.electron";
+   *
+   * export function isQuiet(host: IQuitWatchHost): boolean {
+   *   return host.isLeftToPerson();
+   * }
+   * ```
+   */
+  isLeftToPerson(): boolean;
+
+  /**
+   * Describes why the quit or the close waits.
+   *
+   * @returns What the person reads.
+   * @example
+   * ```ts
+   * import type { IQuitWatchHost } from "@noldova/desktop.electron";
+   *
+   * export function titleOf(host: IQuitWatchHost): string {
+   *   return host.describeWait().title;
+   * }
+   * ```
+   */
+  describeWait(): QuitNotice;
+
+  /**
+   * Describes what couldn't be saved.
+   *
+   * @param failures What couldn't be saved.
+   * @returns What the person reads.
+   * @example
+   * ```ts
+   * import { type IQuitWatchHost, type QuitNotice, SaveFailure } from "@noldova/desktop.electron";
+   *
+   * export function describe(host: IQuitWatchHost): QuitNotice {
+   *   return host.describeFailures([new SaveFailure("Notes couldn't save", "The disk is full.")]);
+   * }
+   * ```
+   */
+  describeFailures(failures: readonly SaveFailure[]): QuitNotice;
+
+  /**
+   * Finds the open window that tells the person, without opening one.
+   *
+   * @returns The window, or `null` when none can show it.
+   * @example
+   * ```ts
+   * import "@noldova/context.core";
+   * import type { IQuitWatchHost } from "@noldova/desktop.electron";
+   *
+   * export function hasWindow(host: IQuitWatchHost): boolean {
+   *   return !Object.isNull(host.findPrompt());
+   * }
+   * ```
+   */
+  findPrompt(): IQuitPrompt | null;
+
+  /**
+   * Tells the person in a message box of the main process's own.
+   *
+   * @param notice What the person reads.
+   * @param signal Takes the box away.
+   * @returns A promise of `QuitNow` or `Cancel`; of `Cancel` when the box was taken away.
+   * @example
+   * ```ts
+   * import type { IQuitWatchHost, QuitChoice } from "@noldova/desktop.electron";
+   *
+   * export function askAsync(host: IQuitWatchHost): Promise<QuitChoice> {
+   *   return host.askWithoutWindowAsync(host.describeWait(), new AbortController().signal);
+   * }
+   * ```
+   */
+  askWithoutWindowAsync(notice: QuitNotice, signal: AbortSignal): Promise<QuitChoice>;
 }
 
 /**
@@ -461,18 +620,35 @@ export interface IQuitHost {
    * Asks the runtime to stop unless another client uses it, which keeps it running with its work.
    *
    * @param policy How the runtime treats work in progress when no other client uses it.
-   * @returns A promise of whether the runtime refused because work is in progress under {@link StopPolicy.IfIdle}.
+   * @param withdrawn Takes the request back, once the person is told that text would be lost or ended the quit; the runtime then doesn't act on it any more.
+   * @param ended Ends the wait for the runtime to end, once the person ended the quit or quits now.
+   * @returns A promise of what came of it.
    * @example
    * ```ts
    * import { StopPolicy } from "@noldova/desktop.protocol";
-   * import type { IQuitHost } from "@noldova/desktop.electron";
+   * import { type IQuitHost, StopResult } from "@noldova/desktop.electron";
    *
-   * export function isBusyAsync(host: IQuitHost): Promise<boolean> {
-   *   return host.stopAsync(StopPolicy.IfIdle);
+   * export async function isBusyAsync(host: IQuitHost): Promise<boolean> {
+   *   const { signal } = new AbortController();
+   *   return await host.stopAsync(StopPolicy.IfIdle, signal, signal) === StopResult.Working;
    * }
    * ```
    */
-  stopAsync(policy: StopPolicy): Promise<boolean>;
+  stopAsync(policy: StopPolicy, withdrawn: AbortSignal, ended: AbortSignal): Promise<StopResult>;
+
+  /**
+   * Goes on as before the quit, because the person cancelled it; a runtime that ended meanwhile is started again.
+   *
+   * @example
+   * ```ts
+   * import type { IQuitHost } from "@noldova/desktop.electron";
+   *
+   * export function cancelled(host: IQuitHost): void {
+   *   host.stay();
+   * }
+   * ```
+   */
+  stay(): void;
 
   /**
    * Finds the window that asks the question about work in progress, opening one when none is open.
@@ -514,6 +690,39 @@ export interface IQuitHost {
    * ```
    */
   exit(): void;
+
+  /**
+   * Ends the runtime with the processes it started and quits the application, waiting a few seconds at most and for no window.
+   *
+   * @returns A promise that settles once the application was asked to exit.
+   * @example
+   * ```ts
+   * import type { IQuitHost } from "@noldova/desktop.electron";
+   *
+   * export function endNowAsync(host: IQuitHost): Promise<void> {
+   *   return host.exitNowAsync();
+   * }
+   * ```
+   */
+  exitNowAsync(): Promise<void>;
+
+  /**
+   * Creates the watch that tells the person why a quit or a close isn't done yet.
+   *
+   * @param prompt The closing window, or `null` for a quit.
+   * @returns The watch, not started yet.
+   * @example
+   * ```ts
+   * import type { IQuitHost, QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function watchQuit(host: IQuitHost): QuitWatch {
+   *   const watch = host.watch(null);
+   *   watch.start();
+   *   return watch;
+   * }
+   * ```
+   */
+  watch(prompt: IQuitPrompt | null): QuitWatch;
 }
 
 /**
@@ -531,10 +740,16 @@ export declare class QuitRefusal {
   public readonly windows: readonly IQuitPrompt[];
 
   /**
+   * What the windows' pages couldn't save; empty when they kept Noldova Desktop Sample open for another reason.
+   */
+  public readonly failures: readonly SaveFailure[];
+
+  /**
    * Creates the refusal.
    *
    * @param answer What the main process answers the runtime.
    * @param windows The windows that stay open.
+   * @param failures What the windows' pages couldn't save; nothing by default.
    * @example
    * ```ts
    * import { type IQuitPrompt, QuitRefusal } from "@noldova/desktop.electron";
@@ -545,7 +760,135 @@ export declare class QuitRefusal {
    * }
    * ```
    */
-  public constructor(answer: QuitAnswer, windows: readonly IQuitPrompt[]);
+  public constructor(answer: QuitAnswer, windows: readonly IQuitPrompt[], failures?: readonly SaveFailure[]);
+}
+
+/**
+ * Something a window's page couldn't save as the window closed, as the person reads it.
+ */
+export declare class SaveFailure {
+  /**
+   * What couldn't save.
+   */
+  public readonly title: string;
+
+  /**
+   * Why it couldn't.
+   */
+  public readonly text: string;
+
+  /**
+   * Creates the failure.
+   *
+   * @param title What couldn't save.
+   * @param text Why it couldn't.
+   * @example
+   * ```ts
+   * import { SaveFailure } from "@noldova/desktop.electron";
+   *
+   * export const failure: SaveFailure = new SaveFailure("Notes couldn't save", "The disk is full.");
+   * ```
+   */
+  public constructor(title: string, text: string);
+
+  /**
+   * Reads the failures a page sends with its answer: the first five, each text cut at 1,000 characters.
+   *
+   * @param value What the page sent.
+   * @returns The failures; none when the value isn't a list of them.
+   * @example
+   * ```ts
+   * import { SaveFailure } from "@noldova/desktop.electron";
+   *
+   * export const failures: readonly SaveFailure[] = SaveFailure.listFrom([{ title: "Notes couldn't save", text: "The disk is full." }]);
+   * ```
+   */
+  public static listFrom(value: unknown): readonly SaveFailure[];
+}
+
+/**
+ * Why Noldova Desktop Sample or a window isn't closed yet, as the person reads it, with the choice to end it now.
+ */
+export declare class QuitNotice {
+  /**
+   * The title.
+   */
+  public readonly title: string;
+
+  /**
+   * The text, one paragraph each.
+   */
+  public readonly paragraphs: readonly string[];
+
+  /**
+   * The text of the button that quits, or closes the window, now.
+   */
+  public readonly quitText: string;
+
+  /**
+   * Whether ending it now loses something that isn't saved, which makes Cancel the button that Enter presses.
+   */
+  public readonly losesText: boolean;
+
+  /**
+   * Creates the notice.
+   *
+   * @param title The title.
+   * @param paragraphs The text, one paragraph each.
+   * @param quitText The text of the button that ends it now.
+   * @param losesText Whether ending it now loses something that isn't saved.
+   * @example
+   * ```ts
+   * import { QuitNotice } from "@noldova/desktop.electron";
+   *
+   * export const notice: QuitNotice = new QuitNotice("Notes couldn't save", ["The disk is full."], "Quit now", true);
+   * ```
+   */
+  public constructor(title: string, paragraphs: readonly string[], quitText: string, losesText: boolean);
+
+  /**
+   * Describes a quit or a close that waits because Noldova Desktop Sample is busy.
+   *
+   * @param isQuit Whether Noldova Desktop Sample quits, rather than one window closing.
+   * @param hasUnsavedText Whether a page reported text that isn't saved.
+   * @returns The notice.
+   * @example
+   * ```ts
+   * import { QuitNotice } from "@noldova/desktop.electron";
+   *
+   * export const notice: QuitNotice = QuitNotice.ofWait(true, false);
+   * ```
+   */
+  public static ofWait(isQuit: boolean, hasUnsavedText: boolean): QuitNotice;
+
+  /**
+   * Describes a quit or a close that stopped because something couldn't be saved.
+   *
+   * @param isQuit Whether Noldova Desktop Sample quits, rather than one window closing.
+   * @param failures What couldn't be saved.
+   * @returns The notice, under the failure's own title when there's one.
+   * @example
+   * ```ts
+   * import { QuitNotice, SaveFailure } from "@noldova/desktop.electron";
+   *
+   * export const notice: QuitNotice = QuitNotice.ofFailures(true, [new SaveFailure("Notes couldn't save", "The disk is full.")]);
+   * ```
+   */
+  public static ofFailures(isQuit: boolean, failures: readonly SaveFailure[]): QuitNotice;
+
+  /**
+   * Returns the form the window receives.
+   *
+   * @returns The `title`, `paragraphs`, `quitText` and `losesText` fields.
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { QuitNotice } from "@noldova/desktop.electron";
+   *
+   * export const json: JsonObject = QuitNotice.ofWait(true, false).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -568,11 +911,17 @@ export declare class QuitQuestion {
   public readonly isUpdate: boolean;
 
   /**
+   * Why Noldova Desktop Sample or the window isn't closed yet, shown in place of the work, or `null` for the question about work.
+   */
+  public readonly notice: QuitNotice | null;
+
+  /**
    * Creates the question.
    *
    * @param descriptions The work in progress.
    * @param isWaiting Whether the person chose to wait.
    * @param isUpdate Whether Noldova Desktop Sample asks before it stops for an update.
+   * @param notice Why it isn't closed yet, or `null`, the default, for the question about work.
    * @example
    * ```ts
    * import { QuitQuestion } from "@noldova/desktop.electron";
@@ -580,12 +929,12 @@ export declare class QuitQuestion {
    * export const question: QuitQuestion = new QuitQuestion(["Indexing the project"], false, false);
    * ```
    */
-  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean);
+  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean, notice?: QuitNotice | null);
 
   /**
    * Returns the form the window receives.
    *
-   * @returns The `descriptions`, `isWaiting` and `isUpdate` fields.
+   * @returns The `descriptions`, `isWaiting` and `isUpdate` fields, and `notice` when it has one.
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
@@ -1979,6 +2328,7 @@ export declare class QuitCoordinator {
    * A second request while one is open stays.
    *
    * @param prompt The window that asks.
+   * @param canAskAsync Whether it may still ask, awaited just before the question opens; `false` stays without asking. It may always ask by default.
    * @returns A promise of the outcome.
    * @example
    * ```ts
@@ -1989,7 +2339,7 @@ export declare class QuitCoordinator {
    * }
    * ```
    */
-  public askAsync(prompt: IQuitPrompt): Promise<QuitOutcome>;
+  public askAsync(prompt: IQuitPrompt, canAskAsync?: () => Promise<boolean>): Promise<QuitOutcome>;
 
   /**
    * Takes a `desktop.work` event into account while a question is being prepared or is open.
@@ -2055,10 +2405,249 @@ export declare class QuitCoordinator {
 }
 
 /**
+ * Follows one quit, or one window's close, and tells the person why it isn't done yet once it takes longer than a limit, or when
+ * something couldn't be saved. The person ends it now or cancels it; it tells them in an open window, or in a message box when none can.
+ */
+export declare class QuitWatch {
+  /**
+   * Creates the watch, which tells nothing before {@link QuitWatch.start}.
+   *
+   * @param host The main process's windows and words.
+   * @param limit How long the quit or the close may take before the person is told, in milliseconds.
+   * @example
+   * ```ts
+   * import { type IQuitWatchHost, QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function create(host: IQuitWatchHost): QuitWatch {
+   *   return new QuitWatch(host, 2_000);
+   * }
+   * ```
+   */
+  public constructor(host: IQuitWatchHost, limit: number);
+
+  /**
+   * Whether the person ended the wait, by quitting now or by cancelling.
+   */
+  public get isChosen(): boolean;
+
+  /**
+   * Whether the person chose to go on although something couldn't be saved, so nothing is saved again and a further wait ends by itself.
+   */
+  public get isForced(): boolean;
+
+  /**
+   * Whether a shown notice says that waiting on may lose text, so the quit or the close waits for the person's answer.
+   */
+  public get losesText(): boolean;
+
+  /**
+   * Aborts once the person ended the wait.
+   */
+  public get signal(): AbortSignal;
+
+  /**
+   * Starts the limit, or starts it again.
+   *
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function begin(watch: QuitWatch): void {
+   *   watch.start();
+   * }
+   * ```
+   */
+  public start(): void;
+
+  /**
+   * Doesn't wait for the person any more, because the system shuts down: a notice that says the wait loses nothing chooses `QuitNow` by itself after
+   * 5 seconds. One that says something is lost still waits for the person.
+   *
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function hurry(watch: QuitWatch): void {
+   *   watch.hurry();
+   * }
+   * ```
+   */
+  public hurry(): void;
+
+  /**
+   * Shows the notice again when what it says is no longer true, such as once a window saved its text; without a shown notice it does nothing.
+   *
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function reported(watch: QuitWatch): void {
+   *   watch.refresh();
+   * }
+   * ```
+   */
+  public refresh(): void;
+
+  /**
+   * Waits while a shown notice says that text would be lost.
+   *
+   * @returns A promise that settles at once without such a notice, and otherwise once nothing would be lost any more or the notice is gone.
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function mayGoOnAsync(watch: QuitWatch): Promise<void> {
+   *   return watch.whenNothingIsLostAsync();
+   * }
+   * ```
+   */
+  public whenNothingIsLostAsync(): Promise<void>;
+
+  /**
+   * Tells the watch that the runtime is asked to stop, and starts the limit unless it runs already or a notice is shown; a shown notice stays.
+   *
+   * @returns The signal that takes the request back: it aborts once a shown notice says that waiting on may lose text, or the person ended the wait.
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function begin(watch: QuitWatch): AbortSignal {
+   *   return watch.send();
+   * }
+   * ```
+   */
+  public send(): AbortSignal;
+
+  /**
+   * Stops the limit and takes a shown notice away, while the person is asked something else.
+   *
+   * @returns Whether it did; `false` once the person ended the wait.
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function mayAsk(watch: QuitWatch): boolean {
+   *   return watch.hold();
+   * }
+   * ```
+   */
+  public hold(): boolean;
+
+  /**
+   * Ends the watch and takes a shown notice away, because the quit or the close is done.
+   *
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function done(watch: QuitWatch): void {
+   *   watch.end();
+   * }
+   * ```
+   */
+  public end(): void;
+
+  /**
+   * Waits for the person to end the wait.
+   *
+   * @returns A promise of `QuitNow` or `Cancel`; it never settles when the person ends nothing.
+   * @example
+   * ```ts
+   * import type { QuitChoice, QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function chosenAsync(watch: QuitWatch): Promise<QuitChoice> {
+   *   return watch.whenChosenAsync();
+   * }
+   * ```
+   */
+  public whenChosenAsync(): Promise<QuitChoice>;
+
+  /**
+   * Tells the person what couldn't be saved and asks whether to go on.
+   *
+   * @param failures What couldn't be saved.
+   * @returns A promise of `QuitNow` to go on without it, or of `Cancel`.
+   * @example
+   * ```ts
+   * import { type QuitChoice, type QuitWatch, SaveFailure } from "@noldova/desktop.electron";
+   *
+   * export function askAsync(watch: QuitWatch): Promise<QuitChoice> {
+   *   return watch.askAsync([new SaveFailure("Notes couldn't save", "The disk is full.")]);
+   * }
+   * ```
+   */
+  public askAsync(failures: readonly SaveFailure[]): Promise<QuitChoice>;
+
+  /**
+   * Takes the person's answer from the window that shows the notice.
+   *
+   * @param prompt The window that answered.
+   * @param choice The answer.
+   * @returns Whether it was taken: `false` for another window, no shown notice or an answer other than `QuitNow` and `Cancel`.
+   * @example
+   * ```ts
+   * import { type IQuitPrompt, QuitChoice, type QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function quitNow(watch: QuitWatch, prompt: IQuitPrompt): boolean {
+   *   return watch.answer(prompt, QuitChoice.QuitNow);
+   * }
+   * ```
+   */
+  public answer(prompt: IQuitPrompt, choice: unknown): boolean;
+
+  /**
+   * Counts the close of the window that shows the notice as Cancel; another window is ignored.
+   *
+   * @param prompt The window that closes.
+   * @returns Whether that window showed the notice, so its close cancelled the wait.
+   * @example
+   * ```ts
+   * import type { IQuitPrompt, QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function closing(watch: QuitWatch, prompt: IQuitPrompt): boolean {
+   *   return watch.dismiss(prompt);
+   * }
+   * ```
+   */
+  public dismiss(prompt: IQuitPrompt): boolean;
+
+  /**
+   * Cancels the wait, whether or not the person was told, because a quit takes over a window's close.
+   *
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function leave(watch: QuitWatch): void {
+   *   watch.leave();
+   * }
+   * ```
+   */
+  public leave(): void;
+
+  /**
+   * Holds back another question about the same wait while the notice is shown.
+   *
+   * @param signal Ends the wait when that question is no longer needed.
+   * @returns A promise of `false` at once when no notice is shown, or of `true` once the watch ended or the signal aborted.
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function coverAsync(watch: QuitWatch): Promise<boolean> {
+   *   return watch.coverAsync(new AbortController().signal);
+   * }
+   * ```
+   */
+  public coverAsync(signal: AbortSignal): Promise<boolean>;
+}
+
+/**
  * Closes windows and quits Noldova Desktop Sample. Closing the last window quits only when Noldova Desktop Sample cannot keep running without
  * windows. Quitting asks the windows' documents first, one window at a time, then saves every window, then asks the runtime to stop if it is idle unless another client uses
  * it; while work is in progress it asks the person, saves again after the answer without asking the documents again, and then stops the work or asks the
- * runtime again to stop if it is idle. One quit runs at a time.
+ * runtime again to stop if it is idle. Once the documents allowed it, a quit that takes longer than two seconds, or that can't save something,
+ * tells the person why, who then quits now, which ends the runtime without waiting for its work, or cancels. One quit runs at a time.
  */
 export declare class QuitFlow implements ICloseGuard {
   /**
@@ -2084,7 +2673,7 @@ export declare class QuitFlow implements ICloseGuard {
 
   /**
    * See {@link ICloseGuard.canCloseAsync}. Closing the window that asks about running work cancels that
-   * question before the close proceeds. A window that refuses
+   * question before the close proceeds. Closing the last window while it tells why the quit isn't done only cancels the quit, and the window stays open. A window that refuses
    * or fails to save during Quit also stays open when it was closed meanwhile; another window's close proceeds.
    *
    * @param prompt The closing window.
@@ -2117,6 +2706,89 @@ export declare class QuitFlow implements ICloseGuard {
    * ```
    */
   public quitAsync(): Promise<QuitAnswer | null>;
+
+  /**
+   * Makes the quit that is running, or one that starts within a minute, the system's own shutdown: its {@link QuitWatch} no longer waits for the
+   * person where nothing is lost. A quit that ends without exiting, such as when the person cancels it, ends this too.
+   *
+   * @example
+   * ```ts
+   * import type { QuitFlow } from "@noldova/desktop.electron";
+   *
+   * export function onShutdown(flow: QuitFlow): void {
+   *   flow.hurry();
+   * }
+   * ```
+   */
+  public hurry(): void;
+
+  /**
+   * See {@link ICloseGuard.saveToCloseAsync}. A quit that starts meanwhile cancels the close, since it closes the window itself, and a close that comes to
+   * its save during a quit waits for it: the window then closes only when another window kept the quit from going on.
+   *
+   * @param prompt The closing window.
+   * @param saveAsync Asks the window's page to save and resolves whether it did.
+   * @param listFailures Lists what the page couldn't save.
+   * @returns A promise of whether the window closes.
+   * @example
+   * ```ts
+   * import type { OpenWindow, QuitFlow } from "@noldova/desktop.electron";
+   *
+   * export function saveToCloseAsync(flow: QuitFlow, open: OpenWindow): Promise<boolean> {
+   *   return flow.saveToCloseAsync(open, () => open.saveAsync(), () => open.coordinator.failures);
+   * }
+   * ```
+   */
+  public saveToCloseAsync(prompt: IQuitPrompt, saveAsync: () => Promise<boolean>, listFailures: () => readonly SaveFailure[]): Promise<boolean>;
+
+  /**
+   * See {@link ICloseGuard.refresh}.
+   *
+   * @param prompt The window whose page reported whether it has unsaved text.
+   * @example
+   * ```ts
+   * import type { IQuitPrompt, QuitFlow } from "@noldova/desktop.electron";
+   *
+   * export function reported(flow: QuitFlow, prompt: IQuitPrompt): void {
+   *   flow.refresh(prompt);
+   * }
+   * ```
+   */
+  public refresh(prompt: IQuitPrompt): void;
+
+  /**
+   * See {@link ICloseGuard.coverAsync}.
+   *
+   * @param prompt The closing window.
+   * @param signal Ends the wait when the second question is no longer needed.
+   * @returns A promise of whether the person was told already.
+   * @example
+   * ```ts
+   * import type { IQuitPrompt, QuitFlow } from "@noldova/desktop.electron";
+   *
+   * export function isCoveredAsync(flow: QuitFlow, prompt: IQuitPrompt): Promise<boolean> {
+   *   return flow.coverAsync(prompt, new AbortController().signal);
+   * }
+   * ```
+   */
+  public coverAsync(prompt: IQuitPrompt, signal: AbortSignal): Promise<boolean>;
+
+  /**
+   * Takes the person's answer from the window that shows why the quit, or its own close, isn't done yet.
+   *
+   * @param prompt The window that answered.
+   * @param choice The answer.
+   * @returns Whether it was taken.
+   * @example
+   * ```ts
+   * import { type IQuitPrompt, QuitChoice, type QuitFlow } from "@noldova/desktop.electron";
+   *
+   * export function cancel(flow: QuitFlow, prompt: IQuitPrompt): boolean {
+   *   return flow.answer(prompt, QuitChoice.Cancel);
+   * }
+   * ```
+   */
+  public answer(prompt: IQuitPrompt, choice: unknown): boolean;
 }
 
 /**
@@ -2867,6 +3539,7 @@ export interface IRuntimeLauncher {
   /**
    * Waits for the runtime to give up the data directory and ends it and the processes it started when it doesn't, as `RuntimeLauncher.endUnstoppedAsync` does.
    *
+   * @param signal Ends the wait without ending anything.
    * @returns A promise of whether a runtime was ended.
    * @throws The rejections of `RuntimeLauncher.endUnstoppedAsync`.
    * @example
@@ -2878,7 +3551,23 @@ export interface IRuntimeLauncher {
    * }
    * ```
    */
-  endUnstoppedAsync(): Promise<boolean>;
+  endUnstoppedAsync(signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Ends the data directory's runtime and the processes it started at once, as `RuntimeLauncher.endNowAsync` does.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws The rejections of `RuntimeLauncher.endNowAsync`.
+   * @example
+   * ```ts
+   * import type { IRuntimeLauncher } from "@noldova/desktop.electron";
+   *
+   * export function endNowAsync(launcher: IRuntimeLauncher): Promise<boolean> {
+   *   return launcher.endNowAsync();
+   * }
+   * ```
+   */
+  endNowAsync(): Promise<boolean>;
 }
 
 /**
@@ -7374,6 +8063,29 @@ export interface INotificationHost {
 }
 
 /**
+ * The operating system's power events, as Electron's `powerMonitor` provides them.
+ */
+export interface IPowerMonitorHost {
+  /**
+   * Listens for the system shutting down, restarting or logging out. Noldova Desktop listens on macOS only: Windows has no such event, and on
+   * Linux a listener holds the shutdown back.
+   *
+   * @param event `shutdown`, the only event Noldova Desktop uses.
+   * @param listener Called before the system asks the app to quit.
+   * @returns The host.
+   * @example
+   * ```ts
+   * import type { IPowerMonitorHost } from "@noldova/desktop.electron";
+   *
+   * export function follow(host: IPowerMonitorHost, onShutdown: () => void): void {
+   *   host.on("shutdown", onShutdown);
+   * }
+   * ```
+   */
+  on(event: "shutdown", listener: () => void): unknown;
+}
+
+/**
  * The operating system's sleep blocks, as Electron's `powerSaveBlocker` provides them.
  */
 export interface IPowerSaveHost {
@@ -8832,6 +9544,11 @@ export interface IElectron {
   readonly powerSaveBlocker: IPowerSaveHost;
 
   /**
+   * Electron's `powerMonitor`, which tells on macOS that the system shuts down.
+   */
+  readonly powerMonitor: IPowerMonitorHost;
+
+  /**
    * The displays, for placing a window on one that shows it.
    */
   readonly screen: IDisplayHost;
@@ -9738,6 +10455,17 @@ export declare class CloseCoordinator {
   public get isKeptByTimeout(): boolean;
 
   /**
+   * Whether a request waits for the person rather than for the page: a document asks them, the question about unsaved text is open, or they agreed
+   * to lose that text.
+   */
+  public get isLeftToPerson(): boolean;
+
+  /**
+   * What the page couldn't save, from its newest answer; empty again once the next request starts.
+   */
+  public get failures(): readonly SaveFailure[];
+
+  /**
    * Provides the native question for a page that reported unsaved text and timed out.
    * Without a question, or if the question fails, the window stays open.
    *
@@ -9752,6 +10480,21 @@ export declare class CloseCoordinator {
    * ```
    */
   public onUnsavedTextTimeout(confirmAsync: (signal: AbortSignal) => Promise<boolean>): void;
+
+  /**
+   * Follows the page's reports about unsaved text, also the end of its page.
+   *
+   * @param onReported Called after each report, once {@link CloseCoordinator.hasUnsavedText} says so.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function follow(coordinator: CloseCoordinator, tell: (hasText: boolean) => void): void {
+   *   coordinator.onTextReported(() => tell(coordinator.hasUnsavedText));
+   * }
+   * ```
+   */
+  public onTextReported(onReported: () => void): void;
 
   /**
    * Records whether this page has unsaved text. Releasing the page clears the report.
@@ -9791,6 +10534,7 @@ export declare class CloseCoordinator {
    *
    * @param requestId The request's id, as the window sent it.
    * @param isSaved Whether the window saved.
+   * @param failures What the window couldn't save, as {@link SaveFailure.listFrom} reads it; nothing by default.
    * @returns `true` when the answer settled a waiting request; `false` for an unknown or late id or a malformed answer.
    * @example
    * ```ts
@@ -9799,7 +10543,7 @@ export declare class CloseCoordinator {
    * export const isAccepted: boolean = new CloseCoordinator(() => true, 5000).answer("unknown", true);
    * ```
    */
-  public answer(requestId: unknown, isSaved: unknown): boolean;
+  public answer(requestId: unknown, isSaved: unknown, failures?: unknown): boolean;
 
   /**
    * Waits past the timeout for a request, while the window asks its documents whether they may close; their questions
@@ -10373,13 +11117,10 @@ export declare class OpenWindow implements IQuitPrompt {
   public askAsync(): Promise<boolean>;
 
   /**
-   * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
-   * at once. A document asking holds the request until the page answers, goes away or reloads. Otherwise a
-   * five-second timeout with unsaved text requires consent to close, shared across the phases of one quit.
+   * Asks the page to save, without asking its documents, then saves the window's bounds. A page that has crashed counts as saved
+   * at once. A five-second timeout with unsaved text requires consent to close, shared across the phases of one quit.
    *
-   * @param kind `Close`, by default, to ask the documents that have a close check first, or `Save` to only save, when a
-   * quit asked them already.
-   * @returns A promise of whether the page saved and every document it asked may close; a failed bounds save is logged and does not count.
+   * @returns A promise of whether the page saved; a failed bounds save is logged and does not count.
    * @example
    * ```ts
    * import type { OpenWindow } from "@noldova/desktop.electron";
@@ -10389,7 +11130,23 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public saveAsync(kind?: CloseRequestKind.Close | CloseRequestKind.Save): Promise<boolean>;
+  public saveAsync(): Promise<boolean>;
+
+  /**
+   * Whether the person is already told why this window isn't closed yet, as {@link ICloseGuard.coverAsync} says.
+   *
+   * @param signal Ends the wait when the second question is no longer needed.
+   * @returns A promise of whether they were told.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function isCoveredAsync(open: OpenWindow): Promise<boolean> {
+   *   return open.coverAsync(new AbortController().signal);
+   * }
+   * ```
+   */
+  public coverAsync(signal: AbortSignal): Promise<boolean>;
 
   /**
    * Closes the window at once, without its guard or another save, because Noldova Desktop Sample is exiting.
@@ -11366,6 +12123,8 @@ export declare class RuntimeStartup {
    * The connection stays open meanwhile, so the runtime can still answer the settings it saves before it ends, and is then
    * closed as {@link close} does. No new connection follows when the runtime ends it.
    *
+   * @param cancelled Ends the wait without ending anything, because the person cancelled the quit. With it, the connection isn't closed at the end, and
+   * a new one follows a runtime that ended only once {@link resume} is called.
    * @returns A promise of whether a runtime was ended.
    * @throws The rejections of `IRuntimeLauncher.endUnstoppedAsync`.
    * @example
@@ -11377,7 +12136,38 @@ export declare class RuntimeStartup {
    * }
    * ```
    */
-  public endUnstoppedAsync(): Promise<boolean>;
+  public endUnstoppedAsync(cancelled?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Goes on after a cancelled quit: when the runtime ended while {@link endUnstoppedAsync} waited, it is started and connected again, and otherwise nothing changes.
+   *
+   * @example
+   * ```ts
+   * import type { RuntimeStartup } from "@noldova/desktop.electron";
+   *
+   * export function cancelled(startup: RuntimeStartup): void {
+   *   startup.resume();
+   * }
+   * ```
+   */
+  public resume(): void;
+
+  /**
+   * Closes the connection as {@link close} does and ends the runtime and the processes it started without waiting for them, as
+   * `IRuntimeLauncher.endNowAsync` does; the main process calls it when the person quits now.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws The rejections of `IRuntimeLauncher.endNowAsync`.
+   * @example
+   * ```ts
+   * import type { RuntimeStartup } from "@noldova/desktop.electron";
+   *
+   * export function endNowAsync(startup: RuntimeStartup): Promise<boolean> {
+   *   return startup.endNowAsync();
+   * }
+   * ```
+   */
+  public endNowAsync(): Promise<boolean>;
 
   /**
    * Tells it that the installation's folder, which holds the launch barrier, changed, so a runtime gone during an

@@ -15,5 +15,6 @@ export interface IRuntimeLauncher {
   attachAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy, options?: AttachOptions): Promise<IRuntimeConnection>;
   moveAsideAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy): Promise<IRuntimeConnection>;
 
-  endUnstoppedAsync(): Promise<boolean>;
+  endUnstoppedAsync(signal?: AbortSignal): Promise<boolean>;
+  endNowAsync(): Promise<boolean>;
 }

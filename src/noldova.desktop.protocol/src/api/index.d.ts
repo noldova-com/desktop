@@ -7847,8 +7847,9 @@ export declare class ShellClients {
  */
 export declare class ShellNotifications {
   /**
-   * `desktop.saveFailed`: a window part's save failed while Noldova Desktop Sample was
-   * closing, so Noldova Desktop Sample stayed open; an error naming the module.
+   * `desktop.saveFailed`: a window part's save failed before its module was
+   * turned off or stopped, or before the layout was reset; an error naming the
+   * module. While Noldova Desktop Sample closes, the person is asked instead.
    */
   public static readonly saveFailed: QualifiedName;
 

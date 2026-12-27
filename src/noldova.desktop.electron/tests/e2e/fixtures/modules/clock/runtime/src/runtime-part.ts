@@ -42,6 +42,15 @@ export class RuntimePart implements IRuntimePart {
         return { readings: Number(database.read(Resources.countReadingsStatement)?.[Resources.countColumn]) };
       }
     });
+    context.registerMethod(Resources.freezeMethod, {
+      handleAsync: async request => {
+        const thawed = String(request.payload);
+        const blocker = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+        while (!existsSync(thawed))
+          Atomics.wait(blocker, 0, 0, Resources.thawInterval);
+        return null;
+      }
+    });
     const ticked = context.declareEvent(Resources.tickedEvent);
     const tick = new RuntimeCommand(Resources.tickCommand, Resources.tickTitle, Resources.tickIcon, Resources.tickKey, {
       handleAsync: async () => {

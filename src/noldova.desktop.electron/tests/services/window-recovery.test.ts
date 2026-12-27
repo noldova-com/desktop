@@ -23,7 +23,8 @@ import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 class Recovered {
   public readonly window: FakeMainProcessWindow = new FakeMainProcessWindow({}, 7);
   public readonly log: FakeMainProcessLog = new FakeMainProcessLog();
-  public readonly open: OpenWindow = new OpenWindow(this.window, new FakeDisplayHost(), this.log, new FakeCloseGuard(), "win32");
+  public readonly guard: FakeCloseGuard = new FakeCloseGuard();
+  public readonly open: OpenWindow = new OpenWindow(this.window, new FakeDisplayHost(), this.log, this.guard, "win32");
   public readonly dialog: FakeDialogHost;
   public readonly process: FakeMainProcessEnvironment = new FakeMainProcessEnvironment("linux");
   public quits: number = 0;
@@ -63,6 +64,7 @@ export class WindowRecoveryTests {
       recovered.window.change("unresponsive");
       const close = coordinator.requestAsync();
       mock.timers.tick(5_000);
+      await Recovered.settleAsync();
       recovered.window.change("responsive");
       recovered.window.change("unresponsive");
       Assert.isTrue(recovered.dialog.boxes[0]?.options.signal?.aborted === true);
@@ -84,6 +86,24 @@ export class WindowRecoveryTests {
   }
 
   @TestMethod
+  public async doesNotAskAboutUnsavedTextWhileTheReasonOfTheCloseIsShown(): Promise<void> {
+    const recovered = new Recovered([]);
+    recovered.guard.isCovering = true;
+    recovered.open.coordinator.setUnsavedText(true);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const close = recovered.open.coordinator.requestAsync();
+      mock.timers.tick(5_000);
+
+      Assert.isFalse(await close);
+      Assert.areEqual(0, recovered.boxes.length);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async offersReloadAgainAfterKeepOpenOnlyWhileTheOpenWindowStillDoesNotRespond(): Promise<void> {
     const boxes: number[] = [];
     for (const change of ["none", "responsive", "destroyed", "new draft"]) {
@@ -94,6 +114,7 @@ export class WindowRecoveryTests {
       try {
         const close = recovered.open.coordinator.requestAsync();
         mock.timers.tick(5_000);
+        await Recovered.settleAsync();
         if (change === "responsive")
           recovered.window.change("responsive");
         if (change === "destroyed")

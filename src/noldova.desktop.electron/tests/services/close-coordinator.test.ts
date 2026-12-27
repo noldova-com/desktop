@@ -226,6 +226,60 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
+  public async keepsWhatThePageCouldNotSaveUntilTheNextRequest(): Promise<void> {
+    const ids: string[] = [];
+    const coordinator = new CloseCoordinator(t => ids.push(t) > 0, 60000);
+    const before = coordinator.failures.length;
+
+    const failing = coordinator.requestAsync(CloseRequestKind.Save);
+    coordinator.answer(ids[0], false, [{ title: "Notes couldn't save", text: "The disk is full." }]);
+    await failing;
+    const failures = coordinator.failures.map(t => `${t.title}: ${t.text}`).join(",");
+    const saving = coordinator.requestAsync(CloseRequestKind.Save);
+    const during = coordinator.failures.length;
+    coordinator.answer(ids[1], true);
+    await saving;
+
+    Assert.areEqual("0,Notes couldn't save: The disk is full.,0,0", [before, failures, during, coordinator.failures.length].join(","));
+  }
+
+  @TestMethod
+  public async leavesTheCloseToThePersonWhileADocumentOrTheMainProcessAsksThemOrTheyAgreedToLoseText(): Promise<void> {
+    const ids: string[] = [];
+    const coordinator = new CloseCoordinator(t => ids.push(t) > 0, 1);
+    const asked = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<boolean>();
+    coordinator.onUnsavedTextTimeout(() => {
+      asked.resolve();
+      return reply.promise;
+    });
+    const states = [coordinator.isLeftToPerson];
+
+    const held = coordinator.requestAsync(CloseRequestKind.Ask);
+    states.push(coordinator.isLeftToPerson);
+    coordinator.hold(ids[0]);
+    states.push(coordinator.isLeftToPerson);
+    coordinator.answer(ids[0], true);
+    await held;
+    coordinator.setUnsavedText(true);
+    const consent = coordinator.requestAsync(CloseRequestKind.Ask);
+    await asked.promise;
+    states.push(coordinator.isLeftToPerson);
+    reply.resolve(true);
+    await consent;
+    states.push(coordinator.isLeftToPerson);
+    const saving = coordinator.requestAsync(CloseRequestKind.Save);
+    states.push(coordinator.isLeftToPerson);
+    await saving;
+    coordinator.setUnsavedText(true);
+    const later = coordinator.requestAsync(CloseRequestKind.Save);
+    states.push(coordinator.isLeftToPerson);
+    await later;
+
+    Assert.areEqual("false,false,true,true,false,true,false", states.join(","));
+  }
+
+  @TestMethod
   public async holdsOnlyAPendingRequest(): Promise<void> {
     const requestIds: string[] = [];
     const coordinator = new CloseCoordinator(t => requestIds.push(t) > 0, 60000);
@@ -251,5 +305,20 @@ export class CloseCoordinatorTests {
 
     Assert.isTrue(await first);
     Assert.isTrue(await second);
+  }
+
+  @TestMethod
+  public tellsEachReportAboutUnsavedTextOnceItCounts(): void {
+    const coordinator = new CloseCoordinator(() => true, 1);
+    const reported: boolean[] = [];
+    coordinator.setUnsavedText(true);
+    coordinator.onTextReported(() => reported.push(coordinator.hasUnsavedText));
+
+    coordinator.setUnsavedText(false);
+    coordinator.setUnsavedText(true);
+    coordinator.setUnsavedText("true");
+    coordinator.release();
+
+    Assert.areEqual("false,true,false", reported.join(","));
   }
 }

@@ -58,8 +58,10 @@ export class OpenWindowTests {
       open.markPainted();
       await open.bounds.restoreAsync(new RefusingStore(failure));
       window.close();
-      await Condition.waitAsync(() => OpenWindowTests.closeRequests(window).length === 1);
-      open.coordinator.answer(OpenWindowTests.closeRequests(window)[0], true);
+      for (const count of [1, 2]) {
+        await Condition.waitAsync(() => OpenWindowTests.closeRequests(window).length === count);
+        open.coordinator.answer(OpenWindowTests.closeRequests(window).at(-1), true);
+      }
       await Condition.waitAsync(() => window.isGone);
       closed.push(window);
     }
@@ -69,6 +71,16 @@ export class OpenWindowTests {
       "The window closed without saving its bounds, because the runtime could not be reached; the last position is lost: Noldova Desktop Sample is not connected to its runtime.",
       "The window's bounds could not be saved: WindowStateRefusedException: The runtime refused desktop.writeWindowBounds: The database is busy."
     ]), JSON.stringify(log.lines));
+  }
+
+  @TestMethod
+  public tellsItsGuardWheneverItsPageReportsUnsavedText(): void {
+    const guard = new FakeCloseGuard();
+    const open = new OpenWindow(new FakeMainProcessWindow({}, 1), new FakeDisplayHost(), new FakeMainProcessLog(), guard, "darwin");
+
+    open.coordinator.setUnsavedText(true);
+
+    Assert.areEqual(1, guard.refreshed.filter(t => t === open).length);
   }
 
   @TestMethod
@@ -220,6 +232,24 @@ export class OpenWindowTests {
 
     Assert.isTrue(Object.isString(request));
     Assert.isFalse(await saving);
+  }
+
+  @TestMethod
+  public async staysOpenAndNamesWhatThePageCouldNotSaveWhenItsCloseFails(): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const guard = new FakeCloseGuard();
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), guard, "win32");
+    open.markPainted();
+
+    window.close();
+    await Condition.waitAsync(() => OpenWindowTests.closeRequests(window).length === 1);
+    open.coordinator.answer(OpenWindowTests.closeRequests(window)[0], true);
+    await Condition.waitAsync(() => OpenWindowTests.closeRequests(window).length === 2);
+    open.coordinator.answer(OpenWindowTests.closeRequests(window)[1], false, [{ title: "Notes couldn't save", text: "The disk is full." }]);
+    await Condition.waitAsync(() => guard.failures.length === 1);
+
+    Assert.areEqual("Notes couldn't save", guard.failures.join(","));
+    Assert.isFalse(window.isGone);
   }
 
   @TestMethod
