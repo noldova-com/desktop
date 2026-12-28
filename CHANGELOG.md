@@ -27,6 +27,11 @@ Each version's section is written by the pull request that changes the version, 
 - `isProxied` comes only when this very request was refused because its name goes through a proxy, and stays away when the way can't be told (#1650).
 - The history of a closed view is taken only once the view that asked for it really opens, so one whose window closes before that leaves it for the next (#1650).
 
+**The window**
+
+- On macOS, a see-through window shows more of what is behind it, also while another window is in front (#1672).
+  Large shapes show through the blur, but text doesn't.
+
 **Building an app**
 
 - An app that names a `browserModule` now also offers to open `.html`, `.htm` and `.xhtml` files, without changing the person's default app (#1635).
@@ -36,6 +41,7 @@ Each version's section is written by the pull request that changes the version, 
   `package-smoke` fails on macOS when the installed app can't hear the fingers.
 - `IWebViewEngine` has the new optional method `watchScrollPhases`, and `ScrollPhase` is exported for it; an engine without it works as before (#1651).
   `IWebViewSession` has the new optional method `serveSavedPages`; a session without it shows no saved pages (#1635).
+- `setVibrancy` of `IMainProcessWindow` now also takes `"hud"`, so code that implements the type itself has to accept it (#1672).
 - The new command `noldova-desktop-build bundle` bundles the `@noldova/` packages installed in an app's `node_modules`, as packaging does, so an app's tests can start the development app on bundled code (#1665).
   It runs after `build`, once for an install, and fails when it leaves a package unbundled that the new `desktop.unbundledPackages` in the app's root `package.json` doesn't name.
 
