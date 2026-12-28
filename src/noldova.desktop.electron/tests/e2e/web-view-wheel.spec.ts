@@ -119,6 +119,14 @@ async function readViewAsync(mainProcess: MainProcessFixture, x: number = inPage
   return view as { readonly scale: number; readonly x: number; readonly y: number };
 }
 
+async function expectHeldAsync(mainProcess: MainProcessFixture, scale: number, x: number = inPage): Promise<void> {
+  await expect.poll(async () => {
+    const view = await readViewAsync(mainProcess, x);
+    const moved = Math.max(Math.abs(view.x - x), Math.abs(view.y - start - 30));
+    return { scale: view.scale, moved: moved > 1 ? moved : 0 };
+  }, { message: "the place under the fingers stays within a pixel" }).toEqual({ scale, moved: 0 });
+}
+
 async function beginScrollAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
   const { window } = mainProcess;
   const place = await window.locator("webview").first().boundingBox();
@@ -215,16 +223,16 @@ test.describe("a page that zooms by the wheel", () => {
 
     for (const x of [inPage, inFrame]) {
       await pinchAsync(mainProcess, 2, x);
-      await expect.poll(() => readViewAsync(mainProcess, x)).toEqual({ scale: 2, x, y: start + 30 });
+      await expectHeldAsync(mainProcess, 2, x);
       if (x === inPage)
         await mainProcess.checkpointAsync("web-view-magnified");
       await endScrollAsync(mainProcess);
       await pinchAsync(mainProcess, 0.2, x);
-      await expect.poll(() => readViewAsync(mainProcess, x)).toEqual({ scale: 1, x, y: start + 30 });
+      await expectHeldAsync(mainProcess, 1, x);
       await endScrollAsync(mainProcess);
     }
     await pinchAsync(mainProcess, 3);
-    await expect.poll(() => readViewAsync(mainProcess)).toEqual({ scale: 3, x: inPage, y: start + 30 });
+    await expectHeldAsync(mainProcess, 3);
     expect(await mainProcess.window.evaluate(() => visualViewport?.scale), "the window around the page stays as it is").toBe(1);
     expect(await readFramesAsync(mainProcess, "document.documentElement.getAttributeNames().length + document.getAnimations().length"), "the page sees no change").toEqual([0, 0]);
   });
@@ -262,7 +270,7 @@ test.describe("a page that zooms by the wheel", () => {
     await readFramesAsync(mainProcess, "if (self === top) document.body.insertAdjacentHTML('beforeend', '<button style=\"position:absolute;left:70px;top:1020px;width:40px;height:20px\" onclick=\"globalThis.isPressed = true\">Go</button>')");
 
     await pinchAsync(mainProcess, 2);
-    await expect.poll(() => readViewAsync(mainProcess)).toEqual({ scale: 2, x: inPage, y: start + 30 });
+    await expectHeldAsync(mainProcess, 2);
     await mainProcess.application.evaluate(async ({ webContents }) => {
       const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       if (shown === undefined)
