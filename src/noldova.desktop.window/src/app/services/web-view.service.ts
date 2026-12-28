@@ -121,7 +121,10 @@ export class WebViewService {
     };
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     const follow = (event: FocusEvent): void => {
+      if ([...this.handles.values()].some(t => t.guest === event.target && WebViewService.isLate(t)))
+        return;
       this.lastEntered = event.target;
+      this.followMovedFocus(event.target);
       this.followPersonFocus(event.target);
     };
     this.document.addEventListener(Resources.focusInEvent, follow, true);
@@ -353,7 +356,7 @@ export class WebViewService {
     guest.focus = (options): void => {
       if (!this.automaticFocus.isRunning)
         handle.keptFocus = null;
-      focus(options);
+      this.settleFocus(handle, () => focus(options));
       this.tellFocus();
     };
   }
@@ -503,8 +506,10 @@ export class WebViewService {
       handle.isFocusHeld = true;
       return;
     }
-    if (input.kind === WebViewInputKind.Press)
+    if (input.kind === WebViewInputKind.Press) {
+      handle.movedFocus = null;
       this.panes.noteOutsidePress();
+    }
     if (handle.agentInputs === 0)
       return;
     if (input.kind === WebViewInputKind.Press) {
@@ -657,6 +662,7 @@ export class WebViewService {
   private press(handle: WebViewHandle, event: MouseEvent): void {
     if (!event.isTrusted || event.target !== handle.guest)
       return;
+    handle.movedFocus = null;
     this.pressing.set(event.button, handle);
     this.deliverPress(handle, event, Resources.pressDownKind);
   }
@@ -728,9 +734,17 @@ export class WebViewService {
 
   private readPersonFocus(handle: WebViewHandle): HTMLElement | null {
     const active = this.document.activeElement;
-    if (active === handle.guest)
+    const view = [...this.handles.values()].find(t => t.guest === active);
+    const place = Object.isUndefined(view) ? active : WebViewService.readPlaceBehind(view) ?? active;
+    if (place === handle.guest)
       return null;
-    return active instanceof HTMLElement ? active : this.document.body;
+    return place instanceof HTMLElement ? place : this.document.body;
+  }
+
+  private static readPlaceBehind(handle: WebViewHandle): HTMLElement | SVGElement | null {
+    if (handle.agentInputs > 0)
+      return handle.keptFocus;
+    return WebViewService.isLate(handle) ? handle.movedFocus : null;
   }
 
   private followPersonFocus(target: EventTarget | null): void {
@@ -741,11 +755,52 @@ export class WebViewService {
         handle.keptFocus = target;
   }
 
-  private isGivingBack(target: HTMLElement): boolean {
+  private isGivingBack(target: Element): boolean {
     return [...this.handles.values()].some(t => t.guest === target && t.agentInputs > 0 && !Object.isNull(t.keptFocus));
   }
 
+  private followMovedFocus(target: EventTarget | null): void {
+    if (!(target instanceof HTMLElement || target instanceof SVGElement) || this.isGivingBack(target))
+      return;
+    for (const handle of this.handles.values())
+      if (!Object.isNull(handle.settling) && target !== handle.guest)
+        handle.movedFocus = target;
+  }
+
+  private settleFocus(handle: WebViewHandle, focus: () => void = () => undefined): void {
+    const settling = Symbol();
+    handle.settling = settling;
+    handle.movedFocus = null;
+    const end = (): void => {
+      if (handle.settling === settling)
+        this.endSettling(handle);
+    };
+    focus();
+    void this.bridge.readInFrontAsync().then(end, end);
+  }
+
+  private endSettling(handle: WebViewHandle): void {
+    const moved = handle.movedFocus;
+    handle.settling = null;
+    handle.movedFocus = null;
+    if (handle.agentInputs > 0 || this.document.activeElement !== handle.guest)
+      return;
+    if (moved?.isConnected === true)
+      moved.focus({ preventScroll: true });
+    this.tellFocus();
+  }
+
+  private static isLate(handle: WebViewHandle): boolean {
+    return handle.agentInputs === 0 && handle.movedFocus?.isConnected === true;
+  }
+
   private noteFocus(handle: WebViewHandle, event: Event): void {
+    if (Object.isNull(handle.settling))
+      this.settleFocus(handle);
+    if (WebViewService.isLate(handle)) {
+      event.stopPropagation();
+      return;
+    }
     if (handle.agentInputs === 0) {
       this.releaseFocus(handle);
       return;
