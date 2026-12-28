@@ -8592,7 +8592,7 @@ export interface IMainProcessWindow {
   /**
    * Sets the material macOS draws behind the window's clear areas.
    *
-   * @param type `hud` while the window is translucent, `null` once it is opaque again.
+   * @param type `hud`, which Desktop uses, or `under-window`, which lets far less through, while the window is translucent; `null` once it is opaque again.
    * @example
    * ```ts
    * import type { IMainProcessWindow } from "@noldova/desktop.electron";
@@ -8602,7 +8602,7 @@ export interface IMainProcessWindow {
    * }
    * ```
    */
-  setVibrancy(type: "hud" | null): void;
+  setVibrancy(type: "hud" | "under-window" | null): void;
 
   /**
    * Describes the window to the Windows taskbar: its app ID, its icon and the command that starts this build again.
