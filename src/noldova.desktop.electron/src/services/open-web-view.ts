@@ -1917,7 +1917,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     });
     guest.on(Resources.zoomChangedEvent, (_event, direction) => {
       if (this.isBound(guest))
-        this.stepZoom(direction === Resources.zoomInDirection ? 1 : -1);
+        this.stepZoomByInput(direction === Resources.zoomInDirection ? 1 : -1, !this.hadRelay());
     });
     this.releases = new Set();
     guest.on(Resources.destroyedEvent, () => this.unbind(guest));
@@ -2248,7 +2248,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (step === 0)
       this.setZoom(this.zooms.usual);
     else
-      this.stepZoom(step);
+      this.stepZoomByInput(step, true);
   }
 
   private goToAsync(url: string | undefined, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
@@ -3095,7 +3095,13 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private zoomByWheel(turn: IWebViewWheelTurn): void {
     const step = this.hadRelay() ? 0 : this.wheelSteps.count(turn, this.zoomFactor);
     if (step !== 0)
-      this.stepZoom(step);
+      this.stepZoomByInput(step, true);
+  }
+
+  private stepZoomByInput(direction: number, isPersons: boolean): void {
+    const before = this.zoomFactor;
+    if (this.stepZoom(direction) === before && isPersons && !this.isCrashed)
+      this.emit(WebViewEventKind.Zoom, { [Resources.factorField]: before });
   }
 
   private hearHistoryButton(guest: IWebViewContents, input: IWebViewPointerEvent, isAgents: boolean): void {

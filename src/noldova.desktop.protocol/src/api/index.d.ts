@@ -1052,7 +1052,8 @@ export declare enum WebViewEventKind {
   /**
    * The view's zoom changed, by the window part's call, the person's keys or the mouse wheel, or because the zooms the window part gave the view
    * have another one for the host of a page that came; its details are the `factor`, 1 for 100%, and `bySite`, true for that last one and absent
-   * for the others. Only the window part gets it.
+   * for the others. A step by the person's key or wheel at 25% or 500%, which changes nothing, raises it again with the same `factor`. Only the window
+   * part gets it.
    */
   Zoom = "Zoom",
 

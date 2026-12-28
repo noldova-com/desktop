@@ -4755,7 +4755,44 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(5, "key")
+  @TestData(0.25, "key")
+  @TestData(5, "wheel")
+  @TestData(0.25, "wheel")
+  public async reportsAPersonsStepAtALimitAgainButNoneOfAModulesOrAnAgents(limit: number, input: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    const { contents, open } = harness;
+    const isGreatest = limit > 1;
+    const step = (): unknown => input === "wheel"
+      ? contents.emit("zoom-changed", {}, isGreatest ? "in" : "out")
+      : contents.prevent("before-input-event", isGreatest ? OpenWebViewTests.input("=", "Equal", true) : OpenWebViewTests.input("-", "Minus", true));
+    open.setZoom(limit);
+    harness.events.length = 0;
+
+    open.setZoom(limit);
+    open.stepZoom(isGreatest ? 1 : -1);
+    const byModule = harness.describe();
+    step();
+    step();
+    const byPerson = harness.describe();
+    harness.events.length = 0;
+    if (input === "wheel") {
+      await open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
+      step();
+    }
+    contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+    step();
+
+    Assert.areEqual(String.empty, byModule);
+    Assert.areEqual(`Zoom {"factor":${limit}}|Zoom {"factor":${limit}}`, byPerson);
+    Assert.areEqual(String.empty, harness.describe().split("|").filter(t => t.startsWith("Zoom")).join("|"));
+    Assert.areEqual(`zoom ${limit}`, contents.calls.filter(t => t.startsWith("zoom")).join(","));
+  }
+
+  @TestMethod
   @TestData("darwin", "mouseMove", "", "Zoom {\"factor\":1.1}|Zoom {\"factor\":1}")
+  @TestData("darwin", "mouseMove", "the greatest zoom", "Zoom {\"factor\":5}|Zoom {\"factor\":4}")
+  @TestData("darwin", "mouseMove", "the smallest zoom", "Zoom {\"factor\":0.25}|Zoom {\"factor\":0.33}")
   @TestData("darwin", "mouseWheel", "", "Zoom {\"factor\":1.1}|Zoom {\"factor\":1}")
   @TestData("darwin", "mouseMove", "an agent's input", "")
   @TestData("darwin", "mouseMove", "an agent's input that a busy page still holds", "")
@@ -4767,6 +4804,8 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, platform).startAsync();
     const { contents } = harness;
     await OpenWebViewTests.showFramesAsync(harness);
+    if (other === "the greatest zoom" || other === "the smallest zoom")
+      harness.open.setZoom(other === "the greatest zoom" ? 5 : 0.25);
     if (other === "an agent's input")
       await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
     if (input === "mouseWheel")
@@ -4784,7 +4823,8 @@ export class OpenWebViewTests {
       contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
     harness.events.length = 0;
     const isHeard = contents.debugger.sent.some(t => String(Reflect.get(t.params, "expression")).endsWith("noldovaHoldWheel(true);"));
-    for (const [down = 0, notches = 0] of isHeard ? [[-40, 1], [40, -1], [7, -0.2]] : [])
+    const turns = other === "the smallest zoom" ? [[40, -1], [-40, 1]] : [[-40, 1], [40, -1], [7, -0.2]];
+    for (const [down = 0, notches = 0] of isHeard ? turns : [])
       contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches: notches / harness.open.zoom, ratio: harness.open.zoom, time: 1000, busy: 0, isLate: false, isNew: Math.abs(notches) === 1 }) });
 
     Assert.areEqual(expected, harness.describe());
