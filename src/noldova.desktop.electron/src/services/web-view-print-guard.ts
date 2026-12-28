@@ -183,6 +183,17 @@ export class WebViewPrintGuard {
     return judge.isInPlace;
   }
 
+  public async isAnsweredAsync(answer: Promise<unknown>): Promise<boolean> {
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.webViewPrintTimeout, abort.signal).then(() => false, () => true);
+    try {
+      return await Promise.race([answer.then(() => true), late]);
+    }
+    finally {
+      abort.abort();
+    }
+  }
+
   public static withoutDialogs(headers: Readonly<Record<string, string[]>>): Record<string, string[]> {
     return WebViewContentPolicy.add(headers, Resources.noDialogsPolicy);
   }
