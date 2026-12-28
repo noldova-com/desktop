@@ -4,6 +4,38 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.93
+
+**Web views**
+
+- In an app that is a web browser, the person can open a saved web page, an `.html`, `.htm` or `.xhtml` file, from the file manager (#1635).
+  It shows in one tab, which can get it back after a restart, and shows pictures and styles, from the web and from its own `<name>_files` folder; its scripts and fonts stay blocked, and it reads no other local file.
+  A module turns this on with the new `savedPageProfile` in its `webViews.json`, and `openBrowserLink` then gets a third argument, `instance`, for the tab that shows the file.
+  The new `handle.chooseBrowserFileAsync()` lets the person choose a file again, such as for a copied or reopened tab.
+  "Saved web pages" in `WEB-VIEWS.md` has the rules.
+- A window that a site opens, such as one for signing in, shows its page again (#1670).
+  In the released app it stayed empty.
+- On macOS, a two-finger swipe goes back or forward as soon as the fingers lift, not about a second later, when the scroll that follows has ended (#1651).
+  Two quick swipes go two pages, and a swipe over a frame of another site works too.
+- On macOS, Cmd and a mouse wheel that turns smoothly zoom one step for each notch, at once, also for a slow one (#1638).
+  A hard turn, a wheel that spins freely and two fingers on a trackpad go on zooming by their distance.
+  A page that is busy or draws slowly zooms no further than a light one (#1657).
+- A part of a page that comes from another site no longer stays empty for good when the engine doesn't answer one of the calls that set its rules: it loads after at most 2 seconds for each such call, and the log names the call (#1656).
+- Stop, a newer address or a link the person follows now also ends a Back, Forward or Reload whose name is still looked up (#1650).
+  What was ended so answers `Started` and reports no refusal, also when its lookup fails afterwards.
+- `isProxied` comes only when this very request was refused because its name goes through a proxy, and stays away when the way can't be told (#1650).
+- The history of a closed view is taken only once the view that asked for it really opens, so one whose window closes before that leaves it for the next (#1650).
+
+**Building an app**
+
+- An app that names a `browserModule` now also offers to open `.html`, `.htm` and `.xhtml` files, without changing the person's default app (#1635).
+- `desktop.electron` brings a small native part for macOS, for Apple silicon and Intel, that hears when fingers leave the trackpad (#1651).
+  It takes only the app's own scroll events, and where it can't load, a swipe waits for its scroll to end, as before.
+  `package-smoke` fails on macOS when the installed app can't hear the fingers.
+- `IWebViewEngine` has the new optional method `watchScrollPhases`, and `ScrollPhase` is exported for it; an engine without it works as before.
+- The new command `noldova-desktop-build bundle` bundles the `@noldova/` packages installed in an app's `node_modules`, as packaging does, so an app's tests can start the development app on bundled code (#1665).
+  It runs after `build`, once for an install, and fails when it leaves a package unbundled that the new `desktop.unbundledPackages` in the app's root `package.json` doesn't name.
+
 ## 0.0.92
 
 **Web views**
