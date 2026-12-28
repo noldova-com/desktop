@@ -24,12 +24,15 @@ export class InstalledBundle {
   private readonly modules: string;
   private readonly scope: string;
   private readonly copy: typeof cp;
+  private readonly move: typeof rename;
+  private isNeeded: boolean = false;
 
-  public constructor(root: string, copy: typeof cp = cp) {
+  public constructor(root: string, copy: typeof cp = cp, move: typeof rename = rename) {
     this.root = root;
     this.modules = path.join(root, Resources.nodeModulesFolder);
     this.scope = path.join(this.modules, Resources.noldovaScope);
     this.copy = copy;
+    this.move = move;
   }
 
   public async copyAsync(): Promise<string> {
@@ -77,31 +80,40 @@ export class InstalledBundle {
   }
 
   public async replaceAsync(stage: string, names: readonly string[]): Promise<void> {
+    if (names.length === 0)
+      return;
     const kept = path.join(stage, Resources.bundleReplacedFolder);
     const stacks = path.join(this.root, Resources.sourceStacksFile);
-    const undo: (() => Promise<void>)[] = [];
+    const undo: (readonly [string, () => Promise<void>])[] = [];
     try {
       await copyFile(path.join(stage, Resources.sourceStacksFile), stacks, constants.COPYFILE_EXCL);
-      undo.push(() => rm(stacks));
+      undo.push([Resources.sourceStacksFile, () => rm(stacks)]);
       for (const name of names) {
         const old = path.join(kept, name);
         const own = path.join(this.modules, name);
         const bundled = path.join(stage, Resources.nodeModulesFolder, name);
         await mkdir(path.dirname(old), { recursive: true });
-        await rename(own, old);
-        undo.push(() => rename(old, own));
-        await rename(bundled, own);
-        undo.push(() => rename(own, bundled));
+        const place = [Resources.nodeModulesFolder, name].join(Resources.pathSegmentSeparator);
+        await this.move(own, old);
+        undo.push([place, () => this.move(old, own)]);
+        await this.move(bundled, own);
+        undo.push([place, () => this.move(own, bundled)]);
       }
     }
     catch (error) {
-      for (const step of undo.reverse())
-        await step();
-      throw error;
+      const failed = new Set<string>();
+      for (const [place, step] of undo.reverse())
+        await step().catch(() => failed.add(place));
+      if (failed.size === 0)
+        throw error;
+      this.isNeeded = true;
+      throw new BuildException(Resources.formatBundleNotPutBack([...failed], path.relative(this.root, kept).split(path.sep).join(Resources.pathSegmentSeparator), error), { cause: error });
     }
   }
 
   public async removeAsync(stage: string): Promise<void> {
+    if (this.isNeeded)
+      return;
     await rm(stage, { recursive: true, force: true, maxRetries: Resources.removeRetries, retryDelay: Resources.removeRetryDelay });
   }
 

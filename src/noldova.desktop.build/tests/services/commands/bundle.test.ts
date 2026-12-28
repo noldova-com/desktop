@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -14,6 +14,7 @@ import { text } from "node:stream/consumers";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { InstalledBundle } from "../../../src/services/packaging/installed-bundle.js";
 import { Bundle } from "../../../src/services/commands/bundle.js";
 import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
@@ -82,7 +83,8 @@ export class BundleTests {
     const files = new Map([...BundleTests.MODULE, ["package.json", "{ \"name\": \"@noldova/up\", \"type\": \"module\", \"exports\": \"./index.js\", \"noldovaDesktop\": { \"unpacked\": [\"a.js\"] } }"]]);
     await using app = await BundleTests.createAppAsync({ unbundledPackages: ["@noldova/up"] }, new Map([["up", files]]));
 
-    Assert.areEqual("0 Left @noldova/up's 2 code files as they are: other code imports files that must stay as they are: a.js.\n", await BundleTests.runAsync(app.path));
+    for (let run = 0; run < 2; run++)
+      Assert.areEqual("0 Left @noldova/up's 2 code files as they are: other code imports files that must stay as they are: a.js.\n", await BundleTests.failAsync(app.path));
   }
 
   @TestMethod
@@ -168,6 +170,29 @@ export class BundleTests {
     await installed.removeAsync(stage);
 
     Assert.areEqual(before, await BundleTests.readFolderAsync(app.path));
+  }
+
+  @TestMethod
+  public async keepsTheOriginalsAndNamesTheirPlaceWhenAPackageCannotBePutBackAsync(): Promise<void> {
+    await using app = await BundleTests.createAppAsync({}, new Map([["one", BundleTests.MODULE], ["two", BundleTests.MODULE], ["three", BundleTests.MODULE]]));
+    const root = await realpath(app.path);
+    const own = (name: string): string => path.join(root, "node_modules", "@noldova", name);
+    const installed = new InstalledBundle(root, cp, (from, to) => to === own("three") && !String(from).includes("replaced") || from === own("two") && !String(to).includes("replaced")
+      ? Promise.reject(new Error("The folder is in use.")) : rename(from, to));
+    const stage = await installed.copyAsync();
+    await writeFile(path.join(stage, "source-stacks.mjs"), "export {};\n");
+    for (const name of ["one", "two", "three"])
+      await writeFile(path.join(stage, "node_modules/@noldova", name, "index.js"), "export const bundled = 1;\n");
+
+    const error = await Assert.throwsAsync(() => installed.replaceAsync(stage, ["@noldova/one", "@noldova/two", "@noldova/three"]), BuildException);
+    await installed.removeAsync(stage);
+
+    const kept = `node_modules/${path.basename(stage)}/replaced`;
+    Assert.areEqual("The bundled packages couldn't be put in place (Error: The folder is in use.), and these places couldn't be put back as they were: node_modules/@noldova/two. "
+      + `The packages that belong there are kept in ${kept}; move them back, or remove node_modules and source-stacks.mjs, then install and build the app again.`, error.message);
+    for (const folder of [own("one"), own("three"), path.join(root, kept, "@noldova/two")])
+      Assert.areEqual(BundleTests.MODULE.get("index.js"), await readFile(path.join(folder, "index.js"), "utf8"));
+    Assert.isFalse((await readdir(root)).includes("source-stacks.mjs"));
   }
 
   @TestMethod
