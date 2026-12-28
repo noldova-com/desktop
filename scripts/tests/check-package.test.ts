@@ -31,7 +31,7 @@ const DISPLAY: Readonly<Record<string, string>> = {
   "xprop": "if [ -f \"$RUNNER_TEMP/managed\" ]; then echo '_NET_SUPPORTING_WM_CHECK(WINDOW): window id # 0x200001'; else echo '_NET_SUPPORTING_WM_CHECK:  not found.'; fi"
 };
 const WITH_MANAGER: Readonly<Record<string, string>> = { ...DISPLAY, "openbox": ": > \"$RUNNER_TEMP/managed\"" };
-const WITHOUT_MANAGER: Readonly<Record<string, string>> = { ...DISPLAY, "openbox": "return 1", "sleep": "return 0" };
+const WITHOUT_MANAGER: Readonly<Record<string, string>> = { ...DISPLAY, "openbox": "return 1", "sleep": "SECONDS=10" };
 const PROGRAMS: readonly string[] = ["mkdir", "grep", "bash"];
 const CHILD: string = "bash -c '[ -d \"$2\" ] && echo \"${1##*/temp } ${2##*/temp }\"; exit \"$3\"' check \"$PACKAGE_FOLDER\" \"$PACKAGE_EVIDENCE\"";
 const shells = await WorkflowShellsFixture.startAsync(10);

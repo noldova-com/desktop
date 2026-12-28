@@ -151,15 +151,14 @@ jobs:
           fi
           xvfb-run --auto-servernum --error-file="$PACKAGE_EVIDENCE/xvfb.log" --server-args='-screen 0 1920x1080x24' bash -eo pipefail -c '
             openbox > "$PACKAGE_EVIDENCE/openbox.log" 2>&1 &
-            for _ in {1..100}; do
-              if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; then
-                eval "$COMMAND"
-                exit
+            until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do
+              if [ "$SECONDS" -ge 10 ]; then
+                echo "::error::The virtual display had no window manager after 10 seconds."
+                exit 1
               fi
               sleep 0.1
             done
-            echo "::error::The virtual display had no window manager after 10 seconds."
-            exit 1
+            eval "$COMMAND"
           '
 
       - name: Keep the check's evidence
