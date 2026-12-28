@@ -165,69 +165,6 @@ export class PageFullScreenTests {
   }
 
   @TestMethod
-  @TestData("linux", "", "first,second")
-  @TestData("darwin", "entered", ",first+second")
-  @TestData("darwin", "leave,entered,left", ",,,first+second")
-  @TestData("darwin", "leave,maximize", ",,first+second")
-  @TestData("darwin", "gone", ",")
-  public async runsWhatWaitsOnceMacosHasStoppedMovingTheWindowAndAtOnceElsewhereAsync(platform: string, steps: string, expected: string): Promise<void> {
-    const { window, full } = new FullScreenWindow(platform);
-    window.reportsFullScreen = false;
-    const ran: string[] = [];
-    full.enter(() => undefined);
-    full.whenStill(() => ran.push("first"));
-    const states = [ran.join("+")];
-    full.whenStill(() => ran.push("second"));
-    if (platform === "linux")
-      states.push(ran.slice(1).join("+"));
-
-    for (const step of steps.split(",").filter(t => t !== String.empty)) {
-      if (step === "leave")
-        full.leave();
-      else if (step === "gone")
-        window.destroy();
-      else
-        window.change(step === "entered" ? "enter-full-screen" : step === "left" ? "leave-full-screen" : step);
-      await setImmediate();
-      states.push(ran.join("+"));
-    }
-
-    Assert.areEqual(expected, states.join(","));
-  }
-
-  @TestMethod
-  @TestData("answers", "first+second")
-  @TestData("fails", "first+second")
-  @TestData("goes", "")
-  public async holdsWhatWaitsUntilTheWindowsDocumentHasLeftTooAsync(way: string, expected: string): Promise<void> {
-    const { window, full } = new FullScreenWindow("darwin");
-    window.reportsFullScreen = false;
-    const left = Promise.withResolvers<unknown>();
-    window.webContents.script = () => left.promise;
-    const ran: string[] = [];
-    full.enter(() => undefined);
-    window.change("enter-full-screen");
-    full.leave();
-    full.whenStill(() => ran.push("first"));
-
-    window.change("leave-full-screen");
-    full.whenStill(() => ran.push("second"));
-    await setImmediate();
-    const early = ran.join("+");
-    if (way === "goes")
-      window.destroy();
-    if (way === "fails")
-      left.reject(new Error("The page is gone."));
-    else
-      left.resolve(undefined);
-    await setImmediate();
-
-    Assert.areEqual(String.empty, early);
-    Assert.areEqual(expected, ran.join("+"));
-    Assert.areEqual(1, window.webContents.ran.filter(t => t.includes("fullscreenElement === null")).length);
-  }
-
-  @TestMethod
   public leavesAWindowThePersonPutInFullScreenAsItIs(): void {
     const { window, full } = new FullScreenWindow("linux");
     window.isFullScreenNow = true;

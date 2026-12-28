@@ -1106,8 +1106,6 @@ export class Resources {
   public static readonly dismissalReasonField: string = "reason";
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
-  public static readonly documentLeftScript: string = "new Promise(resolve => { const stop = new AbortController(); const look = () => { if (document.fullscreenElement === null || document.hidden) { stop.abort(); resolve(); } };"
-    + " for (const change of [\"fullscreenchange\", \"visibilitychange\"]) document.addEventListener(change, look, { signal: stop.signal }); look(); })";
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";

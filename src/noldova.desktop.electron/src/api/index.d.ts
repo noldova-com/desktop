@@ -11131,23 +11131,6 @@ export declare class PageFullScreen {
   public enter(endPage: () => void, refreshPages?: () => void): void;
 
   /**
-   * Runs an action once macOS has finished moving the window into or out of full screen for a page, or at once when it
-   * isn't. After it has left, the window's document must have left too. A page the engine lets into full screen earlier
-   * enters without the app being told, or is taken out again with the document, so its answer waits for this.
-   *
-   * @param run The action, run in the order it came; never run when the window goes first.
-   * @example
-   * ```ts
-   * import type { PageFullScreen } from "@noldova/desktop.electron";
-   *
-   * export function letIn(full: PageFullScreen, answer: (isGranted: boolean) => void): void {
-   *   full.whenStill(() => answer(true));
-   * }
-   * ```
-   */
-  public whenStill(run: () => void): void;
-
-  /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
    * didn't fill the display. On macOS the system puts it back, with an animation: the earlier bounds are saved until that
    * has ended, the window is moved to them if the system left it elsewhere, and a page that goes full screen meanwhile fills the display once it has.

@@ -17,11 +17,9 @@ export class PageFullScreen {
   private readonly bounds: WindowBoundsKeeper;
   private readonly isMac: boolean;
   private readonly moves: boolean[] = [];
-  private readonly waiting: (() => void)[] = [];
   private endPage: (() => void) | null = null;
   private refreshPages: () => void = () => undefined;
   private isFilled: boolean = false;
-  private isLeaving: boolean = false;
   private wasMaximized: boolean = false;
 
   public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string) {
@@ -65,13 +63,6 @@ export class PageFullScreen {
     return true;
   }
 
-  public whenStill(run: () => void): void {
-    if (this.moves.length === 0 && !this.isLeaving)
-      run();
-    else
-      this.waiting.push(run);
-  }
-
   private restore(): void {
     this.isFilled = false;
     if (!this.window.isDestroyed()) {
@@ -97,10 +88,8 @@ export class PageFullScreen {
   }
 
   private noteLeft(): void {
-    if (this.isMac) {
-      this.isLeaving = true;
+    if (this.isMac)
       this.refreshLater();
-    }
     if (this.moves[0] === false) {
       this.moves.shift();
       if (this.moves.length === 0)
@@ -126,22 +115,6 @@ export class PageFullScreen {
       return;
     this.moves.length = 0;
     this.bounds.release();
-    this.runWaiting();
-  }
-
-  private async runWaitingAsync(): Promise<void> {
-    if (!this.isFilled && this.moves.length === 0)
-      await this.window.webContents.executeJavaScript(Resources.documentLeftScript).catch(() => undefined);
-    this.isLeaving = false;
-    if (!this.window.isDestroyed())
-      this.runWaiting();
-  }
-
-  private runWaiting(): void {
-    if (this.moves.length > 0)
-      return;
-    for (const run of this.waiting.splice(0))
-      run();
   }
 
   private refreshLater(): void {
@@ -153,7 +126,6 @@ export class PageFullScreen {
       contents.setZoomFactor(factor * Resources.refreshZoomStep);
       contents.setZoomFactor(factor);
       this.refreshPages();
-      void this.runWaitingAsync();
     });
   }
 }
