@@ -10,5 +10,6 @@ export enum ScrollPhase {
   Begin = "Begin",
   Lift = "Lift",
   Cancel = "Cancel",
+  Coast = "Coast",
   End = "End"
 }

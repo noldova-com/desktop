@@ -63,6 +63,8 @@ export class MacScrollPhases implements Disposable {
       return ScrollPhase.Cancel;
     if ((phases & Resources.scrollEndedBit) !== 0)
       return ScrollPhase.Lift;
+    if ((phases & Resources.scrollBeganBit * Resources.scrollMomentumFactor) !== 0)
+      return ScrollPhase.Coast;
     const isOver = (phases & (Resources.scrollEndedBit | Resources.scrollCancelledBit) * Resources.scrollMomentumFactor) !== 0;
     return isOver ? ScrollPhase.End : null;
   }

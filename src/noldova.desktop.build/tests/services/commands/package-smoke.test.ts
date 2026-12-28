@@ -899,6 +899,7 @@ export class PackageSmokeTests {
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentAfterStart, "1.2.3", result.data),
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),
+      Resources.formatOutputLine(Resources.smokeFingersHeard),
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentLink, "1.2.3", result.data),
       Resources.formatSmokeScreenCaptured(screenshot),
       Resources.smokeMainQuit,
@@ -908,6 +909,21 @@ export class PackageSmokeTests {
     Assert.isTrue(runner.captured.includes(`screencapture -x ${screenshot}`), runner.captured.join("\n"));
     Assert.isTrue(existsSync(path.dirname(screenshot)));
     Assert.isTrue(runner.environments.some(t => t["ELECTRON_RUN_AS_NODE"] === "1"));
+  }
+
+  @TestMethod
+  public async refusesAMacOsAppThatCannotHearTheTrackpadAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    const line = "The app doesn't hear when fingers leave the trackpad, so a swipe waits for its scroll to end: Error: no such file";
+    runner.dataLog = `first\n${line}\nlast\n`;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner);
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatSmokeFingersNotHeard(line)), result.output);
+    Assert.isFalse(result.output.includes(Resources.smokeFingersHeard));
   }
 
   @TestMethod

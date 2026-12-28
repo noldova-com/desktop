@@ -21,6 +21,7 @@ import {
 } from "@noldova/desktop.protocol";
 
 import { KeyringNoticeKind } from "../../src/enums/keyring-notice-kind.js";
+import { ScrollPhase } from "../../src/enums/scroll-phase.js";
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
 import { Resources } from "../../src/resources.js";
@@ -3108,6 +3109,24 @@ export class WebViewHostTests {
       await Promise.resolve();
 
     Assert.areEqual(expected, WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "History").map(t => WebViewHostTests.details(t)["action"]).join(","));
+  }
+
+  @TestMethod
+  public async movesAPaneAsSoonAsTheFingersOfItsSwipeLift(): Promise<void> {
+    const fake = new FakeElectron();
+    const heard: ((phase: ScrollPhase) => void)[] = [];
+    Reflect.set(fake.webViews, "watchScrollPhases", (hear: (phase: ScrollPhase) => void) => heard.push(hear));
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ history: true }) }, "darwin", fake);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    heard.forEach(t => t(ScrollPhase.Begin));
+    await WebViewHostTests.swipeInFrameAsync(electron, "darwin");
+    const beforeTheLift = WebViewHostTests.historyOf(window);
+
+    heard.forEach(t => t(ScrollPhase.Lift));
+    await WebViewHostTests.passAsync(electron, 30);
+
+    Assert.areEqual(1, heard.length);
+    Assert.areEqual("|Back", `${beforeTheLift}|${WebViewHostTests.historyOf(window)}`);
   }
 
   @TestMethod

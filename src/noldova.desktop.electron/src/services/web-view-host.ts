@@ -39,6 +39,7 @@ import {
   type WebViewPermission
 } from "@noldova/desktop.protocol";
 import type { KeyringNoticeKind } from "../enums/keyring-notice-kind.js";
+import type { ScrollPhase } from "../enums/scroll-phase.js";
 import { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
@@ -548,6 +549,15 @@ export class WebViewHost {
     for (const open of this.views.values())
       if (open.windowId === windowId)
         open.noteWindowScroll(type);
+  }
+
+  public hearScrollPhases(): void {
+    this.engine.watchScrollPhases?.(t => this.noteScrollPhase(t), this.log);
+  }
+
+  public noteScrollPhase(phase: ScrollPhase): void {
+    for (const open of this.views.values())
+      open.noteScrollPhase(phase);
   }
 
   public forgetWindowKeys(windowId: number): void {

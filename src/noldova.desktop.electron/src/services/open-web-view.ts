@@ -28,6 +28,7 @@ import {
   type WebViewPermission
 } from "@noldova/desktop.protocol";
 import { HeldInputKind } from "../enums/held-input-kind.js";
+import type { ScrollPhase } from "../enums/scroll-phase.js";
 import type { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import type { IFrameNavigation } from "../interfaces/i-frame-navigation.js";
 import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
@@ -607,6 +608,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.guest?.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.guest = guest;
     this.leaveHistoryPresses();
+    this.historySwipe.stop();
     this.hearTargets(guest);
     this.pressOrder.forget(this);
     this.mouseReports.clear();
@@ -692,6 +694,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.historySwipe.beginInWindow();
     if (type === Resources.gestureScrollEndType)
       this.historySwipe.settleInWindow();
+  }
+
+  public noteScrollPhase(phase: ScrollPhase): void {
+    this.historySwipe.notePhase(phase);
   }
 
   public setAllowedOrigins(origins: readonly string[], allowPublicNavigation: boolean = false): void {
@@ -3065,7 +3071,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private leaveHistoryPresses(): void {
     this.historyButton = null;
     this.historyPress.leavePage();
-    this.historySwipe.stop();
+    this.historySwipe.leavePage();
   }
 
   private static historyScriptOf(isHeard: boolean, isMac: boolean): string | null {
