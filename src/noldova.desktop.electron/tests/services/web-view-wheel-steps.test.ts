@@ -122,25 +122,29 @@ export class WebViewWheelStepsTests {
   }
 
   @TestMethod
-  @TestData(17, 0)
-  @TestData(17, 80)
-  @TestData(40, 0)
-  @TestData(50, 0)
-  public zoomsAsFarOnABusyOrSlowPageAsOnALightOne(frame: number, busy: number): void {
+  @TestData(17, 17, 0)
+  @TestData(17, 17, 80)
+  @TestData(40, 40, 0)
+  @TestData(50, 50, 0)
+  @TestData(70, 70, 0)
+  @TestData(17, 33, 0)
+  public zoomsAsFarOnABusyOrSlowPageAsOnALightOne(frame: number, next: number, busy: number): void {
     const spin = Array.from({ length: 70 }, (_, index) => Math.round(25 * 0.96 ** index));
 
-    Assert.areEqual("2,6", [WebViewWheelStepsTests.HARD, spin].map(t => this.scroll(t, frame, busy)).join(","));
+    Assert.areEqual("2,6", [WebViewWheelStepsTests.HARD, spin].map(t => this.scroll(t, [frame, next], busy)).join(","));
   }
 
   @TestMethod
-  @TestData(17, 0, "5,8")
-  @TestData(17, 80, "5,6")
-  @TestData(40, 0, "5,8")
-  @TestData(50, 0, "5,8")
-  public stepsForEachNotchOnABusyOrSlowPageUnlessTheyFollowTooFast(frame: number, busy: number, expected: string): void {
+  @TestData(17, 17, 0, "5,8")
+  @TestData(17, 17, 80, "5,6")
+  @TestData(40, 40, 0, "5,8")
+  @TestData(50, 50, 0, "5,8")
+  @TestData(70, 70, 0, "5,4")
+  @TestData(17, 33, 0, "5,8")
+  public stepsForEachNotchOnABusyOrSlowPageUnlessTheyFollowTooFast(frame: number, next: number, busy: number, expected: string): void {
     const counted = [[5, 10], [8, 7]].map(([notches = 0, pause = 0]) => Array.from({ length: notches * pause }, (_, index) => index % pause < 4 ? 5 : 0));
 
-    Assert.areEqual(expected, counted.map(t => this.scroll(t, frame, busy)).join(","));
+    Assert.areEqual(expected, counted.map(t => this.scroll(t, [frame, next], busy)).join(","));
   }
 
   @TestMethod
@@ -174,14 +178,15 @@ export class WebViewWheelStepsTests {
     return sizes.split(",").map((t, index) => this.count(Number(t), index * pause, index === 0) + 0).join(",");
   }
 
-  private scroll(sizes: readonly number[], frame: number, busy: number): number {
+  private scroll(sizes: readonly number[], [frame, next]: readonly [number, number], busy: number): number {
     const page = new FakeWheelPage();
     const steps = new WebViewWheelSteps();
     page.hold(true);
     let left = sizes.map((down, index) => ({ down, time: 1000 + index * 17 })).filter(t => t.down > 0);
     let sent: typeof left = [];
     let told = 0;
-    for (let at = 1000; left.length + sent.length > 0; at += frame) {
+    for (let at = 1000, round = 0; left.length + sent.length > 0; at += round % 2 === 0 ? frame : next) {
+      round += 1;
       const [first, ...rest] = [...sent, ...left.filter(t => t.time < at)];
       left = left.filter(t => t.time >= at);
       sent = rest.length === 0 ? [] : [{ down: rest.reduce((sum, t) => sum + t.down, 0), time: rest.at(-1)?.time ?? at }];
