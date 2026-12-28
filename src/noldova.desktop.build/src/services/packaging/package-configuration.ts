@@ -75,7 +75,9 @@ export class PackageConfiguration {
   private get macInfo(): Readonly<Record<string, unknown>> {
     return Object.assign({}, ...this.devices.map(t => Resources.macDeviceReasons.get(t)), Object.isNull(this.product.browserModule) ? {} : {
       ...Resources.macLocalNetworkReason,
-      CFBundleURLTypes: [{ CFBundleURLName: this.product.applicationId, CFBundleTypeRole: Resources.browserRole, CFBundleURLSchemes: Resources.browserSchemes }]
+      CFBundleURLTypes: [{ CFBundleURLName: this.product.applicationId, CFBundleTypeRole: Resources.browserRole, CFBundleURLSchemes: Resources.browserSchemes }],
+      CFBundleDocumentTypes: [{ CFBundleTypeName: Resources.browserFileTypeName, CFBundleTypeRole: Resources.browserRole, LSHandlerRank: Resources.browserFileRank,
+        LSItemContentTypes: Resources.browserFileTypes }]
     });
   }
 

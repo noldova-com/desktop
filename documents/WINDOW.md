@@ -30,7 +30,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The main process takes the request only from the window's own page, opens only well-formed `http`, `https` and `mailto` links without credentials, and logs each link it refuses.
   The in-app browser gets a link only when the same `LinkPolicy`, from `@noldova/desktop.protocol`, allows it, and in its normalized form; any other link goes to the main process, which refuses it.
 - A browser app accepts system links only for HTTP and HTTPS, without credentials.
-  It keeps pending addresses in its profile before a second launch hands over to the running app.
+  It keeps pending web addresses in its profile before a second launch hands over to the running app.
+  The main process holds pending [saved web pages](WEB-VIEWS.md) in memory only and gives the window a display name and a fresh tab instance for each file.
   The last active window's browser module takes them after restoring its layout.
   On macOS a link opens a window if none is open.
   A link received while the app is quitting waits for the next start.

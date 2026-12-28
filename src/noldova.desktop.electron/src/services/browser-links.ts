@@ -19,6 +19,7 @@ import { LaunchLink } from "./launch-link.js";
 
 export class BrowserLinks {
   private readonly folder: string;
+  private readonly pages = new Map<string, string>();
   private startupFile: string | null = null;
 
   private readonly failed: () => void;
@@ -28,14 +29,25 @@ export class BrowserLinks {
     this.folder = join(profile, Resources.browserLinksFolder);
   }
 
+  public get files(): string[] {
+    return [...this.pages.values()];
+  }
+
   public keep(address: string, isStartup: boolean = false): boolean {
-    const url = LaunchLink.validate(address);
+    const url = LaunchLink.accept(address);
     if (Object.isNull(url))
       return false;
     try {
-      mkdirSync(this.folder, { recursive: true, mode: 0o700 });
       const first = isStartup && Object.isNull(this.startupFile);
-      const temporary = join(this.folder, Resources.formatBrowserLink(Date.now(), first, randomUUID()));
+      const name = Resources.formatBrowserLink(Date.now(), first, randomUUID());
+      if (url.startsWith(Resources.fileProtocol)) {
+        this.pages.set(name, url);
+        if (first)
+          this.startupFile = name;
+        return true;
+      }
+      mkdirSync(this.folder, { recursive: true, mode: 0o700 });
+      const temporary = join(this.folder, name);
       writeFileSync(temporary, url, { flag: Resources.browserLinkCreate, mode: 0o600 });
       const file = temporary + Resources.browserLinkSuffix;
       renameSync(temporary, file);
@@ -52,9 +64,13 @@ export class BrowserLinks {
   public take(): IBrowserLink[] {
     const links: IBrowserLink[] = [];
     const names = this.read(() => readdirSync(this.folder)) ?? [];
-    for (const name of names.sort()) {
-      if (!name.endsWith(Resources.browserLinkSuffix))
+    for (const name of [...names.filter(t => t.endsWith(Resources.browserLinkSuffix)), ...this.pages.keys()].sort()) {
+      const page = this.pages.get(name);
+      if (!Object.isUndefined(page)) {
+        links.push({ address: page, isStartup: name === this.startupFile });
+        this.pages.delete(name);
         continue;
+      }
       const file = join(this.folder, name);
       const address = this.read(() => {
         const info = lstatSync(file);

@@ -27,6 +27,7 @@ import {
   SystemCommand, WindowsElevation, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
+import type { IPreventableEvent } from "./interfaces/i-preventable-event.js";
 import type { IUpdateHandoff } from "./interfaces/i-update-handoff.js";
 import type { IUpdater } from "./interfaces/i-updater.js";
 import { FeedSource } from "./models/feed-source.js";
@@ -101,10 +102,14 @@ await MainProcess.startAsync(
         defaultsAsync: (ask, log) => new BrowserDefaults(process.platform, ProductInfo.current.applicationId, process.execPath, existsSync,
           args => programs.runAsync(Resources.browserMime, args, process.env), async url => (await app.getApplicationInfoForProtocol(url)).path,
           url => shell.openExternal(url), scheme => app.isDefaultProtocolClient(scheme), scheme => app.setAsDefaultProtocolClient(scheme)).readAsync(ask, log),
-        listen: receive => app.on(Resources.openUrlEvent, (event, address) => {
-          event.preventDefault();
-          receive(address);
-        })
+        listen: receive => {
+          const take = (event: IPreventableEvent, address: string): void => {
+            event.preventDefault();
+            receive(address);
+          };
+          app.on(Resources.openUrlEvent, take);
+          app.on(Resources.openFileEvent, take);
+        }
       }
     },
     ipcMain,

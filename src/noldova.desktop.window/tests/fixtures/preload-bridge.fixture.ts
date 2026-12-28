@@ -460,6 +460,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(moduleId === "browser" ? [true, ask ? null : false] : null);
   }
 
+  public chooseBrowserFile(_moduleId: string, _view: string): Promise<unknown> {
+    return Promise.resolve(null);
+  }
+
   public takeBrowserLinks(moduleId: string): Promise<unknown> {
     return Promise.resolve(moduleId === "browser" ? this.browserLinks.splice(0) : []);
   }

@@ -220,6 +220,36 @@ export class Resources {
     "No file was granted: a window part asked for a name that is not a module's, with options that are not a lifetime of up to 600 000 milliseconds, or with more than 256 files or files that are not files.";
   public static readonly fileGrantUntrusted: string = "No file was granted: the request did not come from the window's current page.";
   public static readonly sharedFileScheme: string = "desktop-file";
+  public static readonly savedPageField: string = "savedPage";
+  public static readonly savedIdentityField: string = "identity";
+  public static readonly savedPageReadLimit: number = 10_000;
+  public static readonly savedPageRunField: string = "savedPageRun";
+  public static readonly savedPageOfferLimit: number = 30_000;
+  public static readonly savedPageScheme: string = "local-page";
+  public static readonly missingPageBody: string = "<!doctype html><title></title>";
+  public static readonly missingPageType: string = "text/html; charset=utf-8";
+  public static readonly closedPageFailure: string = "ERR_FILE_ACCESS_DENIED";
+  public static readonly savedPageDisplayPattern: RegExp = /^file:\/\/\/(?![^#]*%(?:00|2f|5c))[^/?#\\]+\.(?:html?|xhtml)(?:#.*)?$/iu;
+  public static readonly savedPageFailure: string = "ERR_FILE_NOT_FOUND";
+  public static readonly savedPageFailureCode: number = -6;
+  public static readonly savedPageTicket: string = "X-Desktop-Page-Request";
+  public static readonly savedPageParts: readonly string[] = ["image", "stylesheet"];
+  public static readonly savedPageFolderSuffix: string = "_files";
+  public static readonly savedPageStyle: string = "stylesheet";
+  public static readonly savedPageCss: string = "text/css";
+  public static readonly savedPageHeaders: Readonly<Record<string, string>> = {
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "sandbox allow-popups allow-popups-to-escape-sandbox allow-downloads; script-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'"
+  };
+  public static readonly savedPageTypes: ReadonlyMap<string, string> = new Map([
+    [".html", "text/html"], [".htm", "text/html"], [".xhtml", "application/xhtml+xml"]
+  ]);
+  public static readonly savedPartTypes: ReadonlyMap<string, string> = new Map([
+    [".css", Resources.savedPageCss], [".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".gif", "image/gif"],
+    [".webp", "image/webp"], [".avif", "image/avif"], [".ico", "image/x-icon"], [".svg", "image/svg+xml"], [".bmp", "image/bmp"]
+  ]);
   public static readonly sharedFileRequestPattern: string = `${Resources.sharedFileScheme}://*/*`;
   public static readonly sharedFileHostPattern: RegExp = /^[0-9a-f]{32}$/;
   public static readonly sharedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -295,6 +325,7 @@ export class Resources {
   public static readonly inFrontChannel: string = "desktop:inFront";
   public static readonly windowActionChannel: string = "desktop:windowAction";
   public static readonly browserDefaultsChannel: string = "desktop:browserDefaults";
+  public static readonly chooseBrowserFileChannel: string = "desktop:chooseBrowserFile";
   public static readonly takeBrowserLinksChannel: string = "desktop:takeBrowserLinks";
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
@@ -318,6 +349,8 @@ export class Resources {
   public static readonly imageCopyUntrusted: string = "An image was not copied: the request did not come from the window's own page.";
   public static readonly webViewAddressLimit: number = 32768;
   public static readonly webViewSchemes: readonly string[] = ["http:", "https:"];
+  public static readonly fileProtocol: string = "file:";
+  public static readonly webPageExtensions: readonly string[] = [".html", ".htm", ".xhtml"];
   public static readonly dataScheme: string = "data:";
   public static readonly webViewSubresourceSchemes: readonly string[] = [Resources.dataScheme, "blob:"];
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
@@ -1072,7 +1105,7 @@ export class Resources {
   public static readonly objectField: string = "object";
   public static readonly objectIdField: string = "objectId";
   public static readonly functionDeclarationField: string = "functionDeclaration";
-  public static readonly filesField: string = "files";
+  public static readonly filesField: "files" = "files";
   public static readonly resolveNodeMethod: string = "DOM.resolveNode";
   public static readonly describeNodeMethod: string = "DOM.describeNode";
   public static readonly releaseObjectGroupMethod: string = "Runtime.releaseObjectGroup";
@@ -1114,6 +1147,9 @@ export class Resources {
   public static readonly shownSiteLimit: number = 60;
   public static readonly pageFolderLimit: number = 10000;
   public static readonly anyExtension: string = "*";
+  public static readonly savedPagesFilter: string = "Saved web pages";
+  public static readonly refusedPageTitle: string = "Can't open this file";
+  public static readonly refusedPageDetail: string = "Choose an .html, .htm or .xhtml file on this computer.";
   public static readonly pageFilesFilter: string = "Files this page accepts";
   public static readonly allFilesFilter: string = "All files";
   public static readonly uploadButton: string = "Upload";
@@ -1920,6 +1956,7 @@ export class Resources {
     startupPhase: Resources.startupPhaseChannel,
     startupState: Resources.startupStateChannel,
     browserDefaults: Resources.browserDefaultsChannel,
+    chooseBrowserFile: Resources.chooseBrowserFileChannel,
     takeBrowserLinks: Resources.takeBrowserLinksChannel,
     takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
@@ -3021,6 +3058,14 @@ export class Resources {
 
   public static formatWebViewPortsInvalid(reason: string): string {
     return `The runtime sent blocked loopback ports that are not valid, so they were not acknowledged: ${reason}`;
+  }
+
+  public static formatSavedPageProfileInvalid(module: string): string {
+    return `The savedPageProfile of ${module} is invalid, so saved pages are off.`;
+  }
+
+  public static formatSavedPageProfileMismatch(module: string, expected: string, actual: string): string {
+    return `The module ${module} opens saved pages in profile ${expected}, so profile ${actual} could not open one.`;
   }
 
   public static formatWebViewsUnreadable(reason: string): string {

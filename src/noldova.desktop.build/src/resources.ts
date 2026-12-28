@@ -183,7 +183,10 @@ export class Resources {
   public static readonly browserInstallerSegments: readonly string[] = ["assets", "installer", "browser.nsh"];
   public static readonly browserSchemes: readonly string[] = ["http", "https"];
   public static readonly browserRole: string = "Viewer";
-  public static readonly browserMimeTypes: string = "x-scheme-handler/http;x-scheme-handler/https;";
+  public static readonly browserFileTypes: readonly string[] = ["public.html", "public.xhtml"];
+  public static readonly browserFileTypeName: string = "Web page";
+  public static readonly browserFileRank: string = "Alternate";
+  public static readonly browserMimeTypes: string = "x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;";
   public static readonly browserArguments: readonly string[] = ["--open-web-link", "--"];
   public static readonly installerIncludeSegments: readonly string[] = ["assets", "installer", "installer.nsh"];
   public static readonly entitlementsSegments: readonly string[] = ["assets", "macos", "entitlements.plist"];
@@ -1032,6 +1035,8 @@ export class Resources {
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
   public static readonly videoButtonField: string = "videoButton";
+  public static readonly savedPageProfileField: string = "savedPageProfile";
+  public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly securityKeysField: string = "securityKeys";
   public static readonly permissionsField: string = "permissions";
   public static readonly filterField: string = "filter";
@@ -1302,7 +1307,7 @@ export class Resources {
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security", "Debugger"];
   public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField, Resources.historyField, Resources.videoButtonField,
-    Resources.securityKeysField];
+    Resources.securityKeysField, Resources.savedPageProfileField];
   public static readonly webViewBrowserFields: readonly string[] = [Resources.nameField, Resources.versionField];
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
@@ -1317,7 +1322,7 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField}, ${Resources.permissionsField}, ${Resources.historyField}, ${Resources.videoButtonField} and ${Resources.securityKeysField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField}, ${Resources.permissionsField}, ${Resources.historyField}, ${Resources.videoButtonField}, ${Resources.securityKeysField} and ${Resources.savedPageProfileField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
@@ -1328,6 +1333,7 @@ export class Resources {
   public static readonly webViewBrowserVersionInvalid: string = `must give ${Resources.browserField}.${Resources.versionField} numbers and dots only, such as 1.2.3`;
   public static readonly webViewHistoryNotBoolean: string = `must say ${Resources.historyField} as true or false`;
   public static readonly webViewVideoButtonNotBoolean: string = `must say ${Resources.videoButtonField} as true or false`;
+  public static readonly savedPageProfileInvalid: string = `must give a valid profile key for ${Resources.savedPageProfileField}`;
   public static readonly webViewSecurityKeysNotBoolean: string = `must say ${Resources.securityKeysField} as true or false`;
   public static readonly webViewFileUploadsNotBoolean: string = `must say ${Resources.fileUploadsField} as true or false`;
   public static readonly webViewPermissions: readonly string[] = ["Camera", "Microphone", "ClipboardRead"];

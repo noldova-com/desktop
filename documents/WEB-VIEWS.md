@@ -1222,7 +1222,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with fifteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; and `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default.
+The file is an object with sixteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; `savedPageProfile`, the profile for [saved web pages](#saved-web-pages), disabled by default; and `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default.
 
 ```json
 {
@@ -1297,6 +1297,46 @@ The file is an object with fifteen optional fields: `methods`, each `{ "name": "
   Pages keep `Escape`, a typing key.
 - A declared key the person later binds to a command, or a module's default key, is that command's while it holds the key: the app's shortcuts go first in the view too.
 - The build refuses `webViews.json` in a module without a window part, which opens its views; the hosts read the file again from the declarations and refuse the same methods and keys.
+
+## Saved web pages
+
+From this computer, a saved web page can load only the file itself and pictures and styles from its own sibling `<name>_files` folder.
+It can load pictures and styles from the web as other pages do.
+Scripts and fonts stay blocked.
+Reloading or restoring a saved page can show new content at the same location after an editor replaces it.
+This relies on blocking scripts, including inline scripts, and limiting local resources to that page’s pictures and styles.
+
+The main process reads `savedPageProfile` from the installed module's `webViews.json`.
+Only the designated browser module can open, restore or choose files in that profile.
+Leaving out the field disables saved pages and keeps web links working.
+The build rejects a malformed profile key.
+If the installed declaration contains one, the host logs it once and disables saved pages.
+Profiles are created on demand.
+A valid key that differs from the view's profile is reported once when the first file opening is refused.
+An app without a designated browser ignores the field.
+
+For a file opened from the system, the main process supplies the browser module with a display address containing just the file name and a new document instance as the third argument of `openBrowserLink`.
+Use that instance for one tab in the receiving window.
+An unused file offer expires after 30 seconds.
+When the system delivers several files together, each tab that takes its file restarts the timer for the remaining files in that delivery.
+Other deliveries keep their own timers.
+The id alone gives no access.
+The main process keeps the path and checks the tab, saved session and profile.
+A module that ignores the instance cannot open the file.
+HTTP and HTTPS links still use the first two arguments.
+
+The same tab can reopen a saved page after a restart when its session has protected storage.
+The host checks the file again when the tab opens, wakes, reloads or returns to the entry in its history.
+On Windows, restoring a file outside the person's home folder after a restart requires the same file number and creation time as when the tab last loaded it.
+If an editor replaced it since then, the person must choose it again.
+Links to sections keep the section in the displayed address and in the tab's history.
+A missing or unreadable file leaves the tab open with a notice.
+Copies and recently closed tabs keep the display name and their web history but require a new choice for each saved page.
+
+Call `chooseBrowserFileAsync()` from the notice in the focused window to let the person choose a saved page in the system dialog.
+The caller supplies no path or starting folder.
+The answer belongs to this request and gives the display address and a fresh instance, or `null` if the person cancels or the host refuses.
+Open that instance in a new tab in the same window.
 
 ## Files for a page
 

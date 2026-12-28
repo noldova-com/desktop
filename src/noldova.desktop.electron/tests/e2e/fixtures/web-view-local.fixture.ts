@@ -6,8 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { expect, type ElectronApplication, type Locator } from "@playwright/test";
@@ -50,15 +54,27 @@ export class WebViewLocalFixture implements AsyncDisposable {
     return WebViewLocalFixture.openAsync(mainProcess);
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture): Promise<WebViewLocalFixture> {
+  public static async openAsync(mainProcess: MainProcessFixture, saved: boolean = false, restores: boolean = false): Promise<WebViewLocalFixture> {
     const local = new WebViewLocalFixture(mainProcess);
     local.router.listen(0, WebViewLocalFixture.ROUTER);
     local.site.listen(0, WebViewLocalFixture.SITE);
     await Promise.all([local.router, local.site].map(t => once(t, "listening")));
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-    await CommandSearchFixture.searchAsync(window, "Open the page");
-    await window.keyboard.press("Enter");
+    if (restores) {
+      const file = join(mainProcess.dataDirectory, "Resume.html");
+      await writeFile(file, "<title>Original</title>");
+      await mainProcess.launchLinkAgainAsync(pathToFileURL(file).href);
+      await expect(window.getByRole("tab", { name: "file:///Resume.html", exact: true })).toBeVisible();
+    }
+    else if (saved) {
+      await mainProcess.launchLinkAgainAsync(await local.prepareSavedPageAsync());
+      await expect(window.getByRole("tab", { name: "file:///My%20page.html", exact: true })).toBeVisible();
+    }
+    else {
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await window.keyboard.press("Enter");
+    }
     await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
     await PageBridgeFixture.payloadAsync(window, "pages.allow", { publicOrigins: [local.siteOrigin] });
     return local;
@@ -85,7 +101,7 @@ export class WebViewLocalFixture implements AsyncDisposable {
   }
 
   public get view(): Locator {
-    return this.mainProcess.window.locator("[data-fixture-content=pages-view-0]");
+    return this.mainProcess.window.locator("[data-fixture-content^='pages-page-'] ~ [data-fixture-content=pages-view-0]");
   }
 
   public get newTab(): Locator {
@@ -154,14 +170,77 @@ export class WebViewLocalFixture implements AsyncDisposable {
     });
   }
 
+  public async prepareSavedPageAsync(): Promise<string> {
+    const path = join(this.mainProcess.dataDirectory, "My page.html");
+    const folder = join(this.mainProcess.dataDirectory, "My page_files");
+    const url = pathToFileURL(path).href;
+    await mkdir(folder);
+    await writeFile(join(folder, "style.css"), "body { color: rgb(10, 20, 30) }");
+    await writeFile(join(folder, "picture.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="23" height="10"></svg>');
+    await writeFile(join(folder, "script.js"), 'document.title = "Wrong"');
+    await writeFile(path, '<title>Saved</title><script>document.title = "Inline script ran"</script><link rel="stylesheet" href="My page_files/style.css"><img src="My page_files/picture.svg"><script src="My page_files/script.js"></script>');
+    return url;
+  }
+
+  public async prepareSpecialFilesAsync(): Promise<void> {
+    if (process.platform === "win32")
+      return;
+    const folder = join(this.mainProcess.dataDirectory, "My page_files");
+    execFileSync("mkfifo", [join(folder, "pipe.svg")]);
+    await symlink(join(folder, "picture.svg"), join(folder, "link.svg"));
+  }
+
+  public async linkSavedFolderAsync(): Promise<void> {
+    const folder = join(this.mainProcess.dataDirectory, "My page_files");
+    const other = join(this.mainProcess.dataDirectory, "Other");
+    await rename(folder, other);
+    await symlink(other, folder, "junction");
+  }
+
+  public readPictureAsync(address: string): Promise<unknown> {
+    return this.runAsync(`new Promise(resolve => {
+      const image = new Image();
+      image.onload = () => resolve("shown");
+      image.onerror = () => resolve("blocked");
+      image.src = ${JSON.stringify(address)};
+    })`);
+  }
+
+  public async openFromLaunchAsync(url: string, opening: boolean = false): Promise<unknown> {
+    const view = await this.view.getAttribute("data-view");
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address, initial]) =>
+      bridge.navigateWebView("pages", id, address, initial, false, true, true), [String(view), url, opening] as const);
+  }
+
   public async openForPersonAsync(url: string): Promise<unknown> {
     const view = await this.view.getAttribute("data-view");
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address]) => bridge.navigateWebView("pages", id, address, false, true, false, true), [String(view), url] as const);
   }
 
-  public async actForPersonAsync(action: "Back" | "Reload"): Promise<unknown> {
+  public async actForPersonAsync(action: "Back" | "Forward" | "Reload"): Promise<unknown> {
     const view = await this.view.getAttribute("data-view");
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, name]) => bridge.actOnWebView("pages", id, name), [String(view), action] as const);
+  }
+
+  public async leaveThroughPopUpAsync(): Promise<void> {
+    await expect.poll(() => this.runAsync("performance.getEntriesByName('first-contentful-paint').length")).toBe(1);
+    const count = await this.mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+    await this.runAsync(`void addEventListener("click", () => window.open("${this.siteOrigin}/leave-opener", "leave", "popup,width=420,height=300"), { once: true })`);
+    expect(await new ViewPressFixture(this.mainProcess).pressAsync(null, 20, 20, "left")).toBe(true);
+    await expect.poll(() => this.readAddressAsync()).toBe("about:blank");
+    await expect.poll(() => this.mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(count);
+  }
+
+  public async leaveFromPageAsync(url: string | null): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }, address) => {
+      const [view] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (view === undefined)
+        throw new Error("No page is open.");
+      const stopped = new Promise<void>(resolve => view.once("did-stop-loading", () => resolve()));
+      const code = address === null ? "location.reload()" : `void location.assign(${JSON.stringify(address)})`;
+      await view.executeJavaScriptInIsolatedWorld(1635, [{ code }]);
+      await stopped;
+    }, url);
   }
 
   public readAddressAsync(): Promise<string | null> {
@@ -174,7 +253,9 @@ export class WebViewLocalFixture implements AsyncDisposable {
   public runAsync(script: string): Promise<unknown> {
     return this.mainProcess.application.evaluate(({ webContents }, code) => {
       const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      return first === undefined ? null : first.executeJavaScript(code);
+      if (first === undefined)
+        return null;
+      return first.getURL().startsWith("local-page://") ? first.executeJavaScriptInIsolatedWorld(1635, [{ code }]) : first.executeJavaScript(code);
     }, script);
   }
 
@@ -304,6 +385,27 @@ export class WebViewLocalFixture implements AsyncDisposable {
 
   private serveSite(request: IncomingMessage, response: ServerResponse): void {
     const path = request.url ?? String.empty;
+    if (path === "/unchanged" || path === "/attachment") {
+      this.asked.push(path);
+      if (path === "/unchanged")
+        response.writeHead(204).end();
+      else
+        response.writeHead(200, { "Content-Disposition": "attachment; filename=sample.txt", "Content-Type": "text/plain" }).end("Sample");
+      return;
+    }
+    if (path === "/leave-opener") {
+      response.writeHead(200, { "Content-Type": "text/html" }).end('<!doctype html><script>opener.location = "about:blank"; window.close()</script>');
+      return;
+    }
+    if (path === "/saved-picture") {
+      response.writeHead(200, { "Content-Type": "text/html" }).end(`<!doctype html><title>Waiting</title><script>
+        const image = new Image();
+        image.onload = () => document.title = "Shown";
+        image.onerror = () => document.title = "Blocked";
+        image.src = decodeURIComponent(location.hash.slice(1));
+      </script>`);
+      return;
+    }
     if (path === "/to-nas") {
       response.writeHead(302, { Location: `${this.namedOrigin}/from-redirect` }).end();
       return;

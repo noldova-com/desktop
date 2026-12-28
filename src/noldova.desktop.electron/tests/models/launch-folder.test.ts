@@ -14,6 +14,12 @@ import { LaunchFolder } from "../../src/models/launch-folder.js";
 @TestClass
 export class LaunchFolderTests {
   @TestMethod
+  public readsOnlyStringsFromAListOfFiles(): void {
+    Assert.areEqual(0, LaunchFolder.filesOf({ files: "Trip.html" }).length);
+    Assert.areEqual("Trip.html,Map.htm", LaunchFolder.filesOf({ files: ["Trip.html", 2, null, "Map.htm"] }).join(","));
+  }
+
+  @TestMethod
   public readsBackTheStartFolderItWrites(): void {
     const json = new LaunchFolder("/home/person/work").toJson();
 

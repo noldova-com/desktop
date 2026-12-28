@@ -24,7 +24,14 @@ export class LaunchFolder {
     return Object.isString(folder) && folder.length > 0 ? folder : null;
   }
 
-  public toJson(): JsonObject {
-    return { [Resources.startFolderField]: this.startFolder };
+  public static filesOf(value: unknown): string[] {
+    if (!Object.isObject(value) || !(Resources.filesField in value))
+      return [];
+    const files = value[Resources.filesField];
+    return Array.isArray(files) ? files.filter(t => Object.isString(t)) : [];
+  }
+
+  public toJson(files: string[] = []): JsonObject {
+    return { [Resources.startFolderField]: this.startFolder, ...files.length === 0 ? {} : { [Resources.filesField]: files } };
   }
 }

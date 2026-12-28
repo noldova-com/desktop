@@ -183,7 +183,12 @@ export class WebViewBridge {
   }
 
   private readDeclarationsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>> {
-    this.declarations ??= this.process.readWebViewsAsync().catch((error: unknown) => {
+    this.declarations ??= this.process.readWebViewsAsync().then(declarations => {
+      const module = this.process.readLocalAddressModule();
+      if (!Object.isNull(module) && declarations.get(module)?.hasInvalidSavedPageProfile)
+        this.log.write(Resources.formatSavedPageProfileInvalid(module));
+      return declarations;
+    }).catch((error: unknown) => {
       this.log.write(Resources.formatWebViewsUnreadable(String(error)));
       return new Map<string, WebViewDeclaration>();
     });

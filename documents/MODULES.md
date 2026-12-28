@@ -385,7 +385,9 @@ Only the window part of the module named by `browserModule` receives these optio
   Call `askAsync()` only when the person asks to make this app the default.
   Windows opens its Settings page, so use the next reported values to show the choice.
   Dismissing the chooser leaves the previous choice in force.
-- `openBrowserLink(address, isStartup?)` delivers an untrusted link from another program.
+- `openBrowserLink(address, isStartup?, instance?)` delivers a link or saved web page from another program.
+  Only a [saved web page](WEB-VIEWS.md#saved-web-pages) comes with a document instance.
+  Use it for that tab.
   Only the first link that started the app has `isStartup` set to true, including a link macOS sends before the app is ready.
   Open each link in a new foreground tab, except that the first launch link can take the place of an unused startup tab.
   In both cases set `opensLocal: true` and `keepsAsking: true` and leave `countsAsPress` off.
