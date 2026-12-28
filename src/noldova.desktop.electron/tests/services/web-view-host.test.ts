@@ -1558,6 +1558,31 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("darwin", "1", "0", "false")
+  @TestData("linux", "0", "0", "true")
+  public async endsTheOtherPagesFullScreenOnMacosOnceOneLeavesSinceTheEngineLeavesItThere(platform: string, others: string, own: string, isFull: string): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.DECLARATION }, platform);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    for (let count = 0; count < 2; count += 1)
+      await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", platform);
+    const [first, second] = [0, 1].map(t => WebViewHostTests.view(electron, t).contents);
+    if (Object.isUndefined(first) || Object.isUndefined(second))
+      throw new Error("A view is missing.");
+    WebViewHostTests.enterFullScreen(electron, first);
+    WebViewHostTests.enterFullScreen(electron, second);
+    await setImmediate();
+    const early = [first, second].map(t => WebViewHostTests.escapes(t));
+
+    second.emit("leave-html-full-screen");
+    await setImmediate();
+
+    Assert.areEqual("0,0", early.join(","));
+    Assert.areEqual(others, String(WebViewHostTests.escapes(first)));
+    Assert.areEqual(own, String(WebViewHostTests.escapes(second)));
+    Assert.areEqual(isFull, String(window.isFullScreen()));
+  }
+
+  @TestMethod
   public async hasTheEngineTellTheWindowsOtherPagesTheirStateAgainEachTimeMacosHasMovedTheWindowForAPage(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.DECLARATION }, "darwin");
     const window = MainProcessStartFixture.firstWindow(electron);

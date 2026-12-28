@@ -1386,8 +1386,11 @@ export class WebViewHost {
       this.sendToWindow(open.windowId, event);
     if (event.kind === WebViewEventKind.State)
       this.tools.get(open)?.setTitle(String(event.details[Resources.titleField]));
-    if (event.kind === WebViewEventKind.FullScreen)
+    if (event.kind === WebViewEventKind.FullScreen) {
       this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
+      if (this.platform === Resources.macPlatform && !open.isFullScreen)
+        setImmediate(() => this.leaveFullScreen(open.windowId));
+    }
     if (!WebViewHost.WINDOW_EVENTS.includes(event.kind))
       this.tellRuntime(event);
     if (event.kind === WebViewEventKind.State && Resources.webViewSchemes.includes(URL.parse(String(event.details[Resources.addressField]))?.protocol ?? String.empty))
