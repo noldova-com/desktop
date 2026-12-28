@@ -21,6 +21,7 @@ import { PageBoxOutcome } from "../enums/page-box-outcome.js";
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
 import { WebViewNotOpenedException } from "../exceptions/web-view-not-opened.exception.js";
+import type { IBrowserFile } from "../interfaces/i-browser-file.js";
 import type { IWebViewDismissed } from "../interfaces/i-web-view-dismissed.js";
 import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewLink } from "../interfaces/i-web-view-link.js";
@@ -251,6 +252,10 @@ export class WebViewService {
   public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
     pageOrigin?: string | null, form?: string): Promise<WebViewNavigation> {
     return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form));
+  }
+
+  public async chooseBrowserFileAsync(handle: WebViewHandle): Promise<IBrowserFile | null> {
+    return handle.isClosed ? null : this.bridge.chooseBrowserFileAsync(handle.moduleId, handle.id);
   }
 
   public async actAsync(handle: WebViewHandle, action: WebViewAction): Promise<WebViewNavigation> {

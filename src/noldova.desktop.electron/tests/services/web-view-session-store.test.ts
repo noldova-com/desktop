@@ -6,14 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { readdir, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewPane } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
+import { SavedPageLocation } from "../../src/models/saved-page-location.js";
 import { ScrollPosition } from "../../src/models/scroll-position.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
@@ -48,6 +50,40 @@ class StoreHarness {
 
 @TestClass
 export class WebViewSessionStoreTests {
+  @TestMethod
+  public async onlyRestoresTheFileInsideItsOwnProtectedSessionAndDropsItWithHistory(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const key = WebViewSessionStoreTests.key();
+      const folder = harness.profile("main");
+      const path = join(harness.root, "report.html");
+      await writeFile(path, "report");
+      const location = new SavedPageLocation(pathToFileURL(path).href);
+      Assert.isTrue(location.accept(await realpath(harness.root), await stat(path, { bigint: true }), true));
+      const binding = JSON.stringify([key.window, key.pane.name.text, key.pane.instance, key.name, "main", folder]);
+      const savedPage = location.save(binding);
+      if (Object.isNull(savedPage))
+        throw new Error("Expected a saved file.");
+      const page = { url: location.display, title: "Report", pageState: "old address", savedPage };
+      const session = new WebViewSavedSession(new WebViewHistory([page], 0), null);
+      await harness.create().writeAsync(folder, key, session);
+      const restored = await harness.create().readAsync(folder, key);
+      Assert.areEqual(path, restored?.locationFor(binding)?.file);
+      Assert.isUndefined(restored?.history.entries[0]?.pageState);
+      Assert.areEqual(path, restored?.withoutStates().locationFor(binding)?.file);
+      Assert.isNull(restored?.withoutFiles().locationFor(binding));
+      Assert.isNull(restored?.locationFor(null));
+      for (let index = 0; index < 6; index++) {
+        const changed = [key.window, key.pane.name.text, key.pane.instance, key.name, "main", folder];
+        changed[index] = "another";
+        Assert.isNull(restored?.locationFor(JSON.stringify(changed)));
+      }
+      Assert.isTrue(await harness.create().removeAsync(folder, "browser", WebViewSessionRemoval.ofAll([location.display])));
+      Assert.isNull(await harness.create().readAsync(folder, key));
+      Assert.areEqual(0, (await harness.filesAsync()).length);
+      Assert.isFalse(harness.logs.some(t => t.includes(path)));
+    });
+  }
+
   @TestMethod
   public async readsBackASessionAfterARestartFromAnEncryptedFileWhoseNameTellsNothing(): Promise<void> {
     await WebViewSessionStoreTests.runAsync(async harness => {

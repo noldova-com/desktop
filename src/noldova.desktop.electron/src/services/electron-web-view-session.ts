@@ -94,6 +94,10 @@ export class ElectronWebViewSession implements IWebViewSession {
     return this.profile.on(event, (download, item, contents) => listener(download, item, new WebViewDownloadSource(contents).contentsId));
   }
 
+  public serveSavedPages(serve: (request: Request) => Promise<Response>): void {
+    this.profile.protocol.handle(Resources.savedPageScheme, serve);
+  }
+
   public prepareWorkers(readScript: (scope: string) => string | null, noteFailure: () => void): void {
     const { serviceWorkers } = this.profile;
     serviceWorkers.on(Resources.workerStatusEvent, ({ runningStatus, versionId }) => {

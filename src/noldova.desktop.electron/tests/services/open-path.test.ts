@@ -9,6 +9,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -52,7 +53,7 @@ export class OpenPathTests {
     const pending = resolve(profile.path, "pending-links");
     await mkdir(resolve(pending, "directory.link"), { recursive: true });
     await writeFile(resolve(pending, "large.link"), "https://example.test/" + "a".repeat(32768));
-    await writeFile(resolve(pending, "wrong.link"), "file:///private");
+    await writeFile(resolve(pending, "wrong.link"), pathToFileURL(resolve(profile.path, "private.html")).href);
     await writeFile(resolve(pending, "unfinished"), "https://example.test/");
     const links = new BrowserLinks(profile.path, () => Assert.isTrue(false));
     Assert.isTrue(links.keep("http://localhost/"));
@@ -286,6 +287,56 @@ export class OpenPathTests {
     Assert.areEqual("[]", JSON.stringify(await electron.ipcMain.invoke("desktop:takeBrowserLinks", { sender: { id: 2 }, senderFrame: null }, "browser")));
     Assert.areEqual(JSON.stringify([{ address: url, isStartup: false }, { address: url, isStartup: false }]), JSON.stringify(take(2, "browser")));
     Assert.areEqual("[]", JSON.stringify(take(2, "browser")));
+  }
+
+  @TestMethod
+  public async handsAWebPageFileToTheBrowserInsteadOfOpeningAWindowForIt(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const [first, second] = [resolve(OpenPathTests.FOLDER, "page one.html"), resolve(OpenPathTests.FOLDER, "two.xhtml")];
+    const app = [OpenPathTests.ELECTRON, OpenPathTests.APP, `--user-data-dir=${profile.path}`];
+    const electron = new FakeElectron();
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([true, false]), listen: () => undefined };
+    await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(),
+      new FakeMainProcessEnvironment("linux", [...app, first]), new FakeDeviceFiles(), undefined, null, true);
+    const take = (): string => JSON.stringify(electron.ipcMain.invoke("desktop:takeBrowserLinks", MainProcessStartFixture.trustedEvent("linux", 1), "browser"));
+
+    const initial = take();
+    Assert.isTrue(/^\[\{"address":"file:\/\/\/page%20one.html","isStartup":true,"instance":"[a-f0-9-]{36}"\}\]$/.test(initial));
+    Assert.isNull(await OpenPathTests.takeAsync(electron, 1, true));
+    const next = new BrowserLinks(profile.path, () => Assert.isTrue(false));
+    Assert.isTrue(next.keep(second));
+    Assert.areEqual("[]", take());
+    electron.app.emit("second-instance", {}, [...app, "two.xhtml"], OpenPathTests.FOLDER, { files: next.files });
+
+    Assert.isTrue(take().startsWith('[{"address":"file:///two.xhtml","isStartup":false,"instance":"'));
+    Assert.areEqual("[]", take());
+    Assert.areEqual(1, electron.windows.length);
+    electron.app.emit("second-instance", {}, [...app, "two.xhtml"], OpenPathTests.FOLDER);
+    Assert.areEqual(1, electron.windows.length);
+    Assert.areEqual("[]", take());
+    electron.app.emit("second-instance", {}, [...app, "notes.txt"], OpenPathTests.FOLDER);
+    await Condition.waitAsync(() => electron.windows.length === 2);
+    Assert.areEqual(resolve(OpenPathTests.FOLDER, "notes.txt"), await OpenPathTests.takeAsync(electron, 2, true));
+  }
+
+  @TestMethod
+  public async opensNoWindowForAWebPageFileThatMacOsHandsToABrowser(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const file = resolve(OpenPathTests.FOLDER, "page.htm");
+    const electron = new FakeElectron();
+    let receive = (_address: string): void => undefined;
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([true, false]), listen: listener => {
+      receive = listener;
+    } };
+    await MainProcessStartFixture.startReadyAsync("darwin", new FakeRuntimeLauncher(), electron, new FakeDeviceIdentity(),
+      new FakeMainProcessEnvironment("darwin", [OpenPathTests.ELECTRON, OpenPathTests.APP, `--user-data-dir=${profile.path}`]), new FakeDeviceFiles(), undefined, null, true);
+
+    receive(file);
+    electron.app.emit("open-file", new FakePreventableEvent(), file);
+
+    Assert.areEqual(1, electron.windows.length);
+    const links = electron.ipcMain.invoke("desktop:takeBrowserLinks", MainProcessStartFixture.trustedEvent("darwin", 1), "browser");
+    Assert.isTrue(JSON.stringify(links).startsWith('[{"address":"file:///page.htm","isStartup":false,"instance":"'));
   }
 
   @TestMethod

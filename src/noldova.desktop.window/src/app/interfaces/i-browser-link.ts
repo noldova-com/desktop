@@ -9,4 +9,5 @@
 export interface IBrowserLink {
   readonly address: string;
   readonly isStartup: boolean;
+  readonly instance?: string;
 }

@@ -178,7 +178,11 @@ export class WebViewSessionsFixture {
   }
 
   public async listAsync(): Promise<readonly string[]> {
-    const folder = await this.mainProcess.application.evaluate(({ app }) => app.getPath("sessionData"));
+    return WebViewSessionsFixture.listAsync(this.mainProcess);
+  }
+
+  public static async listAsync(mainProcess: MainProcessFixture): Promise<readonly string[]> {
+    const folder = await mainProcess.application.evaluate(({ app }) => app.getPath("sessionData"));
     const partitions = path.join(folder, "Partitions");
     const files = await new LiveFolderFixture().filesAsync(partitions);
     return files.filter(t => t.endsWith(".session")).map(t => path.relative(partitions, t));

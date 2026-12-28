@@ -197,6 +197,19 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsTheProfileForSavedPages(): Promise<void> {
+    await using source = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ savedPageProfile: "links" }) });
+    const read = await ModuleWebViews.readAsync(source.path, ModuleWebViewsTests.FOLDER);
+    Assert.areEqual(JSON.stringify({ methods: [], events: [], savedPageProfile: "links" }), JSON.stringify(read));
+  }
+
+  @TestMethod
+  public async refusesInvalidProfilesForSavedPages(): Promise<void> {
+    for (const savedPageProfile of ["../links", "", true, null])
+      await ModuleWebViewsTests.assertOutputAsync({ savedPageProfile }, `${ModuleWebViewsTests.FILE}must give a valid profile key for savedPageProfile.\n`);
+  }
+
+  @TestMethod
   public async keepsTheSecurityKeysOnlyWhenTheModuleShowsThem(): Promise<void> {
     await using showing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ securityKeys: true }) });
     await using leaving = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ securityKeys: false }) });
@@ -352,7 +365,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser, fileUploads, permissions, history, videoButton and securityKeys.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser, fileUploads, permissions, history, videoButton, securityKeys and savedPageProfile.\n`);
   }
 
   @TestMethod

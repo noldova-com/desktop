@@ -764,6 +764,17 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("security-key"))).toEqual(["security-key notes 1 3 null", "security-key notes 1 3 AQID"]);
   });
 
+  it("asks for a saved page in this view only while it is open", async () => {
+    const handle = await openAsync();
+    const file = { address: "file:///Picked.html", instance: crypto.randomUUID() };
+    const choose = vi.spyOn(bridge, "chooseBrowserFile").mockResolvedValueOnce(file);
+
+    expect(await handle.chooseBrowserFileAsync()).toEqual(file);
+    handle.close();
+    expect(await handle.chooseBrowserFileAsync()).toBeNull();
+    expect(choose.mock.calls).toEqual([["notes", "1"]]);
+  });
+
   it("answers a view's moves, and rejects them once the view is closed or the main process no longer knows it", async () => {
     const handle = await openAsync();
 

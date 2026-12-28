@@ -15,6 +15,21 @@ import { KeyChord, WebViewBrowser, WebViewDeclaration, WebViewKey, WebViewMethod
 @TestClass
 export class WebViewDeclarationTests {
   @TestMethod
+  public takesTheSavedPageProfileOnlyFromAnExplicitDeclaration(): void {
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "links" });
+    Assert.areEqual("links", WebViewDeclaration.fromJson(declaration.toJson()).savedPageProfile);
+    Assert.isNull(WebViewDeclaration.fromJson({}).savedPageProfile);
+    Assert.isFalse(declaration.hasInvalidSavedPageProfile);
+    for (const savedPageProfile of ["../links", true, null, ""]) {
+      const invalid = WebViewDeclaration.fromJson({ savedPageProfile, newWindows: true });
+      Assert.isTrue(invalid.hasInvalidSavedPageProfile);
+      Assert.isNull(invalid.savedPageProfile);
+      Assert.isTrue(invalid.newWindows);
+      Assert.isUndefined(invalid.toJson()["savedPageProfile"]);
+    }
+  }
+
+  @TestMethod
   public pinsItsWireFormWithBothFields(): void {
     const full = "{\"methods\":[{\"name\":\"Page.enable\"},{\"name\":\"Page.captureScreenshot\",\"parameters\":{\"quality\":{\"minimum\":0,\"maximum\":100}}}],\"events\":[\"Page.loadEventFired\"],\"keys\":[{\"name\":\"reload\",\"keys\":[\"Mod+R\",\"F5\"],\"macKeys\":[\"Mod+R\"]}]}";
 

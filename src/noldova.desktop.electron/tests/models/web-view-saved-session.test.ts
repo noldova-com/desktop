@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -18,6 +21,38 @@ import { WebViewSessionRemoval } from "../../src/models/web-view-session-removal
 
 @TestClass
 export class WebViewSavedSessionTests {
+  @TestMethod
+  public keepsTheFileOnlyForItsOwnSessionAndStripsItFromEveryCopiedEntry(): void {
+    const folder = join(process.cwd(), "personal");
+    const path = pathToFileURL(join(folder, "Trip.html")).href;
+    const binding = ["window", "pages.page", "tab", "session", "profile", "storage"];
+    const key = JSON.stringify(binding);
+    const file = { url: "file:///Trip.html", title: "Trip", pageState: "old", savedPage: { key, path, folder, identity: "12:34" } };
+    const site = { url: "https://example.com/", title: "Site", pageState: "web" };
+    const session = new WebViewSavedSession(new WebViewHistory([file, site, file], 1), null);
+    const read = WebViewSavedSession.parse(session.format());
+    Assert.areEqual(file.url, read.locationFor(key)?.display);
+    Assert.isUndefined(read.history.entries[0]?.pageState);
+    Assert.isNull(read.locationFor(null));
+    for (const invalid of [{ ...file, savedPage: { key } }, { ...file, url: "file:///Other.html" }]) {
+      const changed = new WebViewSavedSession(new WebViewHistory([invalid, site], 1), null);
+      const restored = WebViewSavedSession.parse(changed.format());
+      Assert.isNull(restored.locationFor(key));
+      Assert.areEqual(site.url, restored.history.currentUrl);
+    }
+    for (const field of binding)
+      Assert.isNull(read.locationFor(JSON.stringify(binding.map(t => t === field ? "another" : t))));
+    Assert.areEqual(file.url, read.withoutStates().locationFor(key)?.display);
+    Assert.isNull(read.after(new Set([file.url]), new Set())?.locationFor(key));
+    const copy = session.withoutFiles();
+    Assert.isFalse(copy.format().includes("personal"));
+    Assert.isNull(copy.locationFor(key));
+    Assert.areEqual(site.url, copy.history.currentUrl);
+    Assert.areEqual("web", copy.history.entries[1]?.pageState);
+    Assert.isUndefined(copy.history.entries[0]?.pageState);
+    Assert.isUndefined(copy.history.entries[2]?.pageState);
+  }
+
   @TestMethod
   public readsBackTheEntriesTheActiveOneTheirPageStateAndTheScrollPositionItFormats(): void {
     const session = new WebViewSavedSession(new WebViewHistory([

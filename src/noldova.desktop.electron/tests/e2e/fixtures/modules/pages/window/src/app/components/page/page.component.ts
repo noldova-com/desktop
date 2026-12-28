@@ -161,7 +161,7 @@ export class PageComponent {
       const handle = await this.context.webViews.openAsync(pane, this.instance() === PageComponent.OTHER ? PageComponent.OTHER : PageComponent.PROFILE_KEY, {
         name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse,
         ...this.instance() === PageComponent.WAITING ? { downloadsWait: true, downloadsNeedPermit: true } : {},
-        ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}`, keepsClosedHistory: true } : {},
+        ...this.instance() === PageComponent.KEEPING || this.title() === "file:///Resume.html" ? { sessionKey: `page-${index}`, keepsClosedHistory: true } : {},
         ...this.instance() === PageComponent.COPY && index === 0 && !Object.isUndefined(PageComponent.keepingView) ? { historyOf: PageComponent.keepingView } : {},
         developerTools: this.instance() === PageComponent.INSPECTING
       });
@@ -170,7 +170,7 @@ export class PageComponent {
         return;
       }
       this.handles.push(handle);
-      if (this.instance() === PageComponent.KEEPING)
+      if (this.instance() === PageComponent.KEEPING || this.title() === "file:///Resume.html")
         PageComponent.keepingView ??= handle.id;
       handle.mount(this.content().nativeElement);
       this.views.update(t => [...t, new ShownView(handle.id)]);

@@ -27,13 +27,22 @@ export class StageBundle {
     const stage = await realpath(folder);
     const names = await StageBundle.listNamesAsync(path.join(stage, Resources.nodeModulesFolder, Resources.noldovaScope));
     const bundles = names.map(t => new PackageBundle(stage, t, unpacked));
-    const named = PackageCode.listNamed((await Promise.all(bundles.map(t => t.readAsync()))).flat());
-    const packages = await Promise.all(bundles.map(t => t.bundleAsync(named)));
+    const named = PackageCode.listNamed((await StageBundle.settleAsync(bundles.map(t => t.readAsync()))).flat());
+    const packages = await StageBundle.settleAsync(bundles.map(t => t.bundleAsync(named)));
     const { build } = await import("esbuild");
     await build({ entryPoints: [StageBundle.STACKS], outfile: path.join(stage, Resources.sourceStacksFile), bundle: true, format: "esm", platform: "node", target: "esnext", packages: "external",
       legalComments: "inline", logLevel: "silent" });
     output.write(Resources.formatStageBundled(packages));
     return packages;
+  }
+
+  private static async settleAsync<T>(started: readonly Promise<T>[]): Promise<readonly T[]> {
+    try {
+      return await Promise.all(started);
+    }
+    finally {
+      await Promise.allSettled(started);
+    }
   }
 
   private static async listNamesAsync(scope: string): Promise<readonly string[]> {

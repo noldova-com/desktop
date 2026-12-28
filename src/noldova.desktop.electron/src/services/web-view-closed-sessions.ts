@@ -20,7 +20,7 @@ export class WebViewClosedSessions {
   public keep(info: WebViewInfo, session: WebViewSavedSession | null): void {
     if (Object.isNull(session) || Object.isNull(session.history.currentUrl))
       return;
-    const own = [new WebViewClosedSession(info, session), ...this.kept.filter(t => t.info.module === info.module)].slice(0, Resources.webViewClosedSessionLimit);
+    const own = [new WebViewClosedSession(info, session.withoutFiles()), ...this.kept.filter(t => t.info.module === info.module)].slice(0, Resources.webViewClosedSessionLimit);
     const fitting = own.filter((_, index) => own.slice(0, index + 1).reduce((sum, t) => sum + t.bytes, 0) <= Resources.webViewClosedSessionByteLimit);
     this.kept = [...fitting, ...this.kept.filter(t => t.info.module !== info.module)];
   }

@@ -5116,6 +5116,12 @@ export declare class WebViewDeclaration {
    */
   public readonly securityKeys: boolean;
 
+  /** The only profile in which the designated browser module can open saved pages, or `null` to disable them. */
+  public readonly savedPageProfile: string | null;
+
+  /** Whether an invalid profile disabled saved pages when the declaration was read. */
+  public readonly hasInvalidSavedPageProfile: boolean;
+
   /**
    * Creates the declaration.
    *
@@ -5143,6 +5149,7 @@ export declare class WebViewDeclaration {
    * in picture button; `false` by default.
    * @param securityKeys Whether the module shows the person that a page waits
    * for a security key; `false` by default.
+   * @param savedPageProfile The profile for saved web pages, or `null` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -5160,7 +5167,7 @@ export declare class WebViewDeclaration {
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
     browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, videoButton?: boolean,
-    securityKeys?: boolean);
+    securityKeys?: boolean, savedPageProfile?: string | null);
 
   /**
    * Reads a declaration from its wire form; every field is optional.

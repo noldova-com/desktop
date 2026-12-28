@@ -14,12 +14,20 @@ export class PagesWindowPart implements IWindowPart {
 
   public readonly moduleId: string = "pages";
 
-  public openBrowserLink?: (address: string, isStartup?: boolean) => void;
+  public openBrowserLink?: (address: string, isStartup?: boolean, instance?: string) => void;
 
   public async activateAsync(context: IWindowPartContext): Promise<void> {
-    this.openBrowserLink = (address, isStartup) => {
-      context.openDocument("pages.page", `link-${++this.linkCount}`, isStartup ? `Startup ${address}` : address);
+    let lastFile: { address: string; instance: string } | undefined;
+    this.openBrowserLink = (address, isStartup, instance) => {
+      if (instance !== undefined)
+        lastFile = { address, instance };
+      context.openDocument("pages.page", instance ?? `link-${++this.linkCount}`, isStartup ? `Startup ${address}` : address);
     };
+    context.registerCommand(new CommandContribution("pages.repeatFile", "Repeat the file instance", null, null, async () => {
+      if (lastFile !== undefined)
+        context.openDocument("pages.page", lastFile.instance, lastFile.address);
+      return null;
+    }));
     context.registerDocument(new DocumentContribution("pages.page",
       () => import("./components/page/page.component").then(t => t.PageComponent)));
     context.registerView(new ViewContribution("pages.side", "Side page", "web", DockSide.Right, false,

@@ -48,7 +48,7 @@ export class WebViewCommandTests {
       [WebViewAction.RemoveKeptEntries, null, "workspace-1"],
       [WebViewAction.RemoveKeptEntries, null, { profileKey: "workspace-1", entries: { hosts: ["example.com", "localhost:8080", "example.com:443"] } }],
       [WebViewAction.RemoveKeptEntries, null, { profileKey: "workspace-1", entries: { hosts: ["my_shop.example.com", "-a-.example.com", "xn--bcher-kva.example", "example.com.", "[::1]:8080", "a!b.example"] } }],
-      [WebViewAction.RemoveKeptEntries, null, { profileKey: "workspace-1", entries: { addresses: ["https://example.com/a?b=c", "http://[::1]:8080/"] } }],
+      [WebViewAction.RemoveKeptEntries, null, { profileKey: "workspace-1", entries: { addresses: ["https://example.com/a?b=c", "http://[::1]:8080/", "file:///Trip%20report.html"] } }],
       [WebViewAction.RemoveKeptEntries, null, { profileKey: "workspace-1", entries: { hosts: Array.from({ length: 99 }, (_, t) => `s${t}.example`), addresses: ["https://example.com/"] } }]
     ];
 
@@ -135,6 +135,8 @@ export class WebViewCommandTests {
       [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: ["me@example.com"] } }],
       [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: ["my shop.example"] } }],
       [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { hosts: [7] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: ["file:///folder/Trip.html"] } }],
+      [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: ["file:///folder%2FTrip.html"] } }],
       [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: ["example.com/"] } }],
       [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: [7] } }],
       [WebViewAction.RemoveKeptEntries, { profileKey: "workspace-1", entries: { addresses: [`https://example.com/${"a".repeat(32768)}`] } }],

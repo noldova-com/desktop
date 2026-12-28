@@ -3819,6 +3819,11 @@ export interface IWebViewFrame {
   readonly frameTreeNodeId: number;
 
   /**
+   * The address of the document the frame shows, when the engine supplies it.
+   */
+  readonly url?: string;
+
+  /**
    * The origin of the document the frame shows, `"null"` for an opaque one; left out when the engine gives none.
    */
   readonly origin?: string;
@@ -5752,6 +5757,11 @@ export interface IWebViewMouseEvent {
  */
 export interface IWebViewHistoryEntry extends NavigationEntry {
   /**
+   * The saved page record that the main process keeps with this entry in a protected session.
+   */
+  readonly savedPage?: JsonObject;
+
+  /**
    * Whether another site led the view to this address on this computer or its network, so a return to it counts as that site's request. Absent
    * for every other entry.
    */
@@ -7218,6 +7228,20 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   openStorageReader?(): IWebViewStorageReader;
+
+  /**
+   * Installs the browser's handler for saved pages in this session.
+   * @param serve Checks and answers a request for the page or one of its resources.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * function refuse(session: IWebViewSession): void {
+   *   session.serveSavedPages?.(async () => new Response(null, { status: 404 }));
+   * }
+   * ```
+   */
+  serveSavedPages?(serve: (request: Request) => Promise<globalThis.Response>): void;
 
   /**
    * Gives the session's service workers the profile's privacy script, before their own code runs, each time one starts.

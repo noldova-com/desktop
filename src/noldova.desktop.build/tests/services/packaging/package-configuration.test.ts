@@ -308,7 +308,7 @@ export class PackageConfigurationTests {
         return String.empty;
       const info = mac.readObject("extendInfo");
       Assert.areEqual(!Object.isNull(product.browserModule), info.hasField("CFBundleURLTypes"));
-      return JSON.stringify(mac.readValue("extendInfo"), (key, value: unknown) => key === "CFBundleURLTypes" ? undefined : value);
+      return JSON.stringify(mac.readValue("extendInfo"), (key, value: unknown) => ["CFBundleURLTypes", "CFBundleDocumentTypes"].includes(key) ? undefined : value);
     };
 
     Assert.areEqual([
@@ -395,13 +395,15 @@ export class PackageConfigurationTests {
 
       Assert.areEqual(JSON.stringify([{ CFBundleURLName: "com.example.sample", CFBundleTypeRole: "Viewer", CFBundleURLSchemes: ["http", "https"] }]),
         JSON.stringify(mac.readValue("CFBundleURLTypes")));
+      Assert.areEqual(JSON.stringify([{ CFBundleTypeName: "Web page", CFBundleTypeRole: "Viewer", LSHandlerRank: "Alternate", LSItemContentTypes: ["public.html", "public.xhtml"] }]),
+        JSON.stringify(mac.readValue("CFBundleDocumentTypes")));
       Assert.isTrue(windows.readString("include").endsWith(path.join("assets", "installer", "browser.nsh")));
       Assert.areEqual("--open-web-link --", linux.readObject("linux").readStringArray("executableArgs").join(" "));
       for (const format of ["deb", "appImage"]) {
         const desktop = linux.readObject(format).readObject("desktop");
         const entry = desktop.readObject("entry");
         const program = format === "deb" ? '"/opt/Sample App/sample-app"' : "AppRun";
-        Assert.areEqual("x-scheme-handler/http;x-scheme-handler/https;", entry.readString("MimeType"));
+        Assert.areEqual("x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;", entry.readString("MimeType"));
         Assert.isFalse(entry.hasField("Exec"));
         Assert.areEqual(manyWindows, desktop.hasField("desktopActions"));
         if (manyWindows)
