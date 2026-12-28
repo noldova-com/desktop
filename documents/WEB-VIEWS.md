@@ -777,7 +777,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
 - The app's shortcuts pressed in it run as in the app's window, but the key that closes a tab, `Mod+W` or the person's own, which closes the pop-up and leaves its view.
-  On macOS the menu bar's row for that command does the same while the pop-up is the window the person types in.
+  On macOS the menu bar holds the menus of the pop-up's window while the person types in the pop-up, and its row for that command does the same.
 - The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
 - The main process logs that a view opened a pop-up, and never its address.
 

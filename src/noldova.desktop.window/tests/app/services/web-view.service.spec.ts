@@ -1410,6 +1410,22 @@ describe("WebViewService", () => {
     expect(dispatch.mock.calls.map(([t]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey}`)).toEqual(["keydown b KeyB true false"]);
   });
 
+  it("never closes a tab on a key pressed in a pop-up that the main process forwarded before it knew the key closes tabs, and runs the pop-up's other keys", () => {
+    const commands = TestBed.inject(CommandService);
+    const found = vi.spyOn(commands, "findWindowCommand").mockReturnValue("desktop.closeTab");
+    const dispatch = vi.spyOn(commands, "dispatch").mockReturnValue(true);
+    const stroke = { key: "b", code: "KeyB", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false };
+
+    bridge.publishWebViewShortcut({ ...stroke, press: 1, isInPopUp: true });
+    const inPopUp = dispatch.mock.calls.length;
+    bridge.publishWebViewShortcut({ ...stroke, press: 2 });
+    found.mockReturnValue("desktop.toggleLeftDock");
+    bridge.publishWebViewShortcut({ ...stroke, press: 3, isInPopUp: true });
+
+    expect([inPopUp, dispatch.mock.calls.length]).toEqual([0, 2]);
+    expect(bridge.shortcutAnswers).toEqual([[1, true], [2, true], [3, true]]);
+  });
+
   it("keeps a withdrawn page hidden and a shortcut waiting until the document has left full screen, even when neither request to leave settles", async () => {
     const handle = await openAsync();
     handle.mount(host);

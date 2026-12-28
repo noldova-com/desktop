@@ -5596,12 +5596,12 @@ export interface IPopUpWindow {
   isFocused(): boolean;
 
   /**
-   * Listens for the pop-up to close.
+   * Listens for the pop-up to close or to come to the front.
    *
-   * @param event `closed`.
-   * @param listener Runs once the pop-up is closed.
+   * @param event `closed`, or `focus`.
+   * @param listener Runs once the pop-up is closed, or each time the person starts to type in it.
    */
-  on(event: "closed", listener: () => void): unknown;
+  on(event: "closed" | "focus", listener: () => void): unknown;
 }
 
 /**

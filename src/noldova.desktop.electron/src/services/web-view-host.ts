@@ -126,7 +126,7 @@ export class WebViewHost {
   private readonly readDeclarationsAsync: () => Promise<ReadonlyMap<string, WebViewDeclaration>>;
   private readonly platform: string;
   private readonly sendToWindow: (windowId: number, event: WebViewEvent) => void;
-  private readonly pressShortcut: (windowId: number, stroke: IKeyStroke, press: number) => void;
+  private readonly pressShortcut: (windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean) => void;
   private readonly sendInput: (windowId: number, input: JsonObject) => void;
   private readonly isConnected: () => boolean;
   private readonly deliver: (events: WebViewEvents) => void;
@@ -149,6 +149,7 @@ export class WebViewHost {
   private readonly offeredFiles = new Set<SavedPageBatch>();
   private readonly localModule: string | null;
   private readonly findCommand: (windowId: number, stroke: IKeyStroke) => string | null;
+  private readonly noteFocus: (windowId: number) => void;
   private readonly inspectable: WeakSet<OpenWebView> = new WeakSet();
   private readonly tools: Map<OpenWebView, WebViewDeveloperTools> = new Map();
   private readonly looks: Map<number, DeveloperToolsLook> = new Map();
@@ -186,7 +187,7 @@ export class WebViewHost {
     readDeclarationsAsync: () => Promise<ReadonlyMap<string, WebViewDeclaration>>,
     platform: string,
     sendToWindow: (windowId: number, event: WebViewEvent) => void,
-    pressShortcut: (windowId: number, stroke: IKeyStroke, press: number) => void,
+    pressShortcut: (windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean) => void,
     sendInput: (windowId: number, input: JsonObject) => void,
     isConnected: () => boolean,
     deliver: (events: WebViewEvents) => void,
@@ -205,8 +206,9 @@ export class WebViewHost {
     noteSite: (isTemporary: boolean, show: (kind: KeyringNoticeKind) => boolean) => void,
     toolsPlace: LocalWindowStateStore,
     displays: IDisplayHost,
-    localModule: string | null = null,
-    findCommand: (windowId: number, stroke: IKeyStroke) => string | null = () => null) {
+    localModule: string | null,
+    findCommand: (windowId: number, stroke: IKeyStroke) => string | null,
+    noteFocus: (windowId: number) => void) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -233,6 +235,7 @@ export class WebViewHost {
     this.displays = displays;
     this.localModule = localModule;
     this.findCommand = findCommand;
+    this.noteFocus = noteFocus;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
@@ -278,7 +281,7 @@ export class WebViewHost {
       return null;
     const keeper = createKeeper();
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
-      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
+      (t, answer) => this.forwardShortcut(open, t, false, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       (t, details = {}) => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t, ...details }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowPlace(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log),
@@ -1248,6 +1251,7 @@ export class WebViewHost {
         open.closePopUpGuard(guard);
       }, this.log,
       new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log), open.securityKey, open.offersLocal);
+    window.on(Resources.focusEvent, () => this.noteFocus(open.windowId));
     this.popUps.set(contents.id, popUp);
     this.log(Resources.formatWebViewPopUpOpened(open.info.id));
   }
@@ -1364,17 +1368,17 @@ export class WebViewHost {
     return Object.isNull(sessionKey) || Object.isUndefined(window) ? null : new WebViewSessionKey(window, info.pane, sessionKey);
   }
 
-  private forwardShortcut(open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean) => void): void {
+  private forwardShortcut(open: OpenWebView, stroke: IKeyStroke, isInPopUp: boolean, answer: (hasRun: boolean) => void): void {
     this.lastPress += 1;
     this.shortcutPresses.set(Resources.formatShortcutPress(open.windowId, this.lastPress), new ShortcutPress(open, answer));
-    this.pressShortcut(open.windowId, stroke, this.lastPress);
+    this.pressShortcut(open.windowId, stroke, this.lastPress, isInPopUp);
   }
 
   private pressInPopUp(popUp: WebViewPopUp, open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean) => void): void {
     if (this.findCommand(open.windowId, stroke) === Resources.closeTabCommand)
       popUp.close();
     else
-      this.forwardShortcut(open, stroke, answer);
+      this.forwardShortcut(open, stroke, true, answer);
   }
 
   private isShortcut(windowId: number, stroke: IKeyStroke): boolean {

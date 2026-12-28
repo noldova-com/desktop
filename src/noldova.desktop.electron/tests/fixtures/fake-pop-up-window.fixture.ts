@@ -55,6 +55,11 @@ export class FakePopUpWindow implements IPopUpWindow {
     return this.focused;
   }
 
+  public gainFocus(): void {
+    this.focused = true;
+    this.listeners.emit("focus");
+  }
+
   public on(event: string, listener: (...values: never[]) => void): this {
     this.listeners.add(event, listener);
     return this;

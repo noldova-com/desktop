@@ -19,5 +19,5 @@ export interface IPopUpWindow {
   close(): void;
   isDestroyed(): boolean;
   isFocused(): boolean;
-  on(event: "closed", listener: () => void): unknown;
+  on(event: "closed" | "focus", listener: () => void): unknown;
 }
