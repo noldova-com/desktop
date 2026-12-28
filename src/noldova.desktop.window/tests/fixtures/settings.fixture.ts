@@ -21,7 +21,7 @@ export class SettingsFixture {
     SettingType.number(12, 18, 1), 13, "Appearance", "Text");
   public static readonly windowOpacity: SettingDefinition = SettingsFixture.define("desktop.windowOpacity", "Window opacity", "How opaque the background of every window is, in percent.",
     SettingType.number(0, 100, 5, true), 100, "Appearance", "Theme");
-  public static readonly windowBlur: SettingDefinition = SettingsFixture.define("desktop.windowBlur", "Blur", "Blurs what shows through every window; when off, it shows clear.",
+  public static readonly windowBlur: SettingDefinition = SettingsFixture.define("desktop.windowBlur", "Blur", "Blurs what is behind the window.",
     SettingType.boolean(), true, "Appearance", "Theme");
   public static readonly doNotDisturb: SettingDefinition = SettingsFixture.define("desktop.doNotDisturb", "Do not disturb", "Holds back notifications on this device.",
     SettingType.boolean(), false, "Notifications", "Notifications");

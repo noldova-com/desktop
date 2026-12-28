@@ -180,7 +180,9 @@ export class WindowFactoryTests {
   public async opensATransparentWindowOnMacOSOnlyWhileTheDeviceKeepsAnOpacityBelowTheFullOne(platform: string, opacity: number | string | null, isTransparent: boolean): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, undefined, WindowFactoryTests.keeping(opacity));
 
-    Assert.areEqual(isTransparent, MainProcessStartFixture.firstWindow(electron).options.transparent === true);
+    const options = MainProcessStartFixture.firstWindow(electron).options;
+    Assert.areEqual(isTransparent, options.transparent === true);
+    Assert.areEqual(platform !== "darwin" || isTransparent, PreloadArgumentFixture.read(options.webPreferences?.additionalArguments).readBoolean("canShowClear"));
   }
 
   @TestMethod

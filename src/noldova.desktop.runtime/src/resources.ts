@@ -1159,7 +1159,7 @@ export class Resources {
   public static readonly windowOpacityTitle: string = "Window opacity";
   public static readonly windowOpacityDescription: string = "How opaque the background of every window is, in percent; below 100, the desktop shows through it, and text stays opaque.";
   public static readonly windowBlurTitle: string = "Blur";
-  public static readonly windowBlurDescription: string = "Blurs what shows through every window; when off, it shows clear.";
+  public static readonly windowBlurDescription: string = "Blurs what is behind the window.";
   public static readonly maximumWindowOpacity: number = 100;
   public static readonly windowOpacityStep: number = 5;
   public static readonly defaultPanelSize: number = 13;

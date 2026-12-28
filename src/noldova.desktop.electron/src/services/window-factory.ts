@@ -52,6 +52,7 @@ export class WindowFactory {
   }
 
   public create(state: WindowState, appearance: JsonObject | null, key: string): IMainProcessWindow {
+    const isTransparent = this.opensTransparent(appearance);
     const options: BrowserWindowConstructorOptions = {
       width: state.width,
       height: state.height,
@@ -70,7 +71,8 @@ export class WindowFactory {
         disableHtmlFullscreenWindowResize: true,
         webSecurity: true,
         spellcheck: true,
-        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup, this.settings.isElevated).toArgument()]
+        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent,
+          !this.settings.isMac || isTransparent, this.isTimingStartup, this.settings.isElevated).toArgument()]
       }
     };
     if (this.settings.isMac) {
@@ -81,10 +83,10 @@ export class WindowFactory {
       options.icon = this.icons.themedWindow;
     if (this.isWindows)
       options.titleBarOverlay = true;
-    if (this.opensTransparent(appearance))
+    if (isTransparent)
       options.transparent = true;
     const window = this.electron.createWindow(options);
-    if (options.transparent === true)
+    if (isTransparent)
       this.transparent.add(window);
     if (this.isWindows)
       window.setAppDetails(this.taskbar.toAppDetails());
