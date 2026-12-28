@@ -94,6 +94,15 @@ export class LockedInstallCheck {
       || (LockedInstallCheck.isOptional(LockedInstallCheck.toRecord(value)) && !needed.has(location)));
   }
 
+  public static async listForOtherSystemsAsync(root: string, platform: string, architecture: string): Promise<ReadonlySet<string>> {
+    const lockfile = path.join(root, Resources.packageLockFileName);
+    const locked = existsSync(lockfile) ? await LockedInstallCheck.readPackagesAsync(lockfile) : {};
+    const library = await LinuxLibrary.readAsync(platform);
+    const top = Resources.formatPackageLockKey(String.empty);
+    return new Set(Object.entries(locked).filter(([location, value]) => location.startsWith(top) && !PlatformFit.fits(LockedInstallCheck.toRecord(value), platform, architecture, library))
+      .map(([location]) => location.slice(top.length)));
+  }
+
   private static isOptional(entry: JsonObject): boolean {
     return entry[Resources.optionalField] === true || entry[Resources.lockDevOptionalField] === true;
   }

@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import "@noldova/context.core";
+import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -43,6 +44,15 @@ export class StageBundleTests {
     ["start.js", "#!/usr/bin/env node\nimport { Kept } from \"./services/kept.js\";\nif (import.meta.main)\n  console.log(`started ${Kept.count} ${import.meta.url.endsWith(\"/up/start.js\")}`);\nexport const started = Kept;\n"],
     ["data.json", "{}"]
   ]);
+
+  @TestMethod
+  public async waitsForTheOtherPackagesWhenOneFailsAsync(): Promise<void> {
+    await using stage = await StageBundleTests.createStageAsync(new Map([[StageBundleTests.DOWN, new Map([["package.json", "{"], ["index.js", "export {};\n"]])], [StageBundleTests.UP, StageBundleTests.UP_FILES]]));
+
+    await Assert.throwsAsync(() => StageBundleTests.bundleAsync(stage.path), JsonException);
+
+    Assert.isTrue((await readFile(path.join(stage.path, StageBundleTests.UP, "start.js"), "utf8")).includes("source-stacks.mjs"));
+  }
 
   @TestMethod
   public async bundlesAPackageOnceAndKeepsWhatIsReachedByAPath(): Promise<void> {

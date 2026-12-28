@@ -18,7 +18,7 @@ import { ProgramRunFixture } from "../fixtures/program-run.fixture.js";
 
 @TestClass
 export class BuildCommandLineTests {
-  private static readonly USAGE: string = "Usage: noldova-desktop-build <command> [<argument>...], where the command is one of install, build, start, desktop-tools, package, "
+  private static readonly USAGE: string = "Usage: noldova-desktop-build <command> [<argument>...], where the command is one of install, build, start, desktop-tools, bundle, package, "
     + "package-smoke, list-targets, release-check, release-assets, release-publish.\n";
 
   @TestMethod
@@ -58,14 +58,14 @@ export class BuildCommandLineTests {
     await using folder = await BuildCommandLineTests.createFolderAsync();
     const results: string[] = [];
 
-    for (const commandArguments of [["install", "--quick"], ["build", "--output"], ["package", "--quick"], ["package-smoke", "--quick"], ["release-assets", "--quick"]]) {
+    for (const commandArguments of [["install", "--quick"], ["build", "--output"], ["bundle", "--quick"], ["package", "--quick"], ["package-smoke", "--quick"], ["release-assets", "--quick"]]) {
       const output = new PassThrough();
       const exitCode = await new BuildCommandLine(folder.path, {}, "linux", "x64", output, new PassThrough()).runAsync(commandArguments);
       const usage = String(output.read(output.readableLength));
-      results.push(`${exitCode} ${usage.slice(0, usage.indexOf(" ", "Usage: noldova-desktop-build ".length))}`);
+      results.push(`${exitCode} ${usage.trim().split(" ").slice(0, 3).join(" ")}`);
     }
 
-    Assert.areEqual(JSON.stringify(["install", "build", "package", "package-smoke", "release-assets"].map(t => `2 Usage: noldova-desktop-build ${t}`)), JSON.stringify(results));
+    Assert.areEqual(JSON.stringify(["install", "build", "bundle", "package", "package-smoke", "release-assets"].map(t => `2 Usage: noldova-desktop-build ${t}`)), JSON.stringify(results));
   }
 
   @TestMethod

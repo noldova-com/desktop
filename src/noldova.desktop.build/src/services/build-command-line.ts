@@ -17,6 +17,7 @@ import { AngularProject } from "./angular/angular-project.ts";
 import { GalleryFile } from "./angular/gallery-file.ts";
 import { ProductFile } from "./angular/product-file.ts";
 import { Build } from "./commands/build.ts";
+import { Bundle } from "./commands/bundle.ts";
 import { DesktopToolsCommand } from "./commands/desktop-tools-command.ts";
 import { Install } from "./commands/install.ts";
 import { ListTargets } from "./commands/list-targets.ts";
@@ -79,6 +80,8 @@ export class BuildCommandLine {
         const root = realpathSync(this.folder);
         return new DesktopToolsCommand(root, runner, new DevelopmentBinary(root, runner, this.platform, this.architecture)).runAsync(rest, this.environment, this.errors);
       }
+      case Resources.bundleCommand:
+        return new Bundle(this.folder, this.platform, this.architecture, this.output).runAsync(rest);
       case Resources.packageCommand: {
         const root = this.folder;
         const npm = new NpmCommand(runner, this.environment);
