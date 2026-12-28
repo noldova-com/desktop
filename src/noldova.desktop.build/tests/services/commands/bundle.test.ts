@@ -196,6 +196,43 @@ export class BundleTests {
   }
 
   @TestMethod
+  public async asksOnlyForTheStacksToBeRemovedWhenEveryPackageIsBackAsync(): Promise<void> {
+    await using app = await BundleTests.createAppAsync({}, new Map([["one", BundleTests.MODULE]]));
+    const root = await realpath(app.path);
+    const stacks = path.join(root, "source-stacks.mjs");
+    const installed = new InstalledBundle(root, cp, async (from, to) => {
+      if (String(from).includes("replaced") || String(to).includes("replaced"))
+        return rename(from, to);
+      await rm(stacks);
+      await mkdir(stacks);
+      throw new Error("The folder is in use.");
+    });
+    const stage = await installed.copyAsync();
+    await writeFile(path.join(stage, "source-stacks.mjs"), "export {};\n");
+
+    const error = await Assert.throwsAsync(() => installed.replaceAsync(stage, ["@noldova/one"]), BuildException);
+    await installed.removeAsync(stage);
+
+    Assert.areEqual("The bundled packages couldn't be put in place (Error: The folder is in use.), and these places couldn't be put back as they were: source-stacks.mjs. "
+      + "Every package is back; remove source-stacks.mjs.", error.message);
+    Assert.areEqual(JSON.stringify(["@noldova"]), JSON.stringify(await readdir(path.join(root, "node_modules"))));
+    Assert.areEqual(BundleTests.MODULE.get("index.js"), await readFile(path.join(root, "node_modules/@noldova/one/index.js"), "utf8"));
+  }
+
+  @TestMethod
+  public async failsWhenAPartOfTheInstallCannotBeReadAsync(): Promise<void> {
+    await using app = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE]]));
+    const modules = path.join(app.path, "node_modules/plain/node_modules");
+    await mkdir(path.dirname(modules));
+    await symlink(modules, modules, "junction");
+    const before = await BundleTests.readFolderAsync(app.path);
+
+    await Assert.throwsAsync(() => BundleTests.runAsync(app.path), Error);
+
+    Assert.areEqual(before, await BundleTests.readFolderAsync(app.path));
+  }
+
+  @TestMethod
   public async removesItsCopyWhenThePackagesCannotBeCopiedAsync(): Promise<void> {
     await using app = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE]]));
     const before = await BundleTests.readFolderAsync(app.path);

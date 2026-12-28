@@ -2694,9 +2694,10 @@ export class Resources {
     return `These places in the app are links or lie behind one, so bundling would change files outside its own ${Resources.nodeModulesFolder}; nothing was changed: ${places.join(Resources.listSeparator)}.`;
   }
 
-  public static formatBundleNotPutBack(places: readonly string[], kept: string, error: unknown): string {
+  public static formatBundleNotPutBack(places: readonly string[], kept: string | null, error: unknown): string {
     return `The bundled packages couldn't be put in place (${String(error)}), and these places couldn't be put back as they were: ${places.join(Resources.listSeparator)}. `
-      + `The packages that belong there are kept in ${kept}; move them back, or remove ${Resources.nodeModulesFolder} and ${Resources.sourceStacksFile}, then install and build the app again.`;
+      + (Object.isNull(kept) ? `Every package is back; remove ${Resources.sourceStacksFile}.`
+        : `The packages that belong there are kept in ${kept}; move them back, or remove ${Resources.nodeModulesFolder} and ${Resources.sourceStacksFile}, then install and build the app again.`);
   }
 
   public static formatBundleUnnamed(names: readonly string[]): string {

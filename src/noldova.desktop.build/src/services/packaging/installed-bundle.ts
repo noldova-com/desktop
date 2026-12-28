@@ -106,8 +106,8 @@ export class InstalledBundle {
         await step().catch(() => failed.add(place));
       if (failed.size === 0)
         throw error;
-      this.isNeeded = true;
-      throw new BuildException(Resources.formatBundleNotPutBack([...failed], path.relative(this.root, kept).split(path.sep).join(Resources.pathSegmentSeparator), error), { cause: error });
+      this.isNeeded = [...failed].some(t => t !== Resources.sourceStacksFile);
+      throw new BuildException(Resources.formatBundleNotPutBack([...failed], this.isNeeded ? path.relative(this.root, kept).split(path.sep).join(Resources.pathSegmentSeparator) : null, error), { cause: error });
     }
   }
 
