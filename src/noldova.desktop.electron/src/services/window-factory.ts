@@ -23,6 +23,7 @@ import type { WindowState } from "../models/window-state.js";
 import { Resources } from "../resources.js";
 import type { AppIcons } from "./app-icons.js";
 import type { SenderPolicy } from "./sender-policy.js";
+import { WindowGround } from "./window-ground.js";
 import { WindowLayers } from "./window-layers.js";
 import type { WindowPageServer } from "./window-page-server.js";
 
@@ -37,6 +38,7 @@ export class WindowFactory {
   private readonly isTimingStartup: boolean;
   private readonly materials: WeakMap<IMainProcessWindow, WindowMaterial> = new WeakMap<IMainProcessWindow, WindowMaterial>();
   private readonly transparent: WeakSet<IMainProcessWindow> = new WeakSet<IMainProcessWindow>();
+  private readonly grounds: WeakMap<IMainProcessWindow, WindowGround> = new WeakMap<IMainProcessWindow, WindowGround>();
   private readonly layers: WeakMap<IMainProcessWindow, WindowLayers> = new WeakMap<IMainProcessWindow, WindowLayers>();
 
   public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
@@ -94,6 +96,7 @@ export class WindowFactory {
       window.setVibrancy(null);
     if (isTransparent)
       this.transparent.add(window);
+    this.grounds.set(window, new WindowGround(window, this.settings.isMac));
     if (this.isWindows)
       window.setAppDetails(this.taskbar.toAppDetails());
     if (!this.settings.isMac)
@@ -127,7 +130,7 @@ export class WindowFactory {
     const material = !isClear ? WindowMaterial.Solid : appearance.isBlurred || !this.canShowClear(window) ? WindowMaterial.Blurred : WindowMaterial.Clear;
     if (material !== (this.materials.get(window) ?? WindowMaterial.Solid))
       this.changeMaterial(window, material);
-    window.setBackgroundColor(isClear ? Resources.clearBackground : appearance.background);
+    this.grounds.get(window)?.paint(appearance.background, isClear);
     if (this.isWindows)
       window.setTitleBarOverlay({ color: appearance.titleBar, symbolColor: appearance.titleBarText, height: appearance.titleBarHeight });
   }

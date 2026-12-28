@@ -9157,6 +9157,24 @@ export interface IMainProcessWindow {
   on(event: "hide", listener: () => void): unknown;
 
   /**
+   * Listens for the window being minimized.
+   *
+   * @param event The event's name.
+   * @param listener Called each time the window has been minimized.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "minimize", listener: () => void): unknown;
+
+  /**
+   * Listens for the window coming back from being minimized.
+   *
+   * @param event The event's name.
+   * @param listener Called each time the window has come back.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "restore", listener: () => void): unknown;
+
+  /**
    * Listens for the window gaining the focus.
    *
    * @param event The event's name.
