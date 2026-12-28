@@ -11,10 +11,10 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { MainProcessLog } from "@noldova/desktop.electron";
 import { DataDirectory, DiagnosticRedactor, FolderCreation } from "@noldova/desktop.runtime";
 
 import { KeptMainProcessLog } from "../../src/services/kept-main-process-log.js";
+import { MainProcessLog } from "../../src/services/main-process-log.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 
 @TestClass
