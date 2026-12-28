@@ -7,65 +7,119 @@
  */
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import type { IWebViewMagnifyMove } from "../../src/interfaces/i-web-view-magnify-move.js";
+import type { IWebViewPlace } from "../../src/interfaces/i-web-view-place.js";
 import { WebViewMagnify } from "../../src/services/web-view-magnify.js";
 import { FakeMagnifyPage } from "../fixtures/fake-magnify-page.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 
 @TestClass
 export class WebViewMagnifyTests {
+  private static readonly TWICE: number = -100 * Math.LN2;
+
   private readonly guest: FakeWebViewContents = new FakeWebViewContents(5);
   private readonly logs: string[] = [];
+  private readonly asked: IWebViewMagnifyMove[] = [];
   private isAllowed: boolean = true;
+  private found: Promise<IWebViewPlace | null> = Promise.resolve(null);
   private readonly magnify: WebViewMagnify = new WebViewMagnify("1", true, () => this.isAllowed, t => this.logs.push(t));
 
   @TestMethod
-  public async hearsTheFingersInAWorldOfItsOwnAndLetsEachNewPageGrow(): Promise<void> {
-    await this.magnify.hearAsync(this.guest);
+  public letsEachNewPageGrowAndNothingElseThatIsShown(): void {
+    this.magnify.begin(this.guest);
     this.receive("Page.frameNavigated", { frame: { id: "main" } });
     this.receive("Page.frameNavigated", { frame: { id: "child", parentId: "main" } });
     this.receive("Page.frameNavigated", {});
     this.receive("Page.frameNavigated", { frame: { id: "main" } }, "a");
 
     Assert.areEqual("4,4", this.guest.magnifies.join(","));
-    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", this.guest.debugger.methods().join(","));
-    Assert.areEqual(JSON.stringify({ name: "noldovaNoteMagnify", executionContextName: "noldova.magnify" }), JSON.stringify(this.guest.debugger.sent[0]?.params));
-    Assert.areEqual("noldova.magnify true", ["worldName", "runImmediately"].map(t => String(Reflect.get(this.guest.debugger.sent[1]?.params ?? {}, t))).join(" "));
+    Assert.areEqual(0, this.guest.debugger.sent.length);
   }
 
   @TestMethod
-  public async leavesThePageAloneWhereItIsNotOffered(): Promise<void> {
+  public leavesTheLimitsOfAPageAloneWhereItIsNotOffered(): void {
     const magnify = new WebViewMagnify("1", false, () => true, t => this.logs.push(t));
 
-    await magnify.hearAsync(this.guest);
-    const isTaken = magnify.receive(this.guest, "Runtime.bindingCalled", WebViewMagnifyTests.report(2), String.empty);
+    magnify.begin(this.guest);
+    const isTaken = magnify.receive(this.guest, "Runtime.bindingCalled", WebViewMagnifyTests.report(WebViewMagnifyTests.TWICE, { isNew: true }), String.empty, () => this.found);
 
-    Assert.areEqual("false,1,0,0", [isTaken, magnify.scale, this.guest.magnifies.length, this.guest.debugger.sent.length].join(","));
+    Assert.areEqual("true,1,0,0", [isTaken, magnify.scale, this.guest.magnifies.length, this.guest.debugger.sent.length].join(","));
   }
 
   @TestMethod
-  public scalesThePageAndPutsItWhereTheFingersAreInOneGo(): void {
-    const isTaken = this.receive("Runtime.bindingCalled", WebViewMagnifyTests.report(2));
+  public holdsThePlaceUnderTheFingersOnceAndThenScalesThePageWithEachTurn(): void {
+    const taken = [this.turn(WebViewMagnifyTests.TWICE, { isNew: true }), this.turn(WebViewMagnifyTests.TWICE), this.turn(WebViewMagnifyTests.TWICE)];
 
-    Assert.isTrue(isTaken);
-    Assert.areEqual(2, this.magnify.scale);
-    Assert.areEqual(JSON.stringify([
-      ["Emulation.setPageScaleFactor", { pageScaleFactor: 2 }],
-      ["Runtime.evaluate", { expression: "noldovaPlaceView(30, 20)", contextId: 7, silent: true }]
-    ]), JSON.stringify(this.guest.debugger.sent.map(t => [t.method, t.params])));
+    Assert.areEqual("true,true,true", taken.join(","));
+    Assert.areEqual(4, this.magnify.scale);
+    Assert.areEqual("7 noldovaHoldView(60, 40)|scale 2|7 noldovaPlaceView(2)|scale 4|7 noldovaPlaceView(4)", this.describe());
+  }
+
+  @TestMethod
+  public neverMakesThePageSmallerThanItsNormalSize(): void {
+    this.turn(-WebViewMagnifyTests.TWICE, { isNew: true });
+    this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
+    this.turn(-WebViewMagnifyTests.TWICE * 5);
+
+    Assert.areEqual("7 noldovaHoldView(60, 40)|scale 2|7 noldovaPlaceView(2)|scale 1|7 noldovaPlaceView(1)", this.describe());
+  }
+
+  @TestMethod
+  public async waitsForThePlaceOfAFrameInThePageAndThenShowsAllItsTurnsAtOnce(): Promise<void> {
+    this.found = Promise.resolve({ x: 260, y: 90, context: 3 });
+
+    this.turn(WebViewMagnifyTests.TWICE / 2, { isNew: true, isInner: true }, "a");
+    this.turn(WebViewMagnifyTests.TWICE / 2, { isInner: true }, "a");
+    const before = this.describe();
+    await WebViewMagnifyTests.settleAsync();
+
+    Assert.areEqual("", before);
+    Assert.areEqual(JSON.stringify([{ turn: WebViewMagnifyTests.TWICE / 2, x: 60, y: 40, isNew: true, isInner: true, session: "a", context: 7 }]), JSON.stringify(this.asked));
+    Assert.areEqual("3 noldovaHoldView(260, 90)|scale 2|3 noldovaPlaceView(2)", this.describe());
+  }
+
+  @TestMethod
+  @TestData("a newer gesture", "7 noldovaHoldView(60, 40)|scale 4|7 noldovaPlaceView(4)")
+  @TestData("a new page", "")
+  @TestData("an agent's input", "")
+  @TestData("the page is gone", "")
+  @TestData("no such frame", "")
+  public async leavesThePageAsItIsWhenAFramesPlaceComesTooLate(way: string, expected: string): Promise<void> {
+    this.found = Promise.resolve(way === "no such frame" ? null : { x: 260, y: 90, context: 3 });
+    this.turn(WebViewMagnifyTests.TWICE, { isNew: true, isInner: true }, "a");
+    const ways: ReadonlyMap<string, () => void> = new Map([
+      ["a newer gesture", (): void => void this.turn(WebViewMagnifyTests.TWICE * 2, { isNew: true })],
+      ["a new page", (): void => void this.receive("Page.frameNavigated", { frame: { id: "main" } })],
+      ["an agent's input", (): void => {
+        this.isAllowed = false;
+        this.turn(WebViewMagnifyTests.TWICE, { isInner: true }, "a");
+      }],
+      ["the page is gone", (): void => {
+        this.guest.destroyed = true;
+      }]
+    ]);
+
+    ways.get(way)?.();
+    await WebViewMagnifyTests.settleAsync();
+
+    Assert.areEqual(expected, this.describe());
+    Assert.areEqual(0, this.logs.length);
   }
 
   @TestMethod
   public takesItsOwnReportsOnlyAndNoneWhileAnAgentUsesThePage(): void {
     this.isAllowed = false;
     const taken = [
-      this.receive("Runtime.bindingCalled", WebViewMagnifyTests.report(2)),
-      this.receive("Runtime.bindingCalled", { ...WebViewMagnifyTests.report(2), name: "noldovaNoteWheel" }),
-      this.receive("Runtime.bindingCalled", WebViewMagnifyTests.report(2), "a"),
+      this.turn(WebViewMagnifyTests.TWICE, { isNew: true }),
+      this.receive("Runtime.bindingCalled", { ...WebViewMagnifyTests.report(WebViewMagnifyTests.TWICE), name: "noldovaNoteWheel" }),
+      this.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 7, payload: JSON.stringify({ press: "back", isTaken: false }) }),
       this.receive("Page.loadEventFired", {})
     ];
+    this.isAllowed = true;
+    this.turn(WebViewMagnifyTests.TWICE);
 
     Assert.areEqual("true,false,false,false", taken.join(","));
     Assert.areEqual("1,0", [this.magnify.scale, this.guest.debugger.sent.length].join(","));
@@ -73,11 +127,11 @@ export class WebViewMagnifyTests {
 
   @TestMethod
   public goesBackToTheNormalSizeOnceWhenAskedAndWithEachNewPage(): void {
-    this.receive("Runtime.bindingCalled", WebViewMagnifyTests.report(2));
+    this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
     this.receive("Page.frameNavigated", { frame: { id: "main" } });
     const afterPage = this.magnify.scale;
     this.magnify.reset(this.guest);
-    this.receive("Runtime.bindingCalled", WebViewMagnifyTests.report(3));
+    this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
     this.guest.debugger.sent.length = 0;
     this.magnify.reset(null);
     this.guest.destroyed = true;
@@ -88,45 +142,55 @@ export class WebViewMagnifyTests {
     this.magnify.reset(this.guest);
 
     Assert.areEqual("1,0,1", [afterPage, whileGone, this.magnify.scale].join(","));
-    Assert.areEqual("[[\"Emulation.setPageScaleFactor\",{\"pageScaleFactor\":1}]]", JSON.stringify(this.guest.debugger.sent.map(t => [t.method, t.params])));
+    Assert.areEqual("scale 1", this.describe());
   }
 
   @TestMethod
-  @TestData("Cannot find context with specified id", "")
-  @TestData("refused", "Web view 1 doesn't magnify its page: Error: refused")
-  public async logsOnlyWhyAPageThatIsStillThereStaysAsItIs(reason: string, expected: string): Promise<void> {
-    this.guest.debugger.replies.set("Runtime.evaluate", () => Promise.reject(new Error(reason)));
+  @TestData("Cannot find context with specified id", false, "")
+  @TestData("refused", false, "Web view 1 doesn't magnify its page: Error: refused")
+  @TestData("Could not find object with given id", true, "")
+  @TestData("refused", true, "Web view 1 doesn't magnify its page: Error: refused")
+  public async logsOnlyWhyAPageThatIsStillThereStaysAsItIs(reason: string, isInner: boolean, expected: string): Promise<void> {
+    if (isInner)
+      this.found = Promise.reject(new Error(reason));
+    else
+      this.guest.debugger.replies.set("Runtime.evaluate", () => Promise.reject(new Error(reason)));
 
-    this.receive("Runtime.bindingCalled", WebViewMagnifyTests.report(2));
-    await new Promise(resolve => setImmediate(resolve));
+    this.turn(WebViewMagnifyTests.TWICE, { isNew: true, isInner });
+    await WebViewMagnifyTests.settleAsync();
 
     Assert.areEqual(expected, this.logs.join("|"));
   }
 
   @TestMethod
-  public keepsThePlaceUnderTheFingersWhileThePageGrowsAndShrinksWithinItsLimits(): void {
+  public keepsThePlaceThatIsHeldUnderTheFingersAtEachScale(): void {
     const page = new FakeMagnifyPage();
-    const twice = -100 * Math.log(2);
+    page.hold(60, 40);
 
-    page.pinch(1000, twice);
-    page.pinch(1010, twice * 5);
-    page.pinch(1020, -twice);
-    page.pinch(1030, -twice * 5);
-    page.pinch(1040, -twice);
+    for (const scale of [2, 4, 1])
+      page.place(scale);
+    Object.assign(page.view, { scale: 2, offsetLeft: 30, offsetTop: 20 });
+    page.hold(60, 40);
+    page.place(4);
 
-    Assert.areEqual("2 30 120|4 45 130|2 30 120|1 0 100", WebViewMagnifyTests.placesOf(page));
+    Assert.areEqual("-110px 0px 0px -25px|-120px 0px 0px -40px|-90px 0px 0px 5px|-120px 0px 0px -40px", page.margins.join("|"));
   }
 
   @TestMethod
-  public takesHoldAnewOfAMagnifiedPageOnceTheFingersRested(): void {
+  public tellsEachTurnOfTheFingersInAFrameTooAndWhichOneBeginsAGesture(): void {
     const page = new FakeMagnifyPage();
-    const twice = -100 * Math.log(2);
-    page.pinch(1000, twice);
-    Object.assign(page.view, { scale: 2, offsetLeft: 30, offsetTop: 20 });
+    const inner = new FakeMagnifyPage(true);
 
-    page.pinch(1201, twice);
+    page.pinch(1000, -10, { defaultPrevented: true });
+    page.pinch(1010, -11);
+    page.pinch(1210, -12);
+    page.pinch(1411, -13);
+    inner.pinch(1000, -14);
 
-    Assert.areEqual("2 30 120|4 45 130", WebViewMagnifyTests.placesOf(page));
+    Assert.areEqual("-11 60 40 true false|-12 60 40 false false|-13 60 40 true false|-14 60 40 true true", [...page.told, ...inner.told].map(t => {
+      const report = JsonReader.parse(t);
+      return [...["turn", "x", "y"].map(name => report.readNumber(name)), report.readBoolean("isNew"), report.readBoolean("isInner")].join(" ");
+    }).join("|"));
   }
 
   @TestMethod
@@ -138,7 +202,11 @@ export class WebViewMagnifyTests {
     page.pinch(1020, -10, { defaultPrevented: true });
 
     Assert.areEqual(0, page.told.length);
-    Assert.isFalse(new FakeMagnifyPage(true).isHeard);
+  }
+
+  @TestMethod
+  public findsAPlaceInAFrameWithItsBorderPaddingAndSizeOnThePage(): void {
+    Assert.areEqual("{\"x\":246,\"y\":68}", JSON.stringify(new FakeMagnifyPage().find(60, 40)));
   }
 
   @TestMethod
@@ -149,8 +217,9 @@ export class WebViewMagnifyTests {
     const page = new FakeMagnifyPage();
     Object.assign(page.style, { direction, writingMode });
 
-    page.place(30, 120);
-    new FakeMagnifyPage(false, false).place(1, 2);
+    page.hold(60, 40);
+    page.place(2);
+    new FakeMagnifyPage(false, false).place(2);
 
     Assert.areEqual([
       "hold {\"scrollMargin\":\"-110px 0px 0px -25px\",\"scrollPadding\":\"0px\",\"scrollSnapType\":\"none\"} 2", "pause",
@@ -159,17 +228,28 @@ export class WebViewMagnifyTests {
   }
 
   private receive(method: string, params: object, session: string = String.empty): boolean {
-    return this.magnify.receive(this.guest, method, params, session);
+    return this.magnify.receive(this.guest, method, params, session, move => {
+      this.asked.push(move);
+      return this.found;
+    });
   }
 
-  private static report(scale: number): object {
-    return { name: "noldovaNoteMagnify", executionContextId: 7, payload: JSON.stringify({ scale, x: 30, y: 20 }) };
+  private turn(turn: number, change: JsonObject = {}, session: string = String.empty): boolean {
+    return this.receive("Runtime.bindingCalled", WebViewMagnifyTests.report(turn, change), session);
   }
 
-  private static placesOf(page: FakeMagnifyPage): string {
-    return page.told.map(t => {
-      const place = JsonReader.parse(t);
-      return ["scale", "x", "y"].map(name => Math.round(place.readNumber(name) * 1000) / 1000).join(" ");
-    }).join("|");
+  private describe(): string {
+    return this.guest.debugger.sent.map(({ params }) => {
+      const command = JsonReader.fromValue(params);
+      return command.hasField("pageScaleFactor") ? `scale ${command.readNumber("pageScaleFactor")}` : `${command.readNumber("contextId")} ${command.readString("expression")}`;
+    }).join("|").replaceAll(/\d+\.\d+/gu, t => String(Math.round(Number(t) * 1e6) / 1e6));
+  }
+
+  private static report(turn: number, change: JsonObject = {}): object {
+    return { name: "noldovaNoteHistory", executionContextId: 7, payload: JSON.stringify({ turn, x: 60, y: 40, isNew: false, isInner: false, ...change }) };
+  }
+
+  private static settleAsync(): Promise<void> {
+    return new Promise(resolve => setImmediate(resolve));
   }
 }

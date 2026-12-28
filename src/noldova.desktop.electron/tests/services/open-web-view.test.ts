@@ -2134,7 +2134,7 @@ export class OpenWebViewTests {
       results.push(`${platform} ${domain.join(",")} ${harness.presses.join(",")} ${methods.filter(t => t === "Page.getFrameTree").length}`);
     }
 
-    Assert.areEqual("linux Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
+    Assert.areEqual("linux Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
   }
 
   @TestMethod
@@ -2146,7 +2146,7 @@ export class OpenWebViewTests {
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
     Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaTakeAccessKey"));
-    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -5204,7 +5204,7 @@ export class OpenWebViewTests {
       await open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
     const press = (): void => open.deliverPress(OpenWebViewTests.press("mouseDown"));
 
-    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteMagnify", executionContextId: 1, payload: JSON.stringify({ scale: 2, x: 30, y: 20 }) });
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2, x: 60, y: 40, isNew: true, isInner: false }) });
     press();
     contents.prevent("before-input-event", { ...OpenWebViewTests.input("0", "Digit0", platform !== "darwin"), meta: platform === "darwin" });
     press();

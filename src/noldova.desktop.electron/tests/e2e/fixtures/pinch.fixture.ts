@@ -16,11 +16,19 @@ export class PinchFixture {
     const place = await window.locator("webview").first().boundingBox();
     if (Object.isNull(place))
       throw new Error("The page has no place in the window.");
+    const moveAsync = async (transform: string): Promise<void> => {
+      await window.evaluate(value => {
+        document.documentElement.style.transform = value;
+      }, transform);
+      await window.screenshot();
+    };
     const session = await window.context().newCDPSession(window);
     try {
-      await session.send("Input.synthesizePinchGesture", { x: place.x + x, y: place.y + y, scaleFactor, relativeSpeed: 800, gestureSourceType: "mouse" });
+      await moveAsync(`translate(${-place.x - x}px, ${-place.y - y}px)`);
+      await session.send("Input.synthesizePinchGesture", { x: 0, y: 0, scaleFactor, relativeSpeed: 800, gestureSourceType: "mouse" });
     }
     finally {
+      await moveAsync(String.empty);
       await session.detach();
     }
   }

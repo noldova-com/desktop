@@ -505,38 +505,36 @@ export class Resources {
     leave();
   };
 })();`;
-  public static readonly magnifyWorld: string = "noldova.magnify";
-  public static readonly magnifyBinding: string = "noldovaNoteMagnify";
   public static readonly magnifyMaximum: number = 4;
   public static readonly magnifyDistance: number = 100;
   public static readonly magnifyEndTime: number = 200;
   public static readonly pageScaleMethod: string = "Emulation.setPageScaleFactor";
   public static readonly pageScaleField: string = "pageScaleFactor";
-  public static readonly scaleField: string = "scale";
+  public static readonly turnField: string = "turn";
   public static readonly magnifyScript: string = `(() => {
-  if (parent !== self)
-    return;
   const { visualViewport: view } = globalThis;
   let last = -Infinity;
+  let isNew = false;
   let grip = null;
-  const hold = event => ({
-    scale: view.scale, x: event.pageX, y: event.pageY, left: (event.clientX - view.offsetLeft) * view.scale, top: (event.clientY - view.offsetTop) * view.scale
-  });
-  const magnify = event => {
-    const scale = Math.min(Math.max(grip.scale * Math.exp(-event.deltaY / ${Resources.magnifyDistance}), 1), ${Resources.magnifyMaximum});
-    if (scale === grip.scale)
-      return;
-    grip.scale = scale;
-    globalThis.noldovaNoteMagnify?.(JSON.stringify({ scale, x: grip.x - grip.left / scale, y: grip.y - grip.top / scale }));
+  globalThis.noldovaFindPlace = (frame, x, y) => {
+    const { left, top, width, height } = frame.getBoundingClientRect();
+    const { paddingLeft, paddingTop } = getComputedStyle(frame);
+    return {
+      x: left + (frame.clientLeft + parseFloat(paddingLeft) + x) * width / frame.offsetWidth,
+      y: top + (frame.clientTop + parseFloat(paddingTop) + y) * height / frame.offsetHeight
+    };
   };
-  globalThis.noldovaPlaceView = (x, y) => {
+  globalThis.noldovaHoldView = (x, y) => {
+    grip = { x: x + scrollX, y: y + scrollY, left: (x - view.offsetLeft) * view.scale, top: (y - view.offsetTop) * view.scale };
+  };
+  globalThis.noldovaPlaceView = scale => {
     const { documentElement: root } = document;
     if (root === null)
       return;
     const { left, top } = root.getBoundingClientRect();
     const { direction, writingMode } = getComputedStyle(root);
     const place = {
-      scrollMargin: \`\${top + scrollY - y}px 0px 0px \${left + scrollX - x}px\`, scrollPadding: "0px", scrollSnapType: "none"
+      scrollMargin: \`\${top + scrollY - grip.y + grip.top / scale}px 0px 0px \${left + scrollX - grip.x + grip.left / scale}px\`, scrollPadding: "0px", scrollSnapType: "none"
     };
     const placed = root.animate([place, place], 1000);
     placed.pause();
@@ -546,12 +544,13 @@ export class Resources {
   addEventListener("wheel", event => {
     if (!event.isTrusted || !event.ctrlKey)
       return;
-    if (event.timeStamp - last > ${Resources.magnifyEndTime})
-      grip = hold(event);
+    isNew ||= event.timeStamp - last > ${Resources.magnifyEndTime};
     last = event.timeStamp;
     setTimeout(() => {
-      if (!event.defaultPrevented)
-        magnify(event);
+      if (event.defaultPrevented)
+        return;
+      globalThis.noldovaNoteHistory?.(JSON.stringify({ turn: event.deltaY, x: event.clientX, y: event.clientY, isNew, isInner: parent !== self }));
+      isNew = false;
     });
   }, { capture: true, passive: true });
 })();`;
@@ -1375,7 +1374,6 @@ export class Resources {
   public static readonly videoRefusedText: string = "The video stays in the page: an agent controls it.";
   public static readonly isAskedBackField: string = "isAskedBack";
   public static readonly wheelBindingParams: object = { [Resources.nameField]: Resources.wheelBinding, [Resources.executionContextNameField]: Resources.wheelWorld };
-  public static readonly magnifyBindingParams: object = { [Resources.nameField]: Resources.magnifyBinding, [Resources.executionContextNameField]: Resources.magnifyWorld };
   public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly isUnsentField: string = "isUnsent";
   public static readonly methodsWithoutBody: readonly string[] = ["GET", "HEAD", "OPTIONS"];
@@ -4886,8 +4884,16 @@ export class Resources {
     return `${Resources.wheelScript}\nnoldovaHoldWheel(${isHeld});`;
   }
 
-  public static formatPlaceView(x: number, y: number): string {
-    return `noldovaPlaceView(${x}, ${y})`;
+  public static formatHoldView(x: number, y: number): string {
+    return `noldovaHoldView(${x}, ${y})`;
+  }
+
+  public static formatPlaceView(scale: number): string {
+    return `noldovaPlaceView(${scale})`;
+  }
+
+  public static formatFindPlace(x: number, y: number): string {
+    return `function() { return globalThis.noldovaFindPlace(this, ${x}, ${y}); }`;
   }
 
   public static formatWebViewNotMagnified(view: string, reason: string): string {

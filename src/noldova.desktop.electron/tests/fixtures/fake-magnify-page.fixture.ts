@@ -21,7 +21,7 @@ export class FakeMagnifyPage {
   public readonly view = { scale: 1, offsetLeft: 0, offsetTop: 0 };
   public readonly told: string[] = [];
   public readonly steps: string[] = [];
-  public readonly style = { direction: "ltr", writingMode: "horizontal-tb" };
+  public readonly style = { direction: "ltr", writingMode: "horizontal-tb", paddingLeft: "1px", paddingTop: "1px" };
 
   public constructor(isInner: boolean = false, hasRoot: boolean = true) {
     const root = {
@@ -37,8 +37,9 @@ export class FakeMagnifyPage {
         this.listener = listener;
       },
       document: { documentElement: hasRoot ? root : null },
+      frame: { clientLeft: 2, clientTop: 1, offsetWidth: 200, offsetHeight: 100, getBoundingClientRect: () => ({ left: 120, top: 26, width: 400, height: 100 }) },
       getComputedStyle: () => this.style,
-      noldovaNoteMagnify: (report: string) => this.told.push(report),
+      noldovaNoteHistory: (report: string) => this.told.push(report),
       parent: isInner ? "page" : "self",
       scrollX: 0,
       scrollY: 100,
@@ -49,8 +50,16 @@ export class FakeMagnifyPage {
     runInContext(Resources.magnifyScript, this.page);
   }
 
-  public get isHeard(): boolean {
-    return !Object.isNull(this.listener);
+  public get margins(): readonly string[] {
+    return this.steps.filter(t => t.startsWith("hold ")).map(t => t.split("\"")[3] ?? String.empty);
+  }
+
+  public hold(x: number, y: number): void {
+    runInContext(Resources.formatHoldView(x, y), this.page);
+  }
+
+  public find(x: number, y: number): unknown {
+    return runInContext(`(${Resources.formatFindPlace(x, y)}).call(frame)`, this.page);
   }
 
   public pinch(timeStamp: number, deltaY: number, change: JsonObject = {}): void {
@@ -61,7 +70,7 @@ export class FakeMagnifyPage {
       run();
   }
 
-  public place(x: number, y: number): void {
-    runInContext(Resources.formatPlaceView(x, y), this.page);
+  public place(scale: number): void {
+    runInContext(Resources.formatPlaceView(scale), this.page);
   }
 }

@@ -368,7 +368,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.securityKey = new WebViewSecurityKey(info.id, declaration.securityKeys, () => this.isControlAsked || this.followsAgentInput(), (kind, details) => this.emit(kind, details), log);
     this.historySwipe = new WebViewHistorySwipe(() => this.maySwipe(), t => this.canStep(t),
       t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), waitAsync, Date.now);
-    this.historyScript = OpenWebView.historyScriptOf(declaration.history, platform === Resources.macPlatform);
+    this.historyScript = OpenWebView.historyScriptOf(declaration, platform === Resources.macPlatform);
     this.swipesHistory = swipesHistory;
     this.wheelZoom = new WebViewWheelZoom(info.id, t => this.zoomByWheel(t), log);
     this.magnify = new WebViewMagnify(info.id, declaration.magnify && platform === Resources.macPlatform, () => !this.hadRelay(), log);
@@ -385,7 +385,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.openPopUp = openPopUp;
     this.pressOrder = pressOrder;
     this.sites = sites;
-    this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log, this.historyScript, declaration.history && platform === Resources.macPlatform);
+    this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log, this.historyScript, (declaration.history || declaration.magnify) && platform === Resources.macPlatform);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving,
       (guest, method, params, noteSent) => this.typeAsync(guest, method, params, noteSent));
@@ -2223,7 +2223,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       }
       if (!Object.isNull(this.historyScript))
         await WebViewHistoryPress.hearAsync(guest, this.historyScript);
-      await this.magnify.hearAsync(guest);
+      this.magnify.begin(guest);
       for (const enabled of [...this.enabledDomains.values()])
         await guest.debugger.sendCommand(enabled.method, enabled.params);
       this.pause.join(guest);
@@ -3349,10 +3349,13 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.historySwipe.leavePage();
   }
 
-  private static historyScriptOf(isHeard: boolean, isMac: boolean): string | null {
-    if (!isHeard)
-      return null;
-    return isMac ? `${Resources.historyScript}\n${Resources.historySwipeScript}` : Resources.historyScript;
+  private static historyScriptOf(declaration: WebViewDeclaration, isMac: boolean): string | null {
+    const scripts = [
+      ...declaration.history ? [Resources.historyScript] : [],
+      ...declaration.history && isMac ? [Resources.historySwipeScript] : [],
+      ...declaration.magnify && isMac ? [Resources.magnifyScript] : []
+    ];
+    return scripts.length === 0 ? null : scripts.join("\n");
   }
 
   private canStep(action: WebViewAction): boolean {
@@ -3575,7 +3578,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.historySwipe.move(swipe, t => this.frameSessions.keepsSidewaysAsync(guest, swipe, t));
       return;
     }
-    if (this.historyPress.receive(method, params) || this.securityKey.receive(guest, method, params, sessionId) || this.smallVideo.receive(guest, method, params, sessionId) || this.wheelZoom.receive(guest, method, params, sessionId) || this.magnify.receive(guest, method, params, sessionId))
+    if (this.magnify.receive(guest, method, params, sessionId, t => this.frameSessions.findPlaceAsync(guest, t)) || this.historyPress.receive(method, params) || this.securityKey.receive(guest, method, params, sessionId) || this.smallVideo.receive(guest, method, params, sessionId) || this.wheelZoom.receive(guest, method, params, sessionId))
       return;
     this.pause.receive(guest, method, params);
     this.formGuard.receive(guest, method, params, sessionId);

@@ -10,6 +10,8 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import type { IWebViewMagnifyMove } from "../interfaces/i-web-view-magnify-move.js";
+import type { IWebViewPlace } from "../interfaces/i-web-view-place.js";
 import { Resources } from "../resources.js";
 
 export class WebViewMagnify {
@@ -18,6 +20,10 @@ export class WebViewMagnify {
   private readonly mayMagnify: () => boolean;
   private readonly log: (text: string) => void;
   private scaleValue: number = 1;
+  private wanted: number = 1;
+  private gesture: number = 0;
+  private place: IWebViewPlace | null = null;
+  private isHeld: boolean = false;
 
   public constructor(view: string, isOffered: boolean, mayMagnify: () => boolean, log: (text: string) => void) {
     this.view = view;
@@ -30,30 +36,23 @@ export class WebViewMagnify {
     return this.scaleValue;
   }
 
-  public async hearAsync(guest: IWebViewContents): Promise<void> {
+  public begin(guest: IWebViewContents): void {
     this.scaleValue = 1;
-    if (!this.isOffered)
-      return;
-    guest.allowMagnify(Resources.magnifyMaximum);
-    await Promise.all([
-      guest.debugger.sendCommand(Resources.addBindingMethod, Resources.magnifyBindingParams),
-      guest.debugger.sendCommand(Resources.addScriptMethod,
-        { [Resources.sourceField]: Resources.magnifyScript, [Resources.worldNameField]: Resources.magnifyWorld, [Resources.runImmediatelyField]: true })
-    ]);
+    this.leave();
+    if (this.isOffered)
+      guest.allowMagnify(Resources.magnifyMaximum);
   }
 
-  public receive(guest: IWebViewContents, method: string, params: unknown, session: string): boolean {
-    if (!this.isOffered || !String.isNullOrWhitespace(session))
+  public receive(guest: IWebViewContents, method: string, params: unknown, session: string, findAsync: (move: IWebViewMagnifyMove) => Promise<IWebViewPlace | null>): boolean {
+    if (method === Resources.frameNavigatedEvent && String.isNullOrWhitespace(session) && WebViewMagnify.isPage(JsonReader.fromValue(params)))
+      this.begin(guest);
+    const move = method === Resources.bindingCalledEvent ? WebViewMagnify.read(JsonReader.fromValue(params), session) : null;
+    if (Object.isNull(move))
       return false;
-    if (method === Resources.frameNavigatedEvent)
-      this.noteShown(guest, JsonReader.fromValue(params));
-    if (method !== Resources.bindingCalledEvent)
-      return false;
-    const call = JsonReader.fromValue(params);
-    if (call.readString(Resources.nameField) !== Resources.magnifyBinding)
-      return false;
-    if (this.mayMagnify())
-      this.show(guest, JsonReader.parse(call.readString(Resources.payloadField)), call.readNumber(Resources.executionContextIdField));
+    if (this.isOffered && this.mayMagnify())
+      this.move(guest, move, findAsync);
+    else
+      this.leave();
     return true;
   }
 
@@ -61,33 +60,75 @@ export class WebViewMagnify {
     if (this.scaleValue === 1 || Object.isNull(guest) || guest.isDestroyed())
       return;
     this.scaleValue = 1;
+    this.leave();
     this.send(guest, [[Resources.pageScaleMethod, { [Resources.pageScaleField]: 1 }]]);
   }
 
-  private show(guest: IWebViewContents, place: JsonReader, context: number): void {
-    this.scaleValue = place.readNumber(Resources.scaleField);
-    this.send(guest, [
-      [Resources.pageScaleMethod, { [Resources.pageScaleField]: this.scaleValue }],
-      [Resources.evaluateMethod, {
-        [Resources.expressionField]: Resources.formatPlaceView(place.readNumber(Resources.xField), place.readNumber(Resources.yField)),
-        [Resources.contextIdField]: context,
-        [Resources.silentField]: true
-      }]
-    ]);
+  private move(guest: IWebViewContents, move: IWebViewMagnifyMove, findAsync: (move: IWebViewMagnifyMove) => Promise<IWebViewPlace | null>): void {
+    if (move.isNew)
+      this.leave();
+    this.wanted = Math.min(Math.max(this.wanted * Math.exp(-move.turn / Resources.magnifyDistance), 1), Resources.magnifyMaximum);
+    if (move.isNew && move.isInner)
+      this.find(guest, findAsync(move));
+    else if (move.isNew)
+      this.place = move;
+    this.show(guest);
+  }
+
+  private find(guest: IWebViewContents, found: Promise<IWebViewPlace | null>): void {
+    const { gesture } = this;
+    void found.then(place => {
+      if (gesture !== this.gesture || guest.isDestroyed())
+        return;
+      this.place = place;
+      this.show(guest);
+    }).catch((error: unknown) => this.noteFailure(String(error)));
+  }
+
+  private leave(): void {
+    this.gesture += 1;
+    this.wanted = this.scaleValue;
+    this.place = null;
+    this.isHeld = false;
+  }
+
+  private show(guest: IWebViewContents): void {
+    const { place } = this;
+    if (Object.isNull(place) || this.wanted === this.scaleValue)
+      return;
+    const run = (expression: string): readonly [method: string, params: JsonObject] => [Resources.evaluateMethod,
+      { [Resources.expressionField]: expression, [Resources.contextIdField]: place.context, [Resources.silentField]: true }];
+    const held = this.isHeld ? [] : [run(Resources.formatHoldView(place.x, place.y))];
+    this.isHeld = true;
+    this.scaleValue = this.wanted;
+    this.send(guest, [...held, [Resources.pageScaleMethod, { [Resources.pageScaleField]: this.scaleValue }], run(Resources.formatPlaceView(this.scaleValue))]);
   }
 
   private send(guest: IWebViewContents, commands: readonly (readonly [method: string, params: JsonObject])[]): void {
-    void Promise.all(commands.map(([method, params]) => guest.debugger.sendCommand(method, params))).catch((error: unknown) => {
-      const reason = String(error);
-      if (!Resources.goneWheelErrors.some(t => reason.includes(t)))
-        this.log(Resources.formatWebViewNotMagnified(this.view, reason));
-    });
+    void Promise.all(commands.map(([method, params]) => guest.debugger.sendCommand(method, params))).catch((error: unknown) => this.noteFailure(String(error)));
   }
 
-  private noteShown(guest: IWebViewContents, params: JsonReader): void {
-    if (!params.hasField(Resources.frameField) || params.readObject(Resources.frameField).hasField(Resources.parentIdField))
-      return;
-    this.scaleValue = 1;
-    guest.allowMagnify(Resources.magnifyMaximum);
+  private noteFailure(reason: string): void {
+    if (!Resources.goneVideoErrors.some(t => reason.includes(t)))
+      this.log(Resources.formatWebViewNotMagnified(this.view, reason));
+  }
+
+  private static isPage(params: JsonReader): boolean {
+    return params.hasField(Resources.frameField) && !params.readObject(Resources.frameField).hasField(Resources.parentIdField);
+  }
+
+  private static read(call: JsonReader, session: string): IWebViewMagnifyMove | null {
+    if (call.readString(Resources.nameField) !== Resources.historyBinding)
+      return null;
+    const report = JsonReader.parse(call.readString(Resources.payloadField));
+    return report.hasField(Resources.turnField) ? {
+      turn: report.readNumber(Resources.turnField),
+      x: report.readNumber(Resources.xField),
+      y: report.readNumber(Resources.yField),
+      isNew: report.readBoolean(Resources.isNewField),
+      isInner: report.readBoolean(Resources.isInnerField),
+      session,
+      context: call.readNumber(Resources.executionContextIdField)
+    } : null;
   }
 }

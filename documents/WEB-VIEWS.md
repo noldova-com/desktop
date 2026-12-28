@@ -417,13 +417,14 @@ Where the fingers are, the page stays in its place.
 - Two fingers that scroll move around in the magnified page, and then the page itself.
   A swipe [back or forward](#back-and-forward-in-a-pane) counts only once the magnified page is at its edge as the swipe begins; one that brings it there ends there.
 - A page that handles the gesture itself, as a map does, comes first: it hears the fingers as `wheel` events with `ctrlKey`, and with `preventDefault` it keeps them.
-  Over a frame of another site, the engine tells the page around the frame, not the frame, and the whole page is magnified.
+  Over a frame, of the same site or another, the engine tells the frame alone, so the frame comes first there; the whole page is magnified, and the place under the fingers is found through the frames around it.
+  A frame turned or skewed by CSS magnifies around a place near the fingers.
 - An agent's input never magnifies, and for two seconds after an agent's input to the view the fingers don't either.
   While the page is magnified, an agent's picture shows what the view shows.
   `DOM.getContentQuads` gives places that `Input.dispatchMouseEvent` hits; an element's `getBoundingClientRect` doesn't, since it leaves out how far the magnified page was moved, which `visualViewport` tells as `offsetLeft` and `offsetTop`.
 - A module that doesn't want it says `"magnify": false` in its [webViews.json](#webviewsjson).
 - Windows and Linux have no such gesture here: there the engine tells two fingers on a touchpad and the wheel with Ctrl to the page in the same way, so the host can't tell them apart, and Ctrl with the wheel zooms.
-- The host magnifies with the debugger's `Emulation.setPageScaleFactor`, since the engine hands the gesture in a view to the window around it, and then puts the place back under the fingers from a world of its own in the page.
+- The host magnifies with the debugger's `Emulation.setPageScaleFactor`, since the engine hands the gesture in a view to the window around it, and then puts the place back under the fingers from the world of its own that also hears the swipe back or forward.
   That world changes nothing the page can see: it holds the place with an animation that ends in the same step.
   A page whose root element sets its `scroll-margin` with `!important` magnifies from its corner instead.
 
