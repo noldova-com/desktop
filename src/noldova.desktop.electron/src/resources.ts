@@ -299,8 +299,15 @@ export class Resources {
     ".ttf": "font/ttf",
     ".wasm": "application/wasm"
   };
-  public static readonly windowPageAddressRefused: string = "not a GET of a path on the window app's host";
-  public static readonly windowPageOutside: string = "it is not a file inside the window app's folder";
+  public static readonly windowPageNotGet: string = "the request is not a GET";
+  public static readonly windowPageOtherHost: string = "it is on another host";
+  public static readonly windowPageQuery: string = "its address has a query";
+  public static readonly windowPageEscape: string = "its path has an encoded separator or NUL";
+  public static readonly windowPageUndecoded: string = "its path has an escape that can't be decoded";
+  public static readonly windowPageBadSegment: string = "its path has an empty, \".\" or \"..\" segment";
+  public static readonly windowPageNoFolder: string = "the window app's folder can't be found";
+  public static readonly windowPageNoFile: string = "the file can't be found";
+  public static readonly windowPageOutside: string = "it leads out of the window app's folder";
   public static readonly windowPageUnread: string = "the file could not be read";
   public static readonly offeredFileNotRegular: string = "it is not a regular file.";
   public static readonly offeredFileLinkElsewhere: string = "a link in the path leads to a network or device path, which is never granted.";
@@ -506,6 +513,78 @@ export class Resources {
     }
     leave();
   };
+})();`;
+  public static readonly magnifyMaximum: number = 4;
+  public static readonly magnifyDistance: number = 100;
+  public static readonly magnifyEndTime: number = 200;
+  public static readonly pageScaleMethod: string = "Emulation.setPageScaleFactor";
+  public static readonly pageScaleField: string = "pageScaleFactor";
+  public static readonly turnField: string = "turn";
+  public static readonly scaleField: string = "scale";
+  public static readonly shownField: string = "shown";
+  public static readonly magnifyScript: string = `(() => {
+  const { visualViewport: view } = globalThis;
+  let last = -Infinity;
+  let isNew = false;
+  let grip = null;
+  let shown = 1;
+  const tellShown = () => {
+    if (view.scale === shown)
+      return;
+    shown = view.scale;
+    globalThis.noldovaNoteHistory?.(JSON.stringify({ shown }));
+  };
+  if (parent === self) {
+    view.addEventListener("resize", tellShown);
+    addEventListener("pageshow", tellShown);
+    requestAnimationFrame(tellShown);
+  }
+  const findScale = () => {
+    try {
+      return top.visualViewport.scale;
+    }
+    catch {
+      return undefined;
+    }
+  };
+  globalThis.noldovaFindPlace = (frame, x, y) => {
+    const { left, top, width, height } = frame.getBoundingClientRect();
+    const { paddingLeft, paddingTop } = getComputedStyle(frame);
+    return {
+      x: left + (frame.clientLeft + parseFloat(paddingLeft) + x) * width / frame.offsetWidth,
+      y: top + (frame.clientTop + parseFloat(paddingTop) + y) * height / frame.offsetHeight
+    };
+  };
+  globalThis.noldovaHoldView = (x, y) => {
+    grip = { x: x + scrollX, y: y + scrollY, left: (x - view.offsetLeft) * view.scale, top: (y - view.offsetTop) * view.scale };
+  };
+  globalThis.noldovaPlaceView = scale => {
+    const { documentElement: root } = document;
+    if (root === null)
+      return;
+    const { left, top } = root.getBoundingClientRect();
+    const { direction, writingMode } = getComputedStyle(root);
+    const place = {
+      scrollMargin: \`\${top + scrollY - grip.y + grip.top / scale}px 0px 0px \${left + scrollX - grip.x + grip.left / scale}px\`, scrollPadding: "0px", scrollSnapType: "none"
+    };
+    const placed = root.animate([place, place], 1000);
+    placed.pause();
+    root.scrollIntoView({ block: writingMode.endsWith("-rl") ? "end" : "start", inline: direction === "rtl" ? "end" : "start", behavior: "instant" });
+    placed.cancel();
+  };
+  addEventListener("wheel", event => {
+    if (!event.isTrusted || !event.ctrlKey)
+      return;
+    isNew ||= event.timeStamp - last > ${Resources.magnifyEndTime};
+    last = event.timeStamp;
+    const scale = findScale();
+    setTimeout(() => {
+      if (event.defaultPrevented)
+        return;
+      globalThis.noldovaNoteHistory?.(JSON.stringify({ turn: event.deltaY, scale, x: event.clientX, y: event.clientY, isNew, isInner: parent !== self }));
+      isNew = false;
+    });
+  }, { capture: true, passive: true });
 })();`;
   public static readonly getFrameOwnerMethod: string = "DOM.getFrameOwner";
   public static readonly isTakenField: string = "isTaken";
@@ -1226,6 +1305,8 @@ export class Resources {
   let isFree = false;
   const places = new WeakMap();
   const roots = new WeakSet();
+  const { visualViewport: view } = globalThis;
+  let viewedAt = -Infinity;
   const remember = (element, at) => places.set(element, { left: element.scrollLeft, at });
   const hasMoved = (element, since) => {
     const isElsewhere = element.scrollLeft !== (places.get(element)?.left ?? 0);
@@ -1238,6 +1319,7 @@ export class Resources {
     if (element instanceof Element)
       hasMoved(element, Infinity);
   };
+  const hasView = (delta, since) => viewedAt >= since || (delta < 0 ? view.offsetLeft >= 1 : view.offsetLeft < innerWidth * (1 - 1 / view.scale) - 1);
   const watch = path => {
     for (const root of path.filter(t => t instanceof ShadowRoot && !roots.has(t))) {
       roots.add(root);
@@ -1252,6 +1334,8 @@ export class Resources {
     const isRoot = element === document.scrollingElement;
     const room = element.scrollWidth - element.clientWidth;
     const isScroller = isRoot ? !["hidden", "clip"].includes(overflowX) : ["auto", "scroll"].includes(overflowX);
+    if (isRoot && hasView(delta, since))
+      return true;
     if (overscrollBehaviorX !== "auto" && (isRoot || isScroller || element === document.body))
       return true;
     const start = direction === "rtl" ? element.scrollLeft + room : element.scrollLeft;
@@ -1264,6 +1348,7 @@ export class Resources {
     return false;
   };
   addEventListener("scroll", noteScroll, { capture: true, passive: true });
+  view.addEventListener("scroll", () => { viewedAt = Date.now(); }, { passive: true });
   addEventListener("pointerover", event => watch(event.composedPath()), { capture: true, passive: true });
   addEventListener("wheel", event => {
     if (!event.isTrusted || event.ctrlKey || event.deltaX === 0 && event.deltaY === 0)
@@ -2148,6 +2233,9 @@ export class Resources {
   public static readonly clickEvent: "click" = "click";
   public static readonly showEvent: "show" = "show";
   public static readonly hideEvent: "hide" = "hide";
+  public static readonly minimizeEvent: "minimize" = "minimize";
+  public static readonly restoreEvent: "restore" = "restore";
+  public static readonly windowUncoverMilliseconds: number = 300;
   public static readonly focusEvent: "focus" = "focus";
   public static readonly failedEvent: "failed" = "failed";
   public static readonly dataEvent: "data" = "data";
@@ -2201,6 +2289,7 @@ export class Resources {
   public static readonly boundsSaveDelay: number = 500;
   public static readonly connectingShowLimit: number = 2_000;
   public static readonly paintShowLimit: number = 10_000;
+  public static readonly blankPageScript: string = "document.querySelector(\"nol-window\")?.hasChildNodes() !== true";
   public static readonly logLineSeparator: string = "\n";
   public static readonly moduleIdPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
   public static readonly reloadCrashLimit: number = 10_000;
@@ -2805,10 +2894,14 @@ export class Resources {
   };`;
   }
 
+  private static formatShownPoint(x: number, y: number): string {
+    return `visualViewport.offsetLeft + ${x} / visualViewport.scale, visualViewport.offsetTop + ${y} / visualViewport.scale`;
+  }
+
   public static formatVideoMoveScript(x: number, y: number): string {
     return `(() => {
   ${Resources.mediaFindScript}
-  const video = find(document, ${x}, ${y});
+  const video = find(document, ${Resources.formatShownPoint(x, y)});
   return video?.ownerDocument.defaultView?.noldovaMoveVideo?.(video) === true;
 })()`;
   }
@@ -2816,7 +2909,7 @@ export class Resources {
   public static formatMediaScript(x: number, y: number, action: string): string {
     return `(() => {
   ${Resources.mediaFindScript}
-  const media = find(document, ${x}, ${y});
+  const media = find(document, ${Resources.formatShownPoint(x, y)});
   if (media === null)
     return false;
   switch (${JSON.stringify(action)}) {
@@ -3002,8 +3095,9 @@ export class Resources {
     return `${Resources.windowPageOrigin}/${encodeURIComponent(file)}`;
   }
 
-  public static formatWindowPageRefused(reason: string): string {
-    return `A window page file was not served: ${reason}.`;
+  public static formatWindowPageRefused(name: string | null, reason: string): string {
+    const file = Object.isNull(name) ? "at an address that names none of the window app's files" : JSON.stringify(name);
+    return `A window page file was not served, ${file}: ${reason}.`;
   }
 
   public static formatSharedFileRefused(reason: string): string {
@@ -4829,6 +4923,22 @@ export class Resources {
     return `${Resources.wheelScript}\nnoldovaHoldWheel(${isHeld});`;
   }
 
+  public static formatHoldView(x: number, y: number): string {
+    return `noldovaHoldView(${x}, ${y})`;
+  }
+
+  public static formatPlaceView(scale: number): string {
+    return `noldovaPlaceView(${scale})`;
+  }
+
+  public static formatFindPlace(x: number, y: number): string {
+    return `function() { return globalThis.noldovaFindPlace(this, ${x}, ${y}); }`;
+  }
+
+  public static formatWebViewNotMagnified(view: string, reason: string): string {
+    return `Web view ${view} doesn't magnify its page: ${reason}`;
+  }
+
   public static formatWebViewWheelNotHeard(view: string, reason: string): string {
     return `Web view ${view} doesn't hear the wheel while Cmd is down, so a page scrolls in place of zooming: ${reason}`;
   }
@@ -4920,6 +5030,14 @@ export class Resources {
   public static formatWindowShownUnpainted(seconds: number, isLoading: boolean, isCrashed: boolean): string {
     const page = isCrashed ? "its page has crashed" : isLoading ? "its page is still loading" : "its page loaded but did not report its first paint";
     return `The window was shown before it was painted, ${seconds} s after it opened, because ${page}.`;
+  }
+
+  public static formatBlankPageLoadedAgain(seconds: number): string {
+    return `The window's page loaded but its app did not start, so the window loads it again, ${seconds} s after it opened.`;
+  }
+
+  public static formatPageStillUnpainted(seconds: number): string {
+    return `The window's page did not report its first paint within ${seconds} s of being loaded again.`;
   }
 
   public static formatPagePaintedLate(seconds: number): string {

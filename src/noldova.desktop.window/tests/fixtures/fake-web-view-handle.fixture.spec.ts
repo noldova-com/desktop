@@ -51,6 +51,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   id: FakeMember.property(t => t.id),
   pane: FakeMember.property(t => t.pane),
   profileKey: FakeMember.property(t => t.profileKey),
+  anchorName: FakeMember.property(t => t.anchorName),
   isClosed: FakeMember.property(t => t.isClosed),
   isFullScreen: FakeMember.property(t => t.isFullScreen),
   hasDeveloperTools: FakeMember.property(t => t.hasDeveloperTools),

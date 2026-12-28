@@ -1123,7 +1123,7 @@ export class Resources {
 
   public static readonly modeTitle: string = "Mode";
   public static readonly modeDescription: string = "Follow the operating system, or always light or dark.";
-  public static readonly modeOptions: readonly SettingOption[] = [new SettingOption("Light", "Light"), new SettingOption("Dark", "Dark"), new SettingOption("System", "System")];
+  public static readonly modeOptions: readonly SettingOption[] = [new SettingOption("System", "System"), new SettingOption("Light", "Light"), new SettingOption("Dark", "Dark")];
   public static readonly defaultMode: string = "System";
   public static readonly leftDockStyleTitle: string = "Left dock";
   public static readonly leftDockStyleDescription: string = "Show the left dock's views as tabs, or as icons along the window's left edge.";

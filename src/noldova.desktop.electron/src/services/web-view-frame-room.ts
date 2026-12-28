@@ -11,6 +11,8 @@ import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewFrameWorld } from "../interfaces/i-web-view-frame-world.js";
+import type { IWebViewMagnifyMove } from "../interfaces/i-web-view-magnify-move.js";
+import type { IWebViewPlace } from "../interfaces/i-web-view-place.js";
 import type { IWebViewSwipeMove } from "../interfaces/i-web-view-swipe-move.js";
 import { Resources } from "../resources.js";
 
@@ -52,11 +54,25 @@ export class WebViewFrameRoom {
     let child = [...this.frames.values()].find(t => t.session === move.session && t.context === move.context);
     while (!Object.isUndefined(child) && !Object.isNull(child.parent)) {
       const parent = this.frames.get(child.parent);
-      if (Object.isUndefined(parent) || Object.isNull(parent.context) || await WebViewFrameRoom.isKeptAroundAsync(guest, child.id, parent, Resources.formatKeepsSideways(move.sideways, since)))
+      if (Object.isUndefined(parent) || Object.isNull(parent.context) || (await WebViewFrameRoom.askAroundAsync(guest, child.id, parent, Resources.formatKeepsSideways(move.sideways, since))).readBoolean(Resources.valueField))
         return true;
       child = parent;
     }
     return Object.isUndefined(child);
+  }
+
+  public async findPlaceAsync(guest: IWebViewContents, move: IWebViewMagnifyMove): Promise<IWebViewPlace | null> {
+    let place: IWebViewPlace = move;
+    let child = [...this.frames.values()].find(t => t.session === move.session && t.context === move.context);
+    while (!Object.isUndefined(child) && !Object.isNull(child.parent)) {
+      const parent = this.frames.get(child.parent);
+      if (Object.isUndefined(parent) || Object.isNull(parent.context))
+        return null;
+      const point = (await WebViewFrameRoom.askAroundAsync(guest, child.id, parent, Resources.formatFindPlace(place.x, place.y))).readObject(Resources.valueField);
+      place = { x: point.readNumber(Resources.xField), y: point.readNumber(Resources.yField), context: parent.context };
+      child = parent;
+    }
+    return Object.isUndefined(child) ? null : place;
   }
 
   private forget(id: string): void {
@@ -66,7 +82,7 @@ export class WebViewFrameRoom {
         this.forget(frame.id);
   }
 
-  private static async isKeptAroundAsync(guest: IWebViewContents, child: string, parent: IWebViewFrameWorld, question: string): Promise<boolean> {
+  private static async askAroundAsync(guest: IWebViewContents, child: string, parent: IWebViewFrameWorld, question: string): Promise<JsonReader> {
     const session = String.isNullOrWhitespace(parent.session) ? undefined : parent.session;
     const askAsync = async (method: string, params: object): Promise<JsonReader> => JsonReader.fromValue(await guest.debugger.sendCommand(method, params, session));
     try {
@@ -81,7 +97,7 @@ export class WebViewFrameRoom {
         [Resources.functionDeclarationField]: question,
         [Resources.returnByValueField]: true
       });
-      return answer.readObject(Resources.resultField).readBoolean(Resources.valueField);
+      return answer.readObject(Resources.resultField);
     }
     finally {
       void guest.debugger.sendCommand(Resources.releaseObjectGroupMethod, { [Resources.objectGroupField]: Resources.historyWorld }, session).catch(() => undefined);

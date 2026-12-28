@@ -43,6 +43,7 @@
 
 .nol-update-item-icon {
   flex: none;
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
 }
 

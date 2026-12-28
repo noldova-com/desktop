@@ -603,6 +603,36 @@ export class WebViewHistorySwipeTests {
   }
 
   @TestMethod
+  @TestData(1, 0, -90, "true")
+  @TestData(1, 0, 90, "true")
+  @TestData(2, 100, -90, "false")
+  @TestData(2, 100, 90, "false")
+  @TestData(2, 0, -90, "true")
+  @TestData(2, 0, 90, "false")
+  @TestData(2, 250, 90, "true")
+  @TestData(2, 250, -90, "false")
+  public scrollsAMagnifiedPageToItsEdgeFirst(scale: number, left: number, delta: number, expected: string): void {
+    const root = new FakeScrollElement(500, "visible");
+    const page = new FakeScrollPage(root);
+    page.view.scale = scale;
+    page.pan(left, 500);
+
+    page.wheel([root], delta, 1000);
+
+    Assert.areEqual(expected, page.isFree);
+  }
+
+  @TestMethod
+  public keepsASwipeOverAFrameThatBroughtTheMagnifiedPageToItsEdge(): void {
+    const root = new FakeScrollElement(500, "visible");
+    const page = new FakeScrollPage(root);
+    page.view.scale = 2;
+    page.pan(0, 700);
+
+    Assert.areEqual("true,false", [600, 800].map(t => page.keeps(root, -90, t)).join(","));
+  }
+
+  @TestMethod
   public takesAPlaceItNeverHeardOfForAScrollOnceOnly(): void {
     const root = new FakeScrollElement(1000, "visible");
     const page = new FakeScrollPage(root);

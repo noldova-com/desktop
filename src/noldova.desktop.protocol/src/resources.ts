@@ -410,6 +410,7 @@ export class Resources {
   public static readonly popUpsField: string = "popUps";
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
+  public static readonly magnifyField: string = "magnify";
   public static readonly videoButtonField: string = "videoButton";
   public static readonly savedPageProfileField: string = "savedPageProfile";
   public static readonly securityKeysField: string = "securityKeys";

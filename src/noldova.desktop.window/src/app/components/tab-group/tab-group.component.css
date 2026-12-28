@@ -184,6 +184,37 @@
   min-height: var(--nol-tab-height);
 }
 
+.nol-tab-group-strip-cut {
+  --nol-tab-group-strip-hidden: calc(100% - 100cqi + var(--nol-tab-group-actions-width, 0px));
+
+  animation: nol-tab-group-strip-cut linear both;
+  animation-timeline: scroll(inline);
+}
+
+.nol-tab-group-strip-cut:dir(rtl) {
+  animation-name: nol-tab-group-strip-cut-rtl;
+}
+
+@keyframes nol-tab-group-strip-cut {
+  from {
+    clip-path: inset(-100vh var(--nol-tab-group-strip-hidden) -100vh -100vw);
+  }
+
+  to {
+    clip-path: inset(-100vh 0% -100vh -100vw);
+  }
+}
+
+@keyframes nol-tab-group-strip-cut-rtl {
+  from {
+    clip-path: inset(-100vh -100vw -100vh var(--nol-tab-group-strip-hidden));
+  }
+
+  to {
+    clip-path: inset(-100vh -100vw -100vh 0%);
+  }
+}
+
 .nol-tab-group-strip > nol-tab {
   flex-shrink: 0;
   max-width: min(var(--nol-tab-max-width), calc(100cqi - var(--nol-tab-group-actions-width, 0px)));

@@ -240,6 +240,8 @@ The runtime decides which modules are active, and the window and the command lin
 6. A part that fails to activate in the window or the command line affects that host alone: its contributions are withdrawn there and its dependents don't activate there.
 7. Hosts deactivate parts in reverse order, releasing their contributions, subscriptions, timers, files and programs.
    A runtime part's `deactivateAsync` waits for every file write the part started, those of its timers, listeners and calls in flight included, since nothing waits for them after it.
+   A part never ends a worker thread with `terminate` while that compresses or unpacks with `node:zlib`: the runtime's Node.js can end the whole process with it (Node.js issue `67485`).
+   It lets such a worker finish and waits for its end instead, for a limited time.
    A `deactivateAsync` has no limit, and the runtime's log names the module of one that takes longer than 5 seconds.
    When the runtime stops, its process ends by itself once every part has deactivated and every database has closed; whatever still runs in it 3 seconds later is ended with the process, and a file write among it can be cut short, as [RUNTIME.md](RUNTIME.md) says.
    In the runtime, a deactivated or failed part's context likewise registers nothing: it still refuses a name a live context refuses, but registers no method, command, service, tool or permissions answerer, declares no event, whose channel then refuses to publish as a withdrawn one does, calls no listener for closures, settings, the app's windows and shortcuts, dependencies, tool sessions, revocations, or its web views' events and protocol events, and the functions it returns do nothing; it posts no notification, whose handle then changes nothing, and reports no work, whose item comes already cancelled; a late `tools.openSession`, `startProcessAsync` or `startPseudoTerminalAsync`, or a late call that drives its web views, `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`, `setControlledAsync`, `leaveFullScreenAsync`, `setDownloadsAsync`, `clearProfileAsync`, `removeKeptEntriesAsync` or the relay's `sendAsync`, throws `ModuleDeactivatedException` and sends nothing, after any refusal a live context makes, so the part's next activation registers the same names again.
@@ -611,7 +613,9 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
 - A part posts a notification of one of its kinds through its context and gets a handle that dismisses it; a runtime part's handle also updates it.
   A notification has a title, optional text, a severity, an optional command that opening it runs, up to two actions and optional progress; its commands are its module's own or a dependency's.
 - Posting the same kind and key again replaces the earlier notification, which returns to the top unread; an update through a runtime part's handle keeps its place, its time and whether it was read.
-- When a module's runtime part deactivates, its notifications are dismissed, and so are those a window part posted when it is withdrawn.
+- A window part can also show a notification only for the moment, such as an offer to undo, with `showMomentaryNotification`: its window alone shows it, for a few seconds, and it never reaches the runtime, so the list, the unread count, the tray and the operating system don't know it.
+  It must not be the only way to what it offers, since the person can miss it.
+- When a module's runtime part deactivates, its notifications are dismissed, and so are those a window part posted or shows when it is withdrawn.
 - Noldova Desktop's own kinds belong to no module, and turning modules' notifications off never mutes them.
 
 ### Launcher entries

@@ -65,6 +65,8 @@ export class FakeWebViewContents implements IWebViewContents {
   public readonly linkAsks: string[] = [];
   public pointedLinks: readonly string[] = [];
   public readonly mouseEvents: IWebViewMouseEvent[] = [];
+  public readonly mouseScales: number[] = [];
+  public readonly magnifies: number[] = [];
   public readonly texts: string[] = [];
   public readonly styles: string[] = [];
   public stylesFailure: Error | null = null;
@@ -254,6 +256,10 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push(`zoom ${factor}`);
   }
 
+  public allowMagnify(maximum: number): void {
+    this.magnifies.push(maximum);
+  }
+
   public setAudioMuted(isMuted: boolean): void {
     this.isMuted = isMuted;
   }
@@ -273,7 +279,8 @@ export class FakeWebViewContents implements IWebViewContents {
     this.onInput(event);
   }
 
-  public sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean> {
+  public sendMouseEvent(event: IWebViewMouseEvent, scale: number = 1): Promise<boolean> {
+    this.mouseScales.push(scale);
     this.mouseEvents.push(event);
     this.onMouseEvent(event);
     return Promise.resolve(this.isMouseEnded);

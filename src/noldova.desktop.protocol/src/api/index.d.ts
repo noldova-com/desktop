@@ -5126,6 +5126,12 @@ export declare class WebViewDeclaration {
   public readonly hasInvalidSavedPageProfile: boolean;
 
   /**
+   * Whether two fingers that move apart on a Mac's trackpad magnify the
+   * module's pages.
+   */
+  public readonly magnify: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -5153,6 +5159,7 @@ export declare class WebViewDeclaration {
    * @param securityKeys Whether the module shows the person that a page waits
    * for a security key; `false` by default.
    * @param savedPageProfile The profile for saved web pages, or `null` by default.
+   * @param magnify Whether two fingers magnify the pages; `true` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -5170,7 +5177,7 @@ export declare class WebViewDeclaration {
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
     browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, videoButton?: boolean,
-    securityKeys?: boolean, savedPageProfile?: string | null);
+    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.

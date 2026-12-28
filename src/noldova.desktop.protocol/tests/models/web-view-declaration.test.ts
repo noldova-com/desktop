@@ -92,6 +92,18 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public magnifiesItsPagesUnlessItLeavesThatOff(): void {
+    const declaration = WebViewDeclaration.fromJson({ magnify: false });
+
+    Assert.isFalse(declaration.magnify);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"magnify\":false}", JSON.stringify(declaration.toJson()));
+    Assert.isTrue(WebViewDeclaration.fromJson({ magnify: true }).magnify);
+    Assert.isTrue(new WebViewDeclaration().magnify);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[]}", JSON.stringify(new WebViewDeclaration().toJson()));
+    Assert.areEqual("$.magnify", Assert.throws(() => WebViewDeclaration.fromJson({ magnify: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public saysWhetherItShowsThatAPageWaitsForASecurityKey(): void {
     const declaration = WebViewDeclaration.fromJson({ securityKeys: true });
 

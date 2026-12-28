@@ -222,6 +222,11 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.setZoomFactor(factor);
   }
 
+  public allowMagnify(maximum: number): void {
+    void this.page.setVisualZoomLevelLimits(1, maximum).catch(() => undefined);
+    void this.page.hostWebContents?.setVisualZoomLevelLimits(1, 1).catch(() => undefined);
+  }
+
   public setAudioMuted(isMuted: boolean): void {
     this.page.setAudioMuted(isMuted);
   }
@@ -238,9 +243,9 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.sendInputEvent({ type: event.type, keyCode: event.keyCode, modifiers: [...event.modifiers] });
   }
 
-  public async sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean> {
+  public async sendMouseEvent(event: IWebViewMouseEvent, scale: number = 1): Promise<boolean> {
     if (this.page.debugger.isAttached()) {
-      await this.page.debugger.sendCommand(Resources.dispatchMouseEventMethod, new WebViewMouseCommand(event, this.page.getZoomFactor()).toParams()).catch(() => undefined);
+      await this.page.debugger.sendCommand(Resources.dispatchMouseEventMethod, new WebViewMouseCommand(event, this.page.getZoomFactor() * scale).toParams()).catch(() => undefined);
       return true;
     }
     const held = event.type === Resources.mouseDownType ? [Resources.heldButtonModifiers[event.button]] : [];

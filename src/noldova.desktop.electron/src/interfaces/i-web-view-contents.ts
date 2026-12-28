@@ -64,11 +64,12 @@ export interface IWebViewContents {
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
   getZoomFactor(): number;
   setZoomFactor(factor: number): void;
+  allowMagnify(maximum: number): void;
   setAudioMuted(isMuted: boolean): void;
   findInPage(text: string, options: IFindInPageOptions): number;
   stopFindInPage(action: "clearSelection"): void;
   sendInputEvent(event: IWebViewKeyEvent): void;
-  sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean>;
+  sendMouseEvent(event: IWebViewMouseEvent, scale?: number): Promise<boolean>;
   readOrigin(): string;
   isKeyboardOnHost(): boolean;
   readFocusedFrame(): IWebViewMenuFrame | null;

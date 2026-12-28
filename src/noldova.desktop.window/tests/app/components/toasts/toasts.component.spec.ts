@@ -15,6 +15,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { CommandRun, Notification, NotificationAction, NotificationPost, NotificationSeverity, NotificationState, QualifiedName } from "@noldova/desktop.protocol";
 
 import { ToastsComponent } from "../../../../src/app/components/toasts/toasts.component";
+import { MomentaryNotificationService } from "../../../../src/app/services/momentary-notification.service";
 import { NotificationService } from "../../../../src/app/services/notification.service";
 import { ToastService } from "../../../../src/app/services/toast.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -164,6 +165,41 @@ describe("ToastsComponent", () => {
 
     expect(toasts(fixture)).toEqual([]);
     expect(notifications.calls).toEqual(["run notes.retry", "run notes.open"]);
+  });
+
+  it("runs the button of a notification shown only for the moment and closes it, in the look of the others", async () => {
+    const fixture = await renderAsync(toast(1, { actions: ["notes.retry"] }));
+    const momentary = TestBed.inject(MomentaryNotificationService);
+    momentary.show(new NotificationPost(QualifiedName.parse("notes.archived"), "archived", "Archived", null, NotificationSeverity.Warning, null,
+      [new NotificationAction("Undo", run("notes.undoArchive"))], null));
+    await fixture.whenStable();
+    const [kept, shown] = toasts(fixture).map(t => [...t.querySelectorAll("*")].map(u => u.className));
+
+    toasts(fixture)[1]?.querySelector<HTMLButtonElement>(".nol-toast-action")?.click();
+    await fixture.whenStable();
+
+    expect(shown).toEqual(kept);
+    expect(notifications.calls).toEqual(["run notes.undoArchive"]);
+    expect(toasts(fixture).map(t => t.dataset["notification"])).toEqual(["1"]);
+    expect(momentary.notifications()).toEqual([]);
+  });
+
+  it("keeps the notification its button's command shows in its place", async () => {
+    const fixture = await renderAsync();
+    const momentary = TestBed.inject(MomentaryNotificationService);
+    const archived = (title: string, actions: readonly NotificationAction[]): NotificationPost =>
+      new NotificationPost(QualifiedName.parse("notes.archived"), "archived", title, null, NotificationSeverity.Info, null, actions, null);
+    momentary.show(archived("Archived", [new NotificationAction("Undo", run("notes.undoArchive"))]));
+    await fixture.whenStable();
+    vi.spyOn(notifications, "runAsync").mockImplementation(() => {
+      momentary.show(archived("Restored", []));
+      return Promise.resolve(null);
+    });
+
+    toasts(fixture)[0]?.querySelector<HTMLButtonElement>(".nol-toast-action")?.click();
+    await fixture.whenStable();
+
+    expect(toasts(fixture).map(t => t.querySelector(".nol-toast-title")?.textContent)).toEqual(["Restored"]);
   });
 
   it("pauses a toast's timer while it is hovered or holds focus and resumes when both leave", async () => {

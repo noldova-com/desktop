@@ -76,6 +76,10 @@ export class WebViewHandle implements IOwnedWebView {
     this.pageWait = new WebViewPageWait(guest, isLast => host.checkPageAsync(this, isLast));
   }
 
+  public get anchorName(): string {
+    return `${Resources.webViewAnchorPrefix}${this.id}`;
+  }
+
   public get isClosed(): boolean {
     return this.isClosedValue;
   }

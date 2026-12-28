@@ -100,6 +100,7 @@ export interface IWindowPartContext {
   findWindowCommand(event: KeyboardEvent): string | null;
   keyOf(command: string): Signal<ICommandKey | null>;
   postNotificationAsync(post: NotificationPost): Promise<NotificationHandle>;
+  showMomentaryNotification(post: NotificationPost): () => void;
   openDocument(name: string, instance: string, title: string, options?: IDocumentOptions): void;
   keepDocument(name: string, instance: string): void;
   closeDocument(name: string, instance: string): void;

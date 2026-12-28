@@ -48,7 +48,7 @@ LICENSE file in the root directory of this source tree.
     </div>
   </ng-template>
   <ng-template #strip>
-    <div class="nol-tab-group-strip" role="tablist" (keydown)="onStripKey($event)">
+    <div class="nol-tab-group-strip" [class.nol-tab-group-strip-cut]="isStripCut()" role="tablist" (keydown)="onStripKey($event)">
       @for (tab of group().tabs; track tab.key; let index = $index) {
         @let label = labels.of(tab);
         <nol-place-menu #menu [place]="resources.tabMenu" [context]="{ tab: tab.key }" />
