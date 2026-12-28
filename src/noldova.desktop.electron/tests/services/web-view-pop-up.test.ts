@@ -97,6 +97,24 @@ export class WebViewPopUpTests {
   }
 
   @TestMethod
+  public async loadsItsFirstPageThoughTheEngineHoldsBackWhatIsSentOnceThatPageIsOnItsWay(): Promise<void> {
+    const harness = new PopUpHarness();
+    const target = harness.contents.debugger;
+    const popUp = harness.start();
+    const early = target.methods();
+    const held = Promise.withResolvers<unknown>();
+    for (const method of ["Page.enable", "Page.addScriptToEvaluateOnNewDocument", "Page.setInterceptFileChooserDialog", "Runtime.addBinding", "Target.setAutoAttach"])
+      target.replies.set(method, () => held.promise);
+
+    const answers: IWebViewRequestAnswer[] = [];
+    void popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in")).then(t => answers.push(t));
+    await Condition.waitAsync(() => answers.length > 0 || target.methods().length > early.length);
+
+    Assert.areEqual("false", answers.map(t => t.cancel).join(","), "A call sent after the page started holds the page.");
+    Assert.areEqual(String.empty, target.methods().slice(early.length).join(","));
+  }
+
+  @TestMethod
   public async allowsOnlyTheSitesItsOpenerAllowsAsTheyAreWhenItAsks(): Promise<void> {
     const harness = new PopUpHarness();
     const popUp = harness.start();

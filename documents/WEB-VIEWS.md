@@ -740,6 +740,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   The host never sends that event to the runtime part; the module must keep the site out of what a tool answers, so its window part mustn't pass it on.
   A stated limit: when a page is refused for another reason, such as a name that leads to an address on the person's network in a view opened to public pages, or a user name in its address, the pop-up stays open, empty or on the page before, with no word to the person or the module.
 - It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
+  The main process sends every call that sets the pop-up up at once, as the pop-up opens: once its first page is on its way, the engine holds back everything sent to it until that page's answer, so a later call would wait for the page that waits for it (#1670).
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
