@@ -28,6 +28,7 @@ import { TabFocusService } from "../../services/tab-focus.service.js";
 import { TabDragService } from "../../services/tab-drag.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
+import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 
 @Component({
@@ -44,9 +45,10 @@ export class DockComponent {
   private readonly appearance: AppearanceService = inject(AppearanceService);
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
 
   protected readonly resources: typeof Resources = Resources;
-  protected readonly surface: PanelSurface = PanelSurface.Shell;
+  protected readonly surface: Signal<PanelSurface> = computed(() => this.translucency.isFaded() ? PanelSurface.Clear : PanelSurface.Shell);
   protected readonly layout: LayoutService = inject(LayoutService);
   protected readonly labels: TabLabelService = inject(TabLabelService);
   protected readonly drag: TabDragService = inject(TabDragService);

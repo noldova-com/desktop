@@ -9,6 +9,9 @@
 import { Component, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
+import { SettingEntry, SettingsSnapshot } from "@noldova/desktop.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+
 import { DockComponent } from "../../../../src/app/components/dock/dock.component";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
@@ -16,10 +19,12 @@ import { Layout } from "../../../../src/app/models/layout/layout";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { ViewBadge } from "../../../../src/app/models/view-badge";
 import type { LayoutService } from "../../../../src/app/services/layout.service";
+import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
+import { SettingsFixture } from "../../../fixtures/settings.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { LayoutMetricsFixture } from "../../../fixtures/layout-metrics.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -126,6 +131,32 @@ describe("DockComponent", () => {
     expect(layout.layout().group(1)?.active).toEqual(LayoutFixture.search);
     expect(query("nol-sash")).not.toBeNull();
   });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it.each([DockSide.Left, DockSide.Right, DockSide.Bottom])(`paints nothing behind a collapsed dock's strip while the window is faded, as the opacity changes, and the window's color otherwise, in the ${theme.id} theme in ${mode} mode: %s`, async side => {
+        const setOpacityAsync = async (opacity: number): Promise<void> => {
+          bridge.responses.set("desktop.settings", {
+            payload: new SettingsSnapshot([SettingsFixture.windowOpacity], [new SettingEntry(SettingsFixture.windowOpacity.name, opacity, true)]).toJson()
+          });
+          await TestBed.inject(SettingsService).loadAsync();
+          fixture.detectChanges();
+          AppearanceFixture.apply(theme, mode);
+        };
+        const strip = (): string => getComputedStyle(DomFixture.present(query(".nol-dock-strip"))).backgroundColor;
+        const collapsed = Layout.createDefault(registry).openView(LayoutFixture.terminal, registry);
+        await renderAsync(side, collapsed.toggleDock(side));
+        const solid = AppearanceFixture.readColor(theme, mode, "window");
+        const seen: string[] = [];
+
+        for (const opacity of [100, 95, 0, 100]) {
+          await setOpacityAsync(opacity);
+          seen.push(strip());
+        }
+
+        expect(DomFixture.alphaOf(solid)).toBe(1);
+        expect(seen).toEqual([solid, "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", solid]);
+      });
 
   it("leaves the view a dialog shows out of its strip until the dialog closes", async () => {
     await renderAsync(DockSide.Left, Layout.createDefault(registry).openView(LayoutFixture.search, registry).toggleDock(DockSide.Left));
