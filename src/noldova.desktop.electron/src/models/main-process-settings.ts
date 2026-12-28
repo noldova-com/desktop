@@ -19,9 +19,10 @@ export class MainProcessSettings {
   public readonly isManyWindows: boolean;
   public readonly canBeTranslucent: boolean;
   public readonly isElevated: boolean;
+  public readonly offersWindowOpacity: boolean;
 
   public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows: boolean = false, canBeTranslucent: boolean = false,
-    isElevated: boolean = false) {
+    isElevated: boolean = false, offersWindowOpacity: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(platform, Resources.platformParameter);
     ArgumentException.throwIfNullOrWhitespace(windowIndexPath, Resources.windowIndexParameter);
     ArgumentException.throwIfNullOrWhitespace(preloadPath, Resources.preloadParameter);
@@ -32,17 +33,19 @@ export class MainProcessSettings {
     this.isManyWindows = isManyWindows;
     this.canBeTranslucent = canBeTranslucent;
     this.isElevated = isElevated;
+    this.offersWindowOpacity = offersWindowOpacity;
   }
 
   public static fromModule(moduleDirectory: string, platform: string, isManyWindows: boolean = false, canBeTranslucent: boolean = false,
-    isElevated: boolean = false): MainProcessSettings {
+    isElevated: boolean = false, offersWindowOpacity: boolean = false): MainProcessSettings {
     return new MainProcessSettings(
       platform,
       join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.windowIndexSegments),
       join(moduleDirectory, Resources.preloadFileName),
       isManyWindows,
       canBeTranslucent,
-      isElevated);
+      isElevated,
+      offersWindowOpacity);
   }
 
   public get windowUrl(): string {

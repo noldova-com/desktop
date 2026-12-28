@@ -236,4 +236,5 @@ await MainProcess.startAsync(
   ProductInfo.current.tray,
   ProductInfo.current.isManyWindows,
   !Object.isNull(ProductInfo.current.permissionsModule),
-  ShellSettings.isTrayIconOnByDefault(process.platform));
+  ShellSettings.isTrayIconOnByDefault(process.platform),
+  ProductInfo.current.hasWindowOpacity);

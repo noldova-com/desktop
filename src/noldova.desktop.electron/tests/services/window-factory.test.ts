@@ -133,7 +133,7 @@ export class WindowFactoryTests {
 
   @TestMethod
   @TestData("win32", "[\"acrylic\",\"none\"]", "[]")
-  @TestData("darwin", "[]", "[null,\"hud\",null]")
+  @TestData("darwin", "[]", "[\"hud\",null]")
   public async clearsTheWindowOverItsSystemMaterialWhileItsPageAsksForTranslucencyAndPaintsItAgainOnceItStops(platform: string, materials: string, vibrancies: string): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync(platform);
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -186,12 +186,15 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
-  @TestData("darwin", 100, "hud", "[null]")
-  @TestData("darwin", 60, null, "[]")
-  @TestData("win32", 100, null, "[]")
-  @TestData("linux", 100, null, "[]")
-  public async createsAMacOSWindowAtTheFullOpacityWithItsMaterialAndTakesItAwaySoItCanTurnTranslucent(platform: string, opacity: number, created: string | null, vibrancies: string): Promise<void> {
-    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, undefined, WindowFactoryTests.keeping(opacity));
+  @TestData("darwin", true, 100, "hud", "[null]")
+  @TestData("darwin", true, 60, null, "[]")
+  @TestData("darwin", false, 100, null, "[]")
+  @TestData("darwin", undefined, 100, null, "[]")
+  @TestData("win32", true, 100, null, "[]")
+  @TestData("linux", true, 100, null, "[]")
+  public async createsAMacOSWindowAtTheFullOpacityWithItsMaterialAndTakesItAwayOnlyForAnAppThatOffersWindowOpacity(platform: string, offered: boolean | undefined, opacity: number,
+    created: string | null, vibrancies: string): Promise<void> {
+    const electron = await WindowFactoryTests.startOfferingAsync(platform, offered, WindowFactoryTests.keeping(opacity));
 
     const window = MainProcessStartFixture.firstWindow(electron);
     Assert.areEqual(created, window.options.vibrancy ?? null);
@@ -217,7 +220,7 @@ export class WindowFactoryTests {
 
   @TestMethod
   public async keepsTheMaterialOfAMacOSWindowThatOpenedAtTheFullOpacityWhenItsPageTurnsTheBlurOff(): Promise<void> {
-    const electron = await MainProcessStartFixture.startReadyAsync("darwin");
+    const electron = await WindowFactoryTests.startOfferingAsync("darwin", true);
     const window = MainProcessStartFixture.firstWindow(electron);
     await MainProcessStartFixture.showAsync(electron, "darwin", window);
 
@@ -294,6 +297,10 @@ export class WindowFactoryTests {
     Assert.areEqual(JSON.stringify([`rejected Error: ${ClosedWhileLoadingWindow.message}`]), JSON.stringify(loads.map(t => t.status === "rejected" ? `${t.status} ${String(t.reason)}` : t.status)));
     Assert.isTrue(window.webContents.isDestroyed() && !window.isDestroyed(), "the page went as its window closed, before the window did");
     Assert.areEqual(JSON.stringify([]), JSON.stringify(lines));
+  }
+
+  private static startOfferingAsync(platform: string, offersWindowOpacity: boolean | undefined, files: FakeDeviceFiles = new FakeDeviceFiles()): Promise<FakeElectron> {
+    return MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, undefined, files, undefined, undefined, undefined, undefined, undefined, offersWindowOpacity);
   }
 
   private static keeping(opacity: number | string | null): FakeDeviceFiles {
