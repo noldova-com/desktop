@@ -35,26 +35,38 @@ export class SavedPageLocation {
   }
 
   public acceptsFolder(folder: string): boolean {
-    return (Object.isNull(this.folder) || this.folder === folder)
-      && (process.platform !== Resources.windowsPlatform || Resources.windowsDrivePathPattern.test(folder));
+    return (Object.isNull(this.folder) || this.folder === folder) && SavedPageLocation.isLocal(folder, process.platform);
+  }
+
+  public static isLocal(folder: string, platform: string): boolean {
+    return platform === Resources.windowsPlatform ? Resources.windowsDrivePathPattern.test(folder) : folder.startsWith(Resources.urlSeparator);
+  }
+
+  public static acceptsOwner(owner: bigint, user: number | undefined): boolean {
+    return Object.isUndefined(user) || owner === 0n || owner === BigInt(user);
+  }
+
+  public static acceptsIdentity(previous: string | null, identity: string, platform: string, folder: string, home: string): boolean {
+    if (Object.isNull(previous) || previous === identity || platform !== Resources.windowsPlatform)
+      return true;
+    const path = relative(home, folder);
+    return !isAbsolute(path) && path !== ".." && !path.startsWith(".." + sep);
   }
 
   public accept(folder: string, info: BigIntStats, isPage: boolean): boolean {
     const user = process.getuid?.();
-    if (!this.acceptsFolder(folder) || (!Object.isUndefined(user) && info.uid !== 0n && info.uid !== BigInt(user)))
+    if (!this.acceptsFolder(folder) || !SavedPageLocation.acceptsOwner(info.uid, user))
       return false;
     if (!isPage)
       return this.folder === folder;
     const identity = SavedPageLocation.identityOf(info);
-    if (!Object.isNull(this.restored) && process.platform === Resources.windowsPlatform && this.restored !== identity) {
-      const path = relative(homedir(), folder);
-      if (isAbsolute(path) || path === ".." || path.startsWith(".." + sep))
-        return false;
+    const accepted = SavedPageLocation.acceptsIdentity(this.restored, identity, process.platform, folder, homedir());
+    if (accepted) {
+      this.folder = folder;
+      this.identity = identity;
+      this.restored = null;
     }
-    this.folder = folder;
-    this.identity = identity;
-    this.restored = null;
-    return true;
+    return accepted;
   }
 
   public save(binding: string): JsonObject | null {
@@ -82,7 +94,7 @@ export class SavedPageLocation {
       return null;
     const url = reader.readString(Resources.pathField);
     const folder = reader.readString(Resources.folderField);
-    if (LaunchFile.addressOf(url) !== url || !isAbsolute(folder))
+    if (LaunchFile.addressOf(url) !== url)
       return null;
     const location = new SavedPageLocation(url, folder, reader.readString(Resources.savedIdentityField));
     if (!location.acceptsFolder(folder))

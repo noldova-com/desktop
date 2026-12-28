@@ -8,7 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import { link, mkdir, realpath, rename, stat, symlink, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -40,6 +40,23 @@ export class SavedPageFileTests {
     Assert.isTrue(page.access.admit(request));
     const ticket = page.access.issue(request);
     return page.serveAsync(new Request(url, { headers: { [Resources.savedPageTicket]: ticket ?? String.empty } }), waitAsync);
+  }
+
+  @TestMethod
+  public checksLocalFoldersOwnersAndReplacementBoundaries(): void {
+    Assert.isFalse(SavedPageLocation.isLocal("//server/share", "win32"));
+    Assert.isTrue(SavedPageLocation.isLocal("C:/work", "win32"));
+    Assert.isTrue(SavedPageLocation.isLocal("/work", "linux"));
+    Assert.isTrue(SavedPageLocation.acceptsOwner(1n, undefined));
+    Assert.isTrue(SavedPageLocation.acceptsOwner(0n, 2));
+    Assert.isTrue(SavedPageLocation.acceptsOwner(2n, 2));
+    Assert.isFalse(SavedPageLocation.acceptsOwner(1n, 2));
+    const home = join(tmpdir(), "person");
+    Assert.isTrue(SavedPageLocation.acceptsIdentity("1:2", "3:4", "linux", tmpdir(), home));
+    Assert.isTrue(SavedPageLocation.acceptsIdentity("1:2", "1:2", "win32", tmpdir(), home));
+    Assert.isTrue(SavedPageLocation.acceptsIdentity("1:2", "3:4", "win32", join(home, "pages"), home));
+    Assert.isFalse(SavedPageLocation.acceptsIdentity("1:2", "3:4", "win32", tmpdir(), home));
+    Assert.isFalse(SavedPageLocation.acceptsIdentity("1:2", "3:4", "win32", join(tmpdir(), "person-two"), home));
   }
 
   @TestMethod

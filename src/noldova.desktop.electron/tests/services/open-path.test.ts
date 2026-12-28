@@ -311,6 +311,9 @@ export class OpenPathTests {
     Assert.isTrue(take().startsWith('[{"address":"file:///two.xhtml","isStartup":false,"instance":"'));
     Assert.areEqual("[]", take());
     Assert.areEqual(1, electron.windows.length);
+    electron.app.emit("second-instance", {}, [...app, "two.xhtml"], OpenPathTests.FOLDER);
+    Assert.areEqual(1, electron.windows.length);
+    Assert.areEqual("[]", take());
     electron.app.emit("second-instance", {}, [...app, "notes.txt"], OpenPathTests.FOLDER);
     await Condition.waitAsync(() => electron.windows.length === 2);
     Assert.areEqual(resolve(OpenPathTests.FOLDER, "notes.txt"), await OpenPathTests.takeAsync(electron, 2, true));

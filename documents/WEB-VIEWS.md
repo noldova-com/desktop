@@ -1300,22 +1300,27 @@ The file is an object with sixteen optional fields: `methods`, each `{ "name": "
 ## Saved web pages
 
 From this computer, a saved web page can load only the file itself and pictures and styles from its own sibling `<name>_files` folder.
-It can load pictures and styles from the web as other pages do. Scripts and fonts stay blocked.
+It can load pictures and styles from the web as other pages do.
+Scripts and fonts stay blocked.
 Reloading or restoring a saved page can show new content at the same location after an editor replaces it.
 This relies on blocking scripts, including inline scripts, and limiting local resources to that page’s pictures and styles.
 
 The main process reads `savedPageProfile` from the installed module's `webViews.json`.
 Only the designated browser module can open, restore or choose files in that profile.
 Leaving out the field disables saved pages and keeps web links working.
-The build rejects a malformed profile key. If the installed declaration contains one, the host logs it once and disables saved pages.
-Profiles are created on demand. A valid key that differs from the view's profile is reported once when the first file opening is refused.
+The build rejects a malformed profile key.
+If the installed declaration contains one, the host logs it once and disables saved pages.
+Profiles are created on demand.
+A valid key that differs from the view's profile is reported once when the first file opening is refused.
 An app without a designated browser ignores the field.
 
 For a file opened from the system, the main process supplies the browser module with a display address containing just the file name and a new document instance as the third argument of `openBrowserLink`.
 Use that instance for one tab in the receiving window.
-An unused file offer expires after 30 seconds. When the system delivers several files together, each tab that takes its file restarts the timer for the remaining files in that delivery.
+An unused file offer expires after 30 seconds.
+When the system delivers several files together, each tab that takes its file restarts the timer for the remaining files in that delivery.
 Other deliveries keep their own timers.
-The id alone gives no access. The main process keeps the path and checks the tab, saved session and profile.
+The id alone gives no access.
+The main process keeps the path and checks the tab, saved session and profile.
 A module that ignores the instance cannot open the file.
 HTTP and HTTPS links still use the first two arguments.
 

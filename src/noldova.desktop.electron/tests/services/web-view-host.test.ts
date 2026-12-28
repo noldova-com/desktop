@@ -481,6 +481,8 @@ export class WebViewHostTests {
         throw new Error("Expected a saved page.");
       const pane = { name: "browser.pane", instance: link.instance ?? null };
       const guest = await harness.openAsync(restart ? "tab-1" : null, undefined, undefined, false, null, false, false, pane);
+      if (!exists)
+        guest.contents.loadFailure = new Error("File missing");
       await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
       await harness.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
       const url = guest.contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
@@ -520,8 +522,9 @@ export class WebViewHostTests {
         Assert.isTrue(await session.requestAsync(part));
         session.endRequest(guest.contents.id, part.id);
         if (!restart) {
-          guest.contents.emit("render-process-gone", {}, { reason: "crashed" });
+          await session.requestAsync({ ...request, url: web.address, id: 20 });
           Assert.isFalse(await session.requestAsync({ ...part, id: 19 }));
+          guest.contents.emit("render-process-gone", {}, { reason: "crashed" });
         }
       }
       if (restart) {
@@ -551,7 +554,7 @@ export class WebViewHostTests {
         Assert.areEqual(0, await next.filesAsync());
         return;
       }
-      await harness.removeAsync();
+      await harness.removeAsync({ profileKey: "workspace-1", entries: { addresses: [link.address] } });
       Assert.isFalse(await session.receiveAsync({ ...request, id: 18 }));
       Assert.isFalse(await session.sendHeadersAsync(request));
     }
@@ -578,8 +581,10 @@ export class WebViewHostTests {
       throw new Error("Expected a file navigation.");
     source.contents.show(original);
     const site = "https://example.com/";
-    if (behind)
+    if (behind) {
+      await harness.host.navigateAsync(1, "browser", "1", site, false, true, false, true);
       source.contents.show(site);
+    }
     if (closed)
       harness.host.close(1, "browser", "1");
     const copy = await harness.openAsync(null, undefined, undefined, false, "1");

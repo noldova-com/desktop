@@ -16,7 +16,6 @@ import { SavedPageLocation } from "../models/saved-page-location.js";
 import { Resources } from "../resources.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 
-// One instance per opening. A navigation can leave the page before Electron updates the frame's address.
 export class SavedPageAccess {
   public readonly address: string;
   private readonly base: string;
@@ -85,7 +84,6 @@ export class SavedPageAccess {
     else if (!own || !this.isOpen || !request.url.startsWith(this.base) || !Resources.savedPageParts.includes(request.resourceType)
       || WebViewFrameValues.readOne(() => Object.isNull(request.frame?.parent) && SavedPageLocation.pageOf(request.frame?.url ?? String.empty) === this.address) !== true)
       return false;
-    // Electron can end the history request and assign a new id to the redirected load.
     this.requests.set(request.id, request);
     return true;
   }

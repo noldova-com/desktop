@@ -57,7 +57,6 @@ export class SavedPageBatch {
       this.resetTimer();
   }
 
-  // The window opens tabs in order. Count idle time only since the last tab in this delivery took its file.
   private resetTimer(): void {
     this.timer?.abort();
     if (this.files.size === 0) {

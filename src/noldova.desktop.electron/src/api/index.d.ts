@@ -5757,6 +5757,11 @@ export interface IWebViewMouseEvent {
  */
 export interface IWebViewHistoryEntry extends NavigationEntry {
   /**
+   * The saved page record that the main process keeps with this entry in a protected session.
+   */
+  readonly savedPage?: JsonObject;
+
+  /**
    * Whether another site led the view to this address on this computer or its network, so a return to it counts as that site's request. Absent
    * for every other entry.
    */

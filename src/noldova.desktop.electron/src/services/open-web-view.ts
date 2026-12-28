@@ -779,7 +779,6 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.offeredFile = new SavedPageLocation(url);
   }
 
-  // A stopped reload can leave an older address in history. Only the newest access serves requests.
   private knowsFile(url: string | undefined): boolean {
     return !Object.isUndefined(url) && this.fileAddresses.has(SavedPageLocation.pageOf(url));
   }
@@ -920,7 +919,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const page = this.guest;
     const leaving = !isAllowed || Object.isNull(page) || isOvertaken() ? null : this.leavesAsync(page, url, policy, countsAsPress, OpenWebView.readMove(page, url));
     const leaves = this.leaveCount;
-    const allows = isAllowed && (Object.isNull(leaving) || await leaving);
+    const left = isAllowed && (Object.isNull(leaving) || await leaving);
+    const location = this.acceptsFile(url, policy) ? this.offeredFile : null;
+    const allows = left && (!url.startsWith(Resources.fileProtocol) || !Object.isNull(location));
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
@@ -935,11 +936,6 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.focus.noteStop(guest);
       }
       return OpenWebView.started();
-    }
-    const location = this.acceptsFile(url, policy) ? this.offeredFile : null;
-    if (url.startsWith(Resources.fileProtocol) && Object.isNull(location)) {
-      this.endLookup();
-      return this.answerRefusal(url, policy, WebViewReach.Refused);
     }
     this.loadedAsk = ask;
     this.isStarted = true;
@@ -967,7 +963,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (Object.isNull(behind) || guest.getURL().length > 0)
         void guest.loadURL(url, policy.lead?.form).catch(() => undefined);
       else
-        void this.loadOverAsync(guest, this.prepareFileHistory(guest, behind.leadTo(url)), url);
+        void this.loadOverAsync(guest, this.prepareFileHistory(guest, behind.leadTo(url), url)[0], url);
     });
     const failure = this.isAttached ? null : await this.attachAsync(guest);
     if (!Object.isNull(failure) && this.guest === guest)
@@ -2455,8 +2451,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     let answer: JsonObject | null;
     if (!Object.isNull(allowed) && !Object.isNull(saved)) {
       this.saved = null;
-      const history = this.prepareFileHistory(guest, saved.history);
-      const current = history.currentUrl ?? allowed;
+      const [history, current] = this.prepareFileHistory(guest, saved.history, allowed);
       this.committedUrl = current;
       this.restored = history.entries.map(t => t.url);
       this.isStarted = true;
@@ -2472,22 +2467,30 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.settleWaiting(waiting, answer);
   }
 
-  private prepareFileHistory(guest: IWebViewContents, history: WebViewHistory): WebViewHistory {
+  private prepareFileHistory(guest: IWebViewContents, history: WebViewHistory, url: string): readonly [WebViewHistory, string] {
     const location = this.offeredFile;
     const display = history.entries.find(t => Resources.savedPageDisplayPattern.test(t.url))?.url;
     if (Object.isUndefined(display))
-      return history;
+      return [history, url];
     const base = SavedPageLocation.pageOf(display);
     const page = this.startFile(guest, location?.display === base ? location : base);
-    // Without page state the engine restores each section as a separate document.
+    let current = url;
     const entries = history.entries.map((entry, index) => {
-      if (SavedPageLocation.pageOf(entry.url) !== base)
-        return entry.url.startsWith(Resources.fileProtocol) ? { url: Resources.blankPage, title: String.empty } : entry;
+      if (SavedPageLocation.pageOf(entry.url) !== base) {
+        if (!entry.url.startsWith(Resources.fileProtocol))
+          return entry;
+        if (index === history.index)
+          current = Resources.blankPage;
+        return { url: Resources.blankPage, title: String.empty };
+      }
       const address = index === history.index ? page.access.address : page.access.newHistoryAddress();
       this.fileAddresses.add(address);
-      return { url: address + SavedPageLocation.fragmentOf(entry.url), title: entry.title };
+      const target = address + SavedPageLocation.fragmentOf(entry.url);
+      if (index === history.index)
+        current = target;
+      return { url: target, title: entry.title };
     });
-    return new WebViewHistory(entries, history.index);
+    return [new WebViewHistory(entries, history.index), current];
   }
 
   private stayUnopened(guest: IWebViewContents, count: number): void {
@@ -2531,14 +2534,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const count = this.navigationCount;
     const url = kept.currentUrl;
     const wasFile = !Object.isUndefined(this.committedUrl) && this.knowsFile(this.committedUrl) && url === this.shownAddress(this.committedUrl);
-    const isRestorable = !Object.isNull(url) && (url === this.committedUrl || wasFile) && await this.reachAsync(url, policy) === WebViewReach.Reached
-      && (this.acceptsFile(url, policy) || this.permits(url, policy)) && !this.isClosed && this.guest === guest;
+    const isRestorable = !Object.isNull(url) && (wasFile
+      ? Object.isNull(this.offeredFile) || this.acceptsFile(url, policy.openingLocal(true, false))
+      : url === this.committedUrl && await this.reachAsync(url, policy) === WebViewReach.Reached && this.permits(url, policy))
+      && !this.isClosed && this.guest === guest;
     if (this.navigationCount !== count)
       return null;
     if (!isRestorable)
       return this.goToAsync(this.committedUrl, policy);
-    const history = this.prepareFileHistory(guest, kept);
-    const current = history.currentUrl ?? url;
+    const [history, current] = this.prepareFileHistory(guest, kept, url);
     this.committedUrl = current;
     this.restored = history.entries.map(t => t.url);
     return this.beginRestore(guest, history, current, scroll, policy);
@@ -2687,7 +2691,6 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.boxes.noteHistoryMove();
     this.startLoad(guest, true, () => {
       this.loadingPolicy = policy;
-      // A move between sections of the same document sends no new request.
       if (!Object.isNull(move) && previous.access.active && SavedPageLocation.pageOf(address) === previous.access.address
         && SavedPageLocation.pageOf(guest.getURL()) === previous.access.address) {
         move();
@@ -3417,7 +3420,6 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return {
       [Resources.addressField]: this.shownAddress(guest.getURL()),
       [Resources.titleField]: guest.getTitle(),
-      // A failed file commits a blank response. Keep the load pending until the failure event reaches the tab.
       [Resources.isLoadingField]: guest.isLoading() || this.file?.access.address === SavedPageLocation.pageOf(guest.getURL()) && this.file.hasFailure,
       [Resources.canGoBackField]: guest.canGoBack(),
       [Resources.canGoForwardField]: guest.canGoForward(),
