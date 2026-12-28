@@ -313,6 +313,35 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
+  @TestData(false, true, "#00000000")
+  @TestData(true, true, "#00000000")
+  @TestData(false, false, "#FFFFFF")
+  @TestData(true, false, "#FFFFFF")
+  public async keepsTheLatestSolidColorWhileTheWindowComesBackWhateverItsLookWasAsItWasMinimized(wasTranslucent: boolean, staysTranslucent: boolean, returned: string): Promise<void> {
+    const electron = await WindowFactoryTests.startOfferingAsync("darwin", true, WindowFactoryTests.keeping(60));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
+    WindowFactoryTests.paint(electron, "darwin", { translucent: wasTranslucent });
+
+    WindowFactoryTests.withTimers(() => {
+      window.change("minimize");
+      window.backgroundColors.length = 0;
+      WindowFactoryTests.paint(electron, "darwin", { translucent: true });
+      window.change("restore");
+      mock.timers.tick(100);
+      WindowFactoryTests.paint(electron, "darwin", { background: "#FFFFFF", translucent: staysTranslucent });
+      mock.timers.tick(199);
+      const returning = JSON.stringify(window.backgroundColors);
+      mock.timers.tick(1);
+      const back = window.backgroundColor;
+      mock.timers.tick(1000);
+
+      Assert.areEqual("[\"#181818\",\"#FFFFFF\"]", returning);
+      Assert.areEqual(JSON.stringify([returned, returned]), JSON.stringify([back, window.backgroundColor]));
+    });
+  }
+
+  @TestMethod
   @TestData("darwin", false)
   @TestData("win32", true)
   @TestData("linux", true)
