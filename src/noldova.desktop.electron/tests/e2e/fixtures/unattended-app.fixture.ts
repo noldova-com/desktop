@@ -32,12 +32,13 @@ export class UnattendedApp {
 
   public async runAsync(script: string, checkAsync: () => Promise<void>): Promise<void> {
     const file = path.join(this.root, "driver.cjs");
+    const quit = path.join(this.root, "quit.txt");
     await writeFile(file, UnattendedApp.formatDriver(script));
     const child = spawn(await readFile(path.resolve("_build", "development-app", "path.txt"), "utf8"), ["-r", file, path.resolve("_build", "development-package"),
       `--data-dir=${path.join(this.root, "data")}`, `--device-dir=${path.join(this.root, "device")}`, "--disable-gpu", "--disable-software-rasterizer",
       ...process.platform === "darwin" ? ["--use-mock-keychain"] : process.platform === "linux" ? ["--no-sandbox", "--open-sites-without-sandbox", "--password-store=basic"] : []], {
-      env: { ...process.env, DRIVER_ADDRESS: this.address, DRIVER_OTHER: this.other },
-      stdio: ["pipe", "pipe", "pipe"]
+      env: { ...process.env, DRIVER_ADDRESS: this.address, DRIVER_OTHER: this.other, DRIVER_QUIT: quit },
+      stdio: ["ignore", "pipe", "pipe"]
     });
     let output = String.empty;
     for (const stream of [child.stdout, child.stderr])
@@ -52,7 +53,7 @@ export class UnattendedApp {
         expect(output, "the driver's steps").not.toMatch(/^FAILED /m);
         await checkAsync();
       },
-      () => UnattendedApp.quitAsync(child, exited),
+      () => UnattendedApp.quitAsync(child, exited, quit),
       async () => {
         await Promise.race([closed, once(AbortSignal.timeout(UnattendedApp.OUTPUT_LIMIT), "abort")]);
         for (const stream of [child.stdout, child.stderr])
@@ -63,8 +64,8 @@ export class UnattendedApp {
       throw new AggregateError(failures, [...failures.map(t => t instanceof Error ? t.message : String(t)), "The app's output:", output].join("\n"));
   }
 
-  private static async quitAsync(child: ChildProcess, exited: Promise<unknown[]>): Promise<void> {
-    child.stdin?.end("end");
+  private static async quitAsync(child: ChildProcess, exited: Promise<unknown[]>, quit: string): Promise<void> {
+    await writeFile(quit, String.empty);
     const end = await Promise.race([exited, once(AbortSignal.timeout(UnattendedApp.QUIT_LIMIT), "abort").then(() => null)]);
     if (Object.isNull(end)) {
       child.kill("SIGKILL");
@@ -78,8 +79,9 @@ export class UnattendedApp {
   private static formatDriver(script: string): string {
     return `
 const { app, BrowserWindow, webContents } = require("electron");
+const { existsSync } = require("node:fs");
 const { setTimeout: pause } = require("node:timers/promises");
-const { DRIVER_ADDRESS: address, DRIVER_OTHER: other } = process.env;
+const { DRIVER_ADDRESS: address, DRIVER_OTHER: other, DRIVER_QUIT: quit } = process.env;
 const untilAsync = async (step, read) => {
   for (;;) {
     const value = await Promise.resolve().then(read).catch(() => undefined);
@@ -114,7 +116,13 @@ app.whenReady().then(async () => {
   ${script}
   process.stdout.write(\`STARTED \${JSON.stringify(started)}\n\`);
 }).catch(error => process.stdout.write(\`FAILED \${error.stack}\n\`));
-process.stdin.once("data", () => app.quit());
+const quitting = setInterval(() => {
+  if (existsSync(quit)) {
+    clearInterval(quitting);
+    process.stdout.write("QUITS\\n");
+    app.quit();
+  }
+}, 100);
 `;
   }
 }
