@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 
 export class PinchFixture {
-  public static async pinchAsync(mainProcess: MainProcessFixture, scaleFactor: number, x: number, y: number): Promise<void> {
+  public static async pinchAsync(mainProcess: MainProcessFixture, scaleFactor: number, x: number, y: number, frame: number = 0): Promise<void> {
     const { window } = mainProcess;
     const place = await window.locator("webview").first().boundingBox();
     if (Object.isNull(place))
@@ -22,12 +22,15 @@ export class PinchFixture {
       }, transform);
       await window.screenshot();
     };
-    const real = await mainProcess.application.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor);
-    const shown = await window.evaluate(() => devicePixelRatio);
+    const simulated = await mainProcess.application.evaluate(async ({ screen, webContents }, index) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      const ratio = await guest?.mainFrame.framesInSubtree.filter(Boolean)[index]?.executeJavaScript("devicePixelRatio");
+      return Number(ratio) / (guest?.getZoomFactor() ?? 1) / screen.getPrimaryDisplay().scaleFactor;
+    }, frame);
     const session = await window.context().newCDPSession(window);
     try {
       await moveAsync(`translate(${-place.x - x}px, ${-place.y - y}px)`);
-      await session.send("Input.synthesizePinchGesture", { x: 0, y: 0, scaleFactor: scaleFactor ** (shown / real), relativeSpeed: 400, gestureSourceType: "mouse" });
+      await session.send("Input.synthesizePinchGesture", { x: 0, y: 0, scaleFactor: scaleFactor ** simulated, relativeSpeed: 400, gestureSourceType: "mouse" });
     }
     finally {
       await moveAsync(String.empty);

@@ -111,7 +111,7 @@ function zoomOutByKeyAsync(mainProcess: MainProcessFixture): Promise<void> {
 }
 
 async function pinchAsync(mainProcess: MainProcessFixture, scaleFactor: number, x: number = inPage): Promise<void> {
-  await PinchFixture.pinchAsync(mainProcess, scaleFactor, x, 30);
+  await PinchFixture.pinchAsync(mainProcess, scaleFactor, x, 30, x === inFrame ? 1 : 0);
 }
 
 async function readViewAsync(mainProcess: MainProcessFixture, x: number = inPage): Promise<{ readonly scale: number; readonly x: number; readonly y: number }> {
