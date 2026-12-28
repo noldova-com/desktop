@@ -13,6 +13,7 @@ export class WebViewWheelSteps {
   private isNotched: boolean = false;
   private scale: number = 1;
   private time: number = 0;
+  private heard: number = 0;
   private way: number = 0;
   private size: number = 0;
   private rest: number = 0;
@@ -25,21 +26,24 @@ export class WebViewWheelSteps {
       this.start(turn, zoom);
     this.isNotched &&= this.isWhole(turn);
     const way = Math.sign(turn.down);
-    const size = Math.round(Math.abs(turn.down) * turn.ratio / this.scale);
+    const distance = Math.round(Math.abs(turn.down) * turn.ratio / this.scale);
+    const pause = turn.time - this.time;
+    const hasWaited = turn.time <= this.heard;
     const isBack = way === -this.way;
-    const isFresh = turn.isNew || this.isOwed || turn.time - this.time - turn.busy > Resources.wheelNotchPause;
-    const isWaiting = !this.isNotched && isBack && !this.isTurning && size < Resources.wheelNotchRise;
-    const isJoined = turn.isLate && !isFresh;
-    const isNotch = !isWaiting && (this.isNotched || isFresh || isBack !== this.isTurning || !isJoined && this.hasRisen(size));
+    const isFresh = turn.isNew || this.isOwed || !hasWaited && pause > Resources.wheelNotchPause;
+    const isWaiting = !this.isNotched && isBack && !this.isTurning && distance < Resources.wheelNotchRise;
+    const size = hasWaited && !isFresh ? distance / Math.max(1, Math.round(pause / Resources.wheelFrameTime)) : distance;
+    const isNotch = !isWaiting && (this.isNotched || isFresh || isBack !== this.isTurning || this.hasRisen(size));
     this.isOwed = isWaiting && isFresh;
-    if (isNotch || !isWaiting && !isJoined) {
+    if (!isWaiting) {
       this.isRising = isFresh || isBack !== this.isTurning || size > this.size;
       this.size = size;
     }
     this.isTurning = isWaiting;
     this.time = turn.time;
+    this.heard = turn.heard;
     this.way = way;
-    this.rest = isNotch || isWaiting ? 0 : this.rest + size;
+    this.rest = isNotch || isWaiting ? 0 : this.rest + distance;
     if (!isNotch && this.rest < Resources.wheelZoomDistance)
       return 0;
     this.rest %= Resources.wheelZoomDistance;

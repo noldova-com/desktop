@@ -5111,7 +5111,7 @@ export class OpenWebViewTests {
     harness.events.length = 0;
     const isHeard = contents.debugger.sent.some(t => String(Reflect.get(t.params, "expression")).endsWith("noldovaHoldWheel(true);"));
     for (const [down = 0, notches = 0] of isHeard ? [[-40, 1], [40, -1], [7, -0.2]] : [])
-      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches: notches / harness.open.zoom, ratio: harness.open.zoom, time: 1000, busy: 0, isLate: false, isNew: Math.abs(notches) === 1 }) });
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches: notches / harness.open.zoom, ratio: harness.open.zoom, time: 1000, heard: 1000, isNew: Math.abs(notches) === 1 }) });
 
     Assert.areEqual(expected, harness.describe());
     Assert.areEqual(platform === "darwin" && input.length > 0, isHeard);

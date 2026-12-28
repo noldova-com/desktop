@@ -91,7 +91,7 @@ export class WebViewWheelStepsTests {
   public countsTheSameDistanceAtEveryZoomAndOnEveryScreen(zoom: number): void {
     const counted = [1, 2].map(screen => {
       const steps = new WebViewWheelSteps();
-      return WebViewWheelStepsTests.DRAG.map((t, index) => steps.count({ down: t / zoom, notches: Math.trunc(-3 * t / zoom) / 120, ratio: zoom * screen, time: index * 16, busy: 0, isLate: false, isNew: index === 0 }, zoom));
+      return WebViewWheelStepsTests.DRAG.map((t, index) => steps.count({ down: t / zoom, notches: Math.trunc(-3 * t / zoom) / 120, ratio: zoom * screen, time: index * 16, heard: index * 16, isNew: index === 0 }, zoom));
     });
 
     Assert.areEqual("0,5,9|0,5,9", counted.map(t => t.flatMap((step, index) => step === 0 ? [] : [index]).join(",")).join("|"));
@@ -101,7 +101,7 @@ export class WebViewWheelStepsTests {
   public goesOnCountingTheSameWhileItsStepsZoomThePage(): void {
     let zoom = 1;
     const told = WebViewWheelStepsTests.DRAG.flatMap((t, index) => {
-      const step = this.steps.count({ down: t / zoom, notches: -3 * t / zoom / 120, ratio: zoom * 2, time: index * 16, busy: 0, isLate: false, isNew: index === 0 }, zoom);
+      const step = this.steps.count({ down: t / zoom, notches: -3 * t / zoom / 120, ratio: zoom * 2, time: index * 16, heard: index * 16, isNew: index === 0 }, zoom);
       zoom = step === 0 ? zoom : zoom === 1 ? 0.9 : 0.8;
       return step === 0 ? [] : [index];
     });
@@ -122,38 +122,29 @@ export class WebViewWheelStepsTests {
   }
 
   @TestMethod
-  public takesOneStepForATurnThatABusyPageHeardLate(): void {
-    Assert.areEqual("-1,-1,0,0", this.countAll("5,340,5,5", 16));
+  @TestData(17, 17, 0)
+  @TestData(17, 17, 80)
+  @TestData(40, 40, 0)
+  @TestData(50, 50, 0)
+  @TestData(70, 70, 0)
+  @TestData(17, 33, 0)
+  public zoomsAsFarOnABusyOrSlowPageAsOnALightOne(frame: number, next: number, busy: number): void {
+    const spin = Array.from({ length: 70 }, (_, index) => Math.round(25 * 0.96 ** index));
+
+    Assert.areEqual("2,6", [WebViewWheelStepsTests.HARD, spin].map(t => this.scroll(t, [frame, next], busy)).join(","));
   }
 
   @TestMethod
-  @TestData(0, 16)
-  @TestData(60, 12)
-  @TestData(80, 11)
-  public zoomsNoFurtherOnAPageThatIsBusyAfterEachStep(busy: number, least: number): void {
-    const spin = Array.from({ length: 120 }, (_, index) => Math.round(48 * 0.97 ** index));
-    const slow = Array.from({ length: 8 * 15 }, (_, index) => index % 15 < 4 ? 1 : 0);
-    const spun = this.scroll(spin, busy);
+  @TestData(17, 17, 0, "5,8")
+  @TestData(17, 17, 80, "5,6")
+  @TestData(40, 40, 0, "5,8")
+  @TestData(50, 50, 0, "5,8")
+  @TestData(70, 70, 0, "5,4")
+  @TestData(17, 33, 0, "5,8")
+  public stepsForEachNotchOnABusyOrSlowPageUnlessTheyFollowTooFast(frame: number, next: number, busy: number, expected: string): void {
+    const counted = [[5, 10], [8, 7]].map(([notches = 0, pause = 0]) => Array.from({ length: notches * pause }, (_, index) => index % pause < 4 ? 5 : 0));
 
-    Assert.areEqual(2, this.scroll(WebViewWheelStepsTests.HARD, busy));
-    Assert.areEqual(8, this.scroll(slow, busy));
-    Assert.isTrue(spun >= least && spun <= 16, String(spun));
-  }
-
-  @TestMethod
-  @TestData(17, "8,8,8")
-  @TestData(40, "7,8,8")
-  @TestData(50, "7,8,8")
-  public stepsForEachNotchOnAPageThatAlwaysDrawsSlowlyOnceItsPaceIsKnown(frame: number, expected: string): void {
-    const soft = [7, 9, 12].map(t => Array.from({ length: 8 * t }, (_, index) => index % t < 4 ? 5 : 0));
-
-    Assert.areEqual(expected, soft.map(t => this.scroll(t, 0, frame)).join(","));
-    Assert.areEqual(2, this.scroll(WebViewWheelStepsTests.HARD, 0, frame));
-  }
-
-  @TestMethod
-  public zoomsNoFurtherForAHardNotchOnAPageThatDrawsLessOftenThanItsQuietLasts(): void {
-    Assert.areEqual(2, this.scroll(WebViewWheelStepsTests.HARD, 0, 60));
+    Assert.areEqual(expected, counted.map(t => this.scroll(t, [frame, next], busy)).join(","));
   }
 
   @TestMethod
@@ -162,14 +153,14 @@ export class WebViewWheelStepsTests {
   @TestData(1.1)
   @TestData(4.5)
   public stepsOnceForEachNotchOfAMouseWheelHoweverFarItScrolls(zoom: number): void {
-    const counted = [4, 4, 4, 40, 104].map((t, index) => this.steps.count({ down: t / zoom, notches: Math.trunc(-120 / zoom) / 120, ratio: zoom, time: index * 16, busy: 0, isLate: false, isNew: index === 0 }, zoom));
+    const counted = [4, 4, 4, 40, 104].map((t, index) => this.steps.count({ down: t / zoom, notches: Math.trunc(-120 / zoom) / 120, ratio: zoom, time: index * 16, heard: index * 16, isNew: index === 0 }, zoom));
 
     Assert.areEqual("-1,-1,-1,-1,-1", counted.join(","));
   }
 
   @TestMethod
   public goesOnStepsByNotchesWhileThePageStillHasTheZoomBeforeTheLastStep(): void {
-    const counted = [[1, 1], [1, 1.1], [1.1, 1.25]].map(([page = 1, zoom = 1], index) => this.steps.count({ down: 40 / page, notches: Math.trunc(-120 / page) / 120, ratio: page * 2, time: index * 16, busy: 0, isLate: false, isNew: index === 0 }, zoom));
+    const counted = [[1, 1], [1, 1.1], [1.1, 1.25]].map(([page = 1, zoom = 1], index) => this.steps.count({ down: 40 / page, notches: Math.trunc(-120 / page) / 120, ratio: page * 2, time: index * 16, heard: index * 16, isNew: index === 0 }, zoom));
 
     Assert.areEqual("-1,-1,-1", counted.join(","));
   }
@@ -180,32 +171,30 @@ export class WebViewWheelStepsTests {
   }
 
   private count(down: number, time: number, isNew: boolean): number {
-    return this.steps.count({ down, notches: -3 * down / 120, ratio: 1, time, busy: 0, isLate: false, isNew }, 1);
+    return this.steps.count({ down, notches: -3 * down / 120, ratio: 1, time, heard: time, isNew }, 1);
   }
 
   private countAll(sizes: string, pause: number): string {
     return sizes.split(",").map((t, index) => this.count(Number(t), index * pause, index === 0) + 0).join(",");
   }
 
-  private scroll(sizes: readonly number[], busy: number, frame: number = 17): number {
+  private scroll(sizes: readonly number[], [frame, next]: readonly [number, number], busy: number): number {
     const page = new FakeWheelPage();
     const steps = new WebViewWheelSteps();
     page.hold(true);
     let left = sizes.map((down, index) => ({ down, time: 1000 + index * 17 })).filter(t => t.down > 0);
-    let at = 1000;
+    let sent: typeof left = [];
     let told = 0;
-    while (left.length > 0) {
-      page.block(at);
-      const heard = left.filter(t => t.time <= at);
-      left = left.slice(heard.length);
-      const zoom = 1.1 ** told;
-      const down = heard.reduce((sum, t) => sum + t.down, 0) / zoom;
-      if (down > 0)
-        page.turn(heard.at(-1)?.time ?? at, { deltaY: down, wheelDeltaY: -3 * down });
-      page.draw();
-      at += frame;
-      if (down === 0)
+    for (let at = 1000, round = 0; left.length + sent.length > 0; at += round % 2 === 0 ? frame : next) {
+      round += 1;
+      const [first, ...rest] = [...sent, ...left.filter(t => t.time < at)];
+      left = left.filter(t => t.time >= at);
+      sent = rest.length === 0 ? [] : [{ down: rest.reduce((sum, t) => sum + t.down, 0), time: rest.at(-1)?.time ?? at }];
+      if (Object.isUndefined(first))
         continue;
+      const zoom = 1.1 ** told;
+      page.block(at);
+      page.turn(first.time, { deltaY: first.down / zoom, wheelDeltaY: -3 * first.down / zoom });
       const turn: IWebViewWheelTurn = JSON.parse(page.told.at(-1) ?? String.empty);
       if (steps.count(turn, zoom) === 0)
         continue;
@@ -223,7 +212,6 @@ export class WebViewWheelStepsTests {
     return WheelRecording.read(name).flatMap(({ time, down, hasCmd, isFree }) => {
       if (time - last > Resources.wheelZoomEndTime)
         page.rest();
-      page.pass(time);
       last = time;
       const heard = page.told.length;
       page.turn(time, { deltaY: down, wheelDeltaY: -3 * down, metaKey: hasCmd, cancelable: isFree });
