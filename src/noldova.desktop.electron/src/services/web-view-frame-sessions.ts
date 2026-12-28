@@ -10,7 +10,9 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import type { IWebViewMagnifyMove } from "../interfaces/i-web-view-magnify-move.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
+import type { IWebViewPlace } from "../interfaces/i-web-view-place.js";
 import type { IWebViewSwipeMove } from "../interfaces/i-web-view-swipe-move.js";
 import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
@@ -30,7 +32,7 @@ export class WebViewFrameSessions {
   private readonly printGuard: WebViewPrintGuard;
   private readonly log: (text: string) => void;
   private readonly historyScript: string | null;
-  private readonly hasSwipes: boolean;
+  private readonly tracksFrames: boolean;
   private readonly sessions: Set<string> = new Set();
   private readonly pdfViewers: Set<string> = new Set();
   private readonly workers: Map<string, string> = new Map();
@@ -38,13 +40,13 @@ export class WebViewFrameSessions {
   private readonly room: WebViewFrameRoom = new WebViewFrameRoom();
   private takesFiles: boolean = false;
 
-  public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void, historyScript: string | null = null, hasSwipes: boolean = false) {
+  public constructor(view: string, privacyGuard: WebViewPrivacyGuard, printGuard: WebViewPrintGuard, log: (text: string) => void, historyScript: string | null = null, tracksFrames: boolean = false) {
     this.view = view;
     this.privacyGuard = privacyGuard;
     this.printGuard = printGuard;
     this.log = log;
     this.historyScript = historyScript;
-    this.hasSwipes = hasSwipes;
+    this.tracksFrames = tracksFrames;
   }
 
   public get isEmpty(): boolean {
@@ -82,6 +84,10 @@ export class WebViewFrameSessions {
 
   public keepsSidewaysAsync(guest: IWebViewContents, move: IWebViewSwipeMove, since: number): Promise<boolean> {
     return this.room.keepsAsync(guest, move, since);
+  }
+
+  public findPlaceAsync(guest: IWebViewContents, move: IWebViewMagnifyMove): Promise<IWebViewPlace | null> {
+    return this.room.findPlaceAsync(guest, move);
   }
 
   public get holdsPdf(): boolean {
@@ -206,7 +212,7 @@ export class WebViewFrameSessions {
       return;
     void WebViewFileRule.refuseDropsOnPageAsync(guest, t => this.noteDrops(t), id, this.takesFiles, session);
     const parent = frame[Resources.parentIdField];
-    const shown = this.hasSwipes ? this.room.show(id, Object.isString(parent) ? parent : null, session ?? String.empty) : null;
+    const shown = this.tracksFrames ? this.room.show(id, Object.isString(parent) ? parent : null, session ?? String.empty) : null;
     if (!Object.isNull(this.historyScript))
       void WebViewHistoryPress.hearFrameAsync(guest, id, session).then(t => Object.isNull(shown) ? undefined : this.room.note(shown, t)).catch((error: unknown) => this.noteUnheard(String(error)));
   }

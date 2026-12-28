@@ -505,6 +505,78 @@ export class Resources {
     leave();
   };
 })();`;
+  public static readonly magnifyMaximum: number = 4;
+  public static readonly magnifyDistance: number = 100;
+  public static readonly magnifyEndTime: number = 200;
+  public static readonly pageScaleMethod: string = "Emulation.setPageScaleFactor";
+  public static readonly pageScaleField: string = "pageScaleFactor";
+  public static readonly turnField: string = "turn";
+  public static readonly scaleField: string = "scale";
+  public static readonly shownField: string = "shown";
+  public static readonly magnifyScript: string = `(() => {
+  const { visualViewport: view } = globalThis;
+  let last = -Infinity;
+  let isNew = false;
+  let grip = null;
+  let shown = 1;
+  const tellShown = () => {
+    if (view.scale === shown)
+      return;
+    shown = view.scale;
+    globalThis.noldovaNoteHistory?.(JSON.stringify({ shown }));
+  };
+  if (parent === self) {
+    view.addEventListener("resize", tellShown);
+    addEventListener("pageshow", tellShown);
+    requestAnimationFrame(tellShown);
+  }
+  const findScale = () => {
+    try {
+      return top.visualViewport.scale;
+    }
+    catch {
+      return undefined;
+    }
+  };
+  globalThis.noldovaFindPlace = (frame, x, y) => {
+    const { left, top, width, height } = frame.getBoundingClientRect();
+    const { paddingLeft, paddingTop } = getComputedStyle(frame);
+    return {
+      x: left + (frame.clientLeft + parseFloat(paddingLeft) + x) * width / frame.offsetWidth,
+      y: top + (frame.clientTop + parseFloat(paddingTop) + y) * height / frame.offsetHeight
+    };
+  };
+  globalThis.noldovaHoldView = (x, y) => {
+    grip = { x: x + scrollX, y: y + scrollY, left: (x - view.offsetLeft) * view.scale, top: (y - view.offsetTop) * view.scale };
+  };
+  globalThis.noldovaPlaceView = scale => {
+    const { documentElement: root } = document;
+    if (root === null)
+      return;
+    const { left, top } = root.getBoundingClientRect();
+    const { direction, writingMode } = getComputedStyle(root);
+    const place = {
+      scrollMargin: \`\${top + scrollY - grip.y + grip.top / scale}px 0px 0px \${left + scrollX - grip.x + grip.left / scale}px\`, scrollPadding: "0px", scrollSnapType: "none"
+    };
+    const placed = root.animate([place, place], 1000);
+    placed.pause();
+    root.scrollIntoView({ block: writingMode.endsWith("-rl") ? "end" : "start", inline: direction === "rtl" ? "end" : "start", behavior: "instant" });
+    placed.cancel();
+  };
+  addEventListener("wheel", event => {
+    if (!event.isTrusted || !event.ctrlKey)
+      return;
+    isNew ||= event.timeStamp - last > ${Resources.magnifyEndTime};
+    last = event.timeStamp;
+    const scale = findScale();
+    setTimeout(() => {
+      if (event.defaultPrevented)
+        return;
+      globalThis.noldovaNoteHistory?.(JSON.stringify({ turn: event.deltaY, scale, x: event.clientX, y: event.clientY, isNew, isInner: parent !== self }));
+      isNew = false;
+    });
+  }, { capture: true, passive: true });
+})();`;
   public static readonly getFrameOwnerMethod: string = "DOM.getFrameOwner";
   public static readonly isTakenField: string = "isTaken";
   public static readonly historyButtons: ReadonlyMap<string, WebViewAction> = new Map([["back", WebViewAction.Back], ["forward", WebViewAction.Forward]]);
@@ -1223,6 +1295,8 @@ export class Resources {
   let isFree = false;
   const places = new WeakMap();
   const roots = new WeakSet();
+  const { visualViewport: view } = globalThis;
+  let viewedAt = -Infinity;
   const remember = (element, at) => places.set(element, { left: element.scrollLeft, at });
   const hasMoved = (element, since) => {
     const isElsewhere = element.scrollLeft !== (places.get(element)?.left ?? 0);
@@ -1235,6 +1309,7 @@ export class Resources {
     if (element instanceof Element)
       hasMoved(element, Infinity);
   };
+  const hasView = (delta, since) => viewedAt >= since || (delta < 0 ? view.offsetLeft >= 1 : view.offsetLeft < innerWidth * (1 - 1 / view.scale) - 1);
   const watch = path => {
     for (const root of path.filter(t => t instanceof ShadowRoot && !roots.has(t))) {
       roots.add(root);
@@ -1249,6 +1324,8 @@ export class Resources {
     const isRoot = element === document.scrollingElement;
     const room = element.scrollWidth - element.clientWidth;
     const isScroller = isRoot ? !["hidden", "clip"].includes(overflowX) : ["auto", "scroll"].includes(overflowX);
+    if (isRoot && hasView(delta, since))
+      return true;
     if (overscrollBehaviorX !== "auto" && (isRoot || isScroller || element === document.body))
       return true;
     const start = direction === "rtl" ? element.scrollLeft + room : element.scrollLeft;
@@ -1261,6 +1338,7 @@ export class Resources {
     return false;
   };
   addEventListener("scroll", noteScroll, { capture: true, passive: true });
+  view.addEventListener("scroll", () => { viewedAt = Date.now(); }, { passive: true });
   addEventListener("pointerover", event => watch(event.composedPath()), { capture: true, passive: true });
   addEventListener("wheel", event => {
     if (!event.isTrusted || event.ctrlKey || event.deltaX === 0 && event.deltaY === 0)
@@ -2802,10 +2880,14 @@ export class Resources {
   };`;
   }
 
+  private static formatShownPoint(x: number, y: number): string {
+    return `visualViewport.offsetLeft + ${x} / visualViewport.scale, visualViewport.offsetTop + ${y} / visualViewport.scale`;
+  }
+
   public static formatVideoMoveScript(x: number, y: number): string {
     return `(() => {
   ${Resources.mediaFindScript}
-  const video = find(document, ${x}, ${y});
+  const video = find(document, ${Resources.formatShownPoint(x, y)});
   return video?.ownerDocument.defaultView?.noldovaMoveVideo?.(video) === true;
 })()`;
   }
@@ -2813,7 +2895,7 @@ export class Resources {
   public static formatMediaScript(x: number, y: number, action: string): string {
     return `(() => {
   ${Resources.mediaFindScript}
-  const media = find(document, ${x}, ${y});
+  const media = find(document, ${Resources.formatShownPoint(x, y)});
   if (media === null)
     return false;
   switch (${JSON.stringify(action)}) {
@@ -4824,6 +4906,22 @@ export class Resources {
 
   public static formatHoldWheel(isHeld: boolean): string {
     return `${Resources.wheelScript}\nnoldovaHoldWheel(${isHeld});`;
+  }
+
+  public static formatHoldView(x: number, y: number): string {
+    return `noldovaHoldView(${x}, ${y})`;
+  }
+
+  public static formatPlaceView(scale: number): string {
+    return `noldovaPlaceView(${scale})`;
+  }
+
+  public static formatFindPlace(x: number, y: number): string {
+    return `function() { return globalThis.noldovaFindPlace(this, ${x}, ${y}); }`;
+  }
+
+  public static formatWebViewNotMagnified(view: string, reason: string): string {
+    return `Web view ${view} doesn't magnify its page: ${reason}`;
   }
 
   public static formatWebViewWheelNotHeard(view: string, reason: string): string {

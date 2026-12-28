@@ -2134,7 +2134,7 @@ export class OpenWebViewTests {
       results.push(`${platform} ${domain.join(",")} ${harness.presses.join(",")} ${methods.filter(t => t === "Page.getFrameTree").length}`);
     }
 
-    Assert.areEqual("linux Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
+    Assert.areEqual("linux Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
   }
 
   @TestMethod
@@ -2146,7 +2146,7 @@ export class OpenWebViewTests {
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
     Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaTakeAccessKey"));
-    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -5192,6 +5192,46 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("darwin", "", "2 1|2,1")
+  @TestData("darwin", "an agent's input", "1 1|1")
+  @TestData("darwin", "a module without it", "1 1|")
+  @TestData("linux", "", "1 1|")
+  public async magnifiesThePageWithTwoFingersOnAMacAndGoesBackWithTheKeyThatResetsTheZoom(platform: string, other: string, expected: string): Promise<void> {
+    const declaration = other === "a module without it" ? WebViewDeclaration.fromJson({ magnify: false }) : OpenWebViewTests.HISTORY;
+    const harness = await new OpenWebViewHarness(declaration, platform).startAsync();
+    const { contents, open } = harness;
+    if (other === "an agent's input")
+      await open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
+    const press = (): void => open.deliverPress(OpenWebViewTests.press("mouseDown"));
+
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2, scale: 1, x: 60, y: 40, isNew: true, isInner: false }) });
+    press();
+    contents.prevent("before-input-event", { ...OpenWebViewTests.input("0", "Digit0", platform !== "darwin"), meta: platform === "darwin" });
+    press();
+
+    const scales = contents.debugger.sent.filter(t => t.method === "Emulation.setPageScaleFactor").map(t => String(Reflect.get(t.params, "pageScaleFactor")));
+    Assert.areEqual(expected, `${contents.mouseScales.join(" ")}|${scales.join(",")}`);
+  }
+
+  @TestMethod
+  public async magnifiesAroundThePlaceOfAPinchInAFrameWhereThePageShowsIt(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    await OpenWebViewTests.showFramesAsync(harness);
+    const page = harness.contents.debugger;
+    page.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { x: 160, y: 240 } } }));
+    page.sent.splice(0);
+
+    page.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2, x: 60, y: 40, isNew: true, isInner: true }) }, "other");
+    await OpenWebViewTests.drainAsync();
+
+    const read = (method: string, field: string): string => page.sent.filter(t => t.method === method).map(t => String(Reflect.get(t.params, field))).join("|");
+    Assert.areEqual("child", read("DOM.getFrameOwner", "frameId"));
+    Assert.areEqual("function() { return globalThis.noldovaFindPlace(this, 60, 40); }", read("Runtime.callFunctionOn", "functionDeclaration"));
+    Assert.areEqual("noldovaHoldView(160, 240)|noldovaPlaceView(2)", read("Runtime.evaluate", "expression"));
+    Assert.areEqual("2", read("Emulation.setPageScaleFactor", "pageScaleFactor"));
+  }
+
+  @TestMethod
   public async opensAPageOfAnotherHostAtItsHostsZoomAndResetsToTheUsual(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const zooms: number[] = [];
@@ -5497,7 +5537,7 @@ export class OpenWebViewTests {
     const menus = harness.events.filter(t => t.kind === WebViewEventKind.ContextMenu).map(t => JsonReader.fromValue(t.details).readObject("menu"));
     Assert.areEqual("1,5", menus.map(t => t.readInteger("x")).join(","));
     Assert.isFalse(isPlayed);
-    Assert.areEqual(1, harness.contents.isolated.filter(t => t.startsWith("noldova.media ") && t.includes("find(document, 6, 8)")).length);
+    Assert.areEqual(1, harness.contents.isolated.filter(t => t.startsWith("noldova.media ") && t.includes("find(document, visualViewport.offsetLeft + 6 / visualViewport.scale, visualViewport.offsetTop + 8 / visualViewport.scale)")).length);
   }
 
   @TestMethod
