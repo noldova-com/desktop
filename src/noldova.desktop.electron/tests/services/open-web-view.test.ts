@@ -6176,6 +6176,59 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("GET", "POST", 1)
+  @TestData("POST", "GET", 0)
+  public async asksAlsoWhileTheErrorPageOfAFormThatFailedToLoadStillLoads(before: string, method: string, expected: number): Promise<void> {
+    const harness = await OpenWebViewTests.openFormPageAsync();
+    const url = "https://example.com/sent";
+    await harness.open.judgeRequestAsync({ id: 1, url: "https://example.com/before", resourceType: "mainFrame", method: before });
+    harness.contents.show("https://example.com/before");
+    harness.contents.emit("did-stop-loading");
+    harness.contents.isFormPage = method === "POST";
+    await harness.open.judgeRequestAsync({ id: 2, url, resourceType: "mainFrame", method });
+    harness.contents.loading = true;
+    harness.contents.url = url;
+    harness.contents.emit("did-fail-load", {}, -102, "ERR_CONNECTION_REFUSED", url, true);
+
+    const answer = await harness.open.actAsync(WebViewAction.Reload, undefined, true);
+
+    Assert.areEqual("Started", String(answer?.["kind"]));
+    Assert.areEqual(expected, harness.boxes.length);
+    Assert.areEqual("reload", harness.contents.calls.join(","));
+  }
+
+  @TestMethod
+  @TestData("POST", false, false, "Started", "stop,reload", 1)
+  @TestData("POST", true, true, "Started", "stop,reload", 1)
+  @TestData("POST", true, false, "NoHistory", "", 0)
+  @TestData("GET", false, false, "Started", "reload", 0)
+  @TestData("GET", true, false, "Started", "reload", 0)
+  public async stopsAnotherPagesLoadBeforeItAsksToSendTheFormOfThePageThatStillShows(method: string, isControlled: boolean, isPersons: boolean, kind: string, calls: string,
+    expected: number): Promise<void> {
+    const harness = await OpenWebViewTests.openFormPageAsync();
+    const url = "https://example.com/sent";
+    harness.contents.isFormPage = method === "POST";
+    await harness.open.judgeRequestAsync({ id: 1, url, resourceType: "mainFrame", method });
+    harness.contents.show(url);
+    harness.contents.emit("did-stop-loading");
+    harness.contents.emit("did-start-navigation", { url: "https://example.com/next", isMainFrame: true, isSameDocument: false });
+    harness.contents.loading = true;
+    harness.contents.stop = () => {
+      harness.contents.calls.push("stop");
+      harness.contents.loading = false;
+      harness.contents.emit("did-stop-loading");
+    };
+    await harness.open.setControlledAsync(isControlled);
+
+    const answer = await harness.open.actAsync(WebViewAction.Reload, undefined, isPersons);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(kind, String(answer?.["kind"]));
+    Assert.areEqual(expected, harness.boxes.length);
+    Assert.areEqual(calls, harness.contents.calls.join(","));
+  }
+
+  @TestMethod
   @TestData(false, false, "Started", 1)
   @TestData(true, false, "NoHistory", 0)
   @TestData(true, true, "Started", 1)

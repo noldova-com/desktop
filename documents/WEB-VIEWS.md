@@ -1716,7 +1716,9 @@ The engine starts nothing for such a reload, so the host asks the person in the 
 - The data goes to the site only after **Send again**, and once.
   After Cancel, and when the page, its address or its rule has changed or the page has gone out of sight while the box was open, nothing is sent and the page stays as it is.
 - The person's own Reload always asks, and so does one from the runtime part, as after the person takes a view over from an agent; both return `Started` while the box is open.
-- A runtime part's Reload while an agent controls the view asks nobody and sends nothing; it returns `NoHistory`.
+  It asks also while the engine's page for a load that just failed still comes in.
+  When another page's load is still under way, such as a slow link's, Reload stops that load and then asks.
+- A runtime part's Reload while an agent controls the view asks nobody, sends nothing and lets another page's load go on; it returns `NoHistory`.
 - The box doesn't count as one of the page's, so the person sees it also after they told the page to show no more boxes.
 - A question that can't show, since the view is hidden, such as behind the app's own page for a load that failed, counts as a no.
   The host reports it as `RequestRefused` with `box`, as for the page's own boxes, so the app can show the view and call Reload again.
