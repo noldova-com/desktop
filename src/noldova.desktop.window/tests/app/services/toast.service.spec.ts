@@ -379,13 +379,17 @@ describe("ToastService with notifications shown only for the moment", () => {
   });
 
   it.each([
-    { how: "the person closes", close: () => service.close(service.toasts()[0]?.id ?? String.empty) },
-    { how: "the time ends", close: () => vi.advanceTimersByTime(1) }
-  ])("shows the next for eight seconds of its own when it comes right before $how the last", ({ close }) => {
+    { how: "the person closes", isTimer: false },
+    { how: "the time ends", isTimer: true }
+  ])("shows the next for eight seconds of its own when it comes just before $how the last", ({ isTimer }) => {
+    const second = new NotificationPost(QualifiedName.parse("notes.archived"), "archived", "Archived second", null, NotificationSeverity.Info, null, [], null);
+    setTimeout(() => {
+      momentary.show(second);
+      if (!isTimer)
+        service.close(service.toasts()[0]?.id ?? String.empty);
+    }, isTimer ? 8_000 : 4_000);
     show("Archived first");
-    vi.advanceTimersByTime(7_999);
-    momentary.show(new NotificationPost(QualifiedName.parse("notes.archived"), "archived", "Archived second", null, NotificationSeverity.Info, null, [], null));
-    close();
+    vi.advanceTimersByTime(isTimer ? 8_000 : 4_000);
     TestBed.tick();
     const after = titles();
     vi.advanceTimersByTime(7_999);
