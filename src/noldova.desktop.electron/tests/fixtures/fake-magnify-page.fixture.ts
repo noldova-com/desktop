@@ -45,6 +45,7 @@ export class FakeMagnifyPage {
       scrollY: 100,
       self: "self",
       setTimeout: (action: () => void) => this.waiting.push(action),
+      top: isInner ? {} : { visualViewport: this.view },
       visualViewport: this.view
     });
     runInContext(Resources.magnifyScript, this.page);
@@ -65,7 +66,7 @@ export class FakeMagnifyPage {
   public pinch(timeStamp: number, deltaY: number, change: JsonObject = {}): void {
     const clientX = 60;
     const clientY = 40;
-    this.listener?.({ isTrusted: true, ctrlKey: true, defaultPrevented: false, clientX, clientY, pageX: clientX, pageY: clientY + 100, deltaY, timeStamp, ...change });
+    this.listener?.({ isTrusted: true, ctrlKey: true, defaultPrevented: false, clientX, clientY, deltaY, wheelDeltaY: 120, timeStamp, ...change });
     for (const run of this.waiting.splice(0))
       run();
   }

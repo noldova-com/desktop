@@ -59,6 +59,20 @@ export class WebViewMagnifyTests {
   }
 
   @TestMethod
+  @TestData("", 2, "scale 4")
+  @TestData("", null, "scale 4")
+  @TestData("a", 2, "scale 2.828427")
+  public givesBackWhatTheEngineDividesATurnByOnAMagnifiedPageButNotInAnotherSitesFrame(session: string, scale: number | null, expected: string): void {
+    this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
+    this.guest.debugger.sent.length = 0;
+    const report = { turn: WebViewMagnifyTests.TWICE / 2, x: 60, y: 40, isNew: false, isInner: true, ...Object.isNull(scale) ? {} : { scale } };
+
+    this.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 7, payload: JSON.stringify(report) }, session);
+
+    Assert.areEqual(expected, this.describe().split("|")[0]);
+  }
+
+  @TestMethod
   public neverMakesThePageSmallerThanItsNormalSize(): void {
     this.turn(-WebViewMagnifyTests.TWICE, { isNew: true });
     this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
@@ -77,7 +91,7 @@ export class WebViewMagnifyTests {
     await WebViewMagnifyTests.settleAsync();
 
     Assert.areEqual("", before);
-    Assert.areEqual(JSON.stringify([{ turn: WebViewMagnifyTests.TWICE / 2, x: 60, y: 40, isNew: true, isInner: true, session: "a", context: 7 }]), JSON.stringify(this.asked));
+    Assert.areEqual(JSON.stringify([{ turn: WebViewMagnifyTests.TWICE / 2, scale: 1, x: 60, y: 40, isNew: true, isInner: true, session: "a", context: 7 }]), JSON.stringify(this.asked));
     Assert.areEqual("3 noldovaHoldView(260, 90)|scale 2|3 noldovaPlaceView(2)", this.describe());
   }
 
@@ -184,12 +198,15 @@ export class WebViewMagnifyTests {
     page.pinch(1000, -10, { defaultPrevented: true });
     page.pinch(1010, -11);
     page.pinch(1210, -12);
-    page.pinch(1411, -13);
+    page.pinch(1411, -13, { wheelDeltaY: 240 });
+    page.pinch(1420, 0, { wheelDeltaY: 0 });
+    page.view.scale = 2;
+    page.pinch(1430, 15, { wheelDeltaY: -60 });
     inner.pinch(1000, -14);
 
-    Assert.areEqual("-11 60 40 true false|-12 60 40 false false|-13 60 40 true false|-14 60 40 true true", [...page.told, ...inner.told].map(t => {
+    Assert.areEqual("-11 60 40 true false 1|-12 60 40 false false 1|-6.5 60 40 true false 1|30 60 40 false false 2|-14 60 40 true true none", [...page.told, ...inner.told].map(t => {
       const report = JsonReader.parse(t);
-      return [...["turn", "x", "y"].map(name => report.readNumber(name)), report.readBoolean("isNew"), report.readBoolean("isInner")].join(" ");
+      return [...["turn", "x", "y"].map(name => report.readNumber(name)), report.readBoolean("isNew"), report.readBoolean("isInner"), report.hasField("scale") ? report.readNumber("scale") : "none"].join(" ");
     }).join("|"));
   }
 
@@ -246,7 +263,7 @@ export class WebViewMagnifyTests {
   }
 
   private static report(turn: number, change: JsonObject = {}): object {
-    return { name: "noldovaNoteHistory", executionContextId: 7, payload: JSON.stringify({ turn, x: 60, y: 40, isNew: false, isInner: false, ...change }) };
+    return { name: "noldovaNoteHistory", executionContextId: 7, payload: JSON.stringify({ turn, scale: 1, x: 60, y: 40, isNew: false, isInner: false, ...change }) };
   }
 
   private static settleAsync(): Promise<void> {

@@ -67,7 +67,8 @@ export class WebViewMagnify {
   private move(guest: IWebViewContents, move: IWebViewMagnifyMove, findAsync: (move: IWebViewMagnifyMove) => Promise<IWebViewPlace | null>): void {
     if (move.isNew)
       this.leave();
-    this.wanted = Math.min(Math.max(this.wanted * Math.exp(-move.turn / Resources.magnifyDistance), 1), Resources.magnifyMaximum);
+    const dividedBy = String.isNullOrWhitespace(move.session) ? move.scale ?? this.scaleValue : 1;
+    this.wanted = Math.min(Math.max(this.wanted * Math.exp(-move.turn * dividedBy / Resources.magnifyDistance), 1), Resources.magnifyMaximum);
     if (move.isNew && move.isInner)
       this.find(guest, findAsync(move));
     else if (move.isNew)
@@ -123,6 +124,7 @@ export class WebViewMagnify {
     const report = JsonReader.parse(call.readString(Resources.payloadField));
     return report.hasField(Resources.turnField) ? {
       turn: report.readNumber(Resources.turnField),
+      scale: report.hasField(Resources.scaleField) ? report.readNumber(Resources.scaleField) : null,
       x: report.readNumber(Resources.xField),
       y: report.readNumber(Resources.yField),
       isNew: report.readBoolean(Resources.isNewField),

@@ -150,7 +150,7 @@ export class WebViewFrameRoomTests {
   }
 
   private findPlaceAsync(session: string, context: number): Promise<IWebViewPlace | null> {
-    return this.room.findPlaceAsync(this.guest, { turn: -1, x: 6, y: 4, isNew: true, isInner: true, session, context });
+    return this.room.findPlaceAsync(this.guest, { turn: -1, scale: null, x: 6, y: 4, isNew: true, isInner: true, session, context });
   }
 
   private askAsync(session: string, context: number): Promise<boolean> {

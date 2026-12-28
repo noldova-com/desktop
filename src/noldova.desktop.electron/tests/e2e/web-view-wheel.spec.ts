@@ -278,6 +278,8 @@ test.describe("a page that zooms by the wheel", () => {
     await expectZoomAsync(mainProcess, "1.1");
     await endScrollAsync(mainProcess);
     expect((await readViewAsync(mainProcess)).scale).toBe(2);
+    await pinchAsync(mainProcess, 1.5);
+    await expect.poll(async () => (await readViewAsync(mainProcess)).scale, { message: "neither the zoom nor the size so far changes how far the fingers go" }).toBe(3);
     await mainProcess.application.evaluate(({ webContents }) => {
       const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
       shown?.sendInputEvent({ type: "keyDown", keyCode: "0", modifiers: ["meta"] });

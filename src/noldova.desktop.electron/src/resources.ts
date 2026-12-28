@@ -511,11 +511,20 @@ export class Resources {
   public static readonly pageScaleMethod: string = "Emulation.setPageScaleFactor";
   public static readonly pageScaleField: string = "pageScaleFactor";
   public static readonly turnField: string = "turn";
+  public static readonly scaleField: string = "scale";
   public static readonly magnifyScript: string = `(() => {
   const { visualViewport: view } = globalThis;
   let last = -Infinity;
   let isNew = false;
   let grip = null;
+  const findScale = () => {
+    try {
+      return top.visualViewport.scale;
+    }
+    catch {
+      return undefined;
+    }
+  };
   globalThis.noldovaFindPlace = (frame, x, y) => {
     const { left, top, width, height } = frame.getBoundingClientRect();
     const { paddingLeft, paddingTop } = getComputedStyle(frame);
@@ -546,10 +555,12 @@ export class Resources {
       return;
     isNew ||= event.timeStamp - last > ${Resources.magnifyEndTime};
     last = event.timeStamp;
+    const scale = findScale();
     setTimeout(() => {
-      if (event.defaultPrevented)
+      if (event.defaultPrevented || event.wheelDeltaY === 0)
         return;
-      globalThis.noldovaNoteHistory?.(JSON.stringify({ turn: event.deltaY, x: event.clientX, y: event.clientY, isNew, isInner: parent !== self }));
+      const turn = event.deltaY * ${Resources.wheelNotchSize} / Math.abs(event.wheelDeltaY);
+      globalThis.noldovaNoteHistory?.(JSON.stringify({ turn, scale, x: event.clientX, y: event.clientY, isNew, isInner: parent !== self }));
       isNew = false;
     });
   }, { capture: true, passive: true });

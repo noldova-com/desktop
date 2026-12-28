@@ -5204,7 +5204,7 @@ export class OpenWebViewTests {
       await open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
     const press = (): void => open.deliverPress(OpenWebViewTests.press("mouseDown"));
 
-    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2, x: 60, y: 40, isNew: true, isInner: false }) });
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2, scale: 1, x: 60, y: 40, isNew: true, isInner: false }) });
     press();
     contents.prevent("before-input-event", { ...OpenWebViewTests.input("0", "Digit0", platform !== "darwin"), meta: platform === "darwin" });
     press();

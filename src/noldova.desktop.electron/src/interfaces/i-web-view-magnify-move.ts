@@ -8,6 +8,7 @@
 
 export interface IWebViewMagnifyMove {
   readonly turn: number;
+  readonly scale: number | null;
   readonly x: number;
   readonly y: number;
   readonly isNew: boolean;
