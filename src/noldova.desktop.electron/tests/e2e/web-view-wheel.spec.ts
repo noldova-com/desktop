@@ -22,6 +22,7 @@ const inPage = 60;
 const inFrame = 300;
 const start = 1000;
 const drag = [6, 14, 22, 27, 25, 29];
+const slowNotch = [1, 1, 1, 1];
 const oneSentNotch = /^1\.(1|25)$/;
 
 const test = base.extend<{ server: Server }>({
@@ -130,7 +131,7 @@ test.describe("a page that zooms by the wheel", () => {
       await expectZoomAsync(mainProcess, "1.1");
       await endScrollAsync(mainProcess);
       await scrollAsync(mainProcess, drag, ["meta"], x);
-      await expectZoomAsync(mainProcess, "1.25");
+      await expectZoomAsync(mainProcess, "1.5");
       await endScrollAsync(mainProcess);
       await scrollAsync(mainProcess, drag.map(t => -t), ["meta"], x);
       await expectZoomAsync(mainProcess, "1.1");
@@ -142,6 +143,22 @@ test.describe("a page that zooms by the wheel", () => {
       await endScrollAsync(mainProcess);
     }
     await mainProcess.checkpointAsync("web-view-wheel-zoom");
+  });
+
+  test("zooms one step for each notch with Cmd and a mouse wheel that turns smoothly and slowly", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Other systems zoom with Ctrl.");
+    await openAsync(mainProcess, server);
+
+    await holdAsync(mainProcess, true);
+    for (const [sizes, zoom] of [[slowNotch, "1.1"], [slowNotch, "1.25"], [slowNotch.map(t => -t), "1.1"]] as const) {
+      await scrollAsync(mainProcess, sizes, ["meta"]);
+      await expectZoomAsync(mainProcess, zoom);
+      await endScrollAsync(mainProcess);
+      await expectZoomAsync(mainProcess, zoom);
+    }
+    await holdAsync(mainProcess, false);
+    expect(await readFramesAsync(mainProcess, "scrollY")).toEqual([start, start]);
+    await mainProcess.checkpointAsync("web-view-wheel-slow");
   });
 
   test("leaves a scroll to the page without Cmd, one that began before Cmd, and one the page takes itself", async ({ mainProcess, server }) => {
@@ -165,13 +182,13 @@ test.describe("a page that zooms by the wheel", () => {
     await expectZoomAsync(mainProcess, String.empty);
     await readFramesAsync(mainProcess, "globalThis.isMap = false");
     await scrollAsync(mainProcess, drag, ["meta"]);
-    await expectZoomAsync(mainProcess, "1.1");
+    await expectZoomAsync(mainProcess, "1.25");
     await holdAsync(mainProcess, false);
     await endScrollAsync(mainProcess);
     const [before] = await readFramesAsync(mainProcess, "scrollY");
     await scrollAsync(mainProcess, drag, []);
-    await expect.poll(async () => Number(before) - Number((await readFramesAsync(mainProcess, "scrollY"))[0])).toBeGreaterThan(100);
-    await expectZoomAsync(mainProcess, "1.1");
+    await expect.poll(async () => Number(before) - Number((await readFramesAsync(mainProcess, "scrollY"))[0])).toBeGreaterThan(90);
+    await expectZoomAsync(mainProcess, "1.25");
     await mainProcess.checkpointAsync("web-view-wheel-scroll");
   });
 

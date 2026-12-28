@@ -250,6 +250,7 @@ export class PackageSmoke {
         await this.replaceAppImageAsync(installed, version, data, folder, runtime);
       }
       if (target.platform === Resources.macosTarget) {
+        this.output.write(Resources.formatOutputLine(await PackageSmoke.requireFingersHeardAsync(logs)));
         await this.checkLinkedCommandAsync(path.join(installed.resources, Resources.commandFolder, product.slug), version, data, folder);
         await this.captureScreenAsync(target, folder);
       }
@@ -656,6 +657,14 @@ export class PackageSmoke {
         tails.push(Resources.formatSmokeLogTail(log, text.slice(-Resources.smokeLogTailLength)));
     }
     return tails.join(Resources.lineSeparator);
+  }
+
+  private static async requireFingersHeardAsync(logs: readonly string[]): Promise<string> {
+    const texts = await Promise.all(logs.map(t => PackageSmoke.readOptionalAsync(t)));
+    const line = texts.flatMap(t => t?.split(Resources.lineSeparator) ?? []).find(t => t.includes(Resources.smokeFingersNotHeard));
+    if (!Object.isUndefined(line))
+      throw new BuildException(Resources.formatSmokeFingersNotHeard(line));
+    return Resources.smokeFingersHeard;
   }
 
   private static readFuse(binary: string, content: Buffer, fuse: number): boolean {

@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { WebViewPermission } from "@noldova/desktop.protocol";
 import { app, session, systemPreferences, webContents, type Session } from "electron";
 
+import type { ScrollPhase } from "../enums/scroll-phase.js";
 import type { IDeveloperToolsOptions } from "../interfaces/i-developer-tools-options.js";
 import type { IDeveloperToolsWindow } from "../interfaces/i-developer-tools-window.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -22,6 +23,7 @@ import { Resources } from "../resources.js";
 import { ElectronDeveloperToolsWindow } from "./electron-developer-tools-window.js";
 import { ElectronWebViewContents } from "./electron-web-view-contents.js";
 import { ElectronWebViewSession } from "./electron-web-view-session.js";
+import { MacScrollPhases } from "./mac-scroll-phases.js";
 import { WebViewAttachGuard } from "./web-view-attach-guard.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 
@@ -83,6 +85,10 @@ export class ElectronWebViewEngine implements IWebViewEngine {
 
   public swipesHistory(): boolean {
     return !Resources.swipeSettingOff.includes(systemPreferences.getUserDefault(Resources.swipeSetting, "string"));
+  }
+
+  public watchScrollPhases(hear: (phase: ScrollPhase) => void, log: (text: string) => void): void {
+    MacScrollPhases.open(process.platform, hear, log);
   }
 
   public async openDeveloperToolsAsync(contentsId: number, options: IDeveloperToolsOptions): Promise<IDeveloperToolsWindow | null> {

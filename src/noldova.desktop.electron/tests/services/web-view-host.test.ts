@@ -21,6 +21,7 @@ import {
 } from "@noldova/desktop.protocol";
 
 import { KeyringNoticeKind } from "../../src/enums/keyring-notice-kind.js";
+import { ScrollPhase } from "../../src/enums/scroll-phase.js";
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
 import { Resources } from "../../src/resources.js";
@@ -1017,7 +1018,7 @@ export class WebViewHostTests {
     const closedEarly = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length;
     const last = [await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true), await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true)];
 
-    Assert.areEqual("false,false,true,true|0|false,false", `${early.join(",")}|${closedEarly}|${last.join(",")}`);
+    Assert.areEqual("false,500,true,true|0|false,false", `${early.join(",")}|${closedEarly}|${last.join(",")}`);
     Assert.isNull(await navigation.answer);
     Assert.areEqual("1", WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").map(t => t["view"]).join(","));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 of browser got no page in time, so it was closed.").length);
@@ -1044,10 +1045,10 @@ export class WebViewHostTests {
       const next = await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", false);
       await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true);
 
-      answers.push(`${started.join(",")} ${String(next)} ${WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length}`);
+      answers.push(`${started.join(",")} ${next === guest.contents.id ? "its page" : String(next)} ${WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length}`);
     }
 
-    Assert.areEqual("false,false false 0|false,false true 1", answers.join("|"));
+    Assert.areEqual("false,false its page 0|false,false true 1", answers.join("|"));
   }
 
   @TestMethod
@@ -1074,7 +1075,7 @@ export class WebViewHostTests {
     await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
     await electron.ipcMain.invoke("desktop:webViewPageCheck", event, "browser", "1", true);
 
-    Assert.areEqual("0,0,0,0,0|false|{\"kind\":\"Started\"}|1", [counts.join(","), String(last), JSON.stringify(answer), loads()].join("|"));
+    Assert.areEqual(`0,0,0,0,0|${guest.contents.id}|{"kind":"Started"}|1`, [counts.join(","), String(last), JSON.stringify(answer), loads()].join("|"));
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 of browser had its page, but the window never said so, so the main process connected them.").length);
   }
@@ -3433,6 +3434,24 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async movesAPaneAsSoonAsTheFingersOfItsSwipeLift(): Promise<void> {
+    const fake = new FakeElectron();
+    const heard: ((phase: ScrollPhase) => void)[] = [];
+    Reflect.set(fake.webViews, "watchScrollPhases", (hear: (phase: ScrollPhase) => void) => heard.push(hear));
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ history: true }) }, "darwin", fake);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    heard.forEach(t => t(ScrollPhase.Begin));
+    await WebViewHostTests.swipeInFrameAsync(electron, "darwin");
+    const beforeTheLift = WebViewHostTests.historyOf(window);
+
+    heard.forEach(t => t(ScrollPhase.Lift));
+    await WebViewHostTests.passAsync(electron, 30);
+
+    Assert.areEqual(1, heard.length);
+    Assert.areEqual("|Back", `${beforeTheLift}|${WebViewHostTests.historyOf(window)}`);
+  }
+
+  @TestMethod
   @TestData("darwin", "Back")
   @TestData("linux", "")
   public async endsASwipeOverAnotherSitesFrameWithItsWindowsScroll(platform: string, expected: string): Promise<void> {
@@ -4897,6 +4916,36 @@ export class WebViewHostTests {
 
     Assert.areEqual("restore 1 https://example.com/a  https://example.com/b ", firsts[0]);
     Assert.areEqual(Array.from({ length: 3 }, () => "load https://example.com/home").join("|"), firsts.slice(1).join("|"));
+  }
+
+  @TestMethod
+  public async keepsAClosedViewsHistoryWhenTheWindowClosesBeforeTheViewThatAskedForItOpened(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+    const first = await harness.openAsync(null, undefined, undefined, false, null, false, true);
+    await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a", true);
+    first.contents.show("https://example.com/a");
+    harness.host.close(1, "browser", "1");
+    let closes = 0;
+    Object.defineProperty(harness.engine.readSession(WebViewHostTests.PARTITION), "folder", {
+      get: () => {
+        if (closes === 0)
+          harness.host.closeWindow(1);
+        closes += 1;
+        return null;
+      }
+    });
+
+    const lost = await harness.host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, undefined, new WebViewHistoryRules("tab-2", false, "1").toJson());
+    const calls: (string | undefined)[] = [];
+    for (const view of ["3", "4"]) {
+      const guest = await harness.openAsync(null, undefined, undefined, false, "1");
+      await harness.host.navigateAsync(1, "browser", view, "https://example.com/home", true);
+      calls.push(guest.contents.calls[0]);
+    }
+
+    Assert.isNull(lost);
+    Assert.isTrue(closes > 0);
+    Assert.areEqual("restore 0 https://example.com/a |load https://example.com/home", calls.join("|"));
   }
 
   @TestMethod

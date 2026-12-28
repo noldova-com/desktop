@@ -22,7 +22,6 @@ export class WebViewLocalAccess {
   private readonly check: WebViewOriginCheck;
   private readonly frames: Map<number, string> = new Map();
   private readonly found: Map<string, WebViewLocalGrant> = new Map();
-  private readonly proxied: Set<string> = new Set();
   private readonly requests: Map<number, WebViewLocalGrant> = new Map();
   private load: WebViewLocalLoad | null = null;
   private page: WebViewLocalGrant | null = null;
@@ -66,17 +65,6 @@ export class WebViewLocalAccess {
     this.load = Object.isNull(url) || Object.isNull(grant) ? null : new WebViewLocalLoad(url, grant, true);
     this.held = Object.isNull(url) || !Object.isNull(grant) || Object.isNull(this.check.findLocalOrigin(url)) ? null : WebViewLocalLoad.withoutFragment(url).href;
     this.newest = null;
-  }
-
-  public noteProxy(origin: string, isProxied: boolean): void {
-    if (isProxied)
-      this.proxied.add(origin);
-    else
-      this.proxied.delete(origin);
-  }
-
-  public isProxied(url: string): boolean {
-    return this.proxied.has(this.check.findLocalOrigin(url) ?? String.empty);
   }
 
   public noteFound(origin: string, addresses: readonly string[]): void {

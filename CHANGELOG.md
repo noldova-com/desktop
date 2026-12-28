@@ -4,6 +4,42 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.92
+
+**Web views**
+
+- A module can bring a closed page back with its Back and Forward entries, its scroll position and, where the closed view kept it, the text of its form fields, as a browser opens a closed tab again (#1226).
+  A view opened with the new `keepsClosedHistory` leaves its history behind when the module closes it or its pane, but not when its whole window closes.
+  One opened later in the same profile, with the closed view's id as `historyOf`, takes that history; it can be taken once, also when that view then doesn't open.
+  The history is kept in memory only, for the module's last 25 closed views and at most 8 MiB of them, and goes when the profile is cleared, the runtime stops or the app ends.
+- In an app that is a web browser, a device on the person's network opens by its name, such as `nas` or `printer.local`, when the person opens it themselves (#1628).
+  A page, a link from another app or an agent opens no such name; "A name of the local network" in `WEB-VIEWS.md` has the rules.
+  When such a name doesn't open, the refusal can carry the new `isProxied`: a hint that a proxy may be the reason, not a sure sign.
+- In an app that is a web browser, a page can lead its own tab or pop-up to an address on this computer or its network, such as `http://127.0.0.1:1455`, as many command-line tools need for their sign-in (#1639).
+  Everything else a page from the internet asks of such an address stays refused, and so do names of the local network and the ports of the app's own endpoints.
+  `handle.navigateAsync` takes the new `pageOrigin` and `form`: a module sets `pageOrigin` for every address a page chose and the module opens in another view, such as a new tab.
+  When `NewWindowRequested` carries the new `form`, the module hands that back too, and the form is sent with what was filled in; it comes only for a form to such an address, without files and of at most 1 MB.
+  Without `pageOrigin`, a new tab a page asks for still can't open such an address.
+  "A local address the person opens" in `WEB-VIEWS.md` has the rules.
+- Stop also ends a newly asked address whose name is still looked up, but not yet a Back, Forward or Reload that waits for one, and gives the page its boxes and its focus back (#1628).
+- When a page in a pop-up window asks for the person's security key and the key holds several accounts, the pop-up itself asks which one to use (#1623).
+  The module no longer gets a list of accounts for a pop-up's request.
+- A web view no longer stays empty when its window misses that its page is ready (#1620).
+- A module hears that a new web view loads its first address also when the view's empty page still loads, so a new tab shows its Stop button at once (#1630).
+
+**Window**
+
+- A click on the window's title row or in a web page closes an open menu, popover or list of the UI kit (#1629, #1634).
+  This holds for one a module's window part opens too, and needs no change in the module; what a module draws itself, such as its own list below a toolbar, it still closes itself.
+
+**Runtime**
+
+- While the daily backup of a module's database is written, the app's own reads and saves no longer wait as long at worst on a slow drive: the copy goes to the drive about every 32 MB (#1484).
+
+**Building an app**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.137 <0.1.0`.
+
 ## 0.0.91
 
 **Quitting**

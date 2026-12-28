@@ -1325,6 +1325,35 @@ describe("WebViewService", () => {
     }
   });
 
+  it("ends its checks once the main process connected the page its element has, not for another page or before the element has one, and checks again once the view is mounted anew", async () => {
+    const handle = await openAsync();
+    const other = document.body.appendChild(document.createElement("div"));
+    const checksAfterAsync = async (milliseconds: number): Promise<number> => {
+      bridge.webViewPageChecks.splice(0);
+      await vi.advanceTimersByTimeAsync(milliseconds);
+      return bridge.webViewPageChecks.length;
+    };
+    bridge.webViewWithoutPage = Promise.resolve(7);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      handle.mount(host);
+      const withoutPage = await checksAfterAsync(20_000);
+      handle.guest.getWebContentsId = (): number => 8;
+      const withAnother = await checksAfterAsync(20_000);
+      handle.guest.getWebContentsId = (): number => 7;
+      const connected = await checksAfterAsync(20_000);
+      handle.guest.getWebContentsId = (): number => 9;
+      handle.mount(other);
+      const anew = await checksAfterAsync(20_000);
+
+      expect([withoutPage, withAnother, connected, anew]).toEqual([20, 20, 1, 20]);
+    }
+    finally {
+      vi.useRealTimers();
+      other.remove();
+    }
+  });
+
   it("checks neither a view whose page started, also while an answer is due, nor one that closed, and checks again for a view whose tab enters another place", async () => {
     const content = liveViews.show(plan, slot, false).element;
     const place = content.appendChild(document.createElement("div"));

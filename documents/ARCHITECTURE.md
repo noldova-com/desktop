@@ -141,6 +141,11 @@ The code rules only this repository has; the organization's standards, `https://
   Closing clears the function the stream reports through under a lock that is never held during a system call, so nothing is reported afterwards, and so does the end of the JavaScript environment.
   Events the system dropped are reported as `null`, since anything may have changed.
   A process that still holds an open `fs.watch` waits for that one as before.
+- **Fingers on the trackpad on macOS:** `MacScrollPhases` in Electron tells the main process when fingers begin a scroll, leave the trackpad or are taken for another gesture, which macOS also tells of fingers that only rested on it, and when the scroll that goes on by itself afterwards is over; the engine tells none of these.
+  Electron's `scroll-phase` addon asks for the app's own scroll events with `NSEvent`'s local monitor, which needs no permission from the person and hears no other app and no keys.
+  It reads each event's phases, hands every event on unchanged, and reports only a phase that begins or ends; a mouse wheel has none.
+  Its test on macOS runs the package's own addon against a stand-in for `NSEvent`, so another mask, a changed event or a monitor left in place fails it.
+  When the addon can't load or listen, the main process logs why and goes on without it.
 - **Jobs on Windows:** the runtime puts each program it starts in a job object that holds what the program starts and ends all of it when the job closes, so nothing a program starts outlives it there, a crash of the runtime included.
   A pseudo-terminal's program is the exception: its job holds only the program, and what the program starts leaves the job at once.
   At the terminal's stop the runtime ends what it finds through the program's running descendants, and closing the pseudo console ends the console programs attached to it, as a hangup ends them on macOS and Linux; an app whose launcher has exited, such as an editor that `code .` opens, is found through neither, so it outlives the terminal and the runtime's stop, as it does on macOS and Linux and from Windows' own terminals.

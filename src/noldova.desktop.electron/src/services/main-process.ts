@@ -588,6 +588,7 @@ export class MainProcess {
     this.options.timeline.mark(Resources.startupElectronReady);
     PageLanguages.name(electron.app, this.options.settings.platform, this.options.process.env);
     this.options.spelling.start();
+    this.webViews.host.hearScrollPhases();
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings, () => this.openAbout());
     electron.app.dock?.setIcon(this.options.icons.dock);

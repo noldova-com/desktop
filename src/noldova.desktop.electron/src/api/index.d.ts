@@ -77,6 +77,36 @@ export declare enum StartupStateKind {
 }
 
 /**
+ * What the person's fingers do as they scroll with a trackpad, as macOS tells it.
+ */
+export declare enum ScrollPhase {
+  /**
+   * The fingers begin a scroll.
+   */
+  Begin = "Begin",
+
+  /**
+   * The fingers leave the trackpad.
+   */
+  Lift = "Lift",
+
+  /**
+   * The system takes the fingers for another gesture, so their scroll doesn't count, or they only rested on the trackpad, which begins none.
+   */
+  Cancel = "Cancel",
+
+  /**
+   * The scroll goes on by itself after the fingers left.
+   */
+  Coast = "Coast",
+
+  /**
+   * The scroll that went on by itself is over.
+   */
+  End = "End"
+}
+
+/**
  * What became of a file a window part asked to save, as the main process answers it.
  */
 export declare enum FileSaveOutcome {
@@ -5279,6 +5309,23 @@ export interface IWebViewEngine {
    * ```
    */
   swipesHistory?(): boolean;
+
+  /**
+   * Tells what the person's fingers do as they scroll over the app with a trackpad, for as long as the app runs, so that a swipe between pages counts as they lift.
+   * An engine without it, or one that can't hear them, tells nothing, and such a swipe counts once its scroll ends.
+   *
+   * @param hear Gets each phase as the system tells it, whichever window or view is under the pointer.
+   * @param log Writes a line to the main process's log when the engine can't hear them.
+   * @example
+   * ```ts
+   * import type { IWebViewEngine, ScrollPhase } from "@noldova/desktop.electron";
+   *
+   * export function follow(engine: IWebViewEngine, phases: ScrollPhase[]): void {
+   *   engine.watchScrollPhases?.(t => phases.push(t), console.log);
+   * }
+   * ```
+   */
+  watchScrollPhases?(hear: (phase: ScrollPhase) => void, log: (text: string) => void): void;
 
   /**
    * Opens the developer tools of a `<webview>` page in a window of their own, hidden, which loads nothing but the tools.

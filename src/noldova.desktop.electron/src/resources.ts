@@ -430,6 +430,16 @@ export class Resources {
   public static readonly swipeDrift: number = 20;
   public static readonly swipePauseTime: number = 150;
   public static readonly swipeEndTime: number = 100;
+  public static readonly swipeBeginTime: number = 50;
+  public static readonly swipeLiftTime: number = 30;
+  public static readonly swipeStepTime: number = 1000;
+  public static readonly scrollPhaseAddonFile: string = "scroll-phase.node";
+  public static readonly watchScrollsFunction: "watchScrolls" = "watchScrolls";
+  public static readonly closeScrollWatchFunction: "closeWatch" = "closeWatch";
+  public static readonly scrollBeganBit: number = 1;
+  public static readonly scrollEndedBit: number = 8;
+  public static readonly scrollCancelledBit: number = 16;
+  public static readonly scrollMomentumFactor: number = 256;
   public static readonly sidewaysField: string = "sideways";
   public static readonly downField: string = "down";
   public static readonly isFreeField: string = "isFree";
@@ -439,9 +449,13 @@ export class Resources {
   public static readonly swipeSettingOff: readonly string[] = ["0", "NO", "false"];
   public static readonly isInnerField: string = "isInner";
   public static readonly wheelZoomDistance: number = 100;
-  public static readonly wheelZoomRests: number = 2;
   public static readonly wheelZoomEndTime: number = 150;
-  public static readonly wheelTurnInterval: number = 8;
+  public static readonly wheelNotchPause: number = 55;
+  public static readonly wheelFrameTime: number = 17;
+  public static readonly wheelFrameCount: number = 5;
+  public static readonly wheelZoomFrames: number = 2;
+  public static readonly wheelNotchRise: number = 3;
+  public static readonly wheelNotchGrowth: number = 1.5;
   public static readonly wheelNotchSize: number = 120;
   public static readonly wheelNotchDrift: number = 0.05;
   public static readonly mouseWheelType: string = "mouseWheel";
@@ -449,6 +463,8 @@ export class Resources {
   public static readonly notchesField: string = "notches";
   public static readonly ratioField: string = "ratio";
   public static readonly timeField: string = "time";
+  public static readonly busyField: string = "busy";
+  public static readonly isLateField: string = "isLate";
   public static readonly isNewField: string = "isNew";
   public static readonly wheelWorld: string = "noldova.wheel";
   public static readonly wheelBinding: string = "noldovaNoteWheel";
@@ -459,6 +475,35 @@ export class Resources {
   let isNew = true;
   let timer;
   let frame;
+  let beat = 0;
+  let beatAt = 0;
+  let drawnAt = 0;
+  let ratio = devicePixelRatio;
+  let zoomFrames = 0;
+  let gaps = [];
+  let drawn = [];
+  const note = () => {
+    const now = performance.now();
+    gaps.push(now - beatAt);
+    beatAt = now;
+  };
+  const follow = () => {
+    note();
+    if (devicePixelRatio !== ratio)
+      zoomFrames = ${Resources.wheelZoomFrames};
+    ratio = devicePixelRatio;
+    if (zoomFrames > 0)
+      zoomFrames--;
+    else if (drawnAt !== 0)
+      drawn = [...drawn, beatAt - drawnAt].slice(-${Resources.wheelFrameCount});
+    drawnAt = beatAt;
+    beat = requestAnimationFrame(follow);
+  };
+  const measure = () => {
+    const usual = Math.max(${Resources.wheelFrameTime}, drawn.toSorted((a, b) => a - b)[(drawn.length - 1) >> 1] ?? 0);
+    const late = gaps.filter(gap => gap > 2 * usual);
+    return { busy: Math.round(late.reduce((sum, gap) => sum + gap - usual, usual - ${Resources.wheelFrameTime})), isLate: late.length > 0 };
+  };
   const hear = event => {
     if (!event.isTrusted || !event.cancelable || event.defaultPrevented || event.ctrlKey || isOver && (!event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)))
       return;
@@ -469,8 +514,14 @@ export class Resources {
     timer = setTimeout(() => { frame = requestAnimationFrame(end); }, ${Resources.wheelZoomEndTime});
     if (!event.metaKey || event.deltaY === 0)
       return;
-    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, isNew }));
+    if (beat === 0)
+      beat = requestAnimationFrame(follow);
+    else
+      note();
+    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, ...measure(), isNew }));
     isNew = false;
+    gaps = [];
+    beatAt = performance.now();
   };
   const leave = () => {
     if (isHeld || !isHeard || !isOver)
@@ -481,6 +532,9 @@ export class Resources {
   const end = () => {
     isOver = true;
     isNew = true;
+    cancelAnimationFrame(beat);
+    beat = 0;
+    drawnAt = 0;
     leave();
   };
   return held => {
@@ -4795,6 +4849,14 @@ export class Resources {
 
   public static formatWebViewVideoNotHeard(view: string, reason: string): string {
     return `Web view ${view} doesn't hear when a page's video moves to a small window or back: ${reason}`;
+  }
+
+  public static formatScrollPhaseAddonUrl(platform: string, architecture: string): string {
+    return `../native/${platform}-${architecture}/${Resources.scrollPhaseAddonFile}`;
+  }
+
+  public static formatScrollPhasesNotHeard(reason: string): string {
+    return `The app doesn't hear when fingers leave the trackpad, so a swipe waits for its scroll to end: ${reason}`;
   }
 
   public static formatHoldWheel(isHeld: boolean): string {
