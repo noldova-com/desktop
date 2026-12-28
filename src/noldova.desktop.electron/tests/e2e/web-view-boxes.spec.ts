@@ -345,6 +345,8 @@ test("a test's read of a frame ends once the page removes that frame, and a read
   const beside = `${menus.origin}/player`;
   const removed = `${menus.origin}/empty`;
   const held = "new Promise(resolve => { globalThis.answer = () => resolve(\"answered\"); })";
+  for (const frame of [beside, removed])
+    await expect.poll(() => menus.readAsync("document.readyState", frame)).toBe("complete");
   const pending = new Set([beside, removed]);
   const [besideRead, removedRead] = [beside, removed].map(t => menus.readAsync(held, t).finally(() => pending.delete(t)));
   for (const frame of [beside, removed])
