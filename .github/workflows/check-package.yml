@@ -1,0 +1,172 @@
+# @license
+# Copyright (c) Noldova.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+name: Check an app's packages
+
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: The command, run by bash in app-folder without an install, that checks the packages; it reads PACKAGE_FOLDER, PACKAGE_EVIDENCE, PACKAGE_PLATFORM, PACKAGE_ARCHITECTURE and PACKAGE_VERSION.
+        type: string
+        required: true
+      app-folder:
+        description: The folder, from the repository's root, in which the command runs.
+        type: string
+        default: .
+      repository:
+        description: The repository, as owner/name, to check out at revision; empty is this repository.
+        type: string
+        default: ''
+      revision:
+        description: The full commit SHA whose command runs; empty takes the commit that started the run.
+        type: string
+        default: ''
+      version:
+        description: The version the packages have.
+        type: string
+        required: true
+      targets:
+        description: The targets as a JSON array of objects with target, runner, architecture and platform, as release-app.yml lists them; each runner has the target's processor and a desktop.
+        type: string
+        required: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  versions:
+    name: Versions
+    uses: noldova-com/.github/.github/workflows/versions.yml@c018dfeb65a86c5a3ce815d053629ecf4105a52f # v2.73.1
+    permissions: {}
+
+  check:
+    name: Check the package (${{ matrix.target }})
+    needs: versions
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.targets) }}
+    runs-on: ${{ fromJSON(matrix.runner) }}
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Note when the job began
+        timeout-minutes: 1
+        run: echo "CHECK_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out the revision
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        id: node
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.versions.outputs.node-version }}
+          package-manager-cache: false
+
+      - name: Wait before setting up Node.js again
+        if: steps.node.outcome == 'failure'
+        timeout-minutes: 1
+        run: sleep 30
+
+      - name: Set up Node.js again
+        id: node-again
+        if: steps.node.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.versions.outputs.node-version }}
+          package-manager-cache: false
+
+      - name: Wait before setting up Node.js a last time
+        if: steps.node-again.outcome == 'failure'
+        timeout-minutes: 1
+        run: sleep 30
+
+      - name: Set up Node.js a last time
+        if: steps.node-again.outcome == 'failure'
+        timeout-minutes: 5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.versions.outputs.node-version }}
+          package-manager-cache: false
+
+      - name: Take the release files
+        timeout-minutes: 10
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ matrix.platform }}-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/package-check/files
+
+      - name: Install a window manager for the virtual display
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          sudo apt-get -o DPkg::Lock::Timeout=60 update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends openbox x11-utils xvfb
+
+      - name: Leave two of the job's ten minutes to keep the evidence
+        id: time
+        timeout-minutes: 1
+        run: |
+          minutes=$(( (CHECK_BEGAN + 8 * 60 - $(date +%s)) / 60 ))
+          if [ "$minutes" -lt 3 ]; then
+            echo "::error::Setting up took so long that the check would have under 3 of the job's 10 minutes, so it didn't start."
+            exit 1
+          fi
+          echo "minutes=$((minutes > 6 ? 6 : minutes))" >> "$GITHUB_OUTPUT"
+
+      - name: Check the package
+        timeout-minutes: ${{ fromJSON(steps.time.outputs.minutes) }}
+        working-directory: ${{ inputs.app-folder }}
+        env:
+          COMMAND: ${{ inputs.command }}
+          PACKAGE_PLATFORM: ${{ matrix.platform }}
+          PACKAGE_ARCHITECTURE: ${{ matrix.architecture }}
+          PACKAGE_VERSION: ${{ inputs.version }}
+        run: |
+          export PACKAGE_FOLDER="${RUNNER_TEMP//\\//}/package-check/files"
+          export PACKAGE_EVIDENCE="${RUNNER_TEMP//\\//}/package-check/evidence"
+          mkdir -p "$PACKAGE_EVIDENCE"
+          if [ "$RUNNER_OS" != Linux ]; then
+            eval "$COMMAND"
+            exit
+          fi
+          xvfb-run --auto-servernum --error-file="$PACKAGE_EVIDENCE/xvfb.log" --server-args='-screen 0 1920x1080x24' bash -eo pipefail -c '
+            openbox > "$PACKAGE_EVIDENCE/openbox.log" 2>&1 &
+            until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do
+              if [ "$SECONDS" -ge 10 ]; then
+                echo "::error::The virtual display had no window manager after 10 seconds."
+                exit 1
+              fi
+              sleep 0.1
+            done
+            eval "$COMMAND"
+          '
+
+      - name: Keep the check's evidence
+        if: failure() || cancelled()
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-check-${{ matrix.platform }}-${{ matrix.architecture }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/package-check/evidence
+          retention-days: 14
+          if-no-files-found: ignore

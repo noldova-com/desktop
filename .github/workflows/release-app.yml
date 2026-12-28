@@ -93,6 +93,10 @@ on:
         description: True skips the update feed check after the release publishes, for an app whose releases its installed copies can't read yet.
         type: boolean
         default: false
+      package-check:
+        description: The command that checks each finished package as the release would publish it, on GitHub's machines for Linux x64, Windows x64 and both macOS targets, before anything is published; bash runs it in app-folder without an install and without a secret, as check-package.yml says. Empty checks nothing more.
+        type: string
+        default: ''
       registry-url:
         description: The registry of the scope registry-scope, for an app that installs packages from a private registry; empty installs from npm alone.
         type: string
@@ -339,6 +343,7 @@ jobs:
       targets: ${{ steps.targets.outputs.targets }}
       signed-targets: ${{ steps.targets.outputs.signed-targets }}
       release-targets: ${{ steps.targets.outputs.release-targets }}
+      check-targets: ${{ steps.targets.outputs.check-targets }}
       update-feed: ${{ steps.feed.outputs.update-feed }}
       package-version: ${{ steps.feed.outputs.package-version }}
       product-feed: ${{ steps.check.outputs.product-feed }}
@@ -431,6 +436,7 @@ jobs:
           targets=''
           signed_targets=''
           release_targets=''
+          check_targets=''
           while IFS='|' read -r target runner architecture platform _; do
             signed=false
             case " $SIGNING " in
@@ -443,10 +449,19 @@ jobs:
             else
               targets="$targets${targets:+,}$entry"
             fi
+            case "$platform-$architecture" in
+              linux-x64) image=ubuntu-24.04 ;;
+              windows-x64) image=windows-2025 ;;
+              macos-x64) image=macos-15-intel ;;
+              macos-arm64) image=macos-15 ;;
+              *) continue ;;
+            esac
+            check_targets="$check_targets${check_targets:+,}{\"target\":\"$target\",\"runner\":\"\\\"$image\\\"\",\"architecture\":\"$architecture\",\"platform\":\"$platform\"}"
           done <<< "$table"
           echo "targets=[$targets]" >> "$GITHUB_OUTPUT"
           echo "signed-targets=[$signed_targets]" >> "$GITHUB_OUTPUT"
           echo "release-targets=$release_targets" >> "$GITHUB_OUTPUT"
+          echo "check-targets=[$check_targets]" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build and package
@@ -502,10 +517,26 @@ jobs:
       APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       LINUX_UPDATE_SIGNING_KEY: ${{ secrets.LINUX_UPDATE_SIGNING_KEY }}
 
+  check-package:
+    name: Check the package
+    needs: [check, build, build-signed]
+    if: ${{ !cancelled() && inputs.package-check != '' && inputs.update-feed == '' && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') }}
+    uses: $/.github/workflows/check-package.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      command: ${{ inputs.package-check }}
+      app-folder: ${{ inputs.app-folder }}
+      repository: ${{ inputs.source-repository }}
+      revision: ${{ inputs.revision }}
+      version: ${{ needs.check.outputs.package-version || inputs.version }}
+      targets: ${{ needs.check.outputs.check-targets }}
+
   publish:
     name: Publish the release
-    needs: [versions, check, build, build-signed]
-    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && inputs.internal-feed != 'build' && inputs.update-feed == '' }}
+    needs: [versions, check, build, build-signed, check-package]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && (needs.check-package.result == 'success' || inputs.package-check == '') && inputs.internal-feed != 'build' && inputs.update-feed == '' }}
     runs-on: ${{ fromJSON(inputs.runs-on-linux-x64 == 'default' && needs.versions.outputs.runs-on-linux-x64 || inputs.runs-on-linux-x64) }}
     timeout-minutes: 120
     env:
@@ -624,8 +655,8 @@ jobs:
 
   internal:
     name: Check the release files for the internal update feed
-    needs: [versions, check, build, build-signed]
-    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && inputs.internal-feed == 'build' }}
+    needs: [versions, check, build, build-signed, check-package]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.build-signed.result == 'success' || needs.build-signed.result == 'skipped') && (needs.check-package.result == 'success' || inputs.package-check == '') && inputs.internal-feed == 'build' }}
     runs-on: ${{ fromJSON(inputs.runs-on-linux-x64 == 'default' && needs.versions.outputs.runs-on-linux-x64 || inputs.runs-on-linux-x64) }}
     timeout-minutes: 30
     env:
