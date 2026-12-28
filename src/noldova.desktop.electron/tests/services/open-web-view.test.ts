@@ -9445,32 +9445,86 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async leavesTheLoadOutWhileTheViewCannotHearTheEngineAndFindsItAgainOnceItCan(): Promise<void> {
+  public async keepsTheLoadOfAPageThatStaysWhileTheViewCannotHearTheEngineAndFindsThatOfOneThatCameMeanwhile(): Promise<void> {
     const harness = await OpenWebViewTests.showNumberedAsync();
     await harness.open.navigateAsync("https://example.com/one");
     OpenWebViewTests.showLoader(harness.contents, "call 1");
-    const tree = Promise.withResolvers<unknown>();
+    await harness.open.navigateAsync("https://example.com/two");
+    const [enabled, tree] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()];
+    harness.contents.debugger.replies.set("Page.enable", () => enabled.promise);
     harness.contents.debugger.replies.set("Page.getFrameTree", () => tree.promise);
 
     harness.contents.debugger.lose();
     harness.contents.title = "Renamed";
     harness.contents.emit("page-title-updated");
     const lost = OpenWebViewTests.readLoad(harness);
+    harness.contents.show("https://example.com/two");
+    const unheard = OpenWebViewTests.readLoad(harness);
+    enabled.resolve({});
     await OpenWebViewTests.drainAsync();
-    tree.resolve({ frameTree: { frame: { id: "main", loaderId: "call 1", url: "https://example.com/one" } } });
+    tree.resolve({ frameTree: { frame: { id: "main", loaderId: "call 2", url: "https://example.com/two" } } });
     await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual("none 1", `${lost} ${OpenWebViewTests.readLoad(harness)}`);
+    Assert.areEqual("1 none 2", `${lost} ${unheard} ${OpenWebViewTests.readLoad(harness)}`);
   }
 
   @TestMethod
-  public async asksForTheFirstPageOfABrandNewViewSinceTheEngineNamesItOnlyThen(): Promise<void> {
+  @TestData("error page", "call", "1")
+  @TestData("error page", "link", "null")
+  @TestData("error page", "unknown", "none")
+  @TestData("blank page", "call", "1")
+  @TestData("blank page", "link", "null")
+  @TestData("blank page", "unknown", "none")
+  public async givesAnAddressThatShowsAgainInANewPageItsOwnLoadNotThatOfThePageAfterIt(after: string, way: string, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showNumberedAsync();
+    const { contents: first } = harness;
+    if (way === "call") {
+      await harness.open.navigateAsync("https://example.com/one");
+      OpenWebViewTests.showLoader(first, "call 1");
+    }
+    if (way === "link") {
+      OpenWebViewTests.startOwn(first, "link");
+      OpenWebViewTests.showLoader(first, "link");
+    }
+    if (way === "unknown")
+      first.show("https://example.com/plain");
+    const address = first.url;
+    const calls = first.calls.length;
+    const later = await harness.open.navigateAsync("https://example.com/broken");
+    first.debugger.receive(OpenWebViewTests.NAVIGATED, { frame: { id: "main", loaderId: `call ${calls + 1}`, url: "chrome-error://chromewebdata/" } });
+    if (after === "error page") {
+      first.url = "https://example.com/broken";
+      first.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.com/broken", true, 1, 1);
+    }
+    else
+      first.show("about:blank");
+    const shown = OpenWebViewTests.readLoad(harness);
+    const { contents } = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION);
+    OpenWebViewTests.number(contents);
+    harness.events.length = 0;
+
+    await harness.open.bindAsync(contents);
+    contents.debugger.receive(OpenWebViewTests.NAVIGATED, { frame: { id: "main", loaderId: "call 1", url: address } });
+    contents.show(address);
+
+    Assert.areEqual(String(later?.["load"]), shown);
+    Assert.areEqual(`load ${address}`, contents.calls.join(","));
+    Assert.areEqual(expected, OpenWebViewTests.readLoad(harness));
+  }
+
+  @TestMethod
+  @TestData("call 1", "1")
+  @TestData("another", "none")
+  @TestData("nothing", "none")
+  @TestData("refused", "none")
+  public async asksForTheFirstPageOfABrandNewViewSinceTheEngineNamesItOnlyThen(answer: string, expected: string): Promise<void> {
     const harness = OpenWebViewTests.saved();
     const { contents } = harness;
     OpenWebViewTests.number(contents);
     const enabled = Promise.withResolvers<unknown>();
     contents.debugger.replies.set("Page.enable", () => enabled.promise);
-    contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main", loaderId: "call 1", url: "https://example.com/b" } } }));
+    const frame = { id: "main", url: "https://example.com/b", ...(answer === "nothing" ? {} : { loaderId: answer }) };
+    contents.debugger.replies.set("Page.getFrameTree", () => answer === "refused" ? Promise.reject(new Error("Not attached.")) : Promise.resolve({ frameTree: { frame } }));
     harness.open.setAllowedOrigins(["https://example.com"]);
 
     const opening = harness.open.navigateAsync("https://example.com/b", true);
@@ -9482,7 +9536,7 @@ export class OpenWebViewTests {
     await binding;
     await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual("1 none 1", [(await opening)?.["load"], early, OpenWebViewTests.readLoad(harness)].join(" "));
+    Assert.areEqual(`1 none ${expected}`, [(await opening)?.["load"], early, OpenWebViewTests.readLoad(harness)].join(" "));
   }
 
   @TestMethod
@@ -9561,20 +9615,27 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  @TestData(false, "restore,load https://example.com/b")
-  @TestData(true, "restore,load https://example.com/typed")
-  public async keepsTheLoadsNumberWhenAKeptHistoryCannotComeBackAndOnlyTheAddressLoads(isTyped: boolean, expected: string): Promise<void> {
+  @TestData(false, true, "restore,load https://example.com/b")
+  @TestData(false, false, "restore,load https://example.com/b")
+  @TestData(true, true, "restore,load https://example.com/typed")
+  @TestData(true, false, "restore,load https://example.com/typed")
+  public async keepsTheLoadsNumberWhenAKeptHistoryCannotComeBackAndOnlyTheAddressLoads(isTyped: boolean, startsRestore: boolean, expected: string): Promise<void> {
     const harness = OpenWebViewTests.saved();
     harness.open.setAllowedOrigins(["https://example.com"]);
     const contents = OpenWebViewTests.rendererless();
     contents.restoreAnswer = () => Promise.reject(new Error("The entries are invalid."));
     OpenWebViewTests.number(contents);
+    const start = contents.onNavigate;
+    contents.onNavigate = t => {
+      if (startsRestore || t !== "restore")
+        start(t);
+    };
 
     const opening = harness.open.navigateAsync("https://example.com/b", true);
     const typed = isTyped ? harness.open.navigateAsync("https://example.com/typed", false, undefined, true) : opening;
     await harness.open.bindAsync(contents, true);
     await Condition.waitAsync(() => contents.calls.length > 1);
-    OpenWebViewTests.showLoader(contents, "call 2");
+    OpenWebViewTests.showLoader(contents, startsRestore ? "call 2" : "call 1");
 
     Assert.areEqual(expected, contents.calls.map(t => t.startsWith("restore") ? "restore" : t).join(","));
     Assert.areEqual("1 1", `${String((await typed)?.["load"])} ${OpenWebViewTests.readLoad(harness)}`);
@@ -10064,7 +10125,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual(String.empty, before);
     Assert.isTrue(isBound);
-    Assert.areEqual("{\"kind\":\"Started\"}|{\"kind\":\"Started\"}", `${JSON.stringify(navigated)}|${JSON.stringify(second)}`);
+    Assert.areEqual("{\"kind\":\"Started\",\"load\":1}|{\"kind\":\"Started\"}", `${JSON.stringify(navigated)}|${JSON.stringify(second)}`);
     Assert.areEqual("restore 1 https://example.com/a state a https://example.com/b state b,load https://example.com/next", contents.calls.join(","));
     Assert.isTrue(contents.isolated.join(",").includes("300"), contents.isolated.join(","));
     Assert.isFalse(harness.open.isSessionPending);
@@ -10178,7 +10239,7 @@ export class OpenWebViewTests {
 
     await harness.open.bindAsync(contents, true);
 
-    Assert.areEqual("{\"kind\":\"Started\"}", JSON.stringify(await navigation));
+    Assert.areEqual("{\"kind\":\"Started\",\"load\":1}", JSON.stringify(await navigation));
     Assert.areEqual("restore 1 https://example.com/a state a https://example.com/b state b", contents.calls.join(","));
   }
 
@@ -10277,7 +10338,8 @@ export class OpenWebViewTests {
     const answers = await Promise.all(navigations);
 
     const refused = "{\"kind\":\"Refused\",\"origin\":\"https://example.org\"}";
-    Assert.areEqual((opensFirst ? ["{\"kind\":\"Started\"}", refused] : [refused, "{\"kind\":\"Started\"}"]).join(","), answers.map(t => JSON.stringify(t)).join(","));
+    const started = hasSession ? "{\"kind\":\"Started\",\"load\":1}" : "{\"kind\":\"Started\"}";
+    Assert.areEqual((opensFirst ? [started, refused] : [refused, started]).join(","), answers.map(t => JSON.stringify(t)).join(","));
     Assert.areEqual(calls, contents.calls.join(","));
   }
 

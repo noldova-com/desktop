@@ -14,23 +14,17 @@ export class WebViewLoads {
   private call: { readonly load: number | null | undefined; isNamed: boolean } | null = null;
   private expected: number | null = null;
   private committing: string | null = null;
-  private shownLoader: string | null = null;
-  private last: number | null | undefined;
+  private document: number | null | undefined;
+  private isHeard: boolean = false;
+  private isFound: boolean = false;
+  private isLooking: boolean = true;
 
   public get newest(): number {
     return this.count;
   }
 
   public get shown(): number | null | undefined {
-    return Object.isNull(this.shownLoader) ? undefined : this.starts.get(this.shownLoader);
-  }
-
-  public get shownLast(): number | null | undefined {
-    return Object.isNull(this.shownLoader) ? this.last : this.shown;
-  }
-
-  public get missesPage(): boolean {
-    return this.starts.size > 0 && Object.isNull(this.shownLoader) && Object.isNull(this.committing);
+    return this.document;
   }
 
   public take(): number {
@@ -69,43 +63,67 @@ export class WebViewLoads {
     this.committing = loader;
   }
 
-  public noteFound(loader: string): boolean {
-    if (!this.missesPage || !this.starts.has(loader))
-      return false;
-    this.show(loader);
-    return true;
-  }
-
-  public noteShown(): void {
+  public noteDocument(): void {
     if (!Object.isNull(this.committing))
       this.show(this.committing);
+    else if (!this.isFound)
+      this.forget();
+    this.isFound = false;
+  }
+
+  public noteFailure(): void {
+    if (!Object.isNull(this.committing) || this.isLooking)
+      this.noteDocument();
+  }
+
+  public noteStop(): void {
+    if (!Object.isNull(this.committing) || this.isLooking)
+      return;
+    for (const earlier of [...this.starts.keys()].slice(0, -1))
+      this.starts.delete(earlier);
+  }
+
+  public hear(): boolean {
+    this.isLooking = this.starts.size > 0 && !this.isHeard && Object.isNull(this.committing);
+    return this.isLooking;
+  }
+
+  public noteFound(loader: string | null): boolean {
+    const isFound = this.isLooking && !this.isHeard && Object.isNull(this.committing) && !Object.isNull(loader) && this.starts.has(loader);
+    this.isLooking = false;
+    if (isFound)
+      this.show(loader);
+    this.isFound = isFound;
+    return isFound;
   }
 
   public lose(): void {
-    this.last = this.shownLast;
-    this.shownLoader = null;
     this.committing = null;
     this.expected = null;
-  }
-
-  public resume(load: number | null | undefined): void {
-    this.last = load;
+    this.isLooking = true;
   }
 
   public leave(): void {
     this.lose();
+    this.forget();
     this.starts.clear();
+  }
+
+  private forget(): void {
+    this.document = undefined;
+    this.isHeard = false;
   }
 
   private show(loader: string): void {
     this.committing = null;
-    this.shownLoader = loader;
+    this.document = this.starts.get(loader);
+    this.isHeard = true;
     if (!this.starts.has(loader))
       return;
     for (const earlier of this.starts.keys()) {
+      this.starts.delete(earlier);
       if (earlier === loader)
         return;
-      this.starts.delete(earlier);
     }
   }
 }

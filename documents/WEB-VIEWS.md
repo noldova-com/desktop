@@ -644,11 +644,12 @@ A module that has to know whether the person or a page chose the address a view 
 - A load that shows no page, such as a stopped or replaced one, a download or an answer without content, never appears in `State`; the module learns of its end from a newer number or from `isLoading`.
 - An address that can't be opened shows an error page, which has the number of its load.
 - A move within one page, such as `history.pushState`, a fragment or Back between them, keeps the page's `load`, whoever made it.
-- An answer has no `load` when the call started none: a stop, an address overtaken by a later one, a move within the page or of one of its frames, or an opening navigation of a view that already started.
+- `load` of an answer is `null` when the call started none: a stop, an address overtaken by a later one, a move within the page or of one of its frames, or an opening navigation of a view that already started.
+  That `null` says nothing about the page that shows, unlike the `null` of a `State` event, so a module compares the two only when the answer has a number.
   A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) answers with the number its page gets once the person agreed; without their yes, no page has it.
 - A page the view shows again by itself, as when it moves to another window, keeps the load it had, also when that was `null`.
 - `State` has no `load` while the host doesn't know it: for a page it never heard the engine start, such as the empty one a view starts at, and for a short time for a brand-new view's first page when it shows before the host hears the engine's events; the host then asks for its load and tells it in a second `State`.
-  That isn't the same as `null`, and a module then has to do without it.
+  A missing `load` means unknown, `null` that no call started the page; a module that finds it missing has to do without it.
 
 ### A link the person pressed
 

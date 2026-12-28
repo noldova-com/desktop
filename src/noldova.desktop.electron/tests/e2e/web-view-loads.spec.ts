@@ -21,7 +21,7 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
 interface IShown {
-  readonly path: string;
+  readonly path: string | null;
   readonly load: number | null | undefined;
 }
 
@@ -29,6 +29,7 @@ const unprotected = /This system protects no secrets, so no web view's session i
 
 class LoadsServer {
   private readonly held: Map<string, ServerResponse> = new Map();
+  private readonly answered: Set<string> = new Set();
   private readonly server: Server;
 
   public constructor() {
@@ -39,7 +40,7 @@ class LoadsServer {
       else if (path === "/redirect")
         response.writeHead(302, { Location: "/leads-back" }).end();
       else
-        LoadsServer.answer(path, response);
+        LoadsServer.answer(path, response.on("finish", () => this.answered.add(path)));
     });
   }
 
@@ -63,6 +64,10 @@ class LoadsServer {
 
   public isHeld(path: string): boolean {
     return this.held.has(path);
+  }
+
+  public hasAnswered(path: string): boolean {
+    return this.answered.has(path);
   }
 
   public release(path: string): void {
@@ -112,16 +117,19 @@ class LoadsPage {
 
   public static async readShownAsync(window: Page): Promise<IShown[]> {
     const events = JsonReader.fromValue({ events: await window.evaluate(() => Reflect.get(globalThis, "loadStates") as unknown) }).readObjectArray("events");
-    const shown = events.filter(t => t.readString("kind") === "State").map(t => t.readObject("details")).map(t => ({
-      path: URL.parse(t.readString("address"))?.pathname ?? String.empty,
+    const shown = events.filter(t => ["State", "Answer"].includes(t.readString("kind"))).map(t => t.readObject("details")).map(t => ({
+      path: t.hasField("address") ? URL.parse(t.readString("address"))?.pathname ?? String.empty : null,
       load: t.hasField("load") ? t.readNullableInteger("load") : undefined
     }));
     return shown.filter((t, index) => t.path !== shown[index - 1]?.path || t.load !== shown[index - 1]?.load);
   }
 
   public async loadAsync(path: string): Promise<number> {
-    return LoadsPage.readLoad(await PageBridgeFixture.evaluateAsync(this.window, (bridge, [view, url]) => bridge.navigateWebView("pages", view, url, false, true),
-      [this.view, this.origin + path] as const));
+    return LoadsPage.readLoad(await PageBridgeFixture.evaluateAsync(this.window, async (bridge, [view, url]) => {
+      const answer = await bridge.navigateWebView("pages", view, url, false);
+      (Reflect.get(globalThis, "loadStates") as unknown[]).push({ kind: "Answer", details: answer });
+      return answer;
+    }, [this.view, this.origin + path] as const));
   }
 
   public async actAsync(action: string): Promise<unknown> {
@@ -167,7 +175,9 @@ test.describe("which load a page belongs to", () => {
     await page.expectShownAsync("/came-back", null);
 
     expect(redirected).toBeGreaterThan(first);
-    expect((await page.readShownAsync()).filter(t => t.path === "/leads-back").every(t => t.load === redirected)).toBe(true);
+    expect((await page.readShownAsync()).filter(t => ["/leads-back", "/came-back"].includes(t.path ?? String.empty))).toEqual([
+      { path: "/leads-back", load: redirected }, { path: "/came-back", load: null }
+    ]);
     const plain = await page.loadAsync("/plain");
     await page.expectShownAsync("/plain", plain);
     await runAsync(mainProcess, "location.href = \"/linked\"; null");
@@ -182,20 +192,28 @@ test.describe("which load a page belongs to", () => {
     await page.expectShownAsync("/pushed", back);
   });
 
-  test("a page of the load before that shows late keeps the older number", async ({ mainProcess }) => {
+  test("a page of the load before that shows only after a newer load started keeps the older number", async ({ mainProcess }) => {
     page = await LoadsPage.openAsync(mainProcess, server.origin);
     await page.expectShownAsync("/first", await page.loadAsync("/first"));
-    for (const round of ["1", "2", "3", "4", "5"]) {
-      const older = await page.loadAsync(`/held-${round}`);
-      await expect.poll(() => server.isHeld(`/held-${round}`)).toBe(true);
-      server.release(`/held-${round}`);
-      const newer = await page.loadAsync(`/newer-${round}`);
-      await page.expectShownAsync(`/newer-${round}`, newer);
+    let round = 0;
+    await expect(async () => {
+      round += 1;
+      const [blocked, late, next] = [`/held-block-${round}`, `/late-${round}`, `/next-${round}`];
+      await page.expectShownAsync(`/page-${round}`, await page.loadAsync(`/page-${round}`));
+      await runAsync(mainProcess, `setTimeout(() => {
+        const request = new XMLHttpRequest();
+        request.open("GET", "${blocked}", false);
+        request.send();
+      }, 0); null`);
+      await expect.poll(() => server.isHeld(blocked)).toBe(true);
+      const older = await page.loadAsync(late);
+      await expect.poll(() => server.hasAnswered(late)).toBe(true);
+      const newer = await page.loadAsync(next);
+      server.release(blocked);
+      await page.expectShownAsync(next, newer);
 
-      const shown = await page.readShownAsync();
-      expect(shown.filter(t => t.path === `/held-${round}`).every(t => t.load === older)).toBe(true);
-      expect(shown.filter(t => t.path === `/newer-${round}`).every(t => t.load === newer)).toBe(true);
-    }
+      expect((await page.readShownAsync()).slice(-3)).toEqual([{ path: null, load: newer }, { path: late, load: older }, { path: next, load: newer }]);
+    }).toPass();
   });
 
   test("a stopped load never shows its number, and neither do a link and a Back still loading when another load starts", async ({ mainProcess }) => {
@@ -220,7 +238,7 @@ test.describe("which load a page belongs to", () => {
     server.release("/held-first");
     await page.expectShownAsync("/after-back", afterBack);
 
-    const loads = (await page.readShownAsync()).map(t => t.load);
+    const loads = (await page.readShownAsync()).filter(t => !Object.isNull(t.path)).map(t => t.load);
     expect(loads).not.toContain(stopped);
     expect(loads).not.toContain(null);
     expect(loads).not.toContain(back);

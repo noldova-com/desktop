@@ -8,6 +8,7 @@
 
 import type { JsonObject } from "@noldova/context.json";
 
+import type { WebViewLoadAgain } from "./web-view-load-again.js";
 import type { WebViewNavigationPolicy } from "./web-view-navigation-policy.js";
 
 export class WebViewNavigationRequest {
@@ -22,17 +23,17 @@ export class WebViewNavigationRequest {
   public readonly ask: number;
   public readonly countsAsPress: boolean;
   public readonly controls: number | null;
-  public readonly showsAgain: boolean;
+  public readonly again: WebViewLoadAgain | null;
 
   public constructor(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number, countsAsPress: boolean, controls: number | null,
-    showsAgain: boolean = false) {
+    again: WebViewLoadAgain | null = null) {
     this.url = url;
     this.isOpening = isOpening;
     this.policy = policy;
     this.ask = ask;
     this.countsAsPress = countsAsPress;
     this.controls = controls;
-    this.showsAgain = showsAgain;
+    this.again = again;
   }
 
   public get answered(): Promise<JsonObject | null> {

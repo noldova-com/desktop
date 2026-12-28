@@ -18,6 +18,7 @@ export class WebViewLoadsTests {
   @TestMethod
   public namesTheCallWhoseStartThePageCameFromAndNoneForAStartOutsideACallOrOneItNeverHeard(): void {
     const before = this.loads.shown;
+    this.loads.hear();
     const isNamed = this.call("one");
     this.show("one");
     const called = this.loads.shown;
@@ -37,8 +38,7 @@ export class WebViewLoadsTests {
     const loading = this.loads.shown;
     this.loads.noteCommit("two");
     const committing = this.loads.shown;
-    this.loads.noteShown();
-    this.loads.noteShown();
+    this.loads.noteDocument();
 
     Assert.areEqual("1 1 2", [loading, committing, this.loads.shown].join(" "));
   }
@@ -83,45 +83,103 @@ export class WebViewLoadsTests {
 
   @TestMethod
   public findsAPageItMissedOnlyWhenItHeardItsStartAndNoPageCameMeanwhile(): void {
-    const isMissingBefore = this.loads.missesPage;
-    this.call("one");
-    const isMissing = this.loads.missesPage;
-    const blank = this.loads.noteFound("blank");
-    const found = this.loads.noteFound("one");
-    const again = this.loads.noteFound("one");
-    this.loads.lose();
-    this.loads.noteCommit("two");
-    const late = this.loads.noteFound("one");
-
-    Assert.areEqual("false true false true false false", [isMissingBefore, isMissing, blank, found, again, late].join(" "));
-  }
-
-  @TestMethod
-  public forgetsTheShownPageWhenItLosesTheEngineUntilItIsFoundAgain(): void {
-    this.call("one");
-    this.show("one");
-    this.loads.lose();
-    const lost = [this.loads.shown, this.loads.shownLast, this.loads.missesPage];
-    this.loads.noteFound("one");
-    const found = this.loads.shown;
-    this.loads.leave();
-    this.loads.leave();
-
-    Assert.areEqual("undefined 1 true 1 undefined 1 false", [...lost, found, this.loads.shown, this.loads.shownLast, this.loads.missesPage].map(String).join(" "));
-  }
-
-  @TestMethod
-  public showsAPageAgainInANewViewWithTheLoadItHadEvenWhenThatIsNoCallOrUnknown(): void {
     const results: string[] = [];
-    for (const load of [3, null, undefined]) {
+    for (const [starts, came, found] of [[false, null, "one"], [true, null, "one"], [true, null, "blank"], [true, null, null], [true, "one", "one"]] as const) {
       this.loads.leave();
-      this.loads.resume(load);
-      this.loads.run(this.loads.shownLast, () => this.loads.noteStart("again", false));
-      this.show("again");
+      if (starts)
+        this.call("one");
+      const asks = this.loads.hear();
+      if (!Object.isNull(came))
+        this.show(came);
+      results.push(`${asks} ${this.loads.noteFound(found)}`);
+    }
+
+    Assert.areEqual("false false,true true,true false,true false,true false", results.join(","));
+  }
+
+  @TestMethod
+  public keepsAPageItFoundWhenItsOwnNewsComesOnlyAfterThatButNotForTheNextUnheardPage(): void {
+    this.call("one");
+    this.loads.hear();
+    this.loads.noteFound("one");
+    this.loads.noteDocument();
+    const found = this.loads.shown;
+    this.loads.noteDocument();
+
+    Assert.areEqual("1 undefined", [found, this.loads.shown].map(String).join(" "));
+  }
+
+  @TestMethod
+  public keepsTheShownPagesLoadWhileItLosesTheEngineUntilAnUnheardPageOrErrorPageComes(): void {
+    const results: string[] = [];
+    for (const news of ["none", "document", "failure"]) {
+      this.loads.leave();
+      this.loads.hear();
+      this.call("one");
+      this.show("one");
+      this.loads.noteFailure();
+      this.loads.lose();
+      if (news === "document")
+        this.loads.noteDocument();
+      if (news === "failure")
+        this.loads.noteFailure();
       results.push(String(this.loads.shown));
     }
 
-    Assert.areEqual("3,null,undefined", results.join(","));
+    Assert.areEqual("1,undefined,undefined", results.join(","));
+  }
+
+  @TestMethod
+  public namesTheErrorPageOfALoadThatFailed(): void {
+    this.call("one");
+    this.loads.noteCommit("one");
+    this.loads.noteFailure();
+
+    Assert.areEqual(1, this.loads.shown);
+  }
+
+  @TestMethod
+  public forgetsLoadsThatShowedNoPageOnceLoadingStoppedButNotOneThatMayStillCome(): void {
+    this.loads.hear();
+    this.call("shown");
+    this.show("shown");
+    for (let index = 0; index < 100; index += 1) {
+      this.call(`download ${index}`);
+      this.loads.noteStop();
+    }
+    const kept = this.count();
+    this.call("late");
+    this.call("newer");
+    this.loads.noteCommit("late");
+    this.loads.noteStop();
+    this.loads.noteDocument();
+    const late = this.loads.shown;
+    this.show("newer");
+
+    Assert.areEqual("1 102 103", [kept, late, this.loads.shown].join(" "));
+  }
+
+  @TestMethod
+  public keepsTheStartsWhileItStillLooksForTheFirstPageAndTheNewestAtAStop(): void {
+    this.call("one");
+    this.call("other");
+    this.loads.noteStop();
+    this.loads.hear();
+    this.loads.noteStop();
+    const isFound = this.loads.noteFound("one");
+    this.loads.run(this.loads.take(), () => {
+      this.loads.noteStart("two", false);
+      this.loads.noteStop();
+    });
+    this.loads.noteStop();
+    this.show("two");
+
+    Assert.areEqual("true 3", `${isFound} ${this.loads.shown}`);
+  }
+
+  private count(): number {
+    const starts: unknown = Reflect.get(this.loads, "starts");
+    return starts instanceof Map ? starts.size : -1;
   }
 
   private call(loader: string): boolean {
@@ -130,6 +188,6 @@ export class WebViewLoadsTests {
 
   private show(loader: string): void {
     this.loads.noteCommit(loader);
-    this.loads.noteShown();
+    this.loads.noteDocument();
   }
 }
