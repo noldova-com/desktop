@@ -61,6 +61,8 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   keyOf: FakeMember.answered(t => t.keyOf("notes.newNote")),
   postNotificationAsync: FakeMember.answered(t => t.postNotificationAsync(new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null, NotificationSeverity.Info,
     null, [], null))),
+  showMomentaryNotification: FakeMember.tracked(t => t.showMomentaryNotification(new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null,
+    NotificationSeverity.Info, null, [], null))),
   openDocument: FakeMember.told(t => t.openDocument("notes.note", "1", "Plan")),
   keepDocument: FakeMember.told(t => t.keepDocument("notes.note", "1")),
   closeDocument: FakeMember.told(t => t.closeDocument("notes.note", "1")),

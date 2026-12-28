@@ -86,6 +86,7 @@ import { LinkService } from "../../../src/app/services/link.service";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
 import { MenuService } from "../../../src/app/services/menu.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
+import { MomentaryNotificationService } from "../../../src/app/services/momentary-notification.service";
 import { SettingCheckService } from "../../../src/app/services/setting-check.service";
 import { SettingNoteService } from "../../../src/app/services/setting-note.service";
 import { SettingOptionsService } from "../../../src/app/services/setting-options.service";
@@ -197,6 +198,7 @@ class EffectCase {
       EffectCase.swapping("showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])),
       EffectCase.swapping("requestTranslucentWindow and its release", t => t.requestTranslucentWindow()),
       EffectCase.swapping("showDocumentAccentEdge and its end", t => t.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top])),
+      EffectCase.swapping("showMomentaryNotification and its close", t => t.showMomentaryNotification(saved)),
       EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
       EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
       EffectCase.swapping("registerPathOpener and its withdraw", t => t.registerPathOpener(() => undefined)),
@@ -1031,6 +1033,20 @@ describe("WindowPartHostService", () => {
       ["desktop.dismissNotification", JSON.stringify({ id: "n4" })]
     ]);
     expect(FailureFixture.of(errors[0], Error).message).toContain("did not answer");
+  });
+
+  it("shows a notification for the moment in its window alone, telling the runtime nothing", async () => {
+    const post = new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null, NotificationSeverity.Success, null, [], null);
+    const { host } = start([], []);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const momentary = TestBed.inject(MomentaryNotificationService);
+
+    const close = host.showMomentaryNotification(post);
+    const shown = momentary.notifications().map(t => t.post);
+    close();
+
+    expect([shown, momentary.notifications()]).toEqual([[post], []]);
+    expect(bridge.requests.filter(t => t[0].includes("Notification"))).toEqual([]);
   });
 
   it("advances its generation only once every post its parts made while activating is answered, even one not awaited or refused", async () => {

@@ -1819,6 +1819,10 @@ export class Resources {
     return `${title}, ${note}`;
   }
 
+  public static formatMomentaryNotificationId(sequence: number): string {
+    return `momentary-${sequence}`;
+  }
+
   public static formatAnnouncement(title: string, text: string): string {
     return `${title}. ${text}`;
   }

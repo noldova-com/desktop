@@ -14,11 +14,13 @@ import "@noldova/context.core";
 import { type Notification, NotificationPost, NotificationSeverity, type NotificationState } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../resources.js";
+import { MomentaryNotificationService } from "./momentary-notification.service.js";
 import { NotificationService } from "./notification.service.js";
 
 @Injectable({ providedIn: "root" })
 export class ToastService {
   private readonly notifications: NotificationService = inject(NotificationService);
+  private readonly momentary: MomentaryNotificationService = inject(MomentaryNotificationService);
   private readonly document: Document = inject(DOCUMENT);
   private readonly announcer: LiveAnnouncer = inject(LiveAnnouncer);
   private readonly visibleIds: WritableSignal<readonly string[]> = signal([]);
@@ -29,9 +31,10 @@ export class ToastService {
   private shown: Notification[] = [];
   private firstRead: NotificationState | null = null;
   private highestSequence: number = 0;
+  private highestMomentary: number = 0;
 
   public readonly toasts: Signal<readonly Notification[]> = computed(() => {
-    const notifications = this.notifications.state().notifications;
+    const notifications = [...this.notifications.state().notifications, ...this.momentary.notifications()];
     return this.visibleIds().flatMap(t => notifications.filter(u => u.id === t));
   });
 
@@ -39,8 +42,9 @@ export class ToastService {
     effect(() => {
       const state = this.notifications.state();
       const firstRead = this.notifications.firstRead();
+      const momentary = this.momentary.notifications();
       if (!Object.isNull(firstRead))
-        untracked(() => this.follow(state, firstRead));
+        untracked(() => this.follow(state, firstRead, momentary));
     });
     inject(DestroyRef).onDestroy(() => {
       for (const timer of this.timers.values())
@@ -71,35 +75,45 @@ export class ToastService {
   }
 
   private remove(id: string): void {
-    this.stopTimer(id);
-    this.held.delete(id);
     this.queue = this.queue.filter(t => t !== id);
     if (!this.visibleIds().includes(id))
       return;
-    this.visibleIds.update(t => t.filter(u => u !== id));
+    this.hide(id);
     let next = this.queue.shift();
     while (!Object.isUndefined(next) && !this.show(next))
       next = this.queue.shift();
   }
 
-  private follow(state: NotificationState, firstRead: NotificationState): void {
-    const notifications = state.notifications;
+  private hide(id: string): void {
+    this.stopTimer(id);
+    this.held.delete(id);
+    this.visibleIds.update(t => t.filter(u => u !== id));
+    this.momentary.remove(id);
+  }
+
+  private follow(state: NotificationState, firstRead: NotificationState, momentary: readonly Notification[]): void {
+    const notifications = [...state.notifications, ...momentary];
     if (firstRead !== this.firstRead) {
       this.firstRead = firstRead;
       this.highestSequence = firstRead.sequence;
     }
     const highest = this.highestSequence;
-    this.highestSequence = Math.max(highest, ...notifications.map(t => t.sequence));
+    this.highestSequence = Math.max(highest, ...state.notifications.map(t => t.sequence));
+    const recentMomentary = momentary.filter(t => t.sequence > this.highestMomentary);
+    this.highestMomentary = Math.max(this.highestMomentary, ...momentary.map(t => t.sequence));
+    const recent = [...state.notifications.filter(t => t.sequence > highest), ...recentMomentary];
     for (const id of [...this.visibleIds(), ...this.queue])
       if (!notifications.some(t => t.id === id))
         this.remove(id);
-    for (const notification of [...notifications].reverse())
+    for (const notification of [...state.notifications].reverse())
       if (notification.sequence > highest)
         this.offer(notification, state);
+    for (const notification of recentMomentary)
+      this.showMomentary(notification, state);
     for (const notification of notifications.filter(t => this.visibleIds().includes(t.id)))
-      if (!ToastService.closesByItself(notification))
+      if (!momentary.includes(notification) && !ToastService.closesByItself(notification))
         this.stopTimer(notification.id);
-      else if (notification.sequence > highest || !this.timers.has(notification.id))
+      else if (recent.includes(notification) || !this.timers.has(notification.id))
         this.startTimer(notification.id, Resources.toastDuration);
     this.announce();
   }
@@ -116,6 +130,22 @@ export class ToastService {
       this.show(notification.id);
     else
       this.queue.push(notification.id);
+  }
+
+  private showMomentary(notification: Notification, state: NotificationState): void {
+    if (ToastService.isSilent(notification, state)) {
+      this.remove(notification.id);
+      this.momentary.remove(notification.id);
+      return;
+    }
+    this.shown.push(notification);
+    const visible = this.visibleIds();
+    if (visible.includes(notification.id))
+      return;
+    const oldest = visible.length < Resources.toastLimit ? undefined : visible.find(t => !this.held.has(t));
+    if (!Object.isUndefined(oldest))
+      this.hide(oldest);
+    this.visibleIds.update(t => [...t, notification.id]);
   }
 
   private show(id: string): boolean {

@@ -490,6 +490,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return Promise.resolve(String(this.calls.length));
   }
 
+  public showMomentaryNotification(post: NotificationPost): () => void {
+    this.calls.push(`show ${post.title}`);
+    return () => this.calls.push(`close ${post.title}`);
+  }
+
   public dismissNotification(id: string): void {
     this.calls.push(`dismiss ${id}`);
   }

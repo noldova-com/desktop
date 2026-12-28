@@ -16,6 +16,7 @@ import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
 import type { IWindowPartContext } from "../../../src/app/interfaces/i-window-part-context";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
+import { MomentaryNotificationService } from "../../../src/app/services/momentary-notification.service";
 import { NotificationService } from "../../../src/app/services/notification.service";
 import { ToastService } from "../../../src/app/services/toast.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -280,6 +281,151 @@ describe("ToastService", () => {
 
     expect(vi.getTimerCount()).toBe(0);
     expect(shown(service)).toEqual([1]);
+  });
+});
+
+describe("ToastService with notifications shown only for the moment", () => {
+  let notifications: FakeNotificationService;
+  let momentary: MomentaryNotificationService;
+  let service: ToastService;
+
+  const warning = (id: number): Notification =>
+    new Notification(String(id), id, new NotificationPost(
+      QualifiedName.parse(`notes.kind${id}`), null, `Warning ${id}`, null, NotificationSeverity.Warning, null, [], null),
+    "2026-10-03T08:00:00.000Z", false);
+  const titles = (): readonly string[] => service.toasts().map(t => t.post.title);
+
+  function show(title: string, options: Partial<{ severity: NotificationSeverity; progress: number }> = {}): () => void {
+    const close = momentary.show(new NotificationPost(
+      QualifiedName.parse("notes.archived"), "archived", title, null, options.severity ?? NotificationSeverity.Info, null, [], options.progress ?? null));
+    TestBed.tick();
+    return close;
+  }
+
+  function setState(list: readonly Notification[], isQuiet: boolean = false, muted: readonly string[] = []): void {
+    notifications.stateValue.set(new NotificationState(list, isQuiet, muted, list.length));
+    TestBed.tick();
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    notifications = new FakeNotificationService();
+    notifications.firstReadValue.set(notifications.stateValue());
+    TestBed.configureTestingModule({ providers: [{ provide: NotificationService, useValue: notifications }] });
+    momentary = TestBed.inject(MomentaryNotificationService);
+    service = TestBed.inject(ToastService);
+    TestBed.tick();
+  });
+
+  afterEach(() => {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    { what: "information", options: {} },
+    { what: "a warning", options: { severity: NotificationSeverity.Warning } },
+    { what: "an error", options: { severity: NotificationSeverity.Error } },
+    { what: "work in progress", options: { progress: 0.5 } }
+  ])("closes $what after eight seconds, and nothing of it stays", ({ options }) => {
+    show("Archived", options);
+    vi.advanceTimersByTime(7_999);
+    const beforeEnd = titles();
+    vi.advanceTimersByTime(1);
+
+    expect([beforeEnd, titles(), momentary.notifications()]).toEqual([["Archived"], [], []]);
+  });
+
+  it("stays while the pointer or the keyboard is on it, also when another takes its place there", () => {
+    show("Archived first");
+    const id = service.toasts()[0]?.id ?? String.empty;
+    vi.advanceTimersByTime(5_000);
+    service.pause(id);
+    vi.advanceTimersByTime(60_000);
+    show("Archived second");
+    vi.advanceTimersByTime(60_000);
+    const held = titles();
+    service.resume(id);
+    vi.advanceTimersByTime(7_999);
+    const beforeEnd = titles();
+    vi.advanceTimersByTime(1);
+
+    expect([held, beforeEnd, titles()]).toEqual([["Archived second"], ["Archived second"], []]);
+  });
+
+  it("shows and announces the next of the same kind and key at once, with eight seconds of its own", () => {
+    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), "announce").mockResolvedValue();
+    show("Archived first");
+    vi.advanceTimersByTime(1_000);
+    show("Archived second");
+    const replaced = titles();
+    vi.advanceTimersByTime(7_999);
+    const beforeEnd = titles();
+    vi.advanceTimersByTime(1);
+
+    expect([replaced, beforeEnd, titles()]).toEqual([["Archived second"], ["Archived second"], []]);
+    expect(announce.mock.calls).toEqual([["Archived first", "polite"], ["Archived second", "polite"]]);
+  });
+
+  it("shows one again right after the person closed the last, within the seconds between two of a kind", () => {
+    show("Archived first");
+    service.close(service.toasts()[0]?.id ?? String.empty);
+    const closed = [titles(), momentary.notifications()];
+    show("Archived second");
+
+    expect([closed, titles()]).toEqual([[[], []], ["Archived second"]]);
+  });
+
+  it("goes away when the part that showed it closes it", () => {
+    const close = show("Archived");
+    close();
+    TestBed.tick();
+
+    expect(titles()).toEqual([]);
+  });
+
+  it("shows while the window is not focused", () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    show("Archived");
+
+    expect(titles()).toEqual(["Archived"]);
+  });
+
+  it.each([
+    { how: "Do not disturb is on", isQuiet: true, muted: [] },
+    { how: "its module is muted", isQuiet: false, muted: ["notes"] }
+  ])("drops it while $how, with the one whose place it takes, and doesn't show it later", ({ isQuiet, muted }) => {
+    show("Archived first");
+    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), "announce").mockResolvedValue();
+    setState([], isQuiet, muted);
+    show("Archived second");
+    const second = titles();
+    show("Archived third");
+    setState([]);
+
+    expect([second, titles(), momentary.notifications()]).toEqual([[], [], []]);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it("takes the place of the oldest toast that isn't held when three stand, and lets a waiting one in once it closes", () => {
+    setState([4, 3, 2, 1].map(warning));
+    service.pause("1");
+    show("Archived");
+    const withThree = titles();
+    vi.advanceTimersByTime(8_000);
+
+    expect([withThree, titles()]).toEqual([["Warning 1", "Warning 3", "Archived"], ["Warning 1", "Warning 3", "Warning 4"]]);
+  });
+
+  it("changes nothing of the toasts of the list, whose next one still shows", () => {
+    show("Archived first");
+    show("Archived second");
+    show("Archived third");
+    setState([warning(1)]);
+
+    expect(titles()).toEqual(["Archived third", "Warning 1"]);
   });
 });
 

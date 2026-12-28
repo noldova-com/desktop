@@ -762,6 +762,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly postNotificationAsync: IWindowPartContext["postNotificationAsync"];
 
   /**
+   * Stands in for {@link IWindowPartContext.showMomentaryNotification}.
+   * Records each notification, which {@link Fake.activeCallsOf} lists until
+   * the function it returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeShowMomentaryNotification(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("showMomentaryNotification").length;
+   * }
+   * ```
+   */
+  public readonly showMomentaryNotification: IWindowPartContext["showMomentaryNotification"];
+
+  /**
    * Stands in for {@link IWindowPartContext.openDocument}. Records each call,
    * which {@link Fake.callsOf} reads, and calls the answer that
    * {@link Fake.answer} gives; while unanswered, it only records the call.
