@@ -248,7 +248,7 @@ for (const { closed, first } of [{ closed: false, first: false }, { closed: true
 
 const saved = test.extend<{ savedUrl: string }>({
   local: async ({ mainProcess }, use) => {
-    await using local = await WebViewLocalFixture.openAsync(mainProcess, true);
+    await using local = await WebViewLocalFixture.openAsync(mainProcess, "My page.html");
     await use(local);
   },
   savedUrl: "file:///My%20page.html"
@@ -313,12 +313,25 @@ saved("a file handed to the browser opens with its saved pictures and styles onl
   }
 });
 
+for (const name of ["My page.html", "טיול.html", "رحلة.html"]) {
+  test(`a file handed to the browser without a title shows its file name ${name}`, async ({ mainProcess }) => {
+    await using local = await WebViewLocalFixture.openAsync(mainProcess, name);
+    await writeFile(join(mainProcess.dataDirectory, name), "<!doctype html><p>Trip</p>");
+    const address = `file:///${encodeURIComponent(name)}`;
+    expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
+    await expect(local.view).toHaveAttribute("data-address", address);
+    await expect.poll(() => local.runAsync("document.body.innerText")).toBe("Trip");
+    await expect(local.view).toHaveText(name);
+  });
+}
+
 saved("a missing file handed to the browser reports a failed load at its original address", async ({ local, savedUrl, mainProcess }) => {
   await rename(join(mainProcess.dataDirectory, "My page.html"), join(mainProcess.dataDirectory, "moved.html"));
   const view = await local.view.getAttribute("data-view");
   expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
   await expect(local.view).toHaveAttribute("data-address", savedUrl);
   await expect.poll(() => PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null)).toContain(`${view} LoadFailed`);
+  await expect(local.view).toHaveText("My page.html");
 });
 
 saved("a site immediately following a file handed to the browser cannot use its pictures", async ({ local, savedUrl }) => {

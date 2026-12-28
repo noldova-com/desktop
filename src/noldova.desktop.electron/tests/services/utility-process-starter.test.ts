@@ -16,6 +16,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DetachedStartReply, DetachedStartRequest, RuntimeStarterEndedException, RuntimeStarterFailedException, UtilityProcessStarter } from "@noldova/desktop.electron";
 import { FolderCreation, type IProcessStarter } from "@noldova/desktop.runtime";
 
+import { TerminalRelaunch } from "../../src/services/terminal-relaunch.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { ElectronMainFixture } from "../fixtures/electron-main.fixture.js";
 import { FakeUtilityProcessHost } from "../fixtures/fake-utility-process-host.fixture.js";
@@ -24,6 +25,17 @@ import { PlatformFixture } from "../fixtures/platform.fixture.js";
 
 @TestClass
 export class UtilityProcessStarterTests {
+  @TestMethod
+  public async asksForAVisibleWindowWhenRestartingTheApp(): Promise<void> {
+    const host = new FakeUtilityProcessHost();
+    const starter = TerminalRelaunch.createWindowsStarter(host, {}, process.cwd());
+    const starting = starter.startAsync("app", [], {}, "start.log");
+    const helper = host.forks[0]?.process;
+    helper?.emit("message", DetachedStartReply.started(5120).toJson());
+    await starting;
+    Assert.isFalse(DetachedStartRequest.fromJson(helper?.messages[0]).isHidden);
+  }
+
   @TestMethod
   public asksAUtilityProcessToStartTheProgram(): Promise<void> {
     const host = new FakeUtilityProcessHost();
@@ -35,6 +47,7 @@ export class UtilityProcessStarterTests {
 
     return starting.then(processId => {
       Assert.areEqual(5120, processId);
+      Assert.isTrue(DetachedStartRequest.fromJson(fork?.process.messages[0]).isHidden);
       Assert.areEqual("C:\\Noldova Desktop Sample\\utility-entry.js", fork?.modulePath);
       Assert.areEqual(0, fork?.args.length);
       Assert.areEqual("ignore", fork?.options.stdio);
@@ -111,12 +124,12 @@ export class UtilityProcessStarterTests {
       await mainProcess.ended;
       const runtime = UtilityProcessStarterTests.readProcessId(mainProcess.text, "runtime");
 
-      Assert.isTrue(UtilityProcessStarterTests.isRunning(runtime), "the main process's output ends while the runtime runs");
+      Assert.isTrue(ElectronMainFixture.isRunning(runtime), "the main process's output ends while the runtime runs");
       Assert.areEqual(0, await mainProcess.exited, mainProcess.text.errors);
-      await Condition.waitAsync(() => !UtilityProcessStarterTests.isRunning(UtilityProcessStarterTests.readProcessId(mainProcess.text, "utility")));
-      Assert.isTrue(UtilityProcessStarterTests.isRunning(runtime), "the runtime outlives the main process");
+      await Condition.waitAsync(() => !ElectronMainFixture.isRunning(UtilityProcessStarterTests.readProcessId(mainProcess.text, "utility")));
+      Assert.isTrue(ElectronMainFixture.isRunning(runtime), "the runtime outlives the main process");
       process.kill(runtime);
-      await Condition.waitAsync(() => !UtilityProcessStarterTests.isRunning(runtime));
+      await Condition.waitAsync(() => !ElectronMainFixture.isRunning(runtime));
     }
     finally {
       mainProcess.process.kill();
@@ -134,7 +147,7 @@ export class UtilityProcessStarterTests {
       await mainProcess.ended;
 
       Assert.areEqual(0, await mainProcess.exited, mainProcess.text.errors);
-      await Condition.waitAsync(() => !UtilityProcessStarterTests.isRunning(UtilityProcessStarterTests.readProcessId(mainProcess.text, "utility")));
+      await Condition.waitAsync(() => !ElectronMainFixture.isRunning(UtilityProcessStarterTests.readProcessId(mainProcess.text, "utility")));
     }
     finally {
       mainProcess.process.kill();
@@ -146,15 +159,4 @@ export class UtilityProcessStarterTests {
     Assert.isFalse(String.isNullOrWhitespace(text.output), text.errors);
     return JsonReader.parse(text.output.trim()).readInteger(name);
   }
-
-  private static isRunning(processId: number): boolean {
-    try {
-      process.kill(processId, 0);
-      return true;
-    }
-    catch {
-      return false;
-    }
-  }
-
 }

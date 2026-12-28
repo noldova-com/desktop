@@ -51,7 +51,8 @@ export class WindowFactory {
     this.isTimingStartup = isTimingStartup;
   }
 
-  public create(state: WindowState, appearance: JsonObject | null, key: string): IMainProcessWindow {
+  public create(state: WindowState, kept: JsonObject | null, key: string): IMainProcessWindow {
+    const appearance = this.offeredOf(kept);
     const isTransparent = this.opensTransparent(appearance);
     const options: BrowserWindowConstructorOptions = {
       width: state.width,
@@ -85,7 +86,7 @@ export class WindowFactory {
       options.titleBarOverlay = true;
     if (isTransparent)
       options.transparent = true;
-    const canTurnTranslucent = this.settings.isMac && this.settings.canBeTranslucent && !isTransparent;
+    const canTurnTranslucent = this.settings.isMac && this.settings.canBeTranslucent && this.settings.offersWindowOpacity && !isTransparent;
     if (canTurnTranslucent)
       options.vibrancy = Resources.windowVibrancy;
     const window = this.electron.createWindow(options);
@@ -133,6 +134,13 @@ export class WindowFactory {
 
   public placeLayer(window: IMainProcessWindow, name: unknown, place: unknown): void {
     this.layers.get(window)?.place(name, place);
+  }
+
+  private offeredOf(appearance: JsonObject | null): JsonObject | null {
+    if (Object.isNull(appearance) || this.settings.offersWindowOpacity)
+      return appearance;
+    const unoffered: readonly string[] = [ShellSettings.windowOpacity.text, ShellSettings.windowBlur.text];
+    return Object.fromEntries(Object.entries(appearance).filter(([name]) => !unoffered.includes(name)));
   }
 
   private opensTransparent(appearance: JsonObject | null): boolean {

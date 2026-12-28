@@ -10102,6 +10102,12 @@ export declare class MainProcessSettings {
   public readonly isElevated: boolean;
 
   /**
+   * Whether the app offers Window opacity, as its product's `windowOpacity` says; on macOS only such an app's windows are created
+   * so that they can turn translucent while open.
+   */
+  public readonly offersWindowOpacity: boolean;
+
+  /**
    * Creates the settings.
    *
    * @param platform The operating system; not whitespace only.
@@ -10110,6 +10116,7 @@ export declare class MainProcessSettings {
    * @param isManyWindows Whether the app opens more than one window; false when left out.
    * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
    * @param isElevated Whether this instance runs elevated on Windows; false when left out.
+   * @param offersWindowOpacity Whether the app offers Window opacity; false when left out.
    * @throws ArgumentException synchronously when a value is empty or whitespace only.
    * @example
    * ```ts
@@ -10118,7 +10125,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = new MainProcessSettings("linux", "/repository/_build/window/browser/index.html", "/repository/preload.cjs");
    * ```
    */
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean, isElevated?: boolean);
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean, isElevated?: boolean, offersWindowOpacity?: boolean);
 
   /**
    * Locates the window and the preload relative to the installed main process package.
@@ -10128,6 +10135,7 @@ export declare class MainProcessSettings {
    * @param isManyWindows Whether the app opens more than one window; false when left out.
    * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
    * @param isElevated Whether this instance runs elevated on Windows; false when left out.
+   * @param offersWindowOpacity Whether the app offers Window opacity; false when left out.
    * @returns The settings for a build run from the repository.
    * @example
    * ```ts
@@ -10136,7 +10144,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = MainProcessSettings.fromModule("/repository/node_modules/@noldova/desktop.electron", "darwin");
    * ```
    */
-  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean, isElevated?: boolean): MainProcessSettings;
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean, isElevated?: boolean, offersWindowOpacity?: boolean): MainProcessSettings;
 
   /**
    * The address of the window's `index.html` on the window page scheme, `desktop-window://app/index.html`, the only page
@@ -11879,6 +11887,8 @@ export declare class MainProcess {
    * not, and the main process neither takes the stop key system-wide nor lists it among the app's shortcuts.
    * @param isTrayIconOnByDefault Whether the tray icon shows until the main process knows the person's choice, as
    * `ShellSettings.isTrayIconOnByDefault` says; true except on macOS when left out.
+   * @param offersWindowOpacity Whether the app offers Window opacity, as the build's `desktop.product.windowOpacity` says and
+   * `ProductInfo.hasWindowOpacity` reads it; false when left out, and its macOS windows are then created as ordinary ones.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
@@ -11916,7 +11926,8 @@ export declare class MainProcess {
     tray?: readonly ProductTrayItem[] | null,
     isManyWindows?: boolean,
     offersAgentControl?: boolean,
-    isTrayIconOnByDefault?: boolean): Promise<void>;
+    isTrayIconOnByDefault?: boolean,
+    offersWindowOpacity?: boolean): Promise<void>;
 }
 
 /**
@@ -17143,12 +17154,18 @@ export declare class DetachedStartRequest {
   public readonly environment: Readonly<Record<string, string>>;
 
   /**
+   * Whether Windows should hide the new process's first window. Defaults to true.
+   */
+  public readonly isHidden: boolean;
+
+  /**
    * Creates the request.
    *
    * @param executable The program; not whitespace only.
    * @param launchArguments The program's arguments, copied.
    * @param errorFile The file for standard error; not whitespace only.
    * @param environment The program's environment; variables without a value are left out.
+   * @param isHidden Whether Windows should hide the first window. Defaults to true.
    * @throws ArgumentException synchronously when the program or the file is empty or whitespace only.
    * @example
    * ```ts
@@ -17157,7 +17174,7 @@ export declare class DetachedStartRequest {
    * export const request: DetachedStartRequest = new DetachedStartRequest(process.execPath, ["--version"], "start.log", process.env);
    * ```
    */
-  public constructor(executable: string, launchArguments: readonly string[], errorFile: string, environment: NodeJS.ProcessEnv);
+  public constructor(executable: string, launchArguments: readonly string[], errorFile: string, environment: NodeJS.ProcessEnv, isHidden?: boolean);
 
   /**
    * Reads a request from a message.
@@ -17291,6 +17308,7 @@ export declare class UtilityProcessStarter implements IProcessStarter {
    * @param workingDirectory The folder the utility process, and so the program it starts, starts in, or `null` for
    * Electron's default. Defaults to `null`.
    * @param entryPath The script the utility process runs. Defaults to {@link UtilityProcessStarter.entryPath}.
+   * @param isHidden Whether Windows should hide the first window. Defaults to true.
    * @example
    * ```ts
    * import { type IUtilityProcessHost, UtilityProcessStarter } from "@noldova/desktop.electron";
@@ -17300,7 +17318,7 @@ export declare class UtilityProcessStarter implements IProcessStarter {
    * }
    * ```
    */
-  public constructor(host: IUtilityProcessHost, environment: NodeJS.ProcessEnv, workingDirectory?: string | null, entryPath?: string);
+  public constructor(host: IUtilityProcessHost, environment: NodeJS.ProcessEnv, workingDirectory?: string | null, entryPath?: string, isHidden?: boolean);
 
   /**
    * The path of the package's utility script, which answers one start request and ends.

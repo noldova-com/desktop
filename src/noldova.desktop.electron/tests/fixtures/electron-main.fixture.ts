@@ -181,7 +181,17 @@ export class ElectronMainFixture {
     return new StartedMainProcess(mainProcess, text, once(mainProcess.stdout, "end"), once(mainProcess.stderr, "end"), once(mainProcess, "exit").then(([code]: unknown[]) => code), app);
   }
 
-  private static findElectron(): string {
+  public static isRunning(processId: number): boolean {
+    try {
+      process.kill(processId, 0);
+      return true;
+    }
+    catch {
+      return false;
+    }
+  }
+
+  public static findElectron(): string {
     const require = createRequire(import.meta.url);
     const directory = path.dirname(require.resolve("electron/package.json"));
     const pathFile = path.join(directory, "path.txt");

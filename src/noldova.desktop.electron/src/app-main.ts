@@ -23,7 +23,7 @@ import { AppImageUpdater, DebUpdater, MacUpdater, NsisUpdater } from "electron-u
 
 import "@noldova/context.core";
 import {
-  AppImageSource, ChildProcessStarter, FolderProtectorFactory, type Installation, ModuleDeclarationReader, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeLauncher, ShellSettings,
+  AppImageSource, ChildProcessStarter, FolderProtectorFactory, type Installation, ModuleDeclarationReader, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeLauncher,
   SystemCommand, WindowsElevation, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
@@ -31,6 +31,7 @@ import type { IPreventableEvent } from "./interfaces/i-preventable-event.js";
 import type { IUpdateHandoff } from "./interfaces/i-update-handoff.js";
 import type { IUpdater } from "./interfaces/i-updater.js";
 import { FeedSource } from "./models/feed-source.js";
+import { ProductStart } from "./models/product-start.js";
 import type { UpdateReadyRecord } from "./models/update-ready-record.js";
 import { Resources } from "./resources.js";
 import { AppImageHandoff } from "./services/app-image-handoff.js";
@@ -60,6 +61,7 @@ import { UpdateSignatureCheck } from "./services/update-signature-check.js";
 import { ReadyProcessStarter } from "./services/ready-process-starter.js";
 import { ShipItProcess } from "./services/ship-it-process.js";
 import { SquirrelHandoff } from "./services/squirrel-handoff.js";
+import { TerminalRelaunch } from "./services/terminal-relaunch.js";
 import { UpdateCheckLock } from "./services/update-check-lock.js";
 import { UtilityProcessStarter } from "./services/utility-process-starter.js";
 
@@ -183,7 +185,7 @@ await MainProcess.startAsync(
     startDetached: (path, args, onFailure) => programs.startDetached(path, args, process.env, onFailure),
     startDetachedAsync: (path, args, environment, folder) => programs.startDetachedAsync(path, args, environment, folder),
     startApartAsync: async (path, args, environment) => {
-      await new UtilityProcessStarter(utilityProcess, process.env, process.cwd()).startAsync(path, args, environment, devNull);
+      await TerminalRelaunch.createWindowsStarter(utilityProcess, process.env, process.cwd()).startAsync(path, args, environment, devNull);
     },
     endProcess: t => process.kill(t, Resources.killSignal),
     probeProcess: t => process.kill(t, Resources.probeSignal),
@@ -233,7 +235,4 @@ await MainProcess.startAsync(
     return { updater: feed, handoff: createHandoff(installation, feed, t => check.checkAsync(t), t => signature.checkReadyAsync(t), logsFolder, log) };
   },
   (installation, log) => new UpdateCheckLock(installation.folder, async () => (await presence.stampAsync([[process.pid, Resources.clientName]]))[0] ?? null, t => presence.isRunningAsync(t), log),
-  ProductInfo.current.tray,
-  ProductInfo.current.isManyWindows,
-  !Object.isNull(ProductInfo.current.permissionsModule),
-  ShellSettings.isTrayIconOnByDefault(process.platform));
+  ...ProductStart.argumentsOf(ProductInfo.current, process.platform));

@@ -285,3 +285,41 @@ test("Reload on the page of a sent form asks first, and sends the form again onl
   await expect(boxes.box).toHaveCount(0);
   expect(menus.sent).toHaveLength(2);
 });
+
+test("Reload at the moment the load of a sent form fails asks first, and sends the form again only after the person's yes", async ({ mainProcess }) => {
+  await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
+  await boxes.navigateAsync("/broken-form");
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/broken-form"]);
+  await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Broken form");
+  await boxes.reloadOnceItsLoadFailsAsync("/broken");
+
+  await boxes.menus.readAsync("void document.forms[0].submit()");
+
+  await expect(boxes.box.getByRole("heading")).toHaveText(/^Send the form (?:to \S+ )?again\?$/u);
+  expect(boxes.menus.sent).toEqual(["note=ideas"]);
+  await expect.poll(() => mainProcess.failures.filter(t => /Failed to load URL: \S+\/broken with error: /u.test(t)).length).toBeGreaterThan(0);
+  await boxes.pressAsync("Send again");
+  await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Sent 2");
+  expect(boxes.menus.sent).toEqual(["note=ideas", "note=ideas"]);
+  mainProcess.acceptFailures(/Failed to load URL: \S+\/broken with error: |--trace-warnings/);
+});
+
+test("Reload on the page of a sent form asks first also while a link's page still loads, which it stops", async ({ mainProcess }) => {
+  await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
+  await boxes.navigateAsync("/form");
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/form"]);
+  await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Form");
+  await boxes.menus.readAsync("void document.forms[0].submit()");
+  await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/form", "/sent"]);
+  await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Sent 1");
+  await boxes.menus.readAsync("void (location.href = \"/held\")");
+  await expect.poll(() => boxes.menus.heldCount).toBe(1);
+
+  await boxes.reloadAsync();
+
+  await expect(boxes.box.getByRole("heading")).toHaveText(`Send the form to ${boxes.site} again?`);
+  expect(boxes.menus.sent).toEqual(["note=ideas"]);
+  await boxes.pressAsync("Send again");
+  await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Sent 2");
+  expect(await boxes.readLoadsAsync()).toEqual(["/form", "/sent", "/sent"]);
+});

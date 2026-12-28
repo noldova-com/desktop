@@ -8,6 +8,7 @@
 
 import { once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { text } from "node:stream/consumers";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
@@ -26,6 +27,8 @@ export class WebViewMenuFixture {
   private static readonly HOST: string = "127.0.0.1";
   private static readonly HELD_PATH: string = "/held";
   private static readonly SENT_PATH: string = "/sent";
+  private static readonly BROKEN_PATH: string = "/broken";
+  private static readonly BROKEN_ANSWER: string = "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n";
   private static readonly IMAGE: Buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   private static readonly SOUND: Buffer = WebViewMenuFixture.createSound();
   private static readonly MENUS: string = "<!doctype html><title>Menus</title><body style=\"margin:0\">"
@@ -61,6 +64,8 @@ export class WebViewMenuFixture {
       + "<p id=\"words\" style=\"position:absolute;left:124px;top:40px;width:190px;margin:0\">Roses like the morning sun</p>"
       + "<input id=\"field\" style=\"position:absolute;left:124px;top:76px;width:180px;height:26px;box-sizing:border-box;font-size:14px\"></body>"],
     ["/form", "<!doctype html><title>Form</title><body style=\"background:white\"><form method=\"post\" action=\"/sent\">"
+      + "<input name=\"note\" value=\"ideas\"></form></body>"],
+    ["/broken-form", "<!doctype html><title>Broken form</title><body style=\"background:white\"><form method=\"post\" action=\"/broken\">"
       + "<input name=\"note\" value=\"ideas\"></form></body>"],
     ["/find", "<!doctype html><title>Find</title><body style=\"margin:0;background:white;font-size:14px\">Roses"
       + "<input value=\"beds\" style=\"position:absolute;left:150px;top:40px;width:100px;height:24px;box-sizing:border-box\"></body>"],
@@ -124,6 +129,10 @@ export class WebViewMenuFixture {
     this.mainProcess.acceptFailures(/^main: ALSA lib /u);
     this.release();
     await WebViewMenuFixture.stopServerAsync(this.server);
+  }
+
+  public get heldCount(): number {
+    return this.held.length;
   }
 
   public get menu(): Locator {
@@ -273,15 +282,18 @@ export class WebViewMenuFixture {
   }
 
   public async focusWindowAsync(): Promise<void> {
-    await this.window.evaluate(() => {
+    const scrolled = await this.window.evaluate(() => {
       const kept = document.querySelector<HTMLInputElement>("#window-field");
       const field = kept ?? document.createElement("input");
       field.id = "window-field";
       field.value = "window";
+      Object.assign(field.style, { position: "fixed", right: "0", bottom: "0" });
       document.body.append(field);
       field.focus();
       field.select();
+      return document.documentElement.scrollTop;
     });
+    expect(scrolled, "the window stays where it is, since a click sent into a page is told the place drawn last").toBe(0);
     await expect.poll(() => this.readFocusAsync()).toBeNull();
   }
 
@@ -340,9 +352,15 @@ export class WebViewMenuFixture {
         response.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": WebViewMenuFixture.SOUND.length }).end(WebViewMenuFixture.SOUND);
       else if (request.url === WebViewMenuFixture.HELD_PATH)
         held.push(response);
-      else if (request.url === WebViewMenuFixture.SENT_PATH && request.method === "POST")
-        request.on("data", part => sent.push(String(part))).on("end", () => response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
-          .end(`<!doctype html><title>Sent ${sent.length}</title><body style="background:white">Thank you.</body>`));
+      else if ((request.url === WebViewMenuFixture.SENT_PATH || request.url === WebViewMenuFixture.BROKEN_PATH) && request.method === "POST")
+        void text(request).then(body => {
+          sent.push(body);
+          if (request.url === WebViewMenuFixture.BROKEN_PATH && sent.length === 1)
+            response.socket?.end(WebViewMenuFixture.BROKEN_ANSWER);
+          else
+            response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+              .end(`<!doctype html><title>Sent ${sent.length}</title><body style="background:white">Thank you.</body>`);
+        });
       else
         response.writeHead(404).end();
     });

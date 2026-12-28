@@ -36,6 +36,19 @@ export class SavedPageFile {
     this.access = new SavedPageAccess(contents, basename(this.file));
   }
 
+  public shownTitle(title: string): string {
+    const plain = title.replace(/\p{Bidi_Control}/gu, String.empty).trim();
+    if (plain.length > 0 && !plain.startsWith(Resources.savedPageScheme + ":") && SavedPageLocation.pageOf(plain) !== this.url)
+      return title;
+    const name = basename(this.url);
+    try {
+      return decodeURIComponent(name).replace(/[\p{Cc}\p{Bidi_Control}]/gu, String.empty);
+    }
+    catch {
+      return name;
+    }
+  }
+
   public get isClosed(): boolean {
     return Object.isNull(this.location);
   }

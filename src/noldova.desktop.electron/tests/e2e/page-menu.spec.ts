@@ -147,6 +147,41 @@ test.describe("page menus", () => {
       }
     });
 
+  test("a field of the window that takes the focus right after the page got it keeps it and the typing", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/find` });
+    await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Find");
+    await window.evaluate(() => {
+      const added = document.createElement("input");
+      added.id = "pages-next";
+      document.body.append(added);
+    });
+    const field = window.locator("#pages-next");
+
+    for (let index = 0; index < 5; index++) {
+      await field.focus();
+      await window.evaluate(() => document.querySelector<HTMLElement>("webview")?.focus());
+      await expect.poll(() => menus.readFocusAsync(), { message: `The page didn't take the focus the window gave it in round ${index}.` }).toBe(`${menus.origin}/find`);
+      await field.focus();
+      await expect.poll(() => menus.readFocusAsync()).toBeNull();
+
+      await window.evaluate(async () => {
+        const { desktop } = globalThis as unknown as { desktop: { readInFront(): Promise<unknown> } };
+        document.querySelector<HTMLElement>("webview")?.focus();
+        document.getElementById("pages-next")?.focus();
+        await desktop.readInFront();
+        await desktop.readInFront();
+      });
+      await expect(field, `The page took the focus from the field in round ${index}.`).toBeFocused();
+      await expect.poll(() => menus.readFocusAsync()).toBeNull();
+      await window.keyboard.type("roses");
+
+      await expect(field).toHaveValue("roses");
+      await field.fill("");
+    }
+  });
+
   test("an agent's right click opens no menu, and an open one closes once an agent takes the page", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await using menus = await WebViewMenuFixture.openAsync(mainProcess);

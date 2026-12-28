@@ -4,6 +4,27 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.95
+
+**Web views**
+
+- A field the person goes to just as a page gets the focus, such as a browser's address field, no longer loses it to the page (#1697).
+- Reload on the page of a sent form asks "Send the form again?" also right after the form's load failed, and while another page's load is still under way, which it then stops (#1698).
+  It did nothing there, though it answered `Started`.
+  An agent's Reload while it controls the view still asks nobody and lets that load go on; it now answers `NoHistory` there.
+- A saved web page shows its file name as the title while it loads, when it has no title of its own and when the file can't open (#1700).
+  The history and the title of Developer Tools follow the same rule.
+
+**The window**
+
+- On macOS, only an app that offers Window opacity still creates its windows so that they can turn see-through while open; every other app gets ordinary windows again, as before 0.0.94 (#1696).
+  An app without the setting also passes over an opacity and a Blur the device still keeps for it.
+
+**Starting an app**
+
+- On Windows and Linux, a saved web page that starts the app from a terminal opens; the file was lost when the app started itself again (#1701).
+- On Windows, an app started from a console shows its window; it could load the page and stay hidden (#1706).
+
 ## 0.0.94
 
 **The window**

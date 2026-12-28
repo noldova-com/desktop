@@ -17,11 +17,13 @@ export class DetachedStartRequest {
   public readonly launchArguments: readonly string[];
   public readonly errorFile: string;
   public readonly environment: Readonly<Record<string, string>>;
+  public readonly isHidden: boolean;
 
-  public constructor(executable: string, launchArguments: readonly string[], errorFile: string, environment: NodeJS.ProcessEnv) {
+  public constructor(executable: string, launchArguments: readonly string[], errorFile: string, environment: NodeJS.ProcessEnv, isHidden: boolean = true) {
     ArgumentException.throwIfNullOrWhitespace(executable, Resources.executableField);
     ArgumentException.throwIfNullOrWhitespace(errorFile, Resources.errorFileField);
 
+    this.isHidden = isHidden;
     this.executable = executable;
     this.launchArguments = [...launchArguments];
     this.errorFile = errorFile;
@@ -41,11 +43,13 @@ export class DetachedStartRequest {
       json.readNonBlankString(Resources.executableField),
       json.readStringArray(Resources.argumentsField),
       json.readNonBlankString(Resources.errorFileField),
-      variables);
+      variables,
+      !json.hasField(Resources.isHiddenField) || json.readBoolean(Resources.isHiddenField));
   }
 
   public toJson(): JsonObject {
     return {
+      [Resources.isHiddenField]: this.isHidden,
       [Resources.executableField]: this.executable,
       [Resources.argumentsField]: [...this.launchArguments],
       [Resources.errorFileField]: this.errorFile,

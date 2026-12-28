@@ -862,6 +862,7 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
   The person asks with the right button, Ctrl with the left button on macOS, a touch, the context menu key or Shift+F10.
 - Once the menu closes, the view's page gets the focus back, and only then does the chosen row's command run.
   A page takes the focus a moment after the window gives it, through the main process, so the window waits for the main process's answer first; a command that focuses something of its own, such as a find field, then keeps the focus.
+  Anything else in the window that takes the focus in that moment keeps it too: the window gives it back when the page takes it late, unless the person pressed in the page or the window gave the page the focus again.
   A page that hangs doesn't hold the command back, since the main process answers, not the page.
   The window's search does the same with a chosen result, when a page had the focus before the search opened.
 - A page can't add, hide or name a row of the menu; only its owner, the module that holds the view, adds rows to it.
@@ -1319,6 +1320,7 @@ A valid key that differs from the view's profile is reported once when the first
 An app without a designated browser ignores the field.
 
 For a file opened from the system, the main process supplies the browser module with a display address containing just the file name and a new document instance as the third argument of `openBrowserLink`.
+The view and its history use the file name as the title while the page loads, if it has no title or if the file cannot open.
 Use that instance for one tab in the receiving window.
 An unused file offer expires after 30 seconds.
 When the system delivers several files together, each tab that takes its file restarts the timer for the remaining files in that delivery.
@@ -1716,7 +1718,9 @@ The engine starts nothing for such a reload, so the host asks the person in the 
 - The data goes to the site only after **Send again**, and once.
   After Cancel, and when the page, its address or its rule has changed or the page has gone out of sight while the box was open, nothing is sent and the page stays as it is.
 - The person's own Reload always asks, and so does one from the runtime part, as after the person takes a view over from an agent; both return `Started` while the box is open.
-- A runtime part's Reload while an agent controls the view asks nobody and sends nothing; it returns `NoHistory`.
+  It asks also while the engine's page for a load that just failed still comes in.
+  When another page's load is still under way, such as a slow link's, Reload stops that load and then asks.
+- A runtime part's Reload while an agent controls the view asks nobody, sends nothing and lets another page's load go on; it returns `NoHistory`.
 - The box doesn't count as one of the page's, so the person sees it also after they told the page to show no more boxes.
 - A question that can't show, since the view is hidden, such as behind the app's own page for a load that failed, counts as a no.
   The host reports it as `RequestRefused` with `box`, as for the page's own boxes, so the app can show the view and call Reload again.

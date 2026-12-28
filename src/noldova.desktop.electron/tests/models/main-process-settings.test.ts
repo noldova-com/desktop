@@ -28,6 +28,8 @@ export class MainProcessSettingsTests {
     Assert.isFalse(settings.isElevated);
     Assert.isTrue(MainProcessSettings.fromModule(module, "win32", false, false, true).isElevated);
     Assert.isTrue(new MainProcessSettings("win32", "index.html", "preload.cjs", false, false, true).isElevated);
+    Assert.isFalse(settings.offersWindowOpacity);
+    Assert.isTrue(MainProcessSettings.fromModule(module, "darwin", false, true, false, true).offersWindowOpacity);
     Assert.areEqual(resolve("repository", "_build", "window", "browser", "index.html"), settings.windowIndexPath);
     Assert.areEqual(join(module, "preload.cjs"), settings.preloadPath);
     Assert.areEqual("desktop-window://app/index.html", settings.windowUrl);

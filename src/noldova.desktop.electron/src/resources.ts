@@ -2445,6 +2445,7 @@ export class Resources {
   public static readonly windowErrorsLeftOut: string = "The window reported more than ten errors within a minute; the rest of that minute's errors are left out of the log.";
   public static readonly executableField: string = "executable";
   public static readonly argumentsField: string = "arguments";
+  public static readonly isHiddenField: string = "isHidden";
   public static readonly errorFileField: string = "errorFile";
   public static readonly environmentField: string = "environment";
   public static readonly environmentNotText: string = "An environment variable's value must be text.";

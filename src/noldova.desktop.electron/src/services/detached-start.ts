@@ -14,11 +14,12 @@ import { DetachedStartRequest } from "../models/detached-start-request.js";
 import { Resources } from "../resources.js";
 
 export class DetachedStart {
-  public static async runAsync(message: unknown, port: IParentPort, starter: IProcessStarter = new ChildProcessStarter()): Promise<void> {
+  public static async runAsync(message: unknown, port: IParentPort, starter?: IProcessStarter): Promise<void> {
     let reply: DetachedStartReply;
     try {
       const request = DetachedStartRequest.fromJson(message);
-      reply = DetachedStartReply.started(await starter.startAsync(request.executable, request.launchArguments, request.environment, request.errorFile));
+      const program = starter ?? ChildProcessStarter.create(process.platform, request.isHidden);
+      reply = DetachedStartReply.started(await program.startAsync(request.executable, request.launchArguments, request.environment, request.errorFile));
     }
     catch (error) {
       reply = DetachedStartReply.failed(String(error));
