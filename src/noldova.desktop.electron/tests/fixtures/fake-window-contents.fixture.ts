@@ -127,6 +127,11 @@ export class FakeWindowContents implements IWindowContents {
     this.listeners.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
   }
 
+  public stopLoading(): void {
+    this.loading = false;
+    this.listeners.emit("did-stop-loading");
+  }
+
   public commitLoading(url: string = this.url): void {
     this.listeners.emit("did-navigate", {}, url);
   }

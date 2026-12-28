@@ -37,37 +37,47 @@ export class WindowPageServer {
 
   public async serveAsync(request: Request): Promise<Response> {
     const address = new URL(request.url);
-    const segments = request.method === Resources.getMethod && address.host === Resources.windowPageHost && address.search === String.empty
-      && !Resources.windowPageEscapePattern.test(address.pathname) ? WindowPageServer.segmentsOf(address.pathname) : null;
+    if (address.host !== Resources.windowPageHost)
+      return this.refuse(null, Resources.windowPageOtherHost);
+    if (Resources.windowPageEscapePattern.test(address.pathname))
+      return this.refuse(null, Resources.windowPageEscape);
+    const segments = WindowPageServer.segmentsOf(address.pathname);
     if (Object.isNull(segments))
-      return this.refuse(Resources.windowPageAddressRefused);
+      return this.refuse(null, Resources.windowPageUndecoded);
+    if (segments.some(t => Resources.windowPageBadSegments.includes(t)))
+      return this.refuse(null, Resources.windowPageBadSegment);
     const root = await realpath(this.folder).catch(() => null);
-    const file = Object.isNull(root) ? null : await realpath(path.join(this.folder, ...segments)).catch(() => null);
-    if (Object.isNull(root) || Object.isNull(file) || !file.startsWith(`${root}${path.sep}`))
-      return this.refuse(Resources.windowPageOutside);
+    if (Object.isNull(root))
+      return this.refuse(null, Resources.windowPageNoFolder);
+    const file = await realpath(path.join(this.folder, ...segments)).catch(() => null);
+    if (Object.isNull(file))
+      return this.refuse(null, Resources.windowPageNoFile);
+    if (!file.startsWith(`${root}${path.sep}`))
+      return this.refuse(null, Resources.windowPageOutside);
+    const name = path.relative(root, file).split(path.sep).join(Resources.urlSeparator);
+    if (request.method !== Resources.getMethod)
+      return this.refuse(name, Resources.windowPageNotGet);
+    if (address.search !== String.empty)
+      return this.refuse(name, Resources.windowPageQuery);
     const bytes = await readFile(file).catch(() => null);
     if (Object.isNull(bytes))
-      return this.refuse(Resources.windowPageUnread);
+      return this.refuse(name, Resources.windowPageUnread);
     const mediaType = Resources.windowPageMediaTypes[path.extname(file).toLowerCase()] ?? Resources.unknownMediaType;
 
     return new Response(new Uint8Array(bytes), { headers: { ...Resources.windowPageHeaders, [Resources.contentTypeHeader]: mediaType } });
   }
 
   private static segmentsOf(pathname: string): readonly string[] | null {
-    const segments = pathname.slice(1).split(Resources.urlSeparator).map(t => {
-      try {
-        return decodeURIComponent(t);
-      }
-      catch {
-        return String.empty;
-      }
-    });
-
-    return segments.some(t => Resources.windowPageBadSegments.includes(t)) ? null : segments;
+    try {
+      return pathname.slice(1).split(Resources.urlSeparator).map(t => decodeURIComponent(t));
+    }
+    catch {
+      return null;
+    }
   }
 
-  private refuse(reason: string): Response {
-    this.log(Resources.formatWindowPageRefused(reason));
+  private refuse(name: string | null, reason: string): Response {
+    this.log(Resources.formatWindowPageRefused(name, reason));
     return new Response(null, { status: Resources.notFoundStatus, headers: Resources.windowPageHeaders });
   }
 }

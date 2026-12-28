@@ -7641,6 +7641,15 @@ export interface IWindowContents {
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
 
   /**
+   * Listens for the end of a load, of the page or of a frame in it, whether it succeeded or failed.
+   *
+   * @param event The event's name.
+   * @param listener Runs each time nothing loads any more.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-stop-loading", listener: () => void): unknown;
+
+  /**
    * Listens for the page itself committing a new document, after which the old document no longer runs.
    *
    * @param event The event's name.
@@ -11596,7 +11605,9 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Shows the window after a limit even when its page has not painted by then, settling its startup, and records why:
-   * the page is still loading, has crashed, or loaded without reporting its paint.
+   * the page is still loading, has crashed, or loaded without reporting its paint. A page that loads but whose app
+   * never starts, so the window would stay blank, is loaded again, once, and the log says so; a page still loading at the
+   * limit is judged when its load ends.
    *
    * @param milliseconds The limit.
    * @example
@@ -14359,9 +14370,9 @@ export declare class SharedFileServer {
  * opaque origin of a `file:` page. It answers only a `GET` of a path on the host `app`, with no query, that names a file
  * inside the window app's folder once links are resolved: a `.` or `..` segment, an encoded slash, backslash or NUL, a
  * link that leads out of the folder, a folder or a file that can't be read gets a plain 404 and a log line with the
- * reason, never the path. A file is served with its media type by its extension, `application/octet-stream` for an
- * extension it doesn't know, and with `X-Content-Type-Options: nosniff`; the page's own content security policy stays in
- * its HTML.
+ * reason, which names the file or the folder only when it is one inside the window app's folder. A file is served with its
+ * media type by its extension, `application/octet-stream` for an extension it doesn't know, and with
+ * `X-Content-Type-Options: nosniff`; the page's own content security policy stays in its HTML.
  */
 export declare class WindowPageServer {
   /**
