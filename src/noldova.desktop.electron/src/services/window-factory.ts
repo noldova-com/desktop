@@ -70,8 +70,10 @@ export class WindowFactory {
         additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup, this.settings.isElevated).toArgument()]
       }
     };
-    if (this.settings.isMac)
+    if (this.settings.isMac) {
       options.trafficLightPosition = { ...Resources.trafficLightPosition };
+      options.visualEffectState = Resources.keptVibrancyState;
+    }
     else
       options.icon = this.icons.themedWindow;
     if (this.isWindows)
