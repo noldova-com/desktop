@@ -315,13 +315,13 @@ test.describe("a page that zooms by the wheel", () => {
     await expect.poll(async () => (await readViewAsync(mainProcess)).scale).toBe(1);
   });
 
-  for (const { way, script, before, after } of [
-    { way: "a reload", script: "location.reload()", before: "0", after: "performance.getEntriesByType('navigation')[0].type === 'reload'" },
-    { way: "a page that takes its place", script: "location.replace('/other')", before: "0", after: "location.pathname === '/other'" },
-    { way: "going back within the site", script: "history.back()", before: "location.href = '/other'", after: "location.pathname === '/long'" },
-    { way: "going back within the page", script: "history.back()", before: "history.pushState(null, '', '/route')", after: "location.pathname === '/long'" }
+  for (const { way, script, before, after, kept } of [
+    { way: "a reload", script: "location.reload()", before: "0", after: "performance.getEntriesByType('navigation')[0].type === 'reload'", kept: 2 },
+    { way: "a page that takes its place", script: "location.replace('/other')", before: "0", after: "location.pathname === '/other'", kept: 1 },
+    { way: "going back within the site", script: "history.back()", before: "location.href = '/other'", after: "location.pathname === '/long'", kept: 2 },
+    { way: "going back within the page", script: "history.back()", before: "history.pushState(null, '', '/route')", after: "location.pathname === '/long'", kept: 2 }
   ])
-    test(`goes on from the size a page keeps after ${way}, for the fingers and for Cmd and 0`, async ({ mainProcess, server }) => {
+    test(`goes on from the size the engine gives a page after ${way}, for the fingers and for Cmd and 0`, async ({ mainProcess, server }) => {
       test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
       await openAsync(mainProcess, server);
       await pinchAsync(mainProcess, 2);
@@ -338,9 +338,9 @@ test.describe("a page that zooms by the wheel", () => {
       await runByPersonAsync(mainProcess, script);
       await expect.poll(async () => (await readFramesAsync(mainProcess, after))[0]).toBe(true);
       await expectInputAsync(mainProcess);
-      await expectScaleAsync(mainProcess, 2, "the engine keeps the size");
+      await expectScaleAsync(mainProcess, kept, "the size the engine gives the page");
       await pinchAsync(mainProcess, 1.5);
-      await expectScaleAsync(mainProcess, 3, "the fingers go on from there");
+      await expectScaleAsync(mainProcess, kept * 1.5, "the fingers go on from there");
       await endScrollAsync(mainProcess);
       await resetByKeyAsync(mainProcess);
       await expectScaleAsync(mainProcess, 1, "Cmd and 0 bring it back");
@@ -353,7 +353,9 @@ test.describe("a page that zooms by the wheel", () => {
     await expectScaleAsync(mainProcess, 2, "the page is magnified");
     await endScrollAsync(mainProcess);
 
-    await runByPersonAsync(mainProcess, "document.documentElement.requestFullscreen()");
+    await runByPersonAsync(mainProcess, "addEventListener('click', () => void document.documentElement.requestFullscreen(), { once: true })");
+    const place = await mainProcess.window.locator("webview").first().boundingBox();
+    await mainProcess.window.mouse.click((place?.x ?? 0) + inPage, (place?.y ?? 0) + 30);
     await expect.poll(async () => (await readFramesAsync(mainProcess, "document.fullscreenElement !== null"))[0]).toBe(true);
     await expectScaleAsync(mainProcess, 1, "full screen shows the page at its normal size");
     await runByPersonAsync(mainProcess, "document.exitFullscreen()");

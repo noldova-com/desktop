@@ -414,7 +414,7 @@ Where the fingers are, the page stays in its place.
 - It has nothing to do with the view's zoom: it raises no `Zoom` event, no module is told of it, and it isn't kept for the site.
   Both work at once, and the key that resets the zoom, Cmd with 0, also takes the page back to its normal size.
   A new page starts at its normal size.
-  A page that is loaded again, gone back or forward to, or put in the place of another of its site keeps the size it had, as the engine does it.
+  A page that is loaded again keeps the size it had, and going back or forward within a site brings back the size the page had, as the engine does it.
 - The size is always the page's own: the engine changes it by itself too, such as for a page's full screen, so the page's top frame tells the host each time, and the fingers and Cmd with 0 go on from there.
 - Two fingers that scroll move around in the magnified page, and then the page itself.
   A swipe [back or forward](#back-and-forward-in-a-pane) counts only once the magnified page is at its edge as the swipe begins; one that brings it there ends there.
