@@ -2302,7 +2302,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     while (!Object.isUndefined(address) && !Object.isNull(answer) && address.ask > this.loadedAsk) {
       address.refuse(answer);
       address = await this.findAllowedAsync(requests);
-      answer = Object.isUndefined(address) ? answer : await this.goToRequestAsync(address, requests);
+      answer = await this.goToRequestAsync(address, requests);
     }
     return answer;
   }
@@ -2348,13 +2348,19 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     let address: WebViewNavigationRequest | undefined;
     let allowed: string | null;
     let policy: WebViewNavigationPolicy;
-    do {
-      address = await this.findAllowedAsync(this.waiting);
-      policy = this.waiting.find(t => t.isOpening && t.url === url)?.policy ?? plain;
-      allowed = Object.isUndefined(address) && !Object.isNull(url) && await this.reachAsync(url, policy) === WebViewReach.Reached && this.permits(url, policy) ? url : null;
-    } while (OpenWebView.latestAddress(this.waiting) !== address);
-    if (this.guest !== guest || this.isClosed || !this.isSavedPending)
-      return;
+    for (;;) {
+      do {
+        address = await this.findAllowedAsync(this.waiting);
+        policy = this.waiting.find(t => t.isOpening && t.url === url)?.policy ?? plain;
+        allowed = Object.isUndefined(address) && !Object.isNull(url) && await this.reachAsync(url, policy) === WebViewReach.Reached && this.permits(url, policy) ? url : null;
+      } while (OpenWebView.latestAddress(this.waiting) !== address);
+      if (this.guest !== guest || this.isClosed || !this.isSavedPending)
+        return;
+      if (Object.isUndefined(address))
+        break;
+      if (!await this.passesOverAsync(guest, count, address))
+        return;
+    }
     const saved = this.saved;
     this.isSavedPending = false;
     const waiting = this.waiting.splice(0);
@@ -2367,13 +2373,28 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       answer = this.beginRestore(guest, saved.history, allowed, saved.scroll, policy);
     }
     else {
-      if (Object.isUndefined(address) && !Object.isNull(saved) && !this.isSavedRefused)
+      if (!Object.isNull(saved) && !this.isSavedRefused)
         this.log(Resources.formatWebViewSessionRefused(this.info.module, this.info.id));
-      answer = await this.goToLatestAsync(address, waiting);
+      answer = await this.goToRequestAsync(undefined, waiting);
       if (this.navigationCount === count && this.isBound(guest) && !guest.isDestroyed())
         this.stayUnopened(guest, count);
     }
     this.settleWaiting(waiting, answer);
+  }
+
+  private async passesOverAsync(guest: IWebViewContents, count: number, address: WebViewNavigationRequest): Promise<boolean> {
+    this.isSavedPending = false;
+    const waiting = this.waiting.splice(0);
+    address.settle(await this.goToRequestAsync(address, waiting));
+    if (this.navigationCount === count && this.lookupCount > 0)
+      await this.lookupsAsync();
+    if (this.navigationCount === count && this.isBound(guest) && !guest.isDestroyed()) {
+      this.isSavedPending = true;
+      this.waiting.unshift(...waiting);
+      return true;
+    }
+    this.settleWaiting(waiting, this.isClosed ? null : await this.goToNewerAsync(waiting));
+    return false;
   }
 
   private stayUnopened(guest: IWebViewContents, count: number): void {

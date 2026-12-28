@@ -3917,7 +3917,7 @@ export class OpenWebViewTests {
   @TestData(false, "127.0.0.1", "127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
   @TestData(false, "127.0.0.1", "93.184.216.34", "Started,Refused https://newer.example", "load https://older.example/")
   @TestData(true, "93.184.216.35", "127.0.0.1", "Started,Started", "load https://newer.example/")
-  @TestData(true, "127.0.0.1", "127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
+  @TestData(true, "127.0.0.1", "127.0.0.1", "Refused https://older.example,Refused https://newer.example", "restore")
   @TestData(true, "127.0.0.1", "93.184.216.34", "Started,Refused https://newer.example", "load https://older.example/")
   public async answersEachAddressAskedBeforeThePageForItselfUntilANewerOneLoads(isSaved: boolean, second: string, older: string, kinds: string, calls: string): Promise<void> {
     const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
@@ -3946,8 +3946,8 @@ export class OpenWebViewTests {
 
   @TestMethod
   @TestData("93.184.216.35", "Started,Started", "load https://newer.example/")
-  @TestData("127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
-  @TestData("Stop", "Started,Started", "")
+  @TestData("127.0.0.1", "Refused https://older.example,Refused https://newer.example", "restore")
+  @TestData("Stop", "Started,Started", "restore")
   public async keepsTheRefusalOfAnAddressBeforeASavedPageUntilANewerOneLoads(second: string, kinds: string, calls: string): Promise<void> {
     const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
     const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved);
@@ -9932,6 +9932,39 @@ export class OpenWebViewTests {
 
     const refused = "{\"kind\":\"Refused\",\"origin\":\"https://example.org\"}";
     Assert.areEqual((opensFirst ? ["{\"kind\":\"Started\"}", refused] : [refused, "{\"kind\":\"Started\"}"]).join(","), answers.map(t => JSON.stringify(t)).join(","));
+    Assert.areEqual(calls, contents.calls.join(","));
+  }
+
+  @TestMethod
+  @TestData(false, "first", "load https://example.com/home")
+  @TestData(false, "last", "load https://example.com/home")
+  @TestData(true, "first", "restore 1 https://example.com/a state a https://example.com/b state b")
+  @TestData(true, "last", "restore 1 https://example.com/a state a https://example.com/b state b")
+  @TestData(true, "none", "restore 1 https://example.com/a state a https://example.com/b state b")
+  public async opensTheViewAllTheSameWhenTheAddressAskedBesideItIsRefusedOnlyAtItsSecondCheck(hasSession: boolean, opening: string, calls: string): Promise<void> {
+    const harness = hasSession ? OpenWebViewTests.saved() : new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const [first, second] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.lookups.set("example.org", first.promise);
+    harness.open.setAllowedOrigins([], true);
+    const contents = OpenWebViewTests.rendererless();
+    const openAsync = (): Promise<JsonObject | null> => harness.open.navigateAsync("https://example.com/home", true);
+
+    const before = opening === "first" ? openAsync() : null;
+    const typed = harness.open.navigateAsync("https://example.org/typed");
+    const opened = opening === "last" ? openAsync() : before;
+    const binding = harness.open.bindAsync(contents, true);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("example.org"));
+    harness.session.lookups.set("example.org", second.promise);
+    first.resolve(["93.184.216.35"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.filter(t => t === "example.org").length > 1);
+    second.resolve(["127.0.0.1"]);
+    const answer = await typed;
+    await binding;
+
+    Assert.areEqual("Refused https://example.org", `${String(answer?.["kind"])} ${String(answer?.["origin"])}`);
+    Assert.areEqual(opening === "none" ? "undefined" : "Started", String((await opened)?.["kind"]));
+    await OpenWebViewTests.drainAsync();
     Assert.areEqual(calls, contents.calls.join(","));
   }
 
