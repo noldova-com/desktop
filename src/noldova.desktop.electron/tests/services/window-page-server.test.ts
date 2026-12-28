@@ -87,17 +87,17 @@ export class WindowPageServerTests {
   }
 
   @TestMethod
-  @TestData("desktop-window://app/assets%2Fmain.js")
-  @TestData("desktop-window://app/assets%5cmain.js")
-  @TestData("desktop-window://app/index.html%00")
-  @TestData("desktop-window://app/%2e%2e%2fsecret.txt")
-  @TestData("desktop-window://app/")
-  @TestData("desktop-window://app/assets//main.js")
-  @TestData("desktop-window://app/%E0%A4%A")
-  public refusesAnAddressThatIsNotAPlainPath(address: string): Promise<void> {
+  @TestData("desktop-window://app/assets%2Fmain.js", "an encoded separator or NUL")
+  @TestData("desktop-window://app/assets%5cmain.js", "an encoded separator or NUL")
+  @TestData("desktop-window://app/index.html%00", "an encoded separator or NUL")
+  @TestData("desktop-window://app/%2e%2e%2fsecret.txt", "an encoded separator or NUL")
+  @TestData("desktop-window://app/", "an empty, \".\" or \"..\" segment")
+  @TestData("desktop-window://app/assets//main.js", "an empty, \".\" or \"..\" segment")
+  @TestData("desktop-window://app/%E0%A4%A", "an escape that can't be decoded")
+  public refusesAnAddressThatIsNotAPlainPath(address: string, fault: string): Promise<void> {
     return WindowPageServerTests.runAsync(async t => {
       await WindowPageServerTests.expectRefusedAsync(t, await t.serveAsync(address),
-        `GET "${address}", because its path has an encoded separator or NUL, or an empty, "." or ".." segment`);
+        `GET "${address}", because its path has ${fault}`);
     });
   }
 
@@ -109,7 +109,7 @@ export class WindowPageServerTests {
 
       Assert.areEqual([
         "A window page file was not served: GET \"desktop-window://app/index.html\", because its address has a query.",
-        `A window page file was not served: GET "desktop-window://app/${"a".repeat(179)}", because it is not a file inside the window app's folder.`
+        `A window page file was not served: GET "desktop-window://app/${"a".repeat(179)}", because the file can't be found.`
       ].join("\n"), t.logs.join("\n"));
     });
   }
@@ -118,7 +118,7 @@ export class WindowPageServerTests {
   public refusesAMissingFile(): Promise<void> {
     return WindowPageServerTests.runAsync(async t => {
       await WindowPageServerTests.expectRefusedAsync(t, await t.serveAsync("desktop-window://app/missing.js"),
-        "GET \"desktop-window://app/missing.js\", because it is not a file inside the window app's folder");
+        "GET \"desktop-window://app/missing.js\", because the file can't be found");
     });
   }
 
@@ -135,7 +135,7 @@ export class WindowPageServerTests {
       await rm(t.folder, { recursive: true, force: true });
 
       await WindowPageServerTests.expectRefusedAsync(t, await t.serveAsync("desktop-window://app/index.html"),
-        "GET \"desktop-window://app/index.html\", because it is not a file inside the window app's folder");
+        "GET \"desktop-window://app/index.html\", because the window app's folder can't be found");
     });
   }
 
@@ -149,7 +149,7 @@ export class WindowPageServerTests {
         await symlink(outside, path.join(t.folder, "linked.txt"));
 
         await WindowPageServerTests.expectRefusedAsync(t, await t.serveAsync("desktop-window://app/linked.txt"),
-          "GET \"desktop-window://app/linked.txt\", because it is not a file inside the window app's folder");
+          "GET \"desktop-window://app/linked.txt\", because it leads out of the window app's folder");
       }
       finally {
         await rm(outside, { force: true });

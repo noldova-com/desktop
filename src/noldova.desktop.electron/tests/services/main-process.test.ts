@@ -109,18 +109,31 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async writesAPageFileRefusedBeforeItsLogStartsIntoTheLog(): Promise<void> {
+  public async writesWhyItLoadedABlankWindowAgainBeforeItsLogStartedIntoTheLog(): Promise<void> {
     const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const file = join(data, "logs", "main.log");
       const connecting = Promise.withResolvers<FakeRuntimeConnection>();
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
-      const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connecting.promise), new FakeElectron(), new FakeDeviceIdentity(), process);
+      const electron = new FakeElectron();
+      let wasStarted = true;
+      mock.timers.enable({ apis: ["setTimeout"] });
+      try {
+        await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connecting.promise), electron, new FakeDeviceIdentity(), process);
+        const { webContents } = MainProcessStartFixture.firstWindow(electron);
+        webContents.script = () => Promise.resolve(true);
+        await electron.windowSession.protocol.serveAsync("desktop-window://app/missing.js");
+        mock.timers.tick(10_000);
+        await Condition.waitAsync(() => webContents.calls.includes("reload"));
+        wasStarted = existsSync(file);
+      }
+      finally {
+        mock.timers.reset();
+      }
 
-      await electron.windowSession.protocol.serveAsync("desktop-window://app/missing.js");
-      const wasStarted = existsSync(file);
       connecting.resolve(new FakeRuntimeConnection());
-      await Condition.waitAsync(() => existsSync(file) && readFileSync(file, "utf8").includes("A window page file was not served: GET \"desktop-window://app/missing.js\", because "));
+      const expected = ["A window page file was not served: GET \"desktop-window://app/missing.js\", because ", "The window was shown before it was painted, 10 s ", "so the window loads it again, "];
+      await Condition.waitAsync(() => existsSync(file) && expected.every(t => readFileSync(file, "utf8").includes(t)));
 
       Assert.isFalse(wasStarted);
       await MainProcessTests.exitAsync(electron, process);

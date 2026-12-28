@@ -7633,6 +7633,15 @@ export interface IWindowContents {
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
 
   /**
+   * Listens for the end of a load, of the page or of a frame in it, whether it succeeded or failed.
+   *
+   * @param event The event's name.
+   * @param listener Runs each time nothing loads any more.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-stop-loading", listener: () => void): unknown;
+
+  /**
    * Listens for the page itself committing a new document, after which the old document no longer runs.
    *
    * @param event The event's name.
@@ -11570,8 +11579,9 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Shows the window after a limit even when its page has not painted by then, settling its startup, and records why:
-   * the page is still loading, has crashed, or loaded without reporting its paint. A page that loaded but whose app
-   * never started, so the window would stay blank, is loaded again, once, and the log says so.
+   * the page is still loading, has crashed, or loaded without reporting its paint. A page that loads but whose app
+   * never starts, so the window would stay blank, is loaded again, once, and the log says so; a page still loading at the
+   * limit is judged when its load ends.
    *
    * @param milliseconds The limit.
    * @example

@@ -171,7 +171,7 @@ export class WindowRegistryTests {
       const refused = await t.electron.windowSession.protocol.serveAsync("desktop-window://app/missing.js");
 
       Assert.areEqual(404, refused.status);
-      Assert.areEqual(1, WindowRegistryTests.count(t.process, "A window page file was not served: GET \"desktop-window://app/missing.js\", because it is not a file inside the window app's folder."));
+      Assert.areEqual(1, WindowRegistryTests.count(t.process, "A window page file was not served: GET \"desktop-window://app/missing.js\", because the file can't be found."));
     });
   }
 

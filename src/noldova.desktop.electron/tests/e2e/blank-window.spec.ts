@@ -37,6 +37,14 @@ test("a window whose page loaded without its app, since one of its files wasn't 
 
   await expect(second.locator("nol-window nol-status-bar")).toBeVisible({ timeout: 30_000 });
   expect(await second.evaluate(() => performance.getEntriesByType("navigation").map(t => t instanceof PerformanceNavigationTiming ? t.type : ""))).toEqual(["reload"]);
-  await expect.poll(() => mainProcess.acceptFailures(/The window was shown before it was painted, 10 s after it opened, because its page loaded but did not report its first paint\.|The window's page loaded but its app did not start, so the window loads it again, 10(\.\d+)? s after it opened\.|The window's page painted \d+(\.\d+)? s after it opened, after the window was shown unpainted\.|Failed to load resource/).length).toBeGreaterThanOrEqual(3);
+  const lines: string[] = [];
+  const isLogged = (part: string): boolean => {
+    lines.push(...mainProcess.acceptFailures(/The window was shown before it was painted|The window's page (loaded but its app did not start|painted)/));
+    return lines.some(t => t.includes(part));
+  };
+  for (const part of ["because its page loaded but did not report its first paint.", "its app did not start, so the window loads it again,", "after the window was shown unpainted."])
+    await expect.poll(() => isLogged(part), { message: `The main process logs "${part}"` }).toBe(true);
+  expect(lines).toHaveLength(3);
+  expect(mainProcess.acceptFailures(/Failed to load resource/).length).toBeLessThanOrEqual(1);
   await mainProcess.checkpointAsync("blank-window-loaded-again");
 });

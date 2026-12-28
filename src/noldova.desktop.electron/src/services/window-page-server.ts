@@ -43,12 +43,20 @@ export class WindowPageServer {
       return this.refuse(request, Resources.windowPageOtherHost);
     if (address.search !== String.empty)
       return this.refuse(request, Resources.windowPageQuery);
-    const segments = Resources.windowPageEscapePattern.test(address.pathname) ? null : WindowPageServer.segmentsOf(address.pathname);
+    if (Resources.windowPageEscapePattern.test(address.pathname))
+      return this.refuse(request, Resources.windowPageEscape);
+    const segments = WindowPageServer.segmentsOf(address.pathname);
     if (Object.isNull(segments))
-      return this.refuse(request, Resources.windowPageBadPath);
+      return this.refuse(request, Resources.windowPageUndecoded);
+    if (segments.some(t => Resources.windowPageBadSegments.includes(t)))
+      return this.refuse(request, Resources.windowPageBadSegment);
     const root = await realpath(this.folder).catch(() => null);
-    const file = Object.isNull(root) ? null : await realpath(path.join(this.folder, ...segments)).catch(() => null);
-    if (Object.isNull(root) || Object.isNull(file) || !file.startsWith(`${root}${path.sep}`))
+    if (Object.isNull(root))
+      return this.refuse(request, Resources.windowPageNoFolder);
+    const file = await realpath(path.join(this.folder, ...segments)).catch(() => null);
+    if (Object.isNull(file))
+      return this.refuse(request, Resources.windowPageNoFile);
+    if (!file.startsWith(`${root}${path.sep}`))
       return this.refuse(request, Resources.windowPageOutside);
     const bytes = await readFile(file).catch(() => null);
     if (Object.isNull(bytes))
@@ -59,16 +67,12 @@ export class WindowPageServer {
   }
 
   private static segmentsOf(pathname: string): readonly string[] | null {
-    const segments = pathname.slice(1).split(Resources.urlSeparator).map(t => {
-      try {
-        return decodeURIComponent(t);
-      }
-      catch {
-        return String.empty;
-      }
-    });
-
-    return segments.some(t => Resources.windowPageBadSegments.includes(t)) ? null : segments;
+    try {
+      return pathname.slice(1).split(Resources.urlSeparator).map(t => decodeURIComponent(t));
+    }
+    catch {
+      return null;
+    }
   }
 
   private refuse(request: Request, reason: string): Response {

@@ -302,9 +302,13 @@ export class Resources {
   public static readonly windowPageNotGet: string = "it is not a GET";
   public static readonly windowPageOtherHost: string = "it is not on the window app's host";
   public static readonly windowPageQuery: string = "its address has a query";
-  public static readonly windowPageBadPath: string = "its path has an encoded separator or NUL, or an empty, \".\" or \"..\" segment";
+  public static readonly windowPageEscape: string = "its path has an encoded separator or NUL";
+  public static readonly windowPageUndecoded: string = "its path has an escape that can't be decoded";
+  public static readonly windowPageBadSegment: string = "its path has an empty, \".\" or \"..\" segment";
+  public static readonly windowPageNoFolder: string = "the window app's folder can't be found";
+  public static readonly windowPageNoFile: string = "the file can't be found";
   public static readonly windowPageAddressLimit: number = 200;
-  public static readonly windowPageOutside: string = "it is not a file inside the window app's folder";
+  public static readonly windowPageOutside: string = "it leads out of the window app's folder";
   public static readonly windowPageUnread: string = "the file could not be read";
   public static readonly offeredFileNotRegular: string = "it is not a regular file.";
   public static readonly offeredFileLinkElsewhere: string = "a link in the path leads to a network or device path, which is never granted.";

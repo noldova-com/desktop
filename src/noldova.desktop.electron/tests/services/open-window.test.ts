@@ -456,6 +456,38 @@ export class OpenWindowTests {
   }
 
   @TestMethod
+  public async loadsABlankPageThatStillLoadedAtTheLimitAgainOnceItsLoadEnds(): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    window.webContents.script = () => Promise.resolve(true);
+    window.webContents.loading = true;
+    const log = new FakeMainProcessLog();
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    try {
+      new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32").showUnpaintedWithin(10_000);
+
+      mock.timers.tick(10_000);
+      await Promise.resolve();
+      const atLimit = window.webContents.calls.length;
+      mock.timers.tick(1_500);
+      for (let ended = 0; ended < 3; ended += 1) {
+        window.webContents.stopLoading();
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+
+      Assert.areEqual(0, atLimit);
+      Assert.areEqual("reload", window.webContents.calls.join(","));
+      Assert.areEqual([
+        "The window was shown before it was painted, 10 s after it opened, because its page is still loading.",
+        "The window's page loaded but its app did not start, so the window loads it again, 11.5 s after it opened."
+      ].join("\n"), log.lines.join("\n"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async saysNothingMoreOnceThePageLoadedAgainPaints(): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
     window.webContents.script = () => Promise.resolve(true);
@@ -487,17 +519,21 @@ export class OpenWindowTests {
   @TestData("its window closed while asked")
   @TestData("it still loads")
   @TestData("it crashed")
+  @TestData("it crashed while it still loaded")
+  @TestData("it painted while it still loaded")
+  @TestData("its window closed while it still loaded")
+  @TestData("its app started while it still loaded")
   public async leavesAnUnpaintedPageAsItIsWhen(state: string): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
     const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
-    window.webContents.loading = state === "it still loads";
+    window.webContents.loading = state.endsWith("it still loads") || state.endsWith("while it still loaded");
     window.webContents.crashed = state === "it crashed";
     window.webContents.script = () => {
       if (state === "it painted while asked")
         open.markPainted();
       if (state === "its window closed while asked")
         window.destroy();
-      return state === "it can't be asked" ? Promise.reject(new Error("The page is gone.")) : Promise.resolve(state !== "its app started");
+      return state === "it can't be asked" ? Promise.reject(new Error("The page is gone.")) : Promise.resolve(!state.startsWith("its app started"));
     };
     mock.timers.enable({ apis: ["Date", "setTimeout"] });
     try {
@@ -507,8 +543,19 @@ export class OpenWindowTests {
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
+      if (state === "it crashed while it still loaded")
+        window.webContents.goAway("crashed");
+      if (state === "it painted while it still loaded")
+        open.markPainted();
+      if (state === "its window closed while it still loaded")
+        window.destroy();
+      if (state.endsWith("while it still loaded"))
+        window.webContents.stopLoading();
+      await Promise.resolve();
+      await Promise.resolve();
 
-      Assert.areEqual(state === "it still loads" || state === "it crashed" ? 0 : 1, window.webContents.ran.length);
+      const asked = ["its app started", "it can't be asked", "it painted while asked", "its window closed while asked", "its app started while it still loaded"];
+      Assert.areEqual(asked.includes(state) ? 1 : 0, window.webContents.ran.length);
       Assert.areEqual(String.empty, window.webContents.calls.join(","));
     }
     finally {

@@ -769,7 +769,7 @@ export class MainProcess {
       key);
     const contentsId = window.webContents.id;
     this.services.sharedFiles.serveOn(window.webContents.session);
-    const open = new OpenWindow(window, electron.screen, log, this.quits.flow, this.options.settings.platform, this.isWayland(), key);
+    const open = new OpenWindow(window, electron.screen, { write: t => log.writeKept(t), flush: () => log.flush() }, this.quits.flow, this.options.settings.platform, this.isWayland(), key);
     this.list.add(key);
     if (!Object.isNull(saved))
       this.placement.begin(open, saved);

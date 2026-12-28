@@ -38,6 +38,7 @@ export class OpenWindow implements IQuitPrompt {
   private hasPagePainted: boolean = false;
   private isSettled: boolean = false;
   private isReady: boolean = false;
+  private isBlankChecked: boolean = false;
   private isInFrontValue: boolean = false;
   private settleTimer: NodeJS.Timeout | undefined;
   private paintTimer: NodeJS.Timeout | undefined;
@@ -92,7 +93,10 @@ export class OpenWindow implements IQuitPrompt {
       if (input.type === Resources.keyDownType && input.key === Resources.escapeKey && this.pageFullScreen.end())
         event.preventDefault();
     });
-    window.webContents.on(Resources.renderProcessGoneEvent, () => this.leavePage());
+    window.webContents.on(Resources.renderProcessGoneEvent, () => {
+      this.isBlankChecked = true;
+      this.leavePage();
+    });
     window.webContents.on(Resources.didStartNavigationEvent, t => {
       if (t.isMainFrame && !t.isSameDocument)
         this.leavePage();
@@ -264,15 +268,20 @@ export class OpenWindow implements IQuitPrompt {
 
   private showUnpainted(milliseconds: number): void {
     const contents = this.window.webContents;
-    const isLoaded = !contents.isLoading() && !contents.isCrashed();
-    this.log.write(Resources.formatWindowShownUnpainted(milliseconds / Resources.millisecondsPerSecond, contents.isLoading(), contents.isCrashed()));
+    const isLoading = contents.isLoading();
+    this.log.write(Resources.formatWindowShownUnpainted(milliseconds / Resources.millisecondsPerSecond, isLoading, contents.isCrashed()));
     this.showNow();
-    if (isLoaded)
+    if (isLoading)
+      contents.on(Resources.didStopLoadingEvent, () => void this.loadBlankAgainAsync(milliseconds));
+    else
       void this.loadBlankAgainAsync(milliseconds);
   }
 
   private async loadBlankAgainAsync(milliseconds: number): Promise<void> {
     const contents = this.window.webContents;
+    if (this.isBlankChecked || this.hasPagePainted || this.window.isDestroyed() || contents.isCrashed())
+      return;
+    this.isBlankChecked = true;
     const isBlank = await contents.executeJavaScript(Resources.blankPageScript).catch(() => false);
     if (isBlank !== true || this.hasPagePainted || this.window.isDestroyed())
       return;
