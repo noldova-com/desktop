@@ -59,6 +59,10 @@ jobs:
       actions: read
       contents: read
     steps:
+      - name: Note when the job began
+        timeout-minutes: 1
+        run: echo "CHECK_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Check out the revision
         timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,8 +122,19 @@ jobs:
           sudo apt-get -o DPkg::Lock::Timeout=60 update
           sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends openbox x11-utils xvfb
 
+      - name: Leave two of the job's ten minutes to keep the evidence
+        id: time
+        timeout-minutes: 1
+        run: |
+          minutes=$(( (CHECK_BEGAN + 8 * 60 - $(date +%s)) / 60 ))
+          if [ "$minutes" -lt 3 ]; then
+            echo "::error::Setting up took so long that the check would have under 3 of the job's 10 minutes, so it didn't start."
+            exit 1
+          fi
+          echo "minutes=$((minutes > 6 ? 6 : minutes))" >> "$GITHUB_OUTPUT"
+
       - name: Check the package
-        timeout-minutes: 6
+        timeout-minutes: ${{ fromJSON(steps.time.outputs.minutes) }}
         working-directory: ${{ inputs.app-folder }}
         env:
           COMMAND: ${{ inputs.command }}
@@ -149,7 +164,7 @@ jobs:
 
       - name: Keep the check's evidence
         if: failure() || cancelled()
-        timeout-minutes: 5
+        timeout-minutes: 2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-check-${{ matrix.platform }}-${{ matrix.architecture }}-${{ github.run_attempt }}

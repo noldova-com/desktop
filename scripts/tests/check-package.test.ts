@@ -14,13 +14,18 @@ import { after, describe, it } from "node:test";
 
 import { StepCommandsFixture } from "./fixtures/step-commands.fixture.ts";
 import type { WorkflowStepRun } from "./fixtures/workflow-step-run.fixture.ts";
+import { WorkflowConditionFixture } from "./fixtures/workflow-condition.fixture.ts";
 import { WorkflowShellsFixture } from "./fixtures/workflow-shells.fixture.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
 const WORKFLOWS: string = path.resolve(import.meta.dirname, "..", "..", ".github", "workflows");
 const CHECK: string = WorkflowStepFixture.readRun("check-package.yml", "Check the package");
 const TARGETS: string = WorkflowStepFixture.readRun("release-app.yml", "List the targets, apart from those the release signs");
-const PASSED: string = "(needs.check-package.result == 'success' || inputs.package-check == '')";
+const TIME: string = WorkflowStepFixture.readRun("check-package.yml", "Leave two of the job's ten minutes to keep the evidence");
+const BUILT: Readonly<Record<string, string>> = { check: "success", build: "success", "build-signed": "success" };
+const RELEASE: Readonly<Record<string, string>> = { "package-check": "node check.ts", "update-feed": "", "internal-feed": "" };
+const WITHOUT_CHECK: Readonly<Record<string, string>> = { ...RELEASE, "package-check": "" };
+const ENDS: readonly string[] = ["success", "failure", "cancelled", "skipped"];
 const DISPLAY: Readonly<Record<string, string>> = {
   "xvfb-run": "while [[ \"$1\" == --* ]]; do shift; done; \"$@\"",
   "xprop": "if [ -f \"$RUNNER_TEMP/managed\" ]; then echo '_NET_SUPPORTING_WM_CHECK(WINDOW): window id # 0x200001'; else echo '_NET_SUPPORTING_WM_CHECK:  not found.'; fi"
@@ -28,7 +33,8 @@ const DISPLAY: Readonly<Record<string, string>> = {
 const WITH_MANAGER: Readonly<Record<string, string>> = { ...DISPLAY, "openbox": ": > \"$RUNNER_TEMP/managed\"" };
 const WITHOUT_MANAGER: Readonly<Record<string, string>> = { ...DISPLAY, "openbox": "return 1", "sleep": "return 0" };
 const PROGRAMS: readonly string[] = ["mkdir", "grep", "bash"];
-const shells = await WorkflowShellsFixture.startAsync(4);
+const CHILD: string = "bash -c '[ -d \"$2\" ] && echo \"${1##*/temp } ${2##*/temp }\"; exit \"$3\"' check \"$PACKAGE_FOLDER\" \"$PACKAGE_EVIDENCE\"";
+const shells = await WorkflowShellsFixture.startAsync(10);
 
 after(async () => {
   await shells[Symbol.asyncDispose]();
@@ -48,7 +54,7 @@ function readJob(workflow: string, job: string): string {
 
 async function checkAsync(system: string, command: string, commands: Readonly<Record<string, string>>): Promise<WorkflowStepRun> {
   await using fakes = await StepCommandsFixture.createAsync(commands, "sleep" in commands ? PROGRAMS : [...PROGRAMS, "sleep"]);
-  const temp = StepCommandsFixture.toShell(fakes.folder);
+  const temp = `${StepCommandsFixture.toShell(fakes.folder)}/temp folder`;
   return await shells.take().runAsync(CHECK, fakes.folder, fakes.bin, { RUNNER_OS: system, RUNNER_TEMP: temp, BASH_ENV: fakes.functions, COMMAND: command });
 }
 
@@ -66,21 +72,50 @@ async function listAsync(rows: readonly string[]): Promise<string> {
 }
 
 describe("the check of an app's packages", () => {
-  it("runs only for an app that names one, after every package is built and signed", () => {
-    const job = readJob("release-app.yml", "check-package");
+  it("runs only for an app that names one, once every package is built and signed, and never for a test of updating", () => {
+    const condition = new WorkflowConditionFixture(readJob("release-app.yml", "check-package"));
 
-    assert.ok(job.includes("needs: [check, build, build-signed]"), job);
-    assert.ok(job.includes("inputs.package-check != ''"), job);
-    assert.ok(job.includes("uses: $/.github/workflows/check-package.yml"), job);
+    assert.ok(condition.isMet(BUILT, RELEASE));
+    assert.ok(condition.isMet({ ...BUILT, build: "skipped" }, RELEASE));
+    assert.ok(condition.isMet(BUILT, { ...RELEASE, "internal-feed": "build" }));
+    assert.ok(!condition.isMet(BUILT, WITHOUT_CHECK));
+    assert.ok(!condition.isMet(BUILT, { ...RELEASE, "update-feed": "http://127.0.0.1:8080/" }));
+    assert.ok(!condition.isMet(BUILT, RELEASE, true));
+    for (const job of Object.keys(BUILT))
+      assert.ok(!condition.isMet({ ...BUILT, [job]: "failure" }, RELEASE), job);
   });
 
   it("holds the release and the internal feed until it passed, and holds neither for an app without one", () => {
-    for (const name of ["publish", "internal"]) {
+    for (const [name, feed] of [["publish", ""], ["internal", "build"]] as const) {
       const job = readJob("release-app.yml", name);
+      const condition = new WorkflowConditionFixture(job);
+      const [checked, unchecked] = [{ ...RELEASE, "internal-feed": feed }, { ...WITHOUT_CHECK, "internal-feed": feed }];
 
-      assert.ok(job.includes("needs: [versions, check, build, build-signed, check-package]"), name);
-      assert.ok(job.includes(PASSED), name);
+      assert.ok(job.includes("\n    needs: [versions, check, build, build-signed, check-package]\n"), name);
+      assert.deepEqual(ENDS.filter(t => condition.isMet({ ...BUILT, "check-package": t }, checked)), ["success"], name);
+      assert.ok(condition.isMet({ ...BUILT, "check-package": "skipped" }, unchecked), name);
+      assert.ok(!condition.isMet({ ...BUILT, "check-package": "success" }, checked, true), name);
+      for (const needed of Object.keys(BUILT))
+        for (const inputs of [checked, unchecked])
+          assert.ok(!condition.isMet({ ...BUILT, "check-package": "success", [needed]: "failure" }, inputs), `${name} after ${needed}`);
     }
+    const publish = new WorkflowConditionFixture(readJob("release-app.yml", "publish"));
+    assert.ok(!publish.isMet({ ...BUILT, "check-package": "skipped" }, { ...RELEASE, "update-feed": "http://127.0.0.1:8080/" }));
+  });
+
+  it("gets the app's command, folder and revision, the packages' version and the targets to check", () => {
+    const job = readJob("release-app.yml", "check-package");
+
+    assert.ok(job.includes("\n    needs: [check, build, build-signed]\n"), job);
+    assert.ok(job.includes("\n    uses: $/.github/workflows/check-package.yml\n"), job);
+    assert.deepEqual(job.slice(job.indexOf("\n    with:\n")).trim().split("\n").slice(1).map(t => t.trim()), [
+      "command: ${{ inputs.package-check }}",
+      "app-folder: ${{ inputs.app-folder }}",
+      "repository: ${{ inputs.source-repository }}",
+      "revision: ${{ inputs.revision }}",
+      "version: ${{ needs.check.outputs.package-version || inputs.version }}",
+      "targets: ${{ needs.check.outputs.check-targets }}"
+    ]);
   });
 
   it("gets no secret and only reads", () => {
@@ -109,13 +144,13 @@ describe("the check of an app's packages", () => {
     ]);
   });
 
-  it("runs the command with the folders of the packages and the evidence, and ends as it ends", async () => {
-    const command = "[ -d \"$PACKAGE_EVIDENCE\" ] && echo \"${PACKAGE_FOLDER##*/} ${PACKAGE_EVIDENCE##*/}\"; exit 3";
-    const windows = await checkAsync("Windows", command, {});
-    const linux = await checkAsync("Linux", command, WITH_MANAGER);
+  it("runs the command with the folders of the packages and the evidence, and ends as the program it runs ends", async () => {
+    for (const [system, commands] of [["Windows", {}], ["Linux", WITH_MANAGER]] as const)
+      for (const status of [0, 3]) {
+        const run = await checkAsync(system, `${CHILD} ${status}`, commands);
 
-    assert.deepEqual([windows.status, windows.output], [3, "files evidence\n"], windows.errors);
-    assert.deepEqual([linux.status, linux.output], [3, "files evidence\n"], linux.errors);
+        assert.deepEqual([run.status, run.output], [status, "folder/package-check/files folder/package-check/evidence\n"], `${system}: ${run.errors}`);
+      }
   });
 
   it("fails on Linux without running the command when the display gets no window manager", async () => {
@@ -124,11 +159,25 @@ describe("the check of an app's packages", () => {
     assert.deepEqual([run.status, run.output], [1, "::error::The virtual display had no window manager after 10 seconds.\n"]);
   });
 
-  it("ends within ten minutes on each target, and keeps the evidence of a check that failed or ran out of time", () => {
+  it("gives the check the time that setting up left, with two of the job's ten minutes kept for the evidence", async () => {
+    const times: (readonly [number | null, string])[] = [];
+    for (const seconds of [0, 180, 290, 330]) {
+      await using fakes = await StepCommandsFixture.createAsync({ "date": "echo 100000" });
+      const output = path.join(fakes.folder, "output.txt");
+      await writeFile(output, "");
+      const run = await shells.take().runAsync(TIME, fakes.folder, fakes.bin,
+        { GITHUB_OUTPUT: StepCommandsFixture.toShell(output), CHECK_BEGAN: String(100_000 - seconds), BASH_ENV: fakes.functions });
+      times.push([run.status, (await readFile(output, "utf8")).trim()]);
+    }
     const check = readText("check-package.yml");
 
-    assert.match(check, /- name: Keep the check's evidence\n {8}if: failure\(\) \|\| cancelled\(\)\n/);
-    assert.match(check, /- name: Check the package\n {8}timeout-minutes: 6\n/);
+    assert.deepEqual(times, [[0, "minutes=6"], [0, "minutes=5"], [0, "minutes=3"], [1, ""]]);
     assert.match(check, /\n {4}runs-on: .+\n {4}timeout-minutes: 10\n/);
+    assert.match(check, /\n {4}steps:\n {6}- name: Note when the job began\n/);
+    assert.match(check, /- name: Check the package\n {8}timeout-minutes: \$\{\{ fromJSON\(steps\.time\.outputs\.minutes\) \}\}\n/);
+  });
+
+  it("keeps the evidence of a check that failed or ran out of time, within the two minutes left for it", () => {
+    assert.match(readText("check-package.yml"), /- name: Keep the check's evidence\n {8}if: failure\(\) \|\| cancelled\(\)\n {8}timeout-minutes: 2\n/);
   });
 });
