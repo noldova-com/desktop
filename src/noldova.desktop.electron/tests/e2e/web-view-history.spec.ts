@@ -7,7 +7,9 @@
  */
 
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
+import path from "node:path";
 
 import type { Locator, Page } from "@playwright/test";
 
@@ -155,6 +157,13 @@ function swipeInPageAsync(mainProcess: MainProcessFixture, amounts: readonly num
     for (const size of sizes)
       shown?.sendInputEvent({ type: "mouseWheel", x: left, y: 30, deltaX: -size, deltaY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
   }, [x, ...amounts]);
+}
+
+function swipeInFrameAsync(mainProcess: MainProcessFixture, amount: number): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, [x, deltaX]) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    await shown?.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseWheel", x, y: 30, deltaX, deltaY: 0 });
+  }, [inFrame, amount] as const);
 }
 
 async function swipeToArrowAsync(mainProcess: MainProcessFixture, amount: number, glyph: string): Promise<void> {
@@ -305,6 +314,7 @@ test.describe("a pane that moves through its own history", () => {
     await swipeInPageAsync(mainProcess, [-90, -90, -90]);
     await endSwipeAsync(mainProcess);
     await expectShownAsync(mainProcess, "Two");
+    expect(await readFile(path.join(mainProcess.dataDirectory, "logs", "main.log"), "utf8"), "the app hears the fingers").not.toContain("doesn't hear when fingers leave");
     await mainProcess.checkpointAsync("web-view-history-swipe");
   });
 
@@ -329,6 +339,24 @@ test.describe("a pane that moves through its own history", () => {
     await swipeInPageAsync(mainProcess, [-90, -90, -90], inFrame);
     await expectShownAsync(mainProcess, "One");
     await mainProcess.checkpointAsync("web-view-history-swipe-frame");
+  });
+
+  test("goes one page back for a swipe that another site's frame hears on a Mac, and stays when the page around it can scroll on that way", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS has this swipe.");
+    await openAsync(mainProcess, server);
+
+    await expectHearsAsync(mainProcess);
+    await readFramesAsync(mainProcess, "globalThis.wheels = 0; addEventListener(\"wheel\", () => globalThis.wheels += 1)");
+    await swipeInFrameAsync(mainProcess, -10);
+    await expect.poll(() => readFramesAsync(mainProcess, "globalThis.wheels"), { message: "the frame hears the scroll, not the page around it" }).toEqual([0, 1]);
+    await endSwipeAsync(mainProcess);
+    await swipeInFrameAsync(mainProcess, -300);
+    await expectShownAsync(mainProcess, "Two");
+    await widenAsync(mainProcess, 1000);
+    await swipeInFrameAsync(mainProcess, -300);
+    await endSwipeAsync(mainProcess);
+    await expectShownAsync(mainProcess, "Two");
+    await mainProcess.checkpointAsync("web-view-history-swipe-heard-in-frame");
   });
 
   test("leaves a press to the page or the frame that handles it", async ({ mainProcess, server }) => {

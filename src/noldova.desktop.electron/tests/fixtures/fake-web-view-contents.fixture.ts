@@ -434,6 +434,12 @@ export class FakeWebViewContents implements IWebViewContents {
     this.emit("did-navigate", {}, url);
   }
 
+  public showEntry(offset: number): void {
+    this.index += offset;
+    this.url = this.history[this.index] ?? String.empty;
+    this.emit("did-navigate", {}, this.url);
+  }
+
   public showInPage(url: string): void {
     this.commit(url, this.title);
     this.emit("did-navigate-in-page", {}, url, true, 1, 1);

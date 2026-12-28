@@ -44,6 +44,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public held: SmokeProcessFixture | null = null;
   public reinstallEndsApp: boolean = true;
   public data: string | null = null;
+  public dataLog: string | null = null;
   public userPath: string | null = SmokeRunnerFixture.PATH;
   public version: string | null = "1.2.3";
   public publisher: string | null = null;
@@ -165,6 +166,10 @@ export class SmokeRunnerFixture extends ProcessRunner {
     const option = "--data-dir=";
     const data = commandArguments.find(t => t.startsWith(option))?.slice(option.length) ?? String.empty;
     this.data = data;
+    if (!Object.isNull(this.dataLog)) {
+      await mkdir(path.join(data, "logs"), { recursive: true });
+      await writeFile(path.join(data, "logs", "main.log"), this.dataLog);
+    }
     await mkdir(path.join(data, "discovery"), { recursive: true });
     await writeFile(path.join(data, "discovery", "runtime.json"), JSON.stringify(this.writesProcessId ? { processId: SmokeRunnerFixture.RUNTIME } : {}));
     this.isRuntimeUp = this.startsRuntime;

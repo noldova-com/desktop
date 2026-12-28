@@ -8,6 +8,7 @@
 
 import type { WebViewPermission } from "@noldova/desktop.protocol";
 
+import type { ScrollPhase } from "../enums/scroll-phase.js";
 import type { IDeveloperToolsOptions } from "./i-developer-tools-options.js";
 import type { IDeveloperToolsWindow } from "./i-developer-tools-window.js";
 import type { IWebViewContents } from "./i-web-view-contents.js";
@@ -25,6 +26,7 @@ export interface IWebViewEngine {
     claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
   swipesHistory?(): boolean;
+  watchScrollPhases?(hear: (phase: ScrollPhase) => void, log: (text: string) => void): void;
   openDeveloperToolsAsync?(contentsId: number, options: IDeveloperToolsOptions): Promise<IDeveloperToolsWindow | null>;
   now(): number;
   waitAsync(milliseconds: number, signal: AbortSignal): Promise<void>;

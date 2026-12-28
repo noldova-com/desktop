@@ -26,12 +26,12 @@ export class MacScrollPhasesTests {
   @TestMethod
   public async tellsWhenFingersTouchAndLeaveAndWhenTheScrollAfterwardsIsOver(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const file = await MacScrollPhasesTests.writeAsync(folder, "{ watchScrolls(listener) { [1, 8, 256, 2048, 1, 16, 4096].forEach(listener); }, closeWatch() {} }");
+    const file = await MacScrollPhasesTests.writeAsync(folder, "{ watchScrolls(listener) { [1, 8, 256, 1024, 2048, 1, 16, 4096].forEach(listener); }, closeWatch() {} }");
 
     using phases = this.open("darwin", file);
 
     Assert.isNotNull(phases);
-    Assert.areEqual("Begin,Lift,End,Begin,Cancel,End", this.heard.join(","));
+    Assert.areEqual("Begin,Lift,Coast,End,Begin,Cancel,End", this.heard.join(","));
     Assert.areEqual("", this.logs.join("|"));
   }
 

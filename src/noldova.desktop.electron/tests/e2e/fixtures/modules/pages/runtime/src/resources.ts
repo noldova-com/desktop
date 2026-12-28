@@ -31,11 +31,13 @@ export class Resources {
   public static readonly typeMethod: string = "pages.type";
   public static readonly clickMethod: string = "pages.click";
   public static readonly moveMethod: string = "pages.move";
+  public static readonly wheelMethod: string = "pages.wheel";
   public static readonly focusMethod: string = "pages.focus";
   public static readonly controlMethod: string = "pages.control";
   public static readonly dispatchMouseEventMethod: string = "Input.dispatchMouseEvent";
   public static readonly mouseTypes: readonly string[] = ["mousePressed", "mouseReleased"];
   public static readonly moveType: string = "mouseMoved";
+  public static readonly wheelType: string = "mouseWheel";
   public static readonly evaluateMethod: string = "Runtime.evaluate";
   public static readonly runtimeEnableMethod: string = "Runtime.enable";
   public static readonly runtimeDisableMethod: string = "Runtime.disable";
@@ -74,6 +76,7 @@ export class Resources {
   public static readonly textField: string = "text";
   public static readonly xField: string = "x";
   public static readonly yField: string = "y";
+  public static readonly deltaField: string = "delta";
   public static readonly idField: string = "id";
   public static readonly resultField: string = "result";
   public static readonly objectIdField: string = "objectId";

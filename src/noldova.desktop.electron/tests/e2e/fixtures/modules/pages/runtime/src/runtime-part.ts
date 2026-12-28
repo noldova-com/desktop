@@ -267,6 +267,17 @@ export class RuntimePart implements IRuntimePart {
         return null;
       }
     });
+    context.registerMethod(Resources.wheelMethod, {
+      handleAsync: async request => {
+        const view = RuntimePart.find(views, Number(RuntimePart.field(request.payload, Resources.viewField)));
+        const x = Number(RuntimePart.field(request.payload, Resources.xField));
+        const y = Number(RuntimePart.field(request.payload, Resources.yField));
+        const deltaY = Number(RuntimePart.field(request.payload, Resources.deltaField));
+        const modifiers = Number(RuntimePart.field(request.payload, Resources.modifiersField));
+        await views.relay.sendAsync(view, Resources.dispatchMouseEventMethod, { type: Resources.wheelType, x, y, deltaX: 0, deltaY, modifiers }, Resources.captureTimeout);
+        return null;
+      }
+    });
     context.registerMethod(Resources.focusMethod, {
       handleAsync: async request => {
         const view = RuntimePart.find(views, Number(RuntimePart.field(request.payload, Resources.viewField)));

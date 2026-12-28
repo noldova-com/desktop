@@ -103,7 +103,7 @@ export class WebViewWheelZoomTests {
 
   @TestMethod
   public takesOnlyItsOwnReports(): void {
-    const turn = { down: 26, notches: -0.65, ratio: 2, time: 1000.5, busy: 3, isLate: true, isNew: true };
+    const turn = { down: 26, notches: -0.65, ratio: 2, time: 1000.5, heard: 1004, isNew: true };
     const taken = [["Runtime.bindingCalled", "noldovaNoteWheel"], ["Runtime.bindingCalled", "noldovaNoteHistory"], ["Page.loadEventFired", "noldovaNoteWheel"]]
       .map(([method = String.empty, name]) => this.zoom.receive(this.guest, method, { name, payload: JSON.stringify(turn) }, String.empty));
 
@@ -116,6 +116,7 @@ export class WebViewWheelZoomTests {
     const page = WebViewWheelZoomTests.open();
     page.hold(true);
     const first = page.turn(1000, { deltaY: 40, wheelDeltaY: -120 });
+    page.block(1130);
     const second = page.turn(1100, { deltaY: 2 });
     page.hold(false);
     const late = page.turn(1200, { deltaY: 5, metaKey: false });
@@ -123,7 +124,7 @@ export class WebViewWheelZoomTests {
     page.rest();
 
     Assert.areEqual("true,true,true", [first, second, late].join(","));
-    Assert.areEqual("[{\"down\":40,\"notches\":-1,\"ratio\":2,\"time\":1000,\"busy\":0,\"isLate\":false,\"isNew\":true},{\"down\":2,\"notches\":0,\"ratio\":2,\"time\":1100,\"busy\":83,\"isLate\":true,\"isNew\":false}]", `[${page.told.join(",")}]`);
+    Assert.areEqual("[{\"down\":40,\"notches\":-1,\"ratio\":2,\"time\":1000,\"heard\":1000,\"isNew\":true},{\"down\":2,\"notches\":0,\"ratio\":2,\"time\":1100,\"heard\":1130,\"isNew\":false}]", `[${page.told.join(",")}]`);
     Assert.areEqual("1,0", [stillHeard, page.listeners.length].join(","));
     Assert.areEqual(JSON.stringify({ passive: false }), JSON.stringify(page.options));
   }

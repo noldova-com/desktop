@@ -24,7 +24,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
 | `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable` and `isProxied`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). `pageOrigin` and `form`, optional too, say that [a page chose it](#a-local-address-the-person-opens). |
-| `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. |
+| `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. Once the view's page is bound, a stop also ends an address, a move and a reload whose name is still looked up or that wait for a page that takes the view over, but not the [kept session](#a-kept-session) a view gets back; a newer address that loads, or a link the person pressed, ends a move and a reload too. Each of them then loads nothing, reports no refusal and returns `Started`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
@@ -374,14 +374,16 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The person zooms a focused view as in a browser: Ctrl, or Cmd on macOS, with `=`, `+` or the numpad's plus steps in, with `-` or the numpad's minus steps out, and with `0` or the numpad's 0 resets, to the `usual` zoom of the view's `WebViewZooms` or else to 100%.
   These keys are judged after the keys the module declares and the app's shortcuts, below, so a person's binding or a module's own key wins, and a held key keeps zooming.
 - The person also zooms the page under the mouse with the wheel: on Windows and Linux with Ctrl, as the engine reports it, and on macOS with Cmd, by the same steps and within the same limits as the keys.
+  The engine reports only the person's wheel this way: an agent's reaches the page with its Ctrl and zooms nothing.
   Up steps in and down steps out.
 - On macOS, Cmd works with a mouse wheel and with two fingers on a trackpad:
   - The page, or the frame under the mouse, doesn't scroll meanwhile.
     A scroll that began with Cmd leaves the page where it is until it ends, even if Cmd goes up before.
   - Each notch of a mouse wheel steps once, at once.
     A wheel that turns smoothly tells no notches, only a distance in many small turns: a turn after more than 55 ms of quiet is a new notch, and so is a clear rise after the turns had grown smaller, however short its way.
-    Time in which the page was busy and drew no frame is no quiet, and turns that it hears joined afterwards count by their distance alone, so a heavy page zooms no further than a light one.
-    Busy is a frame more than twice as long as the page's own usual one, not counting the frames a zoom step takes, so a page that always draws slowly, down to about 20 frames a second, still steps for each notch; one of the first can be missed when they follow each other within an eighth of a second, before that pace is known.
+    Turns that come while the page is busy, or draws slowly, wait and are heard joined.
+    A turn that waited follows no quiet, and rises only when it went faster than the turn before, not merely further, so a heavy page zooms no further than a light one.
+    Notches that follow each other so fast that the page hears two of them in one turn, such as eight a second on a page that draws 14 times a second, can step fewer times there.
     Past a notch's step, each further 100 pixels step once more, so a hard turn, a wheel that spins freely and two fingers on a trackpad go on zooming by their distance.
     The other way steps at once too; only a turn of less than 3 pixels waits for the next one, since a wheel can move back a little just before a push.
   - One turn that the page hears steps once at most, however far it goes, as with Ctrl on Windows and Linux.
@@ -424,14 +426,18 @@ A view with nothing to go back or forward to stays where it is.
   For two seconds after an agent's press of the same key or button, and when one comes before the page answered, it isn't clear whose press the page answers, so the view stays where it is.
   When the person presses twice before the page answered and it handles the first, the view stays where it is for both.
   A press whose page is left before it answered does nothing, and neither does a button let go on another page than the one it was pressed on.
-- A swipe with two fingers goes one page back or forward once it is 200 pixels long and its scroll ends, and a round arrow at the page's side shows before that that it will.
-  The engine doesn't tell when the fingers lift, so the scroll that follows a quick swipe by itself has to end first.
-  Going back under that length takes the arrow away, and the view stays where it is.
+- A swipe with two fingers goes one page back or forward once it is 200 pixels long and the fingers lift, and a round arrow at the page's side shows before that that it will.
+  A flick that is shorter when the fingers lift goes as soon as the scroll that follows it by itself reaches that length.
+  Fingers that pull back under that length take the arrow away, and the view stays where it is.
+  When they lift on their way back but still above it, the scroll that follows decides: the view moves only if that ends above the length too.
+  A page that is busy from before the pull back until after the lift tells of it too late, and the view moves.
+  The scroll that follows a swipe never moves the view a second time.
+  The [fingers on the trackpad](ARCHITECTURE.md#code) are heard from macOS; an app that can't hear them waits until the scroll has ended by itself, about a second after a quick swipe.
   It counts only when it is mostly sideways, and when nothing under the pointer can scroll further that way as it begins; over a frame, the pages around it count too.
   A page that reaches its edge during the swipe keeps it; only the next one moves the view.
   A page keeps it by calling `preventDefault` for its `wheel` events, or with an `overscroll-behavior-x` other than `auto`.
   With no page to go to there is no arrow and nothing happens, and neither does it when macOS's own setting for swiping between pages is off.
-  Two quick swipes one after the other can go one page only, since the second is lost while the page changes.
+  Two quick swipes one after the other go two pages; the engine holds input back from a new page until it has painted, so the second can take about half a second longer.
   For two seconds after an agent's input to the view, no swipe counts.
   The script only listens and never holds a scroll back.
 - In a text field of the pane, such as a browser's address field, the keys on Windows and Linux do nothing to the view, and on macOS, where they mean nothing for text, they move it.
@@ -659,7 +665,7 @@ The load can still fail, and the event gives no permission to any destination al
 
 `NavigationRefused` also holds `isUnreachable`, always `true`, when the view may open the address's site, but its name wasn't found or leads to this computer or its network, so a module can say why the site didn't open.
 For [a name of the local network](#a-name-of-the-local-network) the person opened it means that no such device was found: its name wasn't found, or doesn't lead only to addresses of that network.
-`isProxied`, always `true`, comes with it when such a name would be asked for through a proxy, so a module can ask for the device's exact address instead.
+`isProxied`, always `true`, comes with it when this very request was refused since its name goes through a proxy, and stays away when the host can't tell the way, so a module can ask for the device's exact address instead.
 The `Refused` answer to a load, a move through the history or a reload carries it by the same rule.
 A refusal without it had another reason, such as an address outside the view's allowed origins, also when they changed before the event went out, or a name of the local network, which the host doesn't look up unless they hold its origin or the person opens it.
 
