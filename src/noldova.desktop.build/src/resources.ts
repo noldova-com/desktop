@@ -798,6 +798,8 @@ export class Resources {
   public static readonly bundleBanner: string = `import "${Resources.bundleStacksPlace}";`;
   public static readonly bundleUsage: string = `Usage: ${Resources.commandName} ${Resources.bundleCommand}\n`;
   public static readonly unbundledPackagesField: string = "unbundledPackages";
+  public static readonly bundleStagePrefix: string = ".noldova-bundle-";
+  public static readonly bundleReplacedFolder: string = "replaced";
   public static readonly bundleNoEntries: string = "its package.json names no exports, so other code may import any of its files";
   public static readonly unpackedNoneVerified: string = "The package's configuration keeps no named file outside app.asar.";
   public static readonly statusWindowField: string = "window";
@@ -2687,8 +2689,8 @@ export class Resources {
       : `Left ${t.name}'s ${t.before} code files as they are: ${t.reason}.\n`).join(String.empty);
   }
 
-  public static formatBundleLinked(names: readonly string[]): string {
-    return `These packages are links, so bundling them would change the files they lead to; nothing was changed: ${names.join(Resources.listSeparator)}.`;
+  public static formatBundleLinked(places: readonly string[]): string {
+    return `These places in the app are links or lie behind one, so bundling would change files outside its own ${Resources.nodeModulesFolder}; nothing was changed: ${places.join(Resources.listSeparator)}.`;
   }
 
   public static formatBundleUnnamed(names: readonly string[]): string {

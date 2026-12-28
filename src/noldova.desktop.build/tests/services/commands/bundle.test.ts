@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -15,6 +14,7 @@ import { text } from "node:stream/consumers";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { InstalledBundle } from "../../../src/services/packaging/installed-bundle.js";
 import { Bundle } from "../../../src/services/commands/bundle.js";
 import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
 
@@ -36,13 +36,15 @@ export class BundleTests {
 
     Assert.areEqual(`0 ${BundleTests.LEFT}Bundled @noldova/up: 2 code files are now 1.\n`, result);
     Assert.isTrue((await readFile(path.join(app.path, "node_modules/@noldova/up/index.js"), "utf8")).startsWith("import \"../../../source-stacks.mjs\";"));
+    Assert.areEqual(JSON.stringify(["@noldova"]), JSON.stringify(await readdir(path.join(app.path, "node_modules"))));
+    Assert.areEqual(JSON.stringify(["node_modules", "package.json", "source-stacks.mjs"]), JSON.stringify((await readdir(app.path)).sort()));
   }
 
   @TestMethod
   public async failsWhenAPackageStaysUnbundledThatTheAppDoesNotNameAsync(): Promise<void> {
     await using app = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE], ["open", BundleTests.OPEN]]));
 
-    const result = await BundleTests.runAsync(app.path);
+    const result = await BundleTests.failAsync(app.path);
 
     Assert.isTrue(result.startsWith(`1 ${BundleTests.LEFT}`), result);
     Assert.isTrue(result.endsWith("These packages stay unbundled, for the reasons above, and the root package.json's desktop.unbundledPackages doesn't name them: @noldova/open.\n"), result);
@@ -52,7 +54,7 @@ export class BundleTests {
   public async failsWhenTheAppNamesAPackageThatIsBundledOrNotInstalledAsync(): Promise<void> {
     await using app = await BundleTests.createAppAsync({ unbundledPackages: ["@noldova/open", "@noldova/up", "@noldova/gone"] }, new Map([["up", BundleTests.MODULE], ["open", BundleTests.OPEN]]));
 
-    const result = await BundleTests.runAsync(app.path);
+    const result = await BundleTests.failAsync(app.path);
 
     Assert.isTrue(result.startsWith("1 "), result);
     Assert.isTrue(result.endsWith("The root package.json's desktop.unbundledPackages names packages that were bundled, or that this system should have and that aren't installed: @noldova/up, @noldova/gone.\n"), result);
@@ -67,7 +69,7 @@ export class BundleTests {
     const other = await BundleTests.runAsync(app.path);
     await using second = await BundleTests.createAppAsync({ unbundledPackages: ["@noldova/tool.win32-x64"] }, new Map([["up", BundleTests.MODULE]]));
     await writeFile(path.join(second.path, "package-lock.json"), JSON.stringify({ packages }));
-    const own = await BundleTests.runAsync(second.path, [], "win32");
+    const own = await BundleTests.failAsync(second.path, "win32");
 
     Assert.areEqual("0 Bundled @noldova/up: 2 code files are now 1.\n", other);
     Assert.isTrue(own.startsWith("1 "), own);
@@ -83,39 +85,66 @@ export class BundleTests {
   }
 
   @TestMethod
-  public async changesNothingWhenAPackageIsALinkToItsSourceAsync(): Promise<void> {
+  public async refusesAPackageThatIsALinkOrLiesBehindOneAsync(): Promise<void> {
     await using source = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE]]));
-    await using app = await BundleTests.createAppAsync({}, new Map([["other", new Map([...BundleTests.MODULE, ["package.json", "{ \"name\": \"@noldova/other\", \"exports\": \"./index.js\" }"]])]]));
-    await symlink(path.join(source.path, "node_modules/@noldova/up"), path.join(app.path, "node_modules/@noldova/up"), "junction");
+    await using one = await BundleTests.createAppAsync({}, new Map([["other", BundleTests.MODULE]]));
+    await symlink(path.join(source.path, "node_modules/@noldova/up"), path.join(one.path, "node_modules/@noldova/up"), "junction");
+    await using all = await BundleTests.createAppAsync({}, new Map());
+    await symlink(path.join(source.path, "node_modules"), path.join(all.path, "node_modules"), "junction");
+    const before = await BundleTests.readFolderAsync(source.path);
+    const refused = "1 These places in the app are links or lie behind one, so bundling would change files outside its own node_modules; nothing was changed: ";
 
-    const result = await BundleTests.runAsync(app.path);
-
-    Assert.areEqual("1 These packages are links, so bundling them would change the files they lead to; nothing was changed: @noldova/up.\n", result);
-    for (const folder of [path.join(source.path, "node_modules/@noldova/up"), path.join(app.path, "node_modules/@noldova/other")])
-      for (const file of ["index.js", "a.js"])
-        Assert.areEqual(BundleTests.MODULE.get(file), await readFile(path.join(folder, file), "utf8"));
-    Assert.isFalse(existsSync(path.join(app.path, "source-stacks.mjs")));
+    Assert.areEqual(`${refused}node_modules/@noldova/up.\n`, await BundleTests.failAsync(one.path));
+    Assert.areEqual(`${refused}node_modules/@noldova, node_modules/@noldova/up.\n`, await BundleTests.failAsync(all.path));
+    Assert.areEqual(before, await BundleTests.readFolderAsync(source.path));
   }
 
   @TestMethod
-  public async keepsAFileOfTheAppInThePlaceOfTheStacksAndRefusesASecondRunAsync(): Promise<void> {
+  public async refusesAFolderThatHoldsAFileInThePlaceOfTheStacksAsync(): Promise<void> {
+    await using own = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE]]));
+    await writeFile(path.join(own.path, "source-stacks.mjs"), "export const own = 1;\n");
+    await using bundled = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE]]));
+    Assert.isTrue((await BundleTests.runAsync(bundled.path)).startsWith("0 "));
+
+    for (const app of [own, bundled]) {
+      const result = await BundleTests.failAsync(app.path);
+      Assert.isTrue(result.startsWith("1 The app's folder already holds source-stacks.mjs, "), result);
+    }
+  }
+
+  @TestMethod
+  public async putsEveryPackageBackWhenOneCannotBeReplacedAsync(): Promise<void> {
+    await using app = await BundleTests.createAppAsync({}, new Map([["one", BundleTests.MODULE], ["two", BundleTests.MODULE]]));
+    const installed = new InstalledBundle(await realpath(app.path));
+    const before = await BundleTests.readFolderAsync(app.path);
+    const stage = await installed.copyAsync();
+    await writeFile(path.join(stage, "source-stacks.mjs"), "export {};\n");
+    await writeFile(path.join(stage, "node_modules/@noldova/one/index.js"), "export const bundled = 1;\n");
+    await rm(path.join(stage, "node_modules/@noldova/two"), { recursive: true });
+
+    await Assert.throwsAsync(() => installed.replaceAsync(stage, ["@noldova/one", "@noldova/two"]), Error);
+    await installed.removeAsync(stage);
+
+    Assert.areEqual(before, await BundleTests.readFolderAsync(app.path));
+  }
+
+  @TestMethod
+  public async removesItsCopyWhenThePackagesCannotBeCopiedAsync(): Promise<void> {
     await using app = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE]]));
-    const stacks = path.join(app.path, "source-stacks.mjs");
-    await writeFile(stacks, "export const own = 1;\n");
+    const before = await BundleTests.readFolderAsync(app.path);
 
-    const result = await BundleTests.runAsync(app.path);
+    await Assert.throwsAsync(async () => new InstalledBundle(await realpath(app.path), () => Promise.reject(new Error("The disk is full."))).copyAsync(), Error);
 
-    Assert.isTrue(result.startsWith("1 The app's folder already holds source-stacks.mjs, "), result);
-    Assert.areEqual("export const own = 1;\n", await readFile(stacks, "utf8"));
-    Assert.areEqual(BundleTests.MODULE.get("index.js"), await readFile(path.join(app.path, "node_modules/@noldova/up/index.js"), "utf8"));
+    Assert.areEqual(before, await BundleTests.readFolderAsync(app.path));
   }
 
   @TestMethod
   public async failsWhenNoPackageIsInstalledAsync(): Promise<void> {
     await using app = await BundleTests.createAppAsync({}, new Map([["data", new Map([["package.json", "{ \"name\": \"@noldova/data\" }"]])]]));
 
-    Assert.areEqual("1 The app's node_modules holds no code of an @noldova/ package, so there is nothing to bundle; install and build the app first.\n", await BundleTests.runAsync(app.path));
-    Assert.isFalse(existsSync(path.join(app.path, "source-stacks.mjs")));
+    Assert.areEqual("1 The app's node_modules holds no code of an @noldova/ package, so there is nothing to bundle; install and build the app first.\n", await BundleTests.failAsync(app.path));
+    await using empty = await BundleTests.createAppAsync({}, new Map());
+    Assert.isTrue((await BundleTests.failAsync(empty.path)).startsWith("1 The app's node_modules holds no code "));
   }
 
   @TestMethod
@@ -123,8 +152,7 @@ export class BundleTests {
     for (const unbundledPackages of ["@noldova/open", [1], null]) {
       await using app = await BundleTests.createAppAsync({ unbundledPackages }, new Map([["up", BundleTests.MODULE]]));
 
-      Assert.areEqual("1 The root package.json's desktop.unbundledPackages must be a list of the names of the packages that may stay unbundled.\n", await BundleTests.runAsync(app.path));
-      Assert.areEqual("export const a = 1;\n", await readFile(path.join(app.path, "node_modules/@noldova/up/a.js"), "utf8"));
+      Assert.areEqual("1 The root package.json's desktop.unbundledPackages must be a list of the names of the packages that may stay unbundled.\n", await BundleTests.failAsync(app.path));
     }
   }
 
@@ -133,7 +161,9 @@ export class BundleTests {
     await using app = await BundleTests.createAppAsync({}, new Map([["up", new Map([["package.json", "{"], ["index.js", "export const a = 1;\n"]])]]));
 
     Assert.areEqual("2 Usage: noldova-desktop-build bundle\n", await BundleTests.runAsync(app.path, ["--quick"]));
+    const before = await BundleTests.readFolderAsync(app.path);
     await Assert.throwsAsync(() => BundleTests.runAsync(app.path), Error);
+    Assert.areEqual(before, await BundleTests.readFolderAsync(app.path));
   }
 
   private static async createAppAsync(desktop: object, packages: ReadonlyMap<string, ReadonlyMap<string, string>>): Promise<TemporaryFolderFixture> {
@@ -146,6 +176,19 @@ export class BundleTests {
         await writeFile(path.join(folder, file), content);
     }
     return app;
+  }
+
+  private static async failAsync(folder: string, platform: string = "linux"): Promise<string> {
+    const before = await BundleTests.readFolderAsync(folder);
+    const result = await BundleTests.runAsync(folder, [], platform);
+    Assert.areEqual(before, await BundleTests.readFolderAsync(folder));
+    return result;
+  }
+
+  private static async readFolderAsync(folder: string): Promise<string> {
+    const entries = (await readdir(folder, { recursive: true, withFileTypes: true })).map(t => ({ entry: t, place: path.join(t.parentPath, t.name) }));
+    return JSON.stringify((await Promise.all(entries.map(async ({ entry, place }) => [path.relative(folder, place),
+      entry.isFile() ? await readFile(place, "utf8") : entry.isSymbolicLink() ? await readlink(place) : "folder"].join(": ")))).sort());
   }
 
   private static async runAsync(folder: string, commandArguments: readonly string[] = [], platform: string = "linux"): Promise<string> {
