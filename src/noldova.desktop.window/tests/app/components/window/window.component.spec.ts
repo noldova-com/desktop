@@ -11,12 +11,13 @@ import { OverlayContainer } from "@angular/cdk/overlay";
 import { Component, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
-import { AppearanceService, DefaultTheme, DialogService, ThemeMode, Typography } from "@noldova/ui.components.angular";
+import { AppearanceService, DefaultTheme, DialogService, ModePreference, ThemeMode, Typography } from "@noldova/ui.components.angular";
 import { SettingChange, SettingEntry, SettingKey, SettingsSnapshot } from "@noldova/desktop.protocol";
 
 import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
+import { AppearancePreferences } from "../../../../src/app/models/appearance-preferences";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandRow } from "../../../../src/app/models/command-row";
 import { MenuSection } from "../../../../src/app/models/menu-section";
@@ -97,6 +98,17 @@ describe("WindowComponent", () => {
       AppearanceFixture.expectPixels(DomFixture.one(root, "nol-workspace").getBoundingClientRect().bottom, box.top);
       expect(DomFixture.alphaOf(getComputedStyle(foot).backgroundColor)).toBe(0.6);
       expect(getComputedStyle(DomFixture.one(root, "nol-toasts")).getPropertyValue("--nol-status-bar-height")).toBe(getComputedStyle(root).getPropertyValue("--nol-panel-card-margin"));
+    });
+
+  for (const hasWindowBlur of [true, false])
+    it(`asks for ${hasWindowBlur ? "a blurred" : "a clear"} window in its first report, from the kept appearance, before the settings load`, async () => {
+      const bridge = PreloadBridgeFixture.install();
+      bridge.appearance = new AppearancePreferences("desktop.default", ModePreference.Light, new Typography(), 60, hasWindowBlur).toJson();
+      const fixture = TestBed.createComponent(WindowComponent);
+      await fixture.whenStable();
+
+      expect(bridge.appearances.map(t => [t["translucent"], t["blurred"]])).toEqual([[true, hasWindowBlur]]);
+      expect(bridge.changes).toEqual([]);
     });
 
   it("reports each change of Blur to the main process at once, the first too, in a window that starts faded", async () => {
