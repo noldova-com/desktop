@@ -7,6 +7,7 @@
  */
 
 import { dirname, join, resolve } from "node:path";
+import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -249,6 +250,132 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
+  @TestData(true, true)
+  @TestData(true, false)
+  @TestData(false, true)
+  public async keepsAGroundBehindASeeThroughMacOSWindowFromTheTimeItIsMinimizedUntilItStandsInItsPlaceAgain(opensTransparent: boolean, blurred: boolean): Promise<void> {
+    const window = await WindowFactoryTests.seeThroughAsync("darwin", opensTransparent ? 60 : 100, blurred);
+
+    WindowFactoryTests.withTimers(() => {
+      window.change("minimize");
+      const minimized = window.backgroundColor;
+      window.change("restore");
+      mock.timers.tick(299);
+      const returning = window.backgroundColor;
+      mock.timers.tick(1);
+
+      Assert.areEqual("[\"#00000000\",\"#181818\",\"#181818\",\"#00000000\"]", JSON.stringify([window.backgroundColors[0], minimized, returning, window.backgroundColor]));
+    });
+  }
+
+  @TestMethod
+  public async keepsTheGroundThroughQuickMinimizesAndTakesItAwayOnceAfterTheLast(): Promise<void> {
+    const window = await WindowFactoryTests.seeThroughAsync("darwin", 60, true);
+
+    WindowFactoryTests.withTimers(() => {
+      for (let round = 0; round < 3; round++) {
+        window.change("minimize");
+        window.change("restore");
+        mock.timers.tick(200);
+      }
+      window.change("minimize");
+      mock.timers.tick(1000);
+      const minimized = window.backgroundColor;
+      window.change("restore");
+      window.change("restore");
+      mock.timers.tick(1000);
+
+      Assert.areEqual("#181818", minimized);
+      Assert.areEqual(1, window.backgroundColors.filter((t, index) => index > 0 && t === "#00000000").length);
+      Assert.areEqual("#00000000", window.backgroundColor);
+    });
+  }
+
+  @TestMethod
+  @TestData("#FFFFFF", true, true, "hud", "#FFFFFF", "#00000000")
+  @TestData("#FFFFFF", true, false, null, "#FFFFFF", "#00000000")
+  @TestData("#FFFFFF", false, true, null, "#FFFFFF", "#FFFFFF")
+  public async showsAChangeOfTheLookMadeWhileMinimizedOnceTheWindowIsBack(background: string, translucent: boolean, blurred: boolean, vibrancy: string | null, minimized: string, returned: string): Promise<void> {
+    const electron = await WindowFactoryTests.startOfferingAsync("darwin", true, WindowFactoryTests.keeping(60));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
+    WindowFactoryTests.paint(electron, "darwin", { translucent: true, blurred: true });
+
+    WindowFactoryTests.withTimers(() => {
+      window.change("minimize");
+      WindowFactoryTests.paint(electron, "darwin", { background, translucent, blurred });
+      const covered = window.backgroundColor;
+      window.change("restore");
+      mock.timers.tick(300);
+
+      Assert.areEqual(JSON.stringify([minimized, returned, vibrancy]), JSON.stringify([covered, window.backgroundColor, window.vibrancies.at(-1)]));
+    });
+  }
+
+  @TestMethod
+  @TestData(false, true, "#00000000")
+  @TestData(true, true, "#00000000")
+  @TestData(false, false, "#FFFFFF")
+  @TestData(true, false, "#FFFFFF")
+  public async keepsTheLatestSolidColorWhileTheWindowComesBackWhateverItsLookWasAsItWasMinimized(wasTranslucent: boolean, staysTranslucent: boolean, returned: string): Promise<void> {
+    const electron = await WindowFactoryTests.startOfferingAsync("darwin", true, WindowFactoryTests.keeping(60));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
+    WindowFactoryTests.paint(electron, "darwin", { translucent: wasTranslucent });
+
+    WindowFactoryTests.withTimers(() => {
+      window.change("minimize");
+      window.backgroundColors.length = 0;
+      WindowFactoryTests.paint(electron, "darwin", { translucent: true });
+      window.change("restore");
+      mock.timers.tick(100);
+      WindowFactoryTests.paint(electron, "darwin", { background: "#FFFFFF", translucent: staysTranslucent });
+      mock.timers.tick(199);
+      const returning = JSON.stringify(window.backgroundColors);
+      mock.timers.tick(1);
+      const back = window.backgroundColor;
+      mock.timers.tick(1000);
+
+      Assert.areEqual("[\"#181818\",\"#FFFFFF\"]", returning);
+      Assert.areEqual(JSON.stringify([returned, returned]), JSON.stringify([back, window.backgroundColor]));
+    });
+  }
+
+  @TestMethod
+  @TestData("darwin", false)
+  @TestData("win32", true)
+  @TestData("linux", true)
+  public async changesNothingAsAWindowThatIsSolidOrNotOnMacOSIsMinimizedAndComesBack(platform: string, translucent: boolean): Promise<void> {
+    const electron = await WindowFactoryTests.startOfferingAsync(platform, true, WindowFactoryTests.keeping(60), WindowFactoryTests.wayland(platform));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+    WindowFactoryTests.paint(electron, platform, { translucent });
+    const before = window.backgroundColors.length;
+
+    WindowFactoryTests.withTimers(() => {
+      window.change("minimize");
+      window.change("restore");
+      mock.timers.tick(1000);
+
+      Assert.areEqual(before, window.backgroundColors.length);
+    });
+  }
+
+  @TestMethod
+  public async leavesAWindowAloneThatClosesAsItComesBack(): Promise<void> {
+    const window = await WindowFactoryTests.seeThroughAsync("darwin", 60, true);
+
+    WindowFactoryTests.withTimers(() => {
+      window.change("minimize");
+      window.change("restore");
+      window.destroy();
+      mock.timers.tick(1000);
+
+      Assert.areEqual("#181818", window.backgroundColor);
+    });
+  }
+
+  @TestMethod
   public async opensATransparentWindowOnALinuxDesktopThatComposesWindowsAndClearsItWhileItsPageAsksForTranslucency(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, new FakeMainProcessEnvironment("linux", [], { XDG_SESSION_TYPE: "wayland" }));
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -315,6 +442,29 @@ export class WindowFactoryTests {
     Assert.areEqual(JSON.stringify([`rejected Error: ${ClosedWhileLoadingWindow.message}`]), JSON.stringify(loads.map(t => t.status === "rejected" ? `${t.status} ${String(t.reason)}` : t.status)));
     Assert.isTrue(window.webContents.isDestroyed() && !window.isDestroyed(), "the page went as its window closed, before the window did");
     Assert.areEqual(JSON.stringify([]), JSON.stringify(lines));
+  }
+
+  private static async seeThroughAsync(platform: string, opacity: number, blurred: boolean): Promise<FakeMainProcessWindow> {
+    const electron = await WindowFactoryTests.startOfferingAsync(platform, true, WindowFactoryTests.keeping(opacity));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+    window.backgroundColors.length = 0;
+    WindowFactoryTests.paint(electron, platform, { translucent: true, blurred });
+    return window;
+  }
+
+  private static paint(electron: FakeElectron, platform: string, change: object): void {
+    electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent(platform), { ...MainProcessStartFixture.APPEARANCE, ...change });
+  }
+
+  private static withTimers(run: () => void): void {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      run();
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   private static startOfferingAsync(platform: string, offersWindowOpacity: boolean | undefined, files: FakeDeviceFiles = new FakeDeviceFiles(),
