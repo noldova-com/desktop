@@ -10439,7 +10439,7 @@ export declare class WindowAppearance {
 
   /**
    * Whether what shows through a translucent window is blurred by the system's material, on macOS and Windows; it shows clear
-   * otherwise, and always on Linux.
+   * otherwise, and always on Linux. A macOS window that opened at full opacity stays blurred until it is opened again.
    */
   public readonly isBlurred: boolean;
 
