@@ -108,6 +108,17 @@ export class WebViewBoxFixture {
     await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, name]) => t.actOnWebView("pages", id, name), [this.view, action] as const);
   }
 
+  public async reloadOnceALoadFailsAsync(): Promise<void> {
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, id) => {
+      const stop = t.onWebViewEvent(event => {
+        if (!JSON.stringify(event).includes("LoadFailed"))
+          return;
+        stop();
+        void t.actOnWebView("pages", id, "Reload");
+      });
+    }, this.view);
+  }
+
   public async followFrameLinkAsync(address: string): Promise<void> {
     await this.menus.readAsync(`{
       const frame = document.getElementById("other");

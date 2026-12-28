@@ -1064,8 +1064,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private reload(contents: IWebViewContents, url: string, policy: WebViewNavigationPolicy, isPersons: boolean): JsonObject {
-    const isFormLoading = this.isFormPage && !this.isNavigating && contents.isLoading();
     this.navigationCount += 1;
+    if (this.isFormPage && this.isNavigating && (isPersons || !this.isControlAsked))
+      contents.stop();
+    const isFormLoading = this.isFormPage && !this.isNavigating && contents.isLoading();
     this.startLoad(contents, isPersons, () => {
       this.loadingPolicy = policy;
       this.expectLocal(url, policy.ledBy([this.pageLead, this.shownLead].find(t => t?.isAt(url)) ?? null));
@@ -1896,6 +1898,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.local.endLoad();
         const committed = guest.getURL() === url;
         if (committed) {
+          this.isFormPage = this.pageLoad?.method === Resources.postMethod;
           this.siteUse.noteFailure(url);
           this.dismissal.noteNavigation();
           this.reportState();
