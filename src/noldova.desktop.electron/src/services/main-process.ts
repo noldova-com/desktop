@@ -41,7 +41,6 @@ import type { IElectron } from "../interfaces/i-electron.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
 import type { IRuntimeLauncher } from "../interfaces/i-runtime-launcher.js";
-import type { IUpdateHost } from "../interfaces/i-update-host.js";
 import type { IUpdateCheckLock } from "../interfaces/i-update-check-lock.js";
 import type { ICreatedUpdater } from "../interfaces/i-created-updater.js";
 import type { IUpdateSetup } from "../interfaces/i-update-setup.js";
@@ -81,6 +80,7 @@ import { LaunchFile } from "./launch-file.js";
 import { LaunchLink } from "./launch-link.js";
 import { LaunchPath } from "./launch-path.js";
 import { LauncherEntries } from "./launcher-entries.js";
+import { KeptMainProcessLog } from "./kept-main-process-log.js";
 import { KeptTexts } from "./kept-texts.js";
 import { LayoutKeeper } from "./layout-keeper.js";
 import { LocalWindowStateStore } from "./local-window-state-store.js";
@@ -88,6 +88,7 @@ import { MainProcessLog } from "./main-process-log.js";
 import { MainProcessRecovery } from "./main-process-recovery.js";
 import { MainProcessServices } from "./main-process-services.js";
 import { MainProcessTray } from "./main-process-tray.js";
+import { MainProcessUpdateHost } from "./main-process-update-host.js";
 import { MainProcessUpdates } from "./main-process-updates.js";
 import { OpenWindow } from "./open-window.js";
 import type { PathCommand } from "./path-command.js";
@@ -173,19 +174,7 @@ export class MainProcess {
       t => log.writeKept(t), options.timeline.isOn);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, options.theme, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
-    const updateHost: IUpdateHost = {
-      processId: process.processId,
-      readBarrierAsync: () => installation.readAsync(),
-      hasUpdateEndedAsync: async () => {
-        const hasEnded = await installation.hasEndedAsync();
-        if (hasEnded)
-          await this.updates.restart.whenRestartedAsync();
-        return hasEnded;
-      },
-      saveAsync: () => this.saveForUpdateAsync(),
-      passBarrierAsync: t => this.updates.askAsync(t),
-      quit: () => this.exitNow()
-    };
+    const updateHost = new MainProcessUpdateHost(process.processId, installation, () => this.updates, () => this.saveForUpdateAsync(), () => this.exitNow());
     this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
     this.runtime = new RuntimeCaller(() => this.startup.connection);
     const createWindowState = (window: string): LocalWindowStateStore =>
@@ -769,7 +758,7 @@ export class MainProcess {
       key);
     const contentsId = window.webContents.id;
     this.services.sharedFiles.serveOn(window.webContents.session);
-    const open = new OpenWindow(window, electron.screen, { write: t => log.writeKept(t), flush: () => log.flush() }, this.quits.flow, this.options.settings.platform, this.isWayland(), key);
+    const open = new OpenWindow(window, electron.screen, new KeptMainProcessLog(log), this.quits.flow, this.options.settings.platform, this.isWayland(), key);
     this.list.add(key);
     if (!Object.isNull(saved))
       this.placement.begin(open, saved);

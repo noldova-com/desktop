@@ -14344,8 +14344,8 @@ export declare class SharedFileServer {
  * opaque origin of a `file:` page. It answers only a `GET` of a path on the host `app`, with no query, that names a file
  * inside the window app's folder once links are resolved: a `.` or `..` segment, an encoded slash, backslash or NUL, a
  * link that leads out of the folder, a folder or a file that can't be read gets a plain 404 and a log line with the
- * reason, which names the file only when it is one inside the window app's folder. A file is served with its media type
- * by its extension, `application/octet-stream` for an extension it doesn't know, and with
+ * reason, which names the file or the folder only when it is one inside the window app's folder. A file is served with its
+ * media type by its extension, `application/octet-stream` for an extension it doesn't know, and with
  * `X-Content-Type-Options: nosniff`; the page's own content security policy stays in its HTML.
  */
 export declare class WindowPageServer {
