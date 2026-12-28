@@ -121,6 +121,7 @@ describe("WindowRowComponent", () => {
         AppearanceFixture.expectPixels(box.height, settings.height);
         AppearanceFixture.expectPixels(box.top, settings.top);
         expect([style.backgroundColor, style.color]).toEqual([ButtonLookFixture.resolveColor("--nol-input"), ButtonLookFixture.resolveColor("--nol-text-muted")]);
+        expect(getComputedStyle(glyph).color).toBe(ButtonLookFixture.resolveColor("--nol-icon-color"));
         expect([style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]).toEqual(Array<string>(4).fill(ButtonLookFixture.resolveColor("--nol-menu-border")));
         AppearanceFixture.expectLook(style.borderTopLeftRadius, theme, "radius-small", "border-radius");
         const probe = row.appendChild(document.createElement("span"));

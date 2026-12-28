@@ -118,6 +118,17 @@ describe("UpdateItemComponent", () => {
         AppearanceFixture.expectLook(icon.fontSize, theme, "icon", "font-size");
       });
 
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`draws the icon of an update that is ready in the ${theme.id} theme's icon color in ${mode} mode`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        const fixture = await renderAsync(of(UpdateStateKind.Ready, { version: "1.3.0" }));
+        const button = DomFixture.present(item(fixture));
+        await userEvent.unhover(button);
+
+        expect(getComputedStyle(DomFixture.oneOf(button, ".nol-update-item-icon", Element)).color).toBe(AppearanceFixture.readColor(theme, mode, "icon-color"));
+      });
+
   function channels(color: string): string[] {
     return (color.match(/[\d.]+/gu) ?? []).slice(0, 3);
   }

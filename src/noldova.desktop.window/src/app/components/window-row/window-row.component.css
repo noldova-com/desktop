@@ -95,6 +95,7 @@
 
 .nol-window-row-search-glyph {
   flex: none;
+  color: var(--nol-icon-color);
   font-size: var(--nol-quick-input-glyph);
 }
 
