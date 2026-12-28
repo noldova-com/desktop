@@ -16,6 +16,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DetachedStartReply, DetachedStartRequest, RuntimeStarterEndedException, RuntimeStarterFailedException, UtilityProcessStarter } from "@noldova/desktop.electron";
 import { FolderCreation, type IProcessStarter } from "@noldova/desktop.runtime";
 
+import { TerminalRelaunch } from "../../src/services/terminal-relaunch.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { ElectronMainFixture } from "../fixtures/electron-main.fixture.js";
 import { FakeUtilityProcessHost } from "../fixtures/fake-utility-process-host.fixture.js";
@@ -27,7 +28,7 @@ export class UtilityProcessStarterTests {
   @TestMethod
   public async asksForAVisibleWindowWhenRestartingTheApp(): Promise<void> {
     const host = new FakeUtilityProcessHost();
-    const starter = new UtilityProcessStarter(host, {}, null, UtilityProcessStarter.entryPath, false);
+    const starter = TerminalRelaunch.createWindowsStarter(host, {}, process.cwd());
     const starting = starter.startAsync("app", [], {}, "start.log");
     const helper = host.forks[0]?.process;
     helper?.emit("message", DetachedStartReply.started(5120).toJson());

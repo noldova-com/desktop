@@ -11,8 +11,10 @@ import { AppImageSource } from "@noldova/desktop.runtime";
 
 import { CommandLineResources } from "../command-line.resources.js";
 import type { IMainProcessEnvironment } from "../interfaces/i-main-process-environment.js";
+import type { IUtilityProcessHost } from "../interfaces/i-utility-process-host.js";
 import { Resources } from "../resources.js";
 import { AppImageEnvironment } from "./app-image-environment.js";
+import { UtilityProcessStarter } from "./utility-process-starter.js";
 
 export class TerminalRelaunch {
   private readonly process: IMainProcessEnvironment;
@@ -27,6 +29,10 @@ export class TerminalRelaunch {
     this.executablePath = executablePath;
     this.environment = environment;
     this.workingDirectory = workingDirectory;
+  }
+
+  public static createWindowsStarter(host: IUtilityProcessHost, environment: NodeJS.ProcessEnv, workingDirectory: string): UtilityProcessStarter {
+    return new UtilityProcessStarter(host, environment, workingDirectory, UtilityProcessStarter.entryPath, false);
   }
 
   public static find(process: IMainProcessEnvironment, argv: readonly string[], isPackaged: boolean, environment: NodeJS.ProcessEnv): TerminalRelaunch | null {
