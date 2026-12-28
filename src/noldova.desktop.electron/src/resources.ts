@@ -299,15 +299,14 @@ export class Resources {
     ".ttf": "font/ttf",
     ".wasm": "application/wasm"
   };
-  public static readonly windowPageNotGet: string = "it is not a GET";
-  public static readonly windowPageOtherHost: string = "it is not on the window app's host";
+  public static readonly windowPageNotGet: string = "the request is not a GET";
+  public static readonly windowPageOtherHost: string = "it is on another host";
   public static readonly windowPageQuery: string = "its address has a query";
   public static readonly windowPageEscape: string = "its path has an encoded separator or NUL";
   public static readonly windowPageUndecoded: string = "its path has an escape that can't be decoded";
   public static readonly windowPageBadSegment: string = "its path has an empty, \".\" or \"..\" segment";
   public static readonly windowPageNoFolder: string = "the window app's folder can't be found";
   public static readonly windowPageNoFile: string = "the file can't be found";
-  public static readonly windowPageAddressLimit: number = 200;
   public static readonly windowPageOutside: string = "it leads out of the window app's folder";
   public static readonly windowPageUnread: string = "the file could not be read";
   public static readonly offeredFileNotRegular: string = "it is not a regular file.";
@@ -3008,9 +3007,9 @@ export class Resources {
     return `${Resources.windowPageOrigin}/${encodeURIComponent(file)}`;
   }
 
-  public static formatWindowPageRefused(method: string, address: string, reason: string): string {
-    const [file = String.empty] = address.split("?");
-    return `A window page file was not served: ${method} ${JSON.stringify(file.slice(0, Resources.windowPageAddressLimit))}, because ${reason}.`;
+  public static formatWindowPageRefused(name: string | null, reason: string): string {
+    const file = Object.isNull(name) ? "at an address that names none of the window app's files" : JSON.stringify(name);
+    return `A window page file was not served, ${file}: ${reason}.`;
   }
 
   public static formatSharedFileRefused(reason: string): string {

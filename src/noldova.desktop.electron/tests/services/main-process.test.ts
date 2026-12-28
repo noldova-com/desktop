@@ -132,7 +132,7 @@ export class MainProcessTests {
       }
 
       connecting.resolve(new FakeRuntimeConnection());
-      const expected = ["A window page file was not served: GET \"desktop-window://app/missing.js\", because ", "The window was shown before it was painted, 10 s ", "so the window loads it again, "];
+      const expected = ["A window page file was not served, ", "The window was shown before it was painted, 10 s ", "so the window loads it again, "];
       await Condition.waitAsync(() => existsSync(file) && expected.every(t => readFileSync(file, "utf8").includes(t)));
 
       Assert.isFalse(wasStarted);
