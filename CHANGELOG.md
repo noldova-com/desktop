@@ -16,6 +16,10 @@ Each version's section is written by the pull request that changes the version, 
   "Saved web pages" in `WEB-VIEWS.md` has the rules.
 - A window that a site opens, such as one for signing in, shows its page again (#1670).
   In the released app it stayed empty.
+- A new view opens its page, or the kept session it comes back with, also when an address asked for beside it is refused late (#1662).
+  It could stay empty.
+- Back from a site works right after its closed tab was opened again: the file that the browser was handed before it can be reached (#1679).
+- When the person steps on with a key or the wheel at 25% or 500%, `Zoom` comes again with the same `factor`, so a module can show that the end is reached (#1658).
 - On macOS, a two-finger swipe goes back or forward as soon as the fingers lift, not about a second later, when the scroll that follows has ended (#1651).
   Two quick swipes go two pages, and a swipe over a frame of another site works too.
 - On macOS, Cmd and a mouse wheel that turns smoothly zoom one step for each notch, at once, also for a slow one (#1638).
