@@ -94,7 +94,7 @@ class SessionHostHarness implements AsyncDisposable {
     session.addresses.set("example.com", ["93.184.216.34"]);
     this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", declaration]])), "linux",
       (_window, t) => this.shown.push(`${t.view} ${t.kind} ${JSON.stringify(t.details)}`), (t, u, v) => this.presses.push(`${t} ${u.key} ${v}`), () => undefined, () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
-      () => null, () => undefined, (_windowId, run) => run(), () => undefined, downloads,
+      () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined, () => Promise.resolve([]), new SiteGate(),
       new WebViewProfiles(() => folder, new ProtectedStorage(this.storage, "linux"), "linux", t => this.logs.push(t)), t => this.temporaryNotes.push(t),
       new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule);
@@ -247,7 +247,7 @@ export class WebViewHostTests {
   public async refusesAnAttachFromAWindowThatDidntOpenTheView(): Promise<void> {
     const engine = new FakeWebViewEngine();
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, (_windowId, run) => run(), () => undefined, WebViewHostTests.createDownloads(),
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
       WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
     await host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
@@ -268,7 +268,7 @@ export class WebViewHostTests {
     const declarations = Promise.withResolvers<ReadonlyMap<string, WebViewDeclaration>>();
     const sent: string[] = [];
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => declarations.promise, "linux", (windowId, event) => sent.push(`${windowId}:${event.kind}`),
-      () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, (_windowId, run) => run(), () => undefined, WebViewHostTests.createDownloads(),
+      () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
       WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
     const closing = host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
@@ -288,7 +288,7 @@ export class WebViewHostTests {
   @TestMethod
   public async passesOnAFailureOtherThanAnInvalidValueWhileReadingAnOpen(): Promise<void> {
     const host = new WebViewHost(new FakeWebViewEngine(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, (_windowId, run) => run(), () => undefined, WebViewHostTests.createDownloads(),
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
       WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
 
@@ -1037,7 +1037,7 @@ export class WebViewHostTests {
     const inputs: unknown[] = [];
     const shows: ((kind: KeyringNoticeKind) => boolean)[] = [];
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, (_window, t) => inputs.push(t), () => false, () => undefined, () => undefined, () => null, () => undefined, (_windowId, run) => run(), () => undefined, WebViewHostTests.createDownloads(),
+      () => undefined, () => undefined, (_window, t) => inputs.push(t), () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), (_isTemporary, t) => shows.push(t),
       WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
     await host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
@@ -1531,43 +1531,6 @@ export class WebViewHostTests {
     Assert.areEqual(0, reaches);
     Assert.areEqual("setFullScreen true", fills);
     Assert.areEqual(0, WebViewHostTests.refusals(window));
-  }
-
-  @TestMethod
-  @TestData("darwin", "mouseDown", "0,0,1", "1", "setFullScreen true|setFullScreen false")
-  @TestData("darwin", "", "1,1,1", "0", "setFullScreen true")
-  @TestData("linux", "mouseDown", "1,1,1", "0", "setFullScreen true")
-  public async endsTheFirstPagesFullScreenOnMacosBeforeASecondPageThatMayFillTheScreenGetsItsAnswer(platform: string, press: string, answered: string, ended: string, fills: string): Promise<void> {
-    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.DECLARATION }, platform);
-    const window = MainProcessStartFixture.firstWindow(electron);
-    for (let count = 0; count < 2; count += 1)
-      await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", platform);
-    const [first, second] = [0, 1].map(t => WebViewHostTests.view(electron, t).contents);
-    if (Object.isUndefined(first) || Object.isUndefined(second))
-      throw new Error("A view is missing.");
-    WebViewHostTests.enterFullScreen(electron, first);
-    await setImmediate();
-    window.reportsFullScreen = false;
-    if (press !== String.empty)
-      second.inputInPage(press);
-    const answers: boolean[] = [];
-
-    const asking = electron.webViews.session(WebViewHostTests.PARTITION).askPermissionAsync(second.id, "fullscreen").then(t => answers.push(t));
-    const counts: number[] = [];
-    for (let turn = 0; turn < 2; turn += 1) {
-      await setImmediate();
-      counts.push(answers.length);
-    }
-    if (window.isFullScreen() === false)
-      window.change("leave-full-screen");
-    await asking;
-    counts.push(answers.length);
-
-    Assert.areEqual(answered, counts.join(","));
-    Assert.areEqual("true", answers.join(","));
-    Assert.areEqual(ended, String(WebViewHostTests.escapes(first)));
-    Assert.areEqual(0, WebViewHostTests.escapes(second));
-    Assert.areEqual(fills, WebViewHostTests.screenFills(window));
   }
 
   @TestMethod
@@ -4158,7 +4121,7 @@ export class WebViewHostTests {
   @TestMethod
   public async passesOnAFailureToReadTheProfileRatherThanAnsweringUnavailable(): Promise<void> {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, (_windowId, run) => run(), () => undefined, WebViewHostTests.createDownloads(),
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
       WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
 
@@ -4172,7 +4135,7 @@ export class WebViewHostTests {
     const engine = new FakeWebViewEngine();
     engine.readSession(WebViewHostTests.PARTITION).clearFailure = new RangeError("The engine stopped.");
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, (_windowId, run) => run(), () => undefined, WebViewHostTests.createDownloads(),
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
       WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
 
