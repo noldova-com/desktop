@@ -54,7 +54,7 @@ export class WebViewLocalFixture implements AsyncDisposable {
     return WebViewLocalFixture.openAsync(mainProcess);
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture, saved: boolean = false, restores: boolean = false): Promise<WebViewLocalFixture> {
+  public static async openAsync(mainProcess: MainProcessFixture, saved: string | false = false, restores: boolean = false): Promise<WebViewLocalFixture> {
     const local = new WebViewLocalFixture(mainProcess);
     local.router.listen(0, WebViewLocalFixture.ROUTER);
     local.site.listen(0, WebViewLocalFixture.SITE);
@@ -68,8 +68,8 @@ export class WebViewLocalFixture implements AsyncDisposable {
       await expect(window.getByRole("tab", { name: "file:///Resume.html", exact: true })).toBeVisible();
     }
     else if (saved) {
-      await mainProcess.launchLinkAgainAsync(await local.prepareSavedPageAsync());
-      await expect(window.getByRole("tab", { name: "file:///My%20page.html", exact: true })).toBeVisible();
+      await mainProcess.launchLinkAgainAsync(await local.prepareSavedPageAsync(saved));
+      await expect(window.getByRole("tab", { name: `file:///${encodeURIComponent(saved)}`, exact: true })).toBeVisible();
     }
     else {
       await CommandSearchFixture.searchAsync(window, "Open the page");
@@ -170,8 +170,8 @@ export class WebViewLocalFixture implements AsyncDisposable {
     });
   }
 
-  public async prepareSavedPageAsync(): Promise<string> {
-    const path = join(this.mainProcess.dataDirectory, "My page.html");
+  public async prepareSavedPageAsync(name: string): Promise<string> {
+    const path = join(this.mainProcess.dataDirectory, name);
     const folder = join(this.mainProcess.dataDirectory, "My page_files");
     const url = pathToFileURL(path).href;
     await mkdir(folder);

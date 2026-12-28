@@ -48,7 +48,8 @@ export class SavedPageFileTests {
     Assert.areEqual("Trip plan.html", page.shownTitle(String.empty));
     Assert.areEqual("Trip plan.html", page.shownTitle(page.url + "#day"));
     Assert.areEqual("Trip plan.html", page.shownTitle(page.access.address));
-    Assert.areEqual("Day one", page.shownTitle("Day one"));
+    Assert.areEqual("Trip plan.html", page.shownTitle(`\u202a${page.access.address}\u202c`));
+    Assert.areEqual("\u202aDay one\u202c", page.shownTitle("\u202aDay one\u202c"));
     Assert.areEqual("100%.html", new SavedPageFile(7, "file:///100%.html").shownTitle(String.empty));
   }
 

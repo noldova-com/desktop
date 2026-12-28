@@ -102,9 +102,9 @@ class SessionHostHarness implements AsyncDisposable {
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
     keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false, keepsClosedHistory: boolean = false,
-    pane: JsonObject = SessionHostHarness.PANE): Promise<FakeWebView> {
+    pane: JsonObject = SessionHostHarness.PANE, allowInspect: boolean = false): Promise<FakeWebView> {
     const opened = await this.host.openAsync(1, "browser", pane, "workspace-1", null, rules?.toJson(),
-      new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh, keepsClosedHistory).toJson());
+      new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh, keepsClosedHistory).toJson(), allowInspect);
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
     const guest = this.engine.createGuest(1, partition);
@@ -680,7 +680,7 @@ export class WebViewHostTests {
     await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
     const address = pathToFileURL(join(tmpdir(), "My page.html")).href;
     const link = harness.host.deliverLink(1, { address, isStartup: true });
-    const guest = await harness.openAsync(null, undefined, undefined, false, null, false, false, { name: "browser.pane", instance: link.instance ?? null });
+    const guest = await harness.openAsync(null, undefined, undefined, false, null, false, false, { name: "browser.pane", instance: link.instance ?? null }, true);
     await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
     await harness.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
     const url = guest.contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
@@ -691,6 +691,9 @@ export class WebViewHostTests {
     guest.contents.loading = true;
     guest.contents.show(url, url);
     Assert.isTrue(harness.shown.some(t => t.startsWith("1 State") && t.includes('"title":"My page.html"') && t.includes('"isLoading":true')));
+    Assert.isTrue(await harness.host.openDeveloperToolsAsync(1, "browser", "1"));
+    Assert.areEqual("Developer tools - My page.html", harness.engine.toolsOptions[0]?.title);
+    Assert.areEqual("Developer tools - My page.html", harness.engine.toolsWindows[0]?.title);
     guest.contents.title = "Trip";
     guest.contents.emit("page-title-updated");
     Assert.isTrue(harness.shown.some(t => t.startsWith("1 State") && t.includes('"title":"Trip"')));

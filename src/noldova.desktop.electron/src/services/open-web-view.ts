@@ -3456,12 +3456,16 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.input(Resources.inputPressKind);
   }
 
+  public readTitle(guest: IWebViewContents, url: string = guest.getURL()): string {
+    const title = guest.getTitle();
+    return !Object.isNull(this.file) && this.knowsFile(url) ? this.file.shownTitle(title) : title;
+  }
+
   private readState(guest: IWebViewContents): JsonObject {
     const url = guest.getURL();
-    const title = guest.getTitle();
     return {
       [Resources.addressField]: this.shownAddress(url),
-      [Resources.titleField]: !Object.isNull(this.file) && this.knowsFile(url) ? this.file.shownTitle(title) : title,
+      [Resources.titleField]: this.readTitle(guest, url),
       [Resources.isLoadingField]: guest.isLoading() || this.file?.access.address === SavedPageLocation.pageOf(url) && this.file.hasFailure,
       [Resources.canGoBackField]: guest.canGoBack(),
       [Resources.canGoForwardField]: guest.canGoForward(),

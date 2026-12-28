@@ -37,7 +37,8 @@ export class SavedPageFile {
   }
 
   public shownTitle(title: string): string {
-    if (title.trim().length > 0 && !title.startsWith(Resources.savedPageScheme + ":") && SavedPageLocation.pageOf(title) !== this.url)
+    const plain = title.replace(/\p{Bidi_Control}/gu, String.empty).trim();
+    if (plain.length > 0 && !plain.startsWith(Resources.savedPageScheme + ":") && SavedPageLocation.pageOf(plain) !== this.url)
       return title;
     const name = basename(this.url);
     try {
