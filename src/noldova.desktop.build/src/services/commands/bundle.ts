@@ -14,6 +14,7 @@ import { BuildException } from "../../exceptions/build.exception.ts";
 import { RootManifest } from "../../models/packages/root-manifest.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
 import { Resources } from "../../resources.ts";
+import { LockedInstallCheck } from "../packages/locked-install-check.ts";
 import { StageBundle } from "../packaging/stage-bundle.ts";
 import { UnpackedFiles } from "../packaging/unpacked-files.ts";
 
@@ -45,7 +46,8 @@ export class Bundle {
       const unnamed = left.filter(t => !named.includes(t));
       if (unnamed.length > 0)
         throw new BuildException(Resources.formatBundleUnnamed(unnamed));
-      const unmatched = named.filter(t => !left.includes(t));
+      const others = await LockedInstallCheck.listForOtherSystemsAsync(this.root, this.platform, this.architecture);
+      const unmatched = named.filter(t => !left.includes(t) && !others.has(t));
       if (unmatched.length > 0)
         throw new BuildException(Resources.formatBundleUnmatched(unmatched));
       return 0;

@@ -54,7 +54,22 @@ export class BundleTests {
     const result = await BundleTests.runAsync(app.path);
 
     Assert.isTrue(result.startsWith("1 "), result);
-    Assert.isTrue(result.endsWith("The root package.json's desktop.unbundledPackages names packages that aren't installed or that were bundled: @noldova/up, @noldova/gone.\n"), result);
+    Assert.isTrue(result.endsWith("The root package.json's desktop.unbundledPackages names packages that were bundled, or that this system should have and that aren't installed: @noldova/up, @noldova/gone.\n"), result);
+  }
+
+  @TestMethod
+  public async takesANameThatTheLockfileKeepsForAnotherSystemAsync(): Promise<void> {
+    await using app = await BundleTests.createAppAsync({ unbundledPackages: ["@noldova/tool.win32-x64"] }, new Map([["up", BundleTests.MODULE]]));
+    const packages = { "": {}, "node_modules/@noldova/up": {}, "node_modules/@noldova/tool.win32-x64": { optional: true, os: ["win32"], cpu: ["x64"] } };
+    await writeFile(path.join(app.path, "package-lock.json"), JSON.stringify({ packages }));
+
+    const other = await BundleTests.runAsync(app.path);
+    await writeFile(path.join(app.path, "node_modules/@noldova/up/index.js"), "export const a = 1;\n");
+    const own = await BundleTests.runAsync(app.path, [], "win32");
+
+    Assert.areEqual("0 Bundled @noldova/up: 2 code files are now 1.\n", other);
+    Assert.isTrue(own.startsWith("1 "), own);
+    Assert.isTrue(own.endsWith(" and that aren't installed: @noldova/tool.win32-x64.\n"), own);
   }
 
   @TestMethod
@@ -102,9 +117,9 @@ export class BundleTests {
     return app;
   }
 
-  private static async runAsync(folder: string, commandArguments: readonly string[] = []): Promise<string> {
+  private static async runAsync(folder: string, commandArguments: readonly string[] = [], platform: string = "linux"): Promise<string> {
     const output = new PassThrough();
-    const exitCode = await new Bundle(folder, "linux", "x64", output).runAsync(commandArguments);
+    const exitCode = await new Bundle(folder, platform, "x64", output).runAsync(commandArguments);
     output.end();
     return `${exitCode} ${await text(output)}`;
   }
