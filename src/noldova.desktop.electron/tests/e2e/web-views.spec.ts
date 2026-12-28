@@ -4565,35 +4565,35 @@ test.describe("web views", () => {
   });
 
   for (const move of ["enters", "leaves"] as const) {
-    test(`a window that is closed while its page ${move} full screen goes`, async ({ mainProcess }) => {
-      const server = await startServerAsync();
-      try {
-        await expect(mainProcess.window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-        const ids = await mainProcess.readWindowIdsAsync();
-        const opened = mainProcess.application.waitForEvent("window");
-        await mainProcess.window.keyboard.press("ControlOrMeta+Shift+N");
-        const second = await opened;
-        await openFullScreenPageAsync(second, `http://${host}:${portOf(server)}`);
-        const box = await readViewBoxAsync(second);
-        if (Object.isNull(box))
-          throw new Error("The page's view has no box.");
-        await endAsItMovesAsync(mainProcess, "close", move);
-
-        await second.mouse.click(box.x + 50, box.y + 50);
-        if (move === "leaves") {
-          await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
-          await readFirstViewAsync(mainProcess, "void document.exitFullscreen(); true");
-        }
-
-        await expect.poll(() => mainProcess.readWindowIdsAsync(), { timeout: 10_000 }).toEqual(ids);
-      }
-      finally {
-        await stopServerAsync(server);
-      }
-    });
-
     test.describe("where the person left the window", () => {
       test.use({ mainProcessWindowPlacement: true });
+
+      test(`a window that is closed while its page ${move} full screen goes`, async ({ mainProcess }) => {
+        const server = await startServerAsync();
+        try {
+          await expect(mainProcess.window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+          const ids = await mainProcess.readWindowIdsAsync();
+          const opened = mainProcess.application.waitForEvent("window");
+          await mainProcess.window.keyboard.press("ControlOrMeta+Shift+N");
+          const second = await opened;
+          await openFullScreenPageAsync(second, `http://${host}:${portOf(server)}`);
+          const box = await readViewBoxAsync(second);
+          if (Object.isNull(box))
+            throw new Error("The page's view has no box.");
+          await endAsItMovesAsync(mainProcess, "close", move);
+
+          await second.mouse.click(box.x + 50, box.y + 50);
+          if (move === "leaves") {
+            await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
+            await readFirstViewAsync(mainProcess, "void document.exitFullscreen(); true");
+          }
+
+          await expect.poll(() => mainProcess.readWindowIdsAsync(), { timeout: 10_000 }).toEqual(ids);
+        }
+        finally {
+          await stopServerAsync(server);
+        }
+      });
 
       test(`the app quits while a page ${move} full screen, and opens its window as it was before`, async ({ mainProcess }) => {
         const server = await startServerAsync();
@@ -4691,7 +4691,7 @@ test.describe("web views", () => {
       const places = await readPlacesAsync(window);
       const ends: readonly (() => Promise<unknown>)[] = [
         () => runInViewAtAsync(mainProcess, sideUrl, "document.exitFullscreen().then(() => true)"),
-        () => runInViewAtAsync(mainProcess, firstUrl, "document.exitFullscreen().then(() => true)"),
+        ...process.platform === "darwin" ? [] : [() => runInViewAtAsync(mainProcess, firstUrl, "document.exitFullscreen().then(() => true)")],
         () => pressEscapeInWindowAsync(mainProcess)
       ];
       for (const [index, endAsync] of ends.entries()) {
@@ -4699,7 +4699,8 @@ test.describe("web views", () => {
         expect(await clickInViewAtAsync(mainProcess, firstUrl, 50, 50)).toBe(true);
         await expect.poll(() => readCoveringViewAsync(window), { message: `the first page covers, end ${index}` }).toBe(firstId);
         expect(await runInViewAtAsync(mainProcess, sideUrl, "document.getElementById('v').requestFullscreen().then(() => 'full', error => String(error))")).toBe("full");
-        await expect.poll(() => readCoveringViewAsync(window), { message: `the second page covers, end ${index}` }).toBe(sideId);
+        await expect.poll(() => readCoveringViewAsync(window), { message: `the second page covers, end ${index}`, timeout: 10_000 }).toBe(sideId);
+        await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
 
         await endAsync();
         for (const url of [firstUrl, sideUrl])

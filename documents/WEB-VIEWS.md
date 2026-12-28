@@ -343,6 +343,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   On macOS too this is the system's own full screen, in a space of its own on the window's display, so every other display keeps its menu bar and its Dock.
   A window already in full screen stays as it is.
 - When another view's page is let in meanwhile, it takes the window over from the first view's, whose place in the window is empty until the full screen ends; once either page leaves, the engine ends the other's too, and both views are back in their places.
+  On macOS the engine wouldn't tell the host when the second page leaves a window that is already full, so the host ends the first page's full screen before it lets the second in, and the window goes back and fills again.
 - As the page enters, Desktop shows a notice over it with the site's name, such as "example.com", and "Press Esc to exit full screen"; a page without an origin is called "This page".
   It goes after 5 seconds and shows again when the pointer reaches the top 4 pixels of the window, which the host sees even while the page hangs, so a page that draws itself as the desktop still can't hide whose it is.
 - The view raises a `FullScreen` event with `isFullScreen` and the page's `origin` as the page enters and leaves, to the window part and the runtime part, so a module can hide and show its own controls.
@@ -357,8 +358,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
   Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
   On macOS the window goes in and back with the system's animation, about half a second each way.
-  What a page asks for meanwhile follows once that has ended, in the order it came, so the window ends as the last page left it, and another view's page that asks to enter gets its answer only then, since the engine would let it in without telling the host; a close or a quit waits for the animation too.
-  When two views' pages are in full screen, one over the other, and either leaves, the engine leaves the other there on macOS, so the host ends that one too.
+  What a page asks for meanwhile follows once that has ended, in the order it came, so the window ends as the last page left it, and a page that asks to enter gets its answer only then, since the engine would let it in without telling the host; a close or a quit waits for the animation too.
 - While macOS moves a window into or out of full screen of its own, the engine goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once, and likewise to the window's other web pages, with a change of theirs.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.

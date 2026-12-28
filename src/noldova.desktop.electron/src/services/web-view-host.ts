@@ -1047,7 +1047,8 @@ export class WebViewHost {
         return;
       }
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
-        open.askFullScreen(request);
+        if (open.askFullScreen(request) && this.platform === Resources.macPlatform)
+          this.leaveOthersFullScreen(open);
         this.whenStill(open.windowId, () => callback(true));
         return;
       }
@@ -1373,6 +1374,12 @@ export class WebViewHost {
     return (this.shortcuts.get(windowId) ?? []).some(t => t.matches(stroke, this.platform));
   }
 
+  private leaveOthersFullScreen(asker: OpenWebView): void {
+    for (const open of this.views.values())
+      if (open !== asker && open.windowId === asker.windowId)
+        open.leaveFullScreen();
+  }
+
   private closesOf(windowId: number): number {
     return this.windowCloses.get(windowId) ?? 0;
   }
@@ -1386,11 +1393,8 @@ export class WebViewHost {
       this.sendToWindow(open.windowId, event);
     if (event.kind === WebViewEventKind.State)
       this.tools.get(open)?.setTitle(String(event.details[Resources.titleField]));
-    if (event.kind === WebViewEventKind.FullScreen) {
+    if (event.kind === WebViewEventKind.FullScreen)
       this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
-      if (this.platform === Resources.macPlatform && !open.isFullScreen)
-        setImmediate(() => this.leaveFullScreen(open.windowId));
-    }
     if (!WebViewHost.WINDOW_EVENTS.includes(event.kind))
       this.tellRuntime(event);
     if (event.kind === WebViewEventKind.State && Resources.webViewSchemes.includes(URL.parse(String(event.details[Resources.addressField]))?.protocol ?? String.empty))
