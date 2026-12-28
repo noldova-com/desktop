@@ -358,7 +358,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
   Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
   On macOS the window goes in and back with the system's animation, about half a second each way.
-  What a page asks for meanwhile follows once that has ended, in the order it came, so the window ends as the last page left it, and a page that asks to enter gets its answer only then, since the engine would let it in without telling the host; a close or a quit waits for the animation too.
+  What a page asks for meanwhile follows once that has ended, in the order it came, so the window ends as the last page left it, and a page that asks to enter gets its answer only then, once the window's document has left too, since the engine would let it in without telling the host, or take it out again with the document; a close or a quit waits for the animation too.
 - While macOS moves a window into or out of full screen of its own, the engine goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once, and likewise to the window's other web pages, with a change of theirs.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.

@@ -21,6 +21,7 @@ export class PageFullScreen {
   private endPage: (() => void) | null = null;
   private refreshPages: () => void = () => undefined;
   private isFilled: boolean = false;
+  private isLeaving: boolean = false;
   private wasMaximized: boolean = false;
 
   public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string) {
@@ -65,7 +66,7 @@ export class PageFullScreen {
   }
 
   public whenStill(run: () => void): void {
-    if (this.moves.length === 0)
+    if (this.moves.length === 0 && !this.isLeaving)
       run();
     else
       this.waiting.push(run);
@@ -96,8 +97,10 @@ export class PageFullScreen {
   }
 
   private noteLeft(): void {
-    if (this.isMac)
+    if (this.isMac) {
+      this.isLeaving = true;
       this.refreshLater();
+    }
     if (this.moves[0] === false) {
       this.moves.shift();
       if (this.moves.length === 0)
@@ -126,6 +129,14 @@ export class PageFullScreen {
     this.runWaiting();
   }
 
+  private async runWaitingAsync(): Promise<void> {
+    if (!this.isFilled && this.moves.length === 0)
+      await this.window.webContents.executeJavaScript(Resources.documentLeftScript).catch(() => undefined);
+    this.isLeaving = false;
+    if (!this.window.isDestroyed())
+      this.runWaiting();
+  }
+
   private runWaiting(): void {
     if (this.moves.length > 0)
       return;
@@ -142,7 +153,7 @@ export class PageFullScreen {
       contents.setZoomFactor(factor * Resources.refreshZoomStep);
       contents.setZoomFactor(factor);
       this.refreshPages();
-      this.runWaiting();
+      void this.runWaitingAsync();
     });
   }
 }

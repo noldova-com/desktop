@@ -11132,8 +11132,8 @@ export declare class PageFullScreen {
 
   /**
    * Runs an action once macOS has finished moving the window into or out of full screen for a page, or at once when it
-   * isn't. A page the engine lets into full screen while the window still moves enters without the app being told, so its
-   * answer waits for this.
+   * isn't. After it has left, the window's document must have left too. A page the engine lets into full screen earlier
+   * enters without the app being told, or is taken out again with the document, so its answer waits for this.
    *
    * @param run The action, run in the order it came; never run when the window goes first.
    * @example

@@ -196,6 +196,38 @@ export class PageFullScreenTests {
   }
 
   @TestMethod
+  @TestData("answers", "first+second")
+  @TestData("fails", "first+second")
+  @TestData("goes", "")
+  public async holdsWhatWaitsUntilTheWindowsDocumentHasLeftTooAsync(way: string, expected: string): Promise<void> {
+    const { window, full } = new FullScreenWindow("darwin");
+    window.reportsFullScreen = false;
+    const left = Promise.withResolvers<unknown>();
+    window.webContents.script = () => left.promise;
+    const ran: string[] = [];
+    full.enter(() => undefined);
+    window.change("enter-full-screen");
+    full.leave();
+    full.whenStill(() => ran.push("first"));
+
+    window.change("leave-full-screen");
+    full.whenStill(() => ran.push("second"));
+    await setImmediate();
+    const early = ran.join("+");
+    if (way === "goes")
+      window.destroy();
+    if (way === "fails")
+      left.reject(new Error("The page is gone."));
+    else
+      left.resolve(undefined);
+    await setImmediate();
+
+    Assert.areEqual(String.empty, early);
+    Assert.areEqual(expected, ran.join("+"));
+    Assert.areEqual(1, window.webContents.ran.filter(t => t.includes("fullscreenElement === null")).length);
+  }
+
+  @TestMethod
   public leavesAWindowThePersonPutInFullScreenAsItIs(): void {
     const { window, full } = new FullScreenWindow("linux");
     window.isFullScreenNow = true;
