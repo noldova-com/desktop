@@ -5214,6 +5214,24 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async magnifiesAroundThePlaceOfAPinchInAFrameWhereThePageShowsIt(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    await OpenWebViewTests.showFramesAsync(harness);
+    const page = harness.contents.debugger;
+    page.replies.set("Runtime.callFunctionOn", () => Promise.resolve({ result: { value: { x: 160, y: 240 } } }));
+    page.sent.splice(0);
+
+    page.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2, x: 60, y: 40, isNew: true, isInner: true }) }, "other");
+    await OpenWebViewTests.drainAsync();
+
+    const read = (method: string, field: string): string => page.sent.filter(t => t.method === method).map(t => String(Reflect.get(t.params, field))).join("|");
+    Assert.areEqual("child", read("DOM.getFrameOwner", "frameId"));
+    Assert.areEqual("function() { return globalThis.noldovaFindPlace(this, 60, 40); }", read("Runtime.callFunctionOn", "functionDeclaration"));
+    Assert.areEqual("noldovaHoldView(160, 240)|noldovaPlaceView(2)", read("Runtime.evaluate", "expression"));
+    Assert.areEqual("2", read("Emulation.setPageScaleFactor", "pageScaleFactor"));
+  }
+
+  @TestMethod
   public async opensAPageOfAnotherHostAtItsHostsZoomAndResetsToTheUsual(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const zooms: number[] = [];
