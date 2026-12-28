@@ -16,16 +16,19 @@ export class WindowAppearance {
   public readonly titleBarText: string;
   public readonly titleBarHeight: number;
   public readonly isTranslucent: boolean;
+  public readonly isBlurred: boolean;
 
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent: boolean = false) {
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent: boolean = false, isBlurred: boolean = true) {
     this.background = background;
     this.titleBar = titleBar;
     this.titleBarText = titleBarText;
     this.titleBarHeight = titleBarHeight;
     this.isTranslucent = isTranslucent;
+    this.isBlurred = isBlurred;
   }
 
-  public static read(windowRow: HTMLElement, covers: readonly HTMLElement[] = [], isTranslucent: boolean = false, isFaded: boolean = false): WindowAppearance {
+  public static read(windowRow: HTMLElement, covers: readonly HTMLElement[] = [], isTranslucent: boolean = false, isFaded: boolean = false,
+    isBlurred: boolean = true): WindowAppearance {
     const rowStyle = getComputedStyle(windowRow);
     const probe = windowRow.ownerDocument.createElement(Resources.spanElement);
     probe.hidden = true;
@@ -45,7 +48,7 @@ export class WindowAppearance {
       const titleBar = srgb(rowStyle.backgroundColor);
       const text = srgb(rowStyle.color);
       return new WindowAppearance(background, WindowAppearance.paint([page, titleBar, ...shades]), WindowAppearance.paint([page, titleBar, text, ...shades]),
-        Math.round(windowRow.getBoundingClientRect().height), isTranslucent);
+        Math.round(windowRow.getBoundingClientRect().height), isTranslucent, isBlurred);
     }
     finally {
       probe.remove();
@@ -58,7 +61,8 @@ export class WindowAppearance {
       [Resources.titleBarField]: this.titleBar,
       [Resources.titleBarTextField]: this.titleBarText,
       [Resources.titleBarHeightField]: this.titleBarHeight,
-      [Resources.translucentField]: this.isTranslucent
+      [Resources.translucentField]: this.isTranslucent,
+      [Resources.blurredField]: this.isBlurred
     };
   }
 

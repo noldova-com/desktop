@@ -12,7 +12,7 @@ import { Component, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { AppearanceService, DefaultTheme, DialogService, ThemeMode, Typography } from "@noldova/ui.components.angular";
-import { SettingEntry, SettingsSnapshot } from "@noldova/desktop.protocol";
+import { SettingChange, SettingEntry, SettingKey, SettingsSnapshot } from "@noldova/desktop.protocol";
 
 import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
 import { DockSide } from "../../../../src/app/enums/dock-side";
@@ -98,6 +98,25 @@ describe("WindowComponent", () => {
       expect(DomFixture.alphaOf(getComputedStyle(foot).backgroundColor)).toBe(0.6);
       expect(getComputedStyle(DomFixture.one(root, "nol-toasts")).getPropertyValue("--nol-status-bar-height")).toBe(getComputedStyle(root).getPropertyValue("--nol-panel-card-margin"));
     });
+
+  it("reports each change of Blur to the main process at once while the window is faded", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const { windowOpacity, windowBlur } = SettingsFixture;
+    bridge.responses.set("desktop.settings", {
+      payload: new SettingsSnapshot([windowOpacity, windowBlur], [new SettingEntry(windowOpacity.name, 60, true), new SettingEntry(windowBlur.name, true, false)]).toJson()
+    });
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    await TestBed.inject(SettingsService).loadAsync();
+    await fixture.whenStable();
+
+    for (const value of [false, true]) {
+      bridge.publishEvent("desktop.settingsChanged", new SettingChange(new SettingKey(windowBlur.name, null), value, true).toJson());
+      await fixture.whenStable();
+    }
+
+    expect(bridge.changes.slice(-3).map(t => [t["translucent"], t["blurred"]])).toEqual([[true, true], [true, false], [true, true]]);
+  });
 
   it("ends with the workspace itself in an app with browser-style document tabs and no status bar", async () => {
     PreloadBridgeFixture.install();
@@ -205,7 +224,8 @@ describe("WindowComponent", () => {
           titleBar: AppearanceFixture.readColor(theme, scheme.mode, "title-bar"),
           titleBarText: AppearanceFixture.readColor(theme, scheme.mode, "title-bar-text"),
           titleBarHeight: AppearanceFixture.toPixels(2),
-          translucent: false
+          translucent: false,
+          blurred: true
         }]);
       }
       finally {

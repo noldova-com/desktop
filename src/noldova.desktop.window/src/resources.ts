@@ -355,6 +355,7 @@ export class Resources {
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
   public static readonly windowOpacitySetting: string = "desktop.windowOpacity";
+  public static readonly windowBlurSetting: string = "desktop.windowBlur";
   public static readonly clockFormats: Readonly<Record<ClockChoice, readonly [string, string]>> = {
     [ClockChoice.TwelveHour]: ["h:mm a", "MMM d, yyyy, h:mm a"],
     [ClockChoice.TwentyFourHour]: ["HH:mm", "d MMM yyyy, HH:mm"]
@@ -1327,6 +1328,7 @@ export class Resources {
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
   public static readonly translucentField: string = "translucent";
+  public static readonly blurredField: string = "blurred";
   public static readonly translucentWindowClass: string = "nol-window-translucent";
   public static readonly fadedWindowClass: string = "nol-window-faded";
   public static readonly windowOpacityProperty: string = "--nol-window-opacity";

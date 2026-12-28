@@ -37,6 +37,7 @@ export class ShellSettings {
   public static readonly timeFormat: QualifiedName = ShellSettings.named(Resources.timeFormatSetting);
   public static readonly dateTimeFormat: QualifiedName = ShellSettings.named(Resources.dateTimeFormatSetting);
   public static readonly windowOpacity: QualifiedName = ShellSettings.named(Resources.windowOpacitySetting);
+  public static readonly windowBlur: QualifiedName = ShellSettings.named(Resources.windowBlurSetting);
 
   private static readonly general: readonly SettingDefinition[] = [
     new SettingDefinition(ShellSettings.timeFormat, Resources.timeFormatTitle, Resources.timeFormatDescription,
@@ -89,6 +90,8 @@ export class ShellSettings {
       ...ShellSettings.common,
       ...info.hasWindowOpacity ? [ShellSettings.appearance(ShellSettings.windowOpacity, Resources.windowOpacityTitle, Resources.windowOpacityDescription,
         SettingType.number(0, Resources.maximumWindowOpacity, Resources.windowOpacityStep, true), Resources.maximumWindowOpacity, SettingLocality.Device, Resources.themeGroup)] : [],
+      ...info.hasWindowOpacity && (platform === Resources.macPlatform || platform === Resources.windowsPlatform)
+        ? [ShellSettings.appearance(ShellSettings.windowBlur, Resources.windowBlurTitle, Resources.windowBlurDescription, SettingType.boolean(), true, SettingLocality.Device, Resources.themeGroup)] : [],
       new SettingDefinition(ShellSettings.trayIcon, Resources.formatTrayIconTitle(product, platform), Resources.formatTrayIconDescription(product),
         SettingType.boolean(), ShellSettings.isTrayIconOnByDefault(platform, info), SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup),
       ...platform === Resources.macPlatform ? [new SettingDefinition(ShellSettings.hideDock, Resources.hideDockTitle, Resources.formatHideDockDescription(product),

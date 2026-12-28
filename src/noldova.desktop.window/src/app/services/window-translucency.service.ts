@@ -21,18 +21,20 @@ export class WindowTranslucencyService {
   private readonly forcedColors: MediaQueryList = matchMedia(Resources.forcedColorsQuery);
   private readonly isForcedColors: WritableSignal<boolean> = signal(this.forcedColors.matches);
   private readonly forcedColorsChanged: () => void = () => this.isForcedColors.set(this.forcedColors.matches);
-  private readonly storedOpacity: number = AppearancePreferences.fromJson(this.bridge.initialAppearance)?.windowOpacity ?? Resources.opaqueWindowOpacity;
+  private readonly stored: AppearancePreferences | null = AppearancePreferences.fromJson(this.bridge.initialAppearance);
   private readonly requests: WritableSignal<ReadonlyMap<number, string>> = signal<ReadonlyMap<number, string>>(new Map<number, string>());
   private readonly isClearable: Signal<boolean> = computed(() => this.bridge.canBeTranslucent && !this.isForcedColors());
   private readonly modules: Signal<ReadonlySet<string>> = computed(() => this.isClearable() ? new Set(this.requests().values()) : new Set<string>());
   private nextId: number = 1;
 
   public readonly opacity: Signal<number> = computed(() => {
-    const value = this.settings.definitions().length === 0 ? this.storedOpacity : this.settings.values().get(Resources.windowOpacitySetting);
+    const value = this.settings.definitions().length === 0 ? this.stored?.windowOpacity : this.settings.values().get(Resources.windowOpacitySetting);
     return this.isClearable() && Object.isNumber(value) ? Math.min(Math.max(value, 0), Resources.opaqueWindowOpacity) : Resources.opaqueWindowOpacity;
   });
   public readonly isFaded: Signal<boolean> = computed(() => this.opacity() < Resources.opaqueWindowOpacity);
   public readonly isTranslucent: Signal<boolean> = computed(() => this.isFaded() || this.modules().size > 0);
+  public readonly isBlurred: Signal<boolean> = computed(() =>
+    !this.isFaded() || (this.settings.definitions().length === 0 ? this.stored?.hasWindowBlur : this.settings.values().get(Resources.windowBlurSetting)) !== false);
 
   public constructor() {
     this.forcedColors.addEventListener(Resources.changeEvent, this.forcedColorsChanged);

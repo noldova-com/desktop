@@ -965,6 +965,7 @@ export class Resources {
   public static readonly timeFormatSetting: string = "timeFormat";
   public static readonly dateTimeFormatSetting: string = "dateTimeFormat";
   public static readonly windowOpacitySetting: string = "windowOpacity";
+  public static readonly windowBlurSetting: string = "windowBlur";
   public static readonly generalPage: string = "General";
   public static readonly appearancePage: string = "Appearance";
   public static readonly notificationsPage: string = "Notifications";
@@ -1157,6 +1158,8 @@ export class Resources {
   public static readonly textSizeStep: number = 1;
   public static readonly windowOpacityTitle: string = "Window opacity";
   public static readonly windowOpacityDescription: string = "How opaque the background of every window is, in percent; below 100, the desktop shows through it, and text stays opaque.";
+  public static readonly windowBlurTitle: string = "Blur";
+  public static readonly windowBlurDescription: string = "Blurs what shows through every window; when off, it shows clear.";
   public static readonly maximumWindowOpacity: number = 100;
   public static readonly windowOpacityStep: number = 5;
   public static readonly defaultPanelSize: number = 13;

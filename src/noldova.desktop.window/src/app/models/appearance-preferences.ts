@@ -19,17 +19,24 @@ export class AppearancePreferences {
   public readonly mode: ModePreference;
   public readonly typography: Typography;
   public readonly windowOpacity: number;
+  public readonly hasWindowBlur: boolean;
 
-  public constructor(theme: string, mode: ModePreference, typography: Typography, windowOpacity: number) {
+  public constructor(theme: string, mode: ModePreference, typography: Typography, windowOpacity: number, hasWindowBlur: boolean) {
     this.theme = theme;
     this.mode = mode;
     this.typography = typography;
     this.windowOpacity = windowOpacity;
+    this.hasWindowBlur = hasWindowBlur;
   }
 
   public static fromSettings(read: (name: string) => JsonValue | undefined): AppearancePreferences | null {
     const opacity = read(Resources.windowOpacitySetting);
-    return AppearancePreferences.fromJson({ ...Object.fromEntries(AppearancePreferences.SETTINGS.map(t => [t, read(t)])), ...Object.isNumber(opacity) ? { [Resources.windowOpacitySetting]: opacity } : {} });
+    const blur = read(Resources.windowBlurSetting);
+    return AppearancePreferences.fromJson({
+      ...Object.fromEntries(AppearancePreferences.SETTINGS.map(t => [t, read(t)])),
+      ...Object.isNumber(opacity) ? { [Resources.windowOpacitySetting]: opacity } : {},
+      ...Object.isBoolean(blur) ? { [Resources.windowBlurSetting]: blur } : {}
+    });
   }
 
   public static fromJson(value: unknown): AppearancePreferences | null {
@@ -54,7 +61,8 @@ export class AppearancePreferences {
       [Resources.panelSizeSetting]: this.typography.panelSize,
       [Resources.messageSizeSetting]: this.typography.messageSize,
       [Resources.codeSizeSetting]: this.typography.codeSize,
-      [Resources.windowOpacitySetting]: this.windowOpacity
+      [Resources.windowOpacitySetting]: this.windowOpacity,
+      [Resources.windowBlurSetting]: this.hasWindowBlur
     };
   }
 
@@ -68,6 +76,7 @@ export class AppearancePreferences {
         json.readNumber(Resources.codeSizeSetting),
         json.readOneOf(Resources.interfaceFontSetting, Object.values(FontChoice)),
         json.readOneOf(Resources.codeFontSetting, Object.values(FontChoice))),
-      json.hasField(Resources.windowOpacitySetting) ? json.readNumber(Resources.windowOpacitySetting) : Resources.opaqueWindowOpacity);
+      json.hasField(Resources.windowOpacitySetting) ? json.readNumber(Resources.windowOpacitySetting) : Resources.opaqueWindowOpacity,
+      !json.hasField(Resources.windowBlurSetting) || json.readBoolean(Resources.windowBlurSetting));
   }
 }

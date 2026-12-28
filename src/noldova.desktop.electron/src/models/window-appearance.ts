@@ -17,8 +17,9 @@ export class WindowAppearance {
   public readonly titleBarText: string;
   public readonly titleBarHeight: number;
   public readonly isTranslucent: boolean;
+  public readonly isBlurred: boolean;
 
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent: boolean = false) {
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent: boolean = false, isBlurred: boolean = true) {
     WindowAppearance.requireColor(background, Resources.backgroundField);
     WindowAppearance.requireColor(titleBar, Resources.titleBarField);
     WindowAppearance.requireColor(titleBarText, Resources.titleBarTextField);
@@ -29,6 +30,7 @@ export class WindowAppearance {
     this.titleBarText = titleBarText;
     this.titleBarHeight = titleBarHeight;
     this.isTranslucent = isTranslucent;
+    this.isBlurred = isBlurred;
   }
 
   public static fromJson(value: unknown): WindowAppearance {
@@ -38,8 +40,9 @@ export class WindowAppearance {
     const titleBarText = json.readString(Resources.titleBarTextField);
     const titleBarHeight = json.readInteger(Resources.titleBarHeightField);
     const isTranslucent = json.hasField(Resources.translucentField) && json.readBoolean(Resources.translucentField);
+    const isBlurred = !json.hasField(Resources.blurredField) || json.readBoolean(Resources.blurredField);
     try {
-      return new WindowAppearance(background, titleBar, titleBarText, titleBarHeight, isTranslucent);
+      return new WindowAppearance(background, titleBar, titleBarText, titleBarHeight, isTranslucent, isBlurred);
     }
     catch (error) {
       throw new JsonException(Resources.invalidAppearance, json.path, new ExceptionOptions(error));
@@ -52,7 +55,8 @@ export class WindowAppearance {
       [Resources.titleBarField]: this.titleBar,
       [Resources.titleBarTextField]: this.titleBarText,
       [Resources.titleBarHeightField]: this.titleBarHeight,
-      [Resources.translucentField]: this.isTranslucent
+      [Resources.translucentField]: this.isTranslucent,
+      [Resources.blurredField]: this.isBlurred
     };
   }
 

@@ -56,6 +56,12 @@ class TranslucencyFixture {
     this.settings.values.set(Object.isUndefined(value) ? new Map() : new Map([["desktop.windowOpacity", value]]));
   }
 
+  public loadBlur(opacity: number, blur?: JsonValue): boolean {
+    this.settings.definitions.set([SettingsFixture.windowOpacity]);
+    this.settings.values.set(new Map([["desktop.windowOpacity", opacity], ...Object.isUndefined(blur) ? [] : [["desktop.windowBlur", blur] as const]]));
+    return this.service.isBlurred();
+  }
+
   public read(): TranslucencyState {
     return new TranslucencyState(this.service.opacity(), this.service.isFaded(), this.service.isTranslucent());
   }
@@ -105,6 +111,20 @@ describe("WindowTranslucencyService", () => {
     const loaded = fixture.readLoaded();
 
     expect([before, loaded]).toEqual([new TranslucencyState(60, true, true), TranslucencyState.opaque]);
+  });
+
+  it("blurs what shows through unless the setting turns it off below a window opacity of 100, and starts as the device kept it", () => {
+    PreloadBridgeFixture.install().appearance = { ...stored, "desktop.windowBlur": false };
+    const fixture = new TranslucencyFixture();
+    const kept = fixture.service.isBlurred();
+
+    expect([kept, fixture.loadBlur(60), fixture.loadBlur(60, true), fixture.loadBlur(60, false), fixture.loadBlur(100, false)]).toEqual([false, true, true, false, true]);
+  });
+
+  it("starts blurred with an appearance kept before there was a choice", () => {
+    PreloadBridgeFixture.install().appearance = stored;
+
+    expect(new TranslucencyFixture().service.isBlurred()).toBe(true);
   });
 
   it("starts opaque without a kept appearance or with one it cannot read", () => {

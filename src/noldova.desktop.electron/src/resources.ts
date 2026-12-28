@@ -2473,6 +2473,7 @@ export class Resources {
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
   public static readonly translucentField: string = "translucent";
+  public static readonly blurredField: string = "blurred";
   public static readonly invalidAppearance: string = "The window appearance is not valid.";
   public static readonly menusField: string = "menus";
   public static readonly undoField: string = "undo";

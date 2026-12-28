@@ -39,7 +39,7 @@ describe("WindowAppearance", () => {
 
     expect(json["translucent"]).toBe(true);
     expect(json["background"]).toBe("rgb(24, 24, 24)");
-    expect(Object.keys(json)).toEqual(["background", "titleBar", "titleBarText", "titleBarHeight", "translucent"]);
+    expect(Object.keys(json)).toEqual(["background", "titleBar", "titleBarText", "titleBarHeight", "translucent", "blurred"]);
   });
 
   it("reads a faded window's title bar as the row draws it over nothing, with the row's alpha, while a translucent window that isn't faded shows it over the window's color", () => {
@@ -150,6 +150,6 @@ describe("WindowAppearance", () => {
   });
 
   it("writes its JSON", () => {
-    expect(new WindowAppearance("#000", "#111", "#222", 20).toJson()).toEqual({ background: "#000", titleBar: "#111", titleBarText: "#222", titleBarHeight: 20, translucent: false });
+    expect(new WindowAppearance("#000", "#111", "#222", 20).toJson()).toEqual({ background: "#000", titleBar: "#111", titleBarText: "#222", titleBarHeight: 20, translucent: false, blurred: true });
   });
 });

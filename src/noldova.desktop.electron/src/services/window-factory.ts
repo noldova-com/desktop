@@ -11,6 +11,7 @@ import type { BrowserWindowConstructorOptions } from "electron";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 
+import { WindowMaterial } from "../enums/window-material.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import type { IElectron } from "../interfaces/i-electron.js";
 import type { MainProcessSettings } from "../models/main-process-settings.js";
@@ -33,7 +34,7 @@ export class WindowFactory {
   private readonly pages: WindowPageServer;
   private readonly log: (text: string) => void;
   private readonly isTimingStartup: boolean;
-  private readonly clearWindows: WeakSet<IMainProcessWindow> = new WeakSet<IMainProcessWindow>();
+  private readonly materials: WeakMap<IMainProcessWindow, WindowMaterial> = new WeakMap<IMainProcessWindow, WindowMaterial>();
   private readonly layers: WeakMap<IMainProcessWindow, WindowLayers> = new WeakMap<IMainProcessWindow, WindowLayers>();
 
   public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
@@ -78,7 +79,7 @@ export class WindowFactory {
       options.icon = this.icons.themedWindow;
     if (this.isWindows)
       options.titleBarOverlay = true;
-    if (this.settings.canBeTranslucent && this.settings.platform === Resources.linuxPlatform)
+    if (this.settings.canBeTranslucent && !this.isWindows)
       options.transparent = true;
     const window = this.electron.createWindow(options);
     if (this.isWindows)
@@ -111,8 +112,9 @@ export class WindowFactory {
 
   public paint(window: IMainProcessWindow, appearance: WindowAppearance): void {
     const isClear = appearance.isTranslucent && this.settings.canBeTranslucent;
-    if (isClear !== this.clearWindows.has(window))
-      this.changeMaterial(window, isClear);
+    const material = !isClear ? WindowMaterial.Solid : appearance.isBlurred ? WindowMaterial.Blurred : WindowMaterial.Clear;
+    if (material !== (this.materials.get(window) ?? WindowMaterial.Solid))
+      this.changeMaterial(window, material);
     window.setBackgroundColor(isClear ? Resources.clearBackground : appearance.background);
     if (this.isWindows)
       window.setTitleBarOverlay({ color: appearance.titleBar, symbolColor: appearance.titleBarText, height: appearance.titleBarHeight });
@@ -122,15 +124,13 @@ export class WindowFactory {
     this.layers.get(window)?.place(name, place);
   }
 
-  private changeMaterial(window: IMainProcessWindow, isClear: boolean): void {
-    if (isClear)
-      this.clearWindows.add(window);
-    else
-      this.clearWindows.delete(window);
+  private changeMaterial(window: IMainProcessWindow, material: WindowMaterial): void {
+    this.materials.set(window, material);
+    const isBlurred = material === WindowMaterial.Blurred;
     if (this.isWindows)
-      window.setBackgroundMaterial(isClear ? Resources.acrylicMaterial : Resources.noMaterial);
+      window.setBackgroundMaterial(isBlurred ? Resources.acrylicMaterial : Resources.noMaterial);
     else if (this.settings.isMac)
-      window.setVibrancy(isClear ? Resources.windowVibrancy : null);
+      window.setVibrancy(isBlurred ? Resources.windowVibrancy : null);
   }
 
   private get isWindows(): boolean {

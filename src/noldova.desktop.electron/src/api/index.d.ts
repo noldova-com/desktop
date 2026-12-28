@@ -10438,6 +10438,12 @@ export declare class WindowAppearance {
   public readonly isTranslucent: boolean;
 
   /**
+   * Whether what shows through a translucent window is blurred by the system's material, on macOS and Windows; it shows clear
+   * otherwise, and always on Linux.
+   */
+  public readonly isBlurred: boolean;
+
+  /**
    * Creates the appearance.
    *
    * @param background A hexadecimal, `rgb()` or `rgba()` color.
@@ -10445,6 +10451,7 @@ export declare class WindowAppearance {
    * @param titleBarText A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarHeight A positive whole number of pixels.
    * @param isTranslucent Whether a window part asks for a translucent window; false when left out.
+   * @param isBlurred Whether what shows through a translucent window is blurred; true when left out.
    * @throws ArgumentException synchronously for a color in another form.
    * @throws ArgumentOutOfRangeException synchronously for a height that is not a positive integer.
    * @example
@@ -10454,13 +10461,13 @@ export declare class WindowAppearance {
    * export const appearance: WindowAppearance = new WindowAppearance("#181818", "#181818", "#CCCCCC", 32);
    * ```
    */
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent?: boolean);
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent?: boolean, isBlurred?: boolean);
 
   /**
    * Reads an appearance received from the window.
    *
    * @param value The untrusted message payload.
-   * @returns The appearance; an opaque one when the payload has no `translucent` field.
+   * @returns The appearance; an opaque one when the payload has no `translucent` field, and a blurred one when it has no `blurred` field.
    * @throws JsonException synchronously when the payload is not an appearance, naming the field.
    * @example
    * ```ts

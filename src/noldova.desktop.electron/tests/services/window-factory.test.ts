@@ -145,7 +145,26 @@ export class WindowFactoryTests {
     Assert.areEqual("#181818", window.backgroundColor);
     Assert.areEqual(materials, JSON.stringify(window.materials));
     Assert.areEqual(vibrancies, JSON.stringify(window.vibrancies));
-    Assert.isUndefined(window.options.transparent);
+    Assert.areEqual(platform === "darwin", window.options.transparent === true);
+  }
+
+  @TestMethod
+  @TestData("win32", "[\"acrylic\",\"none\",\"acrylic\",\"none\"]", "[]")
+  @TestData("darwin", "[]", "[\"hud\",null,\"hud\",null]")
+  @TestData("linux", "[]", "[]")
+  public async takesTheMaterialAwayAndGivesItBackOnAnOpenTranslucentWindowAsItsPageTurnsTheBlurOffAndOn(platform: string, materials: string, vibrancies: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, new FakeMainProcessEnvironment(platform, [], { XDG_SESSION_TYPE: "wayland" }));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+
+    const backgrounds = [true, false, false, true, false].map(blurred => {
+      electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent(platform), { ...MainProcessStartFixture.APPEARANCE, translucent: true, blurred });
+      return window.backgroundColor;
+    });
+
+    Assert.areEqual(JSON.stringify(backgrounds.map(() => "#00000000")), JSON.stringify(backgrounds));
+    Assert.areEqual(materials, JSON.stringify(window.materials));
+    Assert.areEqual(vibrancies, JSON.stringify(window.vibrancies));
   }
 
   @TestMethod
