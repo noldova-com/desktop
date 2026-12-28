@@ -11117,8 +11117,6 @@ export declare class PageFullScreen {
    * Fills the display with the window, unless it is in full screen already; does nothing while a page is full screen.
    *
    * @param endPage Ends the page's full screen at once, without waiting for the page.
-   * @param refreshPages Has the engine tell the window's other web pages again that they aren't full screen, called each time
-   * macOS has moved the window into or out of full screen; does nothing when left out.
    * @example
    * ```ts
    * import type { PageFullScreen } from "@noldova/desktop.electron";
@@ -11128,7 +11126,7 @@ export declare class PageFullScreen {
    * }
    * ```
    */
-  public enter(endPage: () => void, refreshPages?: () => void): void;
+  public enter(endPage: () => void): void;
 
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
