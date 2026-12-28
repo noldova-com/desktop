@@ -419,8 +419,6 @@ export class Resources {
   public static readonly wheelZoomEndTime: number = 150;
   public static readonly wheelNotchPause: number = 55;
   public static readonly wheelFrameTime: number = 17;
-  public static readonly wheelFrameCount: number = 5;
-  public static readonly wheelZoomFrames: number = 2;
   public static readonly wheelNotchRise: number = 3;
   public static readonly wheelNotchGrowth: number = 1.5;
   public static readonly wheelNotchSize: number = 120;
@@ -430,8 +428,7 @@ export class Resources {
   public static readonly notchesField: string = "notches";
   public static readonly ratioField: string = "ratio";
   public static readonly timeField: string = "time";
-  public static readonly busyField: string = "busy";
-  public static readonly isLateField: string = "isLate";
+  public static readonly heardField: string = "heard";
   public static readonly isNewField: string = "isNew";
   public static readonly wheelWorld: string = "noldova.wheel";
   public static readonly wheelBinding: string = "noldovaNoteWheel";
@@ -442,35 +439,6 @@ export class Resources {
   let isNew = true;
   let timer;
   let frame;
-  let beat = 0;
-  let beatAt = 0;
-  let drawnAt = 0;
-  let ratio = devicePixelRatio;
-  let zoomFrames = 0;
-  let gaps = [];
-  let drawn = [];
-  const note = () => {
-    const now = performance.now();
-    gaps.push(now - beatAt);
-    beatAt = now;
-  };
-  const follow = () => {
-    note();
-    if (devicePixelRatio !== ratio)
-      zoomFrames = ${Resources.wheelZoomFrames};
-    ratio = devicePixelRatio;
-    if (zoomFrames > 0)
-      zoomFrames--;
-    else if (drawnAt !== 0)
-      drawn = [...drawn, beatAt - drawnAt].slice(-${Resources.wheelFrameCount});
-    drawnAt = beatAt;
-    beat = requestAnimationFrame(follow);
-  };
-  const measure = () => {
-    const usual = Math.max(${Resources.wheelFrameTime}, drawn.toSorted((a, b) => a - b)[(drawn.length - 1) >> 1] ?? 0);
-    const late = gaps.filter(gap => gap > 2 * usual);
-    return { busy: Math.round(late.reduce((sum, gap) => sum + gap - usual, usual - ${Resources.wheelFrameTime})), isLate: late.length > 0 };
-  };
   const hear = event => {
     if (!event.isTrusted || !event.cancelable || event.defaultPrevented || event.ctrlKey || isOver && (!event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)))
       return;
@@ -481,14 +449,8 @@ export class Resources {
     timer = setTimeout(() => { frame = requestAnimationFrame(end); }, ${Resources.wheelZoomEndTime});
     if (!event.metaKey || event.deltaY === 0)
       return;
-    if (beat === 0)
-      beat = requestAnimationFrame(follow);
-    else
-      note();
-    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, ...measure(), isNew }));
+    globalThis.noldovaNoteWheel?.(JSON.stringify({ down: event.deltaY, notches: event.wheelDeltaY / ${Resources.wheelNotchSize}, ratio: devicePixelRatio, time: event.timeStamp, heard: performance.now(), isNew }));
     isNew = false;
-    gaps = [];
-    beatAt = performance.now();
   };
   const leave = () => {
     if (isHeld || !isHeard || !isOver)
@@ -499,9 +461,6 @@ export class Resources {
   const end = () => {
     isOver = true;
     isNew = true;
-    cancelAnimationFrame(beat);
-    beat = 0;
-    drawnAt = 0;
     leave();
   };
   return held => {

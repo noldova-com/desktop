@@ -380,8 +380,9 @@ A page that asks for full screen, such as from a video's button, fills the displ
     A scroll that began with Cmd leaves the page where it is until it ends, even if Cmd goes up before.
   - Each notch of a mouse wheel steps once, at once.
     A wheel that turns smoothly tells no notches, only a distance in many small turns: a turn after more than 55 ms of quiet is a new notch, and so is a clear rise after the turns had grown smaller, however short its way.
-    Time in which the page was busy and drew no frame is no quiet, and turns that it hears joined afterwards count by their distance alone, so a heavy page zooms no further than a light one.
-    Busy is a frame more than twice as long as the page's own usual one, not counting the frames a zoom step takes, so a page that always draws slowly, down to about 20 frames a second, still steps for each notch; one of the first can be missed when they follow each other within an eighth of a second, before that pace is known.
+    Turns that come while the page is busy, or draws slowly, wait and are heard joined.
+    A turn that waited follows no quiet, and rises only when it went faster than the turn before, not merely further, so a heavy page zooms no further than a light one.
+    Notches that follow each other so fast that the page hears two of them in one turn, such as eight a second on a page that draws 14 times a second, can step fewer times there.
     Past a notch's step, each further 100 pixels step once more, so a hard turn, a wheel that spins freely and two fingers on a trackpad go on zooming by their distance.
     The other way steps at once too; only a turn of less than 3 pixels waits for the next one, since a wheel can move back a little just before a push.
   - One turn that the page hears steps once at most, however far it goes, as with Ctrl on Windows and Linux.

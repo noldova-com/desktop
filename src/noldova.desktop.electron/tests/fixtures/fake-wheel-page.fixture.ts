@@ -14,8 +14,6 @@ import type { JsonObject } from "@noldova/context.json";
 import { Resources } from "../../src/resources.js";
 
 export class FakeWheelPage {
-  private static readonly FRAME: number = 16;
-
   private readonly page: object;
   private readonly timers: Map<number, () => void> = new Map<number, () => void>();
   private readonly frames: Map<number, () => void> = new Map<number, () => void>();
@@ -61,14 +59,6 @@ export class FakeWheelPage {
     for (const listener of this.listeners)
       listener(event);
     return isStopped;
-  }
-
-  public pass(until: number): void {
-    while (this.time + FakeWheelPage.FRAME < until) {
-      this.time += FakeWheelPage.FRAME;
-      FakeWheelPage.run(this.frames);
-    }
-    this.time = Math.max(this.time, until);
   }
 
   public block(until: number): void {
