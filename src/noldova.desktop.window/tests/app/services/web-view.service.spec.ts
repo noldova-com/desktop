@@ -2432,9 +2432,13 @@ describe("WebViewService", () => {
           const hideFocusIn = (event: Event): void => event.stopPropagation();
           const take = (handle: WebViewHandle, isTold: boolean): void => {
             if (!isTold)
-              document.addEventListener("focusin", hideFocusIn, true);
-            takeFocus(handle);
-            document.removeEventListener("focusin", hideFocusIn, true);
+              window.addEventListener("focusin", hideFocusIn, true);
+            try {
+              takeFocus(handle);
+            }
+            finally {
+              window.removeEventListener("focusin", hideFocusIn, true);
+            }
           };
 
           for (const isLateTold of [true, false])
@@ -2476,9 +2480,13 @@ describe("WebViewService", () => {
 
         input(handle, WebViewInputKind.Start);
         TestBed.inject(AutomaticFocusService).run(() => other.focus());
-        document.addEventListener("focusin", hideFocusIn, true);
-        takeFocus(handle);
-        document.removeEventListener("focusin", hideFocusIn, true);
+        window.addEventListener("focusin", hideFocusIn, true);
+        try {
+          takeFocus(handle);
+        }
+        finally {
+          window.removeEventListener("focusin", hideFocusIn, true);
+        }
         await answerAsync();
         const whileOpen = document.activeElement;
         input(handle, WebViewInputKind.End);
