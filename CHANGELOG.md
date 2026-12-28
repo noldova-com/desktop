@@ -18,7 +18,8 @@ Each version's section is written by the pull request that changes the version, 
   In the released app it stayed empty.
 - A new view opens its page, or the kept session it comes back with, also when an address asked for beside it is refused late (#1662).
   It could stay empty.
-- Back from a site works right after its closed tab was opened again: the file that the browser was handed before it can be reached (#1679).
+- Back or Forward to a saved web page works also while a site is just taking its place in the tab, such as right after the tab was opened again; it could leave the tab on the site (#1679).
+  A second press, Stop, a newer address or a link the person follows meanwhile no longer shows a refused page (#1685).
 - When the person steps on with a key or the wheel at 25% or 500%, `Zoom` comes again with the same `factor`, so a module can show that the end is reached (#1658).
 - On macOS, a two-finger swipe goes back or forward as soon as the fingers lift, not about a second later, when the scroll that follows has ended (#1651).
   Two quick swipes go two pages, and a swipe over a frame of another site works too.
