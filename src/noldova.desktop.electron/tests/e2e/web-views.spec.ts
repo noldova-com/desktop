@@ -4568,9 +4568,12 @@ test.describe("web views", () => {
         await mainProcess.window.keyboard.press("ControlOrMeta+Shift+N");
         const second = await opened;
         await openFullScreenPageAsync(second, `http://${host}:${portOf(server)}`);
+        const box = await readViewBoxAsync(second);
+        if (Object.isNull(box))
+          throw new Error("The page's view has no box.");
         await endAsItMovesAsync(mainProcess, "close", move);
 
-        expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+        await second.mouse.click(box.x + 50, box.y + 50);
         if (move === "leaves") {
           await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
           await pressInFirstViewAsync(mainProcess, "Escape");
