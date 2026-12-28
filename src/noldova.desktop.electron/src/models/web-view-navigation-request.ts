@@ -13,6 +13,7 @@ import type { WebViewNavigationPolicy } from "./web-view-navigation-policy.js";
 export class WebViewNavigationRequest {
   private readonly answer: PromiseWithResolvers<JsonObject | null> = Promise.withResolvers();
   private isSettled: boolean = false;
+  private refusal: JsonObject | null = null;
 
   public readonly url: string;
   public readonly isOpening: boolean;
@@ -35,7 +36,16 @@ export class WebViewNavigationRequest {
   }
 
   public get isWaiting(): boolean {
-    return !this.isSettled;
+    return !this.isSettled && Object.isNull(this.refusal);
+  }
+
+  public refuse(refusal: JsonObject): void {
+    this.refusal = refusal;
+  }
+
+  public settleRefusal(instead: JsonObject | null): void {
+    if (!Object.isNull(this.refusal))
+      this.settle(instead ?? this.refusal);
   }
 
   public settle(answer: JsonObject | null): void {
