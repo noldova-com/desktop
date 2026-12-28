@@ -102,10 +102,10 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
   }, [sizes, modifiers, x, isWheel] as const);
 }
 
-function zoomInByKeyAsync(mainProcess: MainProcessFixture): Promise<void> {
+function zoomOutByKeyAsync(mainProcess: MainProcessFixture): Promise<void> {
   return mainProcess.application.evaluate(({ webContents }) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    shown?.sendInputEvent({ type: "keyDown", keyCode: "=", modifiers: ["control"] });
+    shown?.sendInputEvent({ type: "keyDown", keyCode: "-", modifiers: ["control"] });
   });
 }
 
@@ -213,8 +213,7 @@ test.describe("a page that zooms by the wheel", () => {
     await readFramesAsync(mainProcess, "globalThis.turns = []; addEventListener('wheel', event => globalThis.turns.push(event.ctrlKey))");
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.wheel", { view: 0, x: inPage, y: 30, delta: -120, modifiers: 2 });
     await expect.poll(() => readFramesAsync(mainProcess, "globalThis.turns"), { message: "the page hears the agent's wheel with its Ctrl" }).toEqual([[true], []]);
-    await endScrollAsync(mainProcess);
-    await zoomInByKeyAsync(mainProcess);
-    await expectZoomAsync(mainProcess, "1.1");
+    await zoomOutByKeyAsync(mainProcess);
+    await expectZoomAsync(mainProcess, "0.9");
   });
 });
