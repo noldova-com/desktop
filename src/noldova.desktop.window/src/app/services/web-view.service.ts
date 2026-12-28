@@ -178,6 +178,7 @@ export class WebViewService {
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id),
       opened.history);
+    handle.guest.style.setProperty(Resources.anchorNameProperty, handle.anchorName);
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     WebViewService.showFromFirstPage(handle.guest);

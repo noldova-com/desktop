@@ -21,6 +21,7 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public readonly id: string;
   public readonly pane: WebViewPane;
   public readonly profileKey: string;
+  public readonly anchorName: string = "--view";
   public readonly calls: string[] = [];
   public readonly listeners: Set<(event: WebViewEvent) => void> = new Set();
   public readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set();
