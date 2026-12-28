@@ -71,6 +71,10 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     return this.window.isDestroyed();
   }
 
+  public isFocused(): boolean {
+    return !this.window.isDestroyed() && this.window.isFocused();
+  }
+
   public on(event: "closed", listener: () => void): unknown {
     return this.window.on(event, listener);
   }

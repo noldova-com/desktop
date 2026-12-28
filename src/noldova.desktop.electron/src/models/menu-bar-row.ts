@@ -17,6 +17,7 @@ import { Resources } from "../resources.js";
 export class MenuBarRow {
   public readonly type: MenuBarRowType;
   public readonly id: string | null;
+  public readonly command: string | null;
   public readonly label: string;
   public readonly key: KeyChord | null;
   public readonly isEnabled: boolean;
@@ -24,10 +25,11 @@ export class MenuBarRow {
   public readonly isChecked: boolean;
   public readonly rows: readonly MenuBarRow[];
 
-  private constructor(type: MenuBarRowType, id: string | null, label: string, key: KeyChord | null, isEnabled: boolean, check: MenuCheck, isChecked: boolean,
+  private constructor(type: MenuBarRowType, id: string | null, command: string | null, label: string, key: KeyChord | null, isEnabled: boolean, check: MenuCheck, isChecked: boolean,
     rows: readonly MenuBarRow[]) {
     this.type = type;
     this.id = id;
+    this.command = command;
     this.label = label;
     this.key = key;
     this.isEnabled = isEnabled;
@@ -40,9 +42,9 @@ export class MenuBarRow {
     const json = JsonReader.fromValue(value);
     const type = json.readString(Resources.typeField);
     if (type === MenuBarRowType.Separator)
-      return new MenuBarRow(MenuBarRowType.Separator, null, String.empty, null, false, MenuCheck.None, false, []);
+      return new MenuBarRow(MenuBarRowType.Separator, null, null, String.empty, null, false, MenuCheck.None, false, []);
     if (type === MenuBarRowType.Submenu)
-      return new MenuBarRow(MenuBarRowType.Submenu, null, json.readNonBlankString(Resources.labelField), null, true, MenuCheck.None, false,
+      return new MenuBarRow(MenuBarRowType.Submenu, null, null, json.readNonBlankString(Resources.labelField), null, true, MenuCheck.None, false,
         json.readObjectArray(Resources.rowsField).map(t => MenuBarRow.fromJson(t.toJson())));
     if (type !== MenuBarRowType.Command)
       throw new JsonException(Resources.invalidMenuBar, json.path);
@@ -50,7 +52,8 @@ export class MenuBarRow {
     const key = json.readNullableString(Resources.keyField);
     if (Object.isUndefined(check))
       throw new JsonException(Resources.invalidMenuBar, json.path);
-    return new MenuBarRow(MenuBarRowType.Command, json.readNonBlankString(Resources.idField), json.readNonBlankString(Resources.labelField),
+    return new MenuBarRow(MenuBarRowType.Command, json.readNonBlankString(Resources.idField), json.readOptionalString(Resources.commandField) ?? null,
+      json.readNonBlankString(Resources.labelField),
       Object.isNull(key) ? null : KeyChord.parse(key), json.readBoolean(Resources.enabledField), check, json.readBoolean(Resources.checkedField), []);
   }
 }

@@ -2567,6 +2567,8 @@ export class Resources {
   public static readonly enabledField: string = "enabled";
   public static readonly checkField: string = "check";
   public static readonly checkedField: string = "checked";
+  public static readonly commandField: string = "command";
+  public static readonly closeTabCommand: string = "desktop.closeTab";
   public static readonly appMenu: string = "desktop.app";
   public static readonly editMenu: string = "desktop.edit";
   public static readonly windowMenu: string = "desktop.window";

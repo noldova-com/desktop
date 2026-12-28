@@ -67,7 +67,8 @@ export class WebViewBridge {
   private connection: object | null = null;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
-    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice, toolsPlace: LocalWindowStateStore) {
+    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice, toolsPlace: LocalWindowStateStore,
+    findCommand: (windowId: number, stroke: IKeyStroke) => string | null) {
     this.process = options.process;
     this.isMac = options.settings.isMac;
     this.showApp = () => options.electron.app.show();
@@ -97,7 +98,7 @@ export class WebViewBridge {
       this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
       new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),
       toolsPlace, options.electron.screen,
-      options.process.readLocalAddressModule());
+      options.process.readLocalAddressModule(), findCommand);
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

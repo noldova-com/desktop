@@ -18,5 +18,6 @@ export interface IPopUpWindow {
   askAsync(options: MessageBoxOptions): Promise<MessageBoxReturnValue>;
   close(): void;
   isDestroyed(): boolean;
+  isFocused(): boolean;
   on(event: "closed", listener: () => void): unknown;
 }

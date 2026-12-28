@@ -48,17 +48,20 @@ export class WindowControls {
   private readonly spelling: SpellChecker;
   private readonly log: (text: string) => void;
   private readonly openAbout: () => void;
+  private readonly closePopUp: () => boolean;
   private readonly bars: Map<number, MenuBar> = new Map();
   private menuOwner: number | null = null;
 
   public constructor(
-    menu: IMenuHost, settings: MainProcessSettings, windows: WindowRegistry, spelling: SpellChecker, log: (text: string) => void, openAbout: () => void) {
+    menu: IMenuHost, settings: MainProcessSettings, windows: WindowRegistry, spelling: SpellChecker, log: (text: string) => void, openAbout: () => void,
+    closePopUp: () => boolean) {
     this.menu = menu;
     this.settings = settings;
     this.windows = windows;
     this.spelling = spelling;
     this.log = log;
     this.openAbout = openAbout;
+    this.closePopUp = closePopUp;
   }
 
   public edit(open: OpenWindow | null, action: unknown): boolean {
@@ -139,8 +142,13 @@ export class WindowControls {
     const bar = this.bars.get(contentsId);
     if (Object.isUndefined(bar))
       return;
-    const template = MenuBarTemplate.build(bar, id => this.windows.find(contentsId)?.window.webContents.send(Resources.menuCommandChannel, id), this.openAbout);
+    const template = MenuBarTemplate.build(bar, (id, command) => this.runRow(contentsId, id, command), this.openAbout);
     this.menu.setApplicationMenu(this.menu.buildFromTemplate(template));
     this.menuOwner = contentsId;
+  }
+
+  private runRow(contentsId: number, id: string, command: string | null): void {
+    if (command !== Resources.closeTabCommand || !this.closePopUp())
+      this.windows.find(contentsId)?.window.webContents.send(Resources.menuCommandChannel, id);
   }
 }

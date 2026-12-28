@@ -5591,6 +5591,11 @@ export interface IPopUpWindow {
   isDestroyed(): boolean;
 
   /**
+   * Whether the pop-up is the window the person types in.
+   */
+  isFocused(): boolean;
+
+  /**
    * Listens for the pop-up to close.
    *
    * @param event `closed`.

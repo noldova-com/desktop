@@ -16,7 +16,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules, WebViewHistoryRules,
+  Event, Failure, FailureCode, type IKeyStroke, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules, WebViewHistoryRules,
   WebViewDownloads, WebViewFailureKind, WebViewKeyAccount, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
@@ -84,7 +84,8 @@ class SessionHostHarness implements AsyncDisposable {
   public readonly temporaryNotes: boolean[] = [];
   public isConnected: boolean = false;
 
-  public constructor(kept: string | null, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration(), localModule: string | null = null) {
+  public constructor(kept: string | null, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration(), localModule: string | null = null,
+    findCommand: (windowId: number, stroke: IKeyStroke) => string | null = () => null) {
     const folder = kept ?? "missing";
     this.profile = join(folder, "browser.workspace-1");
     this.downloads = downloads;
@@ -97,7 +98,7 @@ class SessionHostHarness implements AsyncDisposable {
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined, () => Promise.resolve([]), new SiteGate(),
       new WebViewProfiles(() => folder, new ProtectedStorage(this.storage, "linux"), "linux", t => this.logs.push(t)), t => this.temporaryNotes.push(t),
-      new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule);
+      new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule, findCommand);
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
@@ -5646,6 +5647,65 @@ export class WebViewHostTests {
     Assert.areEqual("false,true,true,false,true", [before, isSet, ...taken, isAnswered].join(","));
     Assert.areEqual("1 F6 1", harness.presses.join(","));
     Assert.areEqual("keyDown F6", popUp.contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+  }
+
+  @TestMethod
+  public async closesOnlyThePopUpItIsPressedInOnTheKeyThatClosesATab(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS, null, (window, t) => window === 1 && t.key === "w" ? "desktop.closeTab" : "desktop.find");
+    const popUps = [new FakePopUpWindow(805), new FakePopUpWindow(806)];
+    for (const popUp of popUps) {
+      const guest = await harness.openAsync(null);
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    }
+    const press = (key: string): boolean | undefined => popUps[1]?.contents.prevent("before-input-event",
+      { type: "keyDown", key, code: `Key${key.toUpperCase()}`, isAutoRepeat: false, control: true, alt: false, shift: false, meta: false });
+    harness.host.setShortcuts(1, ["Mod+W", "Mod+F"]);
+
+    const isFound = press("f");
+    const before = popUps.map(t => t.closes);
+    const isTaken = press("w");
+
+    Assert.areEqual("true 0,0 true 0,1", [isFound, before.join(","), isTaken, popUps.map(t => t.closes).join(",")].join(" "));
+    Assert.areEqual("1 f 1", harness.presses.join(","));
+  }
+
+  @TestMethod
+  public async closesThePopUpThePersonTypesInByCmdWAndByTheMacMenusRowAndElseLeavesTheRowToTheWindow(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.POP_UPS }, "darwin");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("darwin", window.id);
+    const info = await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", "darwin");
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, String(info?.["id"]), ["https://example.com"]);
+    electron.ipcMain.send("desktop:webViewShortcuts", trusted, ["Mod+W"]);
+    electron.ipcMain.send("desktop:appShortcuts", trusted, { shortcuts: [{ key: "Mod+W", command: "desktop.closeTab", isGlobal: false }] });
+    window.gainFocus();
+    const rowOf = (id: string, command: string): JsonObject => ({ type: "Command", id, command, label: id, key: null, enabled: true, check: "None", checked: false });
+    electron.ipcMain.send("desktop:menuBar", trusted, { menus: [{ place: "desktop.file", title: "File", rows: [rowOf("close", "desktop.closeTab"), rowOf("new", "notes.newNote")] }], undo: null });
+    const file = electron.menu.templates.at(-1)?.[1]?.submenu;
+    Assert.isTrue(Array.isArray(file));
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.show("https://example.com/");
+    const open = (id: number): FakePopUpWindow => {
+      const popUp = new FakePopUpWindow(id);
+      contents.inputInPage("mouseDown");
+      contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+      return popUp;
+    };
+
+    const byKey = open(808);
+    byKey.contents.prevent("before-input-event", WebViewHostTests.input("w", "KeyW", true, "darwin"));
+    const byMenu = open(809);
+    MainProcessStartFixture.click(file[0]);
+    const whileElsewhere = byMenu.closes;
+    byMenu.focused = true;
+    MainProcessStartFixture.click(file[1]);
+    const byOtherRow = byMenu.closes;
+    MainProcessStartFixture.click(file[0]);
+
+    Assert.areEqual("1,0,0,1", [byKey.closes, whileElsewhere, byOtherRow, byMenu.closes].join(","));
+    Assert.areEqual(0, WebViewHostTests.shortcuts(window).length);
+    Assert.areEqual("close,new", window.webContents.sent.filter(t => t[0] === "desktop:menuCommand").map(t => t[1]).join(","));
   }
 
   @TestMethod

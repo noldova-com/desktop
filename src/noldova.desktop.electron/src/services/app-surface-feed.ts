@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { AppShortcut, AppShortcutList, AppWindow, AppWindowList, FailureCode, KeyChord, MainWindow, type QualifiedName, type Response, ShellMethods } from "@noldova/desktop.protocol";
+import { AppShortcut, AppShortcutList, AppWindow, AppWindowList, FailureCode, type IKeyStroke, KeyChord, MainWindow, type QualifiedName, type Response, ShellMethods } from "@noldova/desktop.protocol";
 import { ShellCommands } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.js";
@@ -49,6 +49,10 @@ export class AppSurfaceFeed {
       if (!shortcuts.some(t => t.key.isSameOn(shortcut.key, this.platform)))
         shortcuts.push(shortcut);
     return new AppShortcutList(shortcuts);
+  }
+
+  public findCommand(windowId: number, stroke: IKeyStroke): string | null {
+    return this.windowShortcuts.get(windowId)?.find(t => t.key.matches(stroke, this.platform))?.command ?? null;
   }
 
   public openWindow(windowId: number, sourceId: string | null): void {

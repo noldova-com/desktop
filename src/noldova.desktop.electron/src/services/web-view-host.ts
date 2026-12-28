@@ -148,6 +148,7 @@ export class WebViewHost {
   private hasReportedWrongProfile = false;
   private readonly offeredFiles = new Set<SavedPageBatch>();
   private readonly localModule: string | null;
+  private readonly findCommand: (windowId: number, stroke: IKeyStroke) => string | null;
   private readonly inspectable: WeakSet<OpenWebView> = new WeakSet();
   private readonly tools: Map<OpenWebView, WebViewDeveloperTools> = new Map();
   private readonly looks: Map<number, DeveloperToolsLook> = new Map();
@@ -204,7 +205,8 @@ export class WebViewHost {
     noteSite: (isTemporary: boolean, show: (kind: KeyringNoticeKind) => boolean) => void,
     toolsPlace: LocalWindowStateStore,
     displays: IDisplayHost,
-    localModule: string | null = null) {
+    localModule: string | null = null,
+    findCommand: (windowId: number, stroke: IKeyStroke) => string | null = () => null) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -230,6 +232,7 @@ export class WebViewHost {
     this.toolsPlace = toolsPlace;
     this.displays = displays;
     this.localModule = localModule;
+    this.findCommand = findCommand;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
@@ -655,6 +658,12 @@ export class WebViewHost {
       return false;
     this.shortcuts.set(windowId, chords);
     return true;
+  }
+
+  public closeFocusedPopUp(): boolean {
+    const popUp = [...this.popUps.values()].find(t => t.isFocused);
+    popUp?.close();
+    return !Object.isUndefined(popUp);
   }
 
   public answerShortcut(windowId: number, press: unknown, hasRun: unknown): boolean {
@@ -1231,7 +1240,7 @@ export class WebViewHost {
     const guard = open.openPopUpGuard(randomUUID());
     this.remember(contents);
     const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
-      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(WebViewProfile.idOf(open.partition)) ?? null, waitAsync, this.log),
+      (t, answer) => this.pressInPopUp(popUp, open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(WebViewProfile.idOf(open.partition)) ?? null, waitAsync, this.log),
       guard,
       new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)),
       new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), open.sound), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => {
@@ -1359,6 +1368,13 @@ export class WebViewHost {
     this.lastPress += 1;
     this.shortcutPresses.set(Resources.formatShortcutPress(open.windowId, this.lastPress), new ShortcutPress(open, answer));
     this.pressShortcut(open.windowId, stroke, this.lastPress);
+  }
+
+  private pressInPopUp(popUp: WebViewPopUp, open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean) => void): void {
+    if (this.findCommand(open.windowId, stroke) === Resources.closeTabCommand)
+      popUp.close();
+    else
+      this.forwardShortcut(open, stroke, answer);
   }
 
   private isShortcut(windowId: number, stroke: IKeyStroke): boolean {
