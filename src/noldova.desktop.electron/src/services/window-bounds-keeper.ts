@@ -103,6 +103,16 @@ export class WindowBoundsKeeper {
     this.kept = this.readState();
   }
 
+  public putBack(): void {
+    if (Object.isNull(this.kept) || this.kept.isMaximized || this.window.isDestroyed())
+      return;
+    const { x, y, width, height } = this.kept;
+    if (Object.isNull(x) || Object.isNull(y) || this.isAt({ x, y, width, height }))
+      return;
+    if (this.displays.getAllDisplays().some(t => ScreenArea.of(t.workArea).overlapArea(x, y, width, height) > 0))
+      this.window.setBounds({ x, y, width, height });
+  }
+
   public release(): void {
     const wasKept = !Object.isNull(this.kept);
     this.kept = null;

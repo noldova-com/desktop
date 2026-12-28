@@ -1534,6 +1534,33 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async hasTheEngineTellTheWindowsOtherPagesTheirStateAgainEachTimeMacosHasMovedTheWindowForAPage(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.DECLARATION }, "darwin");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    window.reportsFullScreen = false;
+    for (let count = 0; count < 3; count += 1)
+      await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", "darwin");
+    const [full, other, gone] = [0, 1, 2].map(t => WebViewHostTests.view(electron, t).contents);
+    if (Object.isUndefined(full) || Object.isUndefined(other) || Object.isUndefined(gone))
+      throw new Error("A view is missing.");
+    gone.destroyed = true;
+    const zooms = (): string => [full, other, gone].map(t => t.calls.filter(u => u.startsWith("zoom ")).join(",")).join("|");
+    const before = zooms();
+    WebViewHostTests.enterFullScreen(electron, full);
+
+    window.change("enter-full-screen");
+    await setImmediate();
+    const entered = zooms();
+    full.emit("leave-html-full-screen");
+    window.change("leave-full-screen");
+    await setImmediate();
+
+    Assert.areEqual("||", before);
+    Assert.areEqual("|zoom 1.001,zoom 1|", entered);
+    Assert.areEqual("zoom 1.001,zoom 1|zoom 1.001,zoom 1,zoom 1.001,zoom 1|", zooms());
+  }
+
+  @TestMethod
   @TestData("close")
   @TestData("destroy")
   @TestData("crash")

@@ -1610,6 +1610,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.setFullScreen(false);
   }
 
+  public refreshPage(): void {
+    const guest = this.guest;
+    if (Object.isNull(guest) || guest.isDestroyed())
+      return;
+    guest.setZoomFactor(this.zoomFactor * Resources.refreshZoomStep);
+    guest.setZoomFactor(this.zoomFactor);
+  }
+
   public removeKept(removal: WebViewSessionRemoval | null): void {
     const guest = this.guest;
     const shown = Object.isNull(guest) || guest.isDestroyed() ? null : guest.readHistory();

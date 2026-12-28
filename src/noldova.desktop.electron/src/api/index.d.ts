@@ -11117,6 +11117,8 @@ export declare class PageFullScreen {
    * Fills the display with the window, unless it is in full screen already; does nothing while a page is full screen.
    *
    * @param endPage Ends the page's full screen at once, without waiting for the page.
+   * @param refreshPages Has the engine tell the window's other web pages again that they aren't full screen, called each time
+   * macOS has moved the window into or out of full screen; does nothing when left out.
    * @example
    * ```ts
    * import type { PageFullScreen } from "@noldova/desktop.electron";
@@ -11126,12 +11128,12 @@ export declare class PageFullScreen {
    * }
    * ```
    */
-  public enter(endPage: () => void): void;
+  public enter(endPage: () => void, refreshPages?: () => void): void;
 
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
-   * didn't fill the display. On macOS the system puts it back itself, with an animation: the earlier bounds are saved until
-   * that has ended, and a page that goes full screen meanwhile fills the display once it has.
+   * didn't fill the display. On macOS the system puts it back, with an animation: the earlier bounds are saved until that
+   * has ended, the window is moved to them if the system left it elsewhere, and a page that goes full screen meanwhile fills the display once it has.
    *
    * @example
    * ```ts
@@ -16899,6 +16901,24 @@ export declare class WindowBoundsKeeper {
    * ```
    */
   public keep(): void;
+
+  /**
+   * Moves the window back to the size and place {@link WindowBoundsKeeper.keep} kept, since macOS puts a window that leaves
+   * full screen where it was created, or wholly onto the display. Does nothing when the window is there already, was
+   * maximized, is gone or wasn't kept, when its place isn't known, as under Wayland, or when no display shows that place
+   * any more.
+   *
+   * @example
+   * ```ts
+   * import type { WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function leftFullScreen(keeper: WindowBoundsKeeper): void {
+   *   keeper.putBack();
+   *   keeper.release();
+   * }
+   * ```
+   */
+  public putBack(): void;
 
   /**
    * Saves the window's own size, place and maximized state again after {@link WindowBoundsKeeper.keep}. It also saves them
