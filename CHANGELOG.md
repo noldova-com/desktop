@@ -10,7 +10,8 @@ Each version's section is written by the pull request that changes the version, 
 
 - In an app that is a web browser, the person can open a saved web page, an `.html`, `.htm` or `.xhtml` file, from the file manager (#1635).
   It shows in one tab, which can get it back after a restart, and shows pictures and styles, from the web and from its own `<name>_files` folder; its scripts and fonts stay blocked, and it reads no other local file.
-  A module turns this on with the new `savedPageProfile` in its `webViews.json`, and `openBrowserLink` then gets a third argument, `instance`, for the tab that shows the file.
+  For such a file, `openBrowserLink` gets the file's name as its address and a new third argument, `instance`: the app's browser module opens a tab with it, in the profile that the new `savedPageProfile` in its `webViews.json` names.
+  Without `savedPageProfile` the module still gets the file, but its view refuses to open it.
   The new `handle.chooseBrowserFileAsync()` lets the person choose a file again, such as for a copied or reopened tab.
   "Saved web pages" in `WEB-VIEWS.md` has the rules.
 - A window that a site opens, such as one for signing in, shows its page again (#1670).
@@ -29,10 +30,12 @@ Each version's section is written by the pull request that changes the version, 
 **Building an app**
 
 - An app that names a `browserModule` now also offers to open `.html`, `.htm` and `.xhtml` files, without changing the person's default app (#1635).
+  It does so in any case, so its browser module needs `savedPageProfile`, or a file the person opens with the app doesn't show.
 - `desktop.electron` brings a small native part for macOS, for Apple silicon and Intel, that hears when fingers leave the trackpad (#1651).
   It takes only the app's own scroll events, and where it can't load, a swipe waits for its scroll to end, as before.
   `package-smoke` fails on macOS when the installed app can't hear the fingers.
-- `IWebViewEngine` has the new optional method `watchScrollPhases`, and `ScrollPhase` is exported for it; an engine without it works as before.
+- `IWebViewEngine` has the new optional method `watchScrollPhases`, and `ScrollPhase` is exported for it; an engine without it works as before (#1651).
+  `IWebViewSession` has the new optional method `serveSavedPages`; a session without it shows no saved pages (#1635).
 - The new command `noldova-desktop-build bundle` bundles the `@noldova/` packages installed in an app's `node_modules`, as packaging does, so an app's tests can start the development app on bundled code (#1665).
   It runs after `build`, once for an install, and fails when it leaves a package unbundled that the new `desktop.unbundledPackages` in the app's root `package.json` doesn't name.
 
