@@ -2022,6 +2022,7 @@ export class Resources {
   public static readonly sessionTypeVariable: string = "XDG_SESSION_TYPE";
   public static readonly waylandSession: string = "wayland";
   public static readonly acrylicMaterial: "acrylic" = "acrylic";
+  public static readonly fullWindowOpacity: number = 100;
   public static readonly noMaterial: "none" = "none";
   public static readonly windowVibrancy: "hud" = "hud";
   public static readonly keptVibrancyState: "active" = "active";
@@ -2473,6 +2474,7 @@ export class Resources {
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
   public static readonly translucentField: string = "translucent";
+  public static readonly blurredField: string = "blurred";
   public static readonly invalidAppearance: string = "The window appearance is not valid.";
   public static readonly menusField: string = "menus";
   public static readonly undoField: string = "undo";

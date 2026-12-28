@@ -33,6 +33,7 @@ import { SettingNoteService } from "../../../src/app/services/setting-note.servi
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
+import { SettingsFixture } from "../../fixtures/settings.fixture";
 
 describe("SettingsService", () => {
   const mode = QualifiedName.parse("desktop.mode");
@@ -135,6 +136,25 @@ describe("SettingsService", () => {
     bridge.publishEvent("desktop.settingsChanged", change(start, "Last", null, false));
     expect([names(), service.read("notes.page"), service.isSet("notes.page")(), service.knownDefinitions().length]).toEqual([["notes.start"], "b", true, 2]);
     bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([choice, chosen], [new SettingEntry(start, "Chosen", true), kept], [start]).toJson() });
+    await service.loadAsync();
+    expect(names()).toEqual([]);
+  });
+
+  it("shows Blur only while the window opacity is below 100, at once, and neither of the two where the system can't draw a window translucent", async () => {
+    const opacity = SettingsFixture.windowOpacity;
+    const blur = SettingsFixture.windowBlur;
+    const names = (): readonly string[] => service.definitions().map(t => t.name.text);
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([opacity, blur], [new SettingEntry(opacity.name, 100, false), new SettingEntry(blur.name, false, true)]).toJson() });
+
+    await service.loadAsync();
+    const opaque = names();
+    bridge.publishEvent("desktop.settingsChanged", change(opacity.name, 95));
+    const faded = names();
+    bridge.publishEvent("desktop.settingsChanged", change(opacity.name, 100));
+
+    expect([opaque, faded, names(), service.read("desktop.windowBlur")]).toEqual([["desktop.windowOpacity"], ["desktop.windowOpacity", "desktop.windowBlur"], ["desktop.windowOpacity"], false]);
+    bridge.canBeTranslucent = false;
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([opacity, blur], [new SettingEntry(opacity.name, 60, true), new SettingEntry(blur.name, true, false)]).toJson() });
     await service.loadAsync();
     expect(names()).toEqual([]);
   });

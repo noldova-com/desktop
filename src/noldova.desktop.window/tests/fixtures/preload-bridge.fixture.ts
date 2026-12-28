@@ -42,6 +42,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isManyWindows: boolean = false;
   public isTimingStartup: boolean = false;
   public canBeTranslucent: boolean = true;
+  public canShowClear: boolean = true;
   public isElevated: boolean = false;
   public windowKey: string = "main";
   public update: unknown = { kind: "Off", version: null, progress: null, checkedAt: null, reason: null, mustMove: false };

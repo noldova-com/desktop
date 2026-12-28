@@ -501,7 +501,8 @@ describe("WindowRowComponent", () => {
       titleBar: AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Dark, "title-bar"),
       titleBarText: AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Dark, "title-bar-text"),
       titleBarHeight: AppearanceFixture.toPixels(2),
-      translucent: false
+      translucent: false,
+      blurred: true
     }]);
   });
 

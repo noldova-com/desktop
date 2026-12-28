@@ -23,7 +23,7 @@ interface IMainWorldScript {
 
 export class FakePreloadElectron {
   private static readonly STORAGE: string = "localStorage";
-  private static readonly ARGUMENT: string = new PreloadSettings(null, false, "main", false, false).toArgument();
+  private static readonly ARGUMENT: string = new PreloadSettings(null, false, "main", false, false, false).toArgument();
 
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private readonly exposed: Map<string, Record<string, unknown>> = new Map();

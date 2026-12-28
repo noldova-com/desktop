@@ -193,15 +193,16 @@ export class WindowRowComponent {
     afterNextRender(() => {
       this.leaving.observe(this.overlays.getContainerElement(), Resources.overlayHostMutations);
       this.markPage();
-      this.bridge.notifyReady(WindowAppearance.read(host, this.backdrops(), this.translucency.isTranslucent(), this.translucency.isFaded()));
+      this.bridge.notifyReady(this.readAppearance(host, this.backdrops()));
     });
     afterRenderEffect(() => {
       appearance.theme();
       appearance.mode();
+      this.translucency.isBlurred();
       const shown = this.backdrops();
       this.markPage();
       if (isReported)
-        this.bridge.notifyAppearance(WindowAppearance.read(host, shown, this.translucency.isTranslucent(), this.translucency.isFaded()));
+        this.bridge.notifyAppearance(this.readAppearance(host, shown));
       isReported = true;
     });
     effect(() => {
@@ -304,6 +305,10 @@ export class WindowRowComponent {
   protected runAvailable(command: string, commandArguments: JsonValue): void {
     if (this.isAvailable(command, commandArguments))
       this.run(command, commandArguments);
+  }
+
+  private readAppearance(host: HTMLElement, covers: readonly HTMLElement[]): WindowAppearance {
+    return WindowAppearance.read(host, covers, this.translucency.isTranslucent(), this.translucency.isFaded(), this.translucency.isBlurred());
   }
 
   private markPage(): void {

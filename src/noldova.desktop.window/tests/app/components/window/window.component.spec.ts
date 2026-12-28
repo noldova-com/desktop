@@ -11,12 +11,13 @@ import { OverlayContainer } from "@angular/cdk/overlay";
 import { Component, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
-import { AppearanceService, DefaultTheme, DialogService, ThemeMode, Typography } from "@noldova/ui.components.angular";
-import { SettingEntry, SettingsSnapshot } from "@noldova/desktop.protocol";
+import { AppearanceService, DefaultTheme, DialogService, ModePreference, ThemeMode, Typography } from "@noldova/ui.components.angular";
+import { SettingChange, SettingEntry, SettingKey, SettingsSnapshot } from "@noldova/desktop.protocol";
 
 import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
+import { AppearancePreferences } from "../../../../src/app/models/appearance-preferences";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandRow } from "../../../../src/app/models/command-row";
 import { MenuSection } from "../../../../src/app/models/menu-section";
@@ -98,6 +99,35 @@ describe("WindowComponent", () => {
       expect(DomFixture.alphaOf(getComputedStyle(foot).backgroundColor)).toBe(0.6);
       expect(getComputedStyle(DomFixture.one(root, "nol-toasts")).getPropertyValue("--nol-status-bar-height")).toBe(getComputedStyle(root).getPropertyValue("--nol-panel-card-margin"));
     });
+
+  for (const hasWindowBlur of [true, false])
+    it(`asks for ${hasWindowBlur ? "a blurred" : "a clear"} window in its first report, from the kept appearance, before the settings load`, async () => {
+      const bridge = PreloadBridgeFixture.install();
+      bridge.appearance = new AppearancePreferences("desktop.default", ModePreference.Light, new Typography(), 60, hasWindowBlur).toJson();
+      const fixture = TestBed.createComponent(WindowComponent);
+      await fixture.whenStable();
+
+      expect(bridge.appearances.map(t => [t["translucent"], t["blurred"]])).toEqual([[true, hasWindowBlur]]);
+      expect(bridge.changes).toEqual([]);
+    });
+
+  it("reports each change of Blur to the main process at once, the first too, in a window that starts faded", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const { windowOpacity, windowBlur } = SettingsFixture;
+    bridge.responses.set("desktop.settings", {
+      payload: new SettingsSnapshot([windowOpacity, windowBlur], [new SettingEntry(windowOpacity.name, 60, true), new SettingEntry(windowBlur.name, true, false)]).toJson()
+    });
+    await TestBed.inject(SettingsService).loadAsync();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+
+    for (const value of [false, true]) {
+      bridge.publishEvent("desktop.settingsChanged", new SettingChange(new SettingKey(windowBlur.name, null), value, true).toJson());
+      await fixture.whenStable();
+    }
+
+    expect(bridge.changes.map(t => [t["translucent"], t["blurred"]])).toEqual([[true, false], [true, true]]);
+  });
 
   it("ends with the workspace itself in an app with browser-style document tabs and no status bar", async () => {
     PreloadBridgeFixture.install();
@@ -205,7 +235,8 @@ describe("WindowComponent", () => {
           titleBar: AppearanceFixture.readColor(theme, scheme.mode, "title-bar"),
           titleBarText: AppearanceFixture.readColor(theme, scheme.mode, "title-bar-text"),
           titleBarHeight: AppearanceFixture.toPixels(2),
-          translucent: false
+          translucent: false,
+          blurred: true
         }]);
       }
       finally {
@@ -252,6 +283,31 @@ describe("WindowComponent", () => {
     expect(root.querySelector("nol-workspace")).not.toBeNull();
     expect(root.querySelector("nol-startup")).toBeNull();
   });
+
+  for (const mode of [ModePreference.Light, ModePreference.Dark])
+    it(`paints the area around the startup card at the kept opacity, as the band above it, and not once it covers the workspace, in ${mode} mode`, async () => {
+      const bridge = PreloadBridgeFixture.install();
+      bridge.appearance = new AppearancePreferences("desktop.default", mode, new Typography(), 60, false).toJson();
+      bridge.startup = { kind: "PreShellData", details: ["/data/old"] };
+      const fixture = TestBed.createComponent(WindowComponent);
+      await fixture.whenStable();
+      const root: HTMLElement = DomFixture.host(fixture);
+      const [band, startup] = [DomFixture.one(root, "nol-toolbar-band"), DomFixture.one(root, "nol-startup")];
+      const [bandColor, startupColor] = [getComputedStyle(band).backgroundColor, getComputedStyle(startup).backgroundColor];
+      const [above, around, below] = [band.getBoundingClientRect(), startup.getBoundingClientRect(), DomFixture.one(root, "nol-status-bar").getBoundingClientRect()];
+      bridge.publishStartup({ kind: "Ready", details: [] });
+      await fixture.whenStable();
+      bridge.publishStartup({ kind: "Connecting", details: [] });
+      await fixture.whenStable();
+      const covering = getComputedStyle(DomFixture.one(root, "nol-startup.nol-window-reconnecting")).backgroundColor;
+
+      expect(DomFixture.alphaOf(startupColor)).toBe(0.6);
+      expect(startupColor).toBe(bandColor);
+      AppearanceFixture.expectPixels(around.top, above.bottom);
+      AppearanceFixture.expectPixels(around.bottom, below.top);
+      AppearanceFixture.expectPixels(around.width, innerWidth);
+      expect(covering).not.toBe(startupColor);
+    });
 
   it("keeps the workspace under the startup card while the runtime starts again", async () => {
     const bridge = PreloadBridgeFixture.install();

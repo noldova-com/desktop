@@ -27,6 +27,7 @@ import { FailingLoadWindow } from "../fixtures/failing-load-window.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
+import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { PreloadArgumentFixture } from "../fixtures/preload-argument.fixture.js";
 
@@ -75,6 +76,7 @@ export class WindowFactoryTests {
       Assert.isUndefined(window.options.titleBarOverlay);
       Assert.areEqual(JSON.stringify({ x: 12, y: 9 }), JSON.stringify(window.options.trafficLightPosition));
       Assert.areEqual("active", window.options.visualEffectState);
+      Assert.isUndefined(window.options.transparent);
     });
   }
 
@@ -131,7 +133,7 @@ export class WindowFactoryTests {
 
   @TestMethod
   @TestData("win32", "[\"acrylic\",\"none\"]", "[]")
-  @TestData("darwin", "[]", "[\"hud\",null]")
+  @TestData("darwin", "[]", "[null,\"hud\",null]")
   public async clearsTheWindowOverItsSystemMaterialWhileItsPageAsksForTranslucencyAndPaintsItAgainOnceItStops(platform: string, materials: string, vibrancies: string): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync(platform);
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -146,6 +148,83 @@ export class WindowFactoryTests {
     Assert.areEqual(materials, JSON.stringify(window.materials));
     Assert.areEqual(vibrancies, JSON.stringify(window.vibrancies));
     Assert.isUndefined(window.options.transparent);
+  }
+
+  @TestMethod
+  @TestData("win32", "[\"acrylic\",\"none\",\"acrylic\",\"none\"]", "[]")
+  @TestData("darwin", "[]", "[\"hud\",null,\"hud\",null]")
+  @TestData("linux", "[]", "[]")
+  public async takesTheMaterialAwayAndGivesItBackOnAnOpenTranslucentWindowAsItsPageTurnsTheBlurOffAndOn(platform: string, materials: string, vibrancies: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, new FakeMainProcessEnvironment(platform, [], { XDG_SESSION_TYPE: "wayland" }),
+      WindowFactoryTests.keeping(60));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+
+    const backgrounds = [true, false, false, true, false].map(blurred => {
+      electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent(platform), { ...MainProcessStartFixture.APPEARANCE, translucent: true, blurred });
+      return window.backgroundColor;
+    });
+
+    Assert.areEqual(JSON.stringify(backgrounds.map(() => "#00000000")), JSON.stringify(backgrounds));
+    Assert.areEqual(materials, JSON.stringify(window.materials));
+    Assert.areEqual(vibrancies, JSON.stringify(window.vibrancies));
+  }
+
+  @TestMethod
+  @TestData("darwin", 95, true)
+  @TestData("darwin", 0, true)
+  @TestData("darwin", 100, false)
+  @TestData("darwin", null, false)
+  @TestData("darwin", "60", false)
+  @TestData("win32", 60, false)
+  public async opensATransparentWindowOnMacOSOnlyWhileTheDeviceKeepsAnOpacityBelowTheFullOne(platform: string, opacity: number | string | null, isTransparent: boolean): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, undefined, WindowFactoryTests.keeping(opacity));
+
+    const options = MainProcessStartFixture.firstWindow(electron).options;
+    Assert.areEqual(isTransparent, options.transparent === true);
+    Assert.areEqual(platform !== "darwin" || isTransparent, PreloadArgumentFixture.read(options.webPreferences?.additionalArguments).readBoolean("canShowClear"));
+  }
+
+  @TestMethod
+  @TestData("darwin", 100, "hud", "[null]")
+  @TestData("darwin", 60, null, "[]")
+  @TestData("win32", 100, null, "[]")
+  @TestData("linux", 100, null, "[]")
+  public async createsAMacOSWindowAtTheFullOpacityWithItsMaterialAndTakesItAwaySoItCanTurnTranslucent(platform: string, opacity: number, created: string | null, vibrancies: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, undefined, WindowFactoryTests.keeping(opacity));
+
+    const window = MainProcessStartFixture.firstWindow(electron);
+    Assert.areEqual(created, window.options.vibrancy ?? null);
+    Assert.areEqual(vibrancies, JSON.stringify(window.vibrancies));
+  }
+
+  @TestMethod
+  @TestData("darwin", 60, "[false,true,false,true]")
+  @TestData("darwin", 100, "[]")
+  @TestData("win32", 60, "[]")
+  @TestData("linux", 60, "[]")
+  public async takesTheShadowAwayWhileATransparentMacOSWindowShowsClearOnly(platform: string, opacity: number, shadows: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, new FakeMainProcessEnvironment(platform, [], { XDG_SESSION_TYPE: "wayland" }),
+      WindowFactoryTests.keeping(opacity));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+
+    for (const [translucent, blurred] of [[true, false], [true, false], [true, true], [true, false], [false, true]])
+      electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent(platform), { ...MainProcessStartFixture.APPEARANCE, translucent, blurred });
+
+    Assert.areEqual(shadows, JSON.stringify(window.shadows));
+  }
+
+  @TestMethod
+  public async keepsTheMaterialOfAMacOSWindowThatOpenedAtTheFullOpacityWhenItsPageTurnsTheBlurOff(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("darwin");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "darwin", window);
+
+    for (const appearance of [{ translucent: true, blurred: true }, { translucent: true, blurred: false }, { translucent: false, blurred: false }])
+      electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent("darwin"), { ...MainProcessStartFixture.APPEARANCE, ...appearance });
+
+    Assert.areEqual("[null,\"hud\",null]", JSON.stringify(window.vibrancies));
   }
 
   @TestMethod
@@ -217,6 +296,12 @@ export class WindowFactoryTests {
     Assert.areEqual(JSON.stringify([]), JSON.stringify(lines));
   }
 
+  private static keeping(opacity: number | string | null): FakeDeviceFiles {
+    const files = new FakeDeviceFiles();
+    files.appearance.kept = { "desktop.windowOpacity": opacity };
+    return files;
+  }
+
   private static async verifyWindowAsync(platform: string, verifyTitleBar: (window: FakeMainProcessWindow) => void): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync(platform);
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -242,7 +327,7 @@ export class WindowFactoryTests {
         webSecurity: true,
         spellcheck: true
       }
-    }), JSON.stringify({ ...window.options, titleBarOverlay: undefined, trafficLightPosition: undefined, visualEffectState: undefined, icon: undefined, webPreferences: { ...window.options.webPreferences, additionalArguments: undefined } }));
+    }), JSON.stringify({ ...window.options, titleBarOverlay: undefined, trafficLightPosition: undefined, transparent: undefined, vibrancy: undefined, visualEffectState: undefined, icon: undefined, webPreferences: { ...window.options.webPreferences, additionalArguments: undefined } }));
     const preload = PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments);
     Assert.areEqual("desktop|67108864|null", `${preload.readString("bridge")}|${preload.readInteger("pastedByteLimit")}|${JSON.stringify(preload.readValue("appearance"))}`);
     Assert.areEqual("desktop:ready|desktop:windowError", `${preload.readObject("channels").readString("ready")}|${preload.readObject("channels").readString("windowError")}`);

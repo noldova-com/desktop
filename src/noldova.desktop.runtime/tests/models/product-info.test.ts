@@ -124,6 +124,24 @@ export class ProductInfoTests {
   }
 
   @TestMethod
+  public offersBlurBesideWindowOpacityOnlyOnASystemThatCanBlurAndShowClear(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      await writeFile(file, JSON.stringify(ProductInfoTests.PRODUCT));
+      const offering = ProductInfo.read(file);
+      await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, windowOpacity: false }));
+      const plain = ProductInfo.read(file);
+      const names = (platform: string, info: ProductInfo): string => ShellSettings.definitionsFor(platform, info).map(t => t.name.text).filter(t => t.startsWith("desktop.window")).join(" ");
+      const blur = ShellSettings.definitionsFor("darwin", offering).find(t => t.name.text === "desktop.windowBlur");
+
+      Assert.areEqual("Boolean true Device Appearance Theme", [blur?.type.kind, blur?.defaultValue, blur?.locality, blur?.page, blur?.group].join(" "));
+      Assert.areEqual("desktop.windowOpacity desktop.windowBlur", names("darwin", offering));
+      Assert.areEqual("desktop.windowOpacity desktop.windowBlur", names("win32", offering));
+      Assert.areEqual("desktop.windowOpacity", names("linux", offering));
+      Assert.areEqual(String.empty, names("darwin", plain));
+    });
+  }
+
+  @TestMethod
   public readsTheAppsSettingDefaultsAndNoneWhenTheFileGivesNone(): Promise<void> {
     return ProductInfoTests.runAsync(async file => {
       await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.restoreAtStart": false, "notes.width": 40 } }));

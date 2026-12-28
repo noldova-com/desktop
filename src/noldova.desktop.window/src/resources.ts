@@ -355,6 +355,7 @@ export class Resources {
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
   public static readonly windowOpacitySetting: string = "desktop.windowOpacity";
+  public static readonly windowBlurSetting: string = "desktop.windowBlur";
   public static readonly clockFormats: Readonly<Record<ClockChoice, readonly [string, string]>> = {
     [ClockChoice.TwelveHour]: ["h:mm a", "MMM d, yyyy, h:mm a"],
     [ClockChoice.TwentyFourHour]: ["HH:mm", "d MMM yyyy, HH:mm"]
@@ -415,6 +416,7 @@ export class Resources {
   public static readonly emptyOptionValue: string = "None";
   public static readonly noLanguagesNote: string = "No spelling languages are offered on this device.";
   public static readonly macSpellingNote: string = "On macOS the system chooses the spelling languages.";
+  public static readonly reopenWindowNote: string = "Open this window again to see it clear.";
   public static readonly noTrayHostNote: string =
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
@@ -1327,6 +1329,7 @@ export class Resources {
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
   public static readonly translucentField: string = "translucent";
+  public static readonly blurredField: string = "blurred";
   public static readonly translucentWindowClass: string = "nol-window-translucent";
   public static readonly fadedWindowClass: string = "nol-window-faded";
   public static readonly windowOpacityProperty: string = "--nol-window-opacity";

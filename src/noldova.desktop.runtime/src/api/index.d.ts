@@ -16368,6 +16368,12 @@ export declare class ShellSettings {
   public static readonly windowOpacity: QualifiedName;
 
   /**
+   * Whether what shows through the app's windows is blurred, a device setting, `desktop.windowBlur`, true by default,
+   * declared beside `desktop.windowOpacity` on macOS and Windows; elsewhere it always shows clear.
+   */
+  public static readonly windowBlur: QualifiedName;
+
+  /**
    * The shell's setting definitions, in the order Settings shows them. The tray icon's title names the place the
    * platform shows it, the notification area on Windows, the menu bar on macOS and the tray elsewhere, and it is on
    * or off by default as {@link ShellSettings.isTrayIconOnByDefault} says. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as

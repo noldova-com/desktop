@@ -27,6 +27,7 @@ import {
   type SettingScope
 } from "@noldova/desktop.protocol";
 
+import { Resources } from "../../resources.js";
 import { UnconfirmedAction } from "../enums/unconfirmed-action.js";
 import { ActionNotConfirmedException } from "../exceptions/action-not-confirmed.exception.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
@@ -134,7 +135,15 @@ export class SettingsService {
     const hidden = this.hiddenNames();
     const match = definition.shownWhile;
     return !hidden.has(definition.name.text)
+      && this.isDrawable(definition.name.text)
       && (Object.isNull(match) || (!hidden.has(match.setting.text) && this.shownValue(match.setting.text) === match.value));
+  }
+
+  private isDrawable(name: string): boolean {
+    if (name === Resources.windowOpacitySetting)
+      return this.bridge.canBeTranslucent;
+    const opacity = this.valueMap().get(Resources.windowOpacitySetting);
+    return name !== Resources.windowBlurSetting || this.bridge.canBeTranslucent && Object.isNumber(opacity) && opacity < Resources.opaqueWindowOpacity;
   }
 
   private shownValue(name: string): JsonValue | undefined {

@@ -8601,7 +8601,7 @@ export interface IMainProcessWindow {
   /**
    * Sets the material Windows 11 draws behind the window's clear areas.
    *
-   * @param material `acrylic` while the window is translucent, `none` once it is opaque again.
+   * @param material `acrylic` while the window is translucent and blurred, `none` while it shows clear or is opaque.
    * @example
    * ```ts
    * import type { IMainProcessWindow } from "@noldova/desktop.electron";
@@ -8616,7 +8616,7 @@ export interface IMainProcessWindow {
   /**
    * Sets the material macOS draws behind the window's clear areas.
    *
-   * @param type `hud`, which Desktop uses, or `under-window`, which lets far less through, while the window is translucent; `null` once it is opaque again.
+   * @param type `hud`, which Desktop uses, or `under-window`, which lets far less through, while the window is translucent and blurred; `null` while it shows clear or is opaque.
    * @example
    * ```ts
    * import type { IMainProcessWindow } from "@noldova/desktop.electron";
@@ -8627,6 +8627,21 @@ export interface IMainProcessWindow {
    * ```
    */
   setVibrancy(type: "hud" | "under-window" | null): void;
+
+  /**
+   * Sets whether the system draws a shadow around the window.
+   *
+   * @param hasShadow False while a transparent macOS window shows clear, where the system's shadow also lies under the window and keeps a trace of what it showed before; true otherwise.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function flatten(window: IMainProcessWindow): void {
+   *   window.setHasShadow(false);
+   * }
+   * ```
+   */
+  setHasShadow(hasShadow: boolean): void;
 
   /**
    * Describes the window to the Windows taskbar: its app ID, its icon and the command that starts this build again.
@@ -10432,10 +10447,18 @@ export declare class WindowAppearance {
   public readonly titleBarHeight: number;
 
   /**
-   * Whether a window part asks for a translucent window; the main process then clears the window's background over the
-   * system's material where the system can draw one.
+   * Whether the page asks for a translucent window, because the person's window opacity is below 100 or a window part asks
+   * for one. The main process then clears the window's background where the system can draw it translucent, and keeps it
+   * opaque elsewhere.
    */
   public readonly isTranslucent: boolean;
+
+  /**
+   * Whether the page asks for the system's material, which blurs what shows through a translucent window. It is a request, not
+   * what the system draws: Linux has no such material, so a translucent window always shows clear there, and a macOS window
+   * that opened at full opacity keeps the material while it is translucent, until it is opened again below 100.
+   */
+  public readonly isBlurred: boolean;
 
   /**
    * Creates the appearance.
@@ -10444,7 +10467,8 @@ export declare class WindowAppearance {
    * @param titleBar A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarText A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarHeight A positive whole number of pixels.
-   * @param isTranslucent Whether a window part asks for a translucent window; false when left out.
+   * @param isTranslucent Whether the page asks for a translucent window; false when left out.
+   * @param isBlurred Whether the page asks for the system's material behind a translucent window; true when left out.
    * @throws ArgumentException synchronously for a color in another form.
    * @throws ArgumentOutOfRangeException synchronously for a height that is not a positive integer.
    * @example
@@ -10454,13 +10478,13 @@ export declare class WindowAppearance {
    * export const appearance: WindowAppearance = new WindowAppearance("#181818", "#181818", "#CCCCCC", 32);
    * ```
    */
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent?: boolean);
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent?: boolean, isBlurred?: boolean);
 
   /**
    * Reads an appearance received from the window.
    *
    * @param value The untrusted message payload.
-   * @returns The appearance; an opaque one when the payload has no `translucent` field.
+   * @returns The appearance; it asks for an opaque window when the payload has no `translucent` field, and for the material when it has no `blurred` field.
    * @throws JsonException synchronously when the payload is not an appearance, naming the field.
    * @example
    * ```ts

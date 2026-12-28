@@ -48,8 +48,19 @@ export class WindowAppearanceTests {
   public writesAndReadsItsJson(): void {
     const json = new WindowAppearance("#F8F8F8", "#F8F8F8", "#1E1E1E", 35).toJson();
 
-    Assert.areEqual(JSON.stringify({ background: "#F8F8F8", titleBar: "#F8F8F8", titleBarText: "#1E1E1E", titleBarHeight: 35, translucent: false }), JSON.stringify(json));
+    Assert.areEqual(JSON.stringify({ background: "#F8F8F8", titleBar: "#F8F8F8", titleBarText: "#1E1E1E", titleBarHeight: 35, translucent: false, blurred: true }), JSON.stringify(json));
     Assert.areEqual(JSON.stringify(json), JSON.stringify(WindowAppearance.fromJson(json).toJson()));
+  }
+
+  @TestMethod
+  public readsWhetherWhatShowsThroughIsBlurredAndTakesItAsBlurredWhenItsPageSaysNothing(): void {
+    const json = { background: "#000", titleBar: "#000", titleBarText: "#FFF", titleBarHeight: 35, translucent: true };
+    const clear = WindowAppearance.fromJson({ ...json, blurred: false });
+
+    Assert.isFalse(clear.isBlurred);
+    Assert.isTrue(clear.toJson()["blurred"] === false);
+    Assert.isTrue(WindowAppearance.fromJson(json).isBlurred);
+    Assert.areEqual("$.blurred", Assert.throws(() => WindowAppearance.fromJson({ ...json, blurred: "yes" }), JsonException).path);
   }
 
   @TestMethod

@@ -40,7 +40,7 @@ describe("AppearancePreferences", () => {
 
     expect([preferences?.theme, preferences?.mode, preferences?.typography.interfaceFont, preferences?.typography.panelSize, preferences?.typography.codeSize])
       .toEqual(["desktop.default", ModePreference.Dark, FontChoice.System, 15, 12]);
-    expect(preferences?.toJson()).toEqual({ ...values, "desktop.windowOpacity": 100 });
+    expect(preferences?.toJson()).toEqual({ ...values, "desktop.windowOpacity": 100, "desktop.windowBlur": true });
     expect(preferences?.equals(again ?? null)).toBe(true);
     expect(preferences?.equals(null)).toBe(false);
     expect(preferences?.equals(AppearancePreferences.fromSettings(name => name === "desktop.mode" ? "Light" : values[name]))).toBe(false);
@@ -54,6 +54,16 @@ describe("AppearancePreferences", () => {
     expect(faded?.equals(AppearancePreferences.fromSettings(name => values[name]))).toBe(false);
     expect([AppearancePreferences.fromSettings(name => name === "desktop.windowOpacity" ? "60" : values[name])?.windowOpacity, AppearancePreferences.fromJson({ ...values, "desktop.windowOpacity": "60" })])
       .toEqual([100, null]);
+  });
+
+  it("reads whether the window blurs with the appearance, on when the app offers no choice, and tells the two apart", () => {
+    const clear = AppearancePreferences.fromSettings(name => name === "desktop.windowBlur" ? false : values[name]);
+    const stored = AppearancePreferences.fromJson(clear?.toJson());
+
+    expect([clear?.hasWindowBlur, stored?.hasWindowBlur, AppearancePreferences.fromJson(values)?.hasWindowBlur]).toEqual([false, false, true]);
+    expect(clear?.equals(AppearancePreferences.fromSettings(name => values[name]))).toBe(false);
+    expect([AppearancePreferences.fromSettings(name => name === "desktop.windowBlur" ? "no" : values[name])?.hasWindowBlur, AppearancePreferences.fromJson({ ...values, "desktop.windowBlur": "no" })])
+      .toEqual([true, null]);
   });
 
   it("reads nothing from values that are missing, of another type, not a choice, out of range or not an object", () => {
