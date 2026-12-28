@@ -68,6 +68,10 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
     return this.propertyOf("profileKey", this.answers.profileKey);
   }
 
+  public get anchorName(): string {
+    return this.propertyOf("anchorName", this.answers.anchorName);
+  }
+
   public get isClosed(): boolean {
     return this.propertyOf("isClosed", this.answers.isClosed);
   }

@@ -21,6 +21,7 @@ export interface IWebViewHandle {
   readonly id: string;
   readonly pane: WebViewPane;
   readonly profileKey: string;
+  readonly anchorName: string;
   readonly isClosed: boolean;
   readonly isFullScreen: boolean;
   readonly hasDeveloperTools: boolean;

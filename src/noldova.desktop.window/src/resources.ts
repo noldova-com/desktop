@@ -1464,6 +1464,8 @@ export class Resources {
   public static readonly webViewFrameClass: string = "nol-web-view";
   public static readonly behindWebViewClass: string = "nol-web-view-behind";
   public static readonly webViewGuestClass: string = "nol-web-view-guest";
+  public static readonly webViewAnchorPrefix: string = "--nol-web-view-";
+  public static readonly anchorNameProperty: string = "anchor-name";
   public static readonly mouseDownEvent: "mousedown" = "mousedown";
   public static readonly mouseUpEvent: "mouseup" = "mouseup";
   public static readonly pressDownKind: string = "mouseDown";

@@ -1731,6 +1731,38 @@ describe("WebViewService", () => {
     expect([hiddenAgain, back, arrows().length]).toEqual([0, [0, 1], 0]);
   });
 
+  it("lets a part place its own element by the view's own box, below a line above the page and at its top again once the line goes", async () => {
+    const handle = await openAsync();
+    const other = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const placed = document.createElement("div");
+    placed.popover = "manual";
+    placed.style.cssText = `position: fixed; inset: auto; top: anchor(top); right: anchor(right); width: 20px; height: 10px; margin: 0; padding: 0; border: 0; position-anchor: ${handle.anchorName}`;
+    host.append(placed);
+    placed.showPopover();
+    const corner = (element: HTMLElement): readonly number[] => {
+      const { top, right } = element.getBoundingClientRect();
+      return [top, right].map(t => Math.round(t));
+    };
+    const before = [corner(placed), corner(handle.guest)];
+
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.KeyringLocked });
+    TestBed.tick();
+    const lined = [corner(placed), corner(handle.guest)];
+    const line = handle.frame.querySelector<HTMLElement>("[role=status]");
+    const height = Math.round(line?.getBoundingClientRect().height ?? 0);
+    line?.querySelector("button")?.click();
+    const after = [corner(placed), corner(handle.guest)];
+    placed.remove();
+
+    expect(other.anchorName).not.toBe(handle.anchorName);
+    expect(before).toEqual([corner(host), corner(host)]);
+    expect(height).toBeGreaterThan(0);
+    expect(lined).toEqual(Array.from({ length: 2 }, () => [(before[0]?.[0] ?? 0) + height, before[0]?.[1]]));
+    expect(after).toEqual(before);
+  });
+
   it("says in a line above the page that the keyring protects nothing, once, gives the page the rest and all of it again once the person closes the line, and leaves the line out of full screen", async () => {
     const handle = await openAsync();
     handle.mount(host);

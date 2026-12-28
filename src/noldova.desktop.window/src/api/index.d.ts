@@ -1413,6 +1413,14 @@ export interface IWebViewHandle {
   readonly profileKey: string;
 
   /**
+   * The CSS anchor name of the view's own box, for `position-anchor`: an
+   * element of the part's own that is placed by it, such as a popover, stays
+   * at the page's edge also while Noldova Desktop shows a line of its own
+   * above the page.
+   */
+  readonly anchorName: string;
+
+  /**
    * Whether the view is closed: by {@link IWebViewHandle.close}, its pane
    * closing, the part deactivating, the main process ending it, or
    * {@link IWebViewHandle.sleepAsync} once the view sleeps.
