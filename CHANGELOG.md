@@ -20,7 +20,7 @@ Each version's section is written by the pull request that changes the version, 
 
 - `release-app.yml` takes the new optional input `package-check`: a command of the app that uses each finished package as a person does, before anything is published (#1681).
   It runs on Linux x64, Windows x64 and both macOS targets, without a secret, and a target that fails stops the release.
-  Without the input nothing changes; [BUILD.md](documents/BUILD.md#package-check) has what the command reads and its limits.
+  Without the input nothing changes; [BUILD.md](documents/BUILD.md#publication) has what the command reads and its limits.
 
 **The UI kit**
 
