@@ -120,7 +120,8 @@ export class WebViewCommand {
       return false;
     const count = hosts.length + addresses.length;
     return count > 0 && count <= Resources.webViewKeptEntriesLimit && hosts.every(t => Object.isString(t) && WebViewCommand.isHost(t))
-      && addresses.every(t => Object.isString(t) && t.length <= Resources.webViewAddressLimit && Resources.webViewKeptAddressPattern.test(t));
+      && addresses.every(t => Object.isString(t) && t.length <= Resources.webViewAddressLimit
+        && (Resources.webViewKeptAddressPattern.test(t) || Resources.savedPageDisplayPattern.test(t)));
   }
 
   private static readList(value: object, field: string): unknown {

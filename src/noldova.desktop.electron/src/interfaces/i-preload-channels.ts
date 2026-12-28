@@ -69,6 +69,7 @@ export interface IPreloadChannels {
   readonly startupPhase: string;
   readonly startupState: string;
   readonly browserDefaults: string;
+  readonly chooseBrowserFile: string;
   readonly takeBrowserLinks: string;
   readonly takeCommand: string;
   readonly takeOpenPath: string;

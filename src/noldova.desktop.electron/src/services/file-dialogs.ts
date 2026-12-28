@@ -47,6 +47,13 @@ export class FileDialogs {
     this.log = log;
   }
 
+  public async explainRefusedPageAsync(windowId: number): Promise<void> {
+    await this.dialog.showMessageBox(windowId, {
+      type: Resources.warningBoxType, message: Resources.refusedPageTitle, detail: Resources.refusedPageDetail,
+      buttons: [Resources.okButton], defaultId: 0, cancelId: 0, noLink: true
+    });
+  }
+
   public async chooseFolderAsync(event: IIpcEvent, options?: unknown): Promise<string | null> {
     const open = this.windows.findTrusted(event);
     if (Object.isNull(open))

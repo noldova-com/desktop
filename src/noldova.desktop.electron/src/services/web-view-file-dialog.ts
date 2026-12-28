@@ -42,7 +42,8 @@ export class WebViewFileDialog {
     const { canceled, filePaths } = await this.dialog.showOpenDialog(windowId, {
       properties: request.isMultiple ? [Resources.openFileProperty, Resources.multiSelectionsProperty] : [Resources.openFileProperty],
       ...extensions.length === 0 ? {} : {
-        filters: [{ name: Resources.pageFilesFilter, extensions: [...extensions] }, { name: Resources.allFilesFilter, extensions: [Resources.anyExtension] }]
+        filters: request.isSavedPage ? [{ name: Resources.savedPagesFilter, extensions: [...extensions] }]
+          : [{ name: Resources.pageFilesFilter, extensions: [...extensions] }, { name: Resources.allFilesFilter, extensions: [Resources.anyExtension] }]
       }
     });
     return canceled ? [] : filePaths;

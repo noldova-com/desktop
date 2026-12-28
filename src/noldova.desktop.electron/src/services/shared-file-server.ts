@@ -7,7 +7,7 @@
  */
 
 import { constants } from "node:fs";
-import { type FileHandle, open } from "node:fs/promises";
+import { open } from "node:fs/promises";
 
 import type { CustomScheme } from "electron";
 
@@ -20,6 +20,7 @@ import type { IWindowSession } from "../interfaces/i-window-session.js";
 import { CaughtFailure } from "../models/caught-failure.js";
 import { ErrorCode } from "../models/error-code.js";
 import { Resources } from "../resources.js";
+import { FileBody } from "./file-body.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class SharedFileServer {
@@ -64,7 +65,7 @@ export class SharedFileServer {
       return this.refuse(Resources.sharedFileChanged);
     }
     const mediaType = Resources.sharedImageTypes.includes(file.mediaType) ? file.mediaType : Resources.unknownMediaType;
-    return new Response(SharedFileServer.streamOf(handle),
+    return new Response(FileBody.streamOf(handle),
       { headers: { ...Resources.sharedFileHeaders, [Resources.contentTypeHeader]: mediaType, [Resources.contentLengthHeader]: String(stats.size) } });
   }
 
@@ -95,22 +96,6 @@ export class SharedFileServer {
       CaughtFailure.expect(error, JsonException);
       return this.refuseRequest(Resources.sharedFileGrantUnreadable);
     }
-  }
-
-  private static streamOf(handle: FileHandle): ReadableStream<Uint8Array> {
-    const chunks = handle.createReadStream()[Symbol.asyncIterator]();
-    return new ReadableStream<Uint8Array>({
-      pull: async controller => {
-        const next = await chunks.next();
-        if (next.done === true)
-          controller.close();
-        else
-          controller.enqueue(new Uint8Array(next.value));
-      },
-      cancel: async () => {
-        await chunks.return?.();
-      }
-    });
   }
 
   private refuseRequest(reason: string): false {

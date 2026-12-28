@@ -84,7 +84,7 @@ class SessionHostHarness implements AsyncDisposable {
   public readonly temporaryNotes: boolean[] = [];
   public isConnected: boolean = false;
 
-  public constructor(kept: string | null, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration()) {
+  public constructor(kept: string | null, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration(), localModule: string | null = null) {
     const folder = kept ?? "missing";
     this.profile = join(folder, "browser.workspace-1");
     this.downloads = downloads;
@@ -97,12 +97,13 @@ class SessionHostHarness implements AsyncDisposable {
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined, () => Promise.resolve([]), new SiteGate(),
       new WebViewProfiles(() => folder, new ProtectedStorage(this.storage, "linux"), "linux", t => this.logs.push(t)), t => this.temporaryNotes.push(t),
-      new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost());
+      new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule);
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
-    keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false, keepsClosedHistory: boolean = false): Promise<FakeWebView> {
-    const opened = await this.host.openAsync(1, "browser", SessionHostHarness.PANE, "workspace-1", null, rules?.toJson(),
+    keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false, keepsClosedHistory: boolean = false,
+    pane: JsonObject = SessionHostHarness.PANE): Promise<FakeWebView> {
+    const opened = await this.host.openAsync(1, "browser", pane, "workspace-1", null, rules?.toJson(),
       new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh, keepsClosedHistory).toJson());
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
@@ -457,6 +458,332 @@ export class WebViewHostTests {
       Assert.areEqual("systemPermission", WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "RequestRefused")
         .map(t => WebViewHostTests.details(t)["request"]).join(","));
     });
+  }
+
+  @TestMethod
+  @TestData(true, false, false)
+  @TestData(false, false, false)
+  @TestData(true, true, false)
+  @TestData(true, true, true)
+  public async servesOnlyTheOfferedFileToItsTabUntilCleared(exists: boolean, restart: boolean, stopped: boolean): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const file = join(folder, "Trip.html");
+      if (exists)
+        await writeFile(file, "trip");
+      const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
+      await using harness = new SessionHostHarness(restart ? folder : null, WebViewHostTests.createDownloads(), declaration, "browser");
+      const web = { address: "https://example.com/", isStartup: false };
+      Assert.areEqual(web, harness.host.deliverLink(1, web));
+      const [first, link] = harness.host.deliverLinks(1, [web, { address: pathToFileURL(file).href, isStartup: false }]);
+      Assert.areEqual(web, first);
+      if (Object.isUndefined(link))
+        throw new Error("Expected a saved page.");
+      const pane = { name: "browser.pane", instance: link.instance ?? null };
+      const guest = await harness.openAsync(restart ? "tab-1" : null, undefined, undefined, false, null, false, false, pane);
+      if (!exists)
+        guest.contents.loadFailure = new Error("File missing");
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
+      await harness.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
+      const url = guest.contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
+      if (Object.isUndefined(url))
+        throw new Error("Expected a file navigation.");
+      guest.contents.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
+      const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+      const request = { id: 17, url, webContentsId: guest.contents.id, resourceType: "mainFrame", method: "GET" };
+      Assert.isFalse(await session.requestAsync({ ...request, webContentsId: -1 }));
+      Assert.isTrue(await session.requestAsync(request));
+      const answer = await session.answerHeadersAsync(request);
+      const headers = answer?.requestHeaders;
+      if (Object.isUndefined(headers))
+        throw new Error("Expected a request ticket.");
+      const readAsync = (): Promise<globalThis.Response> => session.servePageAsync(new Request(url, { headers }));
+      const response = await readAsync();
+      Assert.areEqual(exists ? 200 : 404, response.status);
+      Assert.areEqual(exists ? "trip" : Resources.missingPageBody, await response.text());
+      Assert.isTrue(await session.receiveAsync(request));
+      guest.contents.show(url);
+      guest.contents.emit("did-stop-loading");
+      Assert.areEqual(!exists, harness.shown.some(t => t.includes("LoadFailed")));
+      session.endRequest(guest.contents.id, request.id);
+      const relay = await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.Send, "1",
+        { method: "Page.captureScreenshot", params: {}, timeoutMilliseconds: 1000 }));
+      Assert.areEqual("NotAllowed", relay.failure?.kind);
+      Assert.isFalse(session.askPermission(guest.contents.id, "fullscreen"));
+      Assert.areEqual(404, (await readAsync()).status);
+      Assert.areEqual(404, (await session.servePageAsync(new Request(`${Resources.savedPageScheme}://other/Trip.html`))).status);
+      Assert.isFalse(JSON.stringify(harness.shown).includes(folder));
+      if (exists && !stopped) {
+        guest.contents.showInPage(url + "#map");
+        await harness.host.actAsync(1, "browser", "1", WebViewAction.Back);
+        Assert.isTrue(guest.contents.calls.includes("back"));
+        const part = { ...request, id: 18, url: new URL("Trip_files/map.png", url).href, resourceType: "image",
+          frame: Object.assign(new FakeWebViewFrame(1), { url: url + "#map" }) };
+        Assert.isTrue(await session.requestAsync(part));
+        session.endRequest(guest.contents.id, part.id);
+        if (!restart) {
+          await session.requestAsync({ ...request, url: web.address, id: 20 });
+          Assert.isFalse(await session.requestAsync({ ...part, id: 19 }));
+          guest.contents.emit("render-process-gone", {}, { reason: "crashed" });
+        }
+      }
+      if (restart) {
+        if (stopped) {
+          await harness.host.actAsync(1, "browser", "1", WebViewAction.Reload);
+          await harness.host.actAsync(1, "browser", "1", WebViewAction.Stop);
+        }
+        harness.host.closeWindow(1);
+        await harness.settleAsync();
+        Assert.areEqual(1, await harness.filesAsync());
+        await using next = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration, "browser");
+        const restored = await next.openAsync("tab-1", undefined, undefined, false, null, false, false, pane);
+        const control = await next.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetControlled, "1", true));
+        Assert.isFalse(Object.isNull(control.failure));
+        await next.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
+        await next.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
+        Assert.isTrue(restored.contents.url.startsWith(`${Resources.savedPageScheme}:`));
+        Assert.isFalse(restored.contents.url === url);
+        Assert.areEqual(stopped ? "" : "#map", new URL(restored.contents.url).hash);
+        if (!stopped) {
+          const hosts = restored.contents.history.map(t => new URL(t).host);
+          Assert.areEqual(2, hosts.length);
+          Assert.areEqual(2, new Set(hosts).size);
+        }
+        next.host.close(1, "browser", "1");
+        await next.settleAsync();
+        Assert.areEqual(0, await next.filesAsync());
+        return;
+      }
+      await harness.removeAsync({ profileKey: "workspace-1", entries: { addresses: [link.address] } });
+      Assert.isFalse(await session.receiveAsync({ ...request, id: 18 }));
+      Assert.isFalse(await session.sendHeadersAsync(request));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(false, true)
+  @TestData(true, true)
+  public async keepsWebHistoryButNeverFileAccessWhenCopyingOrReopening(closed: boolean, behind: boolean): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
+    const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
+    const link = harness.host.deliverLink(1, { address, isStartup: true });
+    const source = await harness.openAsync(null, undefined, undefined, true, null, false, true, { name: "browser.pane", instance: link.instance ?? null });
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
+    await harness.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
+    const original = source.contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
+    if (Object.isUndefined(original))
+      throw new Error("Expected a file navigation.");
+    source.contents.show(original);
+    const site = "https://example.com/";
+    if (behind) {
+      await harness.host.navigateAsync(1, "browser", "1", site, false, true, false, true);
+      source.contents.show(site);
+    }
+    if (closed)
+      harness.host.close(1, "browser", "1");
+    const copy = await harness.openAsync(null, undefined, undefined, false, "1");
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "2", []));
+    await harness.host.navigateAsync(1, "browser", "2", behind ? site : link.address, true, true, false, true);
+    const url = copy.contents.readHistoryEntry(behind ? -1 : 0);
+    if (Object.isNull(url))
+      throw new Error("Expected a file entry.");
+    Assert.isTrue(url.startsWith(`${Resources.savedPageScheme}:`));
+    Assert.isFalse(original === url);
+    Assert.areEqual(behind ? site : url, copy.contents.url);
+    if (behind)
+      await harness.host.actAsync(1, "browser", "2", WebViewAction.Back);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    copy.contents.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
+    const request = { id: 1, url, resourceType: "mainFrame", webContentsId: copy.contents.id, method: "GET" };
+    const next = (await session.answerRequestAsync(request)).redirectURL ?? url;
+    if (behind)
+      Assert.isTrue(await session.requestAsync({ ...request, url: next }));
+    const headers = (await session.answerHeadersAsync({ ...request, url: next }))?.requestHeaders;
+    if (Object.isUndefined(headers))
+      throw new Error("Expected a ticket for the notice.");
+    const response = await session.servePageAsync(new Request(next, { headers }));
+    Assert.areEqual(404, response.status);
+    copy.contents.show(next);
+    copy.contents.emit("did-stop-loading");
+    Assert.isTrue(harness.shown.some(t => t.startsWith("2 LoadFailed") && t.includes(Resources.closedPageFailure)));
+  }
+
+  @TestMethod
+  @TestData(WebViewAction.Reload, false)
+  @TestData(WebViewAction.Reload, true)
+  @TestData(WebViewAction.Back, false)
+  public async opensAFileUnderAFreshAddressForEachHistoryMove(action: WebViewAction, stopped: boolean): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
+    const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
+    const link = harness.host.deliverLink(1, { address, isStartup: true });
+    const guest = await harness.openAsync(null, undefined, undefined, false, null, false, false, { name: "browser.pane", instance: link.instance ?? null });
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
+    await harness.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
+    const url = guest.contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
+    if (Object.isUndefined(url))
+      throw new Error("Expected a file navigation.");
+    const start = { url, isMainFrame: true, isSameDocument: false };
+    guest.contents.emit("did-start-navigation", start);
+    harness.host.zoom(1, "browser", "1", { usual: 1, hosts: {} });
+    guest.contents.show(url);
+    harness.host.zoom(1, "browser", "1", 1.5);
+    if (stopped) {
+      await harness.host.actAsync(1, "browser", "1", WebViewAction.Reload);
+      await harness.host.actAsync(1, "browser", "1", WebViewAction.Stop);
+    }
+    if (action === WebViewAction.Back)
+      guest.contents.show("https://example.com/");
+    await harness.host.actAsync(1, "browser", "1", action);
+    guest.contents.emit("did-start-navigation", start);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const request = { id: 18, url, webContentsId: guest.contents.id, resourceType: "mainFrame", method: "GET" };
+    const redirect = await session.answerRequestAsync(request);
+    const next = redirect.redirectURL;
+    if (Object.isUndefined(next))
+      throw new Error("Expected a fresh address for the saved page.");
+    Assert.isFalse(next === url);
+    Assert.isTrue(await session.requestAsync({ ...request, url: next, id: 19 }));
+    Assert.isFalse(await session.requestAsync(request));
+    Assert.isFalse(await session.sendHeadersAsync({ ...request, url: next, id: 19 }));
+    guest.contents.show(next);
+    if (action === WebViewAction.Reload)
+      Assert.areEqual(1.5, harness.host.zoom(1, "browser", "1", null));
+  }
+
+  @TestMethod
+  public async givesEachFileTimeAsTwentyTabsOpenButLetsAnUnrelatedOfferExpire(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
+    const files = Array.from({ length: 20 }, (_, index) => ({ address: pathToFileURL(join(tmpdir(), `Trip${index}.html`)).href, isStartup: index === 0 }));
+    const links = harness.host.deliverLinks(1, files);
+    const other = harness.host.deliverLink(1, { address: pathToFileURL(join(tmpdir(), "Other.html")).href, isStartup: false });
+    Assert.areEqual(20, new Set(links.map(t => t.instance)).size);
+    for (const [index, link] of [...links, other].entries()) {
+      harness.engine.clock.advance(2_000);
+      await harness.openAsync(null, undefined, undefined, false, null, false, false, { name: "browser.pane", instance: link.instance ?? null });
+      const answer = await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetControlled, String(index + 1), true));
+      Assert.areEqual(link === other, Object.isNull(answer.failure));
+    }
+  }
+
+  @TestMethod
+  @TestData("all", true)
+  @TestData("profile", true)
+  @TestData("match", true)
+  @TestData("other", false)
+  @TestData("another-profile", false)
+  public async clearsOnlyMatchingFilesThatAreWaitingForTheirTab(way: string, cleared: boolean): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
+    const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
+    const link = harness.host.deliverLink(1, { address, isStartup: false });
+    if (way === "all")
+      await harness.removeAsync();
+    else if (way === "profile")
+      await harness.clearAsync();
+    else if (way === "another-profile")
+      await harness.removeAsync("other");
+    else
+      await harness.removeAsync({ profileKey: "workspace-1", entries: { addresses: [way === "match" ? link.address : "file:///Other.html"] } });
+    await harness.openAsync(null, undefined, undefined, false, null, false, false, { name: "browser.pane", instance: link.instance ?? null });
+    const answer = await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetControlled, "1", true));
+    Assert.areEqual(cleared, Object.isNull(answer.failure));
+  }
+
+  @TestMethod
+  public async reportsAnInvalidSavedPageProfileOnceAndStillOpensOrdinaryViews(): Promise<void> {
+    for (const module of [null, "browser"]) {
+      const environment = new FakeMainProcessEnvironment("linux");
+      environment.localAddressModule = module;
+      environment.webViews = new Map([["browser", WebViewDeclaration.fromJson({ savedPageProfile: "invalid profile" })]]);
+      const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), environment);
+      for (const instance of ["first", "second"])
+        Assert.isFalse(Object.isNull(await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance })));
+      const lines = MainProcessStartFixture.readErrors(environment, "The savedPageProfile of browser is invalid, so saved pages are off.");
+      Assert.areEqual(Object.isNull(module) ? 0 : 1, lines.length);
+    }
+  }
+
+  @TestMethod
+  public async reportsTheWrongSavedPageProfileOnceOnlyInTheDesignatedBrowser(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "links" });
+    for (const module of [null, "browser"]) {
+      await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, module);
+      for (const name of ["First.html", "Second.html"]) {
+        const address = pathToFileURL(join(tmpdir(), name)).href;
+        const { instance } = harness.host.deliverLink(1, { address, isStartup: false });
+        Assert.isFalse(Object.isNull(await harness.host.openAsync(1, "browser", { name: "browser.pane", instance }, "workspace-1")));
+      }
+      const lines = harness.logs.filter(t => t.includes("opens saved pages"));
+      Assert.areEqual(Object.isNull(module) ? 0 : 1, lines.length);
+      if (!Object.isNull(module))
+        Assert.areEqual("The module browser opens saved pages in profile links, so profile workspace-1 could not open one.", lines[0]);
+    }
+  }
+
+  @TestMethod
+  public async picksOneSavedPageInTheFocusedBrowserWindowAndDropsALateSelection(): Promise<void> {
+    const fake = new FakeElectron();
+    fake.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([true, true]), listen: () => undefined };
+    const environment = new FakeMainProcessEnvironment("linux");
+    const browser = WebViewDeclaration.fromJson({ ...WebViewHostTests.DECLARATION.toJson(), savedPageProfile: "links" });
+    environment.webViews = new Map([["browser", browser], ["notes", new WebViewDeclaration()]]);
+    environment.localAddressModule = "browser";
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), fake, new FakeDeviceIdentity(), environment);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "links");
+    await WebViewHostTests.openAsync(electron, { name: "notes.pane" }, "workspace-1", "notes");
+    await WebViewHostTests.openAsync(electron, { name: "browser.pane", instance: "other" }, "other");
+    const file = join(process.cwd(), "private", "Picked.html");
+    const choose = async (): Promise<unknown> => electron.ipcMain.invoke("desktop:chooseBrowserFile", event, "browser", "1", file);
+    window.isFocusedNow = false;
+    Assert.isNull(await choose());
+    window.isFocusedNow = true;
+    Assert.isNull(await electron.ipcMain.invoke("desktop:chooseBrowserFile", { sender: event.sender, senderFrame: null }, "browser", "1"));
+    Assert.isNull(await electron.ipcMain.invoke("desktop:chooseBrowserFile", event, "browser", "missing"));
+    Assert.isNull(await electron.ipcMain.invoke("desktop:chooseBrowserFile", event, "notes", "2"));
+    Assert.isNull(await electron.ipcMain.invoke("desktop:chooseBrowserFile", event, "browser", "3"));
+    Assert.areEqual(0, electron.dialog.openDialogs.length);
+    const pickAsync = async (path: string, canceled: boolean = false, reload: boolean = false): Promise<unknown> => {
+      const index = electron.dialog.openDialogs.length;
+      const pending = choose();
+      await Condition.waitAsync(() => electron.dialog.openDialogs.length > index);
+      const dialog = electron.dialog.openDialogs[index];
+      Assert.areEqual(window.id, dialog?.windowId);
+      Assert.isFalse(JSON.stringify(dialog?.options).includes("defaultPath"));
+      Assert.areEqual(JSON.stringify([{ name: "Saved web pages", extensions: ["html", "htm", "xhtml"] }]), JSON.stringify(dialog?.options.filters));
+      Assert.isNull(await choose());
+      Assert.areEqual(index + 1, electron.dialog.openDialogs.length);
+      if (reload)
+        window.webContents.startLoading(MainProcessStartFixture.settings("linux").windowUrl);
+      dialog?.answer({ canceled, filePaths: [path] });
+      return pending;
+    };
+    const before = electron.dialog.boxes.length;
+    Assert.isNull(await pickAsync(file, true));
+    Assert.areEqual(before, electron.dialog.boxes.length);
+    electron.dialog.answers.push(0);
+    Assert.isNull(await pickAsync(file + ".txt"));
+    const notice = electron.dialog.boxes[before];
+    Assert.areEqual(window.id, notice?.windowId);
+    Assert.areEqual("Can't open this file", notice?.options.message);
+    Assert.areEqual("Choose an .html, .htm or .xhtml file on this computer.", notice?.options.detail);
+    Assert.isFalse(JSON.stringify(notice).includes("private"));
+    const first = JsonReader.fromValue(await pickAsync(file));
+    const second = JsonReader.fromValue(await pickAsync(file));
+    Assert.areEqual("file:///Picked.html", first.readString("address"));
+    Assert.isFalse(first.readBoolean("isStartup"));
+    Assert.isFalse(first.readString("instance") === second.readString("instance"));
+    Assert.isFalse(JSON.stringify(first.toJson()).includes("private"));
+    Assert.isNull(await pickAsync(file, false, true));
   }
 
   @TestMethod

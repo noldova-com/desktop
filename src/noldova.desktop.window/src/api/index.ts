@@ -55,6 +55,7 @@ export type { IWebViewFindOptions } from "../app/interfaces/i-web-view-find-opti
 export type { IWebViewFound } from "../app/interfaces/i-web-view-found.js";
 export type { IWebViewLink } from "../app/interfaces/i-web-view-link.js";
 export type { IWebViewPoint } from "../app/interfaces/i-web-view-point.js";
+export type { IBrowserFile } from "../app/interfaces/i-browser-file.js";
 export type { IWebViewHandle } from "../app/interfaces/i-web-view-handle.js";
 export type { IWebViewLayer } from "../app/interfaces/i-web-view-layer.js";
 export type { IWebViewNavigateOptions } from "../app/interfaces/i-web-view-navigate-options.js";

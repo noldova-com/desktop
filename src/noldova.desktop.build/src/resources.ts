@@ -16,6 +16,7 @@ export class Resources {
   public static readonly installCommand: string = "install";
   public static readonly startCommand: string = "start";
   public static readonly desktopToolsCommand: string = "desktop-tools";
+  public static readonly bundleCommand: string = "bundle";
   public static readonly packageCommand: string = "package";
   public static readonly packageSmokeCommand: string = "package-smoke";
   public static readonly listTargetsCommand: string = "list-targets";
@@ -34,6 +35,7 @@ export class Resources {
     Resources.buildCommand,
     Resources.startCommand,
     Resources.desktopToolsCommand,
+    Resources.bundleCommand,
     Resources.packageCommand,
     Resources.packageSmokeCommand,
     Resources.listTargetsCommand,
@@ -181,7 +183,10 @@ export class Resources {
   public static readonly browserInstallerSegments: readonly string[] = ["assets", "installer", "browser.nsh"];
   public static readonly browserSchemes: readonly string[] = ["http", "https"];
   public static readonly browserRole: string = "Viewer";
-  public static readonly browserMimeTypes: string = "x-scheme-handler/http;x-scheme-handler/https;";
+  public static readonly browserFileTypes: readonly string[] = ["public.html", "public.xhtml"];
+  public static readonly browserFileTypeName: string = "Web page";
+  public static readonly browserFileRank: string = "Alternate";
+  public static readonly browserMimeTypes: string = "x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;";
   public static readonly browserArguments: readonly string[] = ["--open-web-link", "--"];
   public static readonly installerIncludeSegments: readonly string[] = ["assets", "installer", "installer.nsh"];
   public static readonly entitlementsSegments: readonly string[] = ["assets", "macos", "entitlements.plist"];
@@ -794,6 +799,11 @@ export class Resources {
   public static readonly bundleAddressesPlugin: string = "module-addresses";
   public static readonly bundleStacksPlace: string = "noldova:source-stacks";
   public static readonly bundleBanner: string = `import "${Resources.bundleStacksPlace}";`;
+  public static readonly bundleUsage: string = `Usage: ${Resources.commandName} ${Resources.bundleCommand}\n`;
+  public static readonly unbundledPackagesField: string = "unbundledPackages";
+  public static readonly bundleStagePrefix: string = ".noldova-bundle-";
+  public static readonly bundleReplacedFolder: string = "replaced";
+  public static readonly bundleNested: string = `it is installed inside another package, and only the packages at the top of ${Resources.nodeModulesFolder} are bundled`;
   public static readonly bundleNoEntries: string = "its package.json names no exports, so other code may import any of its files";
   public static readonly unpackedNoneVerified: string = "The package's configuration keeps no named file outside app.asar.";
   public static readonly statusWindowField: string = "window";
@@ -1025,6 +1035,8 @@ export class Resources {
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
   public static readonly videoButtonField: string = "videoButton";
+  public static readonly savedPageProfileField: string = "savedPageProfile";
+  public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly securityKeysField: string = "securityKeys";
   public static readonly permissionsField: string = "permissions";
   public static readonly filterField: string = "filter";
@@ -1295,7 +1307,7 @@ export class Resources {
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security", "Debugger"];
   public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField, Resources.historyField, Resources.videoButtonField,
-    Resources.securityKeysField];
+    Resources.securityKeysField, Resources.savedPageProfileField];
   public static readonly webViewBrowserFields: readonly string[] = [Resources.nameField, Resources.versionField];
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
@@ -1310,7 +1322,7 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField}, ${Resources.permissionsField}, ${Resources.historyField}, ${Resources.videoButtonField} and ${Resources.securityKeysField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField}, ${Resources.permissionsField}, ${Resources.historyField}, ${Resources.videoButtonField}, ${Resources.securityKeysField} and ${Resources.savedPageProfileField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
@@ -1321,6 +1333,7 @@ export class Resources {
   public static readonly webViewBrowserVersionInvalid: string = `must give ${Resources.browserField}.${Resources.versionField} numbers and dots only, such as 1.2.3`;
   public static readonly webViewHistoryNotBoolean: string = `must say ${Resources.historyField} as true or false`;
   public static readonly webViewVideoButtonNotBoolean: string = `must say ${Resources.videoButtonField} as true or false`;
+  public static readonly savedPageProfileInvalid: string = `must give a valid profile key for ${Resources.savedPageProfileField}`;
   public static readonly webViewSecurityKeysNotBoolean: string = `must say ${Resources.securityKeysField} as true or false`;
   public static readonly webViewFileUploadsNotBoolean: string = `must say ${Resources.fileUploadsField} as true or false`;
   public static readonly webViewPermissions: readonly string[] = ["Camera", "Microphone", "ClipboardRead"];
@@ -2184,6 +2197,10 @@ export class Resources {
   public static readonly rootVersionPattern: RegExp = /^\d+\.\d+\.\d+(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
   public static readonly rootVersionInvalid: string = "The root package.json must declare a version of the form major.minor.patch, with an optional prerelease such as -rc.1.";
   public static readonly rootProtocolVersionInvalid: string = "The root package.json's desktop.protocolVersion must be a positive whole number.";
+  public static readonly rootUnbundledPackagesInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} must be a list of the names of the packages that may stay unbundled.`;
+  public static readonly bundleStacksExist: string = `The app's folder already holds ${Resources.sourceStacksFile}, so its packages were bundled before, or the file is the app's own; nothing was changed. `
+    + "To bundle again, remove that file and the app's installed packages, then install and build the app.";
+  public static readonly bundleNothingInstalled: string = `The app's ${Resources.nodeModulesFolder} holds no code of an ${Resources.noldovaScope} package, so there is nothing to bundle; install and build the app first.`;
   public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name, or ${Resources.trayIconSetting}, to its default in this app.`;
   public static readonly rootModulesPrefixInvalid: string = "The root package.json's desktop.modulePackagePrefix must be a scope and a slash, then optionally a name ending in - or ., such as @example/ or @example/app.";
   public static readonly productAboutField: string = "about";
@@ -2679,6 +2696,26 @@ export class Resources {
     return packages.filter(t => t.before > 0).map(t => Object.isNull(t.reason)
       ? `Bundled ${t.name}: ${t.before} code files are now ${t.after}.\n`
       : `Left ${t.name}'s ${t.before} code files as they are: ${t.reason}.\n`).join(String.empty);
+  }
+
+  public static formatBundleLinked(places: readonly string[]): string {
+    return `These places in the app are links or lie behind one, so bundling would change files outside its own ${Resources.nodeModulesFolder}; nothing was changed: ${places.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatBundleNotPutBack(places: readonly string[], kept: string | null, error: unknown): string {
+    return `The bundled packages couldn't be put in place (${String(error)}), and these places couldn't be put back as they were: ${places.join(Resources.listSeparator)}. `
+      + (Object.isNull(kept) ? `Every package is back; remove ${Resources.sourceStacksFile}.`
+        : `The packages that belong there are kept in ${kept}; move them back, or remove ${Resources.nodeModulesFolder} and ${Resources.sourceStacksFile}, then install and build the app again.`);
+  }
+
+  public static formatBundleUnnamed(names: readonly string[]): string {
+    return `These packages stay unbundled, for the reasons above, and the root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} doesn't name them: `
+      + `${names.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatBundleUnmatched(names: readonly string[]): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} names packages that weren't left unbundled, since each was bundled, holds no code, or isn't installed though this system should have it: `
+      + `${names.join(Resources.listSeparator)}.`;
   }
 
   public static formatBundleEntriesMissing(files: readonly string[]): string {

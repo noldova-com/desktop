@@ -10,6 +10,7 @@ import type { Type } from "@angular/core";
 import type { WebViewDownloads, WebViewEvent, WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer, WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
+import type { IBrowserFile } from "./i-browser-file.js";
 import type { IWebViewFindOptions } from "./i-web-view-find-options.js";
 import type { IWebViewFound } from "./i-web-view-found.js";
 import type { IWebViewLink } from "./i-web-view-link.js";
@@ -31,6 +32,7 @@ export interface IWebViewHandle {
   navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation>;
   goBackAsync(): Promise<WebViewNavigation>;
   goForwardAsync(): Promise<WebViewNavigation>;
+  chooseBrowserFileAsync?(): Promise<IBrowserFile | null>;
   reloadAsync(): Promise<WebViewNavigation>;
   stopAsync(): Promise<WebViewNavigation>;
   leaveFullScreenAsync(): Promise<void>;

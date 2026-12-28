@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import "@noldova/context.core";
@@ -5694,7 +5697,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("false,false,false,false,false,false,false,false,true,false,false,true", results.join(","));
     Assert.areEqual(1, harness.popUps.length);
-    Assert.areEqual(first, harness.popUps[0]);
+    Assert.isTrue(first === harness.popUps[0]);
   }
 
   @TestMethod
@@ -10007,6 +10010,40 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false, "127.0.0.1", "Refused", "undefined", "restore 1 https://example.com/a state a https://example.com/b state b")
+  @TestData(true, "127.0.0.1", "Refused", "Started", "load https://older.example/")
+  @TestData(false, "93.184.216.35", "Started", "undefined", "load https://example.org/typed")
+  @TestData(true, "93.184.216.35", "Started", "Started", "load https://example.org/typed")
+  public async keepsAnOpeningRequestThatArrivesAtAnAddressesSecondCheckWithTheKeptSession(hasOlder: boolean, second: string, typedKind: string, olderKind: string, calls: string): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    const [first, last] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.addresses.set("older.example", ["93.184.216.36"]);
+    harness.session.lookups.set("example.org", first.promise);
+    harness.open.setAllowedOrigins([], true);
+    const contents = OpenWebViewTests.rendererless();
+
+    const older = hasOlder ? harness.open.navigateAsync("https://older.example/") : null;
+    const typed = harness.open.navigateAsync("https://example.org/typed");
+    const binding = harness.open.bindAsync(contents, true);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("example.org"));
+    harness.session.lookups.set("example.org", last.promise);
+    first.resolve(["93.184.216.35"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.filter(t => t === "example.org").length > 1);
+    const opened = harness.open.navigateAsync("https://example.com/home", true);
+    await OpenWebViewTests.drainAsync();
+    const callsBefore = contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).join(",");
+    last.resolve([second]);
+    const answers = [await typed, await older, await opened];
+    await binding;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(String.empty, callsBefore);
+    Assert.areEqual(`${typedKind},${olderKind},Started`, answers.map(t => String(t?.["kind"])).join(","));
+    Assert.areEqual(calls, contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).join(","));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async refusesTheOnlyAddressAskedBeforeThePageCameAndLoadsNothingWhenItMayNotOpenASavedOneEither(hasSession: boolean): Promise<void> {
@@ -11685,6 +11722,84 @@ export class OpenWebViewTests {
     }
 
     Assert.areEqual(["empty 0", "empty 0", "crashed 0", "answers 1"].map(t => `${t} load https://example.com/b false`).join("|"), results.join("|"));
+  }
+
+  @TestMethod
+  @TestData(0)
+  @TestData(1)
+  public async restoresOnlyOneFileNameEvenIfHistoryContainsAnother(index: number): Promise<void> {
+    const entries = ["file:///Trip.html", "file:///Other.html"].map(url => ({ url, title: url }));
+    const saved = new WebViewSavedSession(new WebViewHistory(entries, index), null);
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved);
+    harness.open.setAllowedOrigins([], true);
+    const contents = OpenWebViewTests.rendererless();
+    const binding = harness.open.bindAsync(contents, true);
+    await harness.open.navigateAsync(index === 0 ? "file:///Trip.html" : "file:///Other.html", true, undefined, false, false, true);
+    await binding;
+    await OpenWebViewTests.drainAsync();
+    Assert.areEqual("about:blank", contents.history[1]);
+    Assert.isTrue(harness.open.savedPage?.isClosed === true);
+    Assert.areEqual(contents.history[index], contents.getURL());
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async wakesAFileInItsSectionUnderANewAddress(cleared: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, true, undefined, true).startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.open.offerFile(pathToFileURL(join(tmpdir(), "Trip.html")).href);
+    await harness.open.navigateAsync("file:///Trip.html", false, undefined, true, false, true);
+    const file = harness.open.savedPage;
+    if (Object.isNull(file))
+      throw new Error("Expected a file.");
+    harness.contents.show(file.access.address);
+    harness.contents.showInPage(file.access.address + "#map");
+    if (cleared)
+      harness.open.removeKept(WebViewSessionRemoval.ofAll(["file:///Trip.html"]));
+    await harness.open.keepAsync();
+    OpenWebViewTests.destroy(harness);
+    const fresh = OpenWebViewTests.rendererless();
+    await harness.open.bindAsync(fresh, true);
+    await OpenWebViewTests.drainAsync();
+    Assert.isFalse(harness.open.savedPage === file);
+    Assert.areEqual(cleared, harness.open.savedPage?.isClosed);
+    Assert.areEqual(harness.open.savedPage?.access.address + "#map", fresh.getURL());
+    Assert.areEqual(2, fresh.history.length);
+  }
+
+  @TestMethod
+  public async retriesAStalledFileAsANoticeAfterItsHistoryIsCleared(): Promise<void> {
+    const harness = await OpenWebViewTests.showStuckAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.open.offerFile(pathToFileURL(join(tmpdir(), "Trip.html")).href);
+    await harness.open.navigateAsync("file:///Trip.html", false, undefined, true, false, true);
+    const first = harness.open.savedPage;
+    if (Object.isNull(first))
+      throw new Error("Expected an opening.");
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    Assert.isTrue(harness.contents.calls.includes("end process"));
+    harness.open.removeKept(WebViewSessionRemoval.ofAll(["file:///Trip.html"]));
+    harness.contents.emit("render-process-gone", {}, { reason: "crashed" });
+    await OpenWebViewTests.drainAsync();
+    Assert.isTrue(harness.open.savedPage?.isClosed === true);
+    Assert.isFalse(first === harness.open.savedPage);
+  }
+
+  @TestMethod
+  public async refusesReloadWhenThePermissionToNavigateHasEnded(): Promise<void> {
+    const harness = await OpenWebViewTests.showStuckAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.open.offerFile(pathToFileURL(join(tmpdir(), "Trip.html")).href);
+    await harness.open.navigateAsync("file:///Trip.html", false, undefined, true, false, true);
+    const file = harness.open.savedPage;
+    if (Object.isNull(file))
+      throw new Error("Expected an opening.");
+    harness.contents.show(file.access.address);
+    harness.open.revokePublicNavigation();
+    await harness.open.actAsync(WebViewAction.Reload, undefined, true);
+    Assert.isFalse(harness.contents.calls.includes("reload"));
+    Assert.areEqual(file, harness.open.savedPage);
   }
 
   private static async showStuckAsync(): Promise<OpenWebViewHarness> {

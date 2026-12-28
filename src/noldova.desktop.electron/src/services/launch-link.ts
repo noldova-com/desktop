@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import { CommandLineResources } from "../command-line.resources.js";
 import { Resources } from "../resources.js";
+import { LaunchFile } from "./launch-file.js";
 
 export class LaunchLink {
   public readonly options: readonly string[];
@@ -39,12 +40,16 @@ export class LaunchLink {
 
     const addresses: string[] = [];
     for (const argument of argv.slice(index + 2)) {
-      const address = LaunchLink.validate(argument);
+      const address = LaunchLink.accept(argument);
       if (Object.isNull(address))
         return new LaunchLink(options, []);
       addresses.push(address);
     }
     return new LaunchLink(options, addresses);
+  }
+
+  public static accept(argument: string): string | null {
+    return LaunchLink.validate(argument) ?? LaunchFile.addressOf(argument);
   }
 
   public static validate(address: string): string | null {

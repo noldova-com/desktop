@@ -83,6 +83,16 @@ export class RootManifest {
     return new Map(Object.entries(desktop.readObject(Resources.settingDefaultsField).toJson()));
   }
 
+  public static async readUnbundledPackagesAsync(root: string): Promise<readonly string[]> {
+    try {
+      const desktop = RootManifest.readDesktop(JsonReader.parse(await readFile(path.join(root, Resources.packageManifestFileName), Resources.textEncoding)));
+      return Object.isNull(desktop) || !desktop.hasField(Resources.unbundledPackagesField) ? [] : desktop.readStringArray(Resources.unbundledPackagesField);
+    }
+    catch (error) {
+      throw new BuildException(Resources.rootUnbundledPackagesInvalid, new ExceptionOptions(error));
+    }
+  }
+
   public static parse(text: string): RootManifest {
     let manifest: JsonReader;
     try {

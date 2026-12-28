@@ -62,6 +62,9 @@ export class ModuleWebViews {
     const securityKeys = top.has(Resources.securityKeysField) ? top.get(Resources.securityKeysField) : false;
     if (!Object.isBoolean(securityKeys))
       throw fail(Resources.webViewSecurityKeysNotBoolean);
+    const savedPageProfile = top.get(Resources.savedPageProfileField);
+    if (top.has(Resources.savedPageProfileField) && (!Object.isString(savedPageProfile) || !Resources.profileKeyPattern.test(savedPageProfile)))
+      throw fail(Resources.savedPageProfileInvalid);
     const windows = {
       ...newWindows ? { newWindows } : {},
       ...popUps ? { popUps } : {},
@@ -69,6 +72,7 @@ export class ModuleWebViews {
       ...history ? { history } : {},
       ...videoButton ? { videoButton } : {},
       ...securityKeys ? { securityKeys } : {},
+      ...Object.isString(savedPageProfile) ? { savedPageProfile } : {},
       ...permissions.length > 0 ? { permissions } : {},
       ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readSwitches(top.get(Resources.filterField), Resources.webViewFilterFields, Resources.webViewFilterInvalid, fail) } : {},
       ...top.has(Resources.webViewPrivacyField) ? { privacy: ModuleWebViews.readPrivacy(top.get(Resources.webViewPrivacyField), fail) } : {},

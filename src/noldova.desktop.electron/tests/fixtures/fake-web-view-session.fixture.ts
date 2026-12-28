@@ -15,6 +15,7 @@ import { FakeWebViewStorageReader } from "./fake-web-view-storage-reader.fixture
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewSession implements IWebViewSession {
+  public servePageAsync: (request: Request) => Promise<Response> = () => Promise.reject(new Error("No saved page handler."));
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private permissionHandler: ((contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
     request: IWebViewPermissionRequest) => void) | null = null;
@@ -76,6 +77,10 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public onKeyAccounts(listener: Parameters<NonNullable<IWebViewSession["onKeyAccounts"]>>[0]): void {
     this.chooseAccount = listener;
+  }
+
+  public serveSavedPages(serve: (request: Request) => Promise<Response>): void {
+    this.servePageAsync = serve;
   }
 
   public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
@@ -208,6 +213,10 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public locateFolder(): string | null {
     return this.folder;
+  }
+
+  public answerRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
+    return new Promise(resolve => this.requestListener?.(request, resolve));
   }
 
   public requestAsync(request: IWebViewRequest): Promise<boolean> {

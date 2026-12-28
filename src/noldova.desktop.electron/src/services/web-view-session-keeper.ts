@@ -28,17 +28,23 @@ export class WebViewSessionKeeper {
   private isWaiting: boolean = false;
   private isChangedAgain: boolean = false;
 
-  public readonly saved: WebViewSavedSession | null;
+  private initial: WebViewSavedSession | null;
+  public readonly fileBinding: string | null;
   public readonly keepsFormText: boolean;
 
   public constructor(record: WebViewSessionRecord | null, saved: WebViewSavedSession | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    keepsFormText: boolean = !Object.isNull(record), readsAhead: boolean = keepsFormText) {
+    keepsFormText: boolean = !Object.isNull(record), readsAhead: boolean = keepsFormText, fileBinding: string | null = null) {
+    this.fileBinding = fileBinding;
     this.record = record;
-    this.saved = saved;
+    this.initial = saved;
     this.shown = saved;
     this.waitAsync = waitAsync;
     this.keepsFormText = keepsFormText;
     this.readsAhead = readsAhead;
+  }
+
+  public get saved(): WebViewSavedSession | null {
+    return this.initial;
   }
 
   public get name(): string | null {
@@ -93,6 +99,7 @@ export class WebViewSessionKeeper {
   }
 
   public clear(addresses: readonly string[], marks: readonly Buffer[] = [], bars: (address: string) => boolean = () => true): void {
+    this.initial = this.initial?.withoutFiles() ?? null;
     this.bars = [...this.bars, bars];
     this.search.add(marks);
     this.bar(addresses);

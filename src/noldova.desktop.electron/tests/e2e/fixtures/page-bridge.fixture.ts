@@ -37,7 +37,7 @@ export interface IPageBridge {
   showInFolder(path: string): Promise<unknown>;
   openFile(path: string): Promise<unknown>;
   copyImage(bytes: Uint8Array): Promise<boolean>;
-  openWebView(moduleId: string, pane: unknown, profileKey: string, name?: string | null): Promise<unknown>;
+  openWebView(moduleId: string, pane: unknown, profileKey: string, name?: string | null, downloads?: unknown, history?: unknown): Promise<unknown>;
   onWebViewEvent(listener: (event: unknown) => void): () => void;
   actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean>;
   openDeveloperTools(moduleId: string, view: string): Promise<boolean>;

@@ -29,11 +29,13 @@ export class WebViewSessionRemoval {
   }
 
   public static ofAll(addresses: readonly string[]): WebViewSessionRemoval {
-    return new WebViewSessionRemoval([], [...new Set(addresses)].filter(t => !Object.isNull(WebViewSessionRemoval.hostOf(t))));
+    return new WebViewSessionRemoval([], [...new Set(addresses)].filter(t => !Object.isNull(WebViewSessionRemoval.hostOf(t)) || URL.parse(t)?.protocol === Resources.fileProtocol));
   }
 
   public covers(address: string): boolean {
     const host = WebViewSessionRemoval.hostOf(address);
+    if (URL.parse(address)?.protocol === Resources.fileProtocol)
+      return this.addresses.includes(WebViewSessionRemoval.pageOf(address));
     return !Object.isNull(host) && (this.hosts.includes(host) || this.addresses.includes(WebViewSessionRemoval.pageOf(address)));
   }
 
