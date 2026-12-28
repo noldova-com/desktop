@@ -88,6 +88,7 @@ test.describe("over the whole window", () => {
     await using videos = await WebViewVideoFixture.openAsync(mainProcess);
     await videos.enlargeAsync();
     const fill = "position:fixed;inset:0;margin:0;border:0;padding:0;width:100vw;height:100vh;max-width:none;max-height:none";
+    const leave = "document.body.dispatchEvent(new PointerEvent(\"pointerout\", { bubbles: true }))";
     const player = "const player = document.createElement(\"div\"); document.body.append(player); globalThis.enter = () => player.requestFullscreen();";
     const dialog = `const dialog = document.createElement("dialog"); dialog.style = "${fill}"; globalThis.enter = () => dialog.showModal();`;
 
@@ -114,8 +115,11 @@ test.describe("over the whole window", () => {
       await videos.pressAsync();
       await videos.expectButtonAtAsync(60, 150, icon);
       await videos.openWithoutMoveAsync();
+      await videos.expectButtonAfterAsync(leave, icon);
     }).toPass({ timeout: 30_000 });
     await videos.expectButtonAsync(null);
+    await videos.expectButtonAtAsync(60, 150, icon);
+    await videos.expectButtonAfterAsync(leave, null);
     await videos.leaveFullScreenAsync();
     await videos.playLargeAsync();
     await videos.runAsync("globalThis.enter = () => video.requestFullscreen()");
