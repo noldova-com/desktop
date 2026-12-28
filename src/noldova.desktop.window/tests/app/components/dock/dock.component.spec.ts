@@ -135,21 +135,18 @@ describe("DockComponent", () => {
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)
       it.each([DockSide.Left, DockSide.Right, DockSide.Bottom])(`paints nothing behind a collapsed dock's strip while the window is faded, as the opacity changes, and the window's color otherwise, in the ${theme.id} theme in ${mode} mode: %s`, async side => {
-        AppearanceFixture.apply(theme, mode);
         const setOpacityAsync = async (opacity: number): Promise<void> => {
           bridge.responses.set("desktop.settings", {
             payload: new SettingsSnapshot([SettingsFixture.windowOpacity], [new SettingEntry(SettingsFixture.windowOpacity.name, opacity, true)]).toJson()
           });
           await TestBed.inject(SettingsService).loadAsync();
           fixture.detectChanges();
+          AppearanceFixture.apply(theme, mode);
         };
         const strip = (): string => getComputedStyle(DomFixture.present(query(".nol-dock-strip"))).backgroundColor;
         const collapsed = Layout.createDefault(registry).openView(LayoutFixture.terminal, registry);
         await renderAsync(side, collapsed.toggleDock(side));
-        const probe = document.createElement("div");
-        probe.style.backgroundColor = "var(--nol-window)";
-        DomFixture.host(fixture).append(probe);
-        const solid = getComputedStyle(probe).backgroundColor;
+        const solid = AppearanceFixture.readColor(theme, mode, "window");
         const seen: string[] = [];
 
         for (const opacity of [100, 95, 0, 100]) {
