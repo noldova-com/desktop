@@ -133,6 +133,7 @@ export class WebViewHost {
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
   private readonly fillScreen: (windowId: number, isFullScreen: boolean) => void;
+  private readonly whenStill: (windowId: number, run: () => void) => void;
   private readonly readWindowPlace: (windowId: number) => WebViewPoint | undefined;
   private readonly downloads: WebViewDownloadRegistry;
   private readonly filterCaller: IWebViewFilterCaller;
@@ -191,7 +192,7 @@ export class WebViewHost {
     deliver: (events: WebViewEvents) => void,
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
-    fillScreen: (windowId: number, isFullScreen: boolean) => void,
+    fillScreen: (windowId: number, isFullScreen: boolean) => void, whenStill: (windowId: number, run: () => void) => void,
     readWindowPlace: (windowId: number) => WebViewPoint | undefined,
     downloads: WebViewDownloadRegistry,
     filterCaller: IWebViewFilterCaller,
@@ -217,6 +218,7 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     this.fillScreen = fillScreen;
+    this.whenStill = whenStill;
     this.readWindowPlace = readWindowPlace;
     this.downloads = downloads;
     this.filterCaller = filterCaller;
@@ -1046,7 +1048,7 @@ export class WebViewHost {
       }
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
         open.askFullScreen(request);
-        callback(true);
+        this.whenStill(open.windowId, () => callback(true));
         return;
       }
       if (permission === Resources.copyPermission && !Object.isNull(open)) {

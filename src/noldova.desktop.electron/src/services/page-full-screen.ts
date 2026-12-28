@@ -17,6 +17,7 @@ export class PageFullScreen {
   private readonly bounds: WindowBoundsKeeper;
   private readonly isMac: boolean;
   private readonly moves: boolean[] = [];
+  private readonly waiting: (() => void)[] = [];
   private endPage: (() => void) | null = null;
   private refreshPages: () => void = () => undefined;
   private isFilled: boolean = false;
@@ -61,6 +62,13 @@ export class PageFullScreen {
       return false;
     this.endPage();
     return true;
+  }
+
+  public whenStill(run: () => void): void {
+    if (this.moves.length === 0)
+      run();
+    else
+      this.waiting.push(run);
   }
 
   private restore(): void {
@@ -115,6 +123,14 @@ export class PageFullScreen {
       return;
     this.moves.length = 0;
     this.bounds.release();
+    this.runWaiting();
+  }
+
+  private runWaiting(): void {
+    if (this.moves.length > 0)
+      return;
+    for (const run of this.waiting.splice(0))
+      run();
   }
 
   private refreshLater(): void {
@@ -126,6 +142,7 @@ export class PageFullScreen {
       contents.setZoomFactor(factor * Resources.refreshZoomStep);
       contents.setZoomFactor(factor);
       this.refreshPages();
+      this.runWaiting();
     });
   }
 }

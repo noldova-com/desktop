@@ -4582,7 +4582,7 @@ test.describe("web views", () => {
         await second.mouse.click(box.x + 50, box.y + 50);
         if (move === "leaves") {
           await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
-          await pressInFirstViewAsync(mainProcess, "Escape");
+          await readFirstViewAsync(mainProcess, "void document.exitFullscreen(); true");
         }
 
         await expect.poll(() => mainProcess.readWindowIdsAsync(), { timeout: 10_000 }).toEqual(ids);

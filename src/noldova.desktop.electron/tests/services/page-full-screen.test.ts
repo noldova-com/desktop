@@ -165,6 +165,37 @@ export class PageFullScreenTests {
   }
 
   @TestMethod
+  @TestData("linux", "", "first,second")
+  @TestData("darwin", "entered", ",first+second")
+  @TestData("darwin", "leave,entered,left", ",,,first+second")
+  @TestData("darwin", "leave,maximize", ",,first+second")
+  @TestData("darwin", "gone", ",")
+  public async runsWhatWaitsOnceMacosHasStoppedMovingTheWindowAndAtOnceElsewhereAsync(platform: string, steps: string, expected: string): Promise<void> {
+    const { window, full } = new FullScreenWindow(platform);
+    window.reportsFullScreen = false;
+    const ran: string[] = [];
+    full.enter(() => undefined);
+    full.whenStill(() => ran.push("first"));
+    const states = [ran.join("+")];
+    full.whenStill(() => ran.push("second"));
+    if (platform === "linux")
+      states.push(ran.slice(1).join("+"));
+
+    for (const step of steps.split(",").filter(t => t !== String.empty)) {
+      if (step === "leave")
+        full.leave();
+      else if (step === "gone")
+        window.destroy();
+      else
+        window.change(step === "entered" ? "enter-full-screen" : step === "left" ? "leave-full-screen" : step);
+      await setImmediate();
+      states.push(ran.join("+"));
+    }
+
+    Assert.areEqual(expected, states.join(","));
+  }
+
+  @TestMethod
   public leavesAWindowThePersonPutInFullScreenAsItIs(): void {
     const { window, full } = new FullScreenWindow("linux");
     window.isFullScreenNow = true;
