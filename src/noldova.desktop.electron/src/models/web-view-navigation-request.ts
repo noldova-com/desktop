@@ -14,6 +14,7 @@ export class WebViewNavigationRequest {
   private readonly answer: PromiseWithResolvers<JsonObject | null> = Promise.withResolvers();
   private isSettled: boolean = false;
   private refusal: JsonObject | null = null;
+  private own: JsonObject | null = null;
 
   public readonly url: string;
   public readonly isOpening: boolean;
@@ -21,14 +22,17 @@ export class WebViewNavigationRequest {
   public readonly ask: number;
   public readonly countsAsPress: boolean;
   public readonly controls: number | null;
+  public readonly showsAgain: boolean;
 
-  public constructor(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number, countsAsPress: boolean, controls: number | null) {
+  public constructor(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number, countsAsPress: boolean, controls: number | null,
+    showsAgain: boolean = false) {
     this.url = url;
     this.isOpening = isOpening;
     this.policy = policy;
     this.ask = ask;
     this.countsAsPress = countsAsPress;
     this.controls = controls;
+    this.showsAgain = showsAgain;
   }
 
   public get answered(): Promise<JsonObject | null> {
@@ -37,6 +41,14 @@ export class WebViewNavigationRequest {
 
   public get isWaiting(): boolean {
     return !this.isSettled && Object.isNull(this.refusal);
+  }
+
+  public noteOwn(answer: JsonObject | null): void {
+    this.own = answer;
+  }
+
+  public owns(answer: JsonObject | null): boolean {
+    return this.own === answer;
   }
 
   public refuse(refusal: JsonObject): void {

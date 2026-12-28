@@ -82,6 +82,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public focusedFrame: IWebViewMenuFrame | null = new FakeWebViewMenuFrame();
   public asks: number = 0;
   public onAsk: () => Promise<unknown> = () => Promise.resolve(0);
+  public onNavigate: (call: string) => void = () => undefined;
   public onLink: (code: string) => Promise<unknown> = () => Promise.resolve(false);
 
   public constructor(id: number) {
@@ -91,6 +92,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public loadURL(url: string, form: WebViewSentForm | null = null): Promise<void> {
     this.calls.push(`load ${url}${Object.isNull(form) ? String.empty : ` with ${form.contentType}`}`);
     this.begin();
+    this.onNavigate("load");
     return Object.isNull(this.loadFailure) ? Promise.resolve() : Promise.reject(this.loadFailure);
   }
 
@@ -181,6 +183,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public restoreHistoryAsync(history: WebViewHistory): Promise<void> {
     this.calls.push(`restore ${history.index} ${history.entries.map(t => `${t.url} ${t.pageState ?? String.empty}`).join(" ")}`);
     this.begin();
+    this.onNavigate("restore");
     return this.restoreAnswer().then(() => {
       this.url = this.restoredUrl ?? history.currentUrl ?? String.empty;
       this.history = history.entries.map(t => t.url);
@@ -190,10 +193,12 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public goBack(): void {
     this.calls.push("back");
+    this.onNavigate("back");
   }
 
   public goForward(): void {
     this.calls.push("forward");
+    this.onNavigate("forward");
   }
 
   public reload(): void {
@@ -201,6 +206,7 @@ export class FakeWebViewContents implements IWebViewContents {
     if (this.isFormPage)
       return;
     this.isReloading = true;
+    this.onNavigate("reload");
     queueMicrotask(() => {
       this.isReloading = false;
     });

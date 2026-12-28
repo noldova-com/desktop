@@ -408,7 +408,9 @@ export class Resources {
   public static readonly removeReason: string = "remove";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
   public static readonly navigationRequestEvent: string = "Page.frameRequestedNavigation";
-  public static readonly navigationStartEvents: readonly string[] = [Resources.navigationRequestEvent, "Page.frameStartedNavigating"];
+  public static readonly loadStartEvent: string = "Page.frameStartedNavigating";
+  public static readonly reloadNavigationTypes: readonly string[] = ["reload", "reloadBypassingCache"];
+  public static readonly navigationStartEvents: readonly string[] = [Resources.navigationRequestEvent, Resources.loadStartEvent];
   public static readonly interceptFileChooserMethod: string = "Page.setInterceptFileChooserDialog";
   public static readonly addScriptMethod: string = "Page.addScriptToEvaluateOnNewDocument";
   public static readonly sourceField: string = "source";
@@ -1040,6 +1042,7 @@ export class Resources {
   public static readonly fromPressField: string = "fromPress";
   public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly isProxiedField: string = "isProxied";
+  public static readonly loadField: string = "load";
   public static readonly permissionsField: string = "permissions";
   public static readonly canRememberField: string = "canRemember";
   public static readonly fromLinkField: string = "fromLink";

@@ -26,6 +26,14 @@ export class WebViewNavigationTests {
   }
 
   @TestMethod
+  public carriesTheNumberOfAStartedLoadAndRefusesAnyOther(): void {
+    Assert.areEqual("{\"kind\":\"Started\",\"load\":3}", JSON.stringify(WebViewNavigation.fromJson({ kind: "Started", load: 3 }).toJson()));
+    Assert.isNull(WebViewNavigation.fromJson({ kind: "Started" }).load);
+    for (const answer of [{ kind: "Started", load: 0 }, { kind: "NoHistory", load: 1 }, { kind: "Refused", origin: "https://example.net", load: 1 }])
+      Assert.areEqual("$.load", Assert.throws(() => WebViewNavigation.fromJson(answer), JsonException).path);
+  }
+
+  @TestMethod
   public carriesAnOriginAndAnUnreachableSiteOnlyForARefusal(): void {
     Assert.throws(() => new WebViewNavigation(WebViewNavigationKind.Refused), ArgumentException);
     Assert.throws(() => new WebViewNavigation(WebViewNavigationKind.Started, "https://example.net"), ArgumentException);
