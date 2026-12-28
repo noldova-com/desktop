@@ -61,6 +61,7 @@ import { UpdateSignatureCheck } from "./services/update-signature-check.js";
 import { ReadyProcessStarter } from "./services/ready-process-starter.js";
 import { ShipItProcess } from "./services/ship-it-process.js";
 import { SquirrelHandoff } from "./services/squirrel-handoff.js";
+import { TerminalRelaunch } from "./services/terminal-relaunch.js";
 import { UpdateCheckLock } from "./services/update-check-lock.js";
 import { UtilityProcessStarter } from "./services/utility-process-starter.js";
 
@@ -184,7 +185,7 @@ await MainProcess.startAsync(
     startDetached: (path, args, onFailure) => programs.startDetached(path, args, process.env, onFailure),
     startDetachedAsync: (path, args, environment, folder) => programs.startDetachedAsync(path, args, environment, folder),
     startApartAsync: async (path, args, environment) => {
-      await new UtilityProcessStarter(utilityProcess, process.env, process.cwd()).startAsync(path, args, environment, devNull);
+      await TerminalRelaunch.createWindowsStarter(utilityProcess, process.env, process.cwd()).startAsync(path, args, environment, devNull);
     },
     endProcess: t => process.kill(t, Resources.killSignal),
     probeProcess: t => process.kill(t, Resources.probeSignal),

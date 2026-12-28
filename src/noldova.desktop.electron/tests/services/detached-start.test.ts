@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -15,10 +16,39 @@ import { DetachedStart, DetachedStartReply, DetachedStartRequest } from "@noldov
 import { FolderCreation, type IProcessStarter, LaunchStartFailedException } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { ElectronMainFixture } from "../fixtures/electron-main.fixture.js";
 import { FakeParentPort } from "../fixtures/fake-parent-port.fixture.js";
+import { PlatformFixture } from "../fixtures/platform.fixture.js";
 
 @TestClass
 export class DetachedStartTests {
+  @PlatformFixture.windowsOnly()
+  @TestMethod
+  public opensTheRequestedFileInAVisibleWindowOnWindows(): Promise<void> {
+    return DetachedStartTests.runInFolderAsync(async folder => {
+      const entry = fileURLToPath(new URL("../fixtures/detached-window.fixture.js", import.meta.url));
+      const page = path.join(folder, "My trip.html");
+      const result = path.join(folder, "result.txt");
+      await writeFile(page, "<title>Trip to the lake</title>");
+      const port = new FakeParentPort();
+      const environment: NodeJS.ProcessEnv = { ...process.env, ELECTRON_NO_ATTACH_CONSOLE: "1" };
+      delete environment["ELECTRON_RUN_AS_NODE"];
+      const request = new DetachedStartRequest(ElectronMainFixture.findElectron(),
+        [entry, `--user-data-dir=${folder}`, page, result], path.join(folder, "start.log"), environment, false);
+
+      await DetachedStart.runAsync(request.toJson(), port);
+      const processId = DetachedStartReply.fromJson(port.messages[0]).requireProcessId();
+      try {
+        await Condition.waitAsync(() => !ElectronMainFixture.isRunning(processId));
+      }
+      finally {
+        if (ElectronMainFixture.isRunning(processId))
+          process.kill(processId);
+      }
+      Assert.areEqual("Trip to the lake", await readFile(result, "utf8"));
+    });
+  }
+
   @TestMethod
   public startsTheRequestedProgramAndRepliesWithItsProcess(): Promise<void> {
     return DetachedStartTests.runInFolderAsync(async folder => {

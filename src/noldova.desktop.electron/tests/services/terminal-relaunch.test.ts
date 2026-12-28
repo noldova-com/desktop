@@ -6,11 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
 
+import { BrowserLinks } from "../../src/services/browser-links.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
@@ -19,6 +23,36 @@ import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.j
 
 @TestClass
 export class TerminalRelaunchTests {
+  @TestMethod
+  @TestData("linux", true, false)
+  @TestData("linux", false, true)
+  @TestData("linux", true, true)
+  @TestData("win32", true, false)
+  @TestData("win32", false, true)
+  @TestData("win32", true, true)
+  public async relaunchesWithOnlyTheFilesAndQueuesEachWebLinkOnce(platform: string, files: boolean, web: boolean): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const paths = files ? [join(profile.path, "My trip.html"), join(profile.path, "Home.xhtml")] : [];
+    const sites = web ? ["https://example.test/trip"] : [];
+    const options = ["/electron/electron", `--user-data-dir=${profile.path}`];
+    const process = new FakeMainProcessEnvironment(platform, [...options, "--open-web-link", "--", ...paths, ...sites]);
+    process.isTerminal = true;
+    const electron = new FakeElectron(true, true);
+    electron.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([true, false]), listen: () => undefined };
+
+    await MainProcessStartFixture.startAsync(electron, process);
+    await electron.app.becomeReadyAsync();
+    await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+
+    const starts = platform === "win32" ? process.startedApart : process.relaunched;
+    const payload = files ? ["--open-web-link", "--", ...paths.map(t => pathToFileURL(t).href)] : [];
+    Assert.areEqual(1, starts.length);
+    Assert.areEqual(JSON.stringify([...options, ...payload]), JSON.stringify(starts[0]?.command));
+    const pending = new BrowserLinks(profile.path, () => Assert.isTrue(false));
+    Assert.areEqual(sites.join(), pending.take().map(t => t.address).join());
+    Assert.areEqual(0, pending.take().length);
+  }
+
   @TestMethod
   @TestData("darwin")
   @TestData("linux")

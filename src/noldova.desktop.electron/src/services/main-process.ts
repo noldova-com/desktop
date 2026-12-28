@@ -518,7 +518,7 @@ export class MainProcess {
       return;
     }
     app.releaseSingleInstanceLock();
-    void relaunch.startAsync(() => app.whenReady()).then(async () => {
+    void relaunch.startAsync(() => app.whenReady(), this.options.links?.files ?? []).then(async () => {
       this.options.log.flush();
       await this.options.log.closeAsync();
       app.exit(Resources.quitExitCode);
