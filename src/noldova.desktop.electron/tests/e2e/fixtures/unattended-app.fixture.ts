@@ -65,8 +65,16 @@ export class UnattendedApp {
   }
 
   private static async quitAsync(child: ChildProcess, exited: Promise<unknown[]>, quit: string): Promise<void> {
-    await writeFile(quit, String.empty);
-    const end = await Promise.race([exited, once(AbortSignal.timeout(UnattendedApp.QUIT_LIMIT), "abort").then(() => null)]);
+    const endAsync = (): Promise<unknown[] | null> => Promise.race([exited, once(AbortSignal.timeout(UnattendedApp.QUIT_LIMIT), "abort").then(() => null)]);
+    try {
+      await writeFile(quit, String.empty);
+    }
+    catch (error) {
+      child.kill("SIGKILL");
+      await endAsync();
+      throw error;
+    }
+    const end = await endAsync();
     if (Object.isNull(end)) {
       child.kill("SIGKILL");
       throw new Error(`The app still ran ${UnattendedApp.QUIT_LIMIT} ms after it was asked to quit, so it was killed.`);
