@@ -53,6 +53,8 @@ export class ToastService {
   }
 
   public close(id: string): void {
+    if (this.momentary.notifications().some(t => t.id === id && t.sequence > this.highestMomentary))
+      return;
     this.remove(id);
     this.announce();
   }
@@ -100,7 +102,6 @@ export class ToastService {
     const highest = this.highestSequence;
     this.highestSequence = Math.max(highest, ...state.notifications.map(t => t.sequence));
     const recentMomentary = momentary.filter(t => t.sequence > this.highestMomentary);
-    this.highestMomentary = Math.max(this.highestMomentary, ...momentary.map(t => t.sequence));
     const recent = [...state.notifications.filter(t => t.sequence > highest), ...recentMomentary];
     for (const id of [...this.visibleIds(), ...this.queue])
       if (!notifications.some(t => t.id === id))
@@ -108,8 +109,10 @@ export class ToastService {
     for (const notification of [...state.notifications].reverse())
       if (notification.sequence > highest)
         this.offer(notification, state);
-    for (const notification of recentMomentary)
+    for (const notification of recentMomentary) {
+      this.highestMomentary = notification.sequence;
       this.showMomentary(notification, state);
+    }
     for (const notification of notifications.filter(t => this.visibleIds().includes(t.id)))
       if (!momentary.includes(notification) && !ToastService.closesByItself(notification))
         this.stopTimer(notification.id);

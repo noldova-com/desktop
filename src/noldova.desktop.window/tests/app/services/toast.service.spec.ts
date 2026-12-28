@@ -399,6 +399,36 @@ describe("ToastService with notifications shown only for the moment", () => {
     expect([after, beforeEnd, titles()]).toEqual([["Archived second"], ["Archived second"], []]);
   });
 
+  it("stays held under the pointer when the next comes just before its button closes it", () => {
+    show("Archived");
+    const id = service.toasts()[0]?.id ?? String.empty;
+    service.pause(id);
+    momentary.show(new NotificationPost(QualifiedName.parse("notes.archived"), "archived", "Restored", null, NotificationSeverity.Info, null, [], null));
+    service.close(id);
+    TestBed.tick();
+    vi.advanceTimersByTime(60_000);
+    const held = titles();
+    service.resume(id);
+    vi.advanceTimersByTime(7_999);
+    const beforeEnd = titles();
+    vi.advanceTimersByTime(1);
+
+    expect([held, beforeEnd, titles()]).toEqual([["Restored"], ["Restored"], []]);
+  });
+
+  it("shows the next of the oldest's kind and key in a place of its own when another takes the oldest's place at the same time", () => {
+    show("Archived first");
+    setState([warning(2), warning(1)]);
+    const three = titles();
+    for (const [key, title] of [["deleted", "Deleted"], ["archived", "Archived second"]] as const)
+      momentary.show(new NotificationPost(QualifiedName.parse("notes.archived"), key, title, null, NotificationSeverity.Info, null, [], null));
+    TestBed.tick();
+
+    expect(three).toEqual(["Archived first", "Warning 1", "Warning 2"]);
+    expect(titles()).toEqual(["Warning 2", "Deleted", "Archived second"]);
+    expect(momentary.notifications().map(t => t.post.title)).toEqual(["Deleted", "Archived second"]);
+  });
+
   it("goes away when the part that showed it closes it", () => {
     const close = show("Archived");
     close();
