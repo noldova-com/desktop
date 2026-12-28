@@ -624,9 +624,11 @@ export class OpenWebViewTests {
       .map(t => /old;|new;/.exec(String(Reflect.get(t.params, "source")))?.[0] ?? "host").join(",");
     const renewals = (): number => harness.logs.filter(t => t.includes("starts its debugger session again")).length;
     let begun = 0;
-    contents.debugger.on("detach", () => {
+    const detach = contents.debugger.detach.bind(contents.debugger);
+    contents.debugger.detach = () => {
       begun = sent.length;
-    });
+      detach();
+    };
     replies.set("Page.addScriptToEvaluateOnNewDocument", params => String(Reflect.get(params, "source")).includes("old;") && isLate
       ? new Promise(() => undefined) : Promise.resolve({ identifier: "1" }));
     replies.set("Page.removeScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("refused")));
@@ -653,7 +655,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("0,0", same);
     Assert.areEqual(isLate ? "1,1" : "0,1", [first, second].join(","));
-    Assert.areEqual("host,host,host|host,host,host,new;", [exempt, scripts(begun)].join("|"));
+    Assert.areEqual("host,host,host,host,host|host,host,host,host,host,new;", [exempt, scripts(begun)].join("|"));
   }
 
   @TestMethod
@@ -7880,7 +7882,8 @@ export class OpenWebViewTests {
     const answers = await Promise.all([first, second]);
 
     Assert.isTrue(await binding);
-    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable", sentWhileAttaching);
+    Assert.areEqual(["Runtime.addBinding", "Page.addScriptToEvaluateOnNewDocument", "Page.addScriptToEvaluateOnNewDocument", "Page.enable", "Target.setAutoAttach",
+      "Page.setInterceptFileChooserDialog", "Page.addScriptToEvaluateOnNewDocument", "Runtime.addBinding", "Page.addScriptToEvaluateOnNewDocument"].join(","), sentWhileAttaching);
     Assert.areEqual("1 {} none|2 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
     Assert.areEqual("keyDown,keyUp", harness.contents.inputs.map(t => t.type).join(","));
   }

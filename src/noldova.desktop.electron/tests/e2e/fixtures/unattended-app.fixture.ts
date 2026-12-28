@@ -14,7 +14,6 @@ import path from "node:path";
 import "@noldova/context.core";
 import { expect } from "@playwright/test";
 
-// The development app as a person starts it, with no test tool attached: Playwright holds each new page of the app until it attached to it, which hides what the app does too late.
 export class UnattendedApp {
   private readonly root: string;
   private readonly address: string;
@@ -26,7 +25,6 @@ export class UnattendedApp {
     this.other = other;
   }
 
-  // Opens the address's /page in the first view of the Pages module, runs the script there with that page as view, and then checks while the app runs.
   public async runAsync(script: string, checkAsync: () => Promise<void>): Promise<void> {
     const file = path.join(this.root, "driver.cjs");
     await writeFile(file, UnattendedApp.formatDriver(script));
