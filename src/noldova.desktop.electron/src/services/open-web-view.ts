@@ -2196,7 +2196,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const binding = this.keeper.fileBinding;
     const savedPage = !savesFile || Object.isNull(binding) ? null : this.offeredFile?.save(binding);
     const entries = history.entries.map(t => !this.knowsFile(t.url) ? t : {
-      url: this.shownAddress(t.url), title: t.title, ...Object.isNullOrUndefined(savedPage) ? {} : { savedPage }
+      url: this.shownAddress(t.url), title: file.shownTitle(t.title), ...Object.isNullOrUndefined(savedPage) ? {} : { savedPage }
     });
     return new WebViewHistory(entries, history.index);
   }
@@ -2513,7 +2513,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       const target = address + SavedPageLocation.fragmentOf(entry.url);
       if (index === history.index)
         current = target;
-      return { url: target, title: entry.title };
+      return { url: target, title: page.shownTitle(entry.title) };
     });
     return [new WebViewHistory(entries, history.index), current];
   }
@@ -3457,10 +3457,12 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private readState(guest: IWebViewContents): JsonObject {
+    const url = guest.getURL();
+    const title = guest.getTitle();
     return {
-      [Resources.addressField]: this.shownAddress(guest.getURL()),
-      [Resources.titleField]: guest.getTitle(),
-      [Resources.isLoadingField]: guest.isLoading() || this.file?.access.address === SavedPageLocation.pageOf(guest.getURL()) && this.file.hasFailure,
+      [Resources.addressField]: this.shownAddress(url),
+      [Resources.titleField]: !Object.isNull(this.file) && this.knowsFile(url) ? this.file.shownTitle(title) : title,
+      [Resources.isLoadingField]: guest.isLoading() || this.file?.access.address === SavedPageLocation.pageOf(url) && this.file.hasFailure,
       [Resources.canGoBackField]: guest.canGoBack(),
       [Resources.canGoForwardField]: guest.canGoForward(),
       ...this.isPdfHidden ? { [Resources.isPdfHiddenField]: true } : {}

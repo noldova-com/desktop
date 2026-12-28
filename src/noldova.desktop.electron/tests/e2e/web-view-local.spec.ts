@@ -313,12 +313,21 @@ saved("a file handed to the browser opens with its saved pictures and styles onl
   }
 });
 
+saved("a file handed to the browser without a title shows its file name", async ({ local, savedUrl, mainProcess }) => {
+  await writeFile(join(mainProcess.dataDirectory, "My page.html"), "<!doctype html><p>Trip</p>");
+  expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+  await expect(local.view).toHaveAttribute("data-address", savedUrl);
+  await expect.poll(() => local.runAsync("document.body.innerText")).toBe("Trip");
+  await expect(local.view).toHaveText("My page.html");
+});
+
 saved("a missing file handed to the browser reports a failed load at its original address", async ({ local, savedUrl, mainProcess }) => {
   await rename(join(mainProcess.dataDirectory, "My page.html"), join(mainProcess.dataDirectory, "moved.html"));
   const view = await local.view.getAttribute("data-view");
   expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
   await expect(local.view).toHaveAttribute("data-address", savedUrl);
   await expect.poll(() => PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null)).toContain(`${view} LoadFailed`);
+  await expect(local.view).toHaveText("My page.html");
 });
 
 saved("a site immediately following a file handed to the browser cannot use its pictures", async ({ local, savedUrl }) => {

@@ -1319,6 +1319,7 @@ A valid key that differs from the view's profile is reported once when the first
 An app without a designated browser ignores the field.
 
 For a file opened from the system, the main process supplies the browser module with a display address containing just the file name and a new document instance as the third argument of `openBrowserLink`.
+The view and its history use the file name as the title while the page loads, if it has no title or if the file cannot open.
 Use that instance for one tab in the receiving window.
 An unused file offer expires after 30 seconds.
 When the system delivers several files together, each tab that takes its file restarts the timer for the remaining files in that delivery.

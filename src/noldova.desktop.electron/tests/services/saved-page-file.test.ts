@@ -43,6 +43,16 @@ export class SavedPageFileTests {
   }
 
   @TestMethod
+  public namesClosedFilesWithoutAnAddressOrDirectionControls(): void {
+    const page = new SavedPageFile(7, "file:///Trip%20%E2%80%AEplan%0A.html");
+    Assert.areEqual("Trip plan.html", page.shownTitle(String.empty));
+    Assert.areEqual("Trip plan.html", page.shownTitle(page.url + "#day"));
+    Assert.areEqual("Trip plan.html", page.shownTitle(page.access.address));
+    Assert.areEqual("Day one", page.shownTitle("Day one"));
+    Assert.areEqual("100%.html", new SavedPageFile(7, "file:///100%.html").shownTitle(String.empty));
+  }
+
+  @TestMethod
   public checksLocalFoldersOwnersAndReplacementBoundaries(): void {
     Assert.isFalse(SavedPageLocation.isLocal("//server/share", "win32"));
     Assert.isTrue(SavedPageLocation.isLocal("C:/work", "win32"));
