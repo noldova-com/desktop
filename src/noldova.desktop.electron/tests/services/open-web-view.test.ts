@@ -9969,6 +9969,44 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("a newer refused address", "Refused", "Refused", "Started", "restore 1 https://example.com/a state a https://example.com/b state b")
+  @TestData("a newer address", "Refused", "Started", "Started", "load https://newer.example/")
+  @TestData("the view's end", "Refused", "undefined", "undefined", "")
+  public async answersWhatElseIsAskedWhenAnAddressIsRefusedOnlyAtItsSecondCheck(meanwhile: string, typedKind: string, newerKind: string, openedKind: string, calls: string): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    const [first, second, third] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.lookups.set("example.org", first.promise);
+    harness.session.lookups.set("newer.example", third.promise);
+    harness.open.setAllowedOrigins([], true);
+    const contents = OpenWebViewTests.rendererless();
+
+    const typed = harness.open.navigateAsync("https://example.org/typed");
+    const opened = harness.open.navigateAsync("https://example.com/home", true);
+    const binding = harness.open.bindAsync(contents, true);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("example.org"));
+    harness.session.lookups.set("example.org", second.promise);
+    first.resolve(["93.184.216.35"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.filter(t => t === "example.org").length > 1);
+    const newer = meanwhile === "the view's end" ? null : harness.open.navigateAsync("https://newer.example/");
+    if (Object.isNull(newer))
+      harness.open.close();
+    second.resolve(["127.0.0.1"]);
+    const answer = await typed;
+    await OpenWebViewTests.drainAsync();
+    const callsBefore = contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).join(",");
+    third.resolve([meanwhile === "a newer address" ? "93.184.216.36" : "127.0.0.1"]);
+
+    Assert.areEqual(typedKind, String(answer?.["kind"]));
+    Assert.areEqual(newerKind, String((await newer)?.["kind"]));
+    Assert.areEqual(openedKind, String((await opened)?.["kind"]));
+    await binding;
+    await OpenWebViewTests.drainAsync();
+    Assert.areEqual("", callsBefore, "The saved page opens before the newer address is answered.");
+    Assert.areEqual(calls, contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).join(","));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async refusesTheOnlyAddressAskedBeforeThePageCameAndLoadsNothingWhenItMayNotOpenASavedOneEither(hasSession: boolean): Promise<void> {
