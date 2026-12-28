@@ -2187,6 +2187,8 @@ export class Resources {
   public static readonly rootVersionInvalid: string = "The root package.json must declare a version of the form major.minor.patch, with an optional prerelease such as -rc.1.";
   public static readonly rootProtocolVersionInvalid: string = "The root package.json's desktop.protocolVersion must be a positive whole number.";
   public static readonly rootUnbundledPackagesInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} must be a list of the names of the packages that may stay unbundled.`;
+  public static readonly bundleStacksExist: string = `The app's folder already holds ${Resources.sourceStacksFile}, so its packages were bundled before, or the file is the app's own; nothing was changed. `
+    + "To bundle again, remove that file and the app's installed packages, then install and build the app.";
   public static readonly bundleNothingInstalled: string = `The app's ${Resources.nodeModulesFolder} holds no code of an ${Resources.noldovaScope} package, so there is nothing to bundle; install and build the app first.`;
   public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name, or ${Resources.trayIconSetting}, to its default in this app.`;
   public static readonly rootModulesPrefixInvalid: string = "The root package.json's desktop.modulePackagePrefix must be a scope and a slash, then optionally a name ending in - or ., such as @example/ or @example/app.";
@@ -2683,6 +2685,10 @@ export class Resources {
     return packages.filter(t => t.before > 0).map(t => Object.isNull(t.reason)
       ? `Bundled ${t.name}: ${t.before} code files are now ${t.after}.\n`
       : `Left ${t.name}'s ${t.before} code files as they are: ${t.reason}.\n`).join(String.empty);
+  }
+
+  public static formatBundleLinked(names: readonly string[]): string {
+    return `These packages are links, so bundling them would change the files they lead to; nothing was changed: ${names.join(Resources.listSeparator)}.`;
   }
 
   public static formatBundleUnnamed(names: readonly string[]): string {

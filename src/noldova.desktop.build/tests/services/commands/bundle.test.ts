@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -64,8 +65,9 @@ export class BundleTests {
     await writeFile(path.join(app.path, "package-lock.json"), JSON.stringify({ packages }));
 
     const other = await BundleTests.runAsync(app.path);
-    await writeFile(path.join(app.path, "node_modules/@noldova/up/index.js"), "export const a = 1;\n");
-    const own = await BundleTests.runAsync(app.path, [], "win32");
+    await using second = await BundleTests.createAppAsync({ unbundledPackages: ["@noldova/tool.win32-x64"] }, new Map([["up", BundleTests.MODULE]]));
+    await writeFile(path.join(second.path, "package-lock.json"), JSON.stringify({ packages }));
+    const own = await BundleTests.runAsync(second.path, [], "win32");
 
     Assert.areEqual("0 Bundled @noldova/up: 2 code files are now 1.\n", other);
     Assert.isTrue(own.startsWith("1 "), own);
@@ -81,10 +83,39 @@ export class BundleTests {
   }
 
   @TestMethod
+  public async changesNothingWhenAPackageIsALinkToItsSourceAsync(): Promise<void> {
+    await using source = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE]]));
+    await using app = await BundleTests.createAppAsync({}, new Map([["other", new Map([...BundleTests.MODULE, ["package.json", "{ \"name\": \"@noldova/other\", \"exports\": \"./index.js\" }"]])]]));
+    await symlink(path.join(source.path, "node_modules/@noldova/up"), path.join(app.path, "node_modules/@noldova/up"), "junction");
+
+    const result = await BundleTests.runAsync(app.path);
+
+    Assert.areEqual("1 These packages are links, so bundling them would change the files they lead to; nothing was changed: @noldova/up.\n", result);
+    for (const folder of [path.join(source.path, "node_modules/@noldova/up"), path.join(app.path, "node_modules/@noldova/other")])
+      for (const file of ["index.js", "a.js"])
+        Assert.areEqual(BundleTests.MODULE.get(file), await readFile(path.join(folder, file), "utf8"));
+    Assert.isFalse(existsSync(path.join(app.path, "source-stacks.mjs")));
+  }
+
+  @TestMethod
+  public async keepsAFileOfTheAppInThePlaceOfTheStacksAndRefusesASecondRunAsync(): Promise<void> {
+    await using app = await BundleTests.createAppAsync({}, new Map([["up", BundleTests.MODULE]]));
+    const stacks = path.join(app.path, "source-stacks.mjs");
+    await writeFile(stacks, "export const own = 1;\n");
+
+    const result = await BundleTests.runAsync(app.path);
+
+    Assert.isTrue(result.startsWith("1 The app's folder already holds source-stacks.mjs, "), result);
+    Assert.areEqual("export const own = 1;\n", await readFile(stacks, "utf8"));
+    Assert.areEqual(BundleTests.MODULE.get("index.js"), await readFile(path.join(app.path, "node_modules/@noldova/up/index.js"), "utf8"));
+  }
+
+  @TestMethod
   public async failsWhenNoPackageIsInstalledAsync(): Promise<void> {
     await using app = await BundleTests.createAppAsync({}, new Map([["data", new Map([["package.json", "{ \"name\": \"@noldova/data\" }"]])]]));
 
     Assert.areEqual("1 The app's node_modules holds no code of an @noldova/ package, so there is nothing to bundle; install and build the app first.\n", await BundleTests.runAsync(app.path));
+    Assert.isFalse(existsSync(path.join(app.path, "source-stacks.mjs")));
   }
 
   @TestMethod

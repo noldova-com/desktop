@@ -38,6 +38,7 @@ export class Bundle {
     }
     try {
       const named = await RootManifest.readUnbundledPackagesAsync(this.root);
+      await StageBundle.requireOwnFilesAsync(this.root);
       const target = PackageTarget.fromProcess(this.platform, this.architecture);
       const packages = (await StageBundle.bundleAsync(this.root, new Set(await UnpackedFiles.listAsync(this.root, target)), this.output)).filter(t => t.before > 0);
       if (packages.length === 0)
