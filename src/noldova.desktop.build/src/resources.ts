@@ -16,6 +16,7 @@ export class Resources {
   public static readonly installCommand: string = "install";
   public static readonly startCommand: string = "start";
   public static readonly desktopToolsCommand: string = "desktop-tools";
+  public static readonly bundleCommand: string = "bundle";
   public static readonly packageCommand: string = "package";
   public static readonly packageSmokeCommand: string = "package-smoke";
   public static readonly listTargetsCommand: string = "list-targets";
@@ -34,6 +35,7 @@ export class Resources {
     Resources.buildCommand,
     Resources.startCommand,
     Resources.desktopToolsCommand,
+    Resources.bundleCommand,
     Resources.packageCommand,
     Resources.packageSmokeCommand,
     Resources.listTargetsCommand,
@@ -794,6 +796,8 @@ export class Resources {
   public static readonly bundleAddressesPlugin: string = "module-addresses";
   public static readonly bundleStacksPlace: string = "noldova:source-stacks";
   public static readonly bundleBanner: string = `import "${Resources.bundleStacksPlace}";`;
+  public static readonly bundleUsage: string = `Usage: ${Resources.commandName} ${Resources.bundleCommand}\n`;
+  public static readonly unbundledPackagesField: string = "unbundledPackages";
   public static readonly bundleNoEntries: string = "its package.json names no exports, so other code may import any of its files";
   public static readonly unpackedNoneVerified: string = "The package's configuration keeps no named file outside app.asar.";
   public static readonly statusWindowField: string = "window";
@@ -2182,6 +2186,8 @@ export class Resources {
   public static readonly rootVersionPattern: RegExp = /^\d+\.\d+\.\d+(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
   public static readonly rootVersionInvalid: string = "The root package.json must declare a version of the form major.minor.patch, with an optional prerelease such as -rc.1.";
   public static readonly rootProtocolVersionInvalid: string = "The root package.json's desktop.protocolVersion must be a positive whole number.";
+  public static readonly rootUnbundledPackagesInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} must be a list of the names of the packages that may stay unbundled.`;
+  public static readonly bundleNothingInstalled: string = `The app's ${Resources.nodeModulesFolder} holds no code of an ${Resources.noldovaScope} package, so there is nothing to bundle; install and build the app first.`;
   public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name, or ${Resources.trayIconSetting}, to its default in this app.`;
   public static readonly rootModulesPrefixInvalid: string = "The root package.json's desktop.modulePackagePrefix must be a scope and a slash, then optionally a name ending in - or ., such as @example/ or @example/app.";
   public static readonly productAboutField: string = "about";
@@ -2677,6 +2683,16 @@ export class Resources {
     return packages.filter(t => t.before > 0).map(t => Object.isNull(t.reason)
       ? `Bundled ${t.name}: ${t.before} code files are now ${t.after}.\n`
       : `Left ${t.name}'s ${t.before} code files as they are: ${t.reason}.\n`).join(String.empty);
+  }
+
+  public static formatBundleUnnamed(names: readonly string[]): string {
+    return `These packages stay unbundled, for the reasons above, and the root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} doesn't name them: `
+      + `${names.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatBundleUnmatched(names: readonly string[]): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} names packages that aren't installed or that were bundled: `
+      + `${names.join(Resources.listSeparator)}.`;
   }
 
   public static formatBundleEntriesMissing(files: readonly string[]): string {
