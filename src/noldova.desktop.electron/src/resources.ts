@@ -1986,7 +1986,8 @@ export class Resources {
   public static readonly waylandSession: string = "wayland";
   public static readonly acrylicMaterial: "acrylic" = "acrylic";
   public static readonly noMaterial: "none" = "none";
-  public static readonly windowVibrancy: "under-window" = "under-window";
+  public static readonly windowVibrancy: "hud" = "hud";
+  public static readonly keptVibrancyState: "active" = "active";
   public static readonly clearBackground: string = "#00000000";
   public static readonly denyWindowOpen: "deny" = "deny";
   public static readonly allowWindowOpen: "allow" = "allow";

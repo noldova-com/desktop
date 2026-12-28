@@ -80,7 +80,7 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
     this.backgroundColor = "#FFFFFF";
   }
 
-  public setVibrancy(type: "under-window" | null): void {
+  public setVibrancy(type: "hud" | null): void {
     this.vibrancies.push(type);
   }
 
