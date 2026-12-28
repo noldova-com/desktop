@@ -12,6 +12,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type {} from "@vitest/browser-playwright";
 import { userEvent } from "vitest/browser";
 
+import { SettingEntry, SettingsSnapshot } from "@noldova/desktop.protocol";
 import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { FieldMenuComponent } from "../../../../src/app/components/field-menu/field-menu.component";
@@ -34,6 +35,7 @@ import { ViewType } from "../../../../src/app/models/layout/view-type";
 import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
 import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
+import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabRenameService } from "../../../../src/app/services/tab-rename.service";
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
@@ -46,6 +48,7 @@ import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
+import { SettingsFixture } from "../../../fixtures/settings.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { PageFocusFixture } from "../../../fixtures/page-focus.fixture";
@@ -460,6 +463,66 @@ describe("TabGroupComponent", () => {
         const middle = await chooseAsync(6);
         expect([middle > 0, middle < range]).toEqual([true, true]);
         expect(isWhole(tab(0, 6))).toBe(true);
+      });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it.each(["ltr", "rtl"])(`shows no tab beneath the actions of an overflowing row while the window is faded, where they look like the rest of the row, and leaves a solid window as it is, in the ${theme.id} theme in ${mode} mode: %s`, async direction => {
+        const root = document.documentElement;
+        const fadeAsync = async (opacity: number): Promise<void> => {
+          bridge.responses.set("desktop.settings", {
+            payload: new SettingsSnapshot([SettingsFixture.windowOpacity], [new SettingEntry(SettingsFixture.windowOpacity.name, opacity, true)]).toJson()
+          });
+          await TestBed.inject(SettingsService).loadAsync();
+          update();
+          AppearanceFixture.apply(theme, mode);
+          root.dir = direction;
+          root.classList.toggle("nol-window-faded", opacity < 100);
+          root.style.setProperty("--nol-window-opacity", `${opacity}%`);
+        };
+        onTestFinished(() => {
+          root.classList.remove("nol-window-faded");
+          root.style.removeProperty("--nol-window-opacity");
+        });
+        const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+        await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)).activate(new DocumentTab("notes.note", "note 5")), 60);
+        tabs(0).forEach(t => t.style.setProperty("background-color", "rgb(255, 0, 255)", "important"));
+        const scroller = find(group(0), ".nol-tab-group-scroller");
+        const strip = find(scroller, ".nol-tab-group-strip");
+        const actions = find(scroller, ".nol-tab-group-actions");
+        const tabPixelsAsync = async (element: HTMLElement = actions): Promise<readonly string[]> => {
+          const shown = await PaintedPixelsFixture.captureAsync(element);
+          strip.style.opacity = "0";
+          const bare = await PaintedPixelsFixture.captureAsync(element);
+          strip.style.opacity = "";
+          const width = Math.floor(element.getBoundingClientRect().width);
+          return Array.from({ length: width - 2 }, (_, x) => [x + 1, shown.at(x + 1, 2), bare.at(x + 1, 2)] as const).filter(([, t, other]) => PaintedPixelsFixture.distance(t, other) > 1)
+            .map(([x, t, other]) => `${x} of ${width}: ${t.red} ${t.green} ${t.blue} over ${other.red} ${other.green} ${other.blue}`);
+        };
+        const beneath = (): boolean => tabs(0).some(t => {
+          const [box, end] = [t.getBoundingClientRect(), actions.getBoundingClientRect()];
+          return box.left < end.right && box.right > end.left;
+        });
+
+        await fadeAsync(100);
+        const solid = [getComputedStyle(strip).clipPath, getComputedStyle(actions).backgroundColor];
+        expect(beneath()).toBe(true);
+
+        await fadeAsync(60);
+        await vi.waitFor(async () => expect(await tabPixelsAsync()).toEqual([]));
+        expect([beneath(), getComputedStyle(actions).backgroundColor]).toEqual([true, "rgba(0, 0, 0, 0)"]);
+        strip.style.visibility = "hidden";
+        const row = await PaintedPixelsFixture.captureAsync(scroller);
+        strip.style.visibility = "";
+        expect(PaintedPixelsFixture.distance(row.at(1, 2), row.at(scroller.clientWidth - 2, 2))).toBeLessThanOrEqual(1);
+
+        scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) * (direction === "ltr" ? 1 : -1);
+        await vi.waitFor(async () => expect(await tabPixelsAsync(tab(0, 11))).not.toEqual([]));
+        expect(await tabPixelsAsync()).toEqual([]);
+
+        await fadeAsync(100);
+        expect([getComputedStyle(strip).clipPath, getComputedStyle(actions).backgroundColor]).toEqual(solid);
+        expect(solid[0]).toBe("none");
       });
 
   it("ends a header's title too long for its width with an ellipsis", async () => {
