@@ -937,7 +937,7 @@ export class WebViewHost {
     if (!Object.isUndefined(known))
       return known;
     const tools = new WebViewDeveloperTools(contents, this.engine, this.toolsPlace, this.displays, this.platform,
-      () => this.looks.get(open.windowId) ?? null, t => open.askNewWindow(t),
+      () => open.readTitle(contents), () => this.looks.get(open.windowId) ?? null, t => open.askNewWindow(t),
       t => this.noteTools(open, t), this.log);
     this.tools.set(open, tools);
     return tools;

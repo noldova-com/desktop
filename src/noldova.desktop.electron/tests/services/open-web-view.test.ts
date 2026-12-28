@@ -11883,6 +11883,8 @@ export class OpenWebViewTests {
       throw new Error("Expected a file.");
     harness.contents.show(file.access.address);
     harness.contents.showInPage(file.access.address + "#map");
+    const copy = await harness.open.copySessionAsync();
+    Assert.areEqual("Trip.html,Trip.html", copy?.history.entries.map(t => t.title).join(","));
     if (cleared)
       harness.open.removeKept(WebViewSessionRemoval.ofAll(["file:///Trip.html"]));
     await harness.open.keepAsync();

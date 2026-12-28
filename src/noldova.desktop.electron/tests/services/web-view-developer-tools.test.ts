@@ -33,7 +33,7 @@ class DeveloperToolsHarness {
   public constructor(platform: string = "linux") {
     this.contents.title = "Plans";
     this.tools = new WebViewDeveloperTools(this.contents, this.engine, new LocalWindowStateStore(this.file, t => this.logs.push(t)), new FakeDisplayHost(), platform,
-      () => this.look, t => this.links.push(t), t => this.reports.push(t), t => this.logs.push(t));
+      () => this.contents.getTitle(), () => this.look, t => this.links.push(t), t => this.reports.push(t), t => this.logs.push(t));
   }
 
   public window(index: number = 0): FakeDeveloperToolsWindow {

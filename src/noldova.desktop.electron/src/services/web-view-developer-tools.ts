@@ -28,6 +28,7 @@ export class WebViewDeveloperTools {
   private readonly store: LocalWindowStateStore;
   private readonly displays: IDisplayHost;
   private readonly platform: string;
+  private readonly readTitle: () => string;
   private readonly readLook: () => DeveloperToolsLook | null;
   private readonly openLink: (address: string) => void;
   private readonly report: (isOpen: boolean) => void;
@@ -38,12 +39,13 @@ export class WebViewDeveloperTools {
   private isEnded: boolean = false;
 
   public constructor(contents: IWebViewContents, engine: IWebViewEngine, store: LocalWindowStateStore, displays: IDisplayHost, platform: string,
-    readLook: () => DeveloperToolsLook | null, openLink: (address: string) => void, report: (isOpen: boolean) => void, log: (text: string) => void) {
+    readTitle: () => string, readLook: () => DeveloperToolsLook | null, openLink: (address: string) => void, report: (isOpen: boolean) => void, log: (text: string) => void) {
     this.contents = contents;
     this.engine = engine;
     this.store = store;
     this.displays = displays;
     this.platform = platform;
+    this.readTitle = readTitle;
     this.readLook = readLook;
     this.openLink = openLink;
     this.report = report;
@@ -120,7 +122,7 @@ export class WebViewDeveloperTools {
       return await this.engine.openDeveloperToolsAsync?.(this.contents.id, {
         bounds: { x, y, width, height },
         isMaximized: state.isMaximized,
-        title: Resources.formatDeveloperToolsTitle(this.contents.getTitle()),
+        title: Resources.formatDeveloperToolsTitle(this.readTitle()),
         background: look?.background ?? null,
         faces: look?.faces ?? [],
         signal,
@@ -135,7 +137,7 @@ export class WebViewDeveloperTools {
 
   private keep(window: IDeveloperToolsWindow): void {
     this.window = window;
-    this.setTitle(this.contents.getTitle());
+    this.setTitle(this.readTitle());
     this.applyLook();
     window.on(Resources.beforeInputEvent, (event, input) => {
       if (!this.isKey(input))
