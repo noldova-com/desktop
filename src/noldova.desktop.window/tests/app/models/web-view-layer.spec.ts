@@ -52,7 +52,7 @@ describe("WebViewLayer", () => {
   }
 
   function open<T>(component: Type<T>): WebViewLayer<T> {
-    return new WebViewLayer(frame, component, injector(), TestBed.inject(ApplicationRef), () => {
+    return new WebViewLayer({ frame, injector: injector(), anchorName: "--view" }, component, TestBed.inject(ApplicationRef), () => {
       ends += 1;
     });
   }

@@ -314,12 +314,12 @@ A view opened with `keepsClosedHistory` leaves its history behind when it closes
 
 ### Layers over a view
 
-A **layer** draws the part's component over the live page: an element of the window's page laid over the view's element.
+A **layer** draws the part's component over the live page: an element of the window's page laid over the page.
 
 - The component is the part's own window markup: it is created with the part's `WindowPartTokens`, in the window's own JavaScript, so it takes the window's style sheets, theme, mode and forced colours.
   Nothing goes into the page, and the page can't read, style or reach the layer, which is outside it.
 - The layer takes no pointer, so the page under it keeps every click, key and scroll; the component's own elements may take it back.
-- The component's host fills the view's element, and its coordinates are CSS pixels from the view's top-left corner; a box read from the page through the relay is multiplied by the view's zoom.
+- The component's host lies exactly over the page, below a line Desktop shows above it, and its coordinates are CSS pixels from the page's top-left corner; a box read from the page through the relay is multiplied by the view's zoom.
   The layer clips at the view's edges, and shows and hides with the view.
 - A view has one layer at a time: opening another closes the first.
   The layer closes with `close()`, the view, its pane, the part's deactivation and a reload of the window, and `closed` resolves then.

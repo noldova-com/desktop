@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ApplicationRef, type ComponentRef, type Injector, type Type, createComponent } from "@angular/core";
+import { type ApplicationRef, type ComponentRef, type Type, createComponent } from "@angular/core";
 import "@noldova/context.core";
 
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
+import type { WebViewHandle } from "./web-view-handle.js";
 import { Resources } from "../../resources.js";
 
 export class WebViewLayer<T> implements IWebViewLayer<T> {
@@ -21,16 +22,16 @@ export class WebViewLayer<T> implements IWebViewLayer<T> {
   public readonly componentRef: ComponentRef<T>;
   public readonly closed: Promise<void> = new Promise(resolve => this.settlers.push(resolve));
 
-  public constructor(frame: HTMLElement, component: Type<T>, injector: Injector, application: ApplicationRef, ending: () => void,
-    style: Readonly<Record<string, string>> = Resources.webViewLayerStyle) {
+  public constructor(handle: Pick<WebViewHandle, "frame" | "injector" | "anchorName">, component: Type<T>, application: ApplicationRef, ending: () => void,
+    style: Readonly<Record<string, string>> = Resources.formatWebViewLayerStyle(handle.anchorName)) {
     this.ending = ending;
-    this.host = frame.ownerDocument.createElement(Resources.divElement);
+    this.host = handle.frame.ownerDocument.createElement(Resources.divElement);
     this.host.className = Resources.webViewLayerClass;
     for (const [name, value] of Object.entries(style))
       this.host.style.setProperty(name, value);
-    frame.append(this.host);
+    handle.frame.append(this.host);
     try {
-      this.componentRef = createComponent(component, { environmentInjector: application.injector, elementInjector: injector, hostElement: this.host });
+      this.componentRef = createComponent(component, { environmentInjector: application.injector, elementInjector: handle.injector, hostElement: this.host });
     }
     catch (error) {
       this.host.remove();

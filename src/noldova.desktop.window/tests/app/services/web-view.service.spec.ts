@@ -1763,6 +1763,36 @@ describe("WebViewService", () => {
     expect(after).toEqual(before);
   });
 
+  it("lays a part's layer, the notice of a held site, the page's dialog and a swipe's arrow exactly over the page, below a line above it and over the whole view again once the line goes", async () => {
+    const handle = await openAsync(layerInjector());
+    handle.mount(host);
+    handle.show();
+    const publish = (input: Readonly<Record<string, unknown>>): void => bridge.publishWebViewInput({ module: "notes", view: handle.id, ...input });
+    publish({ kind: WebViewInputKind.SitesHeld, offersDebianPackage: true });
+    publish({ kind: WebViewInputKind.Box, box: { id: 1, kind: PageBoxKind.Confirm, host: "example.com", text: "Go on?", preset: "", offersStop: false } });
+    publish({ kind: WebViewInputKind.Swipe, action: WebViewAction.Back });
+    await handle.openLayerAsync(() => Promise.resolve(TestMarkComponent));
+    TestBed.tick();
+    const layers = (): readonly (readonly number[])[] => [".nol-test-mark", ".nol-sites-notice", ".nol-page-box-cover", ".nol-swipe-arrow"]
+      .map(t => handle.frame.querySelector(t)?.closest(".nol-web-view-layer") ?? null)
+      .map(t => Object.isNull(t) ? [] : boxOf(t));
+    const everywhere = (box: readonly number[]): readonly (readonly number[])[] => Array.from({ length: 4 }, () => box);
+    const before = [layers(), boxOf(handle.guest)];
+
+    publish({ kind: WebViewInputKind.KeyringLocked });
+    TestBed.tick();
+    const lined = layers();
+    const page = boxOf(handle.guest);
+    handle.frame.querySelector<HTMLButtonElement>(".nol-keyring-notice button")?.click();
+    TestBed.tick();
+    const after = [layers(), boxOf(handle.guest)];
+
+    expect(before).toEqual([everywhere(boxOf(host)), boxOf(host)]);
+    expect(page).not.toEqual(boxOf(host));
+    expect(lined).toEqual(everywhere(page));
+    expect(after).toEqual(before);
+  });
+
   it("says in a line above the page that the keyring protects nothing, once, gives the page the rest and all of it again once the person closes the line, and leaves the line out of full screen", async () => {
     const handle = await openAsync();
     handle.mount(host);
