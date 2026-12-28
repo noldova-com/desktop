@@ -4752,7 +4752,7 @@ test.describe("web views", () => {
       expect(await runInViewAtAsync(mainProcess, sideUrl, "globalThis.hasAsked === true")).toBe(true);
       await expect.poll(() => runInViewAtAsync(mainProcess, sideUrl, "document.fullscreenElement === null")).toBe(true);
       expect(await runInViewAtAsync(mainProcess, firstUrl, "document.fullscreenElement?.id ?? null")).toBe("v");
-      expect(await readCoveringViewAsync(window)).toBe(firstId);
+      await expect.poll(() => readCoveringViewAsync(window)).toBe(firstId);
 
       await pressEscapeInWindowAsync(mainProcess);
       await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("entered,left");
