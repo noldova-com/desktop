@@ -51,11 +51,11 @@ export class SystemPointerFixture {
       this.step = 1 - this.step;
       const next = { x: at.x + this.step * 8, y: at.y };
       await this.mouse.moveAsync({ x: edge.x + next.x, y: edge.y + next.y });
-      const isThere = async (): Promise<boolean> => {
+      const isThereAsync = async (): Promise<boolean> => {
         const seen = await readAsync();
         return Array.isArray(seen) && Math.abs(Number(seen[0]) - next.x) <= 1 && Math.abs(Number(seen[1]) - next.y) <= 1;
       };
-      await expect.poll(isThere, { timeout: 1_000 }).toBe(true);
+      await expect.poll(isThereAsync, { timeout: 1_000 }).toBe(true);
     }).toPass({ timeout: 20_000 });
   }
 
