@@ -195,25 +195,24 @@ test.describe("which load a page belongs to", () => {
   test("a page of the load before that shows only after a newer load started keeps the older number", async ({ mainProcess }) => {
     page = await LoadsPage.openAsync(mainProcess, server.origin);
     await page.expectShownAsync("/first", await page.loadAsync("/first"));
-    let round = 0;
-    await expect(async () => {
-      round += 1;
-      const [blocked, late, next] = [`/held-block-${round}`, `/late-${round}`, `/next-${round}`];
-      await page.expectShownAsync(`/page-${round}`, await page.loadAsync(`/page-${round}`));
-      await runAsync(mainProcess, `setTimeout(() => {
-        const request = new XMLHttpRequest();
-        request.open("GET", "${blocked}", false);
-        request.send();
-      }, 0); null`);
-      await expect.poll(() => server.isHeld(blocked)).toBe(true);
-      const older = await page.loadAsync(late);
-      await expect.poll(() => server.hasAnswered(late)).toBe(true);
-      const newer = await page.loadAsync(next);
-      server.release(blocked);
-      await page.expectShownAsync(next, newer);
+    await runAsync(mainProcess, `setTimeout(() => {
+      const request = new XMLHttpRequest();
+      request.open("GET", "/held-block", false);
+      request.send();
+    }, 0); null`);
+    try {
+      await expect.poll(() => server.isHeld("/held-block")).toBe(true);
+      const older = await page.loadAsync("/late");
+      await expect.poll(() => server.hasAnswered("/late")).toBe(true);
+      const newer = await page.loadAsync("/next");
+      server.release("/held-block");
+      await page.expectShownAsync("/next", newer);
 
-      expect((await page.readShownAsync()).slice(-3)).toEqual([{ path: null, load: newer }, { path: late, load: older }, { path: next, load: newer }]);
-    }).toPass();
+      expect((await page.readShownAsync()).slice(-3)).toEqual([{ path: null, load: newer }, { path: "/late", load: older }, { path: "/next", load: newer }]);
+    }
+    finally {
+      server.release("/held-block");
+    }
   });
 
   test("a stopped load never shows its number, and neither do a link and a Back still loading when another load starts", async ({ mainProcess }) => {

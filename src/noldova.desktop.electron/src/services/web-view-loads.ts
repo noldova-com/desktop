@@ -100,6 +100,8 @@ export class WebViewLoads {
   public lose(): void {
     this.committing = null;
     this.expected = null;
+    this.isHeard = false;
+    this.isFound = false;
     this.isLooking = true;
   }
 

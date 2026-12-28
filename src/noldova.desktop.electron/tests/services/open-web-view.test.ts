@@ -9540,6 +9540,45 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async asksAgainForThePageThatCameWhileTheEngineWasLostAfterItNamedTheOneBefore(isErrorPage: boolean): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    const { contents } = harness;
+    OpenWebViewTests.number(contents);
+    const [first, second] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()];
+    const answer = (enabled: Promise<unknown>, loaderId: string): void => {
+      contents.debugger.replies.set("Page.enable", () => enabled);
+      contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main", loaderId } } }));
+    };
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    answer(first.promise, "call 1");
+    const opening = harness.open.navigateAsync("https://example.com/b", true);
+    const binding = harness.open.bindAsync(contents, true);
+    await OpenWebViewTests.drainAsync();
+    contents.emit("did-navigate", {}, "https://example.com/b");
+    first.resolve({});
+    await Promise.all([opening, binding]);
+    await OpenWebViewTests.drainAsync();
+    const before = OpenWebViewTests.readLoad(harness);
+    await harness.open.navigateAsync("https://example.com/next");
+
+    answer(second.promise, "call 2");
+    contents.debugger.lose();
+    if (isErrorPage) {
+      contents.showError("https://example.com/next");
+      contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.com/next", true, 1, 1);
+    }
+    else
+      contents.show("https://example.com/next");
+    const unheard = OpenWebViewTests.readLoad(harness);
+    second.resolve({});
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("1 none 2", `${before} ${unheard} ${OpenWebViewTests.readLoad(harness)}`);
+  }
+
+  @TestMethod
   public async givesTheLoadOnlyToTheAddressThatLoadedAmongThoseThatWaitedForThePage(): Promise<void> {
     const harness = new OpenWebViewHarness(OpenWebViewTests.NAVIGATIONS);
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
