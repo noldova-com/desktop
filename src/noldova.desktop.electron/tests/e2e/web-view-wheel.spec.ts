@@ -102,6 +102,13 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
   }, [sizes, modifiers, x, isWheel] as const);
 }
 
+function zoomOutByKeyAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    shown?.sendInputEvent({ type: "keyDown", keyCode: "-", modifiers: ["control"] });
+  });
+}
+
 async function beginScrollAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
   const { window } = mainProcess;
   const place = await window.locator("webview").first().boundingBox();
@@ -192,7 +199,7 @@ test.describe("a page that zooms by the wheel", () => {
     await mainProcess.checkpointAsync("web-view-wheel-scroll");
   });
 
-  test("zooms with Ctrl and the wheel as the engine tells it on Windows and Linux", async ({ mainProcess, server }) => {
+  test("zooms with Ctrl and the person's wheel as the engine tells it on Windows and Linux, and not with an agent's", async ({ mainProcess, server }) => {
     test.skip(ShellKeysFixture.isMac, "A Mac zooms with Cmd.");
     await openAsync(mainProcess, server);
 
@@ -202,5 +209,11 @@ test.describe("a page that zooms by the wheel", () => {
     await scrollAsync(mainProcess, [-40], ["control"], inPage, true);
     await expectZoomAsync(mainProcess, "1");
     await mainProcess.checkpointAsync("web-view-wheel-ctrl");
+
+    await readFramesAsync(mainProcess, "globalThis.turns = []; addEventListener('wheel', event => globalThis.turns.push(event.ctrlKey))");
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.wheel", { view: 0, x: inPage, y: 30, delta: -120, modifiers: 2 });
+    await expect.poll(() => readFramesAsync(mainProcess, "globalThis.turns"), { message: "the page hears the agent's wheel with its Ctrl" }).toEqual([[true], []]);
+    await zoomOutByKeyAsync(mainProcess);
+    await expectZoomAsync(mainProcess, "0.9");
   });
 });

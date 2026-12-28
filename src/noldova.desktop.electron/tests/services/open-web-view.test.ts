@@ -307,7 +307,7 @@ export class OpenWebViewTests {
   });
   private static readonly HISTORY: WebViewDeclaration = WebViewDeclaration.fromJson({
     methods: [
-      { name: "Input.dispatchMouseEvent", parameters: { type: { required: true }, x: {}, y: {}, button: {} } },
+      { name: "Input.dispatchMouseEvent", parameters: { type: { required: true }, x: {}, y: {}, button: {}, deltaX: {}, deltaY: {}, modifiers: {} } },
       { name: "Input.dispatchKeyEvent", parameters: { type: { required: true }, key: {}, code: {}, modifiers: {} } }
     ],
     history: true
@@ -5081,7 +5081,76 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(5, "key")
+  @TestData(0.25, "key")
+  @TestData(5, "wheel")
+  @TestData(0.25, "wheel")
+  public async reportsAPersonsStepAtALimitAgainButNoneOfAModuleOrOnACrashedPage(limit: number, input: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    const { contents, open } = harness;
+    open.setZoom(limit);
+    harness.events.length = 0;
+
+    open.setZoom(limit);
+    open.stepZoom(limit > 1 ? 1 : -1);
+    const byModule = harness.describe();
+    OpenWebViewTests.zoomByPerson(harness, input, limit > 1);
+    OpenWebViewTests.zoomByPerson(harness, input, limit > 1);
+    const byPerson = harness.describe();
+    contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+    harness.events.length = 0;
+    OpenWebViewTests.zoomByPerson(harness, input, limit > 1);
+
+    Assert.areEqual(String.empty, byModule);
+    Assert.areEqual(`Zoom {"factor":${limit}}|Zoom {"factor":${limit}}`, byPerson);
+    Assert.areEqual(String.empty, harness.describe());
+    Assert.areEqual(`zoom ${limit}`, contents.calls.filter(t => t.startsWith("zoom")).join(","));
+  }
+
+  @TestMethod
+  @TestData(5, { type: "mouseMoved", x: 1, y: 2, modifiers: 2 })
+  @TestData(0.25, { type: "mouseMoved", x: 1, y: 2 })
+  @TestData(5, { type: "mouseWheel", x: 1, y: 2, deltaX: 0, deltaY: 40 })
+  @TestData(0.25, { type: "mouseWheel", x: 1, y: 2, deltaX: 0, deltaY: 40, modifiers: 8 })
+  public async reportsAPersonsWheelAtALimitRightAfterAnAgentsOtherInput(limit: number, params: JsonObject): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    harness.open.setZoom(limit);
+    const answer = await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, params, 1000);
+    harness.events.length = 0;
+
+    OpenWebViewTests.zoomByPerson(harness, "wheel", limit > 1);
+
+    Assert.areEqual("1 {} none", OpenWebViewTests.describe(answer));
+    Assert.areEqual(`Zoom {"factor":${limit}}`, harness.describe());
+  }
+
+  @TestMethod
+  @TestData(5, true)
+  @TestData(0.25, false)
+  @TestData(1, true)
+  public async zoomsAndReportsNothingByAnAgentsZoomKey(factor: number, isIn: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    const { contents, open } = harness;
+    const [key, code] = isIn ? ["=", "Equal"] : ["-", "Minus"];
+    const prevented: boolean[] = [];
+    contents.onInput = event => void prevented.push(contents.prevent("before-input-event", OpenWebViewTests.input(key, code, true, event.type)));
+    open.setZoom(factor);
+    harness.events.length = 0;
+
+    const answers = [
+      await open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, modifiers: 2 }, 1000),
+      await open.sendAsync(2, "Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers: 2 }, 1000)
+    ];
+
+    Assert.areEqual("1 {} none|2 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual("false,false", prevented.join(","));
+    Assert.areEqual(` ${factor}`, `${harness.describe()} ${open.zoom}`);
+  }
+
+  @TestMethod
   @TestData("darwin", "mouseMove", "", "Zoom {\"factor\":1.1}|Zoom {\"factor\":1}")
+  @TestData("darwin", "mouseMove", "the greatest zoom", "Zoom {\"factor\":5}|Zoom {\"factor\":4}")
+  @TestData("darwin", "mouseMove", "the smallest zoom", "Zoom {\"factor\":0.25}|Zoom {\"factor\":0.33}")
   @TestData("darwin", "mouseWheel", "", "Zoom {\"factor\":1.1}|Zoom {\"factor\":1}")
   @TestData("darwin", "mouseMove", "an agent's input", "")
   @TestData("darwin", "mouseMove", "an agent's input that a busy page still holds", "")
@@ -5093,6 +5162,8 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, platform).startAsync();
     const { contents } = harness;
     await OpenWebViewTests.showFramesAsync(harness);
+    if (other === "the greatest zoom" || other === "the smallest zoom")
+      harness.open.setZoom(other === "the greatest zoom" ? 5 : 0.25);
     if (other === "an agent's input")
       await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
     if (input === "mouseWheel")
@@ -5110,7 +5181,8 @@ export class OpenWebViewTests {
       contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
     harness.events.length = 0;
     const isHeard = contents.debugger.sent.some(t => String(Reflect.get(t.params, "expression")).endsWith("noldovaHoldWheel(true);"));
-    for (const [down = 0, notches = 0] of isHeard ? [[-40, 1], [40, -1], [7, -0.2]] : [])
+    const turns = other === "the smallest zoom" ? [[40, -1], [-40, 1]] : [[-40, 1], [40, -1], [7, -0.2]];
+    for (const [down = 0, notches = 0] of isHeard ? turns : [])
       contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches: notches / harness.open.zoom, ratio: harness.open.zoom, time: 1000, heard: 1000, isNew: Math.abs(notches) === 1 }) });
 
     Assert.areEqual(expected, harness.describe());
@@ -11837,6 +11909,13 @@ export class OpenWebViewTests {
       harness.waits.elapse(wait);
       await OpenWebViewTests.drainAsync();
     }
+  }
+
+  private static zoomByPerson(harness: OpenWebViewHarness, input: string, isIn: boolean): void {
+    if (input === "wheel")
+      harness.contents.emit("zoom-changed", {}, isIn ? "in" : "out");
+    else
+      harness.contents.prevent("before-input-event", isIn ? OpenWebViewTests.input("=", "Equal", true) : OpenWebViewTests.input("-", "Minus", true));
   }
 
   private static input(key: string, code: string, isControl: boolean, type: string = "keyDown", isAutoRepeat: boolean = false): JsonObject {
