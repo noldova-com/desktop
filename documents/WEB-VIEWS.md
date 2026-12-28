@@ -1693,7 +1693,7 @@ The print dialog blocks its page until the person answers it, so the host decide
   When the engine refuses the rule for a frame or takes longer than 2 seconds, the main process logs it, and the frame loads as in a browser, with its scripts, in a person's view, since a payment or sign-in frame must not come up dead; such a frame could open the dialog.
   In a view an agent controls, such a frame loads without its scripts, and when the engine refuses that too within 2 seconds, it stays empty.
   A frame also stays empty when the engine refuses within 2 seconds to keep its file choosers away.
-  When one of these two calls gets no answer within 2 seconds, the main process logs which one, and the frame loads: the engine takes a session's calls in their order, so the call comes before the one that lets the frame go.
+  When one of these two calls gets no answer within 2 seconds, the main process logs which one, and that call no longer holds the frame: the engine takes a session's calls in their order, so the call comes before the one that lets the frame go.
   A refusal that comes later can't hold the frame any more; the main process logs it with the call's name.
   When control of the view changes while the frame waits, the rule for the new owner counts.
   An agent keeps a view in which such a frame starts while it takes the view, since that frame waits for its own rule; a view that holds a frame which loaded with its scripts but without the rule can't be taken by an agent until that frame is gone.
