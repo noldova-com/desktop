@@ -1918,6 +1918,27 @@ describe("WindowPartContext", () => {
     expect([handle.id, host.calls]).toEqual(["1", ["post Saved", "refresh", "dismiss 1"]]);
   });
 
+  it("shows its declared notifications for the moment, and closes each once: by its function or when withdrawn", () => {
+    const closeFirst = context.showMomentaryNotification(notification("notes.saved", "Saved", "tasks.show"));
+    const closeSecond = context.showMomentaryNotification(notification("notes.saved", "Saved again", "notes.newNote"));
+    closeFirst();
+    closeFirst();
+    context.withdraw();
+    closeSecond();
+    context.showMomentaryNotification(notification("notes.saved", "Too late", null))();
+
+    expect(host.calls).toEqual(["show Saved", "show Saved again", "close Saved", "close Saved again", "refresh"]);
+  });
+
+  it("refuses to show for the moment a notification of another module, an undeclared kind or another module's command", () => {
+    expect(() => context.showMomentaryNotification(notification("tasks.due", "Due", null))).toThrowError(WindowPartAccessException);
+    expect(() => context.showMomentaryNotification(notification("notes.deleted", "Deleted", null)))
+      .toThrowError("The module notes does not declare the notification kind notes.deleted.");
+    expect(() => context.showMomentaryNotification(notification("notes.saved", "Saved", "calendar.show"))).toThrowError(WindowPartAccessException);
+
+    expect(host.calls).toEqual([]);
+  });
+
   it("withdraws its contributions and listeners and has the host refresh", () => {
     const heard: JsonValue[] = [];
     context.registerView(view("notes.list"));

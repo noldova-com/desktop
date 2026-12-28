@@ -258,6 +258,7 @@ describe("TabContentComponent", () => {
     keyOf: () => signal(null),
     postNotificationAsync: () => Promise.resolve("1"),
     dismissNotification: () => undefined,
+    showMomentaryNotification: () => () => undefined,
     readSetting: () => undefined,
     readSettingAsync: () => Promise.reject(new Error("unused")),
     writeSettingAsync: () => Promise.resolve(),

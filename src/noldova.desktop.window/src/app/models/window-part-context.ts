@@ -529,6 +529,16 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
+  public showMomentaryNotification(post: NotificationPost): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireNotification(post);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const close = this.host.showMomentaryNotification(post);
+      return this.keep(close);
+    }));
+  }
+
   public openDocument(name: string, instance: string, title: string, options: IDocumentOptions = {}): void {
     return untracked(() => {
       this.requireOwn(name);

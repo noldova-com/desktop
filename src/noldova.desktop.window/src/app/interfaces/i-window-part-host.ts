@@ -186,6 +186,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   postNotificationAsync(post: NotificationPost): Promise<string>;
 
   dismissNotification(id: string): void;
+  showMomentaryNotification(post: NotificationPost): () => void;
 
   readSetting(name: string): JsonValue | undefined;
 

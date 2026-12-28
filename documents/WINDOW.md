@@ -761,12 +761,16 @@ A web view needs no layer: it is a part of the page.
 - While the window is focused and Do not disturb, the device setting `desktop.doNotDisturb`, is off, the window shows toasts for notifications from modules that the shared setting `desktop.mutedModules` doesn't list, at most one of a kind every 5 seconds.
   At most three stand at once; one that waits is left out when it was read or silenced before there is room.
   Information and success close after 8 seconds, counted again when a new notification with the same key takes the place, and not while the pointer or the keyboard is on them.
+- A notification a window part shows only for the moment stands among the toasts of its own window, whether the window is focused or not, and is announced like them.
+  It closes after 8 seconds whatever its severity, not while the pointer or the keyboard is on it, and one of the same kind and key takes its place and starts the time again.
+  The 5 seconds between two of a kind don't hold it back, and it never waits for room: with three toasts standing it takes the place of the oldest that has neither the pointer nor the keyboard on it.
+  While Do not disturb is on or its module is muted, it is dropped.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
   Clicking it brings the window focused last forward and runs the notification's command in that window, or in a new window once its modules are ready when none is open.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.
 - While no window is open, the main process reads the notifications once the runtime connects, again each second while that read fails, and shows those posted after it; those it already holds only stand in the list.
   When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.
-- Every notification stays in the list, which marks them read when the person opens it.
+- Every notification but one shown only for the moment stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
 
 ## Tray
