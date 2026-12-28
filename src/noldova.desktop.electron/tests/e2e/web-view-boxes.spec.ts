@@ -323,3 +323,15 @@ test("Reload on the page of a sent form asks first also while a link's page stil
   await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Sent 2");
   expect(await boxes.readLoadsAsync()).toEqual(["/form", "/sent", "/sent"]);
 });
+
+test("a test's read of a page ends once the next page takes its place, and the next read reaches that page", async ({ mainProcess }) => {
+  await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
+  await boxes.navigateAsync("/form");
+  await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Form");
+
+  const unanswered = boxes.menus.readAsync("new Promise(() => undefined)");
+  await boxes.navigateAsync("/empty");
+
+  expect(await unanswered).toBeNull();
+  await expect.poll(() => boxes.menus.readAsync("location.pathname")).toBe("/empty");
+});
