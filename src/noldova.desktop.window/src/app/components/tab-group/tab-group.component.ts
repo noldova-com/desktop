@@ -96,6 +96,7 @@ export class TabGroupComponent {
   protected readonly contentTop: WritableSignal<number> = signal(0);
   protected readonly surface: Signal<PanelSurface> = computed(() => Object.isNull(this.frame().side) ? PanelSurface.Panel : PanelSurface.Shell);
   protected readonly isShell: Signal<boolean> = computed(() => this.surface() === PanelSurface.Shell);
+  protected readonly isStripCut: Signal<boolean> = computed(() => this.translucency.isFaded() && !this.isBrowserStyle());
   protected readonly isSeeThrough: Signal<boolean> = computed(() => this.translucency.isSeeThrough(this.group().active));
   protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.holds(this.group().id));
   protected readonly isBrowserStyle: Signal<boolean> = computed(() => this.windowRowTabs.isBrowserStyle && Object.isNull(this.frame().side));
