@@ -52,6 +52,7 @@ import { SettingsFixture } from "../../../fixtures/settings.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { PageFocusFixture } from "../../../fixtures/page-focus.fixture";
+import { PaintedColor } from "../../../fixtures/painted-color";
 import { PaintedPixelsFixture } from "../../../fixtures/painted-pixels.fixture";
 
 @Component({
@@ -490,12 +491,12 @@ describe("TabGroupComponent", () => {
         const scroller = find(group(0), ".nol-tab-group-scroller");
         const strip = find(scroller, ".nol-tab-group-strip");
         const actions = find(scroller, ".nol-tab-group-actions");
-        const tabPixelsAsync = async (element: HTMLElement = actions): Promise<readonly string[]> => {
-          const shown = await PaintedPixelsFixture.captureAsync(element);
+        const tabPixelsAsync = async (): Promise<readonly string[]> => {
+          const shown = await PaintedPixelsFixture.captureAsync(actions);
           strip.style.opacity = "0";
-          const bare = await PaintedPixelsFixture.captureAsync(element);
+          const bare = await PaintedPixelsFixture.captureAsync(actions);
           strip.style.opacity = "";
-          const width = Math.floor(element.getBoundingClientRect().width);
+          const width = Math.floor(actions.getBoundingClientRect().width);
           return Array.from({ length: width - 2 }, (_, x) => [x + 1, shown.at(x + 1, 2), bare.at(x + 1, 2)] as const).filter(([, t, other]) => PaintedPixelsFixture.distance(t, other) > 1)
             .map(([x, t, other]) => `${x} of ${width}: ${t.red} ${t.green} ${t.blue} over ${other.red} ${other.green} ${other.blue}`);
         };
@@ -516,9 +517,38 @@ describe("TabGroupComponent", () => {
         strip.style.visibility = "";
         expect(PaintedPixelsFixture.distance(row.at(1, 2), row.at(scroller.clientWidth - 2, 2))).toBeLessThanOrEqual(1);
 
-        scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) * (direction === "ltr" ? 1 : -1);
-        await vi.waitFor(async () => expect(await tabPixelsAsync(tab(0, 11))).not.toEqual([]));
-        expect(await tabPixelsAsync()).toEqual([]);
+        const isCut = (element: HTMLElement): boolean => {
+          const [box, end] = [element.getBoundingClientRect(), actions.getBoundingClientRect()];
+          return direction === "ltr" ? box.right > end.left + 1 : box.left < end.right - 1;
+        };
+        const reachAsync = async (key: string, index: number): Promise<void> => {
+          await userEvent.keyboard(key);
+          await vi.waitFor(() => {
+            update();
+            expect(document.activeElement).toBe(tab(0, index));
+          });
+          const pill = find(tab(0, index), ".nol-tab-pill");
+          pill.style.setProperty("outline-color", "rgb(0, 255, 0)", "important");
+          await vi.waitFor(async () => {
+            const pixels = await PaintedPixelsFixture.captureAsync(scroller);
+            const [box, edge] = [tab(0, index).getBoundingClientRect(), pill.getBoundingClientRect()];
+            const [view, end] = [scroller.getBoundingClientRect(), actions.getBoundingClientRect()];
+            const unpainted = Array.from({ length: Math.floor(box.width) - 2 }, (_, x) => Math.floor(box.left - view.left) + x + 1)
+              .filter(x => direction === "ltr" ? x + 1 <= end.left - view.left : x >= end.right - view.left)
+              .filter(x => PaintedPixelsFixture.distance(pixels.at(x, box.top - view.top + 2), new PaintedColor(255, 0, 255)) > 8);
+            const outline = [0.5, 1.5].map(t => direction === "ltr" ? edge.right - view.left - t : edge.left - view.left + t)
+              .map(x => pixels.at(x, edge.top + edge.height / 2 - view.top)).filter(t => t.green - Math.max(t.red, t.blue) > 60);
+            expect([unpainted, outline.length > 0, isCut(tab(0, index))]).toEqual([[], true, false]);
+          });
+          expect(await tabPixelsAsync()).toEqual([]);
+        };
+        tab(0, 5).focus();
+        await reachAsync("{Home}", 0);
+        const cut = tabs(0).findIndex(isCut);
+        expect(cut).toBeGreaterThan(1);
+        for (let index = 1; index <= cut; index++)
+          await reachAsync("{ArrowRight}", index);
+        await reachAsync("{End}", 11);
 
         await fadeAsync(100);
         expect([getComputedStyle(strip).clipPath, getComputedStyle(actions).backgroundColor]).toEqual(solid);

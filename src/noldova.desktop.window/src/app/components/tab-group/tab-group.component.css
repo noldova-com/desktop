@@ -185,9 +185,10 @@
 }
 
 .nol-tab-group-strip-cut {
+  --nol-tab-group-strip-hidden: calc(100% - 100cqi + var(--nol-tab-group-actions-width, 0px));
+
   animation: nol-tab-group-strip-cut linear both;
-  animation-timeline: view(inline 0px var(--nol-tab-group-actions-width, 0px));
-  animation-range: entry-crossing 0% entry-crossing 100%;
+  animation-timeline: scroll(inline);
 }
 
 .nol-tab-group-strip-cut:dir(rtl) {
@@ -196,7 +197,7 @@
 
 @keyframes nol-tab-group-strip-cut {
   from {
-    clip-path: inset(-100vh 100% -100vh -100vw);
+    clip-path: inset(-100vh var(--nol-tab-group-strip-hidden) -100vh -100vw);
   }
 
   to {
@@ -206,7 +207,7 @@
 
 @keyframes nol-tab-group-strip-cut-rtl {
   from {
-    clip-path: inset(-100vh -100vw -100vh 100%);
+    clip-path: inset(-100vh -100vw -100vh var(--nol-tab-group-strip-hidden));
   }
 
   to {
