@@ -1330,6 +1330,8 @@ HTTP and HTTPS links still use the first two arguments.
 
 The same tab can reopen a saved page after a restart when its session has protected storage.
 The host checks the file again when the tab opens, wakes, reloads or returns to the entry in its history.
+When a site has answered and its document is about to replace the previous one, Back and Forward to a saved page wait up to one second for that change.
+The host checks the history entry again before moving.
 On Windows, restoring a file outside the person's home folder after a restart requires the same file number and creation time as when the tab last loaded it.
 If an editor replaced it since then, the person must choose it again.
 Links to sections keep the section in the displayed address and in the tab's history.

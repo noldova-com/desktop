@@ -564,11 +564,12 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  @TestData(false, false)
-  @TestData(true, false)
-  @TestData(false, true)
-  @TestData(true, true)
-  public async keepsWebHistoryButNeverFileAccessWhenCopyingOrReopening(closed: boolean, behind: boolean): Promise<void> {
+  @TestData(false, false, false)
+  @TestData(true, false, false)
+  @TestData(false, true, false)
+  @TestData(true, true, false)
+  @TestData(true, true, true)
+  public async keepsWebHistoryButNeverFileAccessWhenCopyingOrReopening(closed: boolean, behind: boolean, changesEntry: boolean): Promise<void> {
     const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
     await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
     const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
@@ -596,9 +597,26 @@ export class WebViewHostTests {
     Assert.isTrue(url.startsWith(`${Resources.savedPageScheme}:`));
     Assert.isFalse(original === url);
     Assert.areEqual(behind ? site : url, copy.contents.url);
-    if (behind)
-      await harness.host.actAsync(1, "browser", "2", WebViewAction.Back);
     const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    if (behind) {
+      copy.contents.loading = true;
+      const response = { id: 22, url: site, resourceType: "mainFrame", webContentsId: copy.contents.id, method: "GET", statusCode: 200 };
+      Assert.isTrue(await session.requestAsync(response));
+      Assert.isTrue(await session.receiveAsync(response));
+      const back = harness.host.actAsync(1, "browser", "2", WebViewAction.Back);
+      await setImmediate();
+      const movedBeforeCommit = copy.contents.calls.includes("back");
+      if (changesEntry) {
+        copy.contents.show("https://example.com/next");
+        Assert.areEqual("Refused", JsonReader.fromValue(await back).readString("kind"));
+        Assert.isFalse(copy.contents.calls.includes("back"));
+        return;
+      }
+      copy.contents.showEntry(0);
+      await back;
+      Assert.isFalse(movedBeforeCommit);
+      Assert.areEqual(1, copy.contents.calls.filter(t => t === "back").length);
+    }
     copy.contents.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
     const request = { id: 1, url, resourceType: "mainFrame", webContentsId: copy.contents.id, method: "GET" };
     const next = (await session.answerRequestAsync(request)).redirectURL ?? url;
@@ -610,6 +628,7 @@ export class WebViewHostTests {
     const response = await session.servePageAsync(new Request(next, { headers }));
     Assert.areEqual(404, response.status);
     copy.contents.show(next);
+    copy.contents.loading = false;
     copy.contents.emit("did-stop-loading");
     Assert.isTrue(harness.shown.some(t => t.startsWith("2 LoadFailed") && t.includes(Resources.closedPageFailure)));
   }
