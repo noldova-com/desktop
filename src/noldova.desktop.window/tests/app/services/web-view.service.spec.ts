@@ -2245,6 +2245,125 @@ describe("WebViewService", () => {
       expect([shown, document.activeElement]).toEqual([person, person]);
     });
 
+    describe("while the page's own focus is still on its way", () => {
+      let settle: (isInFront: unknown) => void;
+
+      beforeEach(() => holdAnswer());
+
+      function holdAnswer(): void {
+        bridge.inFront = new Promise(resolve => {
+          settle = resolve;
+        });
+      }
+
+      async function answerAsync(answer: unknown = true): Promise<void> {
+        settle(answer);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+
+      it("gives the focus back to what took it last in the window once the main process answers, and tells nothing around the page that the page took it late", async () => {
+        const handle = await focusableAsync();
+        const other = document.createElement("button");
+        document.body.append(other);
+        handle.guest.focus();
+        other.focus();
+        person.focus();
+        const told = vi.fn();
+        host.addEventListener("focusin", told);
+
+        takeFocus(handle);
+        await answerAsync();
+        host.removeEventListener("focusin", told);
+        other.remove();
+
+        expect(document.activeElement).toBe(person);
+        expect(told).not.toHaveBeenCalled();
+      });
+
+      it("asks the main process only once the page has the focus, since its answer to an earlier question comes before the page's late focus", async () => {
+        const handle = await focusableAsync();
+        const focused: (Element | null)[] = [];
+        vi.spyOn(bridge, "readInFront").mockImplementation(() => {
+          focused.push(document.activeElement);
+          return new Promise(() => undefined);
+        });
+
+        handle.guest.focus();
+
+        expect(focused).toEqual([handle.guest]);
+      });
+
+      it("gives it back too when the focus went into the page by itself, as with Tab, and when the main process refuses to answer", async () => {
+        const handle = await focusableAsync();
+        takeFocus(handle);
+        person.focus();
+        takeFocus(handle);
+
+        await answerAsync(Promise.reject(new Error("refused")));
+
+        expect(document.activeElement).toBe(person);
+      });
+
+      it.each([
+        ["nothing else takes it", async (): Promise<void> => undefined],
+        ["the window gives it to the page again", async (handle: WebViewHandle): Promise<void> => {
+          person.focus();
+          handle.guest.focus();
+        }],
+        ["the person presses on it in the window", async (handle: WebViewHandle): Promise<void> => {
+          person.focus();
+          await userEvent.click(handle.guest);
+        }],
+        ["the page says the person pressed in it", async (handle: WebViewHandle): Promise<void> => {
+          person.focus();
+          input(handle, WebViewInputKind.Press);
+        }],
+        ["what took it is gone", async (): Promise<void> => {
+          person.focus();
+          person.remove();
+        }]
+      ])("leaves the focus in the page when %s", async (_, act) => {
+        const handle = await focusableAsync();
+        handle.guest.focus();
+
+        await act(handle);
+        takeFocus(handle);
+        await answerAsync();
+
+        expect(document.activeElement).toBe(handle.guest);
+      });
+
+      it("leaves the focus where the person went on after it", async () => {
+        const handle = await focusableAsync();
+        handle.guest.focus();
+        person.focus();
+
+        await answerAsync();
+        const afterAnswer = document.activeElement;
+        takeFocus(handle);
+        await answerAsync();
+
+        expect([afterAnswer, document.activeElement]).toEqual([person, handle.guest]);
+      });
+
+      it("waits for the answer to the last focus the window gave, not to an earlier one", async () => {
+        const handle = await focusableAsync();
+        handle.guest.focus();
+        const settleFirst = settle;
+        holdAnswer();
+        handle.guest.focus();
+        person.focus();
+
+        settleFirst(true);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        takeFocus(handle);
+        const afterFirst = document.activeElement;
+        await answerAsync();
+
+        expect([afterFirst, document.activeElement]).toEqual([handle.guest, person]);
+      });
+    });
+
     it("focuses the page's element with the options the window gives", async () => {
       const focusing = vi.spyOn(HTMLElement.prototype, "focus");
       const handle = await focusableAsync();

@@ -122,6 +122,7 @@ export class WebViewService {
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     const follow = (event: FocusEvent): void => {
       this.lastEntered = event.target;
+      this.followMovedFocus(event.target);
       this.followPersonFocus(event.target);
     };
     this.document.addEventListener(Resources.focusInEvent, follow, true);
@@ -353,7 +354,7 @@ export class WebViewService {
     guest.focus = (options): void => {
       if (!this.automaticFocus.isRunning)
         handle.keptFocus = null;
-      focus(options);
+      this.settleFocus(handle, () => focus(options));
       this.tellFocus();
     };
   }
@@ -503,8 +504,10 @@ export class WebViewService {
       handle.isFocusHeld = true;
       return;
     }
-    if (input.kind === WebViewInputKind.Press)
+    if (input.kind === WebViewInputKind.Press) {
+      handle.movedFocus = null;
       this.panes.noteOutsidePress();
+    }
     if (handle.agentInputs === 0)
       return;
     if (input.kind === WebViewInputKind.Press) {
@@ -657,6 +660,7 @@ export class WebViewService {
   private press(handle: WebViewHandle, event: MouseEvent): void {
     if (!event.isTrusted || event.target !== handle.guest)
       return;
+    handle.movedFocus = null;
     this.pressing.set(event.button, handle);
     this.deliverPress(handle, event, Resources.pressDownKind);
   }
@@ -745,7 +749,39 @@ export class WebViewService {
     return [...this.handles.values()].some(t => t.guest === target && t.agentInputs > 0 && !Object.isNull(t.keptFocus));
   }
 
+  private followMovedFocus(target: EventTarget | null): void {
+    for (const handle of this.handles.values())
+      if (!Object.isNull(handle.settling) && target instanceof HTMLElement && target !== handle.guest)
+        handle.movedFocus = target;
+  }
+
+  private settleFocus(handle: WebViewHandle, focus: () => void = () => undefined): void {
+    const settling = Symbol();
+    handle.settling = settling;
+    handle.movedFocus = null;
+    const end = (): void => {
+      if (handle.settling === settling)
+        this.endSettling(handle);
+    };
+    focus();
+    void this.bridge.readInFrontAsync().then(end, end);
+  }
+
+  private endSettling(handle: WebViewHandle): void {
+    const moved = handle.movedFocus;
+    handle.settling = null;
+    handle.movedFocus = null;
+    if (moved?.isConnected === true && this.document.activeElement === handle.guest)
+      moved.focus({ preventScroll: true });
+  }
+
   private noteFocus(handle: WebViewHandle, event: Event): void {
+    if (Object.isNull(handle.settling))
+      this.settleFocus(handle);
+    if (handle.agentInputs === 0 && handle.movedFocus?.isConnected === true) {
+      event.stopPropagation();
+      return;
+    }
     if (handle.agentInputs === 0) {
       this.releaseFocus(handle);
       return;
