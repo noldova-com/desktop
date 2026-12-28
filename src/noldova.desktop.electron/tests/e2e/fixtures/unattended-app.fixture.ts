@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -14,7 +14,12 @@ import path from "node:path";
 import "@noldova/context.core";
 import { expect } from "@playwright/test";
 
+import { CleanupSteps } from "./cleanup-steps.ts";
+
 export class UnattendedApp {
+  private static readonly QUIT_LIMIT: number = 20_000;
+  private static readonly OUTPUT_LIMIT: number = 2_000;
+
   private readonly root: string;
   private readonly address: string;
   private readonly other: string;
@@ -38,19 +43,36 @@ export class UnattendedApp {
     for (const stream of [child.stdout, child.stderr])
       stream.setEncoding("utf8").on("data", (t: string) => output += t);
     const closed = once(child, "close");
-    try {
-      await expect.poll(() => output, { message: "the app opens the page", timeout: 60_000 }).toMatch(/^(?:STARTED|FAILED) /m);
-      await checkAsync();
-    }
-    catch (error) {
-      throw new Error(`The app's output:\n${output}`, { cause: error });
-    }
-    finally {
-      child.stdin.end("end");
-      await Promise.race([closed, once(AbortSignal.timeout(20_000), "abort")]);
+    const exited = once(child, "exit");
+    for (const end of [closed, exited])
+      void end.catch(() => undefined);
+    const failures = await CleanupSteps.collectFailuresAsync([
+      async () => {
+        await expect.poll(() => output, { message: "the app opens the page", timeout: 60_000 }).toMatch(/^(?:STARTED|FAILED) /m);
+        expect(output, "the driver's steps").not.toMatch(/^FAILED /m);
+        await checkAsync();
+      },
+      () => UnattendedApp.quitAsync(child, exited),
+      async () => {
+        await Promise.race([closed, once(AbortSignal.timeout(UnattendedApp.OUTPUT_LIMIT), "abort")]);
+        for (const stream of [child.stdout, child.stderr])
+          stream.destroy();
+      }
+    ]);
+    if (failures.length > 0)
+      throw new AggregateError(failures, [...failures.map(t => t instanceof Error ? t.message : String(t)), "The app's output:", output].join("\n"));
+  }
+
+  private static async quitAsync(child: ChildProcess, exited: Promise<unknown[]>): Promise<void> {
+    child.stdin?.end("end");
+    const end = await Promise.race([exited, once(AbortSignal.timeout(UnattendedApp.QUIT_LIMIT), "abort").then(() => null)]);
+    if (Object.isNull(end)) {
       child.kill("SIGKILL");
-      await closed;
+      throw new Error(`The app still ran ${UnattendedApp.QUIT_LIMIT} ms after it was asked to quit, so it was killed.`);
     }
+    const [code, signal] = end;
+    if (code !== 0)
+      throw new Error(`The app ended with ${String(code ?? signal)}.`);
   }
 
   private static formatDriver(script: string): string {
@@ -73,26 +95,21 @@ app.whenReady().then(async () => {
   const page = window.webContents;
   const run = script => page.executeJavaScript(script);
   await untilAsync("notes", () => run('document.querySelector("[data-fixture-content=notes-list]") !== null'));
-  const command = process.platform === "darwin" ? "meta" : "control";
-  await untilAsync("search", async () => {
-    if (await run('document.activeElement?.getAttribute("role") === "combobox"'))
-      return true;
-    for (const type of ["keyDown", "keyUp"])
-      page.sendInputEvent({ type, keyCode: "P", modifiers: [command, "shift"] });
-    await pause(1000);
-    return false;
-  });
+  await untilAsync("paint", () => run('performance.getEntriesByName("first-contentful-paint").length > 0'));
+  for (const type of ["keyDown", "keyUp"])
+    page.sendInputEvent({ type, keyCode: "P", modifiers: [process.platform === "darwin" ? "meta" : "control", "shift"] });
+  await untilAsync("search", () => run('document.activeElement?.getAttribute("role") === "combobox" && document.activeElement.value === ">"'));
   await run('document.activeElement.setSelectionRange(9, 9)');
   await page.insertText("Open the page");
   await untilAsync("command", () => run('document.querySelector("[role=option]")?.getAttribute("data-item") === "desktop.commands/pages.openPage"'));
   for (const type of ["keyDown", "keyUp"])
     page.sendInputEvent({ type, keyCode: "Enter" });
   await untilAsync("view", () => run('Boolean(document.querySelector("[data-fixture-content=pages-view-0]")?.getAttribute("data-view"))'));
-  const started = await untilAsync("page", async () => {
-    await run(\`desktop.request("pages.allow", \${JSON.stringify([address, other])})\`);
-    const answer = await run(\`desktop.request("pages.navigate", \${JSON.stringify({ view: 0, url: address + "/page" })})\`);
-    return answer.kind === "Response" && answer.payload?.kind === "Started" && answer;
-  });
+  const askAsync = (method, payload) => run(\`desktop.request(\${JSON.stringify(method)}, \${JSON.stringify(payload)})\`);
+  await askAsync("pages.allow", [address, other]);
+  const started = await askAsync("pages.navigate", { view: 0, url: address + "/page" });
+  if (started.kind !== "Response" || started.payload?.kind !== "Started")
+    throw new Error("The page didn't start: " + JSON.stringify(started));
   const view = await untilAsync("loaded", () => webContents.getAllWebContents().find(t => t.getURL() === address + "/page" && !t.isLoading()));
   ${script}
   process.stdout.write(\`STARTED \${JSON.stringify(started)}\n\`);

@@ -18,6 +18,7 @@ import { expect, test } from "@playwright/test";
 import { UnattendedApp } from "./fixtures/unattended-app.fixture.ts";
 
 const press: string = `
+  await untilAsync("painted", () => view.executeJavaScript('performance.getEntriesByName("first-contentful-paint").length > 0'));
   for (const type of ["mouseDown", "mouseUp"])
     view.sendInputEvent({ type, x: 50, y: 50, button: "left", clickCount: 1 });
 `;
@@ -39,8 +40,13 @@ for (const isOwn of [true, false])
       const texts = new Map([
         ["/page", `<!doctype html><title>Opener</title><body style="margin:0"><div style="height:100vh">Open</div><script>
           const say = text => fetch("/said", { method: "POST", body: text });
-          addEventListener("message", event => say("the opener hears " + event.data));
-          document.querySelector("div").addEventListener("click", () => say("the press opens " + (open(${JSON.stringify(target)}, "sign-in", "popup,width=480,height=600") === null ? "nothing" : "a pop-up")));
+          let popUp;
+          addEventListener("message", event => say((event.source === popUp ? "its pop-up says " : "another window says ") + event.data));
+          document.querySelector("div").addEventListener("click", () => {
+            popUp = open(${JSON.stringify(target)}, "sign-in", "popup,width=480,height=600");
+            if (popUp === null)
+              say("no pop-up opens");
+          });
         </script>`],
         ["/pop-up", "<!doctype html><title>Pop-up</title>Sign in<script>opener.postMessage(\"done\", \"*\");</script>"]
       ]);
@@ -55,7 +61,7 @@ for (const isOwn of [true, false])
     await once(server, "listening");
     try {
       await new UnattendedApp(root, `http://127.0.0.1:${readPort(server)}`, `http://localhost:${readPort(server)}`).runAsync(press, async () => {
-        await expect.poll(() => said, { message: "the pop-up's page loads and answers", timeout: 15_000 }).toEqual(["the press opens a pop-up", "the opener hears done"]);
+        await expect.poll(() => said, { message: "the pop-up's page loads and answers", timeout: 15_000 }).toEqual(["its pop-up says done"]);
       });
     }
     finally {

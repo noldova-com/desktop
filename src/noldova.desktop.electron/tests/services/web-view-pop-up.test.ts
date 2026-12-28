@@ -97,6 +97,38 @@ export class WebViewPopUpTests {
   }
 
   @TestMethod
+  @TestData("Runtime.evaluate", 0)
+  @TestData("Runtime.addBinding", 0)
+  @TestData("Page.enable", 0)
+  @TestData("Target.setAutoAttach", 0)
+  @TestData("Page.setInterceptFileChooserDialog", 0)
+  @TestData("Page.addScriptToEvaluateOnNewDocument", 2)
+  @TestData("Runtime.addBinding", 1)
+  @TestData("Page.addScriptToEvaluateOnNewDocument", 3)
+  public async holdsItsFirstPageUntilEachCallThatSetsItUpIsAnswered(method: string, index: number): Promise<void> {
+    const harness = new PopUpHarness();
+    harness.filterScript = "globalThis.filtered = true;";
+    const held = Promise.withResolvers<unknown>();
+    let count = 0;
+    harness.contents.debugger.replies.set(method, () => {
+      count += 1;
+      return count === index + 1 ? held.promise : Promise.resolve({});
+    });
+    const popUp = harness.start();
+    const answers: IWebViewRequestAnswer[] = [];
+
+    const judged = popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in")).then(t => answers.push(t));
+    await setImmediate();
+    const heldAnswers = answers.length;
+    held.resolve({});
+    await judged;
+
+    Assert.isTrue(count > index);
+    Assert.areEqual(0, heldAnswers);
+    Assert.areEqual("false", answers.map(t => t.cancel).join(","));
+  }
+
+  @TestMethod
   public async loadsItsFirstPageThoughTheEngineHoldsBackWhatIsSentOnceThatPageIsOnItsWay(): Promise<void> {
     const harness = new PopUpHarness();
     const target = harness.contents.debugger;
@@ -719,7 +751,7 @@ export class WebViewPopUpTests {
     const answers: IWebViewRequestAnswer[] = [];
 
     const judged = popUp.judgeRequestAsync(PopUpHarness.page("https://example.com/sign-in")).then(t => answers.push(t));
-    await Promise.resolve();
+    await setImmediate();
     const heldAnswers = answers.length;
     enabled.resolve({});
     await judged;
