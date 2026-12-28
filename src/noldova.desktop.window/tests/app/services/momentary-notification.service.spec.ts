@@ -51,14 +51,16 @@ describe("MomentaryNotificationService", () => {
     expect([afterFirst, titles()]).toEqual([["Second"], []]);
   });
 
-  it("removes one by its id and leaves the others", () => {
+  it("removes one by its id up to a sequence, and leaves the others and a later one that took its place", () => {
     service.show(post("notes.archived", "archived", "First"));
     service.show(post("notes.deleted", "deleted", "Second"));
-    const id = service.notifications()[0]?.id ?? String.empty;
+    const { id, sequence } = service.notifications()[0] ?? { id: String.empty, sequence: 0 };
+    service.show(post("notes.archived", "archived", "Third"));
 
-    service.remove(id);
-    service.remove(id);
+    service.remove(id, sequence);
+    const afterEarlier = titles();
+    service.remove(id, sequence + 2);
 
-    expect([service.has(id), titles()]).toEqual([false, ["Second"]]);
+    expect([afterEarlier, titles()]).toEqual([["Second", "Third"], ["Second"]]);
   });
 });

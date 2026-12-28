@@ -378,6 +378,23 @@ describe("ToastService with notifications shown only for the moment", () => {
     expect([closed, titles()]).toEqual([[[], []], ["Archived second"]]);
   });
 
+  it.each([
+    { how: "the person closes", close: () => service.close(service.toasts()[0]?.id ?? String.empty) },
+    { how: "the time ends", close: () => vi.advanceTimersByTime(1) }
+  ])("shows the next for eight seconds of its own when it comes right before $how the last", ({ close }) => {
+    show("Archived first");
+    vi.advanceTimersByTime(7_999);
+    momentary.show(new NotificationPost(QualifiedName.parse("notes.archived"), "archived", "Archived second", null, NotificationSeverity.Info, null, [], null));
+    close();
+    TestBed.tick();
+    const after = titles();
+    vi.advanceTimersByTime(7_999);
+    const beforeEnd = titles();
+    vi.advanceTimersByTime(1);
+
+    expect([after, beforeEnd, titles()]).toEqual([["Archived second"], ["Archived second"], []]);
+  });
+
   it("goes away when the part that showed it closes it", () => {
     const close = show("Archived");
     close();

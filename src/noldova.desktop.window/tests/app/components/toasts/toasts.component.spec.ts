@@ -184,6 +184,24 @@ describe("ToastsComponent", () => {
     expect(momentary.notifications()).toEqual([]);
   });
 
+  it("keeps the notification its button's command shows in its place", async () => {
+    const fixture = await renderAsync();
+    const momentary = TestBed.inject(MomentaryNotificationService);
+    const archived = (title: string, actions: readonly NotificationAction[]): NotificationPost =>
+      new NotificationPost(QualifiedName.parse("notes.archived"), "archived", title, null, NotificationSeverity.Info, null, actions, null);
+    momentary.show(archived("Archived", [new NotificationAction("Undo", run("notes.undoArchive"))]));
+    await fixture.whenStable();
+    vi.spyOn(notifications, "runAsync").mockImplementation(() => {
+      momentary.show(archived("Restored", []));
+      return Promise.resolve(null);
+    });
+
+    toasts(fixture)[0]?.querySelector<HTMLButtonElement>(".nol-toast-action")?.click();
+    await fixture.whenStable();
+
+    expect(toasts(fixture).map(t => t.querySelector(".nol-toast-title")?.textContent)).toEqual(["Restored"]);
+  });
+
   it("pauses a toast's timer while it is hovered or holds focus and resumes when both leave", async () => {
     const fixture = await renderAsync(toast(1, { severity: NotificationSeverity.Info }));
     const service = TestBed.inject(ToastService);

@@ -29,12 +29,9 @@ export class MomentaryNotificationService {
     return () => this.notificationsValue.update(t => t.filter(u => u !== notification));
   }
 
-  public has(id: string): boolean {
-    return this.notificationsValue().some(t => t.id === id);
-  }
-
-  public remove(id: string): void {
-    if (this.has(id))
-      this.notificationsValue.update(t => t.filter(u => u.id !== id));
+  public remove(id: string, highestSequence: number): void {
+    const removed = this.notificationsValue().find(t => t.id === id && t.sequence <= highestSequence);
+    if (!Object.isUndefined(removed))
+      this.notificationsValue.update(t => t.filter(u => u !== removed));
   }
 }

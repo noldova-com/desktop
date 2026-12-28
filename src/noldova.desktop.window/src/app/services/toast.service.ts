@@ -88,7 +88,7 @@ export class ToastService {
     this.stopTimer(id);
     this.held.delete(id);
     this.visibleIds.update(t => t.filter(u => u !== id));
-    this.momentary.remove(id);
+    this.momentary.remove(id, this.highestMomentary);
   }
 
   private follow(state: NotificationState, firstRead: NotificationState, momentary: readonly Notification[]): void {
@@ -135,7 +135,7 @@ export class ToastService {
   private showMomentary(notification: Notification, state: NotificationState): void {
     if (ToastService.isSilent(notification, state)) {
       this.remove(notification.id);
-      this.momentary.remove(notification.id);
+      this.momentary.remove(notification.id, notification.sequence);
       return;
     }
     this.shown.push(notification);
