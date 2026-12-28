@@ -273,15 +273,18 @@ export class WebViewMenuFixture {
   }
 
   public async focusWindowAsync(): Promise<void> {
-    await this.window.evaluate(() => {
+    const scrolled = await this.window.evaluate(() => {
       const kept = document.querySelector<HTMLInputElement>("#window-field");
       const field = kept ?? document.createElement("input");
       field.id = "window-field";
       field.value = "window";
+      Object.assign(field.style, { position: "fixed", right: "0", bottom: "0" });
       document.body.append(field);
       field.focus();
       field.select();
+      return document.documentElement.scrollTop;
     });
+    expect(scrolled, "the window stays where it is, since a click sent into a page is told the place drawn last").toBe(0);
     await expect.poll(() => this.readFocusAsync()).toBeNull();
   }
 
