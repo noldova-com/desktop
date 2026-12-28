@@ -31,7 +31,6 @@ export interface IMainProcessWindow {
   isMaximized(): boolean;
   isFullScreen(): boolean;
   setFullScreen(isFullScreen: boolean): void;
-  setSimpleFullScreen(isFullScreen: boolean): void;
   maximize(): void;
   unmaximize(): void;
   minimize(): void;
@@ -47,9 +46,7 @@ export interface IMainProcessWindow {
   close(): void;
   on(event: "close", listener: (event: IPreventableEvent) => void): unknown;
   on(event: "resize", listener: () => void): unknown;
-  on(event: "resized", listener: () => void): unknown;
   on(event: "move", listener: () => void): unknown;
-  on(event: "moved", listener: () => void): unknown;
   on(event: "will-move", listener: () => void): unknown;
   on(event: "will-resize", listener: () => void): unknown;
   on(event: "maximize", listener: () => void): unknown;

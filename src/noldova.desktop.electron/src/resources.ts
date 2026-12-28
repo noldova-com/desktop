@@ -1106,7 +1106,6 @@ export class Resources {
   public static readonly dismissalReasonField: string = "reason";
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
-  public static readonly windowReturnMilliseconds: number = 2000;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
@@ -2264,9 +2263,7 @@ export class Resources {
   public static readonly graphicsRuntimeStopTimeout: number = 1000;
   public static readonly graphicsLostRecord: string = "Chromium's GPU process can't start any more, as when the system stops every process of the app at once, so the app quits.";
   public static readonly resizeEvent: "resize" = "resize";
-  public static readonly resizedEvent: "resized" = "resized";
   public static readonly moveEvent: "move" = "move";
-  public static readonly movedEvent: "moved" = "moved";
   public static readonly willMoveEvent: "will-move" = "will-move";
   public static readonly willResizeEvent: "will-resize" = "will-resize";
   public static readonly maximizeEvent: "maximize" = "maximize";

@@ -8805,21 +8805,6 @@ export interface IMainProcessWindow {
   setFullScreen(isFullScreen: boolean): void;
 
   /**
-   * Fills the display with the window on macOS without a space of its own, or puts it back; does nothing elsewhere.
-   *
-   * @param isFullScreen Whether the window fills the display.
-   * @example
-   * ```ts
-   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
-   *
-   * export function fillInSpace(window: IMainProcessWindow): void {
-   *   window.setSimpleFullScreen(true);
-   * }
-   * ```
-   */
-  setSimpleFullScreen(isFullScreen: boolean): void;
-
-  /**
    * Maximizes the window.
    *
    * @example
@@ -9040,15 +9025,6 @@ export interface IMainProcessWindow {
   on(event: "resize", listener: () => void): unknown;
 
   /**
-   * Listens for the end of a resize, which Electron reports on macOS and Windows.
-   *
-   * @param event The event's name.
-   * @param listener Called once the window has been resized.
-   * @returns Electron's own return value, which the main process does not use.
-   */
-  on(event: "resized", listener: () => void): unknown;
-
-  /**
    * Listens for the window having been moved.
    *
    * @param event The event's name.
@@ -9056,15 +9032,6 @@ export interface IMainProcessWindow {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "move", listener: () => void): unknown;
-
-  /**
-   * Listens for the end of a move, which Electron reports on macOS and Windows.
-   *
-   * @param event The event's name.
-   * @param listener Called once the window has been moved.
-   * @returns Electron's own return value, which the main process does not use.
-   */
-  on(event: "moved", listener: () => void): unknown;
 
   /**
    * Listens for the window being about to move.
@@ -11124,8 +11091,9 @@ export declare class UpdateSaveCoordinator {
 
 /**
  * Fills the display with a window while a web view's page is full screen in it, and puts the window back as it was. The
- * page itself already covers the window then. On macOS the window fills its display in its own space, without opening a
- * full-screen space. A window the person had already put in full screen stays so.
+ * page itself already covers the window then. On macOS that is the system's own full screen, a space of its own on
+ * the window's display, so every other display keeps its menu bar and its Dock. A window the person had already put in full
+ * screen stays so.
  */
 export declare class PageFullScreen {
   /**
@@ -11162,10 +11130,8 @@ export declare class PageFullScreen {
 
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
-   * didn't fill the display. On macOS the system can then maximize the window by itself, when it goes back soon after it filled
-   * the display. That raises "will-resize" and "resized" but no "maximize", unlike the person's own; so the window is put
-   * back once more when it ends up maximized that way. The earlier bounds are saved until the window has settled: when
-   * that has happened, when the person maximizes, moves or resizes the window, or after 2 seconds without any of these.
+   * didn't fill the display. On macOS the system puts it back itself, with an animation: the earlier bounds are saved until
+   * that has ended, and a page that goes full screen meanwhile fills the display once it has.
    *
    * @example
    * ```ts
