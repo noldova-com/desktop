@@ -18,6 +18,7 @@ import { ElementNotVisibleException } from "../exceptions/element-not-visible.ex
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
 import { Box } from "./box.ts";
 import { CommandSearchFixture } from "./command-search.fixture.ts";
+import { FrameReadFixture } from "./frame-read.fixture.ts";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 import { SpellingCheckFixture } from "./spelling-check.fixture.ts";
@@ -139,12 +140,9 @@ export class WebViewMenuFixture {
     return this.window.locator(".cdk-overlay-container nol-menu.nol-place-menu");
   }
 
-  public readAsync(script: string, frame: string | null = null, view: number = 0): Promise<unknown> {
-    return this.mainProcess.application.evaluate(async ({ webContents }, [code, address, index]) => {
-      const guest = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index];
-      const place = address === null ? guest?.mainFrame : guest?.mainFrame.framesInSubtree.filter(Boolean).find(t => t.url === address);
-      return place === undefined ? null : await place.executeJavaScript(code) as unknown;
-    }, [script, frame, view] as const);
+  public async readAsync(script: string, frame: string | null = null, view: number = 0): Promise<unknown> {
+    const read = await FrameReadFixture.readAsync(this.mainProcess.application, { view, frame, script, allowsFailure: false });
+    return Object.isNull(read) ? null : read.value;
   }
 
   public async keepBusyAsync(frame: string): Promise<void> {
