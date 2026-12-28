@@ -2700,7 +2700,7 @@ export class Resources {
   }
 
   public static formatBundleUnmatched(names: readonly string[]): string {
-    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} names packages that were bundled, or that this system should have and that aren't installed: `
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.unbundledPackagesField)} names packages that weren't left unbundled, since each was bundled, holds no code, or isn't installed though this system should have it: `
       + `${names.join(Resources.listSeparator)}.`;
   }
 

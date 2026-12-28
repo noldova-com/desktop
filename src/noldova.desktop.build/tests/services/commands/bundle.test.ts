@@ -51,13 +51,14 @@ export class BundleTests {
   }
 
   @TestMethod
-  public async failsWhenTheAppNamesAPackageThatIsBundledOrNotInstalledAsync(): Promise<void> {
-    await using app = await BundleTests.createAppAsync({ unbundledPackages: ["@noldova/open", "@noldova/up", "@noldova/gone"] }, new Map([["up", BundleTests.MODULE], ["open", BundleTests.OPEN]]));
+  public async failsWhenTheAppNamesAPackageThatIsBundledHoldsNoCodeOrIsNotInstalledAsync(): Promise<void> {
+    await using app = await BundleTests.createAppAsync({ unbundledPackages: ["@noldova/open", "@noldova/up", "@noldova/data", "@noldova/gone"] },
+      new Map([["up", BundleTests.MODULE], ["open", BundleTests.OPEN], ["data", new Map([["package.json", "{ \"name\": \"@noldova/data\" }"]])]]));
 
     const result = await BundleTests.failAsync(app.path);
 
     Assert.isTrue(result.startsWith("1 "), result);
-    Assert.isTrue(result.endsWith("The root package.json's desktop.unbundledPackages names packages that were bundled, or that this system should have and that aren't installed: @noldova/up, @noldova/gone.\n"), result);
+    Assert.isTrue(result.endsWith("The root package.json's desktop.unbundledPackages names packages that weren't left unbundled, since each was bundled, holds no code, or isn't installed though this system should have it: @noldova/up, @noldova/data, @noldova/gone.\n"), result);
   }
 
   @TestMethod
@@ -73,7 +74,7 @@ export class BundleTests {
 
     Assert.areEqual("0 Bundled @noldova/up: 2 code files are now 1.\n", other);
     Assert.isTrue(own.startsWith("1 "), own);
-    Assert.isTrue(own.endsWith(" and that aren't installed: @noldova/tool.win32-x64.\n"), own);
+    Assert.isTrue(own.endsWith(" though this system should have it: @noldova/tool.win32-x64.\n"), own);
   }
 
   @TestMethod
@@ -92,7 +93,7 @@ export class BundleTests {
     const result = await BundleTests.failAsync(app.path);
 
     Assert.isTrue(result.startsWith("1 "), result);
-    Assert.isTrue(result.endsWith(" and that aren't installed: @noldova/up.\n"), result);
+    Assert.isTrue(result.endsWith(" though this system should have it: @noldova/up.\n"), result);
   }
 
   @TestMethod
