@@ -11570,7 +11570,8 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Shows the window after a limit even when its page has not painted by then, settling its startup, and records why:
-   * the page is still loading, has crashed, or loaded without reporting its paint.
+   * the page is still loading, has crashed, or loaded without reporting its paint. A page that loaded but whose app
+   * never started, so the window would stay blank, is loaded again, once, and the log says so.
    *
    * @param milliseconds The limit.
    * @example
@@ -14333,9 +14334,9 @@ export declare class SharedFileServer {
  * opaque origin of a `file:` page. It answers only a `GET` of a path on the host `app`, with no query, that names a file
  * inside the window app's folder once links are resolved: a `.` or `..` segment, an encoded slash, backslash or NUL, a
  * link that leads out of the folder, a folder or a file that can't be read gets a plain 404 and a log line with the
- * reason, never the path. A file is served with its media type by its extension, `application/octet-stream` for an
- * extension it doesn't know, and with `X-Content-Type-Options: nosniff`; the page's own content security policy stays in
- * its HTML.
+ * request's method, its address without its query, cut at 200 characters, and the reason. A file is served with its media
+ * type by its extension, `application/octet-stream` for an extension it doesn't know, and with
+ * `X-Content-Type-Options: nosniff`; the page's own content security policy stays in its HTML.
  */
 export declare class WindowPageServer {
   /**

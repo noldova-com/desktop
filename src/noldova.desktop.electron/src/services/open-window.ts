@@ -264,8 +264,24 @@ export class OpenWindow implements IQuitPrompt {
 
   private showUnpainted(milliseconds: number): void {
     const contents = this.window.webContents;
+    const isLoaded = !contents.isLoading() && !contents.isCrashed();
     this.log.write(Resources.formatWindowShownUnpainted(milliseconds / Resources.millisecondsPerSecond, contents.isLoading(), contents.isCrashed()));
     this.showNow();
+    if (isLoaded)
+      void this.loadBlankAgainAsync(milliseconds);
+  }
+
+  private async loadBlankAgainAsync(milliseconds: number): Promise<void> {
+    const contents = this.window.webContents;
+    const isBlank = await contents.executeJavaScript(Resources.blankPageScript).catch(() => false);
+    if (isBlank !== true || this.hasPagePainted || this.window.isDestroyed())
+      return;
+    this.log.write(Resources.formatBlankPageLoadedAgain((Date.now() - this.openedAt) / Resources.millisecondsPerSecond));
+    this.paintTimer = setTimeout(() => {
+      this.paintTimer = undefined;
+      this.log.write(Resources.formatPageStillUnpainted(milliseconds / Resources.millisecondsPerSecond));
+    }, milliseconds).unref();
+    contents.reload();
   }
 
   private leavePage(): void {

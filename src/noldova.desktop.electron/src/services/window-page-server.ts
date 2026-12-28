@@ -37,17 +37,22 @@ export class WindowPageServer {
 
   public async serveAsync(request: Request): Promise<Response> {
     const address = new URL(request.url);
-    const segments = request.method === Resources.getMethod && address.host === Resources.windowPageHost && address.search === String.empty
-      && !Resources.windowPageEscapePattern.test(address.pathname) ? WindowPageServer.segmentsOf(address.pathname) : null;
+    if (request.method !== Resources.getMethod)
+      return this.refuse(request, Resources.windowPageNotGet);
+    if (address.host !== Resources.windowPageHost)
+      return this.refuse(request, Resources.windowPageOtherHost);
+    if (address.search !== String.empty)
+      return this.refuse(request, Resources.windowPageQuery);
+    const segments = Resources.windowPageEscapePattern.test(address.pathname) ? null : WindowPageServer.segmentsOf(address.pathname);
     if (Object.isNull(segments))
-      return this.refuse(Resources.windowPageAddressRefused);
+      return this.refuse(request, Resources.windowPageBadPath);
     const root = await realpath(this.folder).catch(() => null);
     const file = Object.isNull(root) ? null : await realpath(path.join(this.folder, ...segments)).catch(() => null);
     if (Object.isNull(root) || Object.isNull(file) || !file.startsWith(`${root}${path.sep}`))
-      return this.refuse(Resources.windowPageOutside);
+      return this.refuse(request, Resources.windowPageOutside);
     const bytes = await readFile(file).catch(() => null);
     if (Object.isNull(bytes))
-      return this.refuse(Resources.windowPageUnread);
+      return this.refuse(request, Resources.windowPageUnread);
     const mediaType = Resources.windowPageMediaTypes[path.extname(file).toLowerCase()] ?? Resources.unknownMediaType;
 
     return new Response(new Uint8Array(bytes), { headers: { ...Resources.windowPageHeaders, [Resources.contentTypeHeader]: mediaType } });
@@ -66,8 +71,8 @@ export class WindowPageServer {
     return segments.some(t => Resources.windowPageBadSegments.includes(t)) ? null : segments;
   }
 
-  private refuse(reason: string): Response {
-    this.log(Resources.formatWindowPageRefused(reason));
+  private refuse(request: Request, reason: string): Response {
+    this.log(Resources.formatWindowPageRefused(request.method, request.url, reason));
     return new Response(null, { status: Resources.notFoundStatus, headers: Resources.windowPageHeaders });
   }
 }

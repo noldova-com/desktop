@@ -299,7 +299,11 @@ export class Resources {
     ".ttf": "font/ttf",
     ".wasm": "application/wasm"
   };
-  public static readonly windowPageAddressRefused: string = "not a GET of a path on the window app's host";
+  public static readonly windowPageNotGet: string = "it is not a GET";
+  public static readonly windowPageOtherHost: string = "it is not on the window app's host";
+  public static readonly windowPageQuery: string = "its address has a query";
+  public static readonly windowPageBadPath: string = "its path has an encoded separator or NUL, or an empty, \".\" or \"..\" segment";
+  public static readonly windowPageAddressLimit: number = 200;
   public static readonly windowPageOutside: string = "it is not a file inside the window app's folder";
   public static readonly windowPageUnread: string = "the file could not be read";
   public static readonly offeredFileNotRegular: string = "it is not a regular file.";
@@ -2198,6 +2202,7 @@ export class Resources {
   public static readonly boundsSaveDelay: number = 500;
   public static readonly connectingShowLimit: number = 2_000;
   public static readonly paintShowLimit: number = 10_000;
+  public static readonly blankPageScript: string = "document.querySelector(\"nol-window\")?.hasChildNodes() !== true";
   public static readonly logLineSeparator: string = "\n";
   public static readonly moduleIdPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
   public static readonly reloadCrashLimit: number = 10_000;
@@ -2999,8 +3004,9 @@ export class Resources {
     return `${Resources.windowPageOrigin}/${encodeURIComponent(file)}`;
   }
 
-  public static formatWindowPageRefused(reason: string): string {
-    return `A window page file was not served: ${reason}.`;
+  public static formatWindowPageRefused(method: string, address: string, reason: string): string {
+    const [file = String.empty] = address.split("?");
+    return `A window page file was not served: ${method} ${JSON.stringify(file.slice(0, Resources.windowPageAddressLimit))}, because ${reason}.`;
   }
 
   public static formatSharedFileRefused(reason: string): string {
@@ -4917,6 +4923,14 @@ export class Resources {
   public static formatWindowShownUnpainted(seconds: number, isLoading: boolean, isCrashed: boolean): string {
     const page = isCrashed ? "its page has crashed" : isLoading ? "its page is still loading" : "its page loaded but did not report its first paint";
     return `The window was shown before it was painted, ${seconds} s after it opened, because ${page}.`;
+  }
+
+  public static formatBlankPageLoadedAgain(seconds: number): string {
+    return `The window's page loaded but its app did not start, so the window loads it again, ${seconds} s after it opened.`;
+  }
+
+  public static formatPageStillUnpainted(seconds: number): string {
+    return `The window's page did not report its first paint within ${seconds} s of being loaded again.`;
   }
 
   public static formatPagePaintedLate(seconds: number): string {

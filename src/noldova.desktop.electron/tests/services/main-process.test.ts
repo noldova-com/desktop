@@ -109,6 +109,28 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async writesAPageFileRefusedBeforeItsLogStartsIntoTheLog(): Promise<void> {
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const file = join(data, "logs", "main.log");
+      const connecting = Promise.withResolvers<FakeRuntimeConnection>();
+      const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
+      const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connecting.promise), new FakeElectron(), new FakeDeviceIdentity(), process);
+
+      await electron.windowSession.protocol.serveAsync("desktop-window://app/missing.js");
+      const wasStarted = existsSync(file);
+      connecting.resolve(new FakeRuntimeConnection());
+      await Condition.waitAsync(() => existsSync(file) && readFileSync(file, "utf8").includes("A window page file was not served: GET \"desktop-window://app/missing.js\", because "));
+
+      Assert.isFalse(wasStarted);
+      await MainProcessTests.exitAsync(electron, process);
+    }
+    finally {
+      await rm(data, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
   public async writesTheLinesStillWaitingForItsLogBeforeItQuits(): Promise<void> {
     await MainProcessTests.withDataAsync(async (data, launcher, electron) => {
       const file = join(data, "logs", "main.log");
