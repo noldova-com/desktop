@@ -6198,10 +6198,13 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  @TestData("POST", false, "stop,reload", 1)
-  @TestData("POST", true, "reload", 0)
-  @TestData("GET", false, "reload", 0)
-  public async stopsAnotherPagesLoadBeforeItAsksToSendTheFormOfThePageThatStillShows(method: string, isControlled: boolean, calls: string, expected: number): Promise<void> {
+  @TestData("POST", false, false, "Started", "stop,reload", 1)
+  @TestData("POST", true, true, "Started", "stop,reload", 1)
+  @TestData("POST", true, false, "NoHistory", "", 0)
+  @TestData("GET", false, false, "Started", "reload", 0)
+  @TestData("GET", true, false, "Started", "reload", 0)
+  public async stopsAnotherPagesLoadBeforeItAsksToSendTheFormOfThePageThatStillShows(method: string, isControlled: boolean, isPersons: boolean, kind: string, calls: string,
+    expected: number): Promise<void> {
     const harness = await OpenWebViewTests.openFormPageAsync();
     const url = "https://example.com/sent";
     harness.contents.isFormPage = method === "POST";
@@ -6217,10 +6220,10 @@ export class OpenWebViewTests {
     };
     await harness.open.setControlledAsync(isControlled);
 
-    const answer = await harness.open.actAsync(WebViewAction.Reload);
+    const answer = await harness.open.actAsync(WebViewAction.Reload, undefined, isPersons);
     await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual("Started", String(answer?.["kind"]));
+    Assert.areEqual(kind, String(answer?.["kind"]));
     Assert.areEqual(expected, harness.boxes.length);
     Assert.areEqual(calls, harness.contents.calls.join(","));
   }

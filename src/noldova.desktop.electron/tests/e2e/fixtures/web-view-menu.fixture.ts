@@ -8,6 +8,7 @@
 
 import { once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { text } from "node:stream/consumers";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
@@ -349,7 +350,8 @@ export class WebViewMenuFixture {
       else if (request.url === WebViewMenuFixture.HELD_PATH)
         held.push(response);
       else if ((request.url === WebViewMenuFixture.SENT_PATH || request.url === WebViewMenuFixture.BROKEN_PATH) && request.method === "POST")
-        request.on("data", part => sent.push(String(part))).on("end", () => {
+        void text(request).then(body => {
+          sent.push(body);
           if (request.url === WebViewMenuFixture.BROKEN_PATH && sent.length === 1)
             response.socket?.end(WebViewMenuFixture.BROKEN_ANSWER);
           else

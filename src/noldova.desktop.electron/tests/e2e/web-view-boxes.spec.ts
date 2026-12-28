@@ -291,13 +291,13 @@ test("Reload at the moment the load of a sent form fails asks first, and sends t
   await boxes.navigateAsync("/broken-form");
   await expect.poll(() => boxes.readLoadsAsync()).toEqual(["/broken-form"]);
   await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Broken form");
-  await boxes.reloadOnceALoadFailsAsync();
+  await boxes.reloadOnceItsLoadFailsAsync("/broken");
 
   await boxes.menus.readAsync("void document.forms[0].submit()");
 
   await expect(boxes.box.getByRole("heading")).toHaveText(/^Send the form (?:to \S+ )?again\?$/u);
   expect(boxes.menus.sent).toEqual(["note=ideas"]);
-  await expect.poll(() => mainProcess.failures.filter(t => t.includes("--trace-warnings")).length).toBeGreaterThan(0);
+  await expect.poll(() => mainProcess.failures.filter(t => /Failed to load URL: \S+\/broken with error: /u.test(t)).length).toBeGreaterThan(0);
   await boxes.pressAsync("Send again");
   await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Sent 2");
   expect(boxes.menus.sent).toEqual(["note=ideas", "note=ideas"]);

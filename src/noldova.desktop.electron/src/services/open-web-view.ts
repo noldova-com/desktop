@@ -1064,8 +1064,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private reload(contents: IWebViewContents, url: string, policy: WebViewNavigationPolicy, isPersons: boolean): JsonObject {
+    const isFormLeft = this.isFormPage && this.isNavigating;
+    if (isFormLeft && this.isControlAsked && !isPersons)
+      return OpenWebView.noHistory();
     this.navigationCount += 1;
-    if (this.isFormPage && this.isNavigating && (isPersons || !this.isControlAsked))
+    if (isFormLeft)
       contents.stop();
     const isFormLoading = this.isFormPage && !this.isNavigating && contents.isLoading();
     this.startLoad(contents, isPersons, () => {
