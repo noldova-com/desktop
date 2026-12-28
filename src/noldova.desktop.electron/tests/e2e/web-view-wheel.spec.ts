@@ -63,6 +63,10 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
   await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin, origin.replace(host, "localhost")]);
   expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/long` })).toEqual({ kind: "Started", origin: null });
   await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Long");
+  await expectInputAsync(mainProcess);
+}
+
+async function expectInputAsync(mainProcess: MainProcessFixture): Promise<void> {
   await expect.poll(() => readFramesAsync(mainProcess, `scrollTo(0, ${start}); scrollY`)).toEqual([start, start]);
   await expect.poll(async () => {
     await moveAsync(mainProcess, inPage);
@@ -101,6 +105,24 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
     for (const size of all)
       shown?.sendInputEvent({ type: "mouseWheel", x: left, y: 30, deltaX: 0, deltaY: size, wheelTicksY: isNotched ? Math.sign(size) : size / 40, hasPreciseScrollingDeltas: !isNotched, canScroll: true, modifiers: [...held] });
   }, [sizes, modifiers, x, isWheel] as const);
+}
+
+function resetByKeyAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    shown?.sendInputEvent({ type: "keyDown", keyCode: "0", modifiers: ["meta"] });
+  });
+}
+
+function runByPersonAsync(mainProcess: MainProcessFixture, script: string): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, text) => {
+    const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    await shown?.mainFrame.executeJavaScript(`${text}; 0`, true);
+  }, script);
+}
+
+async function expectScaleAsync(mainProcess: MainProcessFixture, scale: number, message: string): Promise<void> {
+  await expect.poll(async () => (await readViewAsync(mainProcess)).scale, { message }).toBe(scale);
 }
 
 function zoomOutByKeyAsync(mainProcess: MainProcessFixture): Promise<void> {
@@ -288,12 +310,62 @@ test.describe("a page that zooms by the wheel", () => {
     expect((await readViewAsync(mainProcess)).scale).toBe(2);
     await pinchAsync(mainProcess, 1.5);
     await expect.poll(async () => (await readViewAsync(mainProcess)).scale, { message: "neither the zoom nor the size so far changes how far the fingers go" }).toBe(3);
-    await mainProcess.application.evaluate(({ webContents }) => {
-      const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      shown?.sendInputEvent({ type: "keyDown", keyCode: "0", modifiers: ["meta"] });
-    });
+    await resetByKeyAsync(mainProcess);
     await expectZoomAsync(mainProcess, "1");
     await expect.poll(async () => (await readViewAsync(mainProcess)).scale).toBe(1);
+  });
+
+  for (const { way, script, before, after } of [
+    { way: "a reload", script: "location.reload()", before: "0", after: "performance.getEntriesByType('navigation')[0].type === 'reload'" },
+    { way: "a page that takes its place", script: "location.replace('/other')", before: "0", after: "location.pathname === '/other'" },
+    { way: "going back within the site", script: "history.back()", before: "location.href = '/other'", after: "location.pathname === '/long'" },
+    { way: "going back within the page", script: "history.back()", before: "history.pushState(null, '', '/route')", after: "location.pathname === '/long'" }
+  ])
+    test(`goes on from the size a page keeps after ${way}, for the fingers and for Cmd and 0`, async ({ mainProcess, server }) => {
+      test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+      await openAsync(mainProcess, server);
+      await pinchAsync(mainProcess, 2);
+      await expectScaleAsync(mainProcess, 2, "the page is magnified");
+      await endScrollAsync(mainProcess);
+      if (before !== "0") {
+        await runByPersonAsync(mainProcess, before);
+        await expect.poll(async () => (await readFramesAsync(mainProcess, `!(${after})`))[0]).toBe(true);
+        await expectInputAsync(mainProcess);
+        await resetByKeyAsync(mainProcess);
+        await expectScaleAsync(mainProcess, 1, "the next entry is at its normal size");
+      }
+
+      await runByPersonAsync(mainProcess, script);
+      await expect.poll(async () => (await readFramesAsync(mainProcess, after))[0]).toBe(true);
+      await expectInputAsync(mainProcess);
+      await expectScaleAsync(mainProcess, 2, "the engine keeps the size");
+      await pinchAsync(mainProcess, 1.5);
+      await expectScaleAsync(mainProcess, 3, "the fingers go on from there");
+      await endScrollAsync(mainProcess);
+      await resetByKeyAsync(mainProcess);
+      await expectScaleAsync(mainProcess, 1, "Cmd and 0 bring it back");
+    });
+
+  test("goes on from the size a page has in full screen and after it, for the fingers and for Cmd and 0", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+    await openAsync(mainProcess, server);
+    await pinchAsync(mainProcess, 2);
+    await expectScaleAsync(mainProcess, 2, "the page is magnified");
+    await endScrollAsync(mainProcess);
+
+    await runByPersonAsync(mainProcess, "document.documentElement.requestFullscreen()");
+    await expect.poll(async () => (await readFramesAsync(mainProcess, "document.fullscreenElement !== null"))[0]).toBe(true);
+    await expectScaleAsync(mainProcess, 1, "full screen shows the page at its normal size");
+    await runByPersonAsync(mainProcess, "document.exitFullscreen()");
+    await expect.poll(async () => (await readFramesAsync(mainProcess, "document.fullscreenElement === null"))[0]).toBe(true);
+    await expect.poll(() => mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(t => t.isFullScreen()))).toBe(false);
+    await endScrollAsync(mainProcess);
+    const { scale } = await readViewAsync(mainProcess);
+    await pinchAsync(mainProcess, 1.5);
+    await expectScaleAsync(mainProcess, scale * 1.5, "the fingers go on from the size the page has now");
+    await endScrollAsync(mainProcess);
+    await resetByKeyAsync(mainProcess);
+    await expectScaleAsync(mainProcess, 1, "Cmd and 0 bring it back");
   });
 
   test("zooms with Ctrl and the person's wheel as the engine tells it on Windows and Linux, and not with an agent's", async ({ mainProcess, server }) => {

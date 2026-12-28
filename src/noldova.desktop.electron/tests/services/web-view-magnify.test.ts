@@ -143,23 +143,74 @@ export class WebViewMagnifyTests {
   }
 
   @TestMethod
-  public goesBackToTheNormalSizeOnceWhenAskedAndWithEachNewPage(): void {
+  public goesBackToTheNormalSizeWhenAskedAlsoWhereItKnowsOfNoOtherSize(): void {
     this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
     this.receive("Page.frameNavigated", { frame: { id: "main" } });
     const afterPage = this.magnify.scale;
+    this.guest.debugger.sent.length = 0;
     this.magnify.reset(this.guest);
     this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
-    this.guest.debugger.sent.length = 0;
     this.magnify.reset(null);
     this.guest.destroyed = true;
     this.magnify.reset(this.guest);
     const whileGone = this.guest.debugger.sent.length;
     this.guest.destroyed = false;
     this.magnify.reset(this.guest);
-    this.magnify.reset(this.guest);
+    new WebViewMagnify("1", false, () => true, t => this.logs.push(t)).reset(this.guest);
 
-    Assert.areEqual("1,0,1", [afterPage, whileGone, this.magnify.scale].join(","));
-    Assert.areEqual("scale 1", this.describe());
+    Assert.areEqual("1,4,1", [afterPage, whileGone, this.magnify.scale].join(","));
+    Assert.areEqual("scale 1|7 noldovaHoldView(60, 40)|scale 2|7 noldovaPlaceView(2)|scale 1", this.describe());
+  }
+
+  @TestMethod
+  @TestData("", 2, 1, "scale 4")
+  @TestData("a", null, 2, "scale 4")
+  @TestData("", 1, 3, "scale 2")
+  public goesOnFromTheSizeThePageItselfHasWhenTheFingersTouchAgain(session: string, scale: number | null, shown: number, expected: string): void {
+    const isTaken = this.tell(shown);
+    const told = this.magnify.scale;
+    const turn = Object.isNull(scale) ? WebViewMagnifyTests.TWICE : WebViewMagnifyTests.TWICE / scale;
+
+    this.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 7, payload: JSON.stringify({ turn, x: 60, y: 40, isNew: true, isInner: false, ...Object.isNull(scale) ? {} : { scale } }) }, session);
+
+    Assert.areEqual(`true,${shown}`, [isTaken, told].join(","));
+    Assert.areEqual(expected, this.describe().split("|")[1]);
+  }
+
+  @TestMethod
+  public hearsThePagesSizeWhileAnAgentUsesItAndLetsNoLateOneChangeAGesture(): void {
+    this.isAllowed = false;
+    this.tell(3);
+    const whileAgent = this.magnify.scale;
+    this.isAllowed = true;
+    this.tell(1);
+
+    this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
+    this.turn(WebViewMagnifyTests.TWICE / 2, { scale: 2 });
+    this.tell(2);
+    this.turn(-WebViewMagnifyTests.TWICE / 4, { scale: 2 });
+
+    Assert.areEqual(3, whileAgent);
+    Assert.areEqual("scale 2|scale 4|scale 2.828427", this.describe().split("|").filter(t => t.startsWith("scale")).join("|"));
+  }
+
+  @TestMethod
+  public tellsTheSizeOfThePageOnlyWhenItIsAnotherAndNoneOfAFrame(): void {
+    const page = new FakeMagnifyPage();
+    const restored = new FakeMagnifyPage();
+    const kept = new FakeMagnifyPage();
+    const inner = new FakeMagnifyPage(true);
+
+    page.show(1, "frame");
+    page.show(2, "resize");
+    page.show(2, "resize");
+    page.show(1, "resize");
+    restored.show(2, "pageshow");
+    kept.show(3, "frame");
+    for (const type of ["frame", "pageshow", "resize"])
+      inner.show(2, type);
+
+    Assert.areEqual("{\"shown\":2}{\"shown\":1}|{\"shown\":2}|{\"shown\":3}|", [page, restored, kept, inner].map(t => t.told.join(String.empty)).join("|"));
   }
 
   @TestMethod
@@ -255,6 +306,10 @@ export class WebViewMagnifyTests {
 
   private turn(turn: number, change: JsonObject = {}, session: string = String.empty): boolean {
     return this.receive("Runtime.bindingCalled", WebViewMagnifyTests.report(turn, change), session);
+  }
+
+  private tell(shown: number): boolean {
+    return this.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 7, payload: JSON.stringify({ shown }) });
   }
 
   private describe(): string {

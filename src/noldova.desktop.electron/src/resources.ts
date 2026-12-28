@@ -512,11 +512,24 @@ export class Resources {
   public static readonly pageScaleField: string = "pageScaleFactor";
   public static readonly turnField: string = "turn";
   public static readonly scaleField: string = "scale";
+  public static readonly shownField: string = "shown";
   public static readonly magnifyScript: string = `(() => {
   const { visualViewport: view } = globalThis;
   let last = -Infinity;
   let isNew = false;
   let grip = null;
+  let shown = 1;
+  const tellShown = () => {
+    if (view.scale === shown)
+      return;
+    shown = view.scale;
+    globalThis.noldovaNoteHistory?.(JSON.stringify({ shown }));
+  };
+  if (parent === self) {
+    view.addEventListener("resize", tellShown);
+    addEventListener("pageshow", tellShown);
+    requestAnimationFrame(tellShown);
+  }
   const findScale = () => {
     try {
       return top.visualViewport.scale;

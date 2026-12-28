@@ -15,10 +15,10 @@ import { Resources } from "../../src/resources.js";
 
 export class FakeMagnifyPage {
   private readonly page: object;
-  private listener: ((event: object) => void) | null = null;
+  private readonly listeners: Map<string, (event: object) => void> = new Map();
   private waiting: (() => void)[] = [];
 
-  public readonly view = { scale: 1, offsetLeft: 0, offsetTop: 0 };
+  public readonly view = { scale: 1, offsetLeft: 0, offsetTop: 0, addEventListener: (type: string, listener: (event: object) => void): void => void this.listeners.set(type, listener) };
   public readonly told: string[] = [];
   public readonly steps: string[] = [];
   public readonly style = { direction: "ltr", writingMode: "horizontal-tb", paddingLeft: "1px", paddingTop: "1px" };
@@ -33,14 +33,13 @@ export class FakeMagnifyPage {
       scrollIntoView: (options: object) => this.steps.push(`scroll ${JSON.stringify(options)}`)
     };
     this.page = createContext({
-      addEventListener: (_type: string, listener: (event: object) => void) => {
-        this.listener = listener;
-      },
+      addEventListener: (type: string, listener: (event: object) => void) => this.listeners.set(type, listener),
       document: { documentElement: hasRoot ? root : null },
       frame: { clientLeft: 2, clientTop: 1, offsetWidth: 200, offsetHeight: 100, getBoundingClientRect: () => ({ left: 120, top: 26, width: 400, height: 100 }) },
       getComputedStyle: () => this.style,
       noldovaNoteHistory: (report: string) => this.told.push(report),
       parent: isInner ? "page" : "self",
+      requestAnimationFrame: (action: () => void) => this.listeners.set("frame", action),
       scrollX: 0,
       scrollY: 100,
       self: "self",
@@ -66,9 +65,14 @@ export class FakeMagnifyPage {
   public pinch(timeStamp: number, deltaY: number, change: JsonObject = {}): void {
     const clientX = 60;
     const clientY = 40;
-    this.listener?.({ isTrusted: true, ctrlKey: true, defaultPrevented: false, clientX, clientY, deltaY, timeStamp, ...change });
+    this.listeners.get("wheel")?.({ isTrusted: true, ctrlKey: true, defaultPrevented: false, clientX, clientY, deltaY, timeStamp, ...change });
     for (const run of this.waiting.splice(0))
       run();
+  }
+
+  public show(scale: number, type: string): void {
+    this.view.scale = scale;
+    this.listeners.get(type)?.({});
   }
 
   public place(scale: number): void {

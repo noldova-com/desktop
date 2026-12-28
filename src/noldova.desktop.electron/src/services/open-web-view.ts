@@ -2221,9 +2221,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         await guest.debugger.sendCommand(Resources.addScriptMethod,
           { [Resources.sourceField]: Resources.accessKeyScript, [Resources.worldNameField]: Resources.accessKeyWorld, [Resources.runImmediatelyField]: true });
       }
+      this.magnify.begin(guest);
       if (!Object.isNull(this.historyScript))
         await WebViewHistoryPress.hearAsync(guest, this.historyScript);
-      this.magnify.begin(guest);
       for (const enabled of [...this.enabledDomains.values()])
         await guest.debugger.sendCommand(enabled.method, enabled.params);
       this.pause.join(guest);
