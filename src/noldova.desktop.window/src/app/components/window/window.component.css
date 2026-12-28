@@ -33,7 +33,8 @@
   background-color: var(--nol-window);
 }
 
-:host(.nol-window-faded) .nol-window-foot {
+:host(.nol-window-faded) .nol-window-foot,
+:host(.nol-window-faded) nol-startup:not(.nol-window-reconnecting) {
   background-color: var(--nol-window-faded);
 }
 

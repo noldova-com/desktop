@@ -199,6 +199,23 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
+  @TestData("darwin", 60, "[false,true,false,true]")
+  @TestData("darwin", 100, "[]")
+  @TestData("win32", 60, "[]")
+  @TestData("linux", 60, "[]")
+  public async takesTheShadowAwayWhileATransparentMacOSWindowShowsClearOnly(platform: string, opacity: number, shadows: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, new FakeMainProcessEnvironment(platform, [], { XDG_SESSION_TYPE: "wayland" }),
+      WindowFactoryTests.keeping(opacity));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+
+    for (const [translucent, blurred] of [[true, false], [true, false], [true, true], [true, false], [false, true]])
+      electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent(platform), { ...MainProcessStartFixture.APPEARANCE, translucent, blurred });
+
+    Assert.areEqual(shadows, JSON.stringify(window.shadows));
+  }
+
+  @TestMethod
   public async keepsTheMaterialOfAMacOSWindowThatOpenedAtTheFullOpacityWhenItsPageTurnsTheBlurOff(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("darwin");
     const window = MainProcessStartFixture.firstWindow(electron);

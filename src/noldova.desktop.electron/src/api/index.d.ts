@@ -8629,6 +8629,21 @@ export interface IMainProcessWindow {
   setVibrancy(type: "hud" | "under-window" | null): void;
 
   /**
+   * Sets whether the system draws a shadow around the window.
+   *
+   * @param hasShadow False while a transparent macOS window shows clear, where the system's shadow also lies under the window and keeps a trace of what it showed before; true otherwise.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function flatten(window: IMainProcessWindow): void {
+   *   window.setHasShadow(false);
+   * }
+   * ```
+   */
+  setHasShadow(hasShadow: boolean): void;
+
+  /**
    * Describes the window to the Windows taskbar: its app ID, its icon and the command that starts this build again.
    *
    * @param options The taskbar details.

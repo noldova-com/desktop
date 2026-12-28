@@ -284,6 +284,31 @@ describe("WindowComponent", () => {
     expect(root.querySelector("nol-startup")).toBeNull();
   });
 
+  for (const mode of [ModePreference.Light, ModePreference.Dark])
+    it(`paints the area around the startup card at the kept opacity, as the band above it, and not once it covers the workspace, in ${mode} mode`, async () => {
+      const bridge = PreloadBridgeFixture.install();
+      bridge.appearance = new AppearancePreferences("desktop.default", mode, new Typography(), 60, false).toJson();
+      bridge.startup = { kind: "PreShellData", details: ["/data/old"] };
+      const fixture = TestBed.createComponent(WindowComponent);
+      await fixture.whenStable();
+      const root: HTMLElement = DomFixture.host(fixture);
+      const [band, startup] = [DomFixture.one(root, "nol-toolbar-band"), DomFixture.one(root, "nol-startup")];
+      const [bandColor, startupColor] = [getComputedStyle(band).backgroundColor, getComputedStyle(startup).backgroundColor];
+      const [above, around, below] = [band.getBoundingClientRect(), startup.getBoundingClientRect(), DomFixture.one(root, "nol-status-bar").getBoundingClientRect()];
+      bridge.publishStartup({ kind: "Ready", details: [] });
+      await fixture.whenStable();
+      bridge.publishStartup({ kind: "Connecting", details: [] });
+      await fixture.whenStable();
+      const covering = getComputedStyle(DomFixture.one(root, "nol-startup.nol-window-reconnecting")).backgroundColor;
+
+      expect(DomFixture.alphaOf(startupColor)).toBe(0.6);
+      expect(startupColor).toBe(bandColor);
+      AppearanceFixture.expectPixels(around.top, above.bottom);
+      AppearanceFixture.expectPixels(around.bottom, below.top);
+      AppearanceFixture.expectPixels(around.width, innerWidth);
+      expect(covering).not.toBe(startupColor);
+    });
+
   it("keeps the workspace under the startup card while the runtime starts again", async () => {
     const bridge = PreloadBridgeFixture.install();
     const fixture = TestBed.createComponent(WindowComponent);

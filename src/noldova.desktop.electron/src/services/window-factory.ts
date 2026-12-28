@@ -151,8 +151,11 @@ export class WindowFactory {
     const isBlurred = material === WindowMaterial.Blurred;
     if (this.isWindows)
       window.setBackgroundMaterial(isBlurred ? Resources.acrylicMaterial : Resources.noMaterial);
-    else if (this.settings.isMac)
+    else if (this.settings.isMac) {
       window.setVibrancy(isBlurred ? Resources.windowVibrancy : null);
+      if (this.transparent.has(window))
+        window.setHasShadow(material !== WindowMaterial.Clear);
+    }
   }
 
   private get isWindows(): boolean {

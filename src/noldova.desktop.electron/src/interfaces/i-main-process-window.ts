@@ -20,6 +20,7 @@ export interface IMainProcessWindow {
   setTitleBarOverlay(options: TitleBarOverlayOptions): void;
   setBackgroundMaterial(material: "acrylic" | "none"): void;
   setVibrancy(type: "hud" | "under-window" | null): void;
+  setHasShadow(hasShadow: boolean): void;
   setAppDetails(options: AppDetailsOptions): void;
   setIcon(iconPath: string): void;
   getNormalBounds(): Rectangle;
