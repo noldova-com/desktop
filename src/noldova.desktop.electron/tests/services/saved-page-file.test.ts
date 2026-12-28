@@ -48,9 +48,9 @@ export class SavedPageFileTests {
     Assert.isTrue(SavedPageLocation.isLocal("C:/work", "win32"));
     Assert.isTrue(SavedPageLocation.isLocal("/work", "linux"));
     Assert.isTrue(SavedPageLocation.acceptsOwner(1n, undefined));
-    Assert.isTrue(SavedPageLocation.acceptsOwner(0n, 2));
-    Assert.isTrue(SavedPageLocation.acceptsOwner(2n, 2));
-    Assert.isFalse(SavedPageLocation.acceptsOwner(1n, 2));
+    Assert.isTrue(SavedPageLocation.acceptsOwner(0n, () => 2));
+    Assert.isTrue(SavedPageLocation.acceptsOwner(2n, () => 2));
+    Assert.isFalse(SavedPageLocation.acceptsOwner(1n, () => 2));
     const home = join(tmpdir(), "person");
     Assert.isTrue(SavedPageLocation.acceptsIdentity("1:2", "3:4", "linux", tmpdir(), home));
     Assert.isTrue(SavedPageLocation.acceptsIdentity("1:2", "1:2", "win32", tmpdir(), home));
@@ -75,9 +75,23 @@ export class SavedPageFileTests {
     const info = await stat(file, { bigint: true });
     const location = new SavedPageLocation(path);
     Assert.isTrue(location.accept(folder, info, true));
+    Assert.isFalse(location.accept(join(folder, "other"), info, true));
     const saved = JsonReader.fromValue(location.save(entry.key) ?? {});
     const awake = SavedPageLocation.restore(saved, entry.key);
     Assert.areEqual(saved.readString("savedPageRun"), JsonReader.fromValue(awake?.save(entry.key) ?? {}).readString("savedPageRun"));
+  }
+
+  @TestMethod
+  public async refusesAReadWhenTheTabLeavesBeforeTheFileOpens(): Promise<void> {
+    await using root = await TemporaryFolderFixture.createAsync();
+    const file = join(root.path, "Trip.html");
+    await writeFile(file, "trip");
+    const page = SavedPageFileTests.page(file);
+    const pending = SavedPageFileTests.loadAsync(page);
+    page.access.end();
+    const response = await pending;
+    Assert.areEqual(404, response.status);
+    Assert.areEqual(Resources.missingPageBody, await response.text());
   }
 
   @TestMethod

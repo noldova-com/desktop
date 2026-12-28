@@ -42,7 +42,8 @@ export class SavedPageLocation {
     return platform === Resources.windowsPlatform ? Resources.windowsDrivePathPattern.test(folder) : folder.startsWith(Resources.urlSeparator);
   }
 
-  public static acceptsOwner(owner: bigint, user: number | undefined): boolean {
+  public static acceptsOwner(owner: bigint, readUser: (() => number) | undefined): boolean {
+    const user = readUser?.();
     return Object.isUndefined(user) || owner === 0n || owner === BigInt(user);
   }
 
@@ -54,8 +55,7 @@ export class SavedPageLocation {
   }
 
   public accept(folder: string, info: BigIntStats, isPage: boolean): boolean {
-    const user = process.getuid?.();
-    if (!this.acceptsFolder(folder) || !SavedPageLocation.acceptsOwner(info.uid, user))
+    if (!this.acceptsFolder(folder) || !SavedPageLocation.acceptsOwner(info.uid, process.getuid))
       return false;
     if (!isPage)
       return this.folder === folder;
