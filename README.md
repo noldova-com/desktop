@@ -330,6 +330,8 @@ jobs:
 ### Flake proof
 
 The "Flake proof" workflow, `.github/workflows/flake-proof.yml`, calls the organization's shared flake proof, which the `.github` repository's README describes under "Proving flakes", pinned to a full commit SHA; it runs `npm test`, or another npm script such as `test:ui:ci`, many times on GitHub's runners, to show that a fix holds a flaky test steady.
+For app tests, each job runs `test:ui:sandbox` after `test:ui:build` to prepare Chromium’s sandbox on Linux just as the end-to-end workflow does.
+On macOS and Windows this step does nothing.
 A fix is proven by 10 runs of the failing test, or of its file when its tests depend on each other, with no whole-suite runs.
 A member starts it by hand, and each job builds once and then runs the tests in a loop:
 

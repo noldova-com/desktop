@@ -60,6 +60,7 @@
     "test": "node scripts/test.ts",
     "test:ui": "node scripts/ui-workflows.ts",
     "test:ui:build": "node scripts/ui-workflows.ts --build-only",
+    "test:ui:sandbox": "node -e \"if (process.platform === 'linux') require('node:child_process').execFileSync('bash', ['scripts/prepare-ui-sandbox.sh'], { stdio: 'inherit' })\"",
     "test:ui:ci": "node scripts/ui-workflows-ci.ts"
   },
   "dependencies": {
