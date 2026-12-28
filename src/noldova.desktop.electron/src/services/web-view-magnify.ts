@@ -67,7 +67,7 @@ export class WebViewMagnify {
   private move(guest: IWebViewContents, move: IWebViewMagnifyMove, findAsync: (move: IWebViewMagnifyMove) => Promise<IWebViewPlace | null>): void {
     if (move.isNew)
       this.leave();
-    const dividedBy = String.isNullOrWhitespace(move.session) ? move.scale ?? this.scaleValue : 1;
+    const dividedBy = guest.getZoomFactor() * (String.isNullOrWhitespace(move.session) ? move.scale ?? this.scaleValue : 1);
     this.wanted = Math.min(Math.max(this.wanted * Math.exp(-move.turn * dividedBy / Resources.magnifyDistance), 1), Resources.magnifyMaximum);
     if (move.isNew && move.isInner)
       this.find(guest, findAsync(move));

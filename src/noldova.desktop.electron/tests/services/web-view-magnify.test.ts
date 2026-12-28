@@ -59,12 +59,15 @@ export class WebViewMagnifyTests {
   }
 
   @TestMethod
-  @TestData("", 2, "scale 4")
-  @TestData("", null, "scale 4")
-  @TestData("a", 2, "scale 2.828427")
-  public givesBackWhatTheEngineDividesATurnByOnAMagnifiedPageButNotInAnotherSitesFrame(session: string, scale: number | null, expected: string): void {
+  @TestData("", 2, 1, "scale 4")
+  @TestData("", null, 1, "scale 4")
+  @TestData("a", 2, 1, "scale 2.828427")
+  @TestData("", 2, 0.5, "scale 2.828427")
+  @TestData("a", 2, 2, "scale 4")
+  public givesBackThePagesZoomAndSizeThatTheEngineDividesATurnByButNoSizeInAnotherSitesFrame(session: string, scale: number | null, zoom: number, expected: string): void {
     this.turn(WebViewMagnifyTests.TWICE, { isNew: true });
     this.guest.debugger.sent.length = 0;
+    this.guest.zoomFactor = zoom;
     const report = { turn: WebViewMagnifyTests.TWICE / 2, x: 60, y: 40, isNew: false, isInner: true, ...Object.isNull(scale) ? {} : { scale } };
 
     this.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 7, payload: JSON.stringify(report) }, session);
@@ -198,13 +201,12 @@ export class WebViewMagnifyTests {
     page.pinch(1000, -10, { defaultPrevented: true });
     page.pinch(1010, -11);
     page.pinch(1210, -12);
-    page.pinch(1411, -13, { wheelDeltaY: 240 });
-    page.pinch(1420, 0, { wheelDeltaY: 0 });
+    page.pinch(1411, -13);
     page.view.scale = 2;
-    page.pinch(1430, 15, { wheelDeltaY: -60 });
+    page.pinch(1430, 15);
     inner.pinch(1000, -14);
 
-    Assert.areEqual("-11 60 40 true false 1|-12 60 40 false false 1|-6.5 60 40 true false 1|30 60 40 false false 2|-14 60 40 true true none", [...page.told, ...inner.told].map(t => {
+    Assert.areEqual("-11 60 40 true false 1|-12 60 40 false false 1|-13 60 40 true false 1|15 60 40 false false 2|-14 60 40 true true none", [...page.told, ...inner.told].map(t => {
       const report = JsonReader.parse(t);
       return [...["turn", "x", "y"].map(name => report.readNumber(name)), report.readBoolean("isNew"), report.readBoolean("isInner"), report.hasField("scale") ? report.readNumber("scale") : "none"].join(" ");
     }).join("|"));

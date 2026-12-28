@@ -22,10 +22,12 @@ export class PinchFixture {
       }, transform);
       await window.screenshot();
     };
+    const real = await mainProcess.application.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor);
+    const shown = await window.evaluate(() => devicePixelRatio);
     const session = await window.context().newCDPSession(window);
     try {
       await moveAsync(`translate(${-place.x - x}px, ${-place.y - y}px)`);
-      await session.send("Input.synthesizePinchGesture", { x: 0, y: 0, scaleFactor, relativeSpeed: 800, gestureSourceType: "mouse" });
+      await session.send("Input.synthesizePinchGesture", { x: 0, y: 0, scaleFactor: scaleFactor ** (shown / real), relativeSpeed: 400, gestureSourceType: "mouse" });
     }
     finally {
       await moveAsync(String.empty);

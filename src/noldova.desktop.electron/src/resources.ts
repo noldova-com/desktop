@@ -557,10 +557,9 @@ export class Resources {
     last = event.timeStamp;
     const scale = findScale();
     setTimeout(() => {
-      if (event.defaultPrevented || event.wheelDeltaY === 0)
+      if (event.defaultPrevented)
         return;
-      const turn = event.deltaY * ${Resources.wheelNotchSize} / Math.abs(event.wheelDeltaY);
-      globalThis.noldovaNoteHistory?.(JSON.stringify({ turn, scale, x: event.clientX, y: event.clientY, isNew, isInner: parent !== self }));
+      globalThis.noldovaNoteHistory?.(JSON.stringify({ turn: event.deltaY, scale, x: event.clientX, y: event.clientY, isNew, isInner: parent !== self }));
       isNew = false;
     });
   }, { capture: true, passive: true });
