@@ -133,7 +133,7 @@ export class WindowFactoryTests {
 
   @TestMethod
   @TestData("win32", "[\"acrylic\",\"none\"]", "[]")
-  @TestData("darwin", "[]", "[\"hud\",null]")
+  @TestData("darwin", "[]", "[null,\"hud\",null]")
   public async clearsTheWindowOverItsSystemMaterialWhileItsPageAsksForTranslucencyAndPaintsItAgainOnceItStops(platform: string, materials: string, vibrancies: string): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync(platform);
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -186,6 +186,19 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
+  @TestData("darwin", 100, "hud", "[null]")
+  @TestData("darwin", 60, null, "[]")
+  @TestData("win32", 100, null, "[]")
+  @TestData("linux", 100, null, "[]")
+  public async createsAMacOSWindowAtTheFullOpacityWithItsMaterialAndTakesItAwaySoItCanTurnTranslucent(platform: string, opacity: number, created: string | null, vibrancies: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, undefined, WindowFactoryTests.keeping(opacity));
+
+    const window = MainProcessStartFixture.firstWindow(electron);
+    Assert.areEqual(created, window.options.vibrancy ?? null);
+    Assert.areEqual(vibrancies, JSON.stringify(window.vibrancies));
+  }
+
+  @TestMethod
   public async keepsTheMaterialOfAMacOSWindowThatOpenedAtTheFullOpacityWhenItsPageTurnsTheBlurOff(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("darwin");
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -194,7 +207,7 @@ export class WindowFactoryTests {
     for (const appearance of [{ translucent: true, blurred: true }, { translucent: true, blurred: false }, { translucent: false, blurred: false }])
       electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent("darwin"), { ...MainProcessStartFixture.APPEARANCE, ...appearance });
 
-    Assert.areEqual("[\"hud\",null]", JSON.stringify(window.vibrancies));
+    Assert.areEqual("[null,\"hud\",null]", JSON.stringify(window.vibrancies));
   }
 
   @TestMethod

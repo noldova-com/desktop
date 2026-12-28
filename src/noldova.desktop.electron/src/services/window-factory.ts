@@ -85,7 +85,12 @@ export class WindowFactory {
       options.titleBarOverlay = true;
     if (isTransparent)
       options.transparent = true;
+    const canTurnTranslucent = this.settings.isMac && this.settings.canBeTranslucent && !isTransparent;
+    if (canTurnTranslucent)
+      options.vibrancy = Resources.windowVibrancy;
     const window = this.electron.createWindow(options);
+    if (canTurnTranslucent)
+      window.setVibrancy(null);
     if (isTransparent)
       this.transparent.add(window);
     if (this.isWindows)
