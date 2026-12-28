@@ -20,6 +20,7 @@ import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
 import type { IPoint } from "./fixtures/off-cursor-placement.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { PinchFixture } from "./fixtures/pinch.fixture.ts";
 import { ShellKeysFixture } from "./fixtures/shell-keys.fixture.ts";
 
 type Button = "back" | "forward";
@@ -316,6 +317,23 @@ test.describe("a pane that moves through its own history", () => {
     await expectShownAsync(mainProcess, "Two");
     expect(await readFile(path.join(mainProcess.dataDirectory, "logs", "main.log"), "utf8"), "the app hears the fingers").not.toContain("doesn't hear when fingers leave");
     await mainProcess.checkpointAsync("web-view-history-swipe");
+  });
+
+  test("scrolls a magnified page to its edge for a swipe on a Mac before the next one goes back", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS has this swipe.");
+    await openAsync(mainProcess, server);
+    await expectHearsAsync(mainProcess);
+    await PinchFixture.pinchAsync(mainProcess, 2, 120, 30);
+    await expect.poll(async () => Number((await readFramesAsync(mainProcess, "visualViewport.offsetLeft"))[0])).toBeGreaterThan(40);
+    await endSwipeAsync(mainProcess);
+
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+    await expect.poll(async () => (await readFramesAsync(mainProcess, "visualViewport.offsetLeft"))[0]).toBe(0);
+    await endSwipeAsync(mainProcess);
+    await expectShownAsync(mainProcess, "Three");
+    await swipeInPageAsync(mainProcess, [-90, -90, -90]);
+
+    await expectShownAsync(mainProcess, "Two");
   });
 
   test("goes one page back for a swipe over another site's frame on a Mac, unless the page around it can scroll on that way", async ({ mainProcess, server }) => {

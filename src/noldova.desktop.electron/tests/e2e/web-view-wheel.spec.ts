@@ -15,6 +15,7 @@ import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { PinchFixture } from "./fixtures/pinch.fixture.ts";
 import { ShellKeysFixture } from "./fixtures/shell-keys.fixture.ts";
 
 const host = "127.0.0.1";
@@ -109,6 +110,15 @@ function zoomOutByKeyAsync(mainProcess: MainProcessFixture): Promise<void> {
   });
 }
 
+async function pinchAsync(mainProcess: MainProcessFixture, scaleFactor: number, x: number = inPage): Promise<void> {
+  await PinchFixture.pinchAsync(mainProcess, scaleFactor, x, 30);
+}
+
+async function readViewAsync(mainProcess: MainProcessFixture, x: number = inPage): Promise<{ readonly scale: number; readonly x: number; readonly y: number }> {
+  const [view] = await readFramesAsync(mainProcess, `(({ scale, pageLeft, pageTop }) => ({ scale: Math.round(scale * 10) / 10, x: Math.round(pageLeft + ${x} / scale), y: Math.round(pageTop + 30 / scale) }))(visualViewport)`);
+  return view as { readonly scale: number; readonly x: number; readonly y: number };
+}
+
 async function beginScrollAsync(mainProcess: MainProcessFixture, distance: number): Promise<void> {
   const { window } = mainProcess;
   const place = await window.locator("webview").first().boundingBox();
@@ -197,6 +207,83 @@ test.describe("a page that zooms by the wheel", () => {
     await expect.poll(async () => Number(before) - Number((await readFramesAsync(mainProcess, "scrollY"))[0])).toBeGreaterThan(90);
     await expectZoomAsync(mainProcess, "1.25");
     await mainProcess.checkpointAsync("web-view-wheel-scroll");
+  });
+
+  test("magnifies the page under two fingers that move apart on a Mac, over the page and another site's frame, and back to its normal size", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+    await openAsync(mainProcess, server);
+
+    for (const x of [inPage, inFrame]) {
+      await pinchAsync(mainProcess, 2, x);
+      await expect.poll(() => readViewAsync(mainProcess, x)).toEqual({ scale: 2, x, y: start + 30 });
+      if (x === inPage)
+        await mainProcess.checkpointAsync("web-view-magnified");
+      await endScrollAsync(mainProcess);
+      await pinchAsync(mainProcess, 0.2, x);
+      await expect.poll(() => readViewAsync(mainProcess, x)).toEqual({ scale: 1, x, y: start + 30 });
+      await endScrollAsync(mainProcess);
+    }
+    await pinchAsync(mainProcess, 3);
+    await expect.poll(() => readViewAsync(mainProcess)).toEqual({ scale: 3, x: inPage, y: start + 30 });
+    expect(await mainProcess.window.evaluate(() => visualViewport?.scale), "the window around the page stays as it is").toBe(1);
+    expect(await readFramesAsync(mainProcess, "document.documentElement.getAttributeNames().length + document.getAnimations().length"), "the page sees no change").toEqual([0, 0]);
+  });
+
+  test("leaves two fingers to a page that takes them and to an agent, and starts each page at its normal size", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+    await openAsync(mainProcess, server);
+
+    await readFramesAsync(mainProcess, "globalThis.isMap = true; globalThis.turns = 0; addEventListener('wheel', () => globalThis.turns += 1)");
+    await pinchAsync(mainProcess, 2);
+    await expect.poll(async () => Number((await readFramesAsync(mainProcess, "globalThis.turns"))[0]), { message: "the page hears the fingers" }).toBeGreaterThan(5);
+    await endScrollAsync(mainProcess);
+    expect((await readViewAsync(mainProcess)).scale).toBe(1);
+    await readFramesAsync(mainProcess, "globalThis.isMap = false");
+    await pinchAsync(mainProcess, 2);
+    await expect.poll(async () => (await readViewAsync(mainProcess)).scale).toBe(2);
+    const [address] = await readFramesAsync(mainProcess, "location.href");
+    expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url: String(address).replace(host, "localhost").replace("/long", "/other") })).toEqual({ kind: "Started", origin: null });
+    await expect.poll(() => readFramesAsync(mainProcess, "location.pathname")).toEqual(["/other", "/frame"]);
+    await expect.poll(async () => (await readViewAsync(mainProcess)).scale).toBe(1);
+    await expect.poll(async () => {
+      await pinchAsync(mainProcess, 1.5);
+      return (await readViewAsync(mainProcess)).scale;
+    }, { message: "another site's page is magnified too" }).toBeGreaterThan(1);
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url: String(address) });
+    await expect.poll(() => readFramesAsync(mainProcess, "location.pathname")).toEqual(["/long", "/frame"]);
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.wheel", { view: 0, x: inPage, y: 30, delta: -120, modifiers: 2 });
+    await endScrollAsync(mainProcess);
+    expect((await readViewAsync(mainProcess)).scale, "an agent's wheel with Ctrl magnifies nothing").toBe(1);
+  });
+
+  test("zooms with Cmd, resets with Cmd and 0 and takes a click where an element shows while two fingers have magnified the page", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+    await openAsync(mainProcess, server);
+    await readFramesAsync(mainProcess, "if (self === top) document.body.insertAdjacentHTML('beforeend', '<button style=\"position:absolute;left:70px;top:1020px;width:40px;height:20px\" onclick=\"globalThis.isPressed = true\">Go</button>')");
+
+    await pinchAsync(mainProcess, 2);
+    await expect.poll(() => readViewAsync(mainProcess)).toEqual({ scale: 2, x: inPage, y: start + 30 });
+    await mainProcess.application.evaluate(async ({ webContents }) => {
+      const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (shown === undefined)
+        return;
+      const { result } = await shown.debugger.sendCommand("Runtime.evaluate", { expression: "document.querySelector('button')" });
+      const { quads: [[left, top]] } = await shown.debugger.sendCommand("DOM.getContentQuads", { objectId: result.objectId });
+      for (const type of ["mousePressed", "mouseReleased"])
+        await shown.debugger.sendCommand("Input.dispatchMouseEvent", { type, x: left + 5, y: top + 5, button: "left", clickCount: 1 });
+    });
+    await expect.poll(async () => (await readFramesAsync(mainProcess, "globalThis.isPressed === true"))[0]).toBe(true);
+    await holdAsync(mainProcess, true);
+    await scrollAsync(mainProcess, [40], ["meta"], inPage, true);
+    await expectZoomAsync(mainProcess, "1.1");
+    await endScrollAsync(mainProcess);
+    expect((await readViewAsync(mainProcess)).scale).toBe(2);
+    await mainProcess.application.evaluate(({ webContents }) => {
+      const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      shown?.sendInputEvent({ type: "keyDown", keyCode: "0", modifiers: ["meta"] });
+    });
+    await expectZoomAsync(mainProcess, "1");
+    await expect.poll(async () => (await readViewAsync(mainProcess)).scale).toBe(1);
   });
 
   test("zooms with Ctrl and the person's wheel as the engine tells it on Windows and Linux, and not with an agent's", async ({ mainProcess, server }) => {

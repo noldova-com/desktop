@@ -359,7 +359,7 @@ export class WebViewMenuTests {
     Assert.areEqual("copyImageAt 440 260", contents.calls.join(","));
     Assert.areEqual("440 260,440 260", points.join(","));
     Assert.areEqual(3, contents.isolated.length);
-    Assert.isTrue(contents.isolated.every(t => t.startsWith("noldova.media ") && t.includes("find(document, 20, 30)") && t.includes("switch (\"PlayMedia\")")));
+    Assert.isTrue(contents.isolated.every(t => t.startsWith("noldova.media ") && t.includes("find(document, visualViewport.offsetLeft + 20 / visualViewport.scale, visualViewport.offsetTop + 30 / visualViewport.scale)") && t.includes("switch (\"PlayMedia\")")));
   }
 
   @TestMethod
@@ -375,7 +375,7 @@ export class WebViewMenuTests {
 
     Assert.isTrue(isMoved);
     Assert.areEqual(1, contents.isolated.length);
-    Assert.isTrue(contents.isolated.every(t => t.startsWith("noldova.prints pressed ") && t.includes("find(document, 20, 30)")));
+    Assert.isTrue(contents.isolated.every(t => t.startsWith("noldova.prints pressed ") && t.includes("find(document, visualViewport.offsetLeft + 20 / visualViewport.scale, visualViewport.offsetTop + 30 / visualViewport.scale)")));
   }
 
   @TestMethod

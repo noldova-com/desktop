@@ -2134,7 +2134,7 @@ export class OpenWebViewTests {
       results.push(`${platform} ${domain.join(",")} ${harness.presses.join(",")} ${methods.filter(t => t === "Page.getFrameTree").length}`);
     }
 
-    Assert.areEqual("linux Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
+    Assert.areEqual("linux Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable f 1|darwin Runtime.addBinding,Runtime.addBinding,Runtime.addBinding,Runtime.enable,Runtime.disable  0", results.join("|"));
   }
 
   @TestMethod
@@ -2146,7 +2146,7 @@ export class OpenWebViewTests {
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
     Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaTakeAccessKey"));
-    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
+    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable,Target.setAutoAttach,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", mac.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -5192,6 +5192,28 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("darwin", "", "2 1|2,1")
+  @TestData("darwin", "an agent's input", "1 1|")
+  @TestData("darwin", "a module without it", "1 1|")
+  @TestData("linux", "", "1 1|")
+  public async magnifiesThePageWithTwoFingersOnAMacAndGoesBackWithTheKeyThatResetsTheZoom(platform: string, other: string, expected: string): Promise<void> {
+    const declaration = other === "a module without it" ? WebViewDeclaration.fromJson({ magnify: false }) : OpenWebViewTests.HISTORY;
+    const harness = await new OpenWebViewHarness(declaration, platform).startAsync();
+    const { contents, open } = harness;
+    if (other === "an agent's input")
+      await open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
+    const press = (): void => open.deliverPress(OpenWebViewTests.press("mouseDown"));
+
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteMagnify", executionContextId: 1, payload: JSON.stringify({ scale: 2, x: 30, y: 20 }) });
+    press();
+    contents.prevent("before-input-event", { ...OpenWebViewTests.input("0", "Digit0", platform !== "darwin"), meta: platform === "darwin" });
+    press();
+
+    const scales = contents.debugger.sent.filter(t => t.method === "Emulation.setPageScaleFactor").map(t => String(Reflect.get(t.params, "pageScaleFactor")));
+    Assert.areEqual(expected, `${contents.mouseScales.join(" ")}|${scales.join(",")}`);
+  }
+
+  @TestMethod
   public async opensAPageOfAnotherHostAtItsHostsZoomAndResetsToTheUsual(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const zooms: number[] = [];
@@ -5497,7 +5519,7 @@ export class OpenWebViewTests {
     const menus = harness.events.filter(t => t.kind === WebViewEventKind.ContextMenu).map(t => JsonReader.fromValue(t.details).readObject("menu"));
     Assert.areEqual("1,5", menus.map(t => t.readInteger("x")).join(","));
     Assert.isFalse(isPlayed);
-    Assert.areEqual(1, harness.contents.isolated.filter(t => t.startsWith("noldova.media ") && t.includes("find(document, 6, 8)")).length);
+    Assert.areEqual(1, harness.contents.isolated.filter(t => t.startsWith("noldova.media ") && t.includes("find(document, visualViewport.offsetLeft + 6 / visualViewport.scale, visualViewport.offsetTop + 8 / visualViewport.scale)")).length);
   }
 
   @TestMethod

@@ -6232,12 +6232,20 @@ export interface IWebViewContents {
   sendInputEvent(event: IWebViewKeyEvent): void;
 
   /**
+   * Lets two fingers on a trackpad magnify the page, and keeps the window around it as it is.
+   *
+   * @param maximum The most the page grows; it never gets smaller than its normal size.
+   */
+  allowMagnify(maximum: number): void;
+
+  /**
    * Sends a mouse button event straight to the page, at a point in the page, without hit-testing the window above it.
    *
    * @param event The event, at the page's own coordinates.
+   * @param scale How far two fingers have magnified the page; 1, for not at all, by default.
    * @returns Whether the page's answer to the event was waited for, so it doesn't come any more.
    */
-  sendMouseEvent(event: IWebViewMouseEvent): Promise<boolean>;
+  sendMouseEvent(event: IWebViewMouseEvent, scale?: number): Promise<boolean>;
 
   /**
    * Reads the origin the engine gave the view's page, which a page's address alone doesn't tell.

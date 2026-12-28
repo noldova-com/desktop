@@ -102,6 +102,7 @@ import { WebViewHistorySwipe } from "./web-view-history-swipe.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import { WebViewLedAddresses } from "./web-view-led-addresses.js";
 import { WebViewLinkWatch } from "./web-view-link-watch.js";
+import { WebViewMagnify } from "./web-view-magnify.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import { WebViewMouseReports } from "./web-view-mouse-reports.js";
 import { WebViewLocalAccess } from "./web-view-local-access.js";
@@ -281,6 +282,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private readonly historyScript: string | null;
   private readonly swipesHistory: () => boolean;
   private readonly wheelZoom: WebViewWheelZoom;
+  private readonly magnify: WebViewMagnify;
   private readonly wheelSteps: WebViewWheelSteps = new WebViewWheelSteps();
   private historyButton: string | null = null;
   private watching: Promise<void> = Promise.resolve();
@@ -369,6 +371,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.historyScript = OpenWebView.historyScriptOf(declaration.history, platform === Resources.macPlatform);
     this.swipesHistory = swipesHistory;
     this.wheelZoom = new WebViewWheelZoom(info.id, t => this.zoomByWheel(t), log);
+    this.magnify = new WebViewMagnify(info.id, declaration.magnify && platform === Resources.macPlatform, () => !this.hadRelay(), log);
     this.now = now;
     this.downloads = new WebViewDownloadGate(now);
     this.lost = lost;
@@ -1220,7 +1223,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (Object.isNull(guest))
       return;
     const sent = this.mouseReports.expect(event, source);
-    const ended = guest.sendMouseEvent(event);
+    const ended = guest.sendMouseEvent(event, this.magnify.scale);
     if (event.type === Resources.mouseUpType)
       this.askRefocus(guest);
     if (await ended)
@@ -2220,6 +2223,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       }
       if (!Object.isNull(this.historyScript))
         await WebViewHistoryPress.hearAsync(guest, this.historyScript);
+      await this.magnify.hearAsync(guest);
       for (const enabled of [...this.enabledDomains.values()])
         await guest.debugger.sendCommand(enabled.method, enabled.params);
       this.pause.join(guest);
@@ -2355,8 +2359,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (Object.isUndefined(step) || stroke.altKey || stroke.ctrlKey === isMac || stroke.metaKey !== isMac)
       return;
     event.preventDefault();
-    if (step === 0)
+    if (step === 0) {
       this.setZoom(this.zooms.usual);
+      this.magnify.reset(this.guest);
+    }
     else
       this.stepZoomByInput(step);
   }
@@ -3569,7 +3575,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.historySwipe.move(swipe, t => this.frameSessions.keepsSidewaysAsync(guest, swipe, t));
       return;
     }
-    if (this.historyPress.receive(method, params) || this.securityKey.receive(guest, method, params, sessionId) || this.smallVideo.receive(guest, method, params, sessionId) || this.wheelZoom.receive(guest, method, params, sessionId))
+    if (this.historyPress.receive(method, params) || this.securityKey.receive(guest, method, params, sessionId) || this.smallVideo.receive(guest, method, params, sessionId) || this.wheelZoom.receive(guest, method, params, sessionId) || this.magnify.receive(guest, method, params, sessionId))
       return;
     this.pause.receive(guest, method, params);
     this.formGuard.receive(guest, method, params, sessionId);

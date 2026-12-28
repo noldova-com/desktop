@@ -20,8 +20,15 @@ export class FakeScrollPage {
   private readonly document: object;
   private readonly page: object;
   private time: number = 0;
+  private noteView: () => void = () => undefined;
 
   public readonly told: string[] = [];
+  public readonly view = {
+    scale: 1, offsetLeft: 0,
+    addEventListener: (_type: string, listener: () => void) => {
+      this.noteView = listener;
+    }
+  };
 
   public constructor(scrollingElement: FakeScrollElement | null = null, isInner: boolean = false) {
     this.document = { scrollingElement, body: null };
@@ -30,12 +37,14 @@ export class FakeScrollPage {
       Date: { now: () => this.time },
       document: this.document,
       Element: FakeScrollElement,
+      innerWidth: 500,
       getComputedStyle: (element: unknown) => element,
       noldovaNoteHistory: (report: string) => this.told.push(report),
       parent: isInner ? "page" : "self",
       self: "self",
       setTimeout: (action: () => void) => action(),
-      ShadowRoot: FakeScrollRoot
+      ShadowRoot: FakeScrollRoot,
+      visualViewport: this.view
     });
     runInContext(Resources.historySwipeScript, this.page);
   }
@@ -51,6 +60,12 @@ export class FakeScrollPage {
       element.root.listeners.forEach(t => t({ target: element }));
     else
       this.listeners.get("scroll")?.({ target: Reflect.get(this.document, "scrollingElement") === element ? this.document : element });
+  }
+
+  public pan(left: number, time: number): void {
+    this.view.offsetLeft = left;
+    this.time = time;
+    this.noteView();
   }
 
   public point(path: readonly object[]): void {
