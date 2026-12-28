@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { SystemMouse } from "./fixtures/system-mouse.ts";
 import { WebViewVideoFixture } from "./fixtures/web-view-video.fixture.ts";
 
 const icon = "142 20 32 icon";
@@ -83,6 +84,7 @@ test("a video under a player's own layer, in an open shadow root or deaf to the 
 
 test.describe("over the whole window", () => {
   test.use({ mainProcessWindowPlacement: true });
+  test.beforeEach(({ mainProcess }) => new SystemMouse(mainProcess).moveAsync({ x: -20, y: -20 }));
 
   test("a video in a player's full screen or in a modal dialog gets the button where a press reaches it, which goes by itself there too, and one in full screen by itself gets none", async ({ mainProcess }) => {
     await using videos = await WebViewVideoFixture.openAsync(mainProcess);
