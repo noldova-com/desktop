@@ -734,9 +734,17 @@ export class WebViewService {
 
   private readPersonFocus(handle: WebViewHandle): HTMLElement | null {
     const active = this.document.activeElement;
-    if (active === handle.guest)
+    const view = [...this.handles.values()].find(t => t.guest === active);
+    const place = Object.isUndefined(view) ? active : WebViewService.readPlaceBehind(view) ?? active;
+    if (place === handle.guest)
       return null;
-    return active instanceof HTMLElement ? active : this.document.body;
+    return place instanceof HTMLElement ? place : this.document.body;
+  }
+
+  private static readPlaceBehind(handle: WebViewHandle): HTMLElement | SVGElement | null {
+    if (handle.agentInputs > 0)
+      return handle.keptFocus;
+    return WebViewService.isLate(handle) ? handle.movedFocus : null;
   }
 
   private followPersonFocus(target: EventTarget | null): void {
@@ -747,13 +755,15 @@ export class WebViewService {
         handle.keptFocus = target;
   }
 
-  private isGivingBack(target: HTMLElement): boolean {
+  private isGivingBack(target: Element): boolean {
     return [...this.handles.values()].some(t => t.guest === target && t.agentInputs > 0 && !Object.isNull(t.keptFocus));
   }
 
   private followMovedFocus(target: EventTarget | null): void {
+    if (!(target instanceof HTMLElement || target instanceof SVGElement) || this.isGivingBack(target))
+      return;
     for (const handle of this.handles.values())
-      if (!Object.isNull(handle.settling) && (target instanceof HTMLElement || target instanceof SVGElement) && target !== handle.guest)
+      if (!Object.isNull(handle.settling) && target !== handle.guest)
         handle.movedFocus = target;
   }
 

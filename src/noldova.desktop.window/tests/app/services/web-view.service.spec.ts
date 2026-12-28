@@ -2419,6 +2419,54 @@ describe("WebViewService", () => {
         expect([whileOpen, document.activeElement]).toEqual([person, person]);
       });
 
+      describe.each([["the same view", [0]], ["another view", [1]], ["both views", [0, 1]]] as const)("with an agent's input in %s", (_, inputs) => {
+        it.each([
+          ["late", "start", "answer", "end"],
+          ["late", "start", "end", "answer"],
+          ["late", "answer", "start", "end"],
+          ["start", "late", "answer", "end"],
+          ["start", "late", "end", "answer"],
+          ["start", "end", "late", "answer"]
+        ])("leaves the person's place to them in the order %s, %s, %s, %s, however either focus is told", async (...steps) => {
+          const lost: string[] = [];
+          const hideFocusIn = (event: Event): void => event.stopPropagation();
+          const take = (handle: WebViewHandle, isTold: boolean): void => {
+            if (!isTold)
+              document.addEventListener("focusin", hideFocusIn, true);
+            takeFocus(handle);
+            document.removeEventListener("focusin", hideFocusIn, true);
+          };
+
+          for (const isLateTold of [true, false])
+            for (const press of ["none", "told", "untold"]) {
+              holdAnswer();
+              const views = [await focusableAsync(), await focusableAsync()] as const;
+              views[0].frame.style.setProperty("visibility", "visible");
+              views[0].guest.focus();
+              person.focus();
+
+              for (const step of steps)
+                if (step === "late")
+                  take(views[0], isLateTold);
+                else if (step === "answer")
+                  await answerAsync();
+                else if (step === "end")
+                  [...inputs].reverse().forEach(t => input(views[t], WebViewInputKind.End));
+                else {
+                  inputs.forEach(t => input(views[t], WebViewInputKind.Start));
+                  if (press !== "none")
+                    take(views[inputs.length > 1 ? 1 : inputs[0]], press === "told");
+                }
+
+              if (document.activeElement !== person)
+                lost.push(`late focus told: ${String(isLateTold)}, press: ${press}`);
+              views.forEach(t => t.close());
+            }
+
+          expect(lost).toEqual([]);
+        });
+      });
+
       it("leaves an agent's open press its focus until it ends, and gives it back to the person's place then, not to what the window focused on its own", async () => {
         const handle = await focusableAsync();
         const other = document.body.appendChild(document.createElement("button"));
