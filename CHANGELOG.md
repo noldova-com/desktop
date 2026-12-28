@@ -4,6 +4,52 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.93
+
+**Web views**
+
+- In an app that is a web browser, the person can open a saved web page, an `.html`, `.htm` or `.xhtml` file, from the file manager (#1635).
+  It shows in one tab, which can get it back after a restart, and shows pictures and styles, from the web and from its own `<name>_files` folder; its scripts and fonts stay blocked, and it reads no other local file.
+  For such a file, `openBrowserLink` gets the file's name as its address and a new third argument, `instance`: the app's browser module opens a tab with it, in the profile that the new `savedPageProfile` in its `webViews.json` names.
+  Without `savedPageProfile` the module still gets the file, but its view refuses to open it.
+  The new `handle.chooseBrowserFileAsync()` lets the person choose a file again, such as for a copied or reopened tab.
+  "Saved web pages" in `WEB-VIEWS.md` has the rules.
+- A window that a site opens, such as one for signing in, shows its page again (#1670).
+  In the released app it stayed empty.
+- A new view opens its page, or the kept session it comes back with, also when an address asked for beside it is refused late (#1662).
+  It could stay empty.
+- Back or Forward to a saved web page works also while a site is just taking its place in the tab, such as right after the tab was opened again; it could leave the tab on the site (#1679).
+  A second press, Stop, a newer address or a link the person follows meanwhile no longer shows a refused page (#1685).
+- When the person steps on with a key or the wheel at 25% or 500%, `Zoom` comes again with the same `factor`, so a module can show that the end is reached (#1658).
+- On macOS, a two-finger swipe goes back or forward as soon as the fingers lift, not about a second later, when the scroll that follows has ended (#1651).
+  Two quick swipes go two pages, and a swipe over a frame of another site works too.
+- On macOS, Cmd and a mouse wheel that turns smoothly zoom one step for each notch, at once, also for a slow one (#1638).
+  A hard turn, a wheel that spins freely and two fingers on a trackpad go on zooming by their distance.
+  A page that is busy or draws slowly zooms no further than a light one (#1657).
+- A part of a page that comes from another site no longer stays empty for good when the engine doesn't answer one of the calls that set its rules: it loads after at most 2 seconds for each such call, and the log names the call (#1656).
+- Stop, a newer address or a link the person follows now also ends a Back, Forward or Reload whose name is still looked up (#1650).
+  What was ended so answers `Started` and reports no refusal, also when its lookup fails afterwards.
+- `isProxied` comes only when this very request was refused because its name goes through a proxy, and stays away when the way can't be told (#1650).
+- The history of a closed view is taken only once the view that asked for it really opens, so one whose window closes before that leaves it for the next (#1650).
+
+**The window**
+
+- On macOS, a see-through window shows more of what is behind it, also while another window is in front (#1672).
+  Large shapes show through the blur, but text doesn't.
+
+**Building an app**
+
+- An app that names a `browserModule` now also offers to open `.html`, `.htm` and `.xhtml` files, without changing the person's default app (#1635).
+  It does so in any case, so its browser module needs `savedPageProfile`, or a file the person opens with the app doesn't show.
+- `desktop.electron` brings a small native part for macOS, for Apple silicon and Intel, that hears when fingers leave the trackpad (#1651).
+  It takes only the app's own scroll events, and where it can't load, a swipe waits for its scroll to end, as before.
+  `package-smoke` fails on macOS when the installed app can't hear the fingers.
+- `IWebViewEngine` has the new optional method `watchScrollPhases`, and `ScrollPhase` is exported for it; an engine without it works as before (#1651).
+  `IWebViewSession` has the new optional method `serveSavedPages`; a session without it shows no saved pages (#1635).
+- `setVibrancy` of `IMainProcessWindow` now also takes `"hud"`, so code that implements the type itself has to accept it (#1672).
+- The new command `noldova-desktop-build bundle` bundles the `@noldova/` packages installed in an app's `node_modules`, as packaging does, so an app's tests can start the development app on bundled code (#1665).
+  It runs after `build`, once for an install, and fails when it leaves a package unbundled that the new `desktop.unbundledPackages` in the app's root `package.json` doesn't name.
+
 ## 0.0.92
 
 **Web views**
