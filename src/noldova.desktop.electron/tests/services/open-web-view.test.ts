@@ -307,7 +307,7 @@ export class OpenWebViewTests {
   });
   private static readonly HISTORY: WebViewDeclaration = WebViewDeclaration.fromJson({
     methods: [
-      { name: "Input.dispatchMouseEvent", parameters: { type: { required: true }, x: {}, y: {}, button: {} } },
+      { name: "Input.dispatchMouseEvent", parameters: { type: { required: true }, x: {}, y: {}, button: {}, deltaX: {}, deltaY: {}, modifiers: {} } },
       { name: "Input.dispatchKeyEvent", parameters: { type: { required: true }, key: {}, code: {}, modifiers: {} } }
     ],
     history: true
@@ -627,9 +627,11 @@ export class OpenWebViewTests {
       .map(t => /old;|new;/.exec(String(Reflect.get(t.params, "source")))?.[0] ?? "host").join(",");
     const renewals = (): number => harness.logs.filter(t => t.includes("starts its debugger session again")).length;
     let begun = 0;
-    contents.debugger.on("detach", () => {
+    const detach = contents.debugger.detach.bind(contents.debugger);
+    contents.debugger.detach = () => {
       begun = sent.length;
-    });
+      detach();
+    };
     replies.set("Page.addScriptToEvaluateOnNewDocument", params => String(Reflect.get(params, "source")).includes("old;") && isLate
       ? new Promise(() => undefined) : Promise.resolve({ identifier: "1" }));
     replies.set("Page.removeScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("refused")));
@@ -656,7 +658,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("0,0", same);
     Assert.areEqual(isLate ? "1,1" : "0,1", [first, second].join(","));
-    Assert.areEqual("host,host,host|host,host,host,new;", [exempt, scripts(begun)].join("|"));
+    Assert.areEqual("host,host,host,host,host|host,host,host,host,host,new;", [exempt, scripts(begun)].join("|"));
   }
 
   @TestMethod
@@ -3920,7 +3922,7 @@ export class OpenWebViewTests {
   @TestData(false, "127.0.0.1", "127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
   @TestData(false, "127.0.0.1", "93.184.216.34", "Started,Refused https://newer.example", "load https://older.example/")
   @TestData(true, "93.184.216.35", "127.0.0.1", "Started,Started", "load https://newer.example/")
-  @TestData(true, "127.0.0.1", "127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
+  @TestData(true, "127.0.0.1", "127.0.0.1", "Refused https://older.example,Refused https://newer.example", "restore")
   @TestData(true, "127.0.0.1", "93.184.216.34", "Started,Refused https://newer.example", "load https://older.example/")
   public async answersEachAddressAskedBeforeThePageForItselfUntilANewerOneLoads(isSaved: boolean, second: string, older: string, kinds: string, calls: string): Promise<void> {
     const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
@@ -3949,8 +3951,8 @@ export class OpenWebViewTests {
 
   @TestMethod
   @TestData("93.184.216.35", "Started,Started", "load https://newer.example/")
-  @TestData("127.0.0.1", "Refused https://older.example,Refused https://newer.example", "")
-  @TestData("Stop", "Started,Started", "")
+  @TestData("127.0.0.1", "Refused https://older.example,Refused https://newer.example", "restore")
+  @TestData("Stop", "Started,Started", "restore")
   public async keepsTheRefusalOfAnAddressBeforeASavedPageUntilANewerOneLoads(second: string, kinds: string, calls: string): Promise<void> {
     const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
     const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved);
@@ -5081,7 +5083,76 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(5, "key")
+  @TestData(0.25, "key")
+  @TestData(5, "wheel")
+  @TestData(0.25, "wheel")
+  public async reportsAPersonsStepAtALimitAgainButNoneOfAModuleOrOnACrashedPage(limit: number, input: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    const { contents, open } = harness;
+    open.setZoom(limit);
+    harness.events.length = 0;
+
+    open.setZoom(limit);
+    open.stepZoom(limit > 1 ? 1 : -1);
+    const byModule = harness.describe();
+    OpenWebViewTests.zoomByPerson(harness, input, limit > 1);
+    OpenWebViewTests.zoomByPerson(harness, input, limit > 1);
+    const byPerson = harness.describe();
+    contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+    harness.events.length = 0;
+    OpenWebViewTests.zoomByPerson(harness, input, limit > 1);
+
+    Assert.areEqual(String.empty, byModule);
+    Assert.areEqual(`Zoom {"factor":${limit}}|Zoom {"factor":${limit}}`, byPerson);
+    Assert.areEqual(String.empty, harness.describe());
+    Assert.areEqual(`zoom ${limit}`, contents.calls.filter(t => t.startsWith("zoom")).join(","));
+  }
+
+  @TestMethod
+  @TestData(5, { type: "mouseMoved", x: 1, y: 2, modifiers: 2 })
+  @TestData(0.25, { type: "mouseMoved", x: 1, y: 2 })
+  @TestData(5, { type: "mouseWheel", x: 1, y: 2, deltaX: 0, deltaY: 40 })
+  @TestData(0.25, { type: "mouseWheel", x: 1, y: 2, deltaX: 0, deltaY: 40, modifiers: 8 })
+  public async reportsAPersonsWheelAtALimitRightAfterAnAgentsOtherInput(limit: number, params: JsonObject): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    harness.open.setZoom(limit);
+    const answer = await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, params, 1000);
+    harness.events.length = 0;
+
+    OpenWebViewTests.zoomByPerson(harness, "wheel", limit > 1);
+
+    Assert.areEqual("1 {} none", OpenWebViewTests.describe(answer));
+    Assert.areEqual(`Zoom {"factor":${limit}}`, harness.describe());
+  }
+
+  @TestMethod
+  @TestData(5, true)
+  @TestData(0.25, false)
+  @TestData(1, true)
+  public async zoomsAndReportsNothingByAnAgentsZoomKey(factor: number, isIn: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY).startAsync();
+    const { contents, open } = harness;
+    const [key, code] = isIn ? ["=", "Equal"] : ["-", "Minus"];
+    const prevented: boolean[] = [];
+    contents.onInput = event => void prevented.push(contents.prevent("before-input-event", OpenWebViewTests.input(key, code, true, event.type)));
+    open.setZoom(factor);
+    harness.events.length = 0;
+
+    const answers = [
+      await open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, modifiers: 2 }, 1000),
+      await open.sendAsync(2, "Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers: 2 }, 1000)
+    ];
+
+    Assert.areEqual("1 {} none|2 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual("false,false", prevented.join(","));
+    Assert.areEqual(` ${factor}`, `${harness.describe()} ${open.zoom}`);
+  }
+
+  @TestMethod
   @TestData("darwin", "mouseMove", "", "Zoom {\"factor\":1.1}|Zoom {\"factor\":1}")
+  @TestData("darwin", "mouseMove", "the greatest zoom", "Zoom {\"factor\":5}|Zoom {\"factor\":4}")
+  @TestData("darwin", "mouseMove", "the smallest zoom", "Zoom {\"factor\":0.25}|Zoom {\"factor\":0.33}")
   @TestData("darwin", "mouseWheel", "", "Zoom {\"factor\":1.1}|Zoom {\"factor\":1}")
   @TestData("darwin", "mouseMove", "an agent's input", "")
   @TestData("darwin", "mouseMove", "an agent's input that a busy page still holds", "")
@@ -5093,6 +5164,8 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, platform).startAsync();
     const { contents } = harness;
     await OpenWebViewTests.showFramesAsync(harness);
+    if (other === "the greatest zoom" || other === "the smallest zoom")
+      harness.open.setZoom(other === "the greatest zoom" ? 5 : 0.25);
     if (other === "an agent's input")
       await harness.open.sendAsync(1, "Input.dispatchMouseEvent", { type: "mouseWheel", x: 1, y: 2 }, 1000);
     if (input === "mouseWheel")
@@ -5110,7 +5183,8 @@ export class OpenWebViewTests {
       contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
     harness.events.length = 0;
     const isHeard = contents.debugger.sent.some(t => String(Reflect.get(t.params, "expression")).endsWith("noldovaHoldWheel(true);"));
-    for (const [down = 0, notches = 0] of isHeard ? [[-40, 1], [40, -1], [7, -0.2]] : [])
+    const turns = other === "the smallest zoom" ? [[40, -1], [-40, 1]] : [[-40, 1], [40, -1], [7, -0.2]];
+    for (const [down = 0, notches = 0] of isHeard ? turns : [])
       contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteWheel", executionContextId: 1, payload: JSON.stringify({ down, notches: notches / harness.open.zoom, ratio: harness.open.zoom, time: 1000, heard: 1000, isNew: Math.abs(notches) === 1 }) });
 
     Assert.areEqual(expected, harness.describe());
@@ -7883,7 +7957,8 @@ export class OpenWebViewTests {
     const answers = await Promise.all([first, second]);
 
     Assert.isTrue(await binding);
-    Assert.areEqual("Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Page.addScriptToEvaluateOnNewDocument,Page.enable", sentWhileAttaching);
+    Assert.areEqual(["Runtime.addBinding", "Page.addScriptToEvaluateOnNewDocument", "Page.addScriptToEvaluateOnNewDocument", "Page.enable", "Target.setAutoAttach",
+      "Page.setInterceptFileChooserDialog", "Page.addScriptToEvaluateOnNewDocument", "Runtime.addBinding", "Page.addScriptToEvaluateOnNewDocument"].join(","), sentWhileAttaching);
     Assert.areEqual("1 {} none|2 {} none", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
     Assert.areEqual("keyDown,keyUp", harness.contents.inputs.map(t => t.type).join(","));
   }
@@ -9939,6 +10014,111 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false, "first", "load https://example.com/home")
+  @TestData(false, "last", "load https://example.com/home")
+  @TestData(true, "first", "restore 1 https://example.com/a state a https://example.com/b state b")
+  @TestData(true, "last", "restore 1 https://example.com/a state a https://example.com/b state b")
+  @TestData(true, "none", "restore 1 https://example.com/a state a https://example.com/b state b")
+  public async opensTheViewAllTheSameWhenTheAddressAskedBesideItIsRefusedOnlyAtItsSecondCheck(hasSession: boolean, opening: string, calls: string): Promise<void> {
+    const harness = hasSession ? OpenWebViewTests.saved() : new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const [first, second] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.lookups.set("example.org", first.promise);
+    harness.open.setAllowedOrigins([], true);
+    const contents = OpenWebViewTests.rendererless();
+    const openAsync = (): Promise<JsonObject | null> => harness.open.navigateAsync("https://example.com/home", true);
+
+    const before = opening === "first" ? openAsync() : null;
+    const typed = harness.open.navigateAsync("https://example.org/typed");
+    const opened = opening === "last" ? openAsync() : before;
+    const binding = harness.open.bindAsync(contents, true);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("example.org"));
+    harness.session.lookups.set("example.org", second.promise);
+    first.resolve(["93.184.216.35"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.filter(t => t === "example.org").length > 1);
+    second.resolve(["127.0.0.1"]);
+    const answer = await typed;
+    await binding;
+
+    Assert.areEqual("Refused https://example.org", `${String(answer?.["kind"])} ${String(answer?.["origin"])}`);
+    Assert.areEqual(opening === "none" ? "undefined" : "Started", String((await opened)?.["kind"]));
+    await OpenWebViewTests.drainAsync();
+    Assert.areEqual(calls, contents.calls.join(","));
+  }
+
+  @TestMethod
+  @TestData("a newer refused address", "Refused", "Refused", "Started", "restore 1 https://example.com/a state a https://example.com/b state b")
+  @TestData("a newer address", "Refused", "Started", "Started", "load https://newer.example/")
+  @TestData("the view's end", "Refused", "undefined", "undefined", "")
+  public async answersWhatElseIsAskedWhenAnAddressIsRefusedOnlyAtItsSecondCheck(meanwhile: string, typedKind: string, newerKind: string, openedKind: string, calls: string): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    const [first, second, third] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.lookups.set("example.org", first.promise);
+    harness.session.lookups.set("newer.example", third.promise);
+    harness.open.setAllowedOrigins([], true);
+    const contents = OpenWebViewTests.rendererless();
+
+    const typed = harness.open.navigateAsync("https://example.org/typed");
+    const opened = harness.open.navigateAsync("https://example.com/home", true);
+    const binding = harness.open.bindAsync(contents, true);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("example.org"));
+    harness.session.lookups.set("example.org", second.promise);
+    first.resolve(["93.184.216.35"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.filter(t => t === "example.org").length > 1);
+    const newer = meanwhile === "the view's end" ? null : harness.open.navigateAsync("https://newer.example/");
+    if (Object.isNull(newer))
+      harness.open.close();
+    second.resolve(["127.0.0.1"]);
+    const answer = await typed;
+    await OpenWebViewTests.drainAsync();
+    const callsBefore = contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).join(",");
+    third.resolve([meanwhile === "a newer address" ? "93.184.216.36" : "127.0.0.1"]);
+
+    Assert.areEqual(typedKind, String(answer?.["kind"]));
+    Assert.areEqual(newerKind, String((await newer)?.["kind"]));
+    Assert.areEqual(openedKind, String((await opened)?.["kind"]));
+    await binding;
+    await OpenWebViewTests.drainAsync();
+    Assert.areEqual("", callsBefore, "The saved page opens before the newer address is answered.");
+    Assert.areEqual(calls, contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).join(","));
+  }
+
+  @TestMethod
+  @TestData(false, "127.0.0.1", "Refused", "undefined", "restore 1 https://example.com/a state a https://example.com/b state b")
+  @TestData(true, "127.0.0.1", "Refused", "Started", "load https://older.example/")
+  @TestData(false, "93.184.216.35", "Started", "undefined", "load https://example.org/typed")
+  @TestData(true, "93.184.216.35", "Started", "Started", "load https://example.org/typed")
+  public async keepsAnOpeningRequestThatArrivesAtAnAddressesSecondCheckWithTheKeptSession(hasOlder: boolean, second: string, typedKind: string, olderKind: string, calls: string): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    const [first, last] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.addresses.set("older.example", ["93.184.216.36"]);
+    harness.session.lookups.set("example.org", first.promise);
+    harness.open.setAllowedOrigins([], true);
+    const contents = OpenWebViewTests.rendererless();
+
+    const older = hasOlder ? harness.open.navigateAsync("https://older.example/") : null;
+    const typed = harness.open.navigateAsync("https://example.org/typed");
+    const binding = harness.open.bindAsync(contents, true);
+    await Condition.waitAsync(() => harness.session.lookedUp.includes("example.org"));
+    harness.session.lookups.set("example.org", last.promise);
+    first.resolve(["93.184.216.35"]);
+    await Condition.waitAsync(() => harness.session.lookedUp.filter(t => t === "example.org").length > 1);
+    const opened = harness.open.navigateAsync("https://example.com/home", true);
+    await OpenWebViewTests.drainAsync();
+    const callsBefore = contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).join(",");
+    last.resolve([second]);
+    const answers = [await typed, await older, await opened];
+    await binding;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(String.empty, callsBefore);
+    Assert.areEqual(`${typedKind},${olderKind},Started`, answers.map(t => String(t?.["kind"])).join(","));
+    Assert.areEqual(calls, contents.calls.filter(t => t.startsWith("load ") || t.startsWith("restore")).join(","));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async refusesTheOnlyAddressAskedBeforeThePageCameAndLoadsNothingWhenItMayNotOpenASavedOneEither(hasSession: boolean): Promise<void> {
@@ -11732,6 +11912,13 @@ export class OpenWebViewTests {
       harness.waits.elapse(wait);
       await OpenWebViewTests.drainAsync();
     }
+  }
+
+  private static zoomByPerson(harness: OpenWebViewHarness, input: string, isIn: boolean): void {
+    if (input === "wheel")
+      harness.contents.emit("zoom-changed", {}, isIn ? "in" : "out");
+    else
+      harness.contents.prevent("before-input-event", isIn ? OpenWebViewTests.input("=", "Equal", true) : OpenWebViewTests.input("-", "Minus", true));
   }
 
   private static input(key: string, code: string, isControl: boolean, type: string = "keyDown", isAutoRepeat: boolean = false): JsonObject {

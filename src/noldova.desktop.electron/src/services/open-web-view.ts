@@ -240,6 +240,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private saved: WebViewSavedSession | null;
   private isSavedPending: boolean;
   private isSavedRefused: boolean = false;
+  private passed: { readonly guest: IWebViewContents; readonly waiting: WebViewNavigationRequest[] } | null = null;
   private hasOpening: boolean = false;
   private loadOver: number | null = null;
   private asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
@@ -905,9 +906,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return null;
     if (isOpening && this.isStarted)
       return OpenWebView.started();
-    if (Object.isNull(this.guest) || this.isSavedPending) {
+    const passed = isOpening && !Object.isNull(this.guest) && this.passed?.guest === this.guest ? this.passed.waiting : null;
+    if (Object.isNull(this.guest) || this.isSavedPending || !Object.isNull(passed)) {
       const request = new WebViewNavigationRequest(url, isOpening, policy, ask, countsAsPress, controls);
-      this.waiting.push(request);
+      (passed ?? this.waiting).push(request);
       this.asked.resolve(policy);
       return request.answered;
     }
@@ -2014,7 +2016,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     });
     guest.on(Resources.zoomChangedEvent, (_event, direction) => {
       if (this.isBound(guest))
-        this.stepZoom(direction === Resources.zoomInDirection ? 1 : -1);
+        this.stepZoomByInput(direction === Resources.zoomInDirection ? 1 : -1);
     });
     this.releases = new Set();
     guest.on(Resources.destroyedEvent, () => this.unbind(guest));
@@ -2356,7 +2358,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (step === 0)
       this.setZoom(this.zooms.usual);
     else
-      this.stepZoom(step);
+      this.stepZoomByInput(step);
   }
 
   private goToAsync(url: string | undefined, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
@@ -2390,7 +2392,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     while (!Object.isUndefined(address) && !Object.isNull(answer) && address.ask > this.loadedAsk) {
       address.refuse(answer);
       address = await this.findAllowedAsync(requests);
-      answer = Object.isUndefined(address) ? answer : await this.goToRequestAsync(address, requests);
+      answer = await this.goToRequestAsync(address, requests);
     }
     return answer;
   }
@@ -2436,15 +2438,21 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     let address: WebViewNavigationRequest | undefined;
     let allowed: string | null;
     let policy: WebViewNavigationPolicy;
-    do {
-      address = await this.findAllowedAsync(this.waiting);
-      policy = this.waiting.find(t => t.isOpening && this.matchesOpening(t.url, url))?.policy ?? plain;
-      const closed = Object.isNull(this.offeredFile) && !Object.isNull(url) && Resources.savedPageDisplayPattern.test(url);
-      allowed = Object.isUndefined(address) && !Object.isNull(url) && (closed || await this.reachAsync(url, policy) === WebViewReach.Reached
-        && (this.acceptsFile(url, policy) || this.permits(url, policy))) ? url : null;
-    } while (OpenWebView.latestAddress(this.waiting) !== address);
-    if (this.guest !== guest || this.isClosed || !this.isSavedPending)
-      return;
+    for (;;) {
+      do {
+        address = await this.findAllowedAsync(this.waiting);
+        policy = this.waiting.find(t => t.isOpening && this.matchesOpening(t.url, url))?.policy ?? plain;
+        const closed = Object.isNull(this.offeredFile) && !Object.isNull(url) && Resources.savedPageDisplayPattern.test(url);
+        allowed = Object.isUndefined(address) && !Object.isNull(url) && (closed || await this.reachAsync(url, policy) === WebViewReach.Reached
+          && (this.acceptsFile(url, policy) || this.permits(url, policy))) ? url : null;
+      } while (OpenWebView.latestAddress(this.waiting) !== address);
+      if (this.guest !== guest || this.isClosed || !this.isSavedPending)
+        return;
+      if (Object.isUndefined(address))
+        break;
+      if (!await this.passesOverAsync(guest, count, address))
+        return;
+    }
     const saved = this.saved;
     this.isSavedPending = false;
     const waiting = this.waiting.splice(0);
@@ -2458,13 +2466,30 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       answer = this.beginRestore(guest, history, current, saved.scroll, policy);
     }
     else {
-      if (Object.isUndefined(address) && !Object.isNull(saved) && !this.isSavedRefused)
+      if (!Object.isNull(saved) && !this.isSavedRefused)
         this.log(Resources.formatWebViewSessionRefused(this.info.module, this.info.id));
-      answer = await this.goToLatestAsync(address, waiting);
+      answer = await this.goToRequestAsync(undefined, waiting);
       if (this.navigationCount === count && this.isBound(guest) && !guest.isDestroyed())
         this.stayUnopened(guest, count);
     }
     this.settleWaiting(waiting, answer);
+  }
+
+  private async passesOverAsync(guest: IWebViewContents, count: number, address: WebViewNavigationRequest): Promise<boolean> {
+    this.isSavedPending = false;
+    const waiting = this.waiting.splice(0);
+    this.passed = { guest, waiting };
+    address.settle(await this.goToRequestAsync(address, waiting));
+    if (this.navigationCount === count && this.lookupCount > 0)
+      await this.lookupsAsync();
+    this.passed = null;
+    if (this.navigationCount === count && this.isBound(guest) && !guest.isDestroyed()) {
+      this.isSavedPending = true;
+      this.waiting.unshift(...waiting);
+      return true;
+    }
+    this.settleWaiting(waiting, this.isClosed ? null : await this.goToNewerAsync(waiting));
+    return false;
   }
 
   private prepareFileHistory(guest: IWebViewContents, history: WebViewHistory, url: string): readonly [WebViewHistory, string] {
@@ -2678,14 +2703,23 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.guest === guest ? this.actUnlessOvertakenAsync(action, policy, isPersons, isOvertaken) : this.actOnNewPageAsync(action, policy, isPersons, isOvertaken);
   }
 
-  private async reopenFileAsync(guest: IWebViewContents, policy: WebViewNavigationPolicy, previous: SavedPageFile, address: string, move: (() => void) | null, isOvertaken: () => boolean): Promise<JsonObject | null> {
+  private async reopenFileAsync(guest: IWebViewContents, policy: WebViewNavigationPolicy, previous: SavedPageFile, address: string, move: (() => void) | null,
+    isOvertaken: () => boolean, offset: number = 0): Promise<JsonObject | null> {
     const offered = this.offeredFile;
     const url = previous.url;
     const count = this.navigationCount;
-    if ((!previous.isClosed && (Object.isNull(offered) || !this.acceptsFile(url, policy)))
-      || !await this.leavesAsync(guest, previous.isClosed ? Resources.blankPage : url, policy, true, address)
-      || isOvertaken() || this.offeredFile !== offered || this.file !== previous || this.navigationCount !== count || !this.isBound(guest) || guest.isDestroyed())
+    const allowed = (previous.isClosed || !Object.isNull(offered) && this.acceptsFile(url, policy))
+      && await this.leavesAsync(guest, previous.isClosed ? Resources.blankPage : url, policy, true, address);
+    if (allowed && !Object.isNull(move))
+      await this.commit.waitBrieflyAsync();
+    if (isOvertaken() || this.navigationCount !== count)
+      return OpenWebView.started();
+    if (!this.isBound(guest) || guest.isDestroyed())
+      return null;
+    if (!allowed || policy.permission !== this.policy.permission || this.offeredFile !== offered || this.file !== previous)
       return this.answerRefusal(url, policy, WebViewReach.Refused);
+    if (!Object.isNull(move) && guest.readHistoryEntry(offset) !== address)
+      return this.actUnlessOvertakenAsync(offset < 0 ? WebViewAction.Back : WebViewAction.Forward, policy, true, isOvertaken);
     this.navigationCount += 1;
     this.isCrashed = false;
     this.boxes.noteHistoryMove();
@@ -2710,7 +2744,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     move: () => void): Promise<JsonObject | null> {
     const address = guest.readHistoryEntry(offset);
     if (isPersons && !Object.isNull(address) && !Object.isNull(this.file) && this.knowsFile(address))
-      return this.reopenFileAsync(guest, policy, this.file, address, move, isOvertaken);
+      return this.reopenFileAsync(guest, policy, this.file, address, move, isOvertaken, offset);
     return this.startAskedAsync(guest, policy, isPersons, action, isOvertaken, true, () => guest.readHistoryEntry(offset) ?? String.empty, url => {
       this.isCrashed = false;
       this.navigationCount += 1;
@@ -3336,7 +3370,13 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private zoomByWheel(turn: IWebViewWheelTurn): void {
     const step = this.hadRelay() ? 0 : this.wheelSteps.count(turn, this.zoomFactor);
     if (step !== 0)
-      this.stepZoom(step);
+      this.stepZoomByInput(step);
+  }
+
+  private stepZoomByInput(direction: number): void {
+    const before = this.zoomFactor;
+    if (this.stepZoom(direction) === before && !this.isCrashed)
+      this.emit(WebViewEventKind.Zoom, { [Resources.factorField]: before });
   }
 
   private hearHistoryButton(guest: IWebViewContents, input: IWebViewPointerEvent, isAgents: boolean): void {

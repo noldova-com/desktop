@@ -50,11 +50,15 @@ export class WebViewCommit {
   }
 
   public async isShownAsync(request: IWebViewRequest): Promise<boolean> {
+    if (request.resourceType === Resources.xhrResource)
+      return this.waitBrieflyAsync();
+    return Object.isNull(this.shown) ? !this.isUnknown : await this.shown.promise;
+  }
+
+  public async waitBrieflyAsync(): Promise<boolean> {
     const shown = this.shown;
     if (Object.isNull(shown))
       return !this.isUnknown;
-    if (request.resourceType !== Resources.xhrResource)
-      return await shown.promise;
     const limit = new AbortController();
     const isShown = await Promise.race([shown.promise, this.waitAsync(Resources.webViewBlockingRequestTimeout, limit.signal).then(() => false, () => false)]);
     limit.abort();

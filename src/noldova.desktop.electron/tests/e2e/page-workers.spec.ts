@@ -6,9 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -16,50 +15,10 @@ import path from "node:path";
 import "@noldova/context.core";
 import { expect, test } from "@playwright/test";
 
-const driver: string = `
-const { app, BrowserWindow, webContents } = require("electron");
-const { setTimeout: pause } = require("node:timers/promises");
-const { WORKERS_ADDRESS: address, WORKERS_FRAMES: frames } = process.env;
-const untilAsync = async (step, read) => {
-  for (;;) {
-    const value = await Promise.resolve().then(read).catch(() => undefined);
-    if (value)
-      return value;
-    if (step !== untilAsync.step)
-      process.stdout.write(\`STEP \${untilAsync.step = step}\n\`);
-    await pause(100);
-  }
-};
-app.whenReady().then(async () => {
-  const window = await untilAsync("window", () => BrowserWindow.getAllWindows().find(t => t.webContents.getURL().startsWith("desktop-window:")));
-  const page = window.webContents;
-  const run = script => page.executeJavaScript(script);
-  await untilAsync("notes", () => run('document.querySelector("[data-fixture-content=notes-list]") !== null'));
-  const command = process.platform === "darwin" ? "meta" : "control";
-  await untilAsync("search", async () => {
-    if (await run('document.activeElement?.getAttribute("role") === "combobox"'))
-      return true;
-    for (const type of ["keyDown", "keyUp"])
-      page.sendInputEvent({ type, keyCode: "P", modifiers: [command, "shift"] });
-    await pause(1000);
-    return false;
-  });
-  await run('document.activeElement.setSelectionRange(9, 9)');
-  await page.insertText("Open the page");
-  await untilAsync("command", () => run('document.querySelector("[role=option]")?.getAttribute("data-item") === "desktop.commands/pages.openPage"'));
-  for (const type of ["keyDown", "keyUp"])
-    page.sendInputEvent({ type, keyCode: "Enter" });
-  await untilAsync("view", () => run('Boolean(document.querySelector("[data-fixture-content=pages-view-0]")?.getAttribute("data-view"))'));
-  const started = await untilAsync("page", async () => {
-    await run(\`desktop.request("pages.allow", \${JSON.stringify([address, frames])})\`);
-    const answer = await run(\`desktop.request("pages.navigate", \${JSON.stringify({ view: 0, url: address + "/page" })})\`);
-    return answer.kind === "Response" && answer.payload?.kind === "Started" && answer;
-  });
-  const view = await untilAsync("loaded", () => webContents.getAllWebContents().find(t => t.getURL() === address + "/page" && !t.isLoading()));
+import { UnattendedApp } from "./fixtures/unattended-app.fixture.ts";
+
+const register: string = `
   await view.executeJavaScriptInIsolatedWorld(77, [{ code: 'navigator.serviceWorker.register("/service").then(() => "service runs", () => "service refused").then(t => fetch("/said", { method: "POST", body: "host " + t })).then(() => true)' }]);
-  process.stdout.write(\`STARTED \${JSON.stringify(started)}\n\`);
-}).catch(error => process.stdout.write(\`FAILED \${error.stack}\n\`));
-process.stdin.once("data", () => app.quit());
 `;
 
 const load: string = `const reach = address => fetch(address, { mode: "no-cors" }).then(() => "loads", () => "blocked");
@@ -127,34 +86,16 @@ test("a page's workers run in the page and in a frame of another site, also when
     await once(each, "listening");
   }
   const port = readPort(server);
-  const file = path.join(root, "driver.cjs");
-  await writeFile(file, driver);
-  const child = spawn(await readFile(path.resolve("_build", "development-app", "path.txt"), "utf8"), ["-r", file, path.resolve("_build", "development-package"),
-    `--data-dir=${path.join(root, "data")}`, `--device-dir=${path.join(root, "device")}`, "--disable-gpu", "--disable-software-rasterizer",
-    ...process.platform === "darwin" ? ["--use-mock-keychain"] : process.platform === "linux" ? ["--no-sandbox", "--open-sites-without-sandbox", "--password-store=basic"] : []], {
-    env: { ...process.env, WORKERS_ADDRESS: `http://127.0.0.1:${port}`, WORKERS_FRAMES: `http://localhost:${port}` },
-    stdio: ["pipe", "pipe", "pipe"]
-  });
-  let output = String.empty;
-  for (const stream of [child.stdout, child.stderr])
-    stream.setEncoding("utf8").on("data", (t: string) => output += t);
-  const closed = once(child, "close");
   try {
-    await expect.poll(() => output, { message: "the app opens the page", timeout: 60_000 }).toMatch(/^(?:STARTED|FAILED) /m);
-    const told = ["data", "file", "held", "inner", "module"].map(t => `${t} loads blocked same name`);
-    const expected = [...told, "itself loads blocked", "no service workers"];
-    await expect.poll(() => said.toSorted(), { message: "each worker says what it could load", timeout: 15_000 })
-      .toEqual(["page", "frame"].flatMap(place => expected.map(t => `${place} ${t}`)).concat("host service refused").toSorted());
-    expect(reached).toEqual([]);
-  }
-  catch (error) {
-    throw new Error(`The app's output:\n${output}`, { cause: error });
+    await new UnattendedApp(root, `http://127.0.0.1:${port}`, `http://localhost:${port}`).runAsync(register, async () => {
+      const told = ["data", "file", "held", "inner", "module"].map(t => `${t} loads blocked same name`);
+      const expected = [...told, "itself loads blocked", "no service workers"];
+      await expect.poll(() => said.toSorted(), { message: "each worker says what it could load", timeout: 15_000 })
+        .toEqual(["page", "frame"].flatMap(place => expected.map(t => `${place} ${t}`)).concat("host service refused").toSorted());
+      expect(reached).toEqual([]);
+    });
   }
   finally {
-    child.stdin.end("end");
-    await Promise.race([closed, once(AbortSignal.timeout(20_000), "abort")]);
-    child.kill("SIGKILL");
-    await closed;
     for (const each of [server, kept]) {
       each.closeAllConnections();
       each.close();

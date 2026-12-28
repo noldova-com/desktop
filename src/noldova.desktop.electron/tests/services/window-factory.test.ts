@@ -56,6 +56,7 @@ export class WindowFactoryTests {
     return WindowFactoryTests.verifyWindowAsync("win32", window => {
       Assert.isTrue(window.options.titleBarOverlay === true);
       Assert.isUndefined(window.options.trafficLightPosition);
+      Assert.isUndefined(window.options.visualEffectState);
     });
   }
 
@@ -64,6 +65,7 @@ export class WindowFactoryTests {
     return WindowFactoryTests.verifyWindowAsync("linux", window => {
       Assert.isUndefined(window.options.titleBarOverlay);
       Assert.isUndefined(window.options.trafficLightPosition);
+      Assert.isUndefined(window.options.visualEffectState);
     });
   }
 
@@ -72,6 +74,7 @@ export class WindowFactoryTests {
     return WindowFactoryTests.verifyWindowAsync("darwin", window => {
       Assert.isUndefined(window.options.titleBarOverlay);
       Assert.areEqual(JSON.stringify({ x: 12, y: 9 }), JSON.stringify(window.options.trafficLightPosition));
+      Assert.areEqual("active", window.options.visualEffectState);
     });
   }
 
@@ -128,7 +131,7 @@ export class WindowFactoryTests {
 
   @TestMethod
   @TestData("win32", "[\"acrylic\",\"none\"]", "[]")
-  @TestData("darwin", "[]", "[\"under-window\",null]")
+  @TestData("darwin", "[]", "[\"hud\",null]")
   public async clearsTheWindowOverItsSystemMaterialWhileItsPageAsksForTranslucencyAndPaintsItAgainOnceItStops(platform: string, materials: string, vibrancies: string): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync(platform);
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -239,7 +242,7 @@ export class WindowFactoryTests {
         webSecurity: true,
         spellcheck: true
       }
-    }), JSON.stringify({ ...window.options, titleBarOverlay: undefined, trafficLightPosition: undefined, icon: undefined, webPreferences: { ...window.options.webPreferences, additionalArguments: undefined } }));
+    }), JSON.stringify({ ...window.options, titleBarOverlay: undefined, trafficLightPosition: undefined, visualEffectState: undefined, icon: undefined, webPreferences: { ...window.options.webPreferences, additionalArguments: undefined } }));
     const preload = PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments);
     Assert.areEqual("desktop|67108864|null", `${preload.readString("bridge")}|${preload.readInteger("pastedByteLimit")}|${JSON.stringify(preload.readValue("appearance"))}`);
     Assert.areEqual("desktop:ready|desktop:windowError", `${preload.readObject("channels").readString("ready")}|${preload.readObject("channels").readString("windowError")}`);

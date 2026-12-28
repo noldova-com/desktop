@@ -374,6 +374,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The person zooms a focused view as in a browser: Ctrl, or Cmd on macOS, with `=`, `+` or the numpad's plus steps in, with `-` or the numpad's minus steps out, and with `0` or the numpad's 0 resets, to the `usual` zoom of the view's `WebViewZooms` or else to 100%.
   These keys are judged after the keys the module declares and the app's shortcuts, below, so a person's binding or a module's own key wins, and a held key keeps zooming.
 - The person also zooms the page under the mouse with the wheel: on Windows and Linux with Ctrl, as the engine reports it, and on macOS with Cmd, by the same steps and within the same limits as the keys.
+  The engine reports only the person's wheel this way: an agent's reaches the page with its Ctrl and zooms nothing.
   Up steps in and down steps out.
 - On macOS, Cmd works with a mouse wheel and with two fingers on a trackpad:
   - The page, or the frame under the mouse, doesn't scroll meanwhile.
@@ -396,6 +397,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   - Without Cmd, a scroll waits for nothing: the host listens to the wheel in the page only while Cmd is down.
   - An agent's input never zooms this way, and for two seconds after an agent's input to the view the wheel doesn't zoom it.
 - Every change of zoom, by a call, a key or the wheel, raises a `Zoom` event with the `factor`, and with `bySite` when the zoom came with a page of another host, and every finished search a `Found` event with `matches` and `active`; both reach the window part alone, through `handle.subscribe`.
+  One more step by the person's key or wheel at 25% or 500% raises `Zoom` again with the same `factor`, so a module that shows the zoom can show that the end is reached; a call that changes nothing raises none, nor does an agent's input.
 - `findAsync("")` ends the running search and returns `{ matches: 0, active: 0, isTimedOut: false, isEnded: false }`, since the engine searches no empty text; a navigation of the page, a crash or a newer search ends the search too, and a search ended before the engine finished it returns `{ matches: 0, active: 0, isTimedOut: false, isEnded: true }` and raises no `Found` event, so the module tells the person the search stopped rather than that nothing matched.
   A search the engine hasn't finished within 10 seconds returns `{ matches: 0, active: 0, isTimedOut: true, isEnded: false }` and raises no `Found` event, so the module tells the person the search timed out rather than that nothing matched.
 - A crashed view keeps its zoom and doesn't change it, and its searches, `findAsync("")` too, return `{ matches: 0, active: 0, isTimedOut: false, isEnded: true }`, since its page can't be searched, until it is navigated again.
@@ -601,7 +603,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Key` | The name of a key the module declares, which the person pressed in the view; only the window part gets it. |
 | `History` | The `action`, `Back` or `Forward`, that the person asked for in a pane that [moves through its own history](#back-and-forward-in-a-pane); only the window part gets it. |
 | `WatchedKey` | A [watched key](#keys-from-a-view)'s `name` and whether it went down or up, `isDown`, for a press outside a text field; only the window part gets it. |
-| `Zoom` | The view's new zoom `factor`, and `bySite`, true when it is the zoom of the host whose page came, not the person's or a call's; only the window part gets it. |
+| `Zoom` | The view's new zoom `factor`, and `bySite`, true when it is the zoom of the host whose page came, not the person's or a call's; the `factor` is the one the view had when the person steps on at the smallest or greatest zoom; only the window part gets it. |
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
@@ -740,6 +742,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   The host never sends that event to the runtime part; the module must keep the site out of what a tool answers, so its window part mustn't pass it on.
   A stated limit: when a page is refused for another reason, such as a name that leads to an address on the person's network in a view opened to public pages, or a user name in its address, the pop-up stays open, empty or on the page before, with no word to the person or the module.
 - It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
+  The main process sends every call that sets the pop-up up at once, as the pop-up opens: once its first page is on its way, the engine holds back everything sent to it until that page's answer, so a later call would wait for the page that waits for it (#1670).
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
@@ -1327,6 +1330,9 @@ HTTP and HTTPS links still use the first two arguments.
 
 The same tab can reopen a saved page after a restart when its session has protected storage.
 The host checks the file again when the tab opens, wakes, reloads or returns to the entry in its history.
+When a site has answered and its document is about to replace the previous one, Back and Forward to a saved page wait up to one second for that change.
+If the entry changes during that wait, the host checks the new destination and moves there if allowed.
+A second press in the same direction during the wait makes one move and both calls return `Started`.
 On Windows, restoring a file outside the person's home folder after a restart requires the same file number and creation time as when the tab last loaded it.
 If an editor replaced it since then, the person must choose it again.
 Links to sections keep the section in the displayed address and in the tab's history.
