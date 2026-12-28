@@ -22,19 +22,16 @@ export class FrameReadFixture {
         return null;
       const { url: address, processId, routingId } = place;
       const gone = Promise.withResolvers<null>();
-      const check = (): void => {
-        if (guest.isDestroyed() || place.isDestroyed() || place.processId !== processId || place.routingId !== routingId)
+      const checking = setInterval(() => {
+        if (guest.isDestroyed() || place.isDestroyed() || place.detached || place.processId !== processId || place.routingId !== routingId)
           gone.resolve(null);
-      };
-      guest.on("did-frame-navigate", check);
-      guest.on("destroyed", check);
+      }, 50);
       try {
         const answer = place.executeJavaScript(script).then((value: unknown) => ({ address, value }));
         return await Promise.race([gone.promise, allowsFailure ? answer.catch(() => ({ address, value: null })) : answer]);
       }
       finally {
-        guest.off("did-frame-navigate", check);
-        guest.off("destroyed", check);
+        clearInterval(checking);
       }
     }, query);
   }

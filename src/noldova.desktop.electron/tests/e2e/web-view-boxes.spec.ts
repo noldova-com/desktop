@@ -329,9 +329,32 @@ test("a test's read of a page ends once the next page takes its place, and the n
   await boxes.navigateAsync("/form");
   await expect.poll(() => boxes.menus.readAsync("document.title")).toBe("Form");
 
-  const unanswered = boxes.menus.readAsync("new Promise(() => undefined)");
+  let isPending = true;
+  const unanswered = boxes.menus.readAsync("globalThis.isHeld = true; new Promise(() => undefined)").finally(() => { isPending = false; });
+  await expect.poll(() => boxes.menus.readAsync("globalThis.isHeld ? location.pathname : null")).toBe("/form");
+  expect(isPending).toBe(true);
   await boxes.navigateAsync("/empty");
 
   expect(await unanswered).toBeNull();
   await expect.poll(() => boxes.menus.readAsync("location.pathname")).toBe("/empty");
+});
+
+test("a test's read of a frame ends once the page removes that frame, and a read of the frame beside it goes on", async ({ mainProcess }) => {
+  await using boxes = await WebViewBoxFixture.openAsync(mainProcess);
+  const { menus } = boxes;
+  const beside = `${menus.origin}/player`;
+  const removed = `${menus.origin}/empty`;
+  const held = "new Promise(resolve => { globalThis.answer = () => resolve(\"answered\"); })";
+  const pending = new Set([beside, removed]);
+  const [besideRead, removedRead] = [beside, removed].map(t => menus.readAsync(held, t).finally(() => pending.delete(t)));
+  for (const frame of [beside, removed])
+    await expect.poll(() => menus.readAsync("typeof globalThis.answer", frame)).toBe("function");
+  expect([...pending]).toEqual([beside, removed]);
+
+  await menus.readAsync("document.querySelector(\"#other\").remove()");
+
+  expect(await removedRead).toBeNull();
+  expect([...pending]).toEqual([beside]);
+  await menus.readAsync("globalThis.answer()", beside);
+  expect(await besideRead).toBe("answered");
 });
