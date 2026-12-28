@@ -146,21 +146,40 @@ export class WebViewFrameSessions {
       ...Object.isNull(this.historyScript) ? [] : [WebViewHistoryPress.hearAsync(guest, this.historyScript, session)]];
     const choosers = WebViewFileRule.refuseChoosersAsync(guest, session);
     this.printGuard.startFrame(guest, session, page, isInPdf);
-    await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), choosers.then(() => this.resumeAsync(guest, session))]);
+    await Promise.all([...sent, WebViewFileRule.refuseDropsAsync(guest, t => this.noteDrops(t), session), this.resumeAsync(guest, session, choosers)]);
   }
 
-  private async resumeAsync(guest: IWebViewContents, session: string): Promise<void> {
+  private async resumeAsync(guest: IWebViewContents, session: string, choosers: Promise<void>): Promise<void> {
+    await Promise.all([this.waitForAnswerAsync(Resources.interceptFileChooserMethod, choosers), this.printGuard.isInPlaceAsync(guest, session)]);
     const isInPlace = await this.printGuard.isInPlaceAsync(guest, session);
+    let lacks: string | null = null;
     if (!isInPlace && this.printGuard.isAgents) {
       this.printGuard.endFrame(session);
-      await guest.debugger.sendCommand(Resources.disableScriptsMethod, { [Resources.valueField]: true }, session);
-      this.log(Resources.formatWebViewFrameWithoutScripts(this.view));
+      const isOff = await this.waitForAnswerAsync(Resources.disableScriptsMethod, guest.debugger.sendCommand(Resources.disableScriptsMethod, { [Resources.valueField]: true }, session));
+      lacks = isOff ? Resources.formatWebViewFrameWithoutScripts(this.view) : null;
     }
     else if (!isInPlace) {
       this.printGuard.keepFromAgents(session);
-      this.log(Resources.formatWebViewFrameWithoutRule(this.view));
+      lacks = Resources.formatWebViewFrameWithoutRule(this.view);
     }
     await guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session);
+    if (!Object.isNull(lacks))
+      this.log(lacks);
+  }
+
+  private async waitForAnswerAsync(method: string, answer: Promise<unknown>): Promise<boolean> {
+    const confirmed = answer.then(() => true, WebViewFrameSessions.passGone);
+    if (await this.printGuard.isAnsweredAsync(confirmed))
+      return confirmed;
+    this.log(Resources.formatWebViewFrameNotAnswered(this.view, method));
+    void confirmed.catch((error: unknown) => this.log(Resources.formatWebViewFrameRefusedLate(this.view, method, String(error))));
+    return false;
+  }
+
+  private static passGone(error: unknown): boolean {
+    if (!Resources.goneFrameErrors.some(t => String(error).includes(t)))
+      throw error;
+    return false;
   }
 
   private static async isUnsavedAsync(guest: IWebViewContents, session: string): Promise<boolean | null> {

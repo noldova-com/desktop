@@ -4785,8 +4785,16 @@ export class Resources {
     return `Web view ${view} doesn't hear whether a page handles the presses for its history: ${reason}`;
   }
 
+  public static formatWebViewFrameNotAnswered(view: string, method: string): string {
+    return `Web view ${view} no longer holds a frame for the answer to ${method}: it took longer than ${Resources.webViewPrintTimeout} ms`;
+  }
+
+  public static formatWebViewFrameRefusedLate(view: string, method: string, reason: string): string {
+    return `Web view ${view} got a refusal of ${method} for a frame too late to hold it for that: ${reason}`;
+  }
+
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {
-    return `Web view ${view} loads a frame without its settings: ${reason}`;
+    return `Web view ${view} has a frame without one of its settings: ${reason}`;
   }
 
   public static createAttachment(): JsonObject {
