@@ -5193,7 +5193,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   @TestData("darwin", "", "2 1|2,1")
-  @TestData("darwin", "an agent's input", "1 1|")
+  @TestData("darwin", "an agent's input", "1 1|1")
   @TestData("darwin", "a module without it", "1 1|")
   @TestData("linux", "", "1 1|")
   public async magnifiesThePageWithTwoFingersOnAMacAndGoesBackWithTheKeyThatResetsTheZoom(platform: string, other: string, expected: string): Promise<void> {
