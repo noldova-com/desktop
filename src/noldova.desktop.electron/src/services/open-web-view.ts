@@ -2703,7 +2703,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.guest === guest ? this.actUnlessOvertakenAsync(action, policy, isPersons, isOvertaken) : this.actOnNewPageAsync(action, policy, isPersons, isOvertaken);
   }
 
-  private async reopenFileAsync(guest: IWebViewContents, policy: WebViewNavigationPolicy, previous: SavedPageFile, address: string, move: (() => void) | null, isOvertaken: () => boolean): Promise<JsonObject | null> {
+  private async reopenFileAsync(guest: IWebViewContents, policy: WebViewNavigationPolicy, previous: SavedPageFile, address: string, move: (() => void) | null,
+    isOvertaken: () => boolean, offset: number = 0): Promise<JsonObject | null> {
     const offered = this.offeredFile;
     const url = previous.url;
     const count = this.navigationCount;
@@ -2711,8 +2712,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       && await this.leavesAsync(guest, previous.isClosed ? Resources.blankPage : url, policy, true, address);
     if (allowed && !Object.isNull(move))
       await this.commit.waitBrieflyAsync();
-    if (!allowed || !this.isBound(guest) || guest.isDestroyed() || isOvertaken() || this.offeredFile !== offered || this.file !== previous || this.navigationCount !== count)
+    if (isOvertaken() || this.navigationCount !== count)
+      return OpenWebView.started();
+    if (!this.isBound(guest) || guest.isDestroyed())
+      return null;
+    if (!allowed || policy.permission !== this.policy.permission || this.offeredFile !== offered || this.file !== previous)
       return this.answerRefusal(url, policy, WebViewReach.Refused);
+    if (!Object.isNull(move) && guest.readHistoryEntry(offset) !== address)
+      return this.actUnlessOvertakenAsync(offset < 0 ? WebViewAction.Back : WebViewAction.Forward, policy, true, isOvertaken);
     this.navigationCount += 1;
     this.isCrashed = false;
     this.boxes.noteHistoryMove();
@@ -2737,7 +2744,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     move: () => void): Promise<JsonObject | null> {
     const address = guest.readHistoryEntry(offset);
     if (isPersons && !Object.isNull(address) && !Object.isNull(this.file) && this.knowsFile(address))
-      return this.reopenFileAsync(guest, policy, this.file, address, move, () => isOvertaken() || guest.readHistoryEntry(offset) !== address);
+      return this.reopenFileAsync(guest, policy, this.file, address, move, isOvertaken, offset);
     return this.startAskedAsync(guest, policy, isPersons, action, isOvertaken, true, () => guest.readHistoryEntry(offset) ?? String.empty, url => {
       this.isCrashed = false;
       this.navigationCount += 1;

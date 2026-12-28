@@ -564,12 +564,20 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  @TestData(false, false, false)
-  @TestData(true, false, false)
-  @TestData(false, true, false)
-  @TestData(true, true, false)
-  @TestData(true, true, true)
-  public async keepsWebHistoryButNeverFileAccessWhenCopyingOrReopening(closed: boolean, behind: boolean, changesEntry: boolean): Promise<void> {
+  @TestData(false, false, "")
+  @TestData(true, false, "")
+  @TestData(false, true, "")
+  @TestData(true, true, "")
+  @TestData(true, true, "Changed")
+  @TestData(true, true, "ChangedForward")
+  @TestData(true, true, "Back")
+  @TestData(true, true, "Forward")
+  @TestData(true, true, "Stop")
+  @TestData(true, true, "Navigate")
+  @TestData(true, true, "Link")
+  @TestData(true, true, "Close")
+  @TestData(true, true, "Revoke")
+  public async keepsWebHistoryButNeverFileAccessWhenCopyingOrReopening(closed: boolean, behind: boolean, during: string): Promise<void> {
     const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
     await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
     const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
@@ -603,19 +611,52 @@ export class WebViewHostTests {
       const response = { id: 22, url: site, resourceType: "mainFrame", webContentsId: copy.contents.id, method: "GET", statusCode: 200 };
       Assert.isTrue(await session.requestAsync(response));
       Assert.isTrue(await session.receiveAsync(response));
-      const back = harness.host.actAsync(1, "browser", "2", WebViewAction.Back);
+      const forward = during === "Forward" || during === "ChangedForward";
+      if (forward) {
+        copy.contents.history = [site, url];
+        copy.contents.index = 0;
+      }
+      const action = forward ? WebViewAction.Forward : WebViewAction.Back;
+      const move = (): Promise<JsonObject | null> => harness.host.actAsync(1, "browser", "2", action);
+      const pending = move();
       await setImmediate();
-      const movedBeforeCommit = copy.contents.calls.includes("back");
-      if (changesEntry) {
-        copy.contents.show("https://example.com/next");
-        Assert.areEqual("Refused", JsonReader.fromValue(await back).readString("kind"));
-        Assert.isFalse(copy.contents.calls.includes("back"));
+      const calls = (): number => copy.contents.calls.filter(t => t === "back" || t === "forward").length;
+      Assert.areEqual(0, calls());
+      const next = "https://example.com/next";
+      const twice = during === "Back" || during === "Forward";
+      const second = twice ? move() : null;
+      if (twice)
+        await setImmediate();
+      if (during === "Stop")
+        await harness.host.actAsync(1, "browser", "2", WebViewAction.Stop);
+      if (during === "Navigate")
+        await harness.host.navigateAsync(1, "browser", "2", next, false, true, false, true);
+      if (during === "Link") {
+        copy.contents.inputInPage("mouseDown");
+        copy.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteLink", payload: next });
+        Assert.isFalse(copy.contents.navigateFrame(next, true, new FakeWebViewFrame(1, "https://example.com")));
+      }
+      if (during === "Close") {
+        harness.host.close(1, "browser", "2");
+        Assert.isTrue(Object.isNull(await pending));
+        Assert.areEqual(0, calls());
         return;
       }
-      copy.contents.showEntry(0);
-      await back;
-      Assert.isFalse(movedBeforeCommit);
-      Assert.areEqual(1, copy.contents.calls.filter(t => t === "back").length);
+      if (during === "Revoke")
+        await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "2", ["https://example.com"]));
+      if (during === "ChangedForward")
+        copy.contents.history = [site, next];
+      if (during === "Changed")
+        copy.contents.show(next);
+      else
+        copy.contents.showEntry(0);
+      Assert.areEqual(during === "Revoke" ? "Refused" : "Started", JsonReader.fromValue(await pending).readString("kind"));
+      if (!Object.isNull(second))
+        Assert.areEqual("Started", JsonReader.fromValue(await second).readString("kind"));
+      const moves = twice || during === "Changed" || during === "ChangedForward" || during === String.empty;
+      Assert.areEqual(moves ? 1 : 0, calls());
+      if (during !== String.empty)
+        return;
     }
     copy.contents.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
     const request = { id: 1, url, resourceType: "mainFrame", webContentsId: copy.contents.id, method: "GET" };
