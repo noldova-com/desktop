@@ -4768,6 +4768,10 @@ export class Resources {
     return `Web view ${view} loads a frame before the engine answered ${method}: it took longer than ${Resources.webViewPrintTimeout} ms`;
   }
 
+  public static formatWebViewFrameRefusedLate(view: string, method: string, reason: string): string {
+    return `Web view ${view} loaded a frame before the engine refused ${method}: ${reason}`;
+  }
+
   public static formatWebViewFrameNotStarted(view: string, reason: string): string {
     return `Web view ${view} loads a frame without its settings: ${reason}`;
   }

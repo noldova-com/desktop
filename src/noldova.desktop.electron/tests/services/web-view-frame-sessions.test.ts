@@ -390,25 +390,24 @@ export class WebViewFrameSessionsTests {
   }
 
   @TestMethod
-  @TestData(false, false, "")
-  @TestData(false, true, "Web view 1 loads a frame without its settings: Error: refused")
-  @TestData(true, false, "")
-  @TestData(true, true, "Web view 1 loads a frame without its settings: Error: refused")
-  public async keepsTheRulesOfAFrameWhoseAnswersComeAfterItWasLetGo(isAgents: boolean, isRefused: boolean, expected: string): Promise<void> {
-    const { ADD, CHOOSERS, DISABLE, PAGE, RUN } = WebViewFrameSessionsTests;
+  @TestData(false, false)
+  @TestData(false, true)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async keepsTheRulesOfAFrameWhoseAnswersComeAfterItWasLetGo(isAgents: boolean, isRefused: boolean): Promise<void> {
+    const { CHOOSERS, DISABLE, PAGE, RUN } = WebViewFrameSessionsTests;
     const late = isAgents ? DISABLE : CHOOSERS;
     const answer = Promise.withResolvers<unknown>();
     this.printGuard.start(this.guest);
     await this.printGuard.setControlledAsync(isAgents);
     if (isAgents)
-      this.guest.debugger.replies.set(ADD, () => Promise.reject(new Error("refused")));
+      this.answerPrintRule(true);
     this.guest.debugger.replies.set(late, () => answer.promise);
     this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, PAGE, String.empty);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${late}`) && this.clock.pending > 0);
     this.clock.advance(2000);
     await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
     const sent = this.guest.debugger.framed.join(",");
-    this.logs.length = 0;
 
     if (isRefused)
       answer.reject(new Error("refused"));
@@ -419,7 +418,9 @@ export class WebViewFrameSessionsTests {
     Assert.isTrue(sent.indexOf(`a ${late}`) < sent.indexOf(`a ${RUN}`));
     Assert.areEqual(sent, this.guest.debugger.framed.join(","));
     Assert.areEqual(1, this.guest.debugger.framed.filter(t => t === `a ${late}`).length);
-    Assert.areEqual(expected, this.logs.join("|"));
+    const told = [`Web view 1 loads a frame before the engine answered ${late}: it took longer than 2000 ms`,
+      ...isRefused ? [`Web view 1 loaded a frame before the engine refused ${late}: Error: refused`] : []];
+    Assert.areEqual(told.join("|"), this.logs.filter(t => t.startsWith("Web view 1 load")).join("|"));
   }
 
   @TestMethod
@@ -432,6 +433,67 @@ export class WebViewFrameSessionsTests {
 
     Assert.isTrue(sent.endsWith(`,${RUN}`), sent);
     Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async letsAFrameGoWhenItsSessionWasGoneForTheCallThatTurnsItsScriptsOffOnly(): Promise<void> {
+    const { DISABLE, RUN } = WebViewFrameSessionsTests;
+    this.printGuard.start(this.guest);
+    Assert.isTrue(await this.printGuard.setControlledAsync(true));
+    this.answerPrintRule(true);
+    this.guest.debugger.replies.set(DISABLE, () => Promise.reject(new Error("Session with given id not found.")));
+
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
+    await yieldTurn();
+
+    Assert.areEqual(1, this.guest.debugger.framed.filter(t => t === `a ${RUN}`).length);
+    Assert.isFalse(this.logs.some(t => t.startsWith("Web view 1 load")));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async saysNothingOfAFrameThatIsGoneBeforeItCouldGoOn(isAgents: boolean): Promise<void> {
+    const { ADD, CHOOSERS, DISABLE, RUN } = WebViewFrameSessionsTests;
+    this.printGuard.start(this.guest);
+    Assert.isTrue(await this.printGuard.setControlledAsync(isAgents));
+    for (const method of [ADD, CHOOSERS, DISABLE, RUN])
+      this.guest.debugger.replies.set(method, () => Promise.reject(new Error("Session with given id not found.")));
+
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
+    await yieldTurn();
+
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData(false, true, false)
+  @TestData(false, true, true)
+  @TestData(true, false, false)
+  @TestData(true, false, true)
+  public async goesByThePrintRuleOfTheOwnerAFrameHasOnceItsFileChoosersAreAnswered(isAgents: boolean, isAgentsLater: boolean, isRefused: boolean): Promise<void> {
+    const { CHOOSERS, DISABLE, RUN } = WebViewFrameSessionsTests;
+    const answer = Promise.withResolvers<unknown>();
+    this.printGuard.start(this.guest);
+    Assert.isTrue(await this.printGuard.setControlledAsync(isAgents));
+    this.answerPrintRule(true);
+    this.guest.debugger.replies.set(CHOOSERS, () => answer.promise);
+    this.sessions.receive(this.guest, "Target.attachedToTarget", { sessionId: "a" }, WebViewFrameSessionsTests.PAGE, String.empty);
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${CHOOSERS}`));
+    await yieldTurn();
+
+    this.answerPrintRule(isRefused);
+    const isHeld = await this.printGuard.setControlledAsync(isAgentsLater);
+    answer.resolve({});
+    await Condition.waitAsync(() => this.guest.debugger.framed.includes(`a ${RUN}`));
+    await yieldTurn();
+
+    Assert.areEqual(!isAgentsLater || !isRefused, isHeld);
+    Assert.isFalse(this.guest.debugger.framed.includes(`a ${DISABLE}`));
+    Assert.areEqual(isRefused ? "Web view 1 loads a frame with its scripts but without its print rule: the engine has not confirmed it" : String.empty,
+      this.logs.filter(t => t.startsWith("Web view 1 load")).join("|"));
   }
 
   @TestMethod
@@ -516,6 +578,11 @@ export class WebViewFrameSessionsTests {
       sessions.reset();
 
     Assert.areEqual(expected, String(await sessions.keepsSidewaysAsync(this.guest, move, 0)));
+  }
+
+  private answerPrintRule(isRefused: boolean): void {
+    this.guest.debugger.replies.set(WebViewFrameSessionsTests.ADD, params => isRefused && Reflect.get(params, "worldName") === "noldova.prints"
+      ? Promise.reject(new Error("refused")) : Promise.resolve({ identifier: "1" }));
   }
 
   private async attachAsync(session: string): Promise<string> {
