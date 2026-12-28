@@ -145,6 +145,24 @@ export class WindowPageServerTests {
     });
   }
 
+  @TestMethod
+  public refusesAFileInAFolderOutsideThatALinkedFolderLeadsTo(): Promise<void> {
+    return WindowPageServerTests.runAsync(async t => {
+      const outside = `${t.folder}-outside`;
+      await mkdir(outside);
+      try {
+        await writeFile(path.join(outside, "secret.txt"), "secret");
+        await symlink(outside, path.join(t.folder, "linked"), "junction");
+
+        await WindowPageServerTests.expectRefusedAsync(t, await t.serveAsync("desktop-window://app/linked/secret.txt"),
+          "at an address that names none of the window app's files: it leads out of the window app's folder");
+      }
+      finally {
+        await rm(outside, { recursive: true, force: true });
+      }
+    });
+  }
+
   private static async runAsync(test: (serving: WindowPageServing) => Promise<void>): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-window-pages-");
     try {
