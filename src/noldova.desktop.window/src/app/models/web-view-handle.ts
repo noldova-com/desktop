@@ -59,7 +59,7 @@ export class WebViewHandle implements IOwnedWebView {
   public keptFocus: HTMLElement | null = null;
   public isFocusHeld: boolean = false;
   public settling: symbol | null = null;
-  public movedFocus: HTMLElement | null = null;
+  public movedFocus: HTMLElement | SVGElement | null = null;
   public hasClosedTab: boolean = false;
 
   public constructor(info: WebViewInfo, tab: Tab, injector: Injector, host: WebViewService, frame: HTMLElement, guest: IWebViewGuest, history: boolean = false) {

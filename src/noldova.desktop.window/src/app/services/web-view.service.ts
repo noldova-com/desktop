@@ -121,6 +121,8 @@ export class WebViewService {
     };
     this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     const follow = (event: FocusEvent): void => {
+      if ([...this.handles.values()].some(t => t.guest === event.target && WebViewService.isLate(t)))
+        return;
       this.lastEntered = event.target;
       this.followMovedFocus(event.target);
       this.followPersonFocus(event.target);
@@ -751,7 +753,7 @@ export class WebViewService {
 
   private followMovedFocus(target: EventTarget | null): void {
     for (const handle of this.handles.values())
-      if (!Object.isNull(handle.settling) && target instanceof HTMLElement && target !== handle.guest)
+      if (!Object.isNull(handle.settling) && (target instanceof HTMLElement || target instanceof SVGElement) && target !== handle.guest)
         handle.movedFocus = target;
   }
 
@@ -771,14 +773,21 @@ export class WebViewService {
     const moved = handle.movedFocus;
     handle.settling = null;
     handle.movedFocus = null;
-    if (moved?.isConnected === true && this.document.activeElement === handle.guest)
+    if (handle.agentInputs > 0 || this.document.activeElement !== handle.guest)
+      return;
+    if (moved?.isConnected === true)
       moved.focus({ preventScroll: true });
+    this.tellFocus();
+  }
+
+  private static isLate(handle: WebViewHandle): boolean {
+    return handle.agentInputs === 0 && handle.movedFocus?.isConnected === true;
   }
 
   private noteFocus(handle: WebViewHandle, event: Event): void {
     if (Object.isNull(handle.settling))
       this.settleFocus(handle);
-    if (handle.agentInputs === 0 && handle.movedFocus?.isConnected === true) {
+    if (WebViewService.isLate(handle)) {
       event.stopPropagation();
       return;
     }
