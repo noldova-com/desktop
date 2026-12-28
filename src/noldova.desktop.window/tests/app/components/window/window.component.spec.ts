@@ -99,15 +99,14 @@ describe("WindowComponent", () => {
       expect(getComputedStyle(DomFixture.one(root, "nol-toasts")).getPropertyValue("--nol-status-bar-height")).toBe(getComputedStyle(root).getPropertyValue("--nol-panel-card-margin"));
     });
 
-  it("reports each change of Blur to the main process at once while the window is faded", async () => {
+  it("reports each change of Blur to the main process at once, the first too, in a window that starts faded", async () => {
     const bridge = PreloadBridgeFixture.install();
     const { windowOpacity, windowBlur } = SettingsFixture;
     bridge.responses.set("desktop.settings", {
       payload: new SettingsSnapshot([windowOpacity, windowBlur], [new SettingEntry(windowOpacity.name, 60, true), new SettingEntry(windowBlur.name, true, false)]).toJson()
     });
-    const fixture = TestBed.createComponent(WindowComponent);
-    await fixture.whenStable();
     await TestBed.inject(SettingsService).loadAsync();
+    const fixture = TestBed.createComponent(WindowComponent);
     await fixture.whenStable();
 
     for (const value of [false, true]) {
@@ -115,7 +114,7 @@ describe("WindowComponent", () => {
       await fixture.whenStable();
     }
 
-    expect(bridge.changes.slice(-3).map(t => [t["translucent"], t["blurred"]])).toEqual([[true, true], [true, false], [true, true]]);
+    expect(bridge.changes.map(t => [t["translucent"], t["blurred"]])).toEqual([[true, false], [true, true]]);
   });
 
   it("ends with the workspace itself in an app with browser-style document tabs and no status bar", async () => {

@@ -75,6 +75,7 @@ export class WindowFactoryTests {
       Assert.isUndefined(window.options.titleBarOverlay);
       Assert.areEqual(JSON.stringify({ x: 12, y: 9 }), JSON.stringify(window.options.trafficLightPosition));
       Assert.areEqual("active", window.options.visualEffectState);
+      Assert.isTrue(window.options.transparent === true);
     });
   }
 
@@ -261,7 +262,7 @@ export class WindowFactoryTests {
         webSecurity: true,
         spellcheck: true
       }
-    }), JSON.stringify({ ...window.options, titleBarOverlay: undefined, trafficLightPosition: undefined, visualEffectState: undefined, icon: undefined, webPreferences: { ...window.options.webPreferences, additionalArguments: undefined } }));
+    }), JSON.stringify({ ...window.options, titleBarOverlay: undefined, trafficLightPosition: undefined, transparent: undefined, visualEffectState: undefined, icon: undefined, webPreferences: { ...window.options.webPreferences, additionalArguments: undefined } }));
     const preload = PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments);
     Assert.areEqual("desktop|67108864|null", `${preload.readString("bridge")}|${preload.readInteger("pastedByteLimit")}|${JSON.stringify(preload.readValue("appearance"))}`);
     Assert.areEqual("desktop:ready|desktop:windowError", `${preload.readObject("channels").readString("ready")}|${preload.readObject("channels").readString("windowError")}`);

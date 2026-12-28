@@ -198,6 +198,7 @@ export class WindowRowComponent {
     afterRenderEffect(() => {
       appearance.theme();
       appearance.mode();
+      this.translucency.isBlurred();
       const shown = this.backdrops();
       this.markPage();
       if (isReported)
