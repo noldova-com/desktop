@@ -166,7 +166,7 @@ describe("WindowComponent", () => {
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)
-      it(`draws the window row, the toolbar band and the status bar at the window opacity once each, the row's tab actions and the page at none, and reports the title bar at that opacity, in the ${theme.id} theme in ${mode} mode`, async () => {
+      it(`draws the window row, the toolbar band and the status bar at the window opacity once each, the row's tab actions and the page at none, and reports a clear title bar for the system's buttons over the row, in the ${theme.id} theme in ${mode} mode`, async () => {
         AppearanceFixture.apply(theme, mode);
         TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true } }] });
         const bridge = PreloadBridgeFixture.install();
@@ -187,7 +187,7 @@ describe("WindowComponent", () => {
         expect(surfaces).toEqual([0.6, 0.6, 0.6]);
         expect([actions.length > 0, actions.every(t => t === 0)]).toEqual([true, true]);
         expect([style.backgroundColor, style.backgroundImage, getComputedStyle(document.body).backgroundColor]).toEqual(["rgba(0, 0, 0, 0)", "none", "rgba(0, 0, 0, 0)"]);
-        expect([DomFixture.alphaOf(String(reported?.["titleBar"])), DomFixture.alphaOf(String(reported?.["titleBarText"])), reported?.["translucent"]]).toEqual([0.6, 1, true]);
+        expect([DomFixture.alphaOf(String(reported?.["titleBar"])), DomFixture.alphaOf(String(reported?.["titleBarText"])), reported?.["translucent"]]).toEqual([0, 1, true]);
         expect([page.classList.contains("nol-window-faded"), page.style.getPropertyValue("--nol-window-opacity"), page.style.getPropertyValue("--nol-window-faded") !== ""]).toEqual([true, "60%", true]);
         fixture.destroy();
         expect([page.classList.contains("nol-window-faded"), page.style.getPropertyValue("--nol-window-opacity"), page.style.getPropertyValue("--nol-window-faded")]).toEqual([false, "", ""]);
@@ -205,7 +205,7 @@ describe("WindowComponent", () => {
     opened.mockRestore();
   });
 
-  it("draws its first frame faded, and reports it so, at the window opacity the device kept with its appearance, before the settings load", async () => {
+  it("draws its first frame faded, and reports a clear title bar over it, at the window opacity the device kept with its appearance, before the settings load", async () => {
     const bridge = PreloadBridgeFixture.install();
     bridge.appearance = {
       "desktop.theme": "desktop.default", "desktop.mode": "Dark", "desktop.interfaceFont": "System", "desktop.codeFont": "Noldova",
@@ -216,7 +216,7 @@ describe("WindowComponent", () => {
     const row = DomFixture.one(DomFixture.host(fixture), "nol-window-row");
 
     expect(TestBed.inject(SettingsService).definitions()).toEqual([]);
-    expect(bridge.appearances.map(t => [t["translucent"], DomFixture.alphaOf(String(t["titleBar"]))])).toEqual([[true, 0.6]]);
+    expect(bridge.appearances.map(t => [t["translucent"], DomFixture.alphaOf(String(t["titleBar"]))])).toEqual([[true, 0]]);
     expect([document.documentElement.classList.contains("nol-window-faded"), DomFixture.alphaOf(getComputedStyle(row).backgroundColor)]).toEqual([true, 0.6]);
   });
 
