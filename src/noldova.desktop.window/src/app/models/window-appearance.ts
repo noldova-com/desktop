@@ -47,7 +47,7 @@ export class WindowAppearance {
       const page = srgb(isFaded ? Resources.clearColor : background);
       const titleBar = srgb(rowStyle.backgroundColor);
       const text = srgb(rowStyle.color);
-      return new WindowAppearance(background, WindowAppearance.paint([page, titleBar, ...shades]), WindowAppearance.paint([page, titleBar, text, ...shades]),
+      return new WindowAppearance(background, WindowAppearance.paint(isFaded ? [page] : [page, titleBar, ...shades]), WindowAppearance.paint([page, titleBar, text, ...shades]),
         Math.round(windowRow.getBoundingClientRect().height), isTranslucent, isBlurred);
     }
     finally {
