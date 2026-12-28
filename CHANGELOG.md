@@ -4,6 +4,28 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.94
+
+**The window**
+
+- Where an app offers Window opacity, macOS and Windows 11 now have a switch beside it, Blur, `desktop.windowBlur`: on, as at first, the system blurs what is behind the window; off, it shows clear (#1680).
+  The switch shows only below 100 and applies to every open window at once.
+  On macOS a window that opened at 100 stays blurred until it's closed and opened again, and a line under the switch says so.
+  In a Wayland session on Linux there is no blur, and so no switch: what is behind always shows clear.
+- Window opacity itself no longer shows where the system can't draw a see-through window (#1680).
+- `WindowAppearance` has the new `isBlurred`, true when left out, and `ShellSettings` the new `windowBlur` (#1680).
+  `IMainProcessWindow` has the new method `setHasShadow`, so code that implements the type itself has to add it.
+
+**Releases**
+
+- `release-app.yml` takes the new optional input `package-check`: a command of the app that uses each finished package as a person does, before anything is published (#1681).
+  It runs on Linux x64, Windows x64 and both macOS targets, without a secret, and a target that fails stops the release.
+  Without the input nothing changes; [BUILD.md](documents/BUILD.md#package-check) has what the command reads and its limits.
+
+**The UI kit**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.138 <0.1.0` (#1690).
+
 ## 0.0.93
 
 **Web views**
