@@ -492,10 +492,18 @@ describe("TabGroupComponent", () => {
         const strip = find(scroller, ".nol-tab-group-strip");
         const actions = find(scroller, ".nol-tab-group-actions");
         const restAsync = async (): Promise<void> => {
-          const frameAsync = async (): Promise<number> => new Promise(resolve => { requestAnimationFrame(() => { resolve(scroller.scrollLeft); }); });
-          let [last, next] = [await frameAsync(), await frameAsync()];
-          while (next !== last)
-            [last, next] = [next, await frameAsync()];
+          const positions: number[] = [];
+          const watch = (): number => requestAnimationFrame(() => {
+            positions.push(scroller.scrollLeft);
+            frame = watch();
+          });
+          let frame = watch();
+          try {
+            await vi.waitFor(() => expect(positions.slice(-2), "the tab row's scroll positions in the last two frames").toEqual([scroller.scrollLeft, scroller.scrollLeft]), { timeout: 10_000 });
+          }
+          finally {
+            cancelAnimationFrame(frame);
+          }
         };
         const tabPixelsAsync = async (): Promise<readonly string[]> => {
           const shown = await PaintedPixelsFixture.captureAsync(actions);
