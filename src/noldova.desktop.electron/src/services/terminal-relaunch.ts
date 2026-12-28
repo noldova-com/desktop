@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { AppImageSource } from "@noldova/desktop.runtime";
 
+import { CommandLineResources } from "../command-line.resources.js";
 import type { IMainProcessEnvironment } from "../interfaces/i-main-process-environment.js";
 import { Resources } from "../resources.js";
 import { AppImageEnvironment } from "./app-image-environment.js";
@@ -44,13 +45,16 @@ export class TerminalRelaunch {
       delete process.env[Resources.noConsoleVariable];
   }
 
-  public async startAsync(whenReady: () => Promise<unknown>): Promise<void> {
+  public async startAsync(whenReady: () => Promise<unknown>, files: readonly string[]): Promise<void> {
+    const args = this.argv.slice(1);
+    if (files.length > 0)
+      args.push(CommandLineResources.webLinkArgument, CommandLineResources.endOfOptions, ...files);
     if (this.process.platform !== Resources.windowsPlatform) {
-      await this.process.startDetachedAsync(this.executablePath, this.argv.slice(1), this.environment, this.workingDirectory);
+      await this.process.startDetachedAsync(this.executablePath, args, this.environment, this.workingDirectory);
       return;
     }
     await whenReady();
-    await this.process.startApartAsync(this.executablePath, this.argv.slice(1), this.environment);
+    await this.process.startApartAsync(this.executablePath, args, this.environment);
   }
 
   private static writesToTheTerminal(process: IMainProcessEnvironment, argv: readonly string[]): boolean {

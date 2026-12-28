@@ -184,7 +184,7 @@ await MainProcess.startAsync(
     startDetached: (path, args, onFailure) => programs.startDetached(path, args, process.env, onFailure),
     startDetachedAsync: (path, args, environment, folder) => programs.startDetachedAsync(path, args, environment, folder),
     startApartAsync: async (path, args, environment) => {
-      await new UtilityProcessStarter(utilityProcess, process.env, process.cwd()).startAsync(path, args, environment, devNull);
+      await new UtilityProcessStarter(utilityProcess, process.env, process.cwd(), UtilityProcessStarter.entryPath, false).startAsync(path, args, environment, devNull);
     },
     endProcess: t => process.kill(t, Resources.killSignal),
     probeProcess: t => process.kill(t, Resources.probeSignal),

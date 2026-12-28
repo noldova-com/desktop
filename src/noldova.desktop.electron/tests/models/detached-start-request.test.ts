@@ -23,9 +23,17 @@ export class DetachedStartRequestTests {
     const copy = DetachedStartRequest.fromJson(JsonReader.parse(JSON.stringify(request.toJson())).toJson());
 
     Assert.areEqual("C:\\Noldova Desktop Sample\\Noldova Desktop Sample.exe", copy.executable);
+    Assert.isTrue(copy.isHidden);
     Assert.areEqual("entry.js|--data-dir|C:\\data", copy.launchArguments.join("|"));
     Assert.areEqual("C:\\data\\logs\\start.log", copy.errorFile);
     Assert.areEqual("{\"ELECTRON_RUN_AS_NODE\":\"1\"}", JSON.stringify(copy.environment));
+  }
+
+  @TestMethod
+  public keepsOlderStartsHiddenAndRequiresABooleanForVisibility(): void {
+    const message = { executable: "node", arguments: [], errorFile: "start.log", environment: {} };
+    Assert.isTrue(DetachedStartRequest.fromJson(message).isHidden);
+    Assert.throws(() => DetachedStartRequest.fromJson({ ...message, isHidden: "false" }), JsonException);
   }
 
   @TestMethod

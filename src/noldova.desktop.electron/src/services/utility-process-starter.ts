@@ -22,8 +22,11 @@ export class UtilityProcessStarter implements IProcessStarter {
   private readonly environment: NodeJS.ProcessEnv;
   private readonly workingDirectory: string | null;
   private readonly entryPath: string;
+  private readonly isHidden: boolean;
 
-  public constructor(host: IUtilityProcessHost, environment: NodeJS.ProcessEnv, workingDirectory: string | null = null, entryPath: string = UtilityProcessStarter.entryPath) {
+  public constructor(host: IUtilityProcessHost, environment: NodeJS.ProcessEnv, workingDirectory: string | null = null, entryPath: string = UtilityProcessStarter.entryPath,
+    isHidden: boolean = true) {
+    this.isHidden = isHidden;
     this.host = host;
     this.environment = environment;
     this.workingDirectory = workingDirectory;
@@ -36,7 +39,7 @@ export class UtilityProcessStarter implements IProcessStarter {
 
   public startAsync(executable: string, launchArguments: readonly string[], environment: NodeJS.ProcessEnv, errorFile: string, workingFolder?: string): Promise<number> {
     const folder = workingFolder ?? this.workingDirectory;
-    const request = new DetachedStartRequest(executable, launchArguments, errorFile, environment);
+    const request = new DetachedStartRequest(executable, launchArguments, errorFile, environment, this.isHidden);
     const starter = this.host.fork(this.entryPath, [], {
       stdio: Resources.ignoredStdio,
       serviceName: Resources.starterServiceName,

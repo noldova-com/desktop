@@ -17154,12 +17154,18 @@ export declare class DetachedStartRequest {
   public readonly environment: Readonly<Record<string, string>>;
 
   /**
+   * Whether Windows should hide the new process's first window. Defaults to true.
+   */
+  public readonly isHidden: boolean;
+
+  /**
    * Creates the request.
    *
    * @param executable The program; not whitespace only.
    * @param launchArguments The program's arguments, copied.
    * @param errorFile The file for standard error; not whitespace only.
    * @param environment The program's environment; variables without a value are left out.
+   * @param isHidden Whether Windows should hide the first window. Defaults to true.
    * @throws ArgumentException synchronously when the program or the file is empty or whitespace only.
    * @example
    * ```ts
@@ -17168,7 +17174,7 @@ export declare class DetachedStartRequest {
    * export const request: DetachedStartRequest = new DetachedStartRequest(process.execPath, ["--version"], "start.log", process.env);
    * ```
    */
-  public constructor(executable: string, launchArguments: readonly string[], errorFile: string, environment: NodeJS.ProcessEnv);
+  public constructor(executable: string, launchArguments: readonly string[], errorFile: string, environment: NodeJS.ProcessEnv, isHidden?: boolean);
 
   /**
    * Reads a request from a message.
@@ -17302,6 +17308,7 @@ export declare class UtilityProcessStarter implements IProcessStarter {
    * @param workingDirectory The folder the utility process, and so the program it starts, starts in, or `null` for
    * Electron's default. Defaults to `null`.
    * @param entryPath The script the utility process runs. Defaults to {@link UtilityProcessStarter.entryPath}.
+   * @param isHidden Whether Windows should hide the first window. Defaults to true.
    * @example
    * ```ts
    * import { type IUtilityProcessHost, UtilityProcessStarter } from "@noldova/desktop.electron";
@@ -17311,7 +17318,7 @@ export declare class UtilityProcessStarter implements IProcessStarter {
    * }
    * ```
    */
-  public constructor(host: IUtilityProcessHost, environment: NodeJS.ProcessEnv, workingDirectory?: string | null, entryPath?: string);
+  public constructor(host: IUtilityProcessHost, environment: NodeJS.ProcessEnv, workingDirectory?: string | null, entryPath?: string, isHidden?: boolean);
 
   /**
    * The path of the package's utility script, which answers one start request and ends.

@@ -697,6 +697,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - When the page stops or stops responding, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.
 - When the main process meets an error it doesn't catch, it logs it and asks once, with the operating system's message box, whether to restart or quit.
 - A packaged app started from a terminal starts itself again apart from that terminal, so closing the terminal leaves the app running.
+  On Windows the app asks for a visible window on this new start, while the runtime still starts hidden.
+  The app passes the requested web page files to the new process in its arguments and leaves web links in the profile queue so each opens once.
 - Each window loads its page from the main process's own scheme, `desktop-window`, at `desktop-window://app/index.html`, never from `file://`, so the page has a real, secure origin, `desktop-window://app`, that no other page shares.
   The main process registers the scheme as standard and secure, with the Fetch API and the code cache, and never as CORS-enabled or past the content security policy, and serves it only on the session the window gets; a web view's partition never has it.
   It serves only a `GET` of a path on the `app` host, with no query, whose real path is a file inside the folder that holds the window app's `index.html`: a path with an encoded separator or NUL, an empty, `.` or `..` segment, a link out of the folder or a missing file or folder gets a plain 404 and a log line with the reason, never the path.
