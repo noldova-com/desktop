@@ -4659,6 +4659,7 @@ export class Resources {
   let shown = null;
   let button = null;
   let pointed = "";
+  let hasMoved = true;
   let at = [0, 0];
   let waiting = 0;
   let resting = 0;
@@ -4777,12 +4778,13 @@ export class Resources {
     if (!event.isTrusted || event.pointerType === "touch" || spot === pointed)
       return;
     pointed = spot;
+    hasMoved = true;
     at = [event.clientX, event.clientY];
     if (waiting === 0)
       waiting = setTimeout(showButton, ${Resources.videoButtonWait});
   };
   const leaveView = event => {
-    if (event.relatedTarget === null)
+    if (event.relatedTarget === null && hasMoved)
       hideButton();
   };
   const pressButton = event => {
@@ -4799,6 +4801,7 @@ export class Resources {
   const watchPointer = () => {
     globalThis.addEventListener("pointermove", point, true);
     globalThis.addEventListener("pointerout", leaveView, true);
+    globalThis.addEventListener("fullscreenchange", () => { hasMoved = false; }, true);
     for (const name of ["scroll", "resize"])
       globalThis.addEventListener(name, followVideo, true);
     for (const name of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "auxclick", "dblclick", "contextmenu"])

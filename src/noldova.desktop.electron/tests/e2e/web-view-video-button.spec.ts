@@ -111,6 +111,7 @@ test.describe("over the whole window", () => {
     await videos.playLargeAsync(`(() => { ${player} return player; })()`);
     await expect(async () => {
       await videos.leaveFullScreenAsync();
+      await videos.pressAsync();
       await videos.expectButtonAtAsync(60, 150, icon);
       await videos.openWithoutMoveAsync();
     }).toPass({ timeout: 30_000 });

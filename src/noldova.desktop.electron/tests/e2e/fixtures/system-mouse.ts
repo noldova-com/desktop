@@ -67,6 +67,11 @@ export class SystemMouse {
     this.mainProcess = mainProcess;
   }
 
+  public async moveAsync(at: IPoint): Promise<void> {
+    const { x, y } = await this.onScreenAsync(at);
+    await SystemMouse.sendAsync([`move,${x},${y},0`]);
+  }
+
   public async pressAsync(at: IPoint): Promise<void> {
     const { x, y } = await this.onScreenAsync(at);
     await SystemMouse.sendAsync([`move,${x},${y},0`, `down,${x},${y},1`, `up,${x},${y},1`]);

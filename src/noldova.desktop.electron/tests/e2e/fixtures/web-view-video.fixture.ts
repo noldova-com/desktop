@@ -175,6 +175,15 @@ export class WebViewVideoFixture {
     await expect.poll(() => this.pages.readAsync(isInside), { timeout: WebViewVideoFixture.RESTING }).toBe(true);
   }
 
+  public async pressEscapeAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      for (const type of ["keyDown", "keyUp"] as const)
+        guest?.sendInputEvent({ type, keyCode: "Escape" });
+    });
+    await expect.poll(() => this.pages.readAsync("document.fullscreenElement === null")).toBe(true);
+  }
+
   public async leaveFullScreenAsync(): Promise<void> {
     await this.pages.readAsync("document.fullscreenElement === null || document.exitFullscreen().then(() => true)");
     await expect.poll(() => this.pages.readAsync("document.fullscreenElement === null")).toBe(true);
