@@ -1578,11 +1578,12 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.boxes.receive(id, outcome, text, stops);
   }
 
-  public askFullScreen(request: IWebViewPermissionRequest): void {
+  public askFullScreen(request: IWebViewPermissionRequest): boolean {
     this.fullScreenAskers.add(request.isMainFrame ? null : request.requestingUrl);
     this.isFullScreenAllowed = this.takePress(this.now());
     if (!this.isFullScreenAllowed)
       void this.refusePermissionAsync(Resources.fullScreenPermission, request);
+    return this.isFullScreenAllowed;
   }
 
   public async takesCopyAsync(request: IWebViewPermissionRequest): Promise<boolean> {
@@ -1608,6 +1609,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (!Object.isNull(guest) && !guest.isDestroyed())
       this.leave(guest);
     this.setFullScreen(false);
+  }
+
+  public refreshPage(): void {
+    const guest = this.guest;
+    if (Object.isNull(guest) || guest.isDestroyed())
+      return;
+    guest.setZoomFactor(this.zoomFactor * Resources.refreshZoomStep);
+    guest.setZoomFactor(this.zoomFactor);
   }
 
   public removeKept(removal: WebViewSessionRemoval | null): void {

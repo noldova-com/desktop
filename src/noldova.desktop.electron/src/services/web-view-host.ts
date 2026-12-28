@@ -133,6 +133,7 @@ export class WebViewHost {
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
   private readonly fillScreen: (windowId: number, isFullScreen: boolean) => void;
+  private readonly whenStill: (windowId: number, run: () => void) => void;
   private readonly readWindowPlace: (windowId: number) => WebViewPoint | undefined;
   private readonly downloads: WebViewDownloadRegistry;
   private readonly filterCaller: IWebViewFilterCaller;
@@ -191,7 +192,7 @@ export class WebViewHost {
     deliver: (events: WebViewEvents) => void,
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
-    fillScreen: (windowId: number, isFullScreen: boolean) => void,
+    fillScreen: (windowId: number, isFullScreen: boolean) => void, whenStill: (windowId: number, run: () => void) => void,
     readWindowPlace: (windowId: number) => WebViewPoint | undefined,
     downloads: WebViewDownloadRegistry,
     filterCaller: IWebViewFilterCaller,
@@ -217,6 +218,7 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     this.fillScreen = fillScreen;
+    this.whenStill = whenStill;
     this.readWindowPlace = readWindowPlace;
     this.downloads = downloads;
     this.filterCaller = filterCaller;
@@ -673,6 +675,12 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
+  public refreshPages(windowId: number): void {
+    for (const open of this.views.values())
+      if (open.windowId === windowId && !open.isFullScreen)
+        open.refreshPage();
+  }
+
   public dropClosed(): void {
     this.closed.clear();
   }
@@ -1039,8 +1047,9 @@ export class WebViewHost {
         return;
       }
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
-        open.askFullScreen(request);
-        callback(true);
+        if (open.askFullScreen(request) && this.platform === Resources.macPlatform)
+          this.leaveOthersFullScreen(open);
+        this.whenStill(open.windowId, () => callback(true));
         return;
       }
       if (permission === Resources.copyPermission && !Object.isNull(open)) {
@@ -1363,6 +1372,12 @@ export class WebViewHost {
 
   private isShortcut(windowId: number, stroke: IKeyStroke): boolean {
     return (this.shortcuts.get(windowId) ?? []).some(t => t.matches(stroke, this.platform));
+  }
+
+  private leaveOthersFullScreen(asker: OpenWebView): void {
+    for (const open of this.views.values())
+      if (open !== asker && open.windowId === asker.windowId)
+        open.leaveFullScreen();
   }
 
   private closesOf(windowId: number): number {

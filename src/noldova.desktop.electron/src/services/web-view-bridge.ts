@@ -92,7 +92,7 @@ export class WebViewBridge {
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
-      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => WebViewPoint.cornerOf(windows.find(t)?.window.getContentBounds()), this.downloads,
+      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), (windowId, run) => this.windows.find(windowId)?.pageFullScreen.whenStill(run), t => WebViewPoint.cornerOf(windows.find(t)?.window.getContentBounds()), this.downloads,
       new WebViewFilterCaller(runtime, log), t => options.spelling.follow(t),
       this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
       new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),
@@ -172,7 +172,7 @@ export class WebViewBridge {
   private fillScreen(windowId: number, isFullScreen: boolean): void {
     const full = this.windows.find(windowId)?.pageFullScreen;
     if (isFullScreen)
-      full?.enter(() => this.host.leaveFullScreen(windowId));
+      full?.enter(() => this.host.leaveFullScreen(windowId), () => this.host.refreshPages(windowId));
     else
       full?.leave();
   }

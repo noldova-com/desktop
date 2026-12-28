@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import type { Rectangle } from "electron";
 
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import { Resources } from "../resources.js";
@@ -17,57 +16,46 @@ export class PageFullScreen {
   private readonly window: IMainProcessWindow;
   private readonly bounds: WindowBoundsKeeper;
   private readonly isMac: boolean;
+  private readonly moves: boolean[] = [];
+  private readonly waiting: (() => void)[] = [];
   private endPage: (() => void) | null = null;
+  private refreshPages: () => void = () => undefined;
   private isFilled: boolean = false;
+  private isLeaving: boolean = false;
   private wasMaximized: boolean = false;
-  private isFocusLost: boolean = false;
-  private isFilling: boolean = false;
-  private start: Rectangle | null = null;
-  private returned: Rectangle | null = null;
-  private reentered: Rectangle | null = null;
-  private isResizing: boolean = false;
-  private timer: NodeJS.Timeout | undefined;
 
   public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string) {
     this.window = window;
     this.bounds = bounds;
     this.isMac = platform === Resources.macPlatform;
-    this.timer = undefined;
-    window.on(Resources.focusEvent, () => this.restoreFocus());
+    window.on(Resources.leaveFullScreenEvent, () => this.noteLeft());
     if (!this.isMac)
       return;
-    window.on(Resources.enterFullScreenEvent, () => this.refreshLater());
-    window.on(Resources.leaveFullScreenEvent, () => this.refreshLater());
+    window.on(Resources.enterFullScreenEvent, () => this.noteEntered());
     window.on(Resources.maximizeEvent, () => this.settle());
     window.on(Resources.willMoveEvent, () => this.settle());
-    window.on(Resources.willResizeEvent, () => this.noteResizing());
-    window.on(Resources.movedEvent, () => this.noteMoved());
-    window.on(Resources.resizedEvent, () => this.noteResized());
   }
 
-  public enter(endPage: () => void): void {
+  public enter(endPage: () => void, refreshPages: () => void = () => undefined): void {
+    this.refreshPages = refreshPages;
     if (!Object.isNull(this.endPage))
       return;
     this.endPage = endPage;
-    if (this.isFilled || this.window.isDestroyed() || this.window.isFullScreen())
+    const isReturning = this.moves.length > 0;
+    if (this.isFilled || this.window.isDestroyed() || (this.window.isFullScreen() && !isReturning))
       return;
-    this.reentered = this.returned;
-    if (Object.isNull(this.reentered)) {
+    if (!isReturning) {
       this.wasMaximized = this.window.isMaximized();
-      this.start = this.window.getNormalBounds();
       this.bounds.keep();
     }
-    this.stopFollowing();
     this.isFilled = true;
-    this.isFilling = true;
     this.fill(true);
-    this.isFilling = false;
-    this.restoreLeft();
   }
 
   public leave(): void {
     this.endPage = null;
-    this.restoreLeft();
+    if (this.isFilled)
+      this.restore();
   }
 
   public end(): boolean {
@@ -77,75 +65,83 @@ export class PageFullScreen {
     return true;
   }
 
-  private restoreLeft(): void {
-    if (Object.isNull(this.endPage) && this.isFilled && !this.isFilling)
-      this.restore();
+  public whenStill(run: () => void): void {
+    if (this.moves.length === 0 && !this.isLeaving)
+      run();
+    else
+      this.waiting.push(run);
   }
 
   private restore(): void {
     this.isFilled = false;
     if (!this.window.isDestroyed()) {
       this.fill(false);
-      if (!Object.isNull(this.reentered))
-        this.window.setBounds(this.reentered);
+      if (this.isMac)
+        return;
       if (this.wasMaximized && !this.window.isMaximized())
         this.window.maximize();
-      if (this.isMac && !this.wasMaximized) {
-        this.follow();
-        return;
-      }
     }
     this.bounds.release();
-  }
-
-  private follow(): void {
-    this.returned = this.start;
-    this.timer = setTimeout(() => {
-      if (!this.isResizing)
-        this.settle();
-    }, Resources.windowReturnMilliseconds);
-  }
-
-  private stopFollowing(): void {
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    this.returned = null;
-    this.isResizing = false;
-  }
-
-  private settle(): void {
-    if (Object.isNull(this.returned))
-      return;
-    this.stopFollowing();
-    this.bounds.release();
-  }
-
-  private noteResizing(): void {
-    this.isResizing = !Object.isNull(this.returned);
-  }
-
-  private noteMoved(): void {
-    if (this.isResizing)
-      this.settle();
-  }
-
-  private noteResized(): void {
-    if (!this.isResizing || Object.isNull(this.returned))
-      return;
-    if (this.window.isMaximized() && !this.window.isFullScreen())
-      this.window.setBounds(this.returned);
-    this.settle();
   }
 
   private fill(isFilled: boolean): void {
-    if (!this.isMac) {
-      this.window.setFullScreen(isFilled);
+    if (this.isMac)
+      this.moves.push(isFilled);
+    this.window.setFullScreen(isFilled);
+  }
+
+  private noteEntered(): void {
+    if (this.moves[0] === true)
+      this.moves.shift();
+    this.refreshLater();
+  }
+
+  private noteLeft(): void {
+    if (this.isMac) {
+      this.isLeaving = true;
+      this.refreshLater();
+    }
+    if (this.moves[0] === false) {
+      this.moves.shift();
+      if (this.moves.length === 0)
+        this.finish();
       return;
     }
-    this.window.setSimpleFullScreen(isFilled);
-    this.isFocusLost = true;
-    if (this.window.isFocused())
-      this.restoreFocus();
+    if (this.moves.length > 0)
+      return;
+    if (this.isMac && this.isFilled) {
+      this.isFilled = false;
+      this.finish();
+    }
+    this.end();
+  }
+
+  private finish(): void {
+    this.bounds.putBack();
+    this.bounds.release();
+  }
+
+  private settle(): void {
+    if (this.isFilled || this.moves.length === 0)
+      return;
+    this.moves.length = 0;
+    this.bounds.release();
+    this.runWaiting();
+  }
+
+  private async runWaitingAsync(): Promise<void> {
+    if (!this.isFilled && this.moves.length === 0)
+      await this.window.webContents.executeJavaScript(Resources.documentLeftScript).catch(() => undefined);
+    this.isLeaving = false;
+    if (!this.window.isDestroyed())
+      this.runWaiting();
+  }
+
+  private runWaiting(): void {
+    if (this.moves.length > 0)
+      return;
+    for (const run of this.waiting.splice(0))
+      run();
   }
 
   private refreshLater(): void {
@@ -156,13 +152,8 @@ export class PageFullScreen {
       const factor = contents.getZoomFactor();
       contents.setZoomFactor(factor * Resources.refreshZoomStep);
       contents.setZoomFactor(factor);
+      this.refreshPages();
+      void this.runWaitingAsync();
     });
-  }
-
-  private restoreFocus(): void {
-    if (!this.isFocusLost)
-      return;
-    this.isFocusLost = false;
-    this.window.webContents.focus();
   }
 }

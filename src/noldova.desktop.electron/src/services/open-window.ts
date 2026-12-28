@@ -73,10 +73,7 @@ export class OpenWindow implements IQuitPrompt {
     this.settleTimer = undefined;
     this.paintTimer = undefined;
     window.on(Resources.enterFullScreenEvent, () => window.webContents.send(Resources.fullScreenChannel, true));
-    window.on(Resources.leaveFullScreenEvent, () => {
-      window.webContents.send(Resources.fullScreenChannel, false);
-      this.pageFullScreen.end();
-    });
+    window.on(Resources.leaveFullScreenEvent, () => window.webContents.send(Resources.fullScreenChannel, false));
     window.on(Resources.maximizeEvent, () => window.webContents.send(Resources.maximizedChannel, true));
     window.on(Resources.unmaximizeEvent, () => window.webContents.send(Resources.maximizedChannel, false));
     window.on(Resources.focusEvent, () => this.tellInFront(true));
