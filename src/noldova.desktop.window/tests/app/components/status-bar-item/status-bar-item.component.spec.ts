@@ -12,7 +12,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { userEvent } from "vitest/browser";
 
-import { type Theme, type ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
+import { DefaultTheme, type Theme, type ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
 
 import { StatusBarItemComponent } from "../../../../src/app/components/status-bar-item/status-bar-item.component";
@@ -182,7 +182,7 @@ describe("StatusBarItemComponent", () => {
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)
-      it(`draws a muted item's text and icon in the ${theme.id} theme's muted text color in ${mode} mode, and a neutral one in the bar's text color`, () => {
+      it(`draws a muted item's text and icon in the ${theme.id} theme's muted text color in ${mode} mode, and a neutral one's text in the bar's text color and its icon in the icon color`, () => {
         AppearanceFixture.apply(theme, mode);
         register("clock.tick");
         const colors = (state: StatusBarItemState): readonly string[] => {
@@ -199,8 +199,18 @@ describe("StatusBarItemComponent", () => {
         const neutral = colors(new StatusBarItemState("Synced", { icon: "cloud_done" }));
 
         expect([...plain, ...button]).toEqual(Array.from({ length: 6 }, () => muted));
-        expect(neutral.every(t => t !== muted)).toBe(true);
+        expect(neutral[1]).toBe(AppearanceFixture.readColor(theme, mode, "icon-color"));
+        expect([neutral[0], neutral[2]].every(t => t !== muted)).toBe(true);
       });
+
+  for (const mode of AppearanceFixture.modes)
+    it(`keeps an item's icon at 3:1 or more against the bar in ${mode} mode`, () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      const [fixture] = render(new StatusBarItemState("Synced", { icon: "cloud_done" }));
+      const icon = getComputedStyle(DomFixture.one(DomFixture.host(fixture), ".nol-status-bar-item-icon")).color;
+
+      expect(AppearanceFixture.contrast(icon, AppearanceFixture.readColor(DefaultTheme.theme, mode, "window"))).toBeGreaterThanOrEqual(3);
+    });
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)

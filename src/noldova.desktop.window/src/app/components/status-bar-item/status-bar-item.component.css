@@ -61,3 +61,7 @@ button.nol-status-bar-item:disabled {
 .nol-status-bar-item-icon {
   font-size: var(--nol-icon);
 }
+
+:host(:not(.nol-status-bar-item-muted)) .nol-status-bar-item-icon {
+  color: var(--nol-icon-color);
+}

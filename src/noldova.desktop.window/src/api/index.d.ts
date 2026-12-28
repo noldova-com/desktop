@@ -157,7 +157,8 @@ export declare enum LinkPlace {
  */
 export declare enum StatusBarItemTone {
   /**
-   * The status bar's text colour.
+   * The status bar's text colour for the text, and the design's softer icon
+   * colour for the icon.
    */
   Neutral = "Neutral",
 
