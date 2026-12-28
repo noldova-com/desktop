@@ -898,6 +898,9 @@ export declare enum WebViewEventKind {
   /**
    * The view's `address`, `title`, `isLoading`, `canGoBack` or `canGoForward` changed; its details hold all five, and `isPdfHidden`, true, while its
    * page is a PDF that stays empty since an agent controlled the view as it loaded.
+   * `load` names the load the shown page came from: the number of the {@link WebViewNavigation.load} that started it, redirects included, or
+   * `null` when the page before it, or anything else than a call, started it. A page that changes its address without a load keeps the number,
+   * and the details have no `load` while the view doesn't know it, which is never the same as `null`.
    */
   State = "State",
 
@@ -5466,14 +5469,22 @@ export declare class WebViewNavigation {
   public readonly isProxied: boolean;
 
   /**
+   * The number of the load this call started, from 1 and growing within the view, which `load` of a `State` event names once a page of that load
+   * shows; `null` when the call started none, such as a stop, an address overtaken by a later one or a move within the page, and when the
+   * view couldn't tell.
+   */
+  public readonly load: number | null;
+
+  /**
    * Creates the answer.
    *
    * @param kind The kind.
    * @param origin The refused origin, for a refusal only; `null` by default.
    * @param isUnreachable Whether the view may open the site and only its name was the reason, for a refusal only; `false` by default.
    * @param isProxied Whether a proxy was the reason, for an unreachable site only; `false` by default.
-   * @throws ArgumentException synchronously when a refusal lacks its origin, another kind has one or is unreachable, or a site that isn't
-   * unreachable is proxied.
+   * @param load The number of the load the call started, for a started one only; `null` by default.
+   * @throws ArgumentException synchronously when a refusal lacks its origin, another kind has one or is unreachable, a site that isn't
+   * unreachable is proxied, or a load isn't a whole number from 1 or comes with another kind than `Started`.
    *
    * @example
    * ```ts
@@ -5482,7 +5493,7 @@ export declare class WebViewNavigation {
    * export const answer: WebViewNavigation = new WebViewNavigation(WebViewNavigationKind.Refused, "https://example.net");
    * ```
    */
-  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean, isProxied?: boolean);
+  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean, isProxied?: boolean, load?: number | null);
 
   /**
    * Reads an answer from its wire form.

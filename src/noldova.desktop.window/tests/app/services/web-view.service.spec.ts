@@ -2481,6 +2481,24 @@ describe("WebViewService", () => {
         expect([whileOpen, document.activeElement]).toEqual([person, person]);
       });
 
+      it("leaves the page its late focus when what took it is gone, not taking the focus an agent's input in another view is about to give back for the person's place", async () => {
+        const first = await focusableAsync();
+        const second = await focusableAsync();
+        first.frame.style.setProperty("visibility", "visible");
+        const field = document.body.appendChild(document.createElement("input"));
+        first.guest.focus();
+        field.focus();
+
+        input(second, WebViewInputKind.Start);
+        field.remove();
+        takeFocus(second);
+        input(second, WebViewInputKind.End);
+        takeFocus(first);
+        await answerAsync();
+
+        expect(document.activeElement).toBe(first.guest);
+      });
+
       describe.each([["the same view", [0]], ["another view", [1]], ["both views", [0, 1]]] as const)("with an agent's input in %s", (_, inputs) => {
         it.each([
           ["late", "start", "answer", "end"],

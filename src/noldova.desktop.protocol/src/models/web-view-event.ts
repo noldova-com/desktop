@@ -33,6 +33,7 @@ export class WebViewEvent {
   private static readonly WHOLE: (value: unknown) => boolean = t => Number.isSafeInteger(t);
   private static readonly OBJECT: (value: unknown) => boolean = t => Object.isPlainObject(t);
   private static readonly COUNT: (value: unknown) => boolean = t => Number.isSafeInteger(t) && Number(t) >= 0;
+  private static readonly LOAD: (value: unknown) => boolean = t => Object.isNullOrUndefined(t) || Number.isSafeInteger(t) && Number(t) > 0;
   private static readonly FACTOR: (value: unknown) => boolean = t => Object.isNumber(t) && t >= Resources.webViewZoomMinimum && t <= Resources.webViewZoomMaximum;
   private static readonly ICON: (value: unknown) => boolean = t => Object.isNull(t) || (Object.isString(t) && t.length <= Resources.webViewIconLengthLimit && Resources.webViewIconPattern.test(t));
   private static readonly PERMISSION_LIST: (value: unknown) => boolean = t => Array.isArray(t) && t.length > 0 && new Set(t).size === t.length && t.every(u => WebViewEvent.PERMISSIONS.includes(String(u)));
@@ -44,7 +45,8 @@ export class WebViewEvent {
     [WebViewEventKind.Closed]: new Map(),
     [WebViewEventKind.State]: new Map([
       [Resources.addressField, WebViewEvent.TEXT], [Resources.titleField, WebViewEvent.TEXT], [Resources.isLoadingField, WebViewEvent.FLAG],
-      [Resources.canGoBackField, WebViewEvent.FLAG], [Resources.canGoForwardField, WebViewEvent.FLAG], [Resources.isPdfHiddenField, WebViewEvent.FLAG_OR_ABSENT]
+      [Resources.canGoBackField, WebViewEvent.FLAG], [Resources.canGoForwardField, WebViewEvent.FLAG], [Resources.isPdfHiddenField, WebViewEvent.FLAG_OR_ABSENT],
+      [Resources.loadField, WebViewEvent.LOAD]
     ]),
     [WebViewEventKind.LoadFailed]: new Map([[Resources.addressField, WebViewEvent.TEXT], [Resources.codeField, WebViewEvent.WHOLE], [Resources.descriptionField, WebViewEvent.TEXT]]),
     [WebViewEventKind.LinkPressed]: new Map([[Resources.addressField, WebViewEvent.TEXT]]),
