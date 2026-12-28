@@ -11,8 +11,10 @@ import { copyFile, cp, mkdir, readdir, realpath, rename, rm } from "node:fs/prom
 import path from "node:path";
 
 import "@noldova/context.core";
+import { CodePointComparer } from "@noldova/context.text";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
+import { BundledPackage } from "../../models/packaging/bundled-package.ts";
 import { Resources } from "../../resources.ts";
 import { FileErrors } from "../files/file-errors.ts";
 import { FolderCreation } from "../files/folder-creation.ts";
@@ -50,6 +52,30 @@ export class InstalledBundle {
     return stage;
   }
 
+  public async listNestedAsync(): Promise<readonly BundledPackage[]> {
+    const nested: BundledPackage[] = [];
+    const seen = new Set<string>();
+    const open = [this.modules];
+    for (const modules of open) {
+      const place = await realpath(modules).catch((error: unknown) => InstalledBundle.whenMissing(error, null));
+      if (Object.isNull(place) || seen.has(place))
+        continue;
+      seen.add(place);
+      const names = await readdir(modules);
+      for (const name of names.filter(t => t.startsWith(Resources.packageScopePrefix)))
+        names.push(...(await readdir(path.join(modules, name))).map(t => `${name}${Resources.pathSegmentSeparator}${t}`));
+      for (const name of names.filter(t => !t.startsWith(Resources.hiddenEntryPrefix))) {
+        const folder = path.join(modules, name);
+        open.push(path.join(folder, Resources.nodeModulesFolder));
+        if (modules === this.modules || !name.startsWith(Resources.noldovaScope))
+          continue;
+        const count = await InstalledBundle.countCodeAsync(folder);
+        nested.push(new BundledPackage(path.relative(this.modules, folder).split(path.sep).join(Resources.pathSegmentSeparator), count, count, Resources.bundleNested));
+      }
+    }
+    return nested.sort((left, right) => CodePointComparer.compare(left.name, right.name));
+  }
+
   public async replaceAsync(stage: string, names: readonly string[]): Promise<void> {
     const kept = path.join(stage, Resources.bundleReplacedFolder);
     const stacks = path.join(this.root, Resources.sourceStacksFile);
@@ -80,13 +106,20 @@ export class InstalledBundle {
   }
 
   private async listAsync(): Promise<readonly string[]> {
-    try {
-      return await readdir(this.scope);
-    }
-    catch (error) {
-      if (!FileErrors.isMissing(error))
-        throw error;
+    const names = await readdir(this.scope).catch((error: unknown) => InstalledBundle.whenMissing(error, null));
+    if (Object.isNull(names))
       throw new BuildException(Resources.bundleNothingInstalled);
-    }
+    return names;
+  }
+
+  private static async countCodeAsync(folder: string): Promise<number> {
+    return (await readdir(folder, { recursive: true, withFileTypes: true })).filter(t => t.isFile() && Resources.codeFilePattern.test(t.name)
+      && !path.relative(folder, t.parentPath).split(path.sep).includes(Resources.nodeModulesFolder)).length;
+  }
+
+  private static whenMissing<T>(error: unknown, value: T): T {
+    if (!FileErrors.isMissing(error))
+      throw error;
+    return value;
   }
 }

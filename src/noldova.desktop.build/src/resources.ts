@@ -800,6 +800,7 @@ export class Resources {
   public static readonly unbundledPackagesField: string = "unbundledPackages";
   public static readonly bundleStagePrefix: string = ".noldova-bundle-";
   public static readonly bundleReplacedFolder: string = "replaced";
+  public static readonly bundleNested: string = `it is installed inside another package, and only the packages at the top of ${Resources.nodeModulesFolder} are bundled`;
   public static readonly bundleNoEntries: string = "its package.json names no exports, so other code may import any of its files";
   public static readonly unpackedNoneVerified: string = "The package's configuration keeps no named file outside app.asar.";
   public static readonly statusWindowField: string = "window";

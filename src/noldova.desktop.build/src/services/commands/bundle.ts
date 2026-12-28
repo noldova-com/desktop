@@ -45,9 +45,11 @@ export class Bundle {
       const stage = await installed.copyAsync();
       try {
         const unpacked = new Set(await UnpackedFiles.listAsync(stage, PackageTarget.fromProcess(this.platform, this.architecture)));
-        const packages = (await StageBundle.bundleAsync(stage, unpacked, this.output)).filter(t => t.before > 0);
-        await this.checkAsync(packages, named);
-        await installed.replaceAsync(stage, packages.filter(t => Object.isNull(t.reason)).map(t => t.name));
+        const bundled = await StageBundle.bundleAsync(stage, unpacked, this.output);
+        const nested = await installed.listNestedAsync();
+        this.output.write(Resources.formatStageBundled(nested));
+        await this.checkAsync([...bundled, ...nested], named);
+        await installed.replaceAsync(stage, bundled.filter(t => t.before > 0 && Object.isNull(t.reason)).map(t => t.name));
       }
       finally {
         await installed.removeAsync(stage);
@@ -63,14 +65,14 @@ export class Bundle {
   }
 
   private async checkAsync(packages: readonly BundledPackage[], named: readonly string[]): Promise<void> {
-    if (packages.length === 0)
+    if (packages.every(t => t.before === 0))
       throw new BuildException(Resources.bundleNothingInstalled);
-    const left = packages.filter(t => !Object.isNull(t.reason)).map(t => t.name);
+    const left = packages.filter(t => t.before > 0 && !Object.isNull(t.reason)).map(t => t.name);
     const unnamed = left.filter(t => !named.includes(t));
     if (unnamed.length > 0)
       throw new BuildException(Resources.formatBundleUnnamed(unnamed));
     const others = await LockedInstallCheck.listForOtherSystemsAsync(this.root, this.platform, this.architecture);
-    const unmatched = named.filter(t => !left.includes(t) && !others.has(t));
+    const unmatched = named.filter(t => !left.includes(t) && (!others.has(t) || packages.some(u => u.name === t)));
     if (unmatched.length > 0)
       throw new BuildException(Resources.formatBundleUnmatched(unmatched));
   }
