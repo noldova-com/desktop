@@ -28,6 +28,8 @@ import { WaitFixture } from "../fixtures/wait.fixture.js";
 @TestClass
 export class RuntimeProgramTests {
   private static readonly UNREACHED: string = "No client reached the runtime within its launch timeout of 300 ms, so it stopped.";
+  private static readonly OUTPUT_WATCH: string = "data:text/javascript,import { errorMonitor } from 'node:events'; globalThis.failedOutputs = new Set(); "
+    + "for (const output of [process.stdout, process.stderr]) output.on(errorMonitor, () => globalThis.failedOutputs.add(output));";
   private static readonly STOP_LIMIT: number = 15_000;
   private static readonly EXIT_LIMIT: number = 10_000;
   private static readonly DEFAULT_LIMIT: number = 3_000;
@@ -203,9 +205,19 @@ export class RuntimeProgramTests {
       "  output.uncork();",
       "  return [alone, ...await Promise.all(together)].join();",
       "};",
-      "const failAsync = async output => { while (await writeAsync(output) === \"done\") await turn(); await turn(); return await laterAsync(output); };",
+      "const failAsync = async output => {",
+      "  const end = performance.now() + 5_000;",
+      "  while (!globalThis.failedOutputs.has(output) && performance.now() < end) {",
+      "    await writeAsync(output);",
+      "    await turn();",
+      "  }",
+      "  if (!globalThis.failedOutputs.has(output))",
+      "    throw new Error(\"No write failed.\");",
+      "  return await laterAsync(output);",
+      "};",
       "export class RuntimePart {",
       "  async activateAsync(context) {",
+      "    process.stderr.write(\"A line of another part.\\n\");",
       "    const outcomes = [await failAsync(process.stdout), await failAsync(process.stderr)];",
       "    mkdirSync(context.moduleFolder, { recursive: true });",
       "    writeFileSync(`${context.moduleFolder}/outcomes`, outcomes.join(\",\"));",
@@ -215,7 +227,7 @@ export class RuntimeProgramTests {
     ].join("\n"));
 
     await RuntimeProgramTests.runAsync(async fixture => {
-      const child = spawn(process.execPath, [copy.entryPath, ...RuntimeProgramTests.argumentsOf(fixture)], {
+      const child = spawn(process.execPath, ["--import", RuntimeProgramTests.OUTPUT_WATCH, copy.entryPath, ...RuntimeProgramTests.argumentsOf(fixture)], {
         env: CoverageEnvironmentFixture.forChild(process.env),
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true

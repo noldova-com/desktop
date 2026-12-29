@@ -24,6 +24,11 @@ test("when nobody reads the app's output any more, it goes on at rest, and an un
   await mainProcess.application.evaluate(({ dialog }) => {
     const calls: string[] = [];
     globalThis.desktopFailureCalls = calls;
+    const failures: string[] = [];
+    globalThis.desktopOutputFailures = failures;
+    const { errorMonitor } = process.getBuiltinModule("node:events");
+    process.stdout.on(errorMonitor, () => failures.push("stdout"));
+    process.stderr.on(errorMonitor, () => failures.push("stderr"));
     dialog.showMessageBox = () => {
       calls.push("box");
       return new Promise(() => undefined);
@@ -33,23 +38,15 @@ test("when nobody reads the app's output any more, it goes on at rest, and an un
   app.stdout?.destroy();
   app.stderr?.destroy();
 
-  const outcomes = await mainProcess.application.evaluate(async () => {
-    const turnAsync = (): Promise<void> => new Promise(resolve => {
-      setImmediate(resolve);
-    });
-    const writeAsync = (output: NodeJS.WriteStream): Promise<boolean> => new Promise(resolve => {
-      output.write("A line nobody reads.\n", error => resolve(error === undefined || error === null));
-    });
-    const later: boolean[] = [];
-    for (const output of [process.stdout, process.stderr]) {
-      while (await writeAsync(output))
-        await turnAsync();
-      await turnAsync();
-      later.push(await writeAsync(output));
-    }
-    return later;
-  });
-  expect(outcomes, "a write after the failed one, to stdout and to stderr").toEqual([true, true]);
+  await expect.poll(() => mainProcess.application.evaluate(() => {
+    process.stderr.write("A line nobody reads.\n");
+    process.stdout.write("A line nobody reads.\n");
+    return [...new Set(globalThis.desktopOutputFailures)].sort();
+  })).toEqual(["stderr", "stdout"]);
+  const outcomes = await mainProcess.application.evaluate(() => Promise.all([process.stdout, process.stderr].map(output => new Promise<string>(resolve => {
+    output.write("A later line nobody reads.\n", error => resolve(error?.message ?? "done"));
+  }))));
+  expect(outcomes, "a write after the failed one, to stdout and to stderr").toEqual(["done", "done"]);
   expect(await mainProcess.application.evaluate(() => globalThis.desktopFailureCalls)).toEqual([]);
 
   await mainProcess.application.evaluate((_, message) => {
