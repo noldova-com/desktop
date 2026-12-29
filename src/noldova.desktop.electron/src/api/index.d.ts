@@ -7480,6 +7480,40 @@ export interface IWindowLayerRequest {
 }
 
 /**
+ * A plain dark view over everything a window shows, at any size the window takes, so nothing of its content is seen
+ * while the system changes the window's size.
+ */
+export interface IWindowCover {
+  /**
+   * Shows the cover above every other view in the window.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowCover } from "@noldova/desktop.electron";
+   *
+   * export function begin(cover: IWindowCover): void {
+   *   cover.show();
+   * }
+   * ```
+   */
+  show(): void;
+
+  /**
+   * Takes the cover away; does nothing when it isn't shown.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowCover } from "@noldova/desktop.electron";
+   *
+   * export function end(cover: IWindowCover): void {
+   *   cover.hide();
+   * }
+   * ```
+   */
+  hide(): void;
+}
+
+/**
  * A see-through view above a window's page and above every other view in the
  * window. The page fills it with its own menus and lists, so they show where
  * another view covers the page.
@@ -9960,6 +9994,22 @@ export interface IElectron {
    * ```
    */
   createLayer(window: IMainProcessWindow): IWindowLayer;
+
+  /**
+   * Prepares a plain dark cover for a window's whole content.
+   *
+   * @param window The window.
+   * @returns The cover, hidden until it is shown.
+   * @example
+   * ```ts
+   * import type { IElectron, IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function coverContent(electron: IElectron, window: IMainProcessWindow): void {
+   *   electron.createCover(window).show();
+   * }
+   * ```
+   */
+  createCover(window: IMainProcessWindow): IWindowCover;
 }
 
 /**
@@ -11191,8 +11241,9 @@ export declare class UpdateSaveCoordinator {
 /**
  * Fills the display with a window while a web view's page is full screen in it, and puts the window back as it was. The
  * page itself already covers the window then. On macOS that is the system's own full screen, a space of its own on
- * the window's display, so every other display keeps its menu bar and its Dock. A window the person had already put in full
- * screen stays so.
+ * the window's display, so every other display keeps its menu bar and its Dock, and a plain dark cover hides the window's
+ * content until it has painted at its new size, for at most 2 seconds. A window the person had already put in full screen
+ * stays so.
  */
 export declare class PageFullScreen {
   /**
@@ -11201,6 +11252,8 @@ export declare class PageFullScreen {
    * @param window The window.
    * @param bounds Keeps the window's bounds; it keeps saving those from before the page went full screen until it leaves.
    * @param platform The operating system's name, as Node reports it.
+   * @param cover Hides the window's content on macOS while the system changes its size; nothing hides it when left out or
+   * `null`.
    * @example
    * ```ts
    * import { type IMainProcessWindow, PageFullScreen, type WindowBoundsKeeper } from "@noldova/desktop.electron";
@@ -11210,12 +11263,14 @@ export declare class PageFullScreen {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string);
+  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string, cover?: IWindowCover | null);
 
   /**
    * Fills the display with the window, unless it is in full screen already; does nothing while a page is full screen.
    *
    * @param endPage Ends the page's full screen at once, without waiting for the page.
+   * @param whenPaintedAsync Resolves once the page has painted at the size it has when this is called; the cover goes then.
+   * Left out, the cover goes once the window's own page has painted.
    * @example
    * ```ts
    * import type { PageFullScreen } from "@noldova/desktop.electron";
@@ -11225,7 +11280,7 @@ export declare class PageFullScreen {
    * }
    * ```
    */
-  public enter(endPage: () => void): void;
+  public enter(endPage: () => void, whenPaintedAsync?: () => Promise<unknown>): void;
 
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
@@ -11319,6 +11374,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * @param isWayland Whether the app runs on Wayland, whose compositor places each window it shows, so the window's bounds
    * keep the saved position rather than the system's, and `comeForward` shows a window again; false when left out.
    * @param key The key the window's bounds and layout are kept under; `main` when left out.
+   * @param cover Hides the window's content on macOS while a page goes in and out of full screen; nothing hides it when left
+   * out or `null`.
    * @example
    * ```ts
    * import { type ICloseGuard, type IMainProcessLog, type IMainProcessWindow, type IDisplayHost, OpenWindow } from "@noldova/desktop.electron";
@@ -11328,7 +11385,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland?: boolean, key?: string);
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland?: boolean, key?: string,
+    cover?: IWindowCover | null);
 
   /**
    * Shows the page the question about work in progress, or takes it away.

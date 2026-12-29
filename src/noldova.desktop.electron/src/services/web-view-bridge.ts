@@ -173,7 +173,7 @@ export class WebViewBridge {
   private fillScreen(windowId: number, isFullScreen: boolean): void {
     const full = this.windows.find(windowId)?.pageFullScreen;
     if (isFullScreen)
-      full?.enter(() => this.host.leaveFullScreen(windowId));
+      full?.enter(() => this.host.leaveFullScreen(windowId), () => this.host.whenPaintedAsync(windowId));
     else
       full?.leave();
   }

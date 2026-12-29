@@ -17,6 +17,7 @@ import type { IMainProcessLog } from "../interfaces/i-main-process-log.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
+import type { IWindowCover } from "../interfaces/i-window-cover.js";
 import type { QuitQuestion } from "../models/quit-question.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
@@ -59,7 +60,7 @@ export class OpenWindow implements IQuitPrompt {
   public appearance: WindowAppearance | null = null;
 
   public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland: boolean = false,
-    key: string = Resources.mainWindow) {
+    key: string = Resources.mainWindow, cover: IWindowCover | null = null) {
     this.window = window;
     this.key = key;
     this.isWayland = isWayland;
@@ -69,7 +70,7 @@ export class OpenWindow implements IQuitPrompt {
     this.coordinator.onTextReported(() => guard.refresh(this));
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isWayland);
-    this.pageFullScreen = new PageFullScreen(window, this.bounds, platform);
+    this.pageFullScreen = new PageFullScreen(window, this.bounds, platform, cover);
     this.closing = undefined;
     this.settleTimer = undefined;
     this.paintTimer = undefined;

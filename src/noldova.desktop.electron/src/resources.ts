@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
-import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
+import type { KeyboardInputEvent, MouseInputEvent, Rectangle, WebPreferences } from "electron";
 
 import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
@@ -702,6 +702,8 @@ export class Resources {
     + "const found = scrollY === 0 || document.body === null ? null : find(document.body); "
     + "return found === null ? null : { tag: found.localName, check: check(found), top: found.getBoundingClientRect().top }; })()";
   public static readonly fullScreenWorld: number = 1996;
+  public static readonly paintedWorld: number = 1995;
+  public static readonly paintedScript: string = "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))";
   public static readonly fullScreenEntryTimeout: number = 1000;
   public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
     + "removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); resolve(true); }; "
@@ -1118,6 +1120,9 @@ export class Resources {
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
   public static readonly fullScreenAnswerTimeout: number = 3000;
+  public static readonly fullScreenCoverTimeout: number = 2000;
+  public static readonly fullScreenCoverColor: string = "#000000";
+  public static readonly fullScreenCoverBounds: Readonly<Rectangle> = { x: 0, y: 0, width: 10_000, height: 10_000 };
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";

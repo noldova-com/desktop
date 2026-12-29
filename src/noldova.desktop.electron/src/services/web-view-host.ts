@@ -165,6 +165,7 @@ export class WebViewHost {
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
   private readonly pressOrders: Map<number, WebViewPressOrder> = new Map();
   private readonly windowCloses: Map<number, number> = new Map();
+  private readonly lastFullScreens: Map<number, OpenWebView> = new Map();
   private readonly profileClears: Map<string, number> = new Map();
   private readonly openings: Set<WebViewOpening> = new Set();
   private readonly closed: WebViewClosedSessions = new WebViewClosedSessions();
@@ -689,6 +690,10 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
+  public async whenPaintedAsync(windowId: number): Promise<void> {
+    await this.lastFullScreens.get(windowId)?.whenPaintedAsync();
+  }
+
   public dropClosed(): void {
     this.closed.clear();
   }
@@ -713,6 +718,7 @@ export class WebViewHost {
       this.end(open);
     this.shortcuts.delete(windowId);
     this.looks.delete(windowId);
+    this.lastFullScreens.delete(windowId);
     this.pressOrders.get(windowId)?.clear();
     this.pressOrders.delete(windowId);
     this.windowCloses.set(windowId, this.closesOf(windowId) + 1);
@@ -1402,8 +1408,11 @@ export class WebViewHost {
       this.sendToWindow(open.windowId, event);
     if (event.kind === WebViewEventKind.State)
       this.tools.get(open)?.setTitle(String(event.details[Resources.titleField]));
-    if (event.kind === WebViewEventKind.FullScreen)
+    if (event.kind === WebViewEventKind.FullScreen) {
+      if (open.isFullScreen)
+        this.lastFullScreens.set(open.windowId, open);
       this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
+    }
     if (!WebViewHost.WINDOW_EVENTS.includes(event.kind))
       this.tellRuntime(event);
     if (event.kind === WebViewEventKind.State && Resources.webViewSchemes.includes(URL.parse(String(event.details[Resources.addressField]))?.protocol ?? String.empty))
@@ -1439,6 +1448,8 @@ export class WebViewHost {
     this.views.delete(open.info.id);
     this.downloads.cancelWaiting(open.info.id);
     this.unbound.delete(open);
+    if (this.lastFullScreens.get(open.windowId) === open)
+      this.lastFullScreens.delete(open.windowId);
     for (const press of [...this.shortcutPresses.keys()])
       if (this.shortcutPresses.get(press)?.view === open)
         this.shortcutPresses.delete(press);

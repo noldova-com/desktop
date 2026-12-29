@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
+import type { IWindowCover } from "../interfaces/i-window-cover.js";
 import { Resources } from "../resources.js";
 import type { WindowBoundsKeeper } from "./window-bounds-keeper.js";
 
@@ -16,17 +17,22 @@ export class PageFullScreen {
   private readonly window: IMainProcessWindow;
   private readonly bounds: WindowBoundsKeeper;
   private readonly isMac: boolean;
+  private readonly cover: IWindowCover | null;
   private readonly moves: boolean[] = [];
   private endPage: (() => void) | null = null;
   private isFilled: boolean = false;
   private wasMaximized: boolean = false;
   private timer: NodeJS.Timeout | undefined;
+  private coverTimer: NodeJS.Timeout | undefined;
+  private whenPaintedAsync: () => Promise<unknown> = PageFullScreen.answerAtOnceAsync;
 
-  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string) {
+  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string, cover: IWindowCover | null = null) {
     this.window = window;
     this.bounds = bounds;
     this.isMac = platform === Resources.macPlatform;
+    this.cover = cover;
     this.timer = undefined;
+    this.coverTimer = undefined;
     window.on(Resources.leaveFullScreenEvent, () => this.noteLeft());
     if (!this.isMac)
       return;
@@ -36,10 +42,11 @@ export class PageFullScreen {
     window.on(Resources.willResizeEvent, () => this.noteResizing());
   }
 
-  public enter(endPage: () => void): void {
+  public enter(endPage: () => void, whenPaintedAsync: () => Promise<unknown> = PageFullScreen.answerAtOnceAsync): void {
     if (!Object.isNull(this.endPage))
       return;
     this.endPage = endPage;
+    this.whenPaintedAsync = whenPaintedAsync;
     const isReturning = this.moves.length > 0;
     if (this.isFilled || this.window.isDestroyed() || (this.window.isFullScreen() && !isReturning))
       return;
@@ -80,6 +87,7 @@ export class PageFullScreen {
     if (this.isMac) {
       this.moves.push(isFilled);
       this.awaitAnswer();
+      this.coverPage();
     }
     this.window.setFullScreen(isFilled);
   }
@@ -128,6 +136,7 @@ export class PageFullScreen {
     this.moves.length = 0;
     this.isFilled = false;
     this.awaitAnswer();
+    this.uncoverPage();
     this.bounds.release();
   }
 
@@ -152,6 +161,27 @@ export class PageFullScreen {
       this.finish();
   }
 
+  private coverPage(): void {
+    clearTimeout(this.coverTimer);
+    this.coverTimer = setTimeout(() => this.uncoverPage(), Resources.fullScreenCoverTimeout).unref();
+    this.cover?.show();
+  }
+
+  private uncoverPage(): void {
+    clearTimeout(this.coverTimer);
+    this.coverTimer = undefined;
+    this.cover?.hide();
+  }
+
+  private async uncoverPaintedAsync(): Promise<void> {
+    const timer = this.coverTimer;
+    if (Object.isUndefined(timer) || this.moves.length > 0)
+      return;
+    await this.window.webContents.executeJavaScript(Resources.paintedScript).then(() => this.whenPaintedAsync()).catch(() => undefined);
+    if (this.coverTimer === timer)
+      this.uncoverPage();
+  }
+
   private refreshLater(): void {
     setImmediate(() => {
       if (this.window.isDestroyed())
@@ -160,6 +190,11 @@ export class PageFullScreen {
       const factor = contents.getZoomFactor();
       contents.setZoomFactor(factor * Resources.refreshZoomStep);
       contents.setZoomFactor(factor);
+      void this.uncoverPaintedAsync();
     });
+  }
+
+  private static answerAtOnceAsync(): Promise<void> {
+    return Promise.resolve();
   }
 }
