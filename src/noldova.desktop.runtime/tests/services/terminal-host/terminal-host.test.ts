@@ -307,7 +307,7 @@ export class TerminalHostTests {
   }
 
   @TestMethod
-  public async stopsWaitingForAHostThatEndsOrStaysSilentBeforeItPublishes(): Promise<void> {
+  public async stopsWaitingForAHostThatEndsOrStaysSilentBeforeItPublishesOrWhoseFolderCannotBeWatched(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-th-");
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
     const run = (script: string): ChildProcess => spawn(process.execPath, ["-e", script], { stdio: "ignore", windowsHide: true });
@@ -316,10 +316,12 @@ export class TerminalHostTests {
     const closed = once(silent, "close");
     try {
       const ended = await Assert.throwsAsync(() => TerminalHostTests.waitForDiscoveryAsync(dataDirectory, ending), Error);
-      const late = await Assert.throwsAsync(() => TerminalHostTests.waitForDiscoveryAsync(dataDirectory, silent, 100), Error);
+      const unwatched = await Assert.throwsAsync(() => TerminalHostTests.waitForDiscoveryAsync(new DataDirectory(path.join(folder.path, "missing")), silent, 50), Error);
+      const late = await Assert.throwsAsync(() => TerminalHostTests.waitForDiscoveryAsync(dataDirectory, silent, 200), Error);
 
       Assert.areEqual("The terminal host ended with 3 before it published its discovery file.", ended.message);
-      Assert.areEqual("The terminal host published no discovery file within 100 ms.", late.message);
+      Assert.areEqual("The terminal host published no discovery file within 200 ms.", late.message);
+      Assert.isTrue(unwatched.message.startsWith("ENOENT"), unwatched.message);
     }
     finally {
       silent.kill("SIGKILL");
@@ -420,24 +422,27 @@ export class TerminalHostTests {
     Assert.isTrue(answer instanceof Response && !answer.hasFailed, `the node-mode client is admitted: ${text}`);
   }
 
-  private static waitForDiscoveryAsync(dataDirectory: DataDirectory, child: ChildProcess, limitMilliseconds: number = TerminalHostTests.START_LIMIT): Promise<RuntimeDiscovery> {
+  private static async waitForDiscoveryAsync(dataDirectory: DataDirectory, child: ChildProcess, limitMilliseconds: number = TerminalHostTests.START_LIMIT): Promise<RuntimeDiscovery> {
     const { promise, resolve, reject } = Promise.withResolvers<RuntimeDiscovery>();
     const exited = (code: number | null): void => reject(new Error(`The terminal host ended with ${code} before it published its discovery file.`));
-    const deadline = setTimeout(() => reject(new Error(`The terminal host published no discovery file within ${limitMilliseconds} ms.`)), limitMilliseconds);
     const check = (): void => void DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile).then(t => {
       if (!Object.isNull(t) && t.processId === child.pid)
         resolve(t);
     }, () => undefined);
-    const watcher = watch(dataDirectory.discoveryFolder, check);
+    const watcher = watch(dataDirectory.discoveryFolder, check).once("error", reject);
+    const deadline = setTimeout(() => reject(new Error(`The terminal host published no discovery file within ${limitMilliseconds} ms.`)), limitMilliseconds);
     child.once("exit", exited);
     if (!Object.isNull(child.exitCode) || !Object.isNull(child.signalCode))
       exited(child.exitCode);
     check();
-    return promise.finally(() => {
+    try {
+      return await promise;
+    }
+    finally {
       clearTimeout(deadline);
       child.off("exit", exited);
       watcher.close();
-    });
+    }
   }
 
   private static read(stream: PassThrough): string {
