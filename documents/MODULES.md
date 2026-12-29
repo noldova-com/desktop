@@ -513,11 +513,11 @@ A window part may run `desktop.paste` from its own button, menu row or shortcut,
   - the module's own shortcut: a key that runs its command, a key its pane takes from its web view, or a key with Ctrl or Cmd, or a function key, pressed inside its part.
 - Typing in a field doesn't count, nor does a held key's repeat, a key or click that a script raises, or a press inside a page in a web view.
   A click anywhere else in the window ends the module's own press, and so does a shortcut, a function key, or Enter or Space outside a field; what the person types in a field, Enter and Space included, and a press inside a page in a web view don't.
-- The paste goes into the module's own field or web view that has the focus.
+- The paste goes into the module's own field or web view that has the focus, at the caret or over the selection it has as the part asks.
   A menu, a toolbar, a tab row's buttons, the window's row and the status bar don't take that focus away; a button in the module's page does, so the part first gives the focus back to its field.
   A field in a dialog or palette the part opened can't be pasted into this way.
 - The field gets the same `paste` event as from Ctrl+V or Cmd+V, and a page in a web view its own; the call itself answers `null`, never what the person copied.
-- Otherwise the call rejects, and nothing reads the clipboard.
+- Otherwise the call rejects, and nothing reads the clipboard; so it does when the field can no longer take the focus or the text, such as one hidden or locked right after.
   In a web view it also rejects while an agent controls the view, and for 5 seconds after an agent sent it input.
 - The rule prevents accidents; it isn't a security wall, since a window part runs with the app's rights.
 

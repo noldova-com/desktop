@@ -397,14 +397,18 @@ describe("EditTargetService", () => {
     elsewhere.focus();
     const quiet = new AbortController();
     window.addEventListener("focusin", event => event.stopImmediatePropagation(), { capture: true, signal: quiet.signal });
-    field.focus();
-    const whileFocused = edits.pasteTarget();
-    vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    const targets = [edits.pasteTarget(), edits.pasteTarget()];
-    quiet.abort();
-    vi.restoreAllMocks();
+    try {
+      field.focus();
+      const whileFocused = edits.pasteTarget();
+      vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      const targets = [edits.pasteTarget(), edits.pasteTarget()];
 
-    expect([whileFocused, ...targets, edits.canRun(EditAction.Paste)]).toEqual([null, field, field, true]);
+      expect([whileFocused, ...targets, edits.canRun(EditAction.Paste)]).toEqual([null, field, field, true]);
+    }
+    finally {
+      quiet.abort();
+      vi.restoreAllMocks();
+    }
   });
 
   it("names the focused editable field or web view as where a paste goes, kept while a menu has the focus, and nothing else", () => {

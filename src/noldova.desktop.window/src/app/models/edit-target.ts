@@ -49,15 +49,18 @@ export class EditTarget {
     return new EditTarget(element, null, null, Resources.noSelectionDirection, !Object.isNull(range) && element.contains(range.commonAncestorContainer) ? range.cloneRange() : null);
   }
 
-  public restore(document: Document): void {
+  public restore(document: Document): boolean {
     this.element.focus({ preventScroll: true });
+    if (document.activeElement !== this.element)
+      return false;
     if (EditTarget.isTextField(this.element) && !Object.isNull(this.start) && !Object.isNull(this.end))
       this.element.setSelectionRange(this.start, this.end, this.direction);
     if (Object.isNull(this.range))
-      return;
+      return true;
     const selection = document.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(this.range);
+    return true;
   }
 
   private static isTextField(element: HTMLElement): element is HTMLInputElement | HTMLTextAreaElement {

@@ -57,6 +57,11 @@ export class EditTargetService {
     return element.localName === Resources.webViewElement || element === this.targetValue()?.element && this.canRun(EditAction.Paste) ? element : null;
   }
 
+  public holdTarget(): EditTarget | null {
+    const target = this.targetValue();
+    return !Object.isNull(target) && this.document.activeElement === target.element ? EditTarget.capture(target.element, this.document) : target;
+  }
+
   public registerSource(element: HTMLElement, source: ISelectionSource): () => void {
     this.sources.set(element, source);
     if (element.contains(this.document.activeElement))
@@ -110,10 +115,9 @@ export class EditTargetService {
   public async restoreAsync(held: EditTarget | null = null): Promise<boolean> {
     await Promise.resolve();
     const target = held ?? this.targetValue();
-    if (Object.isNull(target) || !target.element.isConnected)
+    if (Object.isNull(target) || !target.element.isConnected || !target.restore(this.document))
       return false;
-    target.restore(this.document);
-    return true;
+    return Object.isNull(held) || EditTarget.isEditable(held.element) && EditTarget.capture(held.element, this.document).isWritable;
   }
 
   private follow(element: EventTarget | null): void {

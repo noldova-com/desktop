@@ -2877,7 +2877,10 @@ describe("WindowPartHostService", () => {
       field = DomFixture.oneOf(document.body, "[data-part-owner=\"notes\"] input", HTMLInputElement);
     });
 
-    afterEach(() => document.querySelectorAll("body > [data-part-owner]").forEach(t => t.remove()));
+    afterEach(() => {
+      vi.restoreAllMocks();
+      document.querySelectorAll("body > [data-part-owner]").forEach(t => t.remove());
+    });
 
     async function pasteAsync(): Promise<unknown> {
       const answer = await context.runCommandAsync(paste).catch((error: unknown) => error instanceof CommandNotEnabledException ? error.commandName : error);
@@ -2914,7 +2917,6 @@ describe("WindowPartHostService", () => {
       const now = performance.now();
       vi.spyOn(performance, "now").mockReturnValue(now + 5001);
       const late = await pasteAsync();
-      vi.restoreAllMocks();
 
       expect([unpressed, typed, elsewhere, late]).toEqual([[paste, []], [paste, []], [paste, []], [paste, []]]);
     });
@@ -2940,6 +2942,69 @@ describe("WindowPartHostService", () => {
       }
 
       expect(answers).toEqual([[null, ["Paste"]], true, [paste, []], false]);
+    });
+
+    it("goes where the caret or the selection is as it asks, moved since the field got the focus, in a field and in editable rich text", async () => {
+      const rich = DomFixture.present(buttonOf("notes").parentElement).appendChild(document.createElement("div"));
+      rich.contentEditable = "true";
+      rich.textContent = "abc";
+      const places: (readonly (number | null | undefined)[])[] = [];
+      vi.spyOn(bridge, "edit").mockImplementation(() => {
+        const selection = document.getSelection();
+        places.push(document.activeElement === field ? [field.selectionStart, field.selectionEnd] : [selection?.anchorOffset, selection?.focusOffset]);
+        return Promise.resolve(true);
+      });
+      const askAsync = async (): Promise<void> => {
+        await userEvent.keyboard("{Control>}{Shift>}y{/Shift}{/Control}");
+        await pasteAsync();
+      };
+
+      field.focus();
+      field.value = "abc";
+      field.setSelectionRange(3, 3);
+      await askAsync();
+      field.setSelectionRange(1, 3);
+      await askAsync();
+      rich.focus();
+      const text = DomFixture.present(rich.firstChild);
+      document.getSelection()?.collapse(text, 2);
+      await askAsync();
+      document.getSelection()?.setBaseAndExtent(text, 1, text, 3);
+      await askAsync();
+
+      expect(places).toEqual([[3, 3], [1, 3], [2, 2], [1, 3]]);
+    });
+
+    it("is refused, and leaves the caret where it went, when its field is still there but can't take the focus or the text any more", async () => {
+      const other = DomFixture.present(field.parentElement).appendChild(document.createElement("input"));
+      const cases: readonly ((element: HTMLInputElement) => void)[] = [
+        t => t.style.setProperty("display", "none"),
+        t => t.toggleAttribute("inert", true),
+        t => t.toggleAttribute("disabled", true),
+        t => t.addEventListener("focus", () => other.focus())
+      ];
+      const answers: unknown[] = [];
+      for (const spoil of cases) {
+        const asked = DomFixture.present(field.parentElement).appendChild(document.createElement("input"));
+        await userEvent.click(buttonOf("notes"));
+        asked.focus();
+        const pasted = pasteAsync();
+        other.focus();
+        spoil(asked);
+        answers.push([await pasted, document.activeElement === other]);
+      }
+      const rich = DomFixture.present(field.parentElement).appendChild(document.createElement("div"));
+      rich.contentEditable = "true";
+      rich.tabIndex = 0;
+      for (const [element, lock] of [[field, () => field.readOnly = true], [rich, () => rich.contentEditable = "false"]] as const) {
+        await userEvent.click(buttonOf("notes"));
+        element.focus();
+        const pasted = pasteAsync();
+        lock();
+        answers.push([await pasted, document.activeElement === element]);
+      }
+
+      expect(answers).toEqual(Array.from({ length: 6 }, () => [[paste, []], true]));
     });
 
     it("goes into its focused web view through the main process, and is refused when that refuses, as while an agent controls the view", async () => {

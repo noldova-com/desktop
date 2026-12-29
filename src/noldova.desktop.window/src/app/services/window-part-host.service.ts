@@ -622,7 +622,7 @@ export class WindowPartHostService implements IWindowPartHost {
     if (Object.isNull(element) || this.presses.ownerOf(element) !== moduleId || !this.presses.take(moduleId))
       throw new CommandNotEnabledException(name);
     const isPasted = element.localName === Resources.webViewElement ? await this.webViews.pasteAsync(element)
-      : await this.edits.restoreAsync(this.edits.target()) && await this.bridge.editAsync(EditAction.Paste);
+      : await this.edits.restoreAsync(this.edits.holdTarget()) && await this.bridge.editAsync(EditAction.Paste);
     if (!isPasted)
       throw new CommandNotEnabledException(name);
     return null;
