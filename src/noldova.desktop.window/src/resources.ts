@@ -909,6 +909,8 @@ export class Resources {
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
   public static readonly windowRowTabsMinimumRem: number = 10;
+  public static readonly windowRowSegmentMinimumRem: number = 3;
+  public static readonly windowRowHeldDragRem: number = 2;
   public static readonly compactTabRowRem: number = 5;
   public static readonly tabListButtonSelector: string = ".nol-tab-group-overflow";
   public static readonly tabRowSelector: string = ".nol-tab-group-tabs";
@@ -1900,6 +1902,10 @@ export class Resources {
 
   public static formatShare(part: number, count: number): string {
     return `${100 * part / count}%`;
+  }
+
+  public static splitTabsMinimumRem(count: number): number {
+    return count * Resources.windowRowSegmentMinimumRem + Resources.windowRowHeldDragRem;
   }
 
   public static formatTabsMinimum(count: number): string {
