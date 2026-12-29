@@ -88,6 +88,21 @@ test.describe("a press on the title row's empty part", () => {
     await expect.poll(() => layer.readRowsAsync(menu)).toEqual([]);
   });
 
+  test("still closes a menu, and still has a part to press, in a window as small as a 1024 × 768 screen opens it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await mainProcess.useWindowAsync(921, 648);
+    const tab = window.locator("nol-tab[data-tab-key=\"view/notes.list\"]");
+    await expect(tab).toBeVisible();
+    const at = await findEmptyPartAsync(window);
+
+    await tab.click({ button: "right" });
+    await expect(window.locator(menu)).toHaveCount(1);
+    await new SystemMouse(mainProcess).pressAsync(at);
+
+    await expect(window.locator(menu)).toHaveCount(0);
+    await mainProcess.checkpointAsync("title-row-small-window");
+  });
+
   test.describe("with nothing open any more", () => {
     test.skip(process.platform === "linux", "The tests' Linux screen has no window manager, which would move the window.");
 

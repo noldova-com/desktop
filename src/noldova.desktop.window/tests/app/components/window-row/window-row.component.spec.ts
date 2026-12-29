@@ -1759,6 +1759,31 @@ describe("WindowRowComponent", () => {
       expect(Math.abs(centreOf(field) - centreOf(row))).toBeLessThanOrEqual(0.5);
     });
 
+  for (const [platform, panelSize] of [["win32", 12], ["win32", 18], ["linux", 12], ["darwin", 12]] as const)
+    it(`keeps 6rem of the row's middle to drag by at every width, the search field giving way down to 12rem, at panel size ${panelSize} on ${platform}`, async () => {
+      PreloadBridgeFixture.install(platform);
+      useNotesMenus([]);
+      apply();
+      TestBed.inject(AppearanceService).setTypography(new Typography(panelSize));
+      const fixture = TestBed.createComponent(WindowRowComponent);
+      const row: HTMLElement = DomFixture.host(fixture);
+      const [field, middle] = [".nol-window-row-search", ".nol-window-row-middle"].map(t => DomFixture.one(row, t));
+      const [drag, minimum, full] = [6, 12, 27.5].map(t => AppearanceFixture.toPixels(t, panelSize));
+      const widths: (readonly [number, number])[] = [];
+      for (const width of [784, 850, 921, 1000, 1100, 1200, 1600]) {
+        row.style.width = `${width}px`;
+        fixture.detectChanges();
+        await settle(fixture);
+        fixture.detectChanges();
+        await settle(fixture);
+        widths.push([field?.getBoundingClientRect().width ?? 0, middle?.getBoundingClientRect().width ?? 0]);
+      }
+
+      expect(widths.map(([, room]) => room >= (drag ?? 0) + (minimum ?? 0) - 0.5)).toEqual(widths.map(() => true));
+      for (const [actual, room] of widths)
+        expect(actual).toBeCloseTo(Math.min(full ?? 0, room - (drag ?? 0)), 0);
+    });
+
   it("measures the field again when fonts load, so a field drawn narrower moves back towards the window's centre", async () => {
     PreloadBridgeFixture.install("win32");
     useNotesMenus([]);

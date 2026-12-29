@@ -196,6 +196,7 @@ test.describe("the browser-style document tabs in the window row", () => {
   test("keeps both pages' tabs above their own page while the gap is dragged, names each page by its tab and leaves the row's empty parts to drag by @smoke",
     async ({ mainProcess }) => {
       const window = mainProcess.window;
+      await mainProcess.fitViewportAsync();
       await splitAsync(window);
       const sash = window.getByRole("separator", { name: "Resize the pane on the left" });
       const grip = await TabDragFixture.centerOfAsync(sash);
@@ -227,6 +228,7 @@ test.describe("the browser-style document tabs in the window row", () => {
 
   test("moves a tab into the other page's row and to the empty part beside its tabs, and visits both pages with the region keys", async ({ mainProcess }) => {
     const window = mainProcess.window;
+    await mainProcess.fitViewportAsync();
     await splitAsync(window);
     const whereAsync = (): Promise<string | null> => window.evaluate(() => {
       const region = document.activeElement?.closest("nol-window-row, nol-toolbar-band, nol-dock, nol-tab-group") ?? null;

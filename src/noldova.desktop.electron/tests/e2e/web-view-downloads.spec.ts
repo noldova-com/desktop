@@ -176,8 +176,9 @@ async function expectPrivateAsync(engine: string, root: string): Promise<void> {
   const allowed = [...access.matchAll(/\(A;[^)]*;([^;)]+)\)/gu)].map(t => t[1] ?? String.empty);
   expect(access).toContain("D:P");
   expect(person).not.toBe(String.empty);
-  expect(allowed).toContain(person);
-  expect(allowed.filter(t => ![person, "SY", "BA"].includes(t))).toEqual([]);
+  const names = person.endsWith("-500") ? [person, "LA"] : [person];
+  expect(allowed.filter(t => names.includes(t))).not.toEqual([]);
+  expect(allowed.filter(t => ![...names, "SY", "BA"].includes(t))).toEqual([]);
 }
 
 async function expectMarkAsync(file: string): Promise<void> {

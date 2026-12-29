@@ -72,6 +72,7 @@
   box-sizing: border-box;
   width: var(--nol-window-row-search-width);
   min-width: 0;
+  max-width: max(var(--nol-window-row-search-minimum), calc(100% + 2 * var(--nol-space-2) - var(--nol-window-row-drag)));
   height: var(--nol-icon-button-target);
   padding: 0 var(--nol-space-2);
   border: var(--nol-border-width) solid var(--nol-menu-border);
@@ -225,6 +226,7 @@
 }
 
 :host(.nol-window-row-with-tabs) .nol-window-row-search {
+  max-width: none;
   min-width: var(--nol-window-row-search-minimum);
 }
 
