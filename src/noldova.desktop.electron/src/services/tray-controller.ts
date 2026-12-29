@@ -177,7 +177,7 @@ export class TrayController {
     const isDoNotDisturb = this.notifications?.isDoNotDisturb ?? false;
     const isStopped = this.agentControl?.isStopped ?? null;
     const isDark = this.icons.isMenuDark;
-    const menuKey = JSON.stringify([work, waiting.map(t => t.toJson()), unread.slice(0, Resources.trayNotificationRows).map(t => [t.id, t.post.title, t.post.open?.toJson()]), isDoNotDisturb, isStopped,
+    const menuKey = JSON.stringify([work, waiting.map(t => t.toJson()), unread.slice(0, Resources.trayNotificationRows).map(t => [t.id, t.post.title, t.post.open?.toJson(), t.windowKey]), isDoNotDisturb, isStopped,
       this.refusedKey, this.readyVersion, isDark, this.entries.map(t => t.toJson())]);
     if (menuKey !== this.menuKey)
       tray.setContextMenu(this.menu.buildFromTemplate(this.template.build(work, waiting, unread, isDoNotDisturb, isStopped, this.refusedKey, this.readyVersion, isDark, this.entries)));

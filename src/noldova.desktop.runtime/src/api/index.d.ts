@@ -17425,9 +17425,10 @@ export declare class NotificationCenter {
 
   /**
    * Adds a notification at the top, unread, with a new id and the next sequence. One with the same kind and key is replaced
-   * and keeps its id.
+   * and keeps its id, but not the window that posted it.
    *
    * @param post What was posted, already allowed.
+   * @param windowKey The key of the window that posted it; `null` by default, for a post of the runtime.
    * @returns The notification's id.
    * @example
    * ```ts
@@ -17439,7 +17440,7 @@ export declare class NotificationCenter {
    * }
    * ```
    */
-  public post(post: NotificationPost): string;
+  public post(post: NotificationPost, windowKey?: string | null): string;
 
   /**
    * Replaces a notification's post, keeping its place, sequence, time and whether it was read.

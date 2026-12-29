@@ -58,6 +58,26 @@ export class NotificationCenterTests {
   }
 
   @TestMethod
+  public namesTheWindowOfTheLatestPostThroughAnUpdateAndARead(): void {
+    const { center } = NotificationCenterTests.create();
+    const windows: string[] = [];
+    const alarm = center.post(NotificationCenterTests.post("clock.alarm", "morning", "Wake up"), "main");
+    const note = (): number => windows.push(String(center.find(alarm)?.windowKey));
+
+    note();
+    center.update(alarm, NotificationCenterTests.post("clock.alarm", "morning", "Awake"));
+    note();
+    center.markAllRead();
+    note();
+    center.post(NotificationCenterTests.post("clock.alarm", "morning", "Wake up now"), "window-2");
+    note();
+    center.post(NotificationCenterTests.post("clock.alarm", "morning", "Wake up again"));
+    note();
+
+    Assert.areEqual("main,main,main,window-2,null", windows.join(","));
+  }
+
+  @TestMethod
   public updatesInPlaceKeepingItsTimeButRefusesAnotherKindAndReportsAMissingOne(): void {
     const { center, published } = NotificationCenterTests.create();
     const id = center.post(NotificationCenterTests.post("clock.sync", null, "Syncing", 0.25));
