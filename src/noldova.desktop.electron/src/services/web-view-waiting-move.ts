@@ -8,11 +8,9 @@
 
 import type { JsonObject } from "@noldova/context.json";
 
-import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { WebViewAskedAction } from "./web-view-asked-action.js";
 
 export class WebViewWaitingMove {
-  private readonly guest: IWebViewContents;
   private readonly ask: WebViewAskedAction;
   private readonly navigation: number;
   private readonly latest: number;
@@ -20,8 +18,7 @@ export class WebViewWaitingMove {
 
   public readonly answer: Promise<JsonObject | null>;
 
-  public constructor(guest: IWebViewContents, ask: WebViewAskedAction, navigation: number, latest: number, answer: Promise<JsonObject | null>) {
-    this.guest = guest;
+  public constructor(ask: WebViewAskedAction, navigation: number, latest: number, answer: Promise<JsonObject | null>) {
     this.ask = ask;
     this.navigation = navigation;
     this.latest = latest;
@@ -32,11 +29,11 @@ export class WebViewWaitingMove {
     void answer.then(end, end);
   }
 
-  public isLike(guest: IWebViewContents, ask: WebViewAskedAction): boolean {
-    return this.guest === guest && this.ask.action === ask.action && this.ask.isPersons === ask.isPersons;
+  public isLike(ask: WebViewAskedAction): boolean {
+    return this.ask.action === ask.action && this.ask.isPersons === ask.isPersons;
   }
 
-  public takes(guest: IWebViewContents, ask: WebViewAskedAction, navigation: number): boolean {
-    return this.isLike(guest, ask) && (ask.number <= this.latest || !this.isOver && this.navigation === navigation && !this.ask.isOvertaken());
+  public takes(ask: WebViewAskedAction, navigation: number): boolean {
+    return this.isLike(ask) && (ask.number <= this.latest || !this.isOver && this.navigation === navigation && !this.ask.isOvertaken());
   }
 }

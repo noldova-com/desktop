@@ -694,22 +694,34 @@ export class WebViewHostTests {
   @TestData("a site takes the file's place", "Started", 1)
   @TestData("the file takes a site's place", "Started", 1)
   @TestData("Stop", "Started", 0)
+  @TestData("Stop of a reload", "Started", 0)
+  @TestData("Stop in a copy", "Started", 0)
   @TestData("the tab closes", null, 0)
   public async checksAgainWhereAMoveGoesWhenItsEntryChangesAsThePageIsLeft(meanwhile: string, kind: string | null, moves: number): Promise<void> {
-    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1", methods: [{ name: "Page.captureScreenshot" }] });
     await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
     const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
     const link = harness.host.deliverLink(1, { address, isStartup: true });
-    const { contents } = await harness.openAsync(null, undefined, undefined, true, null, false, true, { name: "browser.pane", instance: link.instance ?? null });
+    const source = await harness.openAsync(null, undefined, undefined, true, null, false, true, { name: "browser.pane", instance: link.instance ?? null });
     await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
     await harness.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
-    const file = contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
-    if (Object.isUndefined(file))
+    const original = source.contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
+    if (Object.isUndefined(original))
       throw new Error("Expected a file navigation.");
-    contents.show(file);
+    source.contents.show(original);
     const [site, next] = ["https://example.com/", "https://example.com/next"];
-    await harness.host.navigateAsync(1, "browser", "1", site, false, true, false, true);
-    contents.show(site);
+    const action = meanwhile.endsWith("reload") ? WebViewAction.Reload : WebViewAction.Back;
+    if (action === WebViewAction.Back) {
+      await harness.host.navigateAsync(1, "browser", "1", site, false, true, false, true);
+      source.contents.show(site);
+    }
+    const isCopy = meanwhile.endsWith("copy");
+    const view = isCopy ? "2" : "1";
+    const { contents } = isCopy ? await harness.openAsync(null, undefined, undefined, false, "1") : source;
+    if (isCopy) {
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, view, []));
+      await harness.host.navigateAsync(1, "browser", view, site, true, true, false, true);
+    }
     const isFileLater = meanwhile.startsWith("the file");
     if (isFileLater)
       contents.history[0] = next;
@@ -720,9 +732,9 @@ export class WebViewHostTests {
       asked += 1;
       await left.promise;
     };
-    const listMoves = (): readonly string[] => contents.calls.filter(t => t === "back");
+    const listMoves = (): readonly string[] => contents.calls.filter(t => t === "back" || t === "reload");
 
-    const moving = harness.host.actAsync(1, "browser", "1", WebViewAction.Back);
+    const moving = harness.host.actAsync(1, "browser", view, action);
     await Condition.waitAsync(() => asked === 1);
     if (meanwhile.startsWith("a page")) {
       contents.loading = true;
@@ -732,13 +744,13 @@ export class WebViewHostTests {
       Assert.isTrue(await session.receiveAsync(response));
     }
     if (meanwhile.includes("place"))
-      contents.history[0] = isFileLater ? file : next;
-    if (meanwhile === "Stop")
-      await harness.host.actAsync(1, "browser", "1", WebViewAction.Stop);
+      contents.history[0] = isFileLater ? original : next;
+    if (meanwhile.startsWith("Stop"))
+      await harness.host.actAsync(1, "browser", view, WebViewAction.Stop);
     if (meanwhile === "the tab closes")
-      harness.host.close(1, "browser", "1");
+      harness.host.close(1, "browser", view);
     if (meanwhile.endsWith("no longer open"))
-      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]));
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
     left.resolve();
     if (meanwhile.startsWith("a page")) {
       await setImmediate();
@@ -749,6 +761,12 @@ export class WebViewHostTests {
     const answer = await moving;
     Assert.areEqual(kind, Object.isNull(answer) ? null : JsonReader.fromValue(answer).readString("kind"));
     Assert.areEqual(moves, listMoves().length);
+    if (!isCopy)
+      return;
+    const listHolds = (): readonly string[] => contents.debugger.methods().filter(t => t === "Emulation.setFocusEmulationEnabled");
+    Assert.areEqual(0, listHolds().length);
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.Send, view, { method: "Page.captureScreenshot", params: {}, timeoutMilliseconds: 1000 }));
+    Assert.areEqual(1, listHolds().length);
   }
 
   @TestMethod
