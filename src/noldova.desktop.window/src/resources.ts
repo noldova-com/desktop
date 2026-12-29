@@ -85,6 +85,7 @@ export class Resources {
   public static readonly enterKey: string = "Enter";
   public static readonly searchRowSelector: string = "[role=option]";
   public static readonly keyDownEvent: "keydown" = "keydown";
+  public static readonly keyUpEvent: "keyup" = "keyup";
   public static readonly webViewPressField: string = "press";
   public static readonly webViewInPopUpField: string = "isInPopUp";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
@@ -93,6 +94,7 @@ export class Resources {
   public static readonly pressOwnerSelector: string = "[data-press-owner], [data-part-owner], nol-menu";
   public static readonly personPressTimeout: number = 5000;
   public static readonly activatingKeys: readonly string[] = ["Enter", " "];
+  public static readonly spaceKey: string = " ";
   public static readonly functionKeyPattern: RegExp = /^F\d{1,2}$/;
   public static readonly altGraphKey: string = "AltGraph";
   public static readonly inertAttribute: string = "inert";
@@ -811,7 +813,7 @@ export class Resources {
   public static readonly windowFocusEvent: "focus" = "focus";
   public static readonly windowBlurEvent: "blur" = "blur";
   public static readonly pointerDownEvent: string = "pointerdown";
-  public static readonly transientFocusSelector: string = ".cdk-overlay-container, [data-nol-chrome]";
+  public static readonly transientFocusSelector: string = ".cdk-overlay-container, [data-nol-chrome], nol-toolbar, .nol-tab-group-actions, .nol-tab-group-row-end";
   public static readonly textInputTypes: readonly string[] = ["text", "search", "url", "tel", "password", "email", "number"];
   public static readonly editingGroup: string = "desktop.editing";
   public static readonly editCommands: Readonly<Record<EditAction, string>> = {

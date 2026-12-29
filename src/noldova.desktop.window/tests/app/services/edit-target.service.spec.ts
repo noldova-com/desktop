@@ -374,6 +374,23 @@ describe("EditTargetService", () => {
     return errors;
   }
 
+  it("keeps where a paste goes while a menu in another document has the focus or a press", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const frame = document.createElement("iframe");
+    page.host.append(frame);
+    const row = frame.contentDocument?.body.appendChild(document.createElement("button"));
+    const targets: (HTMLElement | null)[] = [];
+    for (const selector of [".field", ".guest"]) {
+      page.find(selector, HTMLElement).focus();
+      for (const event of [new FocusEvent("focusin", { bubbles: true }), new MouseEvent("mousedown", { bubbles: true })])
+        document.body.dispatchEvent(Object.defineProperty(event, "target", { value: row }));
+      targets.push(edits.pasteTarget());
+    }
+
+    expect(row).toBeInstanceOf(HTMLElement);
+    expect(targets).toEqual([page.find(".field", HTMLElement), page.find(".guest", HTMLElement)]);
+  });
+
   it("names the focused editable field or web view as where a paste goes, kept while a menu has the focus, and nothing else", () => {
     const edits = TestBed.inject(EditTargetService);
     const field = page.find(".field", HTMLInputElement);

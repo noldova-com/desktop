@@ -9,6 +9,8 @@
 import { Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
+import { userEvent } from "vitest/browser";
+
 import { ToolbarComponent } from "../../../../src/app/components/toolbar/toolbar.component";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
@@ -19,9 +21,11 @@ import { MenuSection } from "../../../../src/app/models/menu-section";
 import { SubmenuRow } from "../../../../src/app/models/submenu-row";
 import { Toolbar } from "../../../../src/app/models/toolbar";
 import { CommandService } from "../../../../src/app/services/command.service";
+import { EditTargetService } from "../../../../src/app/services/edit-target.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
 import { ToolbarDragService } from "../../../../src/app/services/toolbar-drag.service";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
+import { EditTargetFixture } from "../../../fixtures/edit-target.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 
@@ -127,6 +131,24 @@ describe("ToolbarComponent", () => {
     const toolbar = DomFixture.one(element, "nol-toolbar");
 
     expect([toolbar.getAttribute("data-press-owner"), DomFixture.all(toolbar, "button[data-command]").map(t => t.getAttribute("data-press-owner"))]).toEqual(["", ["notes", "notes", "notes"]]);
+  });
+
+  it("leaves a paste to the field or web view that had the focus when one of its buttons is clicked", async () => {
+    await showAsync(1000);
+    const edits = TestBed.inject(EditTargetService);
+    const page = EditTargetFixture.create();
+    const targets: (HTMLElement | null)[] = [];
+    try {
+      for (const selector of [".field", ".guest"]) {
+        page.find(selector, HTMLElement).focus();
+        await userEvent.click(DomFixture.one(element, "[data-command='notes.newNote']"));
+        targets.push(edits.pasteTarget());
+      }
+      expect(targets).toEqual([page.find(".field", HTMLElement), page.find(".guest", HTMLElement)]);
+    }
+    finally {
+      page.remove();
+    }
   });
 
   it("runs the command of an available item with its arguments, not an unavailable one, and reports a failure", async () => {

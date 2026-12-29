@@ -109,6 +109,36 @@ describe("PersonPressService", () => {
     expect(counted).toEqual([["notes"], [], ["notes"], []]);
   });
 
+  it("counts a held Enter or Space once until its release, though each repeat clicks the button again, and the next press again", async () => {
+    const counted: (readonly string[])[] = [];
+    const clicked = vi.fn(() => counted.push(taken()));
+    one(".notes").addEventListener("click", clicked);
+    one(".notes").focus();
+    await userEvent.keyboard("{Enter>4/}");
+    const clicks = clicked.mock.calls.length;
+    counted.push(taken());
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{ >4/}");
+    await userEvent.click(one(".notes"));
+
+    expect(clicks).toBeGreaterThan(1);
+    expect(counted.map(t => t.join())).toEqual(["notes", ...Array.from({ length: clicks }, () => ""), "notes", "notes", "notes"]);
+  });
+
+  it("finds the owner of a menu, and of its submenu, that stand in another document", () => {
+    const frame = document.createElement("iframe");
+    host.append(frame);
+    const layer = frame.contentDocument;
+    if (layer === null)
+      throw new Error("The frame has no document.");
+    one(".opener").setAttribute("aria-controls", "outer");
+    const menus = document.createElement("div");
+    layer.body.append(menus);
+    menus.innerHTML = `<nol-menu id="outer"><button class="nested" aria-controls="inner"></button></nol-menu><nol-menu id="inner"><button class="inner-row"></button></nol-menu>`;
+
+    expect([".nested", ".inner-row"].map(t => presses.ownerOf(DomFixture.one(menus, t)))).toEqual(["notes", "notes"]);
+  });
+
   it("counts no typed letter, no Enter or Space in a field, no arrow or modifier, and nothing a script raises", async () => {
     one(".field").focus();
     await userEvent.keyboard("a {Enter}{ArrowLeft}{Control}");
@@ -130,6 +160,19 @@ describe("PersonPressService", () => {
     await userEvent.keyboard("{F9}");
 
     expect([kept, shortcut, taken()]).toEqual([["tasks"], ["notes"], ["notes"]]);
+  });
+
+  it("keeps a press while the person types in another module's field, Enter and Space included, and ends it with a click there", async () => {
+    const other = document.createElement("input");
+    one(".tasks").after(other);
+    await userEvent.click(one(".notes"));
+    other.focus();
+    await userEvent.keyboard("a {Enter}");
+    const typed = taken();
+    await userEvent.click(one(".notes"));
+    await userEvent.click(other);
+
+    expect([typed, taken()]).toEqual([["notes"], ["tasks"]]);
   });
 
   it("forgets a press when the person presses elsewhere, and after 5 seconds", async () => {

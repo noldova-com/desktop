@@ -510,9 +510,9 @@ A window part may run `desktop.paste` from its own button, menu row or shortcut,
   - the same on a row of a menu that the part opened with the kit's menu, or that the module added to one of Noldova Desktop's menus;
   - the module's own shortcut: a key that runs its command, a key its pane takes from its web view, or a key with Ctrl or Cmd, or a function key, pressed inside its part.
 - Typing in a field doesn't count, nor does a held key's repeat, a key or click that a script raises, or a press inside a page in a web view.
-  A press anywhere else in the window ends the module's own.
+  A click anywhere else in the window ends the module's own press, and so does a shortcut, a function key, or Enter or Space outside a field; what the person types in a field, Enter and Space included, and a press inside a page in a web view don't.
 - The paste goes into the module's own field or web view that has the focus.
-  A menu or one of Noldova Desktop's own bars doesn't take that focus away; a button in the module's page does, so the part first gives the focus back to its field.
+  A menu, a toolbar, a tab row's buttons, the window's row and the status bar don't take that focus away; a button in the module's page does, so the part first gives the focus back to its field.
   A field in a dialog or palette the part opened can't be pasted into this way.
 - The field gets the same `paste` event as from Ctrl+V or Cmd+V, and a page in a web view its own; the call itself answers `null`, never what the person copied.
 - Otherwise the call rejects, and nothing reads the clipboard.

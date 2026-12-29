@@ -117,7 +117,7 @@ export class EditTargetService {
   private follow(element: EventTarget | null): void {
     if (!(element instanceof HTMLElement))
       return;
-    if (!Object.isNull(element.closest(Resources.transientFocusSelector))) {
+    if (this.isTransient(element)) {
       if (EditTarget.isEditable(element))
         this.focusedElement.set(element);
       return;
@@ -135,9 +135,12 @@ export class EditTargetService {
   }
 
   private leaveWebView(pressed: EventTarget | null): void {
-    if (this.focusedElement()?.localName === Resources.webViewElement && pressed instanceof Element
-      && Object.isNull(pressed.closest(Resources.transientFocusSelector)))
+    if (this.focusedElement()?.localName === Resources.webViewElement && pressed instanceof Element && !this.isTransient(pressed))
       this.focusedElement.set(null);
+  }
+
+  private isTransient(element: Element): boolean {
+    return element.ownerDocument !== this.document || !Object.isNull(element.closest(Resources.transientFocusSelector));
   }
 
   private keep(element: EventTarget | null, next: EventTarget | null): void {

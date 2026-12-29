@@ -88,5 +88,35 @@ test.describe("the layer for menus above a native view", () => {
 
       await expect(field).toHaveValue("@Grace x");
     });
+
+    test("a press on a row of the module's menu in the layer, or of its submenu, pastes into the module's field, by pointer and by key", async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const layer = new WindowLayerFixture(mainProcess);
+      const field = window.locator("[data-fixture-field=notes-mention]");
+      const row = `${menu} button`;
+      const openAsync = async (): Promise<void> => {
+        await field.focus();
+        await expect(async () => {
+          await window.locator("[data-fixture-action=paste-menu]").evaluate(t => (t as HTMLElement).click());
+          expect(await layer.readRowsAsync(row)).toHaveLength(2);
+        }).toPass({ timeout: 20000 });
+        await expect.poll(() => layer.readViewsAsync()).toEqual(["page false", "layer shown true"]);
+      };
+      await mainProcess.application.evaluate(({ clipboard }) => clipboard.writeText("kept "));
+      await expect(field).toBeVisible();
+      await layer.coverAsync({ x: 60, y: 140, width: 1100, height: 300 });
+
+      await openAsync();
+      await layer.pressRowAsync(row, "Paste here");
+      await expect(field).toHaveValue("kept ");
+      await expect.poll(() => layer.readViewsAsync()).toEqual(["page true", "layer hidden false"]);
+      await openAsync();
+      await layer.pressAsync("End");
+      await layer.pressAsync("Right");
+      await expect.poll(() => layer.readRowsAsync(row)).toHaveLength(3);
+      await layer.pressAsync("Enter");
+
+      await expect(field).toHaveValue("kept kept ");
+    });
   });
 });

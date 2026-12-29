@@ -19,15 +19,20 @@ import { Resources } from "../../resources.js";
 @Injectable({ providedIn: "root" })
 export class PersonPressService {
   private readonly document: Document = inject(DOCUMENT);
+  private readonly listening: AbortController = new AbortController();
   private press: PersonPress | null = null;
-  private isClickDue: boolean = false;
+  private clickingKey: string | null = null;
 
   public constructor() {
-    const listening = new AbortController();
-    const options: AddEventListenerOptions = { capture: true, signal: listening.signal };
-    this.document.addEventListener(Resources.clickEvent, event => this.followClick(event), options);
-    this.document.addEventListener(Resources.keyDownEvent, event => this.followKey(event), options);
-    inject(DestroyRef).onDestroy(() => listening.abort());
+    this.follow(this.document);
+    inject(DestroyRef).onDestroy(() => this.listening.abort());
+  }
+
+  public follow(document: Document): void {
+    const options: AddEventListenerOptions = { capture: true, signal: this.listening.signal };
+    document.addEventListener(Resources.clickEvent, event => this.followClick(event), options);
+    document.addEventListener(Resources.keyDownEvent, event => this.followKey(event), options);
+    document.addEventListener(Resources.keyUpEvent, event => this.followRelease(event), options);
   }
 
   public ownerOf(element: Element): string | null {
@@ -37,7 +42,8 @@ export class PersonPressService {
     const owner = near.getAttribute(Resources.pressOwnerAttribute) ?? near.getAttribute(Resources.partOwnerAttribute);
     if (!Object.isNull(owner))
       return owner;
-    const trigger = this.document.querySelector(Resources.formatMenuTrigger(near.id));
+    const selector = Resources.formatMenuTrigger(near.id);
+    const trigger = near.ownerDocument.querySelector(selector) ?? this.document.querySelector(selector);
     return Object.isNull(trigger) || near.contains(trigger) ? null : this.ownerOf(trigger);
   }
 
@@ -58,27 +64,42 @@ export class PersonPressService {
   }
 
   private followClick(event: MouseEvent): void {
-    const isFromKey = event.detail === 0 && this.isClickDue;
-    this.isClickDue = false;
-    if (event.isTrusted && !isFromKey)
-      this.noteOn(event.target);
+    if (!event.isTrusted)
+      return;
+    const isFromKey = event.detail === 0 && !Object.isNull(this.clickingKey);
+    if (this.clickingKey === Resources.spaceKey)
+      this.clickingKey = null;
+    if (!isFromKey)
+      this.noteOn(event);
   }
 
   private followKey(event: KeyboardEvent): void {
-    if (!event.isTrusted || event.repeat || event.isComposing)
+    if (!event.isTrusted || event.isComposing)
       return;
-    const isActivating = Resources.activatingKeys.includes(event.key) && !PersonPressService.isTyping(event.target);
-    this.isClickDue = isActivating;
-    if (isActivating || PersonPressService.isShortcut(event))
-      this.noteOn(event.target);
+    const isActivating = Resources.activatingKeys.includes(event.key);
+    if (isActivating)
+      this.clickingKey = event.key;
+    if (!event.repeat && (isActivating && !PersonPressService.isTyping(event) || PersonPressService.isShortcut(event)))
+      this.noteOn(event);
   }
 
-  private noteOn(target: EventTarget | null): void {
-    this.note(target instanceof Element ? this.ownerOf(target) : null);
+  private followRelease(event: KeyboardEvent): void {
+    if (event.isTrusted && event.key === this.clickingKey && (event.key !== Resources.spaceKey || PersonPressService.isTyping(event)))
+      this.clickingKey = null;
   }
 
-  private static isTyping(target: EventTarget | null): boolean {
-    return target instanceof HTMLElement && EditTarget.isEditable(target);
+  private noteOn(event: Event): void {
+    const element = PersonPressService.elementOf(event);
+    this.note(Object.isNull(element) ? null : this.ownerOf(element));
+  }
+
+  private static elementOf(event: Event): Element | null {
+    return event.composedPath().find(t => t instanceof Element) ?? null;
+  }
+
+  private static isTyping(event: KeyboardEvent): boolean {
+    const element = PersonPressService.elementOf(event);
+    return element instanceof HTMLElement && EditTarget.isEditable(element);
   }
 
   private static isShortcut(event: KeyboardEvent): boolean {

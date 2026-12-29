@@ -11,6 +11,7 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonObject } from "@noldova/context.json";
 
 import { OverlayLayerService } from "../../../src/app/services/overlay-layer.service";
+import { PersonPressService } from "../../../src/app/services/person-press.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
 describe("OverlayLayerService", () => {
@@ -83,6 +84,18 @@ describe("OverlayLayerService", () => {
     expect(covered.map(t => [t.left, t.top, t.right, t.bottom])).toEqual([[0, 0, Infinity, Infinity]]);
     expect(service.areas()).toBe(covered);
     await vi.waitFor(() => expect(service.show(new DOMRectReadOnly(300, 40, 100, 100), true)).not.toBeNull());
+  });
+
+  it("has the person's presses followed in the layer, once", () => {
+    const follow = vi.spyOn(TestBed.inject(PersonPressService), "follow");
+    TestBed.inject(OverlayLayerService);
+    const before = follow.mock.calls.length;
+
+    bridge.cover(area);
+    bridge.cover(area);
+
+    expect([before, follow.mock.calls.length]).toEqual([0, 1]);
+    expect(follow.mock.calls[0]?.[0]).toBe(layer);
   });
 
   it("leaves menus in the page and logs it once when the layer can't be opened", () => {
