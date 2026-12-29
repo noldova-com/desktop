@@ -14,7 +14,7 @@ import timers from "node:timers/promises";
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
-import { NpmStall } from "../../models/processes/npm-stall.ts";
+import { NpmAttempt } from "../../models/processes/npm-attempt.ts";
 import type { ProcessResult } from "../../models/processes/process-result.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
@@ -35,19 +35,35 @@ export class NpmCommand {
     return this.runner.captureAsync(process.execPath, [this.locate(), ...npmArguments], directory, Resources.npmCommandTimeout);
   }
 
+  public async ciAsync(npmArguments: readonly string[], directory: string, output: Writable, now: () => number = Date.now): Promise<ProcessResult> {
+    const npm = this.locate();
+    const start = now();
+    let last = await this.captureLoggedAsync(npm, npmArguments, directory, Resources.npmCommandTimeout);
+    for (const pause of Resources.npmCiRetryPauses) {
+      if (!last.isRetriable)
+        return last.result;
+      if (now() - start + pause > Resources.npmCiRetryLimit) {
+        output.write(Resources.npmCiOutOfTime);
+        return last.result;
+      }
+      output.write(Resources.formatNpmCiRetried(pause));
+      await timers.setTimeout(pause);
+      last = await this.captureLoggedAsync(npm, npmArguments, directory, Resources.npmCommandTimeout);
+    }
+    return last.result;
+  }
+
   public async installAsync(npmArguments: readonly string[], directory: string, operation: string, output: Writable,
     pause: number = Resources.npmInstallRetryPause): Promise<ProcessResult> {
     const npm = this.locate();
     let timeouts = 0;
     for (let attempt = 1; ; attempt++) {
       const isLast = attempt === Resources.npmInstallAttempts;
-      const logs = await FolderCreation.createTemporaryAsync(Resources.npmLogsPrefix);
       let isTimedOut = false;
       try {
-        const result = await this.runner.captureAsync(process.execPath, [npm, ...npmArguments, ...Resources.npmInstallFetchArguments], directory, Resources.npmInstallAttemptTimeout,
-          { ...process.env, [Resources.npmLogsVariable]: logs });
-        if (result.isSuccessful || isLast || !NpmStall.isRetriable(await NpmCommand.readLogsAsync(logs)))
-          return result;
+        const last = await this.captureLoggedAsync(npm, [...npmArguments, ...Resources.npmInstallFetchArguments], directory, Resources.npmInstallAttemptTimeout);
+        if (isLast || !last.isRetriable)
+          return last.result;
       }
       catch (error) {
         if (!(error instanceof ProcessTimeoutException))
@@ -57,11 +73,19 @@ export class NpmCommand {
           throw new BuildException(Resources.formatNpmInstallTimedOut(operation, timeouts), new ExceptionOptions(error));
         isTimedOut = true;
       }
-      finally {
-        await rm(logs, { recursive: true, force: true });
-      }
       output.write(Resources.formatNpmInstallRetried(operation, isTimedOut, pause));
       await timers.setTimeout(pause);
+    }
+  }
+
+  private async captureLoggedAsync(npm: string, npmArguments: readonly string[], directory: string, timeout: number): Promise<NpmAttempt> {
+    const logs = await FolderCreation.createTemporaryAsync(Resources.npmLogsPrefix);
+    try {
+      const result = await this.runner.captureAsync(process.execPath, [npm, ...npmArguments], directory, timeout, { ...process.env, [Resources.npmLogsVariable]: logs });
+      return new NpmAttempt(result, await NpmCommand.readLogsAsync(logs));
+    }
+    finally {
+      await rm(logs, { recursive: true, force: true });
     }
   }
 

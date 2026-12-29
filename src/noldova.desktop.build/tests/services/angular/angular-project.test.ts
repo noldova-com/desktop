@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, symlink } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 
@@ -285,6 +285,26 @@ export class AngularProjectTests {
 
     Assert.areEqual("\"npm ci\" in the app failed with exit code 1: npm ERR! broken", error.message);
     Assert.isFalse(existsSync(path.join(tree.path, ...AngularProjectTests.RECORD.split("/"))));
+  }
+
+  @TestMethod
+  public async installsAgainAfterADroppedConnectionAndRecordsTheInstall(): Promise<void> {
+    await using tree = await AngularProjectTests.createTreeAsync({ [AngularProjectTests.CLI]: String.empty }, false);
+    const answers = AngularProjectTests.answer();
+    let attempts = 0;
+    const runner: ScriptedRunnerFixture = new ScriptedRunnerFixture(async (command, commandArguments) => {
+      if (commandArguments[1] !== "ci" || ++attempts > 1)
+        return answers(command, commandArguments);
+      await writeFile(path.join(runner.environments.at(-1)?.["npm_config_logs_dir"] ?? String.empty, "debug-0.log"), "8 error code ECONNRESET\n9 error syscall read\n");
+      return new ProcessResult(152, String.empty, "npm error code ECONNRESET\n");
+    });
+    const project = AngularProjectTests.create(tree, runner);
+
+    const output = await AngularProjectTests.collectAsync(t => PausedTimersFixture.withoutPausesAsync(() => project.installAsync(t), AngularProjectTests.PAUSE));
+
+    Assert.areEqual(Resources.angularInstalling + Resources.formatNpmCiRetried(5_000) + Resources.angularNoBrowser, output);
+    Assert.areEqual(2, runner.captured.filter(t => t.endsWith(AngularProjectTests.CI)).length);
+    Assert.isTrue(existsSync(path.join(tree.path, ...AngularProjectTests.RECORD.split("/"))));
   }
 
   @TestMethod

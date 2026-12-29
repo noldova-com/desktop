@@ -19,6 +19,7 @@ import { Resources } from "../../../src/resources.js";
 import { NpmCommand } from "../../../src/services/toolchain/npm-command.js";
 import { RecordingRunnerFixture } from "../../fixtures/recording-runner.fixture.js";
 import { NpmAnswer } from "../../fixtures/npm-answer.fixture.js";
+import { PausedTimersFixture } from "../../fixtures/paused-timers.fixture.js";
 import { NpmInstallRunFixture } from "../../fixtures/npm-install-run.fixture.js";
 import { ScriptedNpmRunnerFixture } from "../../fixtures/scripted-npm-runner.fixture.js";
 import { TemporaryFolderRunnerFixture } from "../../fixtures/temporary-folder-runner.fixture.js";
@@ -151,8 +152,66 @@ export class NpmCommandTests {
     Assert.areEqual(String.empty, output);
   }
 
+  @TestMethod
+  public async runsNpmCiOnceAndSaysNothingWhenItInstalls(): Promise<void> {
+    const { runner, output, result } = await NpmCommandTests.ciAsync([NpmAnswer.Done]);
+
+    Assert.areEqual(0, result.exitCode);
+    Assert.areEqual(String.empty, output);
+    Assert.areEqual(["/tools/npm-cli.js", "ci", "--no-audit", "/app", String(Resources.npmCommandTimeout)].join("|"), runner.calls.map(t => t.join("|")).join());
+    Assert.isFalse(runner.logFolders.some(t => t.length === 0 || existsSync(t)), runner.logFolders.join());
+  }
+
+  @TestMethod
+  public async runsNpmCiAgainAfterEachNetworkFailureAndSaysSo(): Promise<void> {
+    const { runner, output, result } = await NpmCommandTests.ciAsync([NpmAnswer.Stalled, NpmAnswer.Unresolved, NpmAnswer.Stalled, NpmAnswer.Done]);
+
+    Assert.areEqual(0, result.exitCode);
+    Assert.areEqual(4, runner.calls.length);
+    Assert.areEqual([5, 30, 60].map(t => `npm ci stopped on a network failure npm doesn't retry, so it runs again in ${t} seconds.\n`).join(String.empty), output);
+    Assert.isFalse(runner.logFolders.some(t => t.length === 0 || existsSync(t)), runner.logFolders.join());
+  }
+
+  @TestMethod
+  public async givesTheFourthRunsFailureOfNpmCiAndRunsNoFifth(): Promise<void> {
+    const { runner, result } = await NpmCommandTests.ciAsync([NpmAnswer.Stalled, NpmAnswer.Stalled, NpmAnswer.Stalled, NpmAnswer.Unresolved, NpmAnswer.Done]);
+
+    Assert.areEqual("npm error code ENOTFOUND", result.errorOutput);
+    Assert.areEqual(4, runner.calls.length);
+  }
+
+  @TestMethod
+  public async givesNpmCisFailureAtOnceOnAnyOtherError(): Promise<void> {
+    const { runner, output, result } = await NpmCommandTests.ciAsync([NpmAnswer.Failed, NpmAnswer.Done]);
+
+    Assert.areEqual("npm error code E404", result.errorOutput);
+    Assert.areEqual(1, runner.calls.length);
+    Assert.areEqual(String.empty, output);
+  }
+
+  @TestMethod
+  public async runsNpmCiNoMoreOnceTheNextRunWouldStartMoreThanTenMinutesAfterTheFirst(): Promise<void> {
+    const { runner, output, result } = await NpmCommandTests.ciAsync([NpmAnswer.Stalled, NpmAnswer.Stalled, NpmAnswer.Done], [0, 595_000, 595_001]);
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.areEqual(2, runner.calls.length);
+    Assert.areEqual("npm ci stopped on a network failure npm doesn't retry, so it runs again in 5 seconds.\n"
+      + "npm ci stopped on a network failure npm doesn't retry, and another run would start more than 10 minutes after the first, so the install fails.\n", output);
+  }
+
   private static create(runner: ScriptedNpmRunnerFixture): NpmCommand {
     return new NpmCommand(runner, { npm_execpath: "/tools/npm-cli.js" });
+  }
+
+  private static async ciAsync(answers: readonly NpmAnswer[], times: readonly number[] = [0]): Promise<NpmInstallRunFixture> {
+    const runner = new ScriptedNpmRunnerFixture(answers);
+    const stream = new PassThrough();
+    const chunks: string[] = [];
+    stream.on("data", (t: Buffer) => chunks.push(t.toString("utf8")));
+    let reads = 0;
+    const now = (): number => times[Math.min(reads++, times.length - 1)] ?? 0;
+    const result = await PausedTimersFixture.withoutPausesAsync(() => NpmCommandTests.create(runner).ciAsync(["ci", "--no-audit"], "/app", stream, now), Resources.npmCiRetryLimit);
+    return new NpmInstallRunFixture(runner, chunks.join(String.empty), result);
   }
 
   private static async installAsync(answers: readonly NpmAnswer[]): Promise<NpmInstallRunFixture> {

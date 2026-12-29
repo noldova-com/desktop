@@ -59,7 +59,7 @@ export class AngularProject {
         output.write(Resources.angularAlreadyInstalled);
       else {
         output.write(Resources.angularInstalling);
-        const result = await this.npm.runAsync(Resources.angularInstallArguments, this.root);
+        const result = await this.npm.ciAsync(Resources.angularInstallArguments, this.root, output);
         if (!result.isSuccessful)
           throw new BuildException(Resources.formatAngularInstallFailed(result.exitCode, result.errorOutput));
       }
