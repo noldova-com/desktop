@@ -2963,6 +2963,31 @@ describe("WindowPartHostService", () => {
       expect([answers, seen]).toEqual([[[null, []], true, [paste, []], true], [field]]);
     });
 
+    it("leaves the focus in the field the person moved to when its own was locked meanwhile, and is refused when that is locked as it takes the focus", async () => {
+      const other = DomFixture.present(field.parentElement).appendChild(document.createElement("input"));
+      const rich = DomFixture.present(field.parentElement).appendChild(document.createElement("div"));
+      rich.contentEditable = "true";
+      rich.tabIndex = 0;
+      const answers: unknown[] = [];
+      for (const [element, lock] of [[field, () => field.readOnly = true], [rich, () => rich.contentEditable = "false"]] as const) {
+        await userEvent.click(buttonOf("notes"));
+        element.focus();
+        const pasted = pasteAsync();
+        other.focus();
+        lock();
+        answers.push([await pasted, document.activeElement === other]);
+      }
+      field.readOnly = false;
+      await userEvent.click(buttonOf("notes"));
+      field.focus();
+      const pasted = pasteAsync();
+      other.focus();
+      field.addEventListener("focus", () => field.readOnly = true);
+      answers.push([await pasted, field.readOnly]);
+
+      expect(answers).toEqual(Array.from({ length: 3 }, () => [[paste, []], true]));
+    });
+
     it("is refused while its focused field is locked, and the press stays for the moment the field can be written to", async () => {
       await userEvent.click(buttonOf("notes"));
       field.focus();

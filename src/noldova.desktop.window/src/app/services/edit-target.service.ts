@@ -122,7 +122,7 @@ export class EditTargetService {
 
   public async runInFieldAsync(field: EditTarget, runAsync: () => Promise<boolean>): Promise<boolean> {
     await new Promise(resolve => setTimeout(resolve));
-    return field.element.isConnected && field.restore(this.document) && field.isWritable && await runAsync();
+    return field.element.isConnected && field.isWritable && field.restore(this.document) && field.isWritable && await runAsync();
   }
 
   private follow(element: EventTarget | null): void {
