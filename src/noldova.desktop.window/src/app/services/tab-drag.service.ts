@@ -115,16 +115,16 @@ export class TabDragService {
     const icon = element.closest<HTMLElement>(Resources.dropBeforeSelector);
     if (!Object.isNull(icon))
       return this.iconTargetAt(tab, icon, x, y);
-    return Object.isNull(group) || !isOverRow ? null : this.rowTargetAt(tab, element, group, x);
+    return Object.isNull(group) || !isOverRow ? null : this.rowTargetAt(tab, element, group, x, y);
   }
 
   private iconTargetAt(tab: Tab, icon: HTMLElement, x: number, y: number): DropTarget | null {
     const bounds = icon.getBoundingClientRect();
-    const isBefore = icon.dataset[Resources.dropAxisData] === Resources.verticalOrientation ? y < bounds.top + bounds.height / 2 : !this.isAfter(icon, x);
+    const isBefore = icon.dataset[Resources.dropAxisData] === Resources.verticalOrientation ? y < bounds.top + bounds.height / 2 : !this.isAfter(icon, x, y);
     const encoded = String(icon.dataset[isBefore ? Resources.dropBeforeData : Resources.dropAfterData]);
     const separator = encoded.indexOf(Resources.dropTargetSeparator);
     const group = this.groupOf(Number(encoded.slice(0, separator)));
-    return Object.isNull(group) || !group.accepts(tab) ? null : new TabDropTarget(group.id, Number(encoded.slice(separator + 1)));
+    return Object.isNull(group) || !this.layout.layout().takes(tab, group) ? null : new TabDropTarget(group.id, Number(encoded.slice(separator + 1)));
   }
 
   private dockingTargetAt(tab: Tab, element: Element, group: TabGroup | null): DropTarget | null {
@@ -134,23 +134,25 @@ export class TabDragService {
       return new SideDropTarget(side, Object.values(BottomDockSpan).find(t => t === sideGuide?.dataset[Resources.dropSpanData]) ?? null);
     const plate = element.closest(Resources.dropPlateSelector);
     const guide = element.closest<HTMLElement>(Resources.directionSelector);
-    if (Object.isNull(plate) || Object.isNull(guide) || Object.isNull(group) || !group.accepts(tab))
+    if (Object.isNull(plate) || Object.isNull(guide) || Object.isNull(group) || !this.layout.layout().takes(tab, group))
       return null;
     const edge = Object.values(PanelEdge).find(t => t === guide.dataset[Resources.directionData]);
     return Object.isUndefined(edge) ? new GroupDropTarget(group.id) : new SplitDropTarget(group.id, edge);
   }
 
-  private rowTargetAt(tab: Tab, element: Element, group: TabGroup, x: number): DropTarget | null {
-    if (!group.accepts(tab))
+  private rowTargetAt(tab: Tab, element: Element, group: TabGroup, x: number, y: number): DropTarget | null {
+    if (!this.layout.layout().takes(tab, group))
       return null;
     const marker = element.closest<HTMLElement>(Resources.tabIndexSelector);
     if (Object.isNull(marker))
       return new TabDropTarget(group.id, group.tabs.length);
-    return new TabDropTarget(group.id, Number(marker.dataset[Resources.tabIndexData]) + (this.isAfter(marker, x) ? 1 : 0));
+    return new TabDropTarget(group.id, Number(marker.dataset[Resources.tabIndexData]) + (this.isAfter(marker, x, y) ? 1 : 0));
   }
 
-  private isAfter(marker: HTMLElement, x: number): boolean {
+  private isAfter(marker: HTMLElement, x: number, y: number): boolean {
     const bounds = marker.getBoundingClientRect();
+    if (marker.closest<HTMLElement>(Resources.dropTabsSelector)?.dataset[Resources.dropAxisData] === Resources.verticalOrientation)
+      return y > bounds.top + bounds.height / 2;
     const isRight = x > bounds.left + bounds.width / 2;
     return getComputedStyle(marker).direction === Resources.rightToLeft ? !isRight : isRight;
   }

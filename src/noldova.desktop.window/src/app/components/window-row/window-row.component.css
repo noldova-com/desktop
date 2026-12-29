@@ -299,3 +299,21 @@
 :host(.nol-window-row-browser-tabs) .nol-window-row-search {
   display: none;
 }
+
+:host(.nol-window-row-over-list) {
+  background-color: transparent;
+  pointer-events: none;
+}
+
+:host(.nol-window-row-over-list) > * {
+  pointer-events: auto;
+}
+
+:host(.nol-window-row-over-list) :is(.nol-window-row-tabs, .nol-window-row-search) {
+  display: none;
+}
+
+:host(.nol-window-row-over-list) .nol-window-row-middle {
+  flex: 1;
+  pointer-events: none;
+}

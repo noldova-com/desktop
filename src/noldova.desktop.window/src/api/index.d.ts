@@ -905,6 +905,15 @@ export interface IDocumentContributionOptions {
   readonly showsWorkDot?: boolean;
 
   /**
+   * Whether the document draws a row of its own at its top that takes the
+   * place of the window's row while the person has the tabs at the side; the
+   * row leaves `--nol-document-row-start` and `--nol-document-row-end` free
+   * for the window's buttons. False when left out, when the document starts
+   * below the window's row.
+   */
+  readonly drawsWindowRow?: boolean;
+
+  /**
    * The width, in rem, the document would like the document area to have
    * while its tab is the active tab of the active document group, a finite
    * number greater than 0, such as 60 for a screen with wide tables; the
@@ -5624,6 +5633,12 @@ export declare class DocumentContribution {
    * {@link IDocumentContributionOptions.showsWorkDot} describes it.
    */
   public readonly showsWorkDot: boolean;
+
+  /**
+   * Whether the document draws the window's row, as
+   * {@link IDocumentContributionOptions.drawsWindowRow} describes it.
+   */
+  public readonly drawsWindowRow: boolean;
 
   /**
    * The width, in rem, the document would like the document area to have,

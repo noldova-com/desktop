@@ -131,6 +131,8 @@ export class WindowFactory {
     if (material !== (this.materials.get(window) ?? WindowMaterial.Solid))
       this.changeMaterial(window, material);
     this.grounds.get(window)?.paint(appearance.background, isClear);
+    if (this.settings.isMac)
+      window.setWindowButtonPosition?.({ x: Resources.trafficLightPosition.x, y: Math.round((appearance.titleBarHeight - Resources.trafficLightHeight) / 2) });
     if (this.isWindows)
       window.setTitleBarOverlay({ color: appearance.titleBar, symbolColor: appearance.titleBarText, height: appearance.titleBarHeight });
   }

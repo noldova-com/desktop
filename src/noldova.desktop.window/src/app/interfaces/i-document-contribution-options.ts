@@ -12,6 +12,7 @@ export interface IDocumentContributionOptions {
   readonly tabRowPlace?: string;
   readonly isRenamable?: boolean;
   readonly showsWorkDot?: boolean;
+  readonly drawsWindowRow?: boolean;
   readonly preferredWidth?: number;
   readonly loadWhenNone?: () => Promise<Type<unknown>>;
 }

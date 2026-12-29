@@ -52,6 +52,11 @@ describe("DocumentContribution", () => {
     expect([plain.showsWorkDot, dotted.showsWorkDot]).toEqual([false, true]);
   });
 
+  it("draws the window's row only when its options say so", () => {
+    expect([new DocumentContribution("browser.page", load).drawsWindowRow, new DocumentContribution("browser.page", load, undefined, { drawsWindowRow: true }).drawsWindowRow])
+      .toEqual([false, true]);
+  });
+
   it("keeps the preferred width it declares, and none when it declares none", () => {
     expect([new DocumentContribution("git.history", load).preferredWidth, new DocumentContribution("git.history", load, undefined, { preferredWidth: 60 }).preferredWidth])
       .toEqual([null, 60]);

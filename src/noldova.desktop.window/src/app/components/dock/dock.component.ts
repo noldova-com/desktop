@@ -16,6 +16,7 @@ import {
 
 import { Resources } from "../../../resources.js";
 import { DockSide } from "../../enums/dock-side.js";
+import { PanelEdge } from "../../enums/panel-edge.js";
 import { Bounds } from "../../models/layout/bounds.js";
 import type { Dock } from "../../models/layout/dock.js";
 import type { LayoutNode } from "../../models/layout/layout.node.js";
@@ -29,11 +30,13 @@ import { TabDragService } from "../../services/tab-drag.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
+import { TabListComponent } from "../tab-list/tab-list.component.js";
+import { ShellViews } from "../../models/shell-views.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 
 @Component({
   selector: "nol-dock",
-  imports: [ContextMenuTriggerDirective, IconButtonComponent, PanelCardComponent, PlaceMenuComponent, SashComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective, ViewBadgeComponent],
+  imports: [ContextMenuTriggerDirective, IconButtonComponent, PanelCardComponent, PlaceMenuComponent, SashComponent, TabListComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective, ViewBadgeComponent],
   templateUrl: "./dock.component.html",
   styleUrl: "./dock.component.css",
   host: {
@@ -90,8 +93,25 @@ export class DockComponent {
     }));
   }
 
+  protected isTabList(tab: Tab): boolean {
+    return this.documentTabs.foldedSide() === this.side() && tab.equals(ShellViews.tabsTab);
+  }
+
+  protected isAtWindowTop(box: Bounds): boolean {
+    return this.documentTabs.isAtWindowTop(box);
+  }
+
+  protected isTopTaken(box: Bounds): boolean {
+    return this.documentTabs.isTopTaken(box);
+  }
+
   protected edgesOf(strip: Bounds): string | null {
-    return Resources.formatEdges(this.documentTabs.edgesOf(strip));
+    return Resources.formatEdges(this.documentTabs.edgesOf(strip).filter(t => t !== PanelEdge.Top || !this.isTopTaken(strip)));
+  }
+
+  protected cornerOf(strip: Bounds): Bounds {
+    const { gap } = this.layout.geometry().metrics;
+    return new Bounds(this.side() === DockSide.Right ? strip.x - gap : strip.x, strip.y, strip.width + gap, 0);
   }
 
   protected encode(target: TabDropTarget): string {

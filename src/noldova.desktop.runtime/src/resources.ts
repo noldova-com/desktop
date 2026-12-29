@@ -951,6 +951,7 @@ export class Resources {
   public static readonly rightDockStyleSetting: string = "rightDockStyle";
   public static readonly previewTabsSetting: string = "previewTabs";
   public static readonly menuBarSetting: string = "menuBar";
+  public static readonly tabsSideSetting: string = "tabsSide";
   public static readonly viewPanelsSetting: string = "viewPanels";
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
@@ -1133,6 +1134,10 @@ export class Resources {
   public static readonly previewTabsDescription: string = "Open a document as a preview tab that the next preview replaces until it is kept. Off opens every document as an ordinary tab.";
   public static readonly dockStyleOptions: readonly SettingOption[] = [new SettingOption("Tabs", "Tabs"), new SettingOption("Icons", "Icons")];
   public static readonly defaultDockStyle: string = "Tabs";
+  public static readonly tabsSideTitle: string = "Tabs";
+  public static readonly tabsSideDescription: string = "Where the window shows its tabs. In a panel at the side, more of them fit and their names stay readable. Closing the panel puts them back on top.";
+  public static readonly tabsSideOptions: readonly SettingOption[] = [new SettingOption("Top", "On top"), new SettingOption("Panel", "In a panel")];
+  public static readonly defaultTabsSide: string = "Top";
   public static readonly menuBarTitle: string = "Menus";
   public static readonly menuBarDescription: string = "On Windows and Linux, show the menus as a bar in the window row, as a menu button, or not at all. A menu bar that does not fit the window row folds into the menu button. macOS keeps its menu bar.";
   public static readonly menuBarOptions: readonly SettingOption[] = [new SettingOption("Inline", "Menu bar"), new SettingOption("Button", "Menu button"), new SettingOption("Hidden", "Hidden")];

@@ -33,6 +33,8 @@ export abstract class Tab {
 
   public abstract get leadsSpinner(): boolean;
 
+  public abstract get staysInDock(): boolean;
+
   public static isName(name: string): boolean {
     return Resources.contributionNamePattern.test(name);
   }

@@ -21,6 +21,7 @@ export class DocumentContribution {
   public readonly tabRowPlace: string | null;
   public readonly isRenamable: boolean;
   public readonly showsWorkDot: boolean;
+  public readonly drawsWindowRow: boolean;
   public readonly preferredWidth: number | null;
   public readonly loadWhenNone: (() => Promise<Type<unknown>>) | null;
 
@@ -38,6 +39,7 @@ export class DocumentContribution {
     this.tabRowPlace = options.tabRowPlace ?? null;
     this.isRenamable = options.isRenamable === true;
     this.showsWorkDot = options.showsWorkDot === true;
+    this.drawsWindowRow = options.drawsWindowRow === true;
     this.preferredWidth = options.preferredWidth ?? null;
     this.loadWhenNone = options.loadWhenNone ?? null;
   }

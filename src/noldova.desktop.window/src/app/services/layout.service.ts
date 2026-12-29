@@ -60,6 +60,7 @@ export class LayoutService {
   private readonly metrics: WritableSignal<LayoutMetrics | null> = signal(null);
   private readonly currentGroupId: WritableSignal<number | null> = signal(null);
   private readonly isLoadedState: WritableSignal<boolean> = signal(false);
+  private readonly isReadyState: WritableSignal<boolean> = signal(false);
   private readonly revealedState: WritableSignal<TabReveal | null> = signal(null);
   private readonly hiddenState: WritableSignal<Tab | null> = signal(null);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -71,6 +72,7 @@ export class LayoutService {
   private writing: Promise<void> = Promise.resolve();
   private readonly kept: WritableSignal<DockSide | null> = signal(null);
   private readonly changeListeners: Set<(from: Layout, to: Layout) => void> = new Set();
+  private readonly closeListeners: Set<(tabs: readonly Tab[]) => void> = new Set();
   private readonly titles: Signal<ReadonlyMap<string, string>> = computed(() => {
     const titles = new Map<string, string>();
     for (const tab of this.layoutState().groups.flatMap(t => t.tabs)) {
@@ -87,6 +89,7 @@ export class LayoutService {
 
   public readonly layout: Signal<Layout> = this.layoutState.asReadonly();
   public readonly isLoaded: Signal<boolean> = this.isLoadedState.asReadonly();
+  public readonly isReady: Signal<boolean> = this.isReadyState.asReadonly();
   public readonly revealed: Signal<TabReveal | null> = this.revealedState.asReadonly();
   public readonly registry: Signal<ViewRegistry> = this.registryState.asReadonly();
   public readonly hidden: Signal<Tab | null> = this.hiddenState.asReadonly();
@@ -167,6 +170,7 @@ export class LayoutService {
     this.restoreTitles(layout, read?.[1] ?? new Map());
     this.savedTitles = this.titles();
     this.isLoadedState.set(!Object.isNull(read));
+    this.isReadyState.set(true);
     return !Object.isNull(read);
   }
 
@@ -210,7 +214,7 @@ export class LayoutService {
 
   public openInCurrentGroup(tab: Tab): void {
     const current = this.currentGroup();
-    const group = current.accepts(tab) ? current : this.available().documents;
+    const group = this.available().takes(tab, current) ? current : this.available().documents;
     this.place(tab, new TabDropTarget(group.id, group.tabs.length));
     this.activate(tab);
   }
@@ -218,6 +222,11 @@ export class LayoutService {
   public onChange(listener: (from: Layout, to: Layout) => void): () => void {
     this.changeListeners.add(listener);
     return () => this.changeListeners.delete(listener);
+  }
+
+  public onClosed(listener: (tabs: readonly Tab[]) => void): () => void {
+    this.closeListeners.add(listener);
+    return () => this.closeListeners.delete(listener);
   }
 
   public hide(tab: Tab | null): void {
@@ -262,6 +271,8 @@ export class LayoutService {
   public closeTabs(tabs: readonly Tab[]): void {
     this.update(tabs.reduce((layout, t) => layout.close(t), this.layoutState()));
     this.labels.dropLooks(t => tabs.some(u => u.equals(t)));
+    for (const listener of [...this.closeListeners])
+      listener(tabs);
   }
 
   public toggleDock(side: DockSide): void {

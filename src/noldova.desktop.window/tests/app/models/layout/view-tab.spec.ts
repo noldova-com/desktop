@@ -7,6 +7,7 @@
  */
 
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
+import { ShellViews } from "../../../../src/app/models/shell-views";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 
 describe("ViewTab", () => {
@@ -19,6 +20,10 @@ describe("ViewTab", () => {
     expect(new ViewTab("files.tree").isAvailable(registry)).toBe(true);
     expect(new ViewTab("notes.note").isAvailable(registry)).toBe(false);
     expect(new ViewTab("gone.view").isAvailable(registry)).toBe(false);
+  });
+
+  it("may stand among the pages, but for the list of the tabs, which stays in a dock", () => {
+    expect([new ViewTab("files.tree").staysInDock, ShellViews.tabsTab.staysInDock]).toEqual([false, true]);
   });
 
   it("writes its name and any instance", () => {

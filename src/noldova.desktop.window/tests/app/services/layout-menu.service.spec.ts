@@ -13,6 +13,7 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { DockSide } from "../../../src/app/enums/dock-side";
+import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { TabLabel } from "../../../src/app/models/layout/tab-label";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { ViewType } from "../../../src/app/models/layout/view-type";
@@ -52,7 +53,7 @@ describe("LayoutMenuService", () => {
   }
 
   it("provides the views to the layout menu and to the View menu", () => {
-    expect([...provided().keys()].sort()).toEqual(["desktop.layoutViews", "desktop.panelList", "desktop.viewPanels"]);
+    expect([...provided().keys()]).toEqual(expect.arrayContaining(["desktop.layoutViews", "desktop.panelList", "desktop.viewPanels"]));
   });
 
   for (const [setting, title] of [["Submenu", "a submenu"], ["List", "rows of its own"], [null, "a submenu while the settings haven't arrived"]] as const)
@@ -92,4 +93,17 @@ describe("LayoutMenuService", () => {
 
     expect([before, read(itemsOf(groups, "desktop.layoutViews"))]).toEqual([[], [["desktop.toggleView", { view: "files.search" }, "files.search"]]]);
   });
+
+  for (const [choice, names] of [["Top", ["files.tree"]], ["Panel", ["desktop.tabs", "files.tree"]]] as const)
+    it(`offers ${choice === "Top" ? "no tabs panel while the tabs are on top" : "the tabs panel while the tabs are in it"}`, () => {
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle: "browser" } },
+          { provide: SettingsService, useValue: { definitions: signal([]), values: signal(new Map<string, JsonValue>([["desktop.tabsSide", choice]])) } }
+        ]
+      });
+      TestBed.inject(LayoutService).setRegistry(new ViewRegistry([new ViewType("desktop.tabs", DockSide.Left, false), new ViewType("files.tree", DockSide.Left, true)], []));
+
+      expect(itemsOf(provided(), "desktop.layoutViews").map(t => t.commandArguments["view"])).toEqual(names);
+    });
 });

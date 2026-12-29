@@ -65,6 +65,8 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-browser-tabs]": "documentTabs.isBrowserStyle",
     "[class.nol-window-row-split-tabs]": "documentTabs.segments().length > 1",
     "[class.nol-window-row-holding-tabs]": "isHoldingTabs()",
+    "[class.nol-window-row-over-list]": "documentTabs.isRowShared()",
+    "[style.--nol-window-row-ground]": "ground()",
     "[class.nol-window-row-under-pane]": "panes.isOpen()",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
@@ -91,6 +93,7 @@ export class WindowRowComponent {
   private readonly nameRoom: WritableSignal<number | null> = signal(null);
   private readonly heldTabsWidth: WritableSignal<number | null> = signal(null);
   private readonly tabsStart: WritableSignal<number> = signal(0);
+  private readonly rowHeight: WritableSignal<number> = signal(0);
   private readonly fontLoads: WritableSignal<number> = signal(0);
   private readonly fullScreenValue: WritableSignal<boolean> = signal(false);
   private readonly bar: Signal<ElementRef<HTMLElement> | undefined> = viewChild("bar", { read: ElementRef });
@@ -125,6 +128,8 @@ export class WindowRowComponent {
   };
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly ground: Signal<string | null> = computed(() =>
+    !this.documentTabs.isRowShared() ? null : this.documentTabs.documentsEnd() > 0 ? Resources.windowGround : Resources.panelGround);
   protected readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
   protected readonly hasLeftDock: boolean = this.titleBar.leftDock ?? true;
   protected readonly hasNavigation: boolean = this.titleBar.navigation ?? true;
@@ -195,12 +200,15 @@ export class WindowRowComponent {
     afterNextRender(() => {
       this.leaving.observe(this.overlays.getContainerElement(), Resources.overlayHostMutations);
       this.markPage();
+      this.rowHeight.set(host.getBoundingClientRect().height);
       this.bridge.notifyReady(this.readAppearance(host, this.backdrops()));
     });
     afterRenderEffect(() => {
       appearance.theme();
       appearance.mode();
       this.translucency.isBlurred();
+      this.ground();
+      this.rowHeight();
       const shown = this.backdrops();
       this.markPage();
       if (isReported)
@@ -215,14 +223,22 @@ export class WindowRowComponent {
     host.ownerDocument.addEventListener(Resources.keyDownEvent, this.keyArriving, { capture: true });
     inject(DestroyRef).onDestroy(() => host.ownerDocument.removeEventListener(Resources.keyDownEvent, this.keyArriving, { capture: true }));
     inject(DestroyRef).onDestroy(() => host.ownerDocument.fonts.removeEventListener(Resources.fontsLoadedEvent, this.fontsLoaded));
-    const observer = new ResizeObserver(() => this.measure());
+    const observer = new ResizeObserver(() => {
+      this.rowHeight.set(host.getBoundingClientRect().height);
+      this.measure();
+    });
     afterRenderEffect(() => {
       this.search.placeholder();
       this.documentTabs.firstEnd();
+      this.tabsMinimum();
+      this.documentTabs.isRowShared();
+      this.documentTabs.documentsStart();
+      this.documentTabs.documentsEnd();
+      this.isFullScreen();
       appearance.typography();
       this.fontLoads();
       observer.disconnect();
-      for (const element of [host, this.bar()?.nativeElement, this.menuButton()?.nativeElement, this.start().nativeElement, this.end().nativeElement, this.controls()?.nativeElement, this.middle().nativeElement])
+      for (const element of [host, this.identity()?.nativeElement, this.bar()?.nativeElement, this.menuButton()?.nativeElement, this.start().nativeElement, this.end().nativeElement, this.controls()?.nativeElement, this.middle().nativeElement])
         if (!Object.isUndefined(element))
           observer.observe(element);
     });
@@ -257,12 +273,12 @@ export class WindowRowComponent {
     this.heldTabsWidth.set(tabs.getBoundingClientRect().width);
   }
 
-  protected startOf(segment: WindowRowSegment, following: number): string {
-    return Object.isNull(segment.start) ? Resources.zeroPixels : Resources.formatSegmentStart(segment.start, this.tabsStart(), following + 1);
+  protected startOf(segment: WindowRowSegment, following: number, count: number): string {
+    return Object.isNull(segment.start) ? Resources.formatShare(count - following - 1, count) : Resources.formatSegmentStart(segment.start, this.tabsStart(), following + 1);
   }
 
-  protected endOf(segment: WindowRowSegment, following: number): string {
-    return Object.isNull(segment.end) ? Resources.zeroPixels : Resources.formatSegmentEnd(segment.end, this.tabsStart(), following);
+  protected endOf(segment: WindowRowSegment, following: number, count: number): string {
+    return Object.isNull(segment.end) ? Resources.formatShare(following, count) : Resources.formatSegmentEnd(segment.end, this.tabsStart(), following);
   }
 
   protected releaseTabs(): void {
@@ -408,7 +424,28 @@ export class WindowRowComponent {
       target.focus();
   }
 
+  private measureOverList(): void {
+    const style = getComputedStyle(this.host);
+    const rem = parseFloat(getComputedStyle(this.host.ownerDocument.documentElement).fontSize);
+    const widthOf = (element: HTMLElement | undefined): number => Object.isUndefined(element) ? 0 : WindowRowComponent.outerWidth(element);
+    const documentsStart = this.documentTabs.documentsStart() * rem;
+    const start = parseFloat(style.paddingLeft) + widthOf(this.start().nativeElement);
+    const bar = this.bar()?.nativeElement;
+    this.foldedValue.set(!Object.isUndefined(bar) && start + WindowRowComponent.outerWidth(bar) > documentsStart);
+    const menu = widthOf(this.isFolded() ? this.menuButton()?.nativeElement : bar ?? this.menuButton()?.nativeElement);
+    this.placeIdentity(documentsStart - start - menu, rem);
+    const lead = start + menu + (this.hasIdentity && this.isIdentityShown() ? widthOf(this.identity()?.nativeElement) : 0);
+    const tail = parseFloat(style.paddingRight) + WindowRowComponent.uncutWidth(this.end().nativeElement) + widthOf(this.controls()?.nativeElement);
+    this.documentTabs.reserveRow(Math.max(0, lead - documentsStart), Math.max(0, tail - this.documentTabs.documentsEnd() * rem),
+      lead / rem, tail / rem);
+    this.shiftValue.set(0);
+  }
+
   private measure(): void {
+    if (this.documentTabs.isRowShared()) {
+      this.measureOverList();
+      return;
+    }
     if (this.isHoldingTabs()) {
       if (this.host.getBoundingClientRect().width === this.heldRowWidth) {
         this.measureTabsStart();
@@ -426,7 +463,8 @@ export class WindowRowComponent {
     const tabs = this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0;
     const before = parseFloat(style.paddingLeft) + start.getBoundingClientRect().width + tabs;
     const after = parseFloat(style.paddingRight) + WindowRowComponent.uncutWidth(end) + controlsWidth + Resources.windowRowMinimumDragRem * rem;
-    const whole = inner - before - after;
+    const split = Math.max(0, Resources.splitTabsMinimumRem(this.documentTabs.segments().length) - Resources.windowRowTabsMinimumRem - Resources.windowRowMinimumDragRem) * rem;
+    const whole = inner - before - after - split;
     const firstEnd = this.documentTabs.firstEnd();
     const room = Object.isNull(firstEnd) ? whole : Math.min(whole, firstEnd * rem - before);
     const bar = this.bar()?.nativeElement;

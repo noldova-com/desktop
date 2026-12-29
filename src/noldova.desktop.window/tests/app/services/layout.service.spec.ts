@@ -1072,4 +1072,23 @@ describe("LayoutService", () => {
 
     expect(write).toHaveBeenCalledTimes(1);
   });
+
+  it("is ready once the kept layout is read, and with none kept", async () => {
+    const before = service.isReady();
+    await service.loadAsync();
+
+    expect([before, service.isReady(), service.isLoaded()]).toEqual([false, true, false]);
+  });
+
+  it("tells a listener which tabs were closed until it stops listening, and nothing of a tab that only moves", async () => {
+    await loadAsync(prepared());
+    const closed: unknown[] = [];
+    const stop = service.onClosed(tabs => closed.push(tabs.map(t => t.key)));
+    service.place(LayoutFixture.files, new SideDropTarget(DockSide.Right));
+    service.close(LayoutFixture.plan);
+    stop();
+    service.close(LayoutFixture.todo);
+
+    expect(closed).toEqual([[LayoutFixture.plan.key]]);
+  });
 });

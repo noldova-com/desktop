@@ -17,6 +17,8 @@ export class SettingsFixture {
     SettingType.choice(["Blue", "Green", "Orange", "Red", "Violet"].map(t => new SettingOption(t, t))), "Blue", "Appearance", "Theme");
   public static readonly theme: SettingDefinition = SettingsFixture.define("desktop.theme", "Theme", "The colors and look of the window.",
     SettingType.choice([new SettingOption("Default", "Default")]), "Default", "Appearance", "Theme");
+  public static readonly tabsSide: SettingDefinition = SettingsFixture.define("desktop.tabsSide", "Tabs", "Where the window shows its tabs.",
+    SettingType.choice([new SettingOption("Top", "On top"), new SettingOption("Panel", "In a panel")]), "Top", "Appearance", "Layout");
   public static readonly panelSize: SettingDefinition = SettingsFixture.define("desktop.panelSize", "Interface text size", "The size of interface text, in pixels.",
     SettingType.number(12, 18, 1), 13, "Appearance", "Text");
   public static readonly windowOpacity: SettingDefinition = SettingsFixture.define("desktop.windowOpacity", "Window opacity", "How opaque the background of every window is, in percent.",

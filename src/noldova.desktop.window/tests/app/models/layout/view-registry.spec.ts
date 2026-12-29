@@ -94,4 +94,10 @@ describe("ViewRegistry", () => {
     expect(() => new ViewRegistry([], ["notes.note", "notes.note"])).toThrow(ArgumentException);
     expect(() => new ViewRegistry([], ["note"])).toThrow(ArgumentException);
   });
+
+  it("answers which documents draw the window's row, and no for one that does not or that it does not hold", () => {
+    const registry = new ViewRegistry([], ["browser.page", "notes.note"], new Map(), new Set(), new Map(), new Set(), new Set(), [], new Set(), new Set(["browser.page"]));
+
+    expect(["browser.page", "notes.note", "gone.page"].map(t => registry.drawsWindowRow(t))).toEqual([true, false, false]);
+  });
 });

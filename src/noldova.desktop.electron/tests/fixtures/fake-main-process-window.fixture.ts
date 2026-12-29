@@ -23,6 +23,7 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
   public readonly options: BrowserWindowConstructorOptions;
   public readonly webContents: FakeWindowContents;
   public readonly calls: string[] = [];
+  public readonly buttonPositions: string[] = [];
   public loadedUrl: string | null = null;
   public servedAtLoad: readonly string[] = [];
   public backgroundColor: string | null = null;
@@ -76,6 +77,10 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
 
   public setTitleBarOverlay(options: TitleBarOverlayOptions): void {
     this.overlay = options;
+  }
+
+  public setWindowButtonPosition({ x, y }: { x: number; y: number }): void {
+    this.buttonPositions.push(`${x} ${y}`);
   }
 
   public setBackgroundMaterial(material: "acrylic" | "none"): void {

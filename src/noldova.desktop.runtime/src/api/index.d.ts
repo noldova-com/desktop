@@ -16270,6 +16270,12 @@ export declare class ShellSettings {
   public static readonly codeSize: QualifiedName;
 
   /**
+   * Where a window with browser-style tabs shows them, `desktop.tabsSide`:
+   * `Top`, the default, or `Panel`.
+   */
+  public static readonly tabsSide: QualifiedName;
+
+  /**
    * The left dock's style, `desktop.leftDockStyle`.
    */
   public static readonly leftDockStyle: QualifiedName;

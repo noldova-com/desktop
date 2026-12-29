@@ -20,6 +20,7 @@ import { BuildTokens } from "../../../src/app/models/build-tokens";
 import type { CommandContribution } from "../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { ProductName } from "../../../src/app/models/product-name";
+import { ShellViews } from "../../../src/app/models/shell-views";
 import { ModuleState, ModuleStatus } from "@noldova/desktop.protocol";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
@@ -899,6 +900,21 @@ describe("ShellCommandsService", () => {
     await runAsync("desktop.moveTabToPreviousGroup", tab(todo.key));
     expect(contents()).toEqual([3]);
     expect(names.map(t => enabled(t, t.includes("focus") ? null : tab(plan.key)))).toEqual([false, false, true, true]);
+  });
+
+  it("moves the Tabs view between the docks alone, and splits no page with it", async () => {
+    const { tabsTab } = ShellViews;
+    const views = new ViewRegistry([...registry.views, new ViewType(tabsTab.name, DockSide.Left, false)], ["notes.note", "desktop.settings"]);
+    layout = await LayoutServiceFixture.prepareAsync(views, prepared.openView(tabsTab, views));
+    const sides: (DockSide | null)[] = [];
+    for (let step = 0; step < 3; step++) {
+      await runAsync("desktop.moveTabToNextGroup", tab(tabsTab.key));
+      sides.push(layout.layout().sideOf(layout.layout().groupOf(tabsTab)?.id ?? -1));
+    }
+
+    expect(sides).toEqual([DockSide.Right, DockSide.Left, DockSide.Right]);
+    expect(enabled("desktop.moveTabToGroup", { tab: tabsTab.key, group: layout.layout().documents.id })).toBe(false);
+    expect(enabled("desktop.moveTabToGroup", { tab: tabsTab.key, group: layout.layout().groupOf(search)?.id ?? -1 })).toBe(true);
   });
 
   it("moves the focus to the next and previous region with F6 and Shift+F6, which a module's part may take, and Mod+F6 and Mod+Shift+F6, enabled only while a region has an element in the tab order", async () => {

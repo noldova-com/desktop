@@ -14,6 +14,7 @@ import { AppearanceService } from "@noldova/ui.components.angular";
 import { DockSide } from "../../enums/dock-side.js";
 import type { ContributionMatch } from "../../models/contribution-match.js";
 import type { Bounds } from "../../models/layout/bounds.js";
+import { ShellViews } from "../../models/shell-views.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import { LayoutMetrics } from "../../models/layout/layout-metrics.js";
 import { LayoutService } from "../../services/layout.service.js";
@@ -50,13 +51,13 @@ export class WorkspaceComponent {
   private readonly focusTraps: FocusTrapFactory = inject(FocusTrapFactory);
   private readonly host: WindowPartHostService = inject(WindowPartHostService);
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
-  private readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   private readonly generation: Signal<number> = this.host.generation;
   private readonly placeholderContent: Signal<PlaceholderContentComponent | undefined> = viewChild(PlaceholderContentComponent);
   private focused: WeakRef<HTMLElement> | null = null;
   private focusedGroup: number | null = null;
   private readonly dockEntries: Map<DockSide, WeakRef<HTMLElement>> = new Map<DockSide, WeakRef<HTMLElement>>();
 
+  protected readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly layout: LayoutService = inject(LayoutService);
   protected readonly sides: readonly DockSide[] = Object.values(DockSide);
@@ -132,7 +133,7 @@ export class WorkspaceComponent {
   }
 
   protected isEmptyDocuments(frame: GroupFrame): boolean {
-    return frame.group.isDocuments && this.generation() > 0 && this.layout.registry().views.length === 0;
+    return frame.group.isDocuments && this.generation() > 0 && this.layout.registry().views.every(t => t.name === ShellViews.tabs.name);
   }
 
   private measure(rootSize: number): LayoutMetrics {

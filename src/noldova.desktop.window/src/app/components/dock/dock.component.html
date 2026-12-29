@@ -9,9 +9,14 @@ LICENSE file in the root directory of this source tree.
 @if (isShown()) {
   @if (stripBounds(); as box) {
     @if (dock().root; as root) {
-      <nol-panel-card class="nol-dock-strip" [class.nol-dock-strip-vertical]="isVertical()" [class.nol-dock-strip-rail]="isRail()" [surface]="surface()" [attr.data-edges]="edgesOf(box)"
+      @let isBelowRow = isTopTaken(box);
+      @if (isBelowRow) {
+        @let corner = cornerOf(box);
+        <span class="nol-dock-corner" [class.nol-dock-corner-shell]="!isCollapsed()" [style.left.rem]="corner.x" [style.width.rem]="corner.width"></span>
+      }
+      <nol-panel-card class="nol-dock-strip" [class.nol-dock-strip-vertical]="isVertical()" [class.nol-dock-strip-rail]="isRail()" [class.nol-dock-strip-below-row]="isBelowRow" [surface]="surface()" [attr.data-edges]="edgesOf(box)"
         [attr.data-drop-group]="root.cornerGroup.id" data-drop-tabs nolToolbar [nolToolbarOrientation]="stripOrientation()" [nolToolbarLabel]="resources.dockStripLabels[side()]"
-        [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [style.height.rem]="box.height">
+        [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [class.nol-dock-at-row]="isAtWindowTop(box) && !isBelowRow" [style.height]="resources.formatGroupHeight(box.height, isAtWindowTop(box) && !isBelowRow)">
         @for (icons of iconsOf(root); track icons[0]?.group?.id; let first = $first, lastGroup = $last) {
           @if (!first) {
             <span class="nol-dock-strip-separator" role="separator" [attr.aria-orientation]="separatorOrientation()"></span>
@@ -31,6 +36,9 @@ LICENSE file in the root directory of this source tree.
                 <nol-view-badge class="nol-dock-strip-badge" [count]="badge.count" />
               }
             </button>
+            @if (isTabList(tab)) {
+              <nol-tab-list class="nol-dock-strip-tabs" [isFolded]="true" />
+            }
           }
         }
       </nol-panel-card>
@@ -40,6 +48,6 @@ LICENSE file in the root directory of this source tree.
     @let box = sash();
     <nol-sash class="nol-dock-sash" [orientation]="orientation()" [label]="resources.resizeDockLabels[side()]" [value]="pixels(size())"
       [minimum]="pixels(minimumSize())" [maximum]="pixels(layout.geometry().maximumSize(side()))" (resize)="resize($event)"
-      [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [style.height.rem]="box.height" />
+      [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [class.nol-dock-at-row]="isAtWindowTop(box)" [style.height]="resources.formatGroupHeight(box.height, isAtWindowTop(box))" />
   }
 }
