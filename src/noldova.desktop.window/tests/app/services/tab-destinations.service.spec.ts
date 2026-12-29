@@ -9,13 +9,16 @@
 import "@noldova/context.core";
 import { TestBed } from "@angular/core/testing";
 
+import { DockSide } from "../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { CommandRow } from "../../../src/app/models/command-row";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
+import { ViewType } from "../../../src/app/models/layout/view-type";
 import type { MenuSection } from "../../../src/app/models/menu-section";
+import { ShellViews } from "../../../src/app/models/shell-views";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { MenuService } from "../../../src/app/services/menu.service";
 import { TabDestinationsService } from "../../../src/app/services/tab-destinations.service";
@@ -50,6 +53,13 @@ describe("TabDestinationsService", () => {
     expect(menuOf(search.key, "desktop.tabMoveTo")).toEqual([[changes.name, "Documents"]]);
     expect(menuOf(changes.key, "desktop.tabMoveTo")).toEqual([[`${files.name}, ${search.name}`, "Documents"]]);
     expect([menuOf(plan.key, "desktop.tabMoveTo"), menuOf("missing", "desktop.tabMoveTo")]).toEqual([[], []]);
+  });
+
+  it("offers the Tabs view the other docks and not the documents", async () => {
+    const views = new ViewRegistry([...registry.views, new ViewType(ShellViews.tabsTab.name, DockSide.Left, false)], ["notes.note", "desktop.settings"]);
+    await LayoutServiceFixture.prepareAsync(views, prepared.openView(ShellViews.tabsTab, views));
+
+    expect(menuOf(ShellViews.tabsTab.key, "desktop.tabMoveTo")).toEqual([[changes.name]]);
   });
 
   it("offers a document every other documents group, numbered once there are several", () => {

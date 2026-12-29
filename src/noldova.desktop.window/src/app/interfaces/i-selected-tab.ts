@@ -9,4 +9,6 @@
 export interface ISelectedTab {
   readonly groupId: number;
   readonly tab: string | undefined;
+  readonly index: number;
+  readonly count: number;
 }
