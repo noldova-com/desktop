@@ -141,6 +141,16 @@ async function reopenAsync(mainProcess: MainProcessFixture, size: Size): Promise
   });
 }
 
+async function widenTitleBarAsync(mainProcess: MainProcessFixture): Promise<void> {
+  const width = await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getContentSize()[0] ?? 0);
+  await mainProcess.window.evaluate(real => {
+    const overlay = navigator.windowControlsOverlay;
+    const area = overlay?.visible === true ? overlay.getTitlebarAreaRect() : null;
+    if (area !== null)
+      document.querySelector<HTMLElement>("nol-window-row")?.style.setProperty("padding-right", `${real - area.right}px`);
+  }, width);
+}
+
 function tabRow(window: Page, key: string): Locator {
   return window.locator("nol-window-row .nol-tab-group-tabs").filter({ has: TabDragFixture.tab(window, key) });
 }
@@ -196,7 +206,7 @@ test.describe("the browser-style document tabs in the window row", () => {
   test("keeps both pages' tabs above their own page while the gap is dragged, names each page by its tab and leaves the row's empty parts to drag by @smoke",
     async ({ mainProcess }) => {
       const window = mainProcess.window;
-      await mainProcess.fitViewportAsync();
+      await widenTitleBarAsync(mainProcess);
       await splitAsync(window);
       const sash = window.getByRole("separator", { name: "Resize the pane on the left" });
       const grip = await TabDragFixture.centerOfAsync(sash);
@@ -228,7 +238,7 @@ test.describe("the browser-style document tabs in the window row", () => {
 
   test("moves a tab into the other page's row and to the empty part beside its tabs, and visits both pages with the region keys", async ({ mainProcess }) => {
     const window = mainProcess.window;
-    await mainProcess.fitViewportAsync();
+    await widenTitleBarAsync(mainProcess);
     await splitAsync(window);
     const whereAsync = (): Promise<string | null> => window.evaluate(() => {
       const region = document.activeElement?.closest("nol-window-row, nol-toolbar-band, nol-dock, nol-tab-group") ?? null;
