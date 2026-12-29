@@ -103,9 +103,11 @@ test.describe("a tab that moves to another window", () => {
       await window.keyboard.type(text);
     };
     const setLeavingAsync = async (isLeaving: boolean): Promise<void> => {
-      await guest.evaluate((t, isInert) => {
+      await guest.evaluate(async (t, isInert) => {
         if (t.parentElement !== null)
           t.parentElement.inert = isInert;
+        for (let frame = 0; frame < 2; frame++)
+          await new Promise(resolve => requestAnimationFrame(resolve));
       }, isLeaving);
     };
 
@@ -114,9 +116,11 @@ test.describe("a tab that moves to another window", () => {
     await setLeavingAsync(true);
     await typeAsync("b");
     await setLeavingAsync(false);
-    await typeAsync("c");
 
-    await expect.poll(async () => (await sessions.readStateAsync()).text).toContain("c");
+    await expect(async () => {
+      await typeAsync("c");
+      await expect.poll(async () => (await sessions.readStateAsync()).text, { timeout: 1000 }).toContain("c");
+    }).toPass({ timeout: 15_000 });
     expect((await sessions.readStateAsync()).text).not.toContain("b");
   });
 

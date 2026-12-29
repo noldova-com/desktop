@@ -291,6 +291,26 @@ export class WebViewSessionStoreTests {
   }
 
   @TestMethod
+  public async keepsACopyThatIsStillArrivingWhenAModuleHasTooManySessions(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const [own, copy] = [WebViewSessionStoreTests.key(), WebViewSessionStoreTests.key("tab-1", "window-2")];
+      store.keepWindows(["main", "window-2"]);
+      store.keepPanes("main", [own.pane]);
+      store.keepPanes("window-2", []);
+      await store.writeAsync(harness.profile("main"), own, WebViewSessionStoreTests.session("https://example.com/own"));
+      Assert.isTrue(await store.copyPanesAsync("main", "window-2", [own.pane]));
+      await utimes(join(harness.profile("main"), "noldova-web-view-sessions", copy.fileName), 1, 1);
+
+      for (let index = 0; index <= 200; index++)
+        await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(`tab-${index}`, "gone"), WebViewSessionStoreTests.session("https://example.com/"));
+
+      const files = await harness.filesAsync();
+      Assert.areEqual("202,true,true", [files.length, files.includes(own.fileName), files.includes(copy.fileName)].join(","));
+    });
+  }
+
+  @TestMethod
   public async dropsTheSessionsOfAClosedViewAProfileAForgottenWindowAndAPaneThatIsntOpen(): Promise<void> {
     await WebViewSessionStoreTests.runAsync(async harness => {
       const store = harness.create();
@@ -590,6 +610,40 @@ export class WebViewSessionStoreTests {
 
       Assert.areEqual("true,false", [isCopied, isTwice].join(","));
       Assert.areEqual("https://example.com/own 0,none", [shown, await WebViewSessionStoreTests.describeAsync(store, main, copy)].join(","));
+    });
+  }
+
+  @TestMethod
+  @TestData("before the copy", false, "https://example.com/its-own 0")
+  @TestData("during the copy", false, "https://example.com/its-own 0")
+  @TestData("after the copy", true, "https://example.com/its-own 0")
+  @TestData("never", true, "none")
+  public async takesBackOnlyCopiesTheOtherWindowHasNotOpenedItselfMeanwhile(way: string, isCopied: boolean, expected: string): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const main = harness.profile("main");
+      const own = WebViewSessionStoreTests.key();
+      const other = WebViewSessionStoreTests.key("tab-1", "window-2");
+      const open = (): void => {
+        store.keepPanes("window-2", [own.pane]);
+        void store.writeAsleepAsync(main, other, WebViewSessionStoreTests.session("https://example.com/its-own"));
+      };
+      store.keepPanes("window-2", []);
+      await store.writeAsleepAsync(main, own, WebViewSessionStoreTests.session("https://example.com/own"));
+
+      if (way === "before the copy")
+        open();
+      const copying = store.copyPanesAsync("main", "window-2", [own.pane]);
+      if (way === "during the copy")
+        open();
+      const isDone = await copying;
+      if (way === "after the copy")
+        open();
+      await store.dropCopiesAsync("window-2", [own.pane]);
+      await WebViewSessionStoreTests.settleAsync(store);
+
+      Assert.areEqual([isCopied, expected, "https://example.com/own 0"].join(","),
+        [isDone, await WebViewSessionStoreTests.describeAsync(store, main, other), await WebViewSessionStoreTests.describeAsync(store, main, own)].join(","));
     });
   }
 

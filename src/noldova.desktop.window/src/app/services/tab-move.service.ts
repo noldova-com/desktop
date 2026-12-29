@@ -15,6 +15,7 @@ import { type WebViewSleepAnswer, WindowAction } from "@noldova/desktop.protocol
 
 import { Resources } from "../../resources.js";
 import { TabSetColor } from "../enums/tab-set-color.js";
+import { TabSaveTimeoutException } from "../exceptions/tab-save-timeout.exception.js";
 import type { IArrivingTab } from "../interfaces/i-arriving-tab.js";
 import type { ITabCarrier } from "../interfaces/i-tab-carrier.js";
 import type { ITabMovePlace } from "../interfaces/i-tab-move-place.js";
@@ -32,6 +33,7 @@ import { ConfirmationService } from "./confirmation.service.js";
 import { DocumentHistoryService } from "./document-history.service.js";
 import { DocumentInstancesService } from "./document-instances.service.js";
 import { LayoutService } from "./layout.service.js";
+import { LiveViewService } from "./live-view.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
 import { TabLabelService } from "./tab-label.service.js";
@@ -44,6 +46,7 @@ export class TabMoveService implements ITabCarrier {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly labels: TabLabelService = inject(TabLabelService);
+  private readonly views: LiveViewService = inject(LiveViewService);
   private readonly drags: TabDragService = inject(TabDragService);
   private readonly sets: TabSetService = inject(TabSetService);
   private readonly injector: Injector = inject(Injector);
@@ -65,7 +68,7 @@ export class TabMoveService implements ITabCarrier {
     this.drags.follow(this);
     const releases = [
       this.bridge.onTabsOver((point, isSet) => void this.drags.showArriving(new DocumentTab(Resources.arrivingTab, Resources.arrivingTab), point, isSet)),
-      this.bridge.onTabsArrived(t => this.isFree(t), t => this.arrive(t))
+      this.bridge.onTabsArrived(t => this.isFree(t), (t, answerAsync) => this.arriveAsync(t, answerAsync))
     ];
     inject(DestroyRef).onDestroy(() => {
       this.ending.abort();
@@ -84,7 +87,7 @@ export class TabMoveService implements ITabCarrier {
   }
 
   public canCarry(tabs: readonly Tab[]): boolean {
-    return this.bridge.isManyWindows && !this.isMoving && tabs.length > 0 && tabs.every(t => t instanceof DocumentTab && !Object.isUndefined(t.instance) && this.movable().has(t.name));
+    return this.bridge.isManyWindows && !this.isMoving && tabs.length > 0 && tabs.every(t => !this.layout.frozen().has(t.key) && t instanceof DocumentTab && !Object.isUndefined(t.instance) && this.movable().has(t.name));
   }
 
   public over(point: WindowPoint | null, setId: string | null): void {
@@ -138,8 +141,11 @@ export class TabMoveService implements ITabCarrier {
       const documents = tabs.filter(t => t instanceof DocumentTab);
       const losses = await this.findLossesAsync(documents);
       const isAskedOfDownloads = TabMoveService.isAllOf(this.layout.layout(), documents) && await this.bridge.hasActiveDownloadsAsync();
-      if (await this.canLoseAsync(losses, isAskedOfDownloads) && this.areOpen(documents) && await this.handOverAsync(documents, losses, setId, place))
-        await this.closeEmptyAsync(isAskedOfDownloads);
+      if (!await this.canLoseAsync(losses, isAskedOfDownloads) || !this.areOpen(documents))
+        return;
+      const isMoved = await this.handOverAsync(documents, losses, setId, place);
+      if (isMoved)
+        await this.saveLeftAsync(isAskedOfDownloads);
     }
     finally {
       this.isMoving = false;
@@ -147,10 +153,11 @@ export class TabMoveService implements ITabCarrier {
   }
 
   private async handOverAsync(tabs: readonly DocumentTab[], losses: ReadonlyMap<DocumentTab, readonly WebViewSleepAnswer[]>, setId: string | null, place: ITabMovePlace): Promise<boolean> {
+    this.freeze(tabs);
     for (const tab of tabs)
       this.webViews.setLeaving(tab, true);
     try {
-      if (!await this.saveAsync(tabs) || !this.areOpen(tabs))
+      if (!await this.saveAsync(tabs) || !this.areOpen(tabs) || tabs.some(t => this.layout.isCloseAsked(t)))
         return false;
       const set = Object.isNull(setId) ? null : this.layout.tabSets().find(setId);
       if (!await this.bridge.moveTabsAsync(this.describe(tabs, losses, set, place)))
@@ -161,20 +168,31 @@ export class TabMoveService implements ITabCarrier {
     finally {
       for (const tab of tabs)
         this.webViews.setLeaving(tab, false);
+      this.layout.thaw(tabs, true);
     }
   }
 
   private async saveAsync(tabs: readonly DocumentTab[]): Promise<boolean> {
+    const asked: Map<string, (instance: string) => Promise<void>> = new Map();
     for (const tab of tabs) {
       const listener = this.listeners().get(tab.name);
       if (Object.isUndefined(listener))
         return false;
-      await listener(String(tab.instance));
+      asked.set(tab.name, listener);
+      await TabMoveService.saveInTimeAsync(tab, listener(String(tab.instance)));
+      if ([...asked].some(([name, t]) => this.listeners().get(name) !== t))
+        return false;
     }
     return true;
   }
 
+  private freeze(tabs: readonly DocumentTab[], isUndecided: boolean = false): void {
+    this.layout.freeze(tabs, isUndecided);
+    this.views.applyFrozen();
+  }
+
   private letGo(tabs: readonly DocumentTab[]): void {
+    this.layout.thaw(tabs, false);
     for (const tab of tabs)
       this.webViews.withdrawOf(tab);
     this.layout.closeTabs(tabs.filter(t => this.layout.layout().isOpen(t)));
@@ -184,10 +202,10 @@ export class TabMoveService implements ITabCarrier {
     }
   }
 
-  private async closeEmptyAsync(isAskedOfDownloads: boolean): Promise<void> {
+  private async saveLeftAsync(isAskedOfDownloads: boolean): Promise<void> {
+    await this.layout.saveAsync();
     if (!this.isEmpty() || (!isAskedOfDownloads && await this.bridge.hasActiveDownloadsAsync()))
       return;
-    await this.layout.saveAsync();
     if (this.isEmpty())
       await this.bridge.actOnWindowAsync(WindowAction.Close);
   }
@@ -254,21 +272,47 @@ export class TabMoveService implements ITabCarrier {
     }
   }
 
-  private arrive(arrival: JsonReader): boolean {
+  private async arriveAsync(arrival: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>): Promise<void> {
+    const arriving = this.read(arrival);
+    const tabs = arriving.map(t => t.tab);
+    this.freeze(tabs, true);
+    const isOpen = this.open(arrival, arriving);
+    const hasTabs = isOpen && await this.layout.saveUndecidedAsync(answerAsync).catch((error: unknown) => {
+      this.errors.handleError(error);
+      return isOpen;
+    });
+    if (hasTabs) {
+      this.layout.thaw(tabs, true);
+      return;
+    }
+    this.letGo(tabs);
+    await answerAsync(null);
+  }
+
+  private read(arrival: JsonReader): readonly IArrivingTab[] {
     try {
-      const arriving = arrival.readObjectArray(Resources.tabsField).map((t): IArrivingTab => ({
+      return !this.isFree(arrival) ? [] : arrival.readObjectArray(Resources.tabsField).map((t): IArrivingTab => ({
         tab: TabMoveService.tabFrom(t),
         title: t.readString(Resources.titleField),
         look: DocumentLook.fromPicture(t)
       }));
-      const [first] = arriving;
+    }
+    catch (error) {
+      this.errors.handleError(error);
+      return [];
+    }
+  }
+
+  private open(arrival: JsonReader, arriving: readonly IArrivingTab[]): boolean {
+    const [first] = arriving;
+    if (Object.isUndefined(first))
+      return false;
+    try {
       const point = arrival.readNullableObject(Resources.pointField);
       const place = Object.isNull(point) ? null : WindowPoint.from(point);
       const set = arrival.readNullableObject(Resources.tabSetField);
       const name = set?.readString(Resources.nameField) ?? String.empty;
       const color = set?.readString(Resources.colorField);
-      if (Object.isUndefined(first) || !this.isFree(arrival))
-        return false;
       const target = this.drags.showArriving(first.tab, place, !Object.isNull(set));
       this.drags.showArriving(first.tab, null);
       this.takeIn(arriving, target);
@@ -293,6 +337,19 @@ export class TabMoveService implements ITabCarrier {
       if (Object.isNull(previous) && !Object.isNull(target))
         this.layout.place(tab, target);
       previous = tab;
+    }
+  }
+
+  private static async saveInTimeAsync(tab: DocumentTab, saving: Promise<void>): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new TabSaveTimeoutException(tab.name.slice(0, tab.name.indexOf(Resources.contributionSeparator)))), Resources.partSaveTimeout);
+    });
+    try {
+      await Promise.race([saving, late]);
+    }
+    finally {
+      clearTimeout(timer);
     }
   }
 

@@ -190,7 +190,7 @@ class Preload {
       onTabsOver: (listener: (point: unknown) => void): (() => void) => this.listen("tabsOver", listener),
       onTabsArrived: (listener: (arrival: unknown) => void): (() => void) => this.listen("tabsArrived", listener),
       claimTabsArrived: (id: string): Promise<boolean> => this.askAsync("tabsArrivedClaim", id),
-      answerTabsArrived: (id: string, isTaken: boolean): Promise<boolean> => this.askAsync("tabsArrivedAnswer", id, isTaken),
+      answerTabsArrived: (id: string, layout: unknown): Promise<boolean> => this.askAsync("tabsArrivedAnswer", id, layout),
       takeCommand: (): Promise<unknown> => this.invokeAsync("takeCommand"),
       takeOpenPath: (hasOpener: boolean): Promise<unknown> => this.invokeAsync("takeOpenPath", hasOpener),
       openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: unknown, history?: unknown,

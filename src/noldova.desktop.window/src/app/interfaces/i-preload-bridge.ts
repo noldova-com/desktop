@@ -94,7 +94,7 @@ export interface IPreloadBridge {
   onTabsOver(listener: (point: unknown) => void): () => void;
   onTabsArrived(listener: (arrival: unknown) => void): () => void;
   claimTabsArrived(id: string): Promise<boolean>;
-  answerTabsArrived(id: string, isTaken: boolean): Promise<boolean>;
+  answerTabsArrived(id: string, layout: JsonObject | null): Promise<boolean>;
   takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
   openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, history: JsonObject,

@@ -53,9 +53,16 @@ export class LiveViewService {
         this.removeWhere(t => (Object.isNull(t.slot) || t.isConcealed) && this.closed.has(t) && !this.isKept(t));
       });
     });
+    effect(() => this.applyFrozen());
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(this.layout.onChange((from, to) => this.keepMoving(from, to)));
     destroyRef.onDestroy(() => this.removeWhere(() => true));
+  }
+
+  public applyFrozen(): void {
+    const frozen = this.layout.frozen();
+    for (const view of this.views.values())
+      view.freeze(frozen.has(view.tab.key));
   }
 
   public onLeave(listener: (tab: Tab) => void): () => void {
@@ -188,6 +195,7 @@ export class LiveViewService {
 
   private create(tab: Tab): LiveView {
     const view = new LiveView(tab, createComponent(TabContentComponent, { environmentInjector: this.environment }));
+    view.freeze(untracked(this.layout.frozen).has(tab.key));
     this.views.set(tab.key, view);
     this.application.attachView(view.ref.hostView);
     const load = afterRenderEffect({

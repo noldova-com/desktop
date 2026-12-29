@@ -99,15 +99,13 @@ export class TabMoves {
     return await this.waitingFor(target, id)?.claimAsync() ?? false;
   }
 
-  public answer(target: OpenWindow | null, id: unknown, isTaken: unknown): boolean {
-    const waiting = this.waitingFor(target, id);
-    waiting?.answer(isTaken === true);
-    return !Object.isNull(waiting);
+  public async answerAsync(target: OpenWindow | null, id: unknown, layout: unknown): Promise<boolean> {
+    return await this.waitingFor(target, id)?.answerAsync(Object.isPlainObject(layout) ? JsonReader.fromValue(layout).toJson() : null) ?? false;
   }
 
   public endPage(target: OpenWindow): void {
     for (const waiting of [...this.waiting.values()].filter(t => t.target === target))
-      waiting.answer(false);
+      waiting.end();
   }
 
   public static placeAt(x: number, y: number, source: ScreenArea, workAreas: readonly ScreenArea[], primary: ScreenArea): WindowState {
@@ -150,10 +148,18 @@ export class TabMoves {
 
   private async handOverAsync(source: OpenWindow, target: OpenWindow, panes: readonly ICarriedPane[], arrival: JsonObject): Promise<boolean> {
     const id = randomUUID();
-    const answered = Promise.withResolvers<boolean>();
+    const decided = Promise.withResolvers<boolean>();
     const copies: Promise<boolean>[] = [];
-    const timer = setTimeout(() => answered.resolve(false), Resources.tabMoveAnswerLimit);
-    let isTaken = false;
+    let isCopied = false;
+    let isWriting = false;
+    const decide = (isTaken: boolean): void => {
+      if (isWriting || !this.waiting.delete(id))
+        return;
+      clearTimeout(timer);
+      decided.resolve(isTaken);
+    };
+    const startLimit = (): ReturnType<typeof setTimeout> => setTimeout(() => decide(false), Resources.tabMoveAnswerLimit);
+    let timer = startLimit();
     this.waiting.set(id, {
       target,
       claimAsync: async () => {
@@ -162,24 +168,38 @@ export class TabMoves {
         clearTimeout(timer);
         const copying = this.copyAsync(source, target.key, panes);
         copies.push(copying);
-        const isCopied = await copying;
+        isCopied = await copying;
         if (!isCopied)
-          answered.resolve(false);
-        return isCopied && this.waiting.has(id);
+          decide(false);
+        if (!this.waiting.has(id))
+          return false;
+        timer = startLimit();
+        return true;
       },
-      answer: t => answered.resolve(t && copies.length > 0)
+      answerAsync: async layout => {
+        if (!isWriting && isCopied && !Object.isNull(layout)) {
+          clearTimeout(timer);
+          isWriting = true;
+          const isKept = await this.options.layout.seedAsync(target.key, layout).catch(() => false);
+          isWriting = false;
+          decide(isKept && !target.window.isDestroyed());
+        }
+        else
+          decide(false);
+        return await decided.promise;
+      },
+      end: () => decide(false)
     });
     try {
       this.send(target, Resources.tabsArrivedChannel, { ...arrival, [Resources.idField]: id });
-      isTaken = await answered.promise;
+      const isTaken = await decided.promise;
       if (isTaken)
         await this.leaveAsync(source, panes);
       return isTaken;
     }
     finally {
-      clearTimeout(timer);
-      this.waiting.delete(id);
-      if (!isTaken && (await Promise.all(copies)).includes(true))
+      decide(false);
+      if (!await decided.promise && (await Promise.all(copies)).includes(true))
         await this.dropCopiesAsync(target.key, panes);
     }
   }
@@ -204,7 +224,7 @@ export class TabMoves {
   }
 
   private async dropCopiesAsync(window: string, panes: readonly ICarriedPane[]): Promise<void> {
-    if (!await this.options.sessions.dropPanesAsync(window, panes.map(t => t.pane)))
+    if (!await this.options.sessions.dropCopiesAsync(window, panes.map(t => t.pane)))
       this.options.log(Resources.movedCopiesLeft);
   }
 

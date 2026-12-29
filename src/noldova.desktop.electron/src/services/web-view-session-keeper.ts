@@ -93,6 +93,11 @@ export class WebViewSessionKeeper {
       await this.record.writeAsleepAsync(kept);
   }
 
+  public keepsPage(read: WebViewSavedSession): boolean {
+    const kept = read.after(this.cleared, this.revisited, this.search)?.limit().cut();
+    return !String.isNullOrWhitespace(kept?.history.entries[kept.history.index]?.pageState);
+  }
+
   public copy(session: WebViewSavedSession): WebViewSavedSession | null {
     const known = this.withKnownScroll(session);
     const rest = (this.keepsFormText ? known : known.withoutStates()).after(this.cleared, this.revisited, this.search);

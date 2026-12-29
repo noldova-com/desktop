@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { TestBed } from "@angular/core/testing";
 
-import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   FileGrantsDiscard, KeptText, KeyChord, QualifiedName, WebViewAction, WebViewDownload, WebViewDownloadAction, WebViewDownloadRules, WebViewHistoryRules, WebViewDownloads, WebViewDownloadState,
   WebViewNavigationKind, WebViewPane, WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSitePermission, WindowAction
@@ -1382,9 +1382,10 @@ describe("PreloadBridgeService", () => {
     const service = TestBed.inject(PreloadBridgeService);
     const points: (readonly [WindowPoint | null, boolean])[] = [];
     const taken: string[] = [];
-    const stops = [service.onTabsOver((t, isSet) => points.push([t, isSet])), service.onTabsArrived(t => t.readBoolean("isWanted"), t => {
+    const decided: boolean[] = [];
+    const stops = [service.onTabsOver((t, isSet) => points.push([t, isSet])), service.onTabsArrived(t => t.readBoolean("isWanted"), async (t, answerAsync) => {
       taken.push(t.readString("id"));
-      return t.readString("id") === "first";
+      decided.push(await answerAsync(t.readString("id") === "first" ? { version: 3 } : null));
     })];
 
     bridge.dragTabsOver({ x: 7, y: 8, isSet: true });
@@ -1400,13 +1401,15 @@ describe("PreloadBridgeService", () => {
 
     expect(points).toEqual([[new WindowPoint(7, 8), true], [null, false]]);
     expect([bridge.tabClaims, taken]).toEqual([["first", "failing"], ["first", "failing"]]);
+    await vi.waitFor(() => expect(decided).toEqual([true, false]));
     expect(bridge.tabAnswers.toSorted(([t], [u]) => t.localeCompare(u))).toEqual([["failing", false], ["first", true], ["second", false]]);
+    expect(bridge.arrivedLayouts).toEqual([{ version: 3 }]);
   });
 
   it("takes no tabs whose window stopped waiting for this one", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    const taken = vi.fn(() => true);
+    const taken = vi.fn(async (_: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>) => void await answerAsync({ version: 3 }));
     service.onTabsArrived(() => true, taken);
     const claim = vi.spyOn(bridge, "claimTabsArrived");
 

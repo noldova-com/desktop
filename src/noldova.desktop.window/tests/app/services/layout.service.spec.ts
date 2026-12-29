@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import type { JsonObject } from "@noldova/context.json";
 
 import { BottomDockSpan } from "../../../src/app/enums/bottom-dock-span";
 import { DockSide } from "../../../src/app/enums/dock-side";
@@ -33,6 +34,7 @@ import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
+import type { Tab } from "../../../src/app/models/layout/tab";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
@@ -839,6 +841,65 @@ describe("LayoutService", () => {
     expect(hidden).toBe(2);
     expect(written.length).toBe(2);
     expect(written[1]).toEqual(service.layout().toJson());
+  });
+
+  it("closes a frozen tab only once it thaws, when it was asked to close and not opened again", async () => {
+    await loadAsync(prepared());
+    const { plan, terminal } = LayoutFixture;
+    const closed: Tab[] = [];
+    service.onClosed(tabs => closed.push(...tabs));
+    service.freeze([plan, terminal]);
+    service.close(plan);
+    service.close(terminal);
+    const asked = [service.isCloseAsked(plan), service.layout().isOpen(plan), [...closed]];
+    service.openDocument(terminal);
+    service.thaw([plan], true);
+    service.thaw([terminal], true);
+
+    expect(asked).toEqual([true, true, []]);
+    expect([service.isCloseAsked(plan), service.layout().isOpen(plan), service.layout().isOpen(terminal), closed]).toEqual([false, false, true, [plan]]);
+  });
+
+  it("leaves undecided tabs out of what it saves, until they stay", async () => {
+    await loadAsync(prepared());
+    const { plan, todo } = LayoutFixture;
+    service.close(todo);
+    const without = service.layout().toJson();
+    service.openDocument(todo);
+    service.freeze([todo], true);
+    await service.saveAsync();
+    const undecided = await store.readAsync();
+    service.thaw([todo], true);
+    service.activate(plan);
+    await service.saveAsync();
+
+    expect(undecided).toEqual(without);
+    expect(await store.readAsync()).toEqual(service.layout().toJson());
+  });
+
+  it("says whether undecided tabs were kept, and gives none to keep before a layout was loaded", async () => {
+    const writes: JsonObject[] = [];
+    const writeAsync = (isKept: boolean) => (value: JsonObject): Promise<boolean> => {
+      writes.push(value);
+      return Promise.resolve(isKept);
+    };
+    const unloaded = await service.saveUndecidedAsync(writeAsync(true));
+    await loadAsync(prepared());
+    const answers = [unloaded, await service.saveUndecidedAsync(writeAsync(false)), await service.saveUndecidedAsync(writeAsync(true))];
+
+    expect(answers).toEqual([false, false, true]);
+    expect(writes).toEqual([service.layout().toJson(), service.layout().toJson()]);
+  });
+
+  it("says whether its layout is kept", async () => {
+    const unloaded = await service.saveAsync();
+    await loadAsync(prepared());
+    const unchanged = await service.saveAsync();
+    service.activate(LayoutFixture.plan);
+    const write = vi.spyOn(store, "writeAsync").mockResolvedValueOnce(false);
+    const answers = [unloaded, unchanged, await service.saveAsync(), await service.saveAsync()];
+
+    expect([answers, write.mock.calls.length]).toEqual([[false, true, false, true], 2]);
   });
 
   it("reports a layout sent as the page hides that fails", async () => {

@@ -14,6 +14,7 @@ import type { JsonObject } from "@noldova/context.json";
 import { WebViewSleepAnswer } from "@noldova/desktop.protocol";
 
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
+import { TabSaveTimeoutException } from "../../../src/app/exceptions/tab-save-timeout.exception";
 import { TabSetColor } from "../../../src/app/enums/tab-set-color";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import type { Confirmation } from "../../../src/app/models/confirmation";
@@ -27,6 +28,7 @@ import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { WindowPoint } from "../../../src/app/models/window-point";
 import { CommandService } from "../../../src/app/services/command.service";
 import { ConfirmationService } from "../../../src/app/services/confirmation.service";
+import { DocumentInstancesService } from "../../../src/app/services/document-instances.service";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { MenuService } from "../../../src/app/services/menu.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
@@ -170,6 +172,15 @@ describe("TabMoveService", () => {
     expect([documents(), bridge.windowActions]).toEqual([[], ["Close"]]);
   });
 
+  it("saves the layout without a moved tab as soon as the tab has gone", async () => {
+    await startAsync();
+    const write = vi.spyOn(bridge, "writeLayout");
+    await moveAsync(plan, "w2");
+
+    expect(write.mock.calls.map(t => t[0])).toEqual([expect.objectContaining(layout.layout().toJson())]);
+    expect(documents()).toEqual([todo, list]);
+  });
+
   it("leaves the tabs, their views, split, order, group, selection and pictures as they are when the other window doesn't take them", async () => {
     await startAsync();
     const labels = TestBed.inject(TabLabelService);
@@ -264,7 +275,8 @@ describe("TabMoveService", () => {
     ["another tab opens before the answer", false, []],
     ["the other tab closes before the answer", false, ["Close"]],
     ["the other tab closes before the answer", true, []],
-    ["another tab opens while the window saves", false, []]
+    ["another tab opens while the window saves", false, []],
+    ["another tab opens while the window asks for its downloads", false, []]
   ])("closes only a window that is empty at that moment: %s, with a download %s", async (way, isDownloading, actions) => {
     const isLast = way !== "the other tab closes before the answer";
     await startAsync(isLast ? [plan] : [plan, todo]);
@@ -276,27 +288,82 @@ describe("TabMoveService", () => {
         layout.close(todo);
       return Promise.resolve(true);
     });
+    if (way === "another tab opens while the window asks for its downloads")
+      vi.spyOn(bridge, "hasActiveDownloads").mockImplementation(() => {
+        if (documents().length === 0)
+          layout.openDocument(list);
+        return Promise.resolve(false);
+      });
     if (way === "another tab opens while the window saves")
       vi.spyOn(layout, "saveAsync").mockImplementation(() => {
         layout.openDocument(list);
-        return Promise.resolve();
+        return Promise.resolve(true);
       });
     await moveAsync(plan, "w2");
 
     expect([documents(), bridge.windowActions]).toEqual([isLast ? [list] : [], actions]);
   });
 
-  it("lets go only of the tabs still open once the other window has them", async () => {
-    await startAsync();
-    vi.spyOn(bridge, "moveTabs").mockImplementation(() => {
-      layout.close(plan);
-      return Promise.resolve(true);
-    });
-    const closed = vi.spyOn(layout, "closeTabs");
-    await moveAsync(plan, "w2");
+  it.each([[true, false, [todo, list], [plan]], [false, false, [todo, list], [plan]], [false, true, [plan, todo, list], []]] as const)(
+    "never closes a moving tab before the main process has decided, so none opens in its place: taken %s, opened again %s", async (isTaken, isReopened, left, told) => {
+      await startAsync();
+      const during: (readonly Tab[])[] = [];
+      vi.spyOn(bridge, "moveTabs").mockImplementation(() => {
+        layout.close(plan);
+        during.push(documents());
+        if (isReopened)
+          layout.openDocument(plan);
+        during.push([...layout.frozen()].map(() => plan));
+        return Promise.resolve(isTaken);
+      });
+      const closed: Tab[] = [];
+      layout.onClosed(tabs => closed.push(...tabs));
+      await moveAsync(plan, "w2");
 
-    expect(closed.mock.calls.at(-1)).toEqual([[]]);
-    expect(documents()).toEqual([todo, list]);
+      expect(during).toEqual([[plan, todo, list], [plan]]);
+      expect([documents(), [...layout.frozen()]]).toEqual([left, []]);
+      expect(steps.filter(t => t.startsWith("views end"))).toEqual(isTaken ? ["views end plan"] : []);
+      expect(closed).toEqual(told);
+    });
+
+  it.each([["is taken away", "first"], ["is replaced", "first"], ["is taken away", "second"], ["is replaced", "second"]])("keeps the tabs when a module's listener %s while the %s one saves", async (way, during) => {
+    await startAsync();
+    const other = new DocumentTab("notes.other", "1");
+    layout.setRegistry(new ViewRegistry(registry.views, ["notes.note", "notes.other", "desktop.settings"]));
+    layout.openDocument(other);
+    const set = TestBed.inject(TabSetService).create([plan, other], "Trip", TabSetColor.Red);
+    const changeAsync = (isNow: boolean): Promise<void> => {
+      if (isNow && way === "is replaced")
+        service.onLeaving("notes.note", () => Promise.resolve());
+      else if (isNow)
+        stop();
+      return Promise.resolve();
+    };
+    const stop = service.onLeaving("notes.note", () => changeAsync(during === "first"));
+    service.onLeaving("notes.other", () => changeAsync(during === "second"));
+    service.drop([plan, other], set, point, grab);
+    await vi.waitFor(() => expect(steps).toContain("left 1"));
+
+    expect([bridge.tabMoves, documents(), errors]).toEqual([[], [plan, other, todo, list], []]);
+  });
+
+  it("keeps a tab whose module doesn't finish saving it in time, and says so", async () => {
+    await startAsync();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      service.onLeaving("notes.note", () => new Promise(() => undefined));
+      const moving = moveAsync(plan, "w2").catch((error: unknown) => errors.push(error));
+      await vi.advanceTimersByTimeAsync(3_999);
+      const early = [...layout.frozen()];
+      await vi.advanceTimersByTimeAsync(1);
+      await moving;
+
+      expect([early, [...layout.frozen()], bridge.tabMoves, documents()]).toEqual([[plan.key], [], [], [plan, todo, list]]);
+      expect(errors).toEqual([new TabSaveTimeoutException("notes")]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
   });
 
   it("neither moves nor opens again a tab that closed while its module let it go", async () => {
@@ -426,6 +493,76 @@ describe("TabMoveService", () => {
     expect([documents(), layout.layout().documents.active]).toEqual([[todo, list, plan], todo]);
     expect(layout.tabSets().sets.map(t => [t.name, t.color, t.keys])).toEqual([["Trip", TabSetColor.Red, [todo.key, list.key]]]);
     expect([TestBed.inject(TabLabelService).titleOf(list), bridge.tabAnswers]).toEqual(["Title of list", [["7", true]]]);
+  });
+
+  it("answers with the layout that holds the arriving tabs, and saves nothing else, lets nobody close them and sends no tab on until the main process has decided", async () => {
+    await startAsync([plan]);
+    let decide: (isTaken: boolean) => void = () => undefined;
+    const answer = vi.spyOn(bridge, "answerTabsArrived").mockReturnValue(new Promise(resolve => {
+      decide = resolve;
+    }));
+    const write = vi.spyOn(bridge, "writeLayout");
+    bridge.bringTabs(arrival([todo, list]));
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1));
+    const sent = answer.mock.calls[0]?.[1];
+    const whole = layout.layout().toJson();
+    layout.close(todo);
+    const saving = layout.saveAsync();
+    window.dispatchEvent(new Event("pagehide"));
+    const during = [[...layout.frozen()], service.canCarry([todo]), documents(), write.mock.calls.length];
+    decide(true);
+    await vi.waitFor(() => expect(layout.frozen().size).toBe(0));
+    await saving;
+
+    expect(sent).toEqual(expect.objectContaining(whole));
+    expect(during).toEqual([[todo.key, list.key], false, [plan, todo, list], 0]);
+    expect([documents(), answer.mock.calls.length, errors]).toEqual([[plan, list], 1, []]);
+  });
+
+  it("gives arriving tabs back with their group when their layout can't be saved", async () => {
+    await startAsync([plan]);
+    const before = documents();
+    vi.spyOn(layout, "saveUndecidedAsync").mockResolvedValue(false);
+    bridge.bringTabs(arrival([todo, list], { set: { name: "Trip", color: TabSetColor.Red } }));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toEqual([["7", false]]));
+
+    expect([documents(), layout.tabSets().sets, [...layout.frozen()]]).toEqual([before, [], []]);
+    expect([steps, errors]).toEqual([["views end todo", "views end list"], []]);
+  });
+
+  it("closes arriving tabs again, without telling their module, when the main process says that they stay in the other window", async () => {
+    await startAsync([plan]);
+    bridge.isAnswerInTime = false;
+    const heard: string[] = [];
+    TestBed.inject(DocumentInstancesService).onClosed("notes.note", t => heard.push(t));
+    bridge.bringTabs(arrival([todo]));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(2));
+    TestBed.tick();
+
+    expect(steps).toEqual(["views end todo"]);
+    expect([bridge.tabAnswers, documents(), [...layout.frozen()], heard]).toEqual([[["7", true], ["7", false]], [plan], [], []]);
+  });
+
+  it("keeps arriving tabs when the main process can't answer any more", async () => {
+    await startAsync([plan]);
+    const failure = new Error("The main process is gone.");
+    vi.spyOn(bridge, "answerTabsArrived").mockRejectedValue(failure);
+    bridge.bringTabs(arrival([todo]));
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+
+    expect([documents(), [...layout.frozen()]]).toEqual([[plan, todo], []]);
+  });
+
+  it("gives the tabs back when it can't open them", async () => {
+    await startAsync([plan]);
+    const failure = new Error("The place is gone.");
+    vi.spyOn(TestBed.inject(TabDragService), "showArriving").mockImplementation(() => {
+      throw failure;
+    });
+    bridge.bringTabs(arrival([todo]));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toEqual([["7", false]]));
+
+    expect([errors, documents()]).toEqual([[failure], [plan]]);
   });
 
   it("leaves the tab beside which a group arrives without a group", async () => {

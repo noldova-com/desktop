@@ -734,6 +734,7 @@ export class Resources {
   public static readonly settingsPageKind: string = "settings page";
   public static readonly settingsPageLoading: string = "Loading the page";
   public static readonly settingsPageLoadFailed: string = "Its settings page could not be loaded.";
+  public static readonly tabSaveTimedOut: string = "Its window part did not finish saving a tab that was to move to another window in time; the tab stays.";
   public static readonly pageLoadFailed: string = "Its page could not be loaded.";
   public static readonly openSettingsPageLabel: string = "Open page";
   public static readonly viewOrDocumentKind: string = "view or document";

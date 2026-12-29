@@ -152,17 +152,21 @@ export class WebViewSessionStore {
       this.arriving.add(pane);
     let isFree = false;
     const isDone = await this.run(Resources.webViewSessionsFolder, async () => {
-      isFree = !await this.hasSessionsAsync(t => taken.has(WebViewSessionKey.paneOf(t)));
+      isFree = !await this.hasSessionsAsync(t => taken.has(WebViewSessionKey.paneOf(t))) && [...taken].every(t => this.arriving.has(t));
       if (isFree)
         await this.copyAsync(places);
     });
     if (isDone && isFree)
       return true;
     if (isFree)
-      await this.dropPanesAsync(to, panes);
+      await this.dropCopiesAsync(to, panes);
     for (const pane of taken)
       this.arriving.delete(pane);
     return false;
+  }
+
+  public dropCopiesAsync(window: string, panes: readonly WebViewPane[]): Promise<boolean> {
+    return this.dropPanesAsync(window, panes.filter(t => this.arriving.has(WebViewSessionKey.formatPane(window, t))));
   }
 
   public dropPanesAsync(window: string, panes: readonly WebViewPane[]): Promise<boolean> {

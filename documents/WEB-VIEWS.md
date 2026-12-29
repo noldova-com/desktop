@@ -271,14 +271,15 @@ Which views sleep, and when, is the module's decision; the main process decides 
 - Before it copies, the main process reads each page's history, text and scroll once more, so what the person typed since the last save comes along; from the question until then, the views of the tabs take no input.
   The engine notes what a person types up to a second later, or five in a hidden page, and so it does with text it restores as a page loads.
   So the main process first waits until that time has passed since the page loaded and since the last change to a field; after that, it waits for nothing.
-  When it can't read a page that may hold typed text in 3 tries, or the move would now lose something the person wasn't asked about, no tab moves and the main process logs it.
+  When it can't read a page's history in 3 tries, or the move would now lose something the person wasn't asked about, no tab moves and the main process logs it.
 - The copy never replaces a session the other window has, and it stays while the other window hasn't told that it shows the pane, whatever other panes it tells.
-  When the tabs don't move, the main process removes the copies, and the first window's sessions were never touched.
+  When the tabs don't move, the main process removes the copies the other window hasn't told of, so a session that window made itself for the same pane meanwhile stays, and the first window's sessions were never touched.
   Once the other window has the tabs, the main process drops the first window's sessions of them and saves none again, so the tabs can come back.
 - Where the system protects no secrets, the copy stays in memory, so it is there for this move and not after a restart.
 - `findMoveLossesAsync` of the host answers everything the move would lose, with the reasons of [a sleeping view](#a-sleeping-view): `DevicesInUse`, `Sending`, `UnsavedPdf`, and `TypedText` or `Unclear`, and with `SavedPage`, which only a move has.
-  Text the session keeps isn't lost, so it gives no reason; a password, a field the page forbids to keep and text in an editor of the page's own do.
-  A page whose form state the session doesn't keep, such as one with a password in another frame, and a view without a session lose any typed text, and a page with a frame that doesn't answer is unclear.
+  The host waits and reads the page for that answer as it does before it copies, so it judges the session the move would take along.
+  Text that session holds isn't lost, so it gives no reason; a password, a field the page forbids to keep and text in an editor of the page's own do.
+  A page whose form state the session doesn't hold, such as one with a password in another frame, one whose history was removed while it was open, or one too large to keep, and a view without a session lose any typed text, and a page with a frame that doesn't answer is unclear.
   A view that shows a file of the computer gives `SavedPage`: the right to open the file stays with the first window, so the person chooses it again in the other one.
 
 ### The same text at the top

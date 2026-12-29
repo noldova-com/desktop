@@ -3734,12 +3734,15 @@ export interface IWindowPartContext {
    * listener the document's tabs stay in their window. The listener runs in
    * the window the tab leaves, before the tab closes there; when its promise
    * settles, the tab opens in the other window with the same instance, so
-   * the part saves there what its document needs to come back. The tab's
-   * close then tells no {@link onDocumentClosed} listener. When the promise
-   * rejects, the tab stays and the error is reported; when the other window
-   * can't take the tab, it opens again where it was. The part's deactivation
-   * removes the listener. A document has one listener; a later one takes its
-   * place.
+   * the part saves there what its document needs to come back, and closes
+   * nothing: another tab of the group or the other window may still refuse,
+   * and then the same tab stays open with the same view. From the listener's
+   * call until the tab has moved or stays, the tab takes no input, and a close
+   * of it waits. The tab's close after a move tells no {@link onDocumentClosed}
+   * listener. When the promise rejects or doesn't settle within 4 seconds, the
+   * tab stays and the error is reported; it stays too when the listener is
+   * removed or replaced meanwhile. The part's deactivation removes the
+   * listener. A document has one listener; a later one takes its place.
    *
    * @param document The document's name.
    * @param listener Called with the instance whose tab leaves the window.

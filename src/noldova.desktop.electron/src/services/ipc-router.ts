@@ -48,7 +48,7 @@ export class IpcRouter {
     ipc.handle(Resources.dragTabsChannel, (event, point) => owners.tabMoves.drag(this.findTrusted(event), point));
     ipc.handle(Resources.moveTabsChannel, (event, move) => owners.tabMoves.moveAsync(this.findTrusted(event), move));
     ipc.handle(Resources.tabsArrivedClaimChannel, (event, id) => owners.tabMoves.claimAsync(this.findTrusted(event), id));
-    ipc.handle(Resources.tabsArrivedAnswerChannel, (event, id, isTaken) => owners.tabMoves.answer(this.findTrusted(event), id, isTaken));
+    ipc.handle(Resources.tabsArrivedAnswerChannel, (event, id, layout) => owners.tabMoves.answerAsync(this.findTrusted(event), id, layout));
     ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
     ipc.handle(Resources.browserDefaultsChannel, (event, moduleId, ask) => {
       const open = this.findTrusted(event);

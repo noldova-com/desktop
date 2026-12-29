@@ -134,12 +134,14 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly tabPoints: unknown[] = [];
   public readonly tabMoves: unknown[] = [];
   public readonly tabAnswers: (readonly [string, boolean])[] = [];
+  public readonly arrivedLayouts: JsonObject[] = [];
   public readonly moveLossReads: string[] = [];
   public moveLosses: unknown = [];
   public isDownloading: boolean = false;
   public isOverOther: boolean = false;
   public areTabsTaken: boolean = true;
   public isStillWaiting: boolean = true;
+  public isAnswerInTime: boolean = true;
   public readonly tabClaims: string[] = [];
   public readonly webViewCalls: string[] = [];
   public readonly webViewPanes: string[] = [];
@@ -643,9 +645,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.isStillWaiting);
   }
 
-  public answerTabsArrived(id: string, isTaken: boolean): Promise<boolean> {
-    this.tabAnswers.push([id, isTaken]);
-    return Promise.resolve(true);
+  public answerTabsArrived(id: string, layout: JsonObject | null): Promise<boolean> {
+    this.tabAnswers.push([id, !Object.isNull(layout)]);
+    if (!Object.isNull(layout))
+      this.arrivedLayouts.push(layout);
+    return Promise.resolve(!Object.isNull(layout) && this.isAnswerInTime);
   }
 
   public takeCommand(): Promise<unknown> {

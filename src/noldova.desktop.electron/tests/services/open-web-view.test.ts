@@ -11547,6 +11547,49 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("kept", "|true|1")
+  @TestData("cleared", "TypedText|false|0")
+  @TestData("site cleared", "TypedText|false|0")
+  @TestData("revisited", "TypedText|false|0")
+  @TestData("named", "TypedText|false|0")
+  @TestData("too large", "TypedText|false|0")
+  @TestData("without state", "TypedText|false|0")
+  @TestData("late", "TypedText|false|0")
+  public async asksBeforeAMoveAboutTypedTextWheneverTheKeptSessionWouldNotHoldIt(way: string, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    let state = way === "too large" ? "x".repeat(1024 * 1024) : Buffer.from("typed about https://secret.example/").toString("base64");
+    harness.contents.readHistory = () => new WebViewHistory([{ url: "https://example.com/a", title: "A", ...way === "without state" ? {} : { pageState: state } }], 0);
+    if (way === "named")
+      harness.open.removeKept(WebViewSessionRemoval.ofAll(["https://secret.example/"]));
+    else if (way === "site cleared")
+      harness.open.removeKept(new WebViewSessionRemoval(["example.com"], []));
+    else if (way === "cleared" || way === "revisited")
+      harness.open.removeKept(null);
+    if (way === "revisited")
+      harness.contents.show("https://example.com/a");
+    const clean = await harness.open.findMoveLossesAsync();
+    page.main.isUnsent = true;
+    let reads = 0;
+    if (way === "late") {
+      state = Buffer.from("newer").toString("base64");
+      page.onRead = () => {
+        const isJudging = reads++ % 3 === 0;
+        page.main.answer = isJudging ? new Promise(() => undefined) : Promise.resolve();
+        if (isJudging)
+          setImmediate(() => harness.waits.elapse(1000));
+      };
+    }
+
+    const losses = await harness.open.findMoveLossesAsync();
+    const isSaved = await harness.open.saveForMoveAsync(new Set());
+    const saves = harness.record.asleep.length;
+    const isAccepted = await harness.open.saveForMoveAsync(new Set(["TypedText"]));
+
+    Assert.areEqual(`|${expected}|true`, [clean.join(","), losses.join(","), isSaved, saves, isAccepted].join("|"));
+  }
+
+  @TestMethod
   public async readsAPageForAMoveOnlyOnceTheEngineHasNotedWhatWasTypedLast(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const page = await OpenWebViewTests.showFormAsync(harness);
@@ -11568,7 +11611,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   @TestData(true, "false,0,1")
-  @TestData(false, "true,0,0")
+  @TestData(false, "true,1,0")
   public async keepsAPageThatCantSayThatItsTextIsNotedWhereItIsOnlyWhenItHoldsTypedText(isTyped: boolean, expected: string): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const page = await OpenWebViewTests.showFormAsync(harness);
@@ -11584,8 +11627,8 @@ export class OpenWebViewTests {
   @TestMethod
   @TestData(2, true, "true,1,0")
   @TestData(9, true, "false,0,1")
-  @TestData(9, false, "true,0,0")
-  public async readsAPageThatChangesAgainForAMoveAndKeepsItWhereItIsOnlyWhenTypedTextWouldBeLost(changes: number, isTyped: boolean, expected: string): Promise<void> {
+  @TestData(9, false, "false,0,1")
+  public async readsAPageThatChangesAgainForAMoveAndKeepsItWhereItIsWhenItsHistoryCantBeRead(changes: number, isTyped: boolean, expected: string): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const page = await OpenWebViewTests.showFormAsync(harness);
     await harness.open.findMoveLossesAsync();
@@ -11593,7 +11636,7 @@ export class OpenWebViewTests {
     let reads = 0;
     page.onRead = () => {
       reads += 1;
-      if (reads > 1 && reads <= changes + 1)
+      if (reads <= changes)
         page.main.loader = `load-${reads + 1}`;
     };
 

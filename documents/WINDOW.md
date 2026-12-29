@@ -658,8 +658,13 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Cancel leaves every tab where it was.
 - The main process decides once which window has the tabs, and until then they stay as they are where they were, with their pages, split, order and group.
   The other window first says whether it can take them all, and doesn't when it shows one with the same instance already.
-  It then asks the main process, which copies the tabs' web view sessions and answers yes only within 5 seconds, so a window that hung and asks later opens nothing.
-  Only after the other window has opened the tabs, or a new window opened with them, do they close in the first one, and that window closes when no tab is left in it at that moment.
+  It then asks the main process, which copies the tabs' web view sessions and answers yes only when it is asked within 5 seconds, so a window that hung and asks later opens nothing.
+  The other window opens the tabs and answers with its layout that holds them, and has 5 seconds for that too.
+  The main process then writes that layout itself, and this write decides: once it is done, the tabs are the other window's, also when that window loads again or crashes meanwhile, and it finds them in its layout.
+  When the write fails or the time is over, the first window keeps the tabs, and the other one closes them again, also when it hung and goes on later.
+  Until the decision, the other window leaves the tabs out of every layout it saves itself, so no restart finds them in both windows.
+  Until the main process has decided, the tabs take no input in either window, and a close of one waits; it is done where the tab then stays.
+  Only after that decision, or once a new window opened with them, do they close in the first one, which saves its layout without them at once and closes when no tab is left in it at that moment.
 - The tabs keep their titles, pictures and group in the other window.
 
 ## Run as administrator

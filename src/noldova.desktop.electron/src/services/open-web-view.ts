@@ -49,6 +49,7 @@ import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
 import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
 import type { IWebViewSentInput } from "../interfaces/i-web-view-sent-input.js";
+import type { IWebViewSessionRead } from "../interfaces/i-web-view-session-read.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWebViewWheelTarget } from "../interfaces/i-web-view-wheel-target.js";
 import type { IWebViewWheelTurn } from "../interfaces/i-web-view-wheel-turn.js";
@@ -557,8 +558,25 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const guest = this.guest;
     if (Object.isNull(guest) || guest.isDestroyed())
       return [];
+    return this.findLossesAsync(guest, await this.readForMoveAsync(guest));
+  }
+
+  public async saveForMoveAsync(accepted: ReadonlySet<string>): Promise<boolean> {
+    const guest = this.guest;
+    if (Object.isNull(guest) || guest.isDestroyed())
+      return true;
+    const read = await this.readForMoveAsync(guest);
+    const isAccepted = (!Object.isNull(read) || !this.hasHistoryToKeep(guest)) && (await this.findLossesAsync(guest, read)).every(t => accepted.has(t));
+    if (!isAccepted)
+      this.log(Resources.formatWebViewNotMoved(this.info.module, this.info.id));
+    else if (!Object.isNull(read))
+      await this.keeper.saveNowAsync(read.session);
+    return isAccepted;
+  }
+
+  private async findLossesAsync(guest: IWebViewContents, read: IWebViewSessionRead | null): Promise<readonly WebViewSleepAnswer[]> {
     const { holdsPdf } = this.frameSessions;
-    const [refusal, text] = await Promise.all([holdsPdf ? this.readPdfRefusalAsync(guest) : null, this.isPdf && holdsPdf ? null : this.findLostTextAsync(guest)]);
+    const [refusal, text] = await Promise.all([holdsPdf ? this.readPdfRefusalAsync(guest) : null, this.isPdf && holdsPdf ? null : this.findLostTextAsync(guest, read)]);
     return [
       ...this.permissions.holdsDevices ? [WebViewSleepAnswer.DevicesInUse] : [],
       ...this.sending.size > 0 ? [WebViewSleepAnswer.Sending] : [],
@@ -568,31 +586,25 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     ];
   }
 
-  public async saveForMoveAsync(accepted: ReadonlySet<string>): Promise<boolean> {
-    const guest = this.guest;
-    if (Object.isNull(guest) || guest.isDestroyed())
-      return true;
-    const isSettled = Object.isNull(this.keeper.name) || await this.formGuard.settleAsync(guest);
-    const isSaved = (await this.findMoveLossesAsync()).every(t => accepted.has(t)) &&
-      (Object.isNull(this.keeper.name) || isSettled && await this.saveNowAsync() || Object.isNull(await this.formGuard.findUnsentAsync(guest)));
-    if (!isSaved)
-      this.log(Resources.formatWebViewNotMoved(this.info.module, this.info.id));
-    return isSaved;
+  private async findLostTextAsync(guest: IWebViewContents, read: IWebViewSessionRead | null): Promise<WebViewSleepAnswer | null> {
+    const lost = Object.isNull(this.keeper.name) ? null : await this.formGuard.findLostAsync(guest);
+    return lost ?? (read?.holdsPage === true ? null : await this.formGuard.findUnsentAsync(guest));
   }
 
-  private findLostTextAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
-    return Object.isNull(this.keeper.name) ? this.formGuard.findUnsentAsync(guest) : this.formGuard.findLostAsync(guest);
-  }
-
-  private async saveNowAsync(): Promise<boolean> {
+  private async readForMoveAsync(guest: IWebViewContents): Promise<IWebViewSessionRead | null> {
+    if (Object.isNull(this.keeper.name))
+      return null;
+    const isSettled = await this.formGuard.settleAsync(guest);
     for (let reads = 0; reads < Resources.webViewMoveReadLimit; reads++) {
-      const session = await this.readSessionAsync();
-      if (Object.isNull(session))
-        continue;
-      await this.keeper.saveNowAsync(session);
-      return true;
+      const read = await this.readPageStateAsync();
+      if (!Object.isNull(read))
+        return { session: read.session, holdsPage: isSettled && read.holdsPage && this.keeper.keepsPage(read.session) };
     }
-    return false;
+    return null;
+  }
+
+  private hasHistoryToKeep(guest: IWebViewContents): boolean {
+    return !Object.isNull(this.keeper.name) && !Object.isUndefined(this.committedUrl) && !guest.isDestroyed() && ![String.empty, Resources.blankPage].includes(guest.getURL());
   }
 
   private findAwakeReason(asks: () => boolean): WebViewSleepAnswer | null {
@@ -2255,6 +2267,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private async readSessionAsync(): Promise<WebViewSavedSession | null> {
+    return (await this.readPageStateAsync())?.session ?? null;
+  }
+
+  private async readPageStateAsync(): Promise<IWebViewSessionRead | null> {
     const guest = this.guest;
     if (Object.isNull(guest) || guest.isDestroyed())
       return null;
@@ -2266,7 +2282,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       const judged = await this.formGuard.judgeAsync(guest, history);
       if (Object.isNull(judged))
         this.noteSessionChange();
-      return Object.isNull(judged) ? null : new WebViewSavedSession(judged, scroll);
+      return Object.isNull(judged) ? null
+        : { session: new WebViewSavedSession(judged, scroll), holdsPage: judged.entries[judged.index]?.pageState === history.entries[history.index]?.pageState };
     }
     catch (error) {
       this.log(Resources.formatWebViewSessionNotRead(this.info.module, this.info.id, String(error)));

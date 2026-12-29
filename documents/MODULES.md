@@ -432,7 +432,9 @@ Only the window part of the module named by `browserModule` receives these optio
 - The listener runs in the window the tab leaves, while the tab is still open there, and the tab opens in the other window once its promise settles.
   Both windows load their own copy of the window part, so the listener saves what the other copy needs, such as in the runtime part's database, under the document's instance, which stays the same.
   The tab may stay after its listener ran, such as when another tab of its group can't leave, so the listener only saves and closes nothing.
-- When the listener rejects, or the module stops listening meanwhile, the tab stays as it is, with every other tab moved with it, and a rejection is logged; when the other window doesn't take the tabs, they stay the same way, their pages and views included.
+  Its promise settles only once its last save is done, and what the module changes by itself after that stays behind.
+  From the listener's call until the tab has moved or stays, the tab takes no input, and a close of it, the person's or the module's, waits and is done only when the tab stays.
+- When the listener rejects or takes longer than 4 seconds, or the module stops listening or listens anew meanwhile, the tab stays as it is, with every other tab moved with it, and a rejection is logged; when the other window doesn't take the tabs, they stay the same way, their pages and views included.
 - The tab closes in the first window only once the other one has it; that close tells no `onDocumentClosed` listener and asks no close check.
 - A web view of the document closes in the first window and opens in the other one with its [kept session](WEB-VIEWS.md#moving-a-view-to-another-window), so its page loads again.
 
