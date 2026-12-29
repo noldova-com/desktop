@@ -5678,7 +5678,7 @@ export class WebViewHostTests {
     const trusted = MainProcessStartFixture.trustedEvent("darwin", window.id);
     const info = await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", "darwin");
     await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, String(info?.["id"]), ["https://example.com"]);
-    electron.ipcMain.send("desktop:webViewShortcuts", trusted, ["Mod+W"]);
+    electron.ipcMain.send("desktop:webViewShortcuts", trusted, ["Mod+W", "Mod+F"]);
     electron.ipcMain.send("desktop:appShortcuts", trusted, { shortcuts: [{ key: "Mod+W", command: "desktop.closeTab", isGlobal: false }] });
     window.gainFocus();
     const rowOf = (id: string, command: string): JsonObject => ({ type: "Command", id, command, label: id, key: null, enabled: true, check: "None", checked: false });
@@ -5695,6 +5695,7 @@ export class WebViewHostTests {
     };
 
     const byKey = open(808);
+    byKey.contents.prevent("before-input-event", WebViewHostTests.input("f", "KeyF", true, "darwin"));
     byKey.contents.prevent("before-input-event", WebViewHostTests.input("w", "KeyW", true, "darwin"));
     const byMenu = open(809);
     MainProcessStartFixture.click(file[0]);
@@ -5709,7 +5710,7 @@ export class WebViewHostTests {
     MainProcessStartFixture.click(own[0]);
 
     Assert.areEqual("1,0,0,1", [byKey.closes, whileElsewhere, byOtherRow, byMenu.closes].join(","));
-    Assert.areEqual(0, WebViewHostTests.shortcuts(window).length);
+    Assert.areEqual(JSON.stringify([{ key: "f", code: "KeyF", ctrlKey: false, altKey: false, shiftKey: false, metaKey: true, press: 1, isInPopUp: true }]), JSON.stringify(WebViewHostTests.shortcuts(window)));
     Assert.areEqual("close,new", window.webContents.sent.filter(t => t[0] === "desktop:menuCommand").map(t => t[1]).join(","));
   }
 
