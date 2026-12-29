@@ -299,6 +299,7 @@ export class WindowRowComponent {
     if (this.isIconAskedAgain)
       return;
     this.isIconAskedAgain = true;
+    this.bridge.logError(null, Resources.formatLostFileAskedAgain(Resources.titleBarIconFile));
     const address = icon.src;
     icon.src = address;
   }

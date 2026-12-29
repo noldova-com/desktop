@@ -49,10 +49,13 @@ test("a window whose page loaded without its app, since one of its files wasn't 
   await mainProcess.checkpointAsync("blank-window-loaded-again");
 });
 
-for (const [name, pattern] of [["style sheet", "\\.css$"], ["font", "\\.woff2$"], ["title-bar icon", "^/title-bar/"]] as const)
+for (const [name, pattern, kind] of [["style sheet", "\\.css$", "a style sheet"], ["font", "material-symbols-rounded[^/]*\\.woff2$", "a font"], ["title-bar icon", "^/title-bar/", "the title-bar icon"]] as const)
   test(`a window whose ${name} wasn't served asks for it once more and is whole, without loading its page again`, async ({ mainProcess }) => {
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await window.evaluate(async () => {
+      await Promise.all([...document.fonts].map(t => t.load()));
+    });
     await mainProcess.application.evaluate(({ BrowserWindow, net }, [root, source]) => {
       const protocol = BrowserWindow.getAllWindows()[0]?.webContents.session.protocol;
       if (protocol === undefined)
@@ -88,13 +91,13 @@ for (const [name, pattern] of [["style sheet", "\\.css$"], ["font", "\\.woff2$"]
     await expect.poll(async () => (await listAskedAsync()).length).toBeGreaterThan(0);
     await mainProcess.application.evaluate(() => void Reflect.get(globalThis, "failPageFile")());
 
-    await expect.poll(async () => (await listAskedAsync()).filter((t, _, all) => t === all[0]).length).toBeGreaterThanOrEqual(2);
+    await expect.poll(async () => (await listAskedAsync()).filter((t, _, all) => t === all[0]).length).toBe(2);
     await expect.poll(() => second.evaluate(() => {
       const icon = document.querySelector<HTMLImageElement>(".nol-window-row-identity-icon");
       return [
         [...document.querySelectorAll<HTMLLinkElement>("link[rel~=stylesheet]")].map(t => (t.sheet?.cssRules.length ?? 0) > 0),
         [...document.fonts].some(t => t.status === "error"),
-        document.fonts.check("16px 'Material Symbols Rounded'"),
+        [...document.fonts].some(t => t.family.includes("Material Symbols Rounded") && t.status === "loaded"),
         icon?.complete === true && icon.naturalWidth > 0
       ];
     })).toEqual([[true], false, true, true]);
@@ -102,6 +105,12 @@ for (const [name, pattern] of [["style sheet", "\\.css$"], ["font", "\\.woff2$"]
       document.querySelector<HTMLInputElement>("#typed-draft")?.value,
       performance.getEntriesByType("navigation").map(t => t instanceof PerformanceNavigationTiming ? t.type : "").join()
     ])).toEqual(["A draft nobody stored", "navigate"]);
+    const lines: string[] = [];
+    await expect.poll(() => {
+      lines.push(...mainProcess.acceptFailures(/The window's page lost .+, so it asks for it once more\./));
+      return lines.length;
+    }).toBe(1);
+    expect(lines[0]).toContain(`lost ${kind},`);
     expect(mainProcess.acceptFailures(/Failed to load resource/).length).toBeLessThanOrEqual(1);
     await mainProcess.checkpointAsync(`${name.replaceAll(" ", "-")}-lost-window-whole`);
   });

@@ -35,10 +35,10 @@ describe("PageSheets", () => {
     const lost = await addAsync("");
     const whole = await addAsync(".page-sheet { color: red; }");
 
-    await PageSheets.askForLostAsync();
+    const count = await PageSheets.askForLostAsync();
 
     const [again, ...more] = shown(lost);
-    expect([again === lost, again?.sheet === null, more.length]).toEqual([false, false, 0]);
+    expect([count, again === lost, again?.sheet === null, more.length]).toEqual([1, false, false, 0]);
     expect(again?.nextElementSibling).toBe(whole);
     expect(shown(whole)).toEqual([whole]);
   });

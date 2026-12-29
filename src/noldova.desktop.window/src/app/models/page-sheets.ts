@@ -11,9 +11,10 @@ import "@noldova/context.core";
 import { Resources } from "../../resources.js";
 
 export class PageSheets {
-  public static async askForLostAsync(): Promise<void> {
+  public static async askForLostAsync(): Promise<number> {
     const lost = [...document.head.querySelectorAll<HTMLLinkElement>(Resources.pageSheetSelector)].filter(t => Object.isNull(t.sheet) || PageSheets.rulesOf(t.sheet).length === 0);
     await Promise.all(lost.map(t => PageSheets.askAgainAsync(t)));
+    return lost.length;
   }
 
   public static rulesOf(sheet: CSSStyleSheet): readonly CSSRule[] {

@@ -9,12 +9,15 @@
 import { TestBed } from "@angular/core/testing";
 
 import { LostFontService } from "../../../src/app/services/lost-font.service";
+import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
 describe("LostFontService", () => {
   let style: HTMLStyleElement;
   let stop: () => void = () => undefined;
+  let bridge: PreloadBridgeFixture;
 
   beforeEach(() => {
+    bridge = PreloadBridgeFixture.install();
     style = document.createElement("style");
     style.textContent = `.lost-font { color: red; }
       @font-face { font-family: "Lost Face"; font-weight: 700; src: url("data:font/woff2;base64,AAAA"); }
@@ -25,6 +28,7 @@ describe("LostFontService", () => {
   afterEach(() => {
     stop();
     style.remove();
+    PreloadBridgeFixture.remove();
   });
 
   function faceOf(family: string): FontFace {
@@ -55,7 +59,42 @@ describe("LostFontService", () => {
 
       expect(state).toEqual([false, "unloaded", "700", ["lost-font", "Lost Face", "Kept Face"]]);
       expect([faceOf("Lost Face") === again, again.status]).toEqual([true, "error"]);
+      expect(bridge.errorsLogged).toEqual([[null, "The window's page lost a font, so it asks for it once more."]]);
     });
+
+  it("asks once more for each face of a family that fails, also later than another, and logs that once", async () => {
+    style.textContent = `@font-face { font-family: "Lost Face"; src: url("data:font/woff2;base64,AAAA"); }
+      @font-face { font-family: "Lost Face"; font-style: italic; src: url("data:font/woff2;base64,AAAA"); }
+      @font-face { font-family: "Lost Face"; font-weight: 700; unicode-range: U+41-5A; src: url("data:font/woff2;base64,AAAA"); }`;
+    const faces = (): FontFace[] => [...document.fonts].filter(t => t.family.includes("Lost Face"));
+    const at = (index: number): FontFace => {
+      const face = faces().at(index);
+      if (face === undefined)
+        throw new Error(`The family has no face ${index}.`);
+      return face;
+    };
+    stop = TestBed.inject(LostFontService).listen();
+
+    const answers: (readonly boolean[])[] = [];
+    for (const index of [0, 1, 2]) {
+      const first = at(index);
+      await failAsync(first);
+      const second = at(index);
+      await failAsync(second);
+      answers.push([second !== first, at(index) === second]);
+    }
+
+    expect(answers).toEqual([[true, true], [true, true], [true, true]]);
+    expect(bridge.errorsLogged).toHaveLength(1);
+  });
+
+  it("logs nothing and leaves the rules while no font fails", () => {
+    const kept = faceOf("Kept Face");
+
+    stop = TestBed.inject(LostFontService).listen();
+
+    expect([faceOf("Kept Face") === kept, bridge.errorsLogged]).toEqual([true, []]);
+  });
 
   it("asks for none once the window closes", async () => {
     const lost = faceOf("Lost Face");

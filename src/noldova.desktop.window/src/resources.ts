@@ -133,6 +133,10 @@ export class Resources {
   public static readonly fontsFailedEvent: "loadingerror" = "loadingerror";
   public static readonly failedFontStatus: FontFaceLoadStatus = "error";
   public static readonly quotePattern: RegExp = /["']/g;
+  public static readonly fontFaceDefaults: Readonly<Record<string, string>> = { "font-weight": "normal", "font-style": "normal", "unicode-range": "U+0-10FFFF" };
+  public static readonly styleSheetFile: string = "a style sheet";
+  public static readonly fontFile: string = "a font";
+  public static readonly titleBarIconFile: string = "the title-bar icon";
   public static readonly pageSheetSelector: string = "link[rel=stylesheet]:not([disabled])";
   public static readonly fileEndEvents: readonly string[] = ["load", "error"];
   public static readonly fontFieldSeparator: string = "|";
@@ -2217,6 +2221,10 @@ export class Resources {
   }
 
   public static readonly keyListSeparator: string = ", ";
+
+  public static formatLostFileAskedAgain(file: string): string {
+    return `The window's page lost ${file}, so it asks for it once more.`;
+  }
 
   public static formatWithKey(label: string, key: string | null): string {
     return Object.isNull(key) ? label : `${label} (${key})`;

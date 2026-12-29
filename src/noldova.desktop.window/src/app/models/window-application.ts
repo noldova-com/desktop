@@ -20,6 +20,7 @@ import { MenuDeclarations } from "./menu-declarations.js";
 import { ModuleSwitchTokens } from "./module-switch-tokens.js";
 import { PageSheets } from "./page-sheets.js";
 import { ProductName } from "./product-name.js";
+import { Resources } from "../../resources.js";
 import { ProductNameException } from "../exceptions/product-name.exception.js";
 import { ClosingService } from "../services/closing.service.js";
 import { OpenPanesService } from "../services/open-panes.service.js";
@@ -34,8 +35,8 @@ export class WindowApplication {
       throw new ProductNameException();
     ProductName.use(inputs.productName);
     document.title = ProductName.current;
-    await PageSheets.askForLostAsync();
-    return await bootstrapApplication(WindowComponent, {
+    const lost = await PageSheets.askForLostAsync();
+    const application = await bootstrapApplication(WindowComponent, {
       providers: [
         provideBrowserGlobalErrorListeners(),
         { provide: ErrorHandler, useClass: WindowErrorHandler },
@@ -57,5 +58,8 @@ export class WindowApplication {
         ...inputs.providers ?? []
       ]
     });
+    if (lost > 0)
+      application.injector.get(PreloadBridgeService).logError(null, Resources.formatLostFileAskedAgain(Resources.styleSheetFile));
+    return application;
   }
 }

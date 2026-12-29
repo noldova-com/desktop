@@ -552,7 +552,7 @@ describe("WindowRowComponent", () => {
   });
 
   it("asks once more for a title-bar icon that wasn't served, and not again when it fails again", async () => {
-    PreloadBridgeFixture.install();
+    const bridge = PreloadBridgeFixture.install();
     TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, icon: "data:image/png;base64,AAAA" } }] });
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
@@ -569,6 +569,7 @@ describe("WindowRowComponent", () => {
     observer.disconnect();
 
     expect(asked).toHaveLength(1);
+    expect(bridge.errorsLogged).toEqual([[null, "The window's page lost the title-bar icon, so it asks for it once more."]]);
     expect(failed).toHaveBeenCalledTimes(2);
   });
 
