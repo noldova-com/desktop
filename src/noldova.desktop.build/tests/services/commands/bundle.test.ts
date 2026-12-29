@@ -110,9 +110,10 @@ export class BundleTests {
         for (const [file, content] of BundleTests.OPEN)
           await writeFile(path.join(app.path, "node_modules", place, file), content);
       }
-      await mkdir(path.join(app.path, "node_modules/round"));
-      await symlink(path.join(app.path, "node_modules"), path.join(app.path, "node_modules/round/node_modules"), "junction");
-      Assert.areEqual(2, [...(await BundleTests.readFolderAsync(app.path)).matchAll(/round/gu)].length);
+      const round = path.join(app.path, "node_modules/round");
+      await mkdir(round);
+      await symlink(path.join(app.path, "node_modules"), path.join(round, "node_modules"), "junction");
+      Assert.areEqual(JSON.stringify([`node_modules: ${await readlink(path.join(round, "node_modules"))}`]), await BundleTests.readFolderAsync(round));
       const bundled = "Bundled @noldova/up: 2 code files are now 1.\n";
 
       if (unbundledPackages.length > 0) {
