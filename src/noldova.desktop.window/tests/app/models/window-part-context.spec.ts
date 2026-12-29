@@ -427,6 +427,22 @@ describe("WindowPartContext", () => {
     expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => "run desktop.maximizeDock"));
   });
 
+  for (const command of ["desktop.splitTabRight", "desktop.splitTabDown"])
+    it(`runs ${command} for a named tab of its own module or a dependency's, and refuses another module's tab, a key that names no tab and a call that names none`, async () => {
+      const allowed = [{ tab: "view/notes.list" }, { tab: "document/notes.note/1" }, { tab: "document/tasks.task/1" }];
+      for (const commandArguments of allowed)
+        expect(await context.runCommandAsync(command, commandArguments)).toEqual({ name: command, commandArguments });
+
+      for (const commandArguments of [{ tab: "view/clock.face" }, { tab: "document/clock.alarm/2" }, { tab: "notes.list" }, {}, null])
+        expect(() => context.runCommandAsync(command, commandArguments)).toThrowError(WindowPartAccessException);
+      expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => `run ${command}`));
+    });
+
+  it("refuses the shell's other splits", () => {
+    for (const command of ["desktop.splitTabLeft", "desktop.splitTabUp"])
+      expect(() => context.runCommandAsync(command, { tab: "view/notes.list" })).toThrowError(WindowPartAccessException);
+  });
+
   it("runs desktop.restoreDatabase for its own module's database only", async () => {
     const own = { module: "notes", backupMadeAt: "2026-10-01T08:00:00.000Z" };
 

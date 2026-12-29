@@ -480,6 +480,13 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A window part's command runs in the window, and a runtime part's in the runtime.
 - A runtime command has one state for all arguments, enabled or not, and checked or not when it was created with a checked state; a command that isn't enabled is refused.
   A command whose state depends on its arguments is a window command.
+- With its context's `runCommandAsync`, a window part runs its module's commands, those of the modules it depends on, and these of Noldova Desktop; any other is refused:
+  - `desktop.search`, `desktop.openSettings` and `desktop.maximizeDock`, the last for a dock, or for the dock of a tab of its module or of one it depends on;
+  - `desktop.splitTabRight` and `desktop.splitTabDown`, each with `{ "tab": "<key>" }`, which must name a tab of its module or of one it depends on: the tab moves into a group of its own to the right of the one it is in, or below it, and the keyboard goes into the tab's page.
+    For a tab that can't leave its group, such as a document alone in it, or one that closed meanwhile, the call rejects and nothing moves;
+  - `desktop.restoreDatabase`, for its module's own database.
+
+  A tab's key is `view/<name>` or `document/<name>`, with `/<instance>` after it for a tab that has an instance, such as `document/notes.note/12`.
 - A key is any of `Mod`, `Ctrl`, `Alt` and `Shift` joined by `+` to one key, such as `Mod+Shift+K`; `Mod` is Ctrl on Windows and Linux and Cmd on macOS.
 - A default key needs `Mod`, `Ctrl` or `Alt`, or is a function key, so typing is never taken.
   It is never a key that editing or the operating system owns on any platform: `Mod+A`, `C`, `V`, `X`, `Z` and `Y`, and `Mod+Shift+Z`; on macOS `Mod+Q`, `W`, `H`, `M`, `Comma`, `Tab` and `Space`, and `Mod+Alt+Escape`; on Windows and Linux `Alt+F4`, `Alt+Tab` and `Mod+Escape`.

@@ -11,6 +11,7 @@ import { FocusTrapFactory } from "@angular/cdk/a11y";
 import { Component, EnvironmentInjector, type Signal, type WritableSignal, afterNextRender, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
+import type { JsonValue } from "@noldova/context.json";
 import { AppearanceService, DefaultTheme, ThemeMode, Typography } from "@noldova/ui.components.angular";
 
 import { WorkspaceComponent } from "../../../../src/app/components/workspace/workspace.component";
@@ -33,6 +34,7 @@ import { AccentEdgeService } from "../../../../src/app/services/accent-edge.serv
 import { DockGrowthService } from "../../../../src/app/services/dock-growth.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { ShellCommandsService } from "../../../../src/app/services/shell-commands.service";
+import { TabFocusService } from "../../../../src/app/services/tab-focus.service";
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { ViewDialogService } from "../../../../src/app/services/view-dialog.service";
 import { ViewInstancesService } from "../../../../src/app/services/view-instances.service";
@@ -143,8 +145,9 @@ class DocumentFocusFixture {
     return this.where();
   }
 
-  public async runAsync(name: string): Promise<string | null> {
-    expect(await TestBed.inject(ShellCommandsService).commands.find(t => t.name === name)?.runAsync(null)).toBeNull();
+  public async runAsync(name: string, commandArguments: JsonValue = null, then: () => void = () => undefined): Promise<string | null> {
+    expect(await TestBed.inject(ShellCommandsService).commands.find(t => t.name === name)?.runAsync(commandArguments)).toBeNull();
+    then();
     await this.settleAsync();
     return this.where();
   }
@@ -660,6 +663,23 @@ describe("WorkspaceComponent", () => {
     expect(closed).toEqual([`${notes.key} first`, `${plan.key} second`]);
     expect(gone).toBe(plan.key);
   });
+
+  for (const command of ["desktop.splitTabRight", "desktop.splitTabDown"])
+    it(`keeps the keyboard in the field of a document whose part runs ${command} from it`, async () => {
+      const registry = LayoutFixture.createRegistry();
+      const { plan, todo } = LayoutFixture;
+      for (const tab of [plan, todo])
+        parts.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestFieldsComponent), null, ContentPadding.Default));
+      const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan).openDocument(todo));
+      const focus = new DocumentFocusFixture(fixture);
+      focus.focusField(todo, ".second");
+
+      const split = await focus.runAsync(command, { tab: todo.key }, () => TestBed.inject(TabFocusService).focusContentForModule(todo));
+
+      expect(split).toBe(`${todo.key} second`);
+      expect(TestBed.inject(LayoutService).layout().documentGroups.map(t => t.tabs)).toEqual([[plan], [todo]]);
+      expect(TestBed.inject(LayoutService).currentGroup().tabs).toEqual([todo]);
+    });
 
   it("gives the focus back where it was before it entered the dock when a narrower window closes the dock that holds it", async () => {
     const registry = LayoutFixture.createRegistry();

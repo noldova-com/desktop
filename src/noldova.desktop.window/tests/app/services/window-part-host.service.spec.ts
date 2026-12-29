@@ -49,6 +49,7 @@ import { SearchSourceContribution } from "../../../src/app/models/search-source-
 import { SettingNoteAction } from "../../../src/app/models/setting-note-action";
 import { SettingsPageContribution } from "../../../src/app/models/settings-page-contribution";
 import { DocumentHeading } from "../../../src/app/models/document-heading";
+import type { Bounds } from "../../../src/app/models/layout/bounds";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
@@ -1490,6 +1491,42 @@ describe("WindowPartHostService", () => {
     expect([shown, hidden, again, asked.mock.calls]).toEqual([[panel, true], false, true, [[panel]]]);
     expect([layout.layout().dock(DockSide.Bottom).isExpanded, layout.layout().isOpen(panel), layout.layout().isOpen(shell), errors]).toEqual([false, true, true, []]);
   });
+
+  for (const [command, isBeside] of [["desktop.splitTabRight", true], ["desktop.splitTabDown", false]] as const)
+    it(`runs ${command} for a part's tab, which opens next to the group it was in with the keyboard in its page, also when the part names another tab in the same arguments meanwhile, and refuses it for a tab that closed meanwhile`, async () => {
+      const shell = (instance: string): ViewTab => new ViewTab("terminal.shell", instance);
+      let splitAsync = (tab: ViewTab): Promise<JsonValue> => Promise.reject(new Error(`terminal isn't active for ${tab.key}.`));
+      const terminal = new WindowPartFixture("terminal", log, t => {
+        t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+        for (const instance of ["1", "2", "3"])
+          t.openView("terminal.shell", instance, `pwsh ${instance}`);
+        splitAsync = u => {
+          const commandArguments = { tab: u.key };
+          const running = t.runCommandAsync(command, commandArguments);
+          commandArguments.tab = shell("3").key;
+          return running;
+        };
+      });
+      const { host, layout } = start([source("terminal", terminal, [], ["terminal.shell"])], [status("terminal")]);
+      layout.setMetrics(LayoutMetricsFixture.standard);
+      layout.setViewport(120, 60);
+      await vi.waitFor(() => expect(layout.layout().isOpen(shell("3"))).toBe(true));
+      const asked = vi.spyOn(TestBed.inject(TabFocusService), "focusContentForModule");
+      const boundsOf = (tab: ViewTab): Bounds | undefined => layout.geometry().frames.find(t => t.group.tabs.some(u => u.equals(tab)))?.bounds;
+
+      const result = await splitAsync(shell("2"));
+      const [kept, split] = [boundsOf(shell("1")), boundsOf(shell("2"))];
+      const placed = [layout.layout().groupOf(shell("1"))?.tabs, layout.layout().groupOf(shell("2"))?.tabs, layout.layout().groupOf(shell("2"))?.active];
+      host.closeView("terminal", "terminal.shell", "3");
+      const before = layout.layout();
+      const refused = await splitAsync(shell("3")).catch((error: unknown) => error);
+
+      expect([result, placed, asked.mock.calls]).toEqual([null, [[shell("1"), shell("3")], [shell("2")], shell("2")], [[shell("2")]]]);
+      expect(isBeside ? [split?.y, Number(split?.x) >= Number(kept?.x) + Number(kept?.width)] : [split?.x, Number(split?.y) >= Number(kept?.y) + Number(kept?.height)])
+        .toEqual([isBeside ? kept?.y : kept?.x, true]);
+      expect(refused).toBeInstanceOf(CommandNotEnabledException);
+      expect([layout.layout() === before, errors]).toEqual([true, []]);
+    });
 
   it("reads the dock that holds a part's view tab, with its instance or without, as the person moves it", async () => {
     const panel = new ViewTab("terminal.panel");

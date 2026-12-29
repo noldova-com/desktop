@@ -466,6 +466,7 @@ export class Resources {
     [PanelEdge.Top]: "desktop.splitTabUp",
     [PanelEdge.Bottom]: "desktop.splitTabDown"
   };
+  public static readonly moduleSplitCommands: readonly string[] = [Resources.splitTabCommands[PanelEdge.Right], Resources.splitTabCommands[PanelEdge.Bottom]];
   public static readonly dockTabCommands: Readonly<Record<DockSide, string>> = {
     [DockSide.Left]: "desktop.dockTabLeft",
     [DockSide.Right]: "desktop.dockTabRight",
