@@ -8816,6 +8816,7 @@ export interface IMainProcessWindow {
    *   window.setSimpleFullScreen(true);
    * }
    * ```
+   * @deprecated Use `setFullScreen`: this one hides the menu bar and the Dock on every display.
    */
   setSimpleFullScreen(isFullScreen: boolean): void;
 
@@ -9045,6 +9046,7 @@ export interface IMainProcessWindow {
    * @param event The event's name.
    * @param listener Called once the window has been resized.
    * @returns Electron's own return value, which the main process does not use.
+   * @deprecated Use `"resize"`, which every system reports.
    */
   on(event: "resized", listener: () => void): unknown;
 
@@ -9063,6 +9065,7 @@ export interface IMainProcessWindow {
    * @param event The event's name.
    * @param listener Called once the window has been moved.
    * @returns Electron's own return value, which the main process does not use.
+   * @deprecated Use `"move"`, which every system reports.
    */
   on(event: "moved", listener: () => void): unknown;
 
