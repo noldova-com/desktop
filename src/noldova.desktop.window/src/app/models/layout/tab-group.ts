@@ -123,7 +123,7 @@ export class TabGroup extends LayoutNode {
   }
 
   public ordered(tabs: readonly Tab[]): TabGroup {
-    return tabs.every((t, index) => this.tabs[index]?.equals(t) === true) ? this : this.copy(tabs, this.active, this.preview);
+    return tabs.every((t, index) => this.tabs[index]?.equals(t) === true) ? this : this.copy(tabs.flatMap(t => this.tabs.filter(u => u.equals(t))), this.active, this.preview);
   }
 
   public activate(tab: Tab): TabGroup {
