@@ -69,7 +69,7 @@ describe("LostFontService", () => {
       "@font-face { font-family: \"Other Face\"; src: url(\"data:font/woff2;base64,AAAA\"); }"
     ].join("\n");
     const rules = (): readonly CSSRule[] => [...style.sheet?.cssRules ?? []];
-    const failAndListAsync = async (weight: string, slant: string, range: string): Promise<readonly number[]> => {
+    const failAndListAsync = async ([weight, slant, range]: readonly [string, string, string]): Promise<readonly number[]> => {
       const before = rules();
       const face = [...document.fonts].find(t => t.family.includes("Lost Face") && t.weight === weight && t.style === slant && t.unicodeRange === range);
       if (face === undefined)
@@ -81,7 +81,7 @@ describe("LostFontService", () => {
 
     const askedAgain: (readonly number[])[] = [];
     for (const face of faces)
-      askedAgain.push(await failAndListAsync(...face), await failAndListAsync(...face));
+      askedAgain.push(await failAndListAsync(face), await failAndListAsync(face));
     await failAsync(faceOf("Other Face"));
 
     expect(askedAgain).toEqual([[0], [], [1], [], [2], [], [3], []]);
