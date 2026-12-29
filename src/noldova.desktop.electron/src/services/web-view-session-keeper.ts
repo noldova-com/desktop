@@ -72,14 +72,21 @@ export class WebViewSessionKeeper {
   }
 
   public saveLast(history: WebViewHistory | null): void {
-    this.save(Object.isNull(history) ? null : new WebViewSavedSession(history, null), true);
+    this.save(Object.isNull(history) ? null : new WebViewSavedSession(history, null));
   }
 
   public async sleepAsync(read: WebViewSavedSession): Promise<void> {
+    if (this.abort.signal.aborted)
+      return;
+    const saving = this.saveNowAsync(read);
+    this.stop();
+    await saving;
+  }
+
+  public async saveNowAsync(read: WebViewSavedSession): Promise<void> {
     if (Object.isNull(this.record) || this.abort.signal.aborted)
       return;
     const kept = this.withKnownScroll(read).after(this.cleared, this.revisited, this.search);
-    this.stop();
     if (Object.isNull(kept))
       this.record.drop();
     else
@@ -135,7 +142,7 @@ export class WebViewSessionKeeper {
     this.revisited = new Set([...this.revisited].filter(t => !this.cleared.has(t)));
   }
 
-  private save(read: WebViewSavedSession | null, isLast: boolean = false): void {
+  private save(read: WebViewSavedSession | null): void {
     if (Object.isNull(read) || this.abort.signal.aborted)
       return;
     const session = this.withKnownScroll(read);
@@ -144,13 +151,10 @@ export class WebViewSessionKeeper {
       return;
     const kept = session.after(this.cleared, this.revisited, this.search);
     const text = Object.isNull(kept) ? String.empty : kept.format();
-    if (Object.isNull(kept) || (text === this.last && !isLast))
+    if (Object.isNull(kept) || text === this.last)
       return;
     this.last = text;
-    if (isLast)
-      void this.record.writeAsleepAsync(kept);
-    else
-      this.record.write(kept);
+    this.record.write(kept);
   }
 
   private withKnownScroll(session: WebViewSavedSession): WebViewSavedSession {

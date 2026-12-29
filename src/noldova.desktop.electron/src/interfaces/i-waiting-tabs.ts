@@ -10,5 +10,6 @@ import type { OpenWindow } from "../services/open-window.js";
 
 export interface IWaitingTabs {
   readonly target: OpenWindow;
+  readonly claimAsync: () => Promise<boolean>;
   readonly answer: (isTaken: boolean) => void;
 }

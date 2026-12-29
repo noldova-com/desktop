@@ -20,6 +20,7 @@ import { StartupStateKind } from "../enums/startup-state-kind.js";
 import type { IHeldOpen } from "../interfaces/i-held-open.js";
 import type { ILayoutStore } from "../interfaces/i-layout-store.js";
 import { BuildTokens } from "../models/build-tokens.js";
+import { DocumentLook } from "../models/document-look.js";
 import { DockYield } from "../models/layout/dock-yield.js";
 import { DocumentTab } from "../models/layout/document-tab.js";
 import type { DropTarget } from "../models/layout/drop-target.js";
@@ -175,6 +176,7 @@ export class LayoutService {
     this.layoutState.set(layout);
     this.saved = layout;
     this.restoreTitles(layout, read?.[1] ?? new Map());
+    this.restoreLooks(layout, read?.[3] ?? new Map());
     this.savedTitles = this.titles();
     const [settled, sets] = (read?.[2] ?? TabSets.empty).settle(layout, layout);
     this.layoutState.set(settled);
@@ -490,6 +492,7 @@ export class LayoutService {
       this.saved = layout;
       this.savedTabSets = tabSets;
       this.savedTitles = titles;
+      this.isLoadedState.set(true);
     }
   }
 
@@ -501,13 +504,21 @@ export class LayoutService {
     }
   }
 
+  private restoreLooks(layout: Layout, looks: ReadonlyMap<string, DocumentLook>): void {
+    for (const tab of layout.groups.flatMap(t => t.tabs)) {
+      const look = looks.get(tab.key);
+      if (!Object.isUndefined(look) && this.labels.lookOf(tab) === DocumentLook.none)
+        this.labels.setLook(tab, look);
+    }
+  }
+
   private static isSame(titles: ReadonlyMap<string, string>, others: ReadonlyMap<string, string>): boolean {
     return titles.size === others.size && [...titles].every(([key, title]) => others.get(key) === title);
   }
 
-  private read(saved: unknown): readonly [Layout, ReadonlyMap<string, string>, TabSets] | null {
+  private read(saved: unknown): readonly [Layout, ReadonlyMap<string, string>, TabSets, ReadonlyMap<string, DocumentLook>] | null {
     try {
-      return [LayoutReader.read(saved, this.formerDocumentNames), LayoutReader.readTitles(saved, this.formerDocumentNames), this.readTabSets(saved)];
+      return [LayoutReader.read(saved, this.formerDocumentNames), LayoutReader.readTitles(saved, this.formerDocumentNames), this.readTabSets(saved), LayoutReader.readLooks(saved)];
     }
     catch (error) {
       if (!(error instanceof JsonException))

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -484,23 +484,148 @@ export class WebViewSessionStoreTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
-  public async movesOnlyTheSessionsOfTheNamedPanesToAnotherWindow(isInMemory: boolean): Promise<void> {
+  public async copiesASessionThereAndBackBetweenWindowsThatNeverNamedTheirPanes(isInMemory: boolean): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.hasFixedKey = isInMemory;
+      const store = harness.create();
+      const profile = harness.profile("main");
+      const panes = [WebViewPane.fromJson({ name: "browser.page", instance: "1" })];
+      const keyOf = (window: string): WebViewSessionKey => new WebViewSessionKey(window, WebViewPane.fromJson({ name: "browser.page", instance: "1" }), "page");
+      await store.writeAsleepAsync(profile, keyOf("main"), WebViewSessionStoreTests.session("https://example.com/1"));
+      const moves: boolean[] = [];
+      for (const [from, to] of [["main", "window-2"], ["window-2", "main"], ["main", "window-2"]] as const)
+        moves.push(await store.copyPanesAsync(from, to, panes), await store.dropPanesAsync(from, panes));
+
+      Assert.areEqual("true,true,true,true,true,true", moves.join(","));
+      Assert.areEqual("https://example.com/1 0", await WebViewSessionStoreTests.describeAsync(store, profile, keyOf("window-2")));
+      Assert.areEqual("none", await WebViewSessionStoreTests.describeAsync(store, profile, keyOf("main")));
+    });
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async copiesOnlyTheSessionsOfTheNamedPanesToAnotherWindowAndRemovesOnlyTheCopies(isInMemory: boolean): Promise<void> {
     await WebViewSessionStoreTests.runAsync(async harness => {
       harness.storage.hasFixedKey = isInMemory;
       const store = harness.create();
       const [main, other] = [harness.profile("main"), harness.profile("other")];
       const keyOf = (window: string, instance: string): WebViewSessionKey => new WebViewSessionKey(window, WebViewPane.fromJson({ name: "browser.page", instance }), "page");
+      const panes = [WebViewPane.fromJson({ name: "browser.page", instance: "1" })];
+      const writeAsync = async (): Promise<void> => {
+        for (const [profile, instance] of [[main, "1"], [main, "2"], [other, "1"]] as const)
+          await store.writeAsleepAsync(profile, keyOf("main", instance), WebViewSessionStoreTests.session(`https://example.com/${instance}`));
+      };
+      const readAsync = async (): Promise<string> => {
+        const read: string[] = [];
+        for (const [profile, window, instance] of [[main, "window-2", "1"], [other, "window-2", "1"], [main, "window-2", "2"], [main, "main", "1"], [main, "main", "2"]] as const)
+          read.push(await WebViewSessionStoreTests.describeAsync(store, profile, keyOf(window, instance)));
+        return read.join(",");
+      };
       store.keepPanes("window-2", []);
-      for (const [profile, instance] of [[main, "1"], [main, "2"], [other, "1"]] as const)
-        await store.writeAsleepAsync(profile, keyOf("main", instance), WebViewSessionStoreTests.session(`https://example.com/${instance}`));
+      await writeAsync();
 
-      const isMoved = await store.movePanesAsync("main", "window-2", [WebViewPane.fromJson({ name: "browser.page", instance: "1" })]);
+      const isCopied = await store.copyPanesAsync("main", "window-2", panes);
+      const copied = await readAsync();
+      await store.dropPanesAsync("window-2", panes);
+      await writeAsync();
+      const isCopiedAgain = await store.copyPanesAsync("main", "window-2", panes);
+      const isRemoved = await store.dropPanesAsync("window-2", panes);
+
+      Assert.areEqual("true,true,true", [isCopied, isCopiedAgain, isRemoved].join(","));
+      Assert.areEqual("https://example.com/1 0,https://example.com/1 0,none,https://example.com/1 0,https://example.com/2 0", copied);
+      Assert.areEqual("none,none,none,https://example.com/1 0,https://example.com/2 0", await readAsync());
+    });
+  }
+
+  @TestMethod
+  @TestData("shown", false)
+  @TestData("kept in a file", false)
+  @TestData("kept in memory", true)
+  public async neverReplacesTheSessionTheOtherWindowHasOfOneOfThePanes(way: string, isInMemory: boolean): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.hasFixedKey = isInMemory;
+      const store = harness.create();
+      const main = harness.profile("main");
+      const [first, second] = [WebViewSessionStoreTests.tab("1"), WebViewSessionStoreTests.tab("2")];
+      const [free, held] = [new WebViewSessionKey("window-2", first.pane, "page"), new WebViewSessionKey("window-2", second.pane, "page")];
+      store.keepPanes("window-2", way === "shown" ? [held.pane] : []);
+      await WebViewSessionStoreTests.settleAsync(store);
+      for (const [key, name] of [[first, "first"], [second, "second"], ...way === "shown" ? [] : [[held, "held"] as const]] as const)
+        await store.writeAsleepAsync(main, key, WebViewSessionStoreTests.session(`https://example.com/${name}`));
+
+      const isCopied = await store.copyPanesAsync("main", "window-2", [first.pane, second.pane]);
       const read: string[] = [];
-      for (const [profile, window, instance] of [[main, "window-2", "1"], [other, "window-2", "1"], [main, "window-2", "2"], [main, "main", "1"], [main, "main", "2"]] as const)
-        read.push(await WebViewSessionStoreTests.describeAsync(store, profile, keyOf(window, instance)));
+      for (const key of [first, second, free, held])
+        read.push(await WebViewSessionStoreTests.describeAsync(store, main, key));
 
-      Assert.isTrue(isMoved);
-      Assert.areEqual("https://example.com/1 0,https://example.com/1 0,none,none,https://example.com/2 0", read.join(","));
+      Assert.isFalse(isCopied);
+      Assert.areEqual(`https://example.com/first 0,https://example.com/second 0,none,${way === "shown" ? "none" : "https://example.com/held 0"}`, read.join(","));
+    });
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsACopyUntilItsWindowShowsThePaneAlsoWhenTheWindowTellsOthersMeanwhile(isInMemory: boolean): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.hasFixedKey = isInMemory;
+      const store = harness.create();
+      const main = harness.profile("main");
+      const own = WebViewSessionStoreTests.key();
+      const copy = WebViewSessionStoreTests.key("tab-1", "window-2");
+      store.keepPanes("window-2", []);
+      await store.writeAsleepAsync(main, own, WebViewSessionStoreTests.session("https://example.com/own"));
+
+      const copying = store.copyPanesAsync("main", "window-2", [own.pane]);
+      const isTwice = await store.copyPanesAsync("main", "window-2", [own.pane]);
+      store.keepPanes("window-2", [WebViewSessionStoreTests.tab("9").pane]);
+      const isCopied = await copying;
+      store.keepPanes("window-2", []);
+      store.keepPanes("window-2", [own.pane]);
+      await WebViewSessionStoreTests.settleAsync(store);
+      const shown = await WebViewSessionStoreTests.describeAsync(store, main, copy);
+      await store.writeAsleepAsync(main, copy, WebViewSessionStoreTests.session("https://example.com/own"));
+      store.keepPanes("window-2", []);
+
+      Assert.areEqual("true,false", [isCopied, isTwice].join(","));
+      Assert.areEqual("https://example.com/own 0,none", [shown, await WebViewSessionStoreTests.describeAsync(store, main, copy)].join(","));
+    });
+  }
+
+  @TestMethod
+  public async dropsACopyWithItsWindow(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const main = harness.profile("main");
+      const own = WebViewSessionStoreTests.key();
+      await store.writeAsleepAsync(main, own, WebViewSessionStoreTests.session("https://example.com/own"));
+
+      const copies = [await store.copyPanesAsync("main", "window-2", [own.pane])];
+      store.dropWindow("window-2");
+      copies.push(await store.copyPanesAsync("main", "window-2", [own.pane]));
+
+      Assert.areEqual("true,true", copies.join(","));
+    });
+  }
+
+  @TestMethod
+  public async leavesNoCopyWhenOneOfThemFails(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const main = harness.profile("main");
+      const keys = [WebViewSessionStoreTests.tab("1"), WebViewSessionStoreTests.tab("2")];
+      for (const key of keys)
+        await store.writeAsleepAsync(main, key, WebViewSessionStoreTests.session("https://example.com/own"));
+      const folder = join(main, "noldova-web-view-sessions");
+      await rm(join(folder, keys[1]?.fileName ?? String.empty));
+      await mkdir(join(folder, keys[1]?.fileName ?? String.empty));
+
+      const isCopied = await store.copyPanesAsync("main", "window-2", keys.map(t => t.pane));
+
+      Assert.isFalse(isCopied);
+      Assert.areEqual(2, (await harness.filesAsync()).length);
+      Assert.areEqual(1, harness.logs.length);
     });
   }
 

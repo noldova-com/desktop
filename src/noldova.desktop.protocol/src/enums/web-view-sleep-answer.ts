@@ -20,6 +20,7 @@ export enum WebViewSleepAnswer {
   DeveloperTools = "DeveloperTools",
   UnsavedPdf = "UnsavedPdf",
   TypedText = "TypedText",
+  SavedPage = "SavedPage",
   RefusesToClose = "RefusesToClose",
   Unclear = "Unclear"
 }

@@ -53,6 +53,7 @@ describe("TabMoveService", () => {
   let errors: unknown[];
   let questions: Confirmation[];
   let answers: boolean[];
+  let losses: Map<string, readonly WebViewSleepAnswer[]>;
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -63,6 +64,7 @@ describe("TabMoveService", () => {
     bridge = PreloadBridgeFixture.install();
     bridge.isManyWindows = isManyWindows;
     [steps, errors, questions, answers] = [[], [], [], []];
+    losses = new Map();
     TestBed.configureTestingModule({ providers: [
       { provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle: "browser" } },
       { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
@@ -76,10 +78,15 @@ describe("TabMoveService", () => {
     const views = TestBed.inject(WebViewService);
     vi.spyOn(views, "setLeaving").mockImplementation((tab, isLeaving) => void steps.push(`${isLeaving ? "leaving" : "left"} ${String(tab.instance)}`));
     vi.spyOn(views, "withdrawOf").mockImplementation(tab => void steps.push(`views end ${String(tab.instance)}`));
-    vi.spyOn(views, "findMoveRiskAsync").mockImplementation(() => Promise.resolve(bridge.moveRisk as WebViewSleepAnswer | null));
+    vi.spyOn(views, "findMoveLossesAsync").mockImplementation(tab => Promise.resolve(losses.get(String(tab.instance)) ?? []));
     service.onLeaving("notes.note", t => {
       steps.push(`listener ${t}`);
       return Promise.resolve();
+    });
+    const moveTabs = bridge.moveTabs.bind(bridge);
+    vi.spyOn(bridge, "moveTabs").mockImplementation(move => {
+      steps.push("move");
+      return moveTabs(move);
     });
     TestBed.inject(TabWindowMenuService);
     TestBed.inject(CommandService).setCommands(TestBed.inject(ShellCommandsService).commands);
@@ -143,11 +150,11 @@ describe("TabMoveService", () => {
     bridge.changeOtherWindows([]);
     await moveAsync(plan);
 
-    expect(steps).toEqual(["leaving plan", "listener plan", "views end plan", "left plan"]);
+    expect(steps).toEqual(["leaving plan", "listener plan", "move", "views end plan", "left plan"]);
     expect(bridge.tabMoves).toEqual([expect.objectContaining({
       window: null, isNewWindow: true, x: Math.round(window.screenX + 180), y: Math.round(window.screenY + 80), set: null,
-      tabs: [{ name: "notes.note", instance: "plan", title: "Garden plan", image: null, imageGlyph: null }],
-      layout: expect.objectContaining({ titles: { [plan.key]: "Garden plan" } })
+      tabs: [{ name: "notes.note", instance: "plan", title: "Garden plan", losses: [], image: null, imageGlyph: null }],
+      layout: expect.objectContaining({ titles: { [plan.key]: "Garden plan" }, looks: { [plan.key]: { image: null, imageGlyph: null } } })
     })]);
     expect([documents(), bridge.windowActions, questions, errors]).toEqual([[todo, list], [], [], []]);
   });
@@ -163,16 +170,23 @@ describe("TabMoveService", () => {
     expect([documents(), bridge.windowActions]).toEqual([[], ["Close"]]);
   });
 
-  it("opens a tab the other window did not take again at its place and in its group", async () => {
+  it("leaves the tabs, their views, split, order, group, selection and pictures as they are when the other window doesn't take them", async () => {
     await startAsync();
-    const id = TestBed.inject(TabSetService).create([todo], "Trip", TabSetColor.Red);
+    const labels = TestBed.inject(TabLabelService);
+    TestBed.inject(TabSetService).create([plan, todo], "Trip", TabSetColor.Red);
+    layout.place(list, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    layout.activate(todo);
+    labels.setLook(list, DocumentLook.none.updated({ imageGlyph: "folder" }));
+    const before = [layout.layout(), layout.tabSets()];
+    const look = labels.lookOf(list);
     bridge.areTabsTaken = false;
-    await moveAsync(todo, "w2");
-    const single = [documents(), layout.tabSets().sets.map(t => [t.id, t.name, t.color, t.keys])];
+    await moveAsync(list, "w2");
     await moveAsync(plan, "w2");
 
-    expect(single).toEqual([[plan, todo, list], [[id, "Trip", TabSetColor.Red, [todo.key]]]]);
-    expect([documents(), layout.tabSets().sets.map(t => t.keys), bridge.windowActions]).toEqual([[plan, todo, list], [[todo.key]], []]);
+    expect([layout.layout(), layout.tabSets()]).toEqual(before);
+    expect(layout.layout()).toBe(before[0]);
+    expect([labels.lookOf(list), steps.filter(t => t.startsWith("views end")), bridge.windowActions]).toEqual([look, [], []]);
+    expect(steps.filter(t => t.startsWith("left"))).toEqual(["left list", "left plan"]);
   });
 
   it("keeps a tab here when its module fails to let it go, and says so", async () => {
@@ -184,16 +198,43 @@ describe("TabMoveService", () => {
     expect([errors, bridge.tabMoves, documents()]).toEqual([[failure], [], [plan, todo, list]]);
   });
 
+  it.each(["the second module fails", "the second module stops listening", "the second tab closes"])("leaves every tab of a group open and untouched when %s meanwhile", async way => {
+    await startAsync();
+    const other = new DocumentTab("notes.other", "1");
+    layout.setRegistry(new ViewRegistry(registry.views, ["notes.note", "notes.other", "desktop.settings"]));
+    layout.openDocument(other);
+    const set = TestBed.inject(TabSetService).create([plan, other], "Trip", TabSetColor.Red);
+    const failure = new Error("The page has not been kept.");
+    const closed = vi.spyOn(layout, "closeTabs");
+    const stop = service.onLeaving("notes.other", () => way === "the second module fails" ? Promise.reject(failure) : Promise.resolve());
+    service.onLeaving("notes.note", () => {
+      if (way === "the second module stops listening")
+        stop();
+      else if (way === "the second tab closes")
+        layout.close(other);
+      return Promise.resolve();
+    });
+    service.drop([plan, other], set, point, grab);
+    await vi.waitFor(() => expect(steps).toContain("left 1"));
+    await vi.waitFor(() => expect(service.canCarry([plan])).toBe(true));
+
+    expect(steps).toEqual(["leaving plan", "leaving 1", "left plan", "left 1"]);
+    expect([bridge.tabMoves, errors]).toEqual([[], way === "the second module fails" ? [failure] : []]);
+    expect(documents()).toEqual([plan, ...way === "the second tab closes" ? [] : [other], todo, list]);
+    expect(closed.mock.calls.flatMap(t => t[0]).filter(t => t.equals(plan))).toEqual([]);
+  });
+
   it.each([
     [WebViewSleepAnswer.TypedText, "Text you typed there is lost."],
     [WebViewSleepAnswer.DevicesInUse, "A call or a recording in it ends."],
     [WebViewSleepAnswer.Sending, "What it is sending now may not arrive."],
     [WebViewSleepAnswer.UnsavedPdf, "What you changed in the PDF is lost."],
+    [WebViewSleepAnswer.SavedPage, "It shows a file, which you choose there again, and text you typed in it is lost."],
     [WebViewSleepAnswer.Unclear, "The page doesn’t answer, so text you typed there may be lost."]
   ])("asks before a move that would lose something: %s", async (risk, loss) => {
     await startAsync();
     TestBed.inject(TabLabelService).setTitle(plan, "Garden plan");
-    bridge.moveRisk = risk;
+    losses.set("plan", [risk]);
     await moveAsync(plan, "w2");
     const refused = [bridge.tabMoves.length, steps.length, documents().length];
     answers.push(true);
@@ -204,18 +245,58 @@ describe("TabMoveService", () => {
     expect(questions.map(t => [t.title, t.text, t.confirmLabel])).toEqual(Array.from({ length: 2 }, () => ["Move the tab to another window?", `“Garden plan” loads again in the other window. ${loss}`, "Move"]));
   });
 
-  it("opens a tab nobody took again in its group beside the others, and in the group in use when its own one is gone", async () => {
-    await startAsync();
-    const id = TestBed.inject(TabSetService).create([plan, todo], "Trip", TabSetColor.Red);
-    bridge.areTabsTaken = false;
-    await moveAsync(todo, "w2");
-    const joined = [documents(), layout.tabSets().sets.map(t => [t.id, t.keys])];
-    layout.place(list, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
-    const groups = layout.layout().documentGroups.length;
-    await moveAsync(list, "w2");
+  it("asks once about everything every tab would lose, and tells the main process what the person agreed to", async () => {
+    await startAsync([plan, todo, list]);
+    const set = TestBed.inject(TabSetService).create([plan, todo, list], "Trip", TabSetColor.Red);
+    layout.openDocument(settings);
+    bridge.isDownloading = true;
+    losses.set("plan", [WebViewSleepAnswer.DevicesInUse, WebViewSleepAnswer.TypedText]);
+    losses.set("list", [WebViewSleepAnswer.Unclear]);
+    answers.push(true);
+    await dropAsync([plan, todo, list], set);
 
-    expect(joined).toEqual([[plan, todo, list], [[id, [plan.key, todo.key]]]]);
-    expect([groups, layout.layout().documentGroups.length, documents().toSorted((t, u) => t.key.localeCompare(u.key))]).toEqual([2, 1, [list, plan, todo]]);
+    expect(questions.map(t => [t.title, t.text])).toEqual([["Move the tabs to another window?", ["plan", "list"].map(t => TestBed.inject(TabLabelService).of(new DocumentTab("notes.note", t)).title)
+      .map((title, index) => `“${title}” loads again in the other window. ${index === 0 ? "A call or a recording in it ends. Text you typed there is lost." : "The page doesn’t answer, so text you typed there may be lost."}`).join(" ")]]);
+    expect(bridge.tabMoves).toEqual([expect.objectContaining({ tabs: [["DevicesInUse", "TypedText"], [], ["Unclear"]].map(t => expect.objectContaining({ losses: t })) })]);
+  });
+
+  it.each([
+    ["another tab opens before the answer", false, []],
+    ["the other tab closes before the answer", false, ["Close"]],
+    ["the other tab closes before the answer", true, []],
+    ["another tab opens while the window saves", false, []]
+  ])("closes only a window that is empty at that moment: %s, with a download %s", async (way, isDownloading, actions) => {
+    const isLast = way !== "the other tab closes before the answer";
+    await startAsync(isLast ? [plan] : [plan, todo]);
+    bridge.isDownloading = isDownloading;
+    vi.spyOn(bridge, "moveTabs").mockImplementation(() => {
+      if (way === "another tab opens before the answer")
+        layout.openDocument(list);
+      else if (!isLast)
+        layout.close(todo);
+      return Promise.resolve(true);
+    });
+    if (way === "another tab opens while the window saves")
+      vi.spyOn(layout, "saveAsync").mockImplementation(() => {
+        layout.openDocument(list);
+        return Promise.resolve();
+      });
+    await moveAsync(plan, "w2");
+
+    expect([documents(), bridge.windowActions]).toEqual([isLast ? [list] : [], actions]);
+  });
+
+  it("lets go only of the tabs still open once the other window has them", async () => {
+    await startAsync();
+    vi.spyOn(bridge, "moveTabs").mockImplementation(() => {
+      layout.close(plan);
+      return Promise.resolve(true);
+    });
+    const closed = vi.spyOn(layout, "closeTabs");
+    await moveAsync(plan, "w2");
+
+    expect(closed.mock.calls.at(-1)).toEqual([[]]);
+    expect(documents()).toEqual([todo, list]);
   });
 
   it("neither moves nor opens again a tab that closed while its module let it go", async () => {
@@ -238,7 +319,7 @@ describe("TabMoveService", () => {
     await vi.waitFor(() => expect(bridge.tabMoves).toHaveLength(1));
     await vi.waitFor(() => expect(documents()).toEqual([todo, list]));
     vi.spyOn(bridge, "dragTabs").mockRejectedValue(failure);
-    service.over(point);
+    service.over(point, null);
     await vi.waitFor(() => expect(errors).toEqual([failure]));
 
     expect(bridge.tabMoves).toHaveLength(1);
@@ -261,7 +342,7 @@ describe("TabMoveService", () => {
 
   it("does not move a tab that was closed while the question stood", async () => {
     await startAsync();
-    bridge.moveRisk = WebViewSleepAnswer.TypedText;
+    losses.set("plan", [WebViewSleepAnswer.TypedText]);
     vi.spyOn(TestBed.inject(ConfirmationService), "confirmAsync").mockImplementation(() => {
       layout.close(plan);
       return Promise.resolve(true);
@@ -307,7 +388,7 @@ describe("TabMoveService", () => {
 
   it("does not move a tab whose module went off while the question stood", async () => {
     await startAsync();
-    bridge.moveRisk = WebViewSleepAnswer.TypedText;
+    losses.set("plan", [WebViewSleepAnswer.TypedText]);
     vi.spyOn(TestBed.inject(ConfirmationService), "confirmAsync").mockImplementation(() => {
       layout.setRegistry(new ViewRegistry(registry.views, ["desktop.settings"]));
       return Promise.resolve(true);
@@ -334,30 +415,65 @@ describe("TabMoveService", () => {
     const arriving = TestBed.inject(TabDragService);
     const target = new TabDropTarget(layout.layout().documents.id, 0, null);
     const shown = vi.spyOn(arriving, "showArriving").mockReturnValue(target);
-    bridge.dragTabsOver({ x: 30, y: 10 });
+    bridge.dragTabsOver({ x: 30, y: 10, isSet: true });
     bridge.dragTabsOver(null);
-    const points = shown.mock.calls.map(t => t[1]);
+    const points = shown.mock.calls.map(t => t.slice(1));
     bridge.bringTabs(arrival([todo, list], { point: { x: 30, y: 10 }, set: { name: "Trip", color: TabSetColor.Red } }));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(1));
 
-    expect(points).toEqual([new WindowPoint(30, 10), null]);
+    expect(points).toEqual([[new WindowPoint(30, 10), true], [null, false]]);
+    expect(shown.mock.calls[2]?.slice(1)).toEqual([new WindowPoint(30, 10), true]);
     expect([documents(), layout.layout().documents.active]).toEqual([[todo, list, plan], todo]);
     expect(layout.tabSets().sets.map(t => [t.name, t.color, t.keys])).toEqual([["Trip", TabSetColor.Red, [todo.key, list.key]]]);
     expect([TestBed.inject(TabLabelService).titleOf(list), bridge.tabAnswers]).toEqual(["Title of list", [["7", true]]]);
   });
 
+  it("leaves the tab beside which a group arrives without a group", async () => {
+    await startAsync([plan]);
+    vi.spyOn(TestBed.inject(TabDragService), "showArriving").mockReturnValue(new TabDropTarget(layout.layout().documents.id, 1, null));
+    bridge.bringTabs(arrival([todo, list], { point: { x: 30, y: 10 }, set: { name: "Trip", color: TabSetColor.Red } }));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(1));
+
+    expect([documents(), layout.tabSets().sets.map(t => t.keys)]).toEqual([[plan, todo, list], [[todo.key, list.key]]]);
+  });
+
+  it("opens none of the tabs when it can't read one of them, or shows one by the time it may take them", async () => {
+    await startAsync([plan]);
+    bridge.bringTabs({ ...arrival([todo]), tabs: [arrival([todo])["tabs"], { name: "notes.note", instance: "list" }].flat() });
+    await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(1));
+    vi.spyOn(bridge, "claimTabsArrived").mockImplementation(() => {
+      layout.openDocument(list);
+      return Promise.resolve(true);
+    });
+    bridge.bringTabs(arrival([todo, list]));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(2));
+
+    expect([bridge.tabAnswers, documents(), errors.length]).toEqual([[["7", false], ["7", false]], [plan, list], 1]);
+  });
+
+  it("refuses tabs of which it shows one already", async () => {
+    await startAsync([plan]);
+    bridge.bringTabs(arrival([todo, plan]));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toEqual([["7", false]]));
+
+    expect([documents(), bridge.tabClaims]).toEqual([[plan], []]);
+  });
+
   it("opens a tab sent from the menu after the others, and refuses one it can't show", async () => {
     await startAsync([plan]);
     bridge.bringTabs(arrival([todo]));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(1));
     const looks = TestBed.inject(TabLabelService).lookOf(todo);
     bridge.bringTabs(arrival([new DocumentTab("clock.alarm", "1")]));
     bridge.bringTabs(arrival([]));
     bridge.bringTabs({ id: "8", tabs: [{ name: "notes.note" }] });
 
     bridge.bringTabs(arrival([list], { set: { name: "Trip", color: "Plaid" } }));
+    await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(5));
 
     expect([documents(), looks]).toEqual([[plan, todo, list], DocumentLook.none]);
     expect(layout.tabSets().sets.map(t => [t.name, Object.values(TabSetColor).includes(t.color)])).toEqual([["Trip", true]]);
-    expect(bridge.tabAnswers).toEqual([["7", true], ["7", false], ["7", false], ["8", false], ["7", true]]);
+    expect(bridge.tabAnswers.map(t => t.join(" ")).toSorted()).toEqual(["7 false", "7 false", "7 true", "7 true", "8 false"]);
     expect(errors).toHaveLength(1);
   });
 });

@@ -654,9 +654,13 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The tab of a module that is off stays where it is, in its group too, and keeps its window open.
   Under Wayland an app doesn't know where its windows are, so a drop outside the window always opens a new one.
 - The tab menu's Move to window, `desktop.tabWindows`, has New window, off for a window's only tab, and the app's other windows by their titles; it runs `desktop.moveTabToWindow`, which has no default key.
-- Before a tab moves, the window asks when something would be lost: text typed in a page that no session keeps, a file on its way to a site, a device or a changed PDF in use there, or a download that ends with the window.
+- Before tabs move, the window asks one question that names everything each of them would lose: text typed in a page that no session keeps, a page that doesn't answer, a file on its way to a site, a device or a changed PDF in use there, or a download that ends with the window.
   Cancel leaves every tab where it was.
-- The tabs keep their titles, pictures and group, and a tab the other window doesn't take within 5 seconds opens again where it was.
+- The main process decides once which window has the tabs, and until then they stay as they are where they were, with their pages, split, order and group.
+  The other window first says whether it can take them all, and doesn't when it shows one with the same instance already.
+  It then asks the main process, which copies the tabs' web view sessions and answers yes only within 5 seconds, so a window that hung and asks later opens nothing.
+  Only after the other window has opened the tabs, or a new window opened with them, do they close in the first one, and that window closes when no tab is left in it at that moment.
+- The tabs keep their titles, pictures and group in the other window.
 
 ## Run as administrator
 

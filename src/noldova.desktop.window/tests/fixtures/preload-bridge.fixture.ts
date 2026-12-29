@@ -134,11 +134,13 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly tabPoints: unknown[] = [];
   public readonly tabMoves: unknown[] = [];
   public readonly tabAnswers: (readonly [string, boolean])[] = [];
-  public readonly moveRiskReads: string[] = [];
-  public moveRisk: unknown = null;
+  public readonly moveLossReads: string[] = [];
+  public moveLosses: unknown = [];
   public isDownloading: boolean = false;
   public isOverOther: boolean = false;
   public areTabsTaken: boolean = true;
+  public isStillWaiting: boolean = true;
+  public readonly tabClaims: string[] = [];
   public readonly webViewCalls: string[] = [];
   public readonly webViewPanes: string[] = [];
   public readonly webViewPageChecks: string[] = [];
@@ -601,9 +603,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.isDownloading);
   }
 
-  public readWebViewMoveRisk(moduleId: string, view: string): Promise<unknown> {
-    this.moveRiskReads.push(`${moduleId}/${view}`);
-    return Promise.resolve(this.moveRisk);
+  public readWebViewMoveLosses(moduleId: string, view: string): Promise<unknown> {
+    this.moveLossReads.push(`${moduleId}/${view}`);
+    return Promise.resolve(this.moveLosses);
   }
 
   public dragTabs(point: unknown): Promise<boolean> {
@@ -634,6 +636,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public bringTabs(arrival: unknown): void {
     for (const listener of this.tabsArrivedListeners)
       listener(arrival);
+  }
+
+  public claimTabsArrived(id: string): Promise<boolean> {
+    this.tabClaims.push(id);
+    return Promise.resolve(this.isStillWaiting);
   }
 
   public answerTabsArrived(id: string, isTaken: boolean): Promise<boolean> {

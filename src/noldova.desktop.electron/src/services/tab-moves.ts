@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";
 
+import type { ICarriedPane } from "../interfaces/i-carried-pane.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import type { ITabMovesOptions } from "../interfaces/i-tab-moves-options.js";
 import type { IWaitingTabs } from "../interfaces/i-waiting-tabs.js";
@@ -50,9 +51,9 @@ export class TabMoves {
     if (this.hovered !== target)
       this.send(this.hovered, Resources.tabsOverChannel, null);
     this.hovered = target;
-    if (Object.isNull(target))
+    if (Object.isNull(target) || Object.isNull(at))
       return false;
-    this.send(target, Resources.tabsOverChannel, TabMoves.pointIn(target, x, y));
+    this.send(target, Resources.tabsOverChannel, { ...TabMoves.pointIn(target, x, y), [Resources.isSetField]: at.readBoolean(Resources.isSetField) });
     return true;
   }
 
@@ -65,7 +66,10 @@ export class TabMoves {
       const x = reader.readInteger(Resources.xField);
       const y = reader.readInteger(Resources.yField);
       const tabs = reader.readObjectArray(Resources.tabsField);
-      const panes = tabs.map(t => new WebViewPane(QualifiedName.parse(t.readString(Resources.nameField)), t.readString(Resources.instanceField)));
+      const panes = tabs.map((t): ICarriedPane => ({
+        pane: new WebViewPane(QualifiedName.parse(t.readString(Resources.nameField)), t.readString(Resources.instanceField)),
+        accepted: new Set(t.readStringArray(Resources.lossesField))
+      }));
       const arrival = { [Resources.tabsField]: tabs.map(t => t.toJson()), [Resources.tabSetField]: reader.readNullableObject(Resources.tabSetField)?.toJson() ?? null };
       const key = reader.readNullableString(Resources.windowField);
       if (!Object.isNull(key)) {
@@ -91,12 +95,19 @@ export class TabMoves {
     return true;
   }
 
+  public async claimAsync(target: OpenWindow | null, id: unknown): Promise<boolean> {
+    return await this.waitingFor(target, id)?.claimAsync() ?? false;
+  }
+
   public answer(target: OpenWindow | null, id: unknown, isTaken: unknown): boolean {
-    const waiting = this.waiting.get(String(id));
-    if (Object.isUndefined(waiting) || waiting.target !== target)
-      return false;
-    waiting.answer(isTaken === true);
-    return true;
+    const waiting = this.waitingFor(target, id);
+    waiting?.answer(isTaken === true);
+    return !Object.isNull(waiting);
+  }
+
+  public endPage(target: OpenWindow): void {
+    for (const waiting of [...this.waiting.values()].filter(t => t.target === target))
+      waiting.answer(false);
   }
 
   public static placeAt(x: number, y: number, source: ScreenArea, workAreas: readonly ScreenArea[], primary: ScreenArea): WindowState {
@@ -108,36 +119,98 @@ export class TabMoves {
     return new WindowState(left, top, width, height, false);
   }
 
-  private async moveToNewAsync(source: OpenWindow, x: number, y: number, panes: readonly WebViewPane[], layout: JsonObject): Promise<boolean> {
+  private async moveToNewAsync(source: OpenWindow, x: number, y: number, panes: readonly ICarriedPane[], layout: JsonObject): Promise<boolean> {
     const key = WindowList.createKey();
-    if (!await this.options.layout.seedAsync(key, layout))
-      return false;
-    if (await this.options.sessions.movePanesAsync(source.key, key, panes) && this.options.openAt(source, key, x, y))
-      return true;
-    await this.options.sessions.movePanesAsync(key, source.key, panes);
-    await this.options.layout.forgetAsync(key);
-    return false;
-  }
-
-  private async moveToOpenAsync(source: OpenWindow, target: OpenWindow, panes: readonly WebViewPane[], arrival: JsonObject): Promise<boolean> {
-    if (await this.options.sessions.movePanesAsync(source.key, target.key, panes) && await this.handOverAsync(target, arrival)) {
-      target.focus();
-      return true;
+    let isCopied = false;
+    let isOpened = false;
+    try {
+      isCopied = await this.options.layout.seedAsync(key, layout) && await this.copyAsync(source, key, panes);
+      isOpened = isCopied && this.options.openAt(source, key, x, y);
+      if (isOpened)
+        await this.leaveAsync(source, panes);
+      return isOpened;
     }
-    await this.options.sessions.movePanesAsync(target.key, source.key, panes);
-    return false;
+    finally {
+      if (!isOpened)
+        await Promise.all([isCopied ? this.dropCopiesAsync(key, panes) : null, this.options.layout.forgetAsync(key)]);
+    }
   }
 
-  private async handOverAsync(target: OpenWindow, arrival: JsonObject): Promise<boolean> {
+  private async moveToOpenAsync(source: OpenWindow, target: OpenWindow, panes: readonly ICarriedPane[], arrival: JsonObject): Promise<boolean> {
+    if (!await this.handOverAsync(source, target, panes, arrival))
+      return false;
+    try {
+      target.focus();
+    }
+    catch (error) {
+      this.options.log(Resources.formatMovedTabsNotInFront(String(error)));
+    }
+    return true;
+  }
+
+  private async handOverAsync(source: OpenWindow, target: OpenWindow, panes: readonly ICarriedPane[], arrival: JsonObject): Promise<boolean> {
     const id = randomUUID();
     const answered = Promise.withResolvers<boolean>();
+    const copies: Promise<boolean>[] = [];
     const timer = setTimeout(() => answered.resolve(false), Resources.tabMoveAnswerLimit);
-    this.waiting.set(id, { target, answer: answered.resolve });
-    this.send(target, Resources.tabsArrivedChannel, { ...arrival, [Resources.idField]: id });
-    const isTaken = await answered.promise;
-    clearTimeout(timer);
-    this.waiting.delete(id);
-    return isTaken;
+    let isTaken = false;
+    this.waiting.set(id, {
+      target,
+      claimAsync: async () => {
+        if (copies.length > 0)
+          return false;
+        clearTimeout(timer);
+        const copying = this.copyAsync(source, target.key, panes);
+        copies.push(copying);
+        const isCopied = await copying;
+        if (!isCopied)
+          answered.resolve(false);
+        return isCopied && this.waiting.has(id);
+      },
+      answer: t => answered.resolve(t && copies.length > 0)
+    });
+    try {
+      this.send(target, Resources.tabsArrivedChannel, { ...arrival, [Resources.idField]: id });
+      isTaken = await answered.promise;
+      if (isTaken)
+        await this.leaveAsync(source, panes);
+      return isTaken;
+    }
+    finally {
+      clearTimeout(timer);
+      this.waiting.delete(id);
+      if (!isTaken && (await Promise.all(copies)).includes(true))
+        await this.dropCopiesAsync(target.key, panes);
+    }
+  }
+
+  private async copyAsync(source: OpenWindow, to: string, panes: readonly ICarriedPane[]): Promise<boolean> {
+    try {
+      const saved = await Promise.all(panes.map(t => this.options.saveAsync(source, t.pane, t.accepted)));
+      return !saved.includes(false) && !source.window.isDestroyed() && await this.options.sessions.copyPanesAsync(source.key, to, panes.map(t => t.pane));
+    }
+    catch (error) {
+      this.options.log(Resources.formatTabsNotMoved(String(error)));
+      return false;
+    }
+  }
+
+  private async leaveAsync(source: OpenWindow, panes: readonly ICarriedPane[]): Promise<void> {
+    if (source.window.isDestroyed())
+      return;
+    for (const { pane } of panes)
+      this.options.release(source, pane);
+    await this.options.sessions.dropPanesAsync(source.key, panes.map(t => t.pane));
+  }
+
+  private async dropCopiesAsync(window: string, panes: readonly ICarriedPane[]): Promise<void> {
+    if (!await this.options.sessions.dropPanesAsync(window, panes.map(t => t.pane)))
+      this.options.log(Resources.movedCopiesLeft);
+  }
+
+  private waitingFor(target: OpenWindow | null, id: unknown): IWaitingTabs | null {
+    const waiting = this.waiting.get(String(id));
+    return Object.isUndefined(waiting) || waiting.target !== target ? null : waiting;
   }
 
   private windowAt(source: OpenWindow, x: number, y: number): OpenWindow | null {

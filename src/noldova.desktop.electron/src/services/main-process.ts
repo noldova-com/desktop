@@ -253,6 +253,8 @@ export class MainProcess {
       windows: this.windows,
       layout: this.layout,
       sessions: this.webViews.sessions,
+      saveAsync: (source, pane, accepted) => this.webViews.host.saveForMoveAsync(source.window.webContents.id, pane, accepted),
+      release: (source, pane) => this.webViews.host.releaseMoved(source.window.webContents.id, pane),
       openAt: (source, key, x, y) => this.openWithTabs(source, key, x, y),
       knowsPlaces: () => !this.isWayland(),
       log: t => log.write(t)
@@ -786,6 +788,7 @@ export class MainProcess {
       if (!t.isMainFrame || t.isSameDocument || !this.policy.isWindowUrl(t.url))
         return;
       this.notifier.hold();
+      this.tabMoves.endPage(open);
       this.webViews.host.closeWindow(contentsId);
     });
     window.webContents.on(Resources.didNavigateEvent, (_event, url) => {
@@ -803,6 +806,7 @@ export class MainProcess {
     });
     window.on(Resources.swipeEvent, (_event, direction) => this.tellHistoryPress(open, contentsId, Resources.historySwipes.get(direction)));
     window.webContents.on(Resources.renderProcessGoneEvent, () => {
+      this.tabMoves.endPage(open);
       const ended = this.windows.endPage(contentsId);
       if (!Object.isNull(ended))
         void this.runtime.callAsync(ShellMethods.endFileGrants, new FileGrantsEnded(contentsId, ended.serial).toJson());
@@ -838,6 +842,7 @@ export class MainProcess {
     window.once(Resources.closedEvent, () => {
       this.updates.restart.dismiss(open);
       this.windows.remove(contentsId);
+      this.tabMoves.endPage(open);
       this.tabMoves.tellWindows();
       const isForgotten = this.windows.size > 0 && !this.quits.isQuitting;
       if (isForgotten)

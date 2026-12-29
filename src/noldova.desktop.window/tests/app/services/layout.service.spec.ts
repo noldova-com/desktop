@@ -915,6 +915,22 @@ describe("LayoutService", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("restores the pictures a moved document brought along, keeps one given before the layout loaded, and saves none", async () => {
+    const labels = TestBed.inject(TabLabelService);
+    const image = "data:image/png;base64,AAAA";
+    const looks = { [LayoutFixture.plan.key]: { image, imageGlyph: null }, [LayoutFixture.todo.key]: { image, imageGlyph: null }, [LayoutFixture.settings.key]: { image: null, imageGlyph: "folder" }, "document/notes.note/gone": { image, imageGlyph: null } };
+    await store.writeAsync({ ...prepared().openDocument(LayoutFixture.settings).toJson(), looks });
+    labels.setLook(LayoutFixture.todo, DocumentLook.none.updated({ imageGlyph: "home" }));
+
+    await service.loadAsync();
+    service.close(LayoutFixture.files);
+    await service.saveAsync();
+
+    expect([LayoutFixture.plan, LayoutFixture.todo, LayoutFixture.settings].map(t => labels.lookOf(t)).map(t => [t.image, t.imageGlyph])).toEqual([[image, null], [null, "home"], [null, "folder"]]);
+    expect(labels.lookOf(new DocumentTab("notes.note", "gone"))).toBe(DocumentLook.none);
+    expect(await store.readAsync()).not.toHaveProperty("looks");
+  });
+
   it("reopens a tab saved under a former name of a document in the build as that document, with its title", async () => {
     const sheet = new DocumentTab("notes.sheet", "plan");
     const load = (): Promise<IWindowPart> => Promise.reject(new Error("The part was not loaded."));
@@ -1083,6 +1099,17 @@ describe("LayoutService", () => {
     await service.loadAsync();
 
     expect([before, service.isReady(), service.isLoaded()]).toEqual([false, true, false]);
+  });
+
+  it("counts as loaded without a kept layout once its own is saved", async () => {
+    await service.loadAsync();
+    service.openDocument(LayoutFixture.plan);
+    vi.spyOn(store, "writeAsync").mockResolvedValueOnce(false);
+    await service.saveAsync();
+    const refused = service.isLoaded();
+    await service.saveAsync();
+
+    expect([refused, service.isLoaded()]).toEqual([false, true]);
   });
 
   it("tells a listener which tabs were closed until it stops listening, and nothing of a tab that only moves", async () => {

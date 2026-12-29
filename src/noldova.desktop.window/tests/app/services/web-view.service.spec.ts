@@ -1232,20 +1232,26 @@ describe("WebViewService", () => {
     expect(heard).toHaveLength(4);
   });
 
-  it("finds what a tab's views would lose in a move, and keeps their sessions while the tab leaves the window", async () => {
+  it("finds everything a tab's views would lose in a move, and takes no input and keeps their sessions while the tab leaves the window", async () => {
     const [first, second] = [await openAsync(), await openAsync()];
-    const safe = await service.findMoveRiskAsync(plan);
-    bridge.moveRisk = "TypedText";
-    const risks = [safe, await service.findMoveRiskAsync(plan), await service.findMoveRiskAsync(todo)];
+    const safe = await service.findMoveLossesAsync(plan);
+    vi.spyOn(bridge, "readWebViewMoveLosses").mockImplementation((_module, view) => Promise.resolve(view === first.id ? ["Sending", "TypedText"] : ["TypedText", "UnsavedPdf"]));
+    const losses = [safe, await service.findMoveLossesAsync(plan), await service.findMoveLossesAsync(todo)];
     bridge.webViewCalls.length = 0;
+    const inert: boolean[][] = [];
+    const noteInert = (): unknown => inert.push([first.frame.inert, second.frame.inert]);
+    noteInert();
     service.setLeaving(plan, true);
+    noteInert();
     first.close();
     service.setLeaving(plan, false);
+    noteInert();
     service.withdrawOf(todo);
     service.withdrawOf(plan);
     (await openAsync()).close();
 
-    expect(risks).toEqual([null, "TypedText", null]);
+    expect(losses).toEqual([[], ["Sending", "TypedText", "UnsavedPdf"], []]);
+    expect(inert).toEqual([[false, false], [true, true], [true, false]]);
     expect(bridge.webViewCalls.filter(t => t.startsWith("close"))).toEqual([`close notes ${first.id} keeping its session`, `close notes ${second.id} keeping its session`, expect.stringMatching(/^close notes \S+$/)]);
   });
 

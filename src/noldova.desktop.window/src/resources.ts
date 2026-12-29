@@ -905,6 +905,9 @@ export class Resources {
   public static readonly isNewWindowField: string = "isNewWindow";
   public static readonly layoutField: string = "layout";
   public static readonly tabSetField: string = "set";
+  public static readonly lossesField: string = "losses";
+  public static readonly isSetField: string = "isSet";
+  public static readonly looksField: string = "looks";
   public static readonly imageField: string = "image";
   public static readonly imageGlyphField: string = "imageGlyph";
   public static readonly pointField: string = "point";
@@ -912,13 +915,15 @@ export class Resources {
   public static readonly tabWindowOffsetY: number = 80;
   public static readonly arrivingTab: string = "desktop.arriving";
   public static readonly moveQuestionTitle: string = "Move the tab to another window?";
+  public static readonly moveQuestionManyTitle: string = "Move the tabs to another window?";
   public static readonly moveQuestionConfirm: string = "Move";
   public static readonly moveDownloadQuestion: string = "This window closes once its last tab has moved, and a download that isn’t finished stops.";
   public static readonly moveLosses: ReadonlyMap<WebViewSleepAnswer, string> = new Map([
     [WebViewSleepAnswer.DevicesInUse, "A call or a recording in it ends."],
     [WebViewSleepAnswer.Sending, "What it is sending now may not arrive."],
     [WebViewSleepAnswer.UnsavedPdf, "What you changed in the PDF is lost."],
-    [WebViewSleepAnswer.TypedText, "Text you typed there is lost."]
+    [WebViewSleepAnswer.TypedText, "Text you typed there is lost."],
+    [WebViewSleepAnswer.SavedPage, "It shows a file, which you choose there again, and text you typed in it is lost."]
   ]);
   public static readonly moveLossUnclear: string = "The page doesn’t answer, so text you typed there may be lost.";
   public static readonly addToTabSetLabel: string = "Add to group";
@@ -2282,8 +2287,8 @@ export class Resources {
     return `Search ${listed}`;
   }
 
-  public static formatMoveQuestion(title: string, risk: WebViewSleepAnswer): string {
-    return `“${title}” loads again in the other window. ${Resources.moveLosses.get(risk) ?? Resources.moveLossUnclear}`;
+  public static formatMoveQuestion(title: string, losses: readonly WebViewSleepAnswer[]): string {
+    return [`“${title}” loads again in the other window.`, ...losses.map(t => Resources.moveLosses.get(t) ?? Resources.moveLossUnclear)].join(" ");
   }
 
   public static formatTabSetsDropped(reason: string): string {

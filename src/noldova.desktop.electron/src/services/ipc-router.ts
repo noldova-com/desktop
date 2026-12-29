@@ -47,6 +47,7 @@ export class IpcRouter {
     ipc.handle(Resources.moveWindowChannel, (event, x, y) => owners.tabMoves.moveWindow(this.findTrusted(event), x, y));
     ipc.handle(Resources.dragTabsChannel, (event, point) => owners.tabMoves.drag(this.findTrusted(event), point));
     ipc.handle(Resources.moveTabsChannel, (event, move) => owners.tabMoves.moveAsync(this.findTrusted(event), move));
+    ipc.handle(Resources.tabsArrivedClaimChannel, (event, id) => owners.tabMoves.claimAsync(this.findTrusted(event), id));
     ipc.handle(Resources.tabsArrivedAnswerChannel, (event, id, isTaken) => owners.tabMoves.answer(this.findTrusted(event), id, isTaken));
     ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
     ipc.handle(Resources.browserDefaultsChannel, (event, moduleId, ask) => {
@@ -147,7 +148,7 @@ export class IpcRouter {
     ipc.on(Resources.webViewCloseChannel, (event, module, view, keepsSession) => this.onWebView(event, false, t => views.close(t, module, view, keepsSession)));
     ipc.handle(Resources.webViewPageCheckChannel, (event, module, view, isLast) => this.onWebView(event, false, t => views.checkPage(t, module, view, isLast)));
     ipc.handle(Resources.webViewSleepChannel, (event, module, view, isOnlyAsked) => this.onWebView(event, null, t => views.sleepAsync(t, module, view, isOnlyAsked)));
-    ipc.handle(Resources.webViewMoveRiskChannel, (event, module, view) => this.onWebView(event, null, t => views.findMoveRiskAsync(t, module, view)));
+    ipc.handle(Resources.webViewMoveLossesChannel, (event, module, view) => this.onWebView(event, null, t => views.findMoveLossesAsync(t, module, view)));
     ipc.handle(Resources.activeDownloadsChannel, event => this.onWebView(event, false, t => downloads.hasActive(t)));
     ipc.on(Resources.webViewPanesChannel, (event, panes) => this.onWebView(event, false, t => views.keepPanes(t, panes)));
     ipc.on(Resources.webViewKeepChannel, (event, kept) => {

@@ -93,6 +93,7 @@ export interface IPreloadBridge {
   moveTabs(move: unknown): Promise<boolean>;
   onTabsOver(listener: (point: unknown) => void): () => void;
   onTabsArrived(listener: (arrival: unknown) => void): () => void;
+  claimTabsArrived(id: string): Promise<boolean>;
   answerTabsArrived(id: string, isTaken: boolean): Promise<boolean>;
   takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
@@ -123,7 +124,7 @@ export interface IPreloadBridge {
   closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
   checkWebViewPage(moduleId: string, view: string, isLast: boolean): Promise<unknown>;
   sleepWebView(moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown>;
-  readWebViewMoveRisk(moduleId: string, view: string): Promise<unknown>;
+  readWebViewMoveLosses(moduleId: string, view: string): Promise<unknown>;
   hasActiveDownloads(): Promise<boolean>;
   keepWebViewPanes(panes: readonly JsonObject[]): void;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;

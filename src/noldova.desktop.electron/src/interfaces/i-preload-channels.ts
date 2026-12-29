@@ -78,6 +78,7 @@ export interface IPreloadChannels {
   readonly moveTabs: string;
   readonly tabsOver: string;
   readonly tabsArrived: string;
+  readonly tabsArrivedClaim: string;
   readonly tabsArrivedAnswer: string;
   readonly takeCommand: string;
   readonly takeOpenPath: string;
@@ -126,7 +127,7 @@ export interface IPreloadChannels {
   readonly webViewShortcutAnswer: string;
   readonly webViewShortcuts: string;
   readonly webViewSleep: string;
-  readonly webViewMoveRisk: string;
+  readonly webViewMoveLosses: string;
   readonly activeDownloads: string;
   readonly webViewZoom: string;
   readonly windowAction: string;

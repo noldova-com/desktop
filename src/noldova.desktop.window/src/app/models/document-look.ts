@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
+import type { JsonObject, JsonReader } from "@noldova/context.json";
 
 import { type IconName, TabMarker, TabMarkerPlacement, TabMarkerTone, TabStatus, TabTone } from "@noldova/ui.components.angular";
 
@@ -63,6 +64,14 @@ export class DocumentLook {
 
   public static changes(change: IDocumentUpdate): boolean {
     return [change.image, change.imageGlyph, change.status, change.marker, change.tooltip, change.dimmed].some(t => !Object.isUndefined(t));
+  }
+
+  public static fromPicture(json: JsonReader): DocumentLook {
+    return DocumentLook.none.updated({ image: json.readNullableString(Resources.imageField), imageGlyph: json.readNullableString(Resources.imageGlyphField) });
+  }
+
+  public toPicture(): JsonObject {
+    return { [Resources.imageField]: this.image, [Resources.imageGlyphField]: this.imageGlyph };
   }
 
   public updated(change: IDocumentUpdate): DocumentLook {

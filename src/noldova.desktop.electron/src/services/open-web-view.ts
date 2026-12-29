@@ -553,17 +553,46 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return await this.findUnsentAsync(guest) ?? this.findAwakeReason(asks);
   }
 
-  public async findMoveRiskAsync(): Promise<WebViewSleepAnswer | null> {
+  public async findMoveLossesAsync(): Promise<readonly WebViewSleepAnswer[]> {
     const guest = this.guest;
     if (Object.isNull(guest) || guest.isDestroyed())
-      return null;
-    if (this.permissions.holdsDevices)
-      return WebViewSleepAnswer.DevicesInUse;
-    if (this.sending.size > 0)
-      return WebViewSleepAnswer.Sending;
-    if (this.frameSessions.holdsPdf)
-      return Object.isNull(await this.readPdfRefusalAsync(guest)) ? null : WebViewSleepAnswer.UnsavedPdf;
-    return Object.isNull(this.keeper.name) ? await this.formGuard.findUnsentAsync(guest) : await this.formGuard.findLostAsync(guest);
+      return [];
+    const { holdsPdf } = this.frameSessions;
+    const [refusal, text] = await Promise.all([holdsPdf ? this.readPdfRefusalAsync(guest) : null, this.isPdf && holdsPdf ? null : this.findLostTextAsync(guest)]);
+    return [
+      ...this.permissions.holdsDevices ? [WebViewSleepAnswer.DevicesInUse] : [],
+      ...this.sending.size > 0 ? [WebViewSleepAnswer.Sending] : [],
+      ...Object.isNull(refusal) ? [] : [WebViewSleepAnswer.UnsavedPdf],
+      ...Object.isNull(text) ? [] : [text],
+      ...this.showsFile ? [WebViewSleepAnswer.SavedPage] : []
+    ];
+  }
+
+  public async saveForMoveAsync(accepted: ReadonlySet<string>): Promise<boolean> {
+    const guest = this.guest;
+    if (Object.isNull(guest) || guest.isDestroyed())
+      return true;
+    const isSettled = Object.isNull(this.keeper.name) || await this.formGuard.settleAsync(guest);
+    const isSaved = (await this.findMoveLossesAsync()).every(t => accepted.has(t)) &&
+      (Object.isNull(this.keeper.name) || isSettled && await this.saveNowAsync() || Object.isNull(await this.formGuard.findUnsentAsync(guest)));
+    if (!isSaved)
+      this.log(Resources.formatWebViewNotMoved(this.info.module, this.info.id));
+    return isSaved;
+  }
+
+  private findLostTextAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
+    return Object.isNull(this.keeper.name) ? this.formGuard.findUnsentAsync(guest) : this.formGuard.findLostAsync(guest);
+  }
+
+  private async saveNowAsync(): Promise<boolean> {
+    for (let reads = 0; reads < Resources.webViewMoveReadLimit; reads++) {
+      const session = await this.readSessionAsync();
+      if (Object.isNull(session))
+        continue;
+      await this.keeper.saveNowAsync(session);
+      return true;
+    }
+    return false;
   }
 
   private findAwakeReason(asks: () => boolean): WebViewSleepAnswer | null {

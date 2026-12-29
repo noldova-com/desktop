@@ -650,6 +650,11 @@ export declare enum WebViewSleepAnswer {
   TypedText = "TypedText",
 
   /**
+   * The view shows a file of this computer, which has to be chosen again in another window. Only a move to another window has this reason.
+   */
+  SavedPage = "SavedPage",
+
+  /**
    * The page asks before it closes. The person saw no question.
    */
   RefusesToClose = "RefusesToClose",

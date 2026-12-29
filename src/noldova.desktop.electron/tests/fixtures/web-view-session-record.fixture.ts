@@ -26,11 +26,8 @@ export class WebViewSessionRecordFixture extends WebViewSessionRecord {
   }
 
   public get lastWrite(): string {
-    return WebViewSessionRecordFixture.describe(this.writes.at(-1));
-  }
-
-  public get lastAsleep(): string {
-    return WebViewSessionRecordFixture.describe(this.asleep.at(-1));
+    const write = this.writes.at(-1);
+    return write === undefined ? "none" : `${write.history.entries.map(t => t.url).join(" ")} ${write.history.index} ${JSON.stringify(write.scroll)}`;
   }
 
   public override write(session: WebViewSavedSession): void {
@@ -44,9 +41,5 @@ export class WebViewSessionRecordFixture extends WebViewSessionRecord {
 
   public override drop(): void {
     this.drops += 1;
-  }
-
-  private static describe(session: WebViewSavedSession | undefined): string {
-    return session === undefined ? "none" : `${session.history.entries.map(t => t.url).join(" ")} ${session.history.index} ${JSON.stringify(session.scroll)}`;
   }
 }

@@ -6,12 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { DocumentLook } from "../models/document-look.js";
 import type { DocumentTab } from "../models/layout/document-tab.js";
-import type { TabSet } from "../models/layout/tab-set.js";
 
-export interface ILeftPlace {
+export interface IArrivingTab {
   readonly tab: DocumentTab;
-  readonly groupId: number;
-  readonly index: number;
-  readonly set: TabSet | null;
+  readonly title: string;
+  readonly look: DocumentLook;
 }

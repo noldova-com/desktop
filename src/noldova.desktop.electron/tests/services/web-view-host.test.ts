@@ -17,7 +17,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Event, Failure, FailureCode, type IKeyStroke, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules, WebViewHistoryRules,
-  WebViewDownloads, WebViewFailureKind, WebViewKeyAccount, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
+  WebViewDownloads, WebViewFailureKind, WebViewKeyAccount, WebViewPane, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
 import { KeyringNoticeKind } from "../../src/enums/keyring-notice-kind.js";
@@ -4847,6 +4847,35 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async savesNothingMoreOfAViewThatMovedFromThatWindow(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await harness.openAsync("tab-1");
+      const page = new FakeFormPage(guest.contents);
+      page.main.isUnsent = false;
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      const pane = WebViewPane.fromJson({ name: "browser.pane" });
+      const isSaved = await harness.host.saveForMoveAsync(1, pane, new Set());
+      const files = [await harness.filesAsync()];
+
+      harness.host.releaseMoved(2, pane);
+      harness.host.releaseMoved(1, WebViewPane.fromJson({ name: "browser.other" }));
+      files.push(await harness.filesAsync());
+      harness.host.releaseMoved(1, pane);
+      harness.host.saveSessions(1);
+      harness.host.close(1, "browser", "1", true);
+      await Condition.waitAsync(async () => await harness.filesAsync() === 0);
+
+      Assert.areEqual("true,1,1", [isSaved, ...files].join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
   public async saysWhatMovingAViewWouldLoseOnlyForAViewOfTheAskingWindow(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
@@ -4856,9 +4885,15 @@ export class WebViewHostTests {
       await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
 
-      const answers = [await harness.host.findMoveRiskAsync(1, "browser", "1"), await harness.host.findMoveRiskAsync(2, "browser", "1"), await harness.host.findMoveRiskAsync(1, "browser", "9")];
+      const losses = [await harness.host.findMoveLossesAsync(1, "browser", "1"), await harness.host.findMoveLossesAsync(2, "browser", "1"), await harness.host.findMoveLossesAsync(1, "browser", "9")];
+      const pane = WebViewPane.fromJson({ name: "browser.pane" });
+      const saved = [
+        await harness.host.saveForMoveAsync(1, pane, new Set()), await harness.host.saveForMoveAsync(1, pane, new Set(["TypedText"])),
+        await harness.host.saveForMoveAsync(2, pane, new Set()), await harness.host.saveForMoveAsync(1, WebViewPane.fromJson({ name: "browser.other" }), new Set())
+      ];
 
-      Assert.areEqual("TypedText,null,null", answers.map(t => String(t)).join(","));
+      Assert.areEqual('[["TypedText"],null,null]', JSON.stringify(losses));
+      Assert.areEqual("false,true,true,true", saved.join(","));
     }
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
@@ -4915,6 +4950,17 @@ export class WebViewHostTests {
     electron.ipcMain.send("desktop:webViewShown", trusted, "browser", "1", false);
 
     Assert.areEqual("NoSession,Shown,NoSession", [before, shown, await askAsync()].join(","));
+  }
+
+  @TestMethod
+  public async answersWhatAMoveWouldLoseOnlyToATrustedPage(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("linux", MainProcessStartFixture.firstWindow(electron).id);
+
+    const answers = await Promise.all([trusted, { ...trusted, senderFrame: null }].map(t => electron.ipcMain.invoke("desktop:webViewMoveLosses", t, "browser", "1")));
+
+    Assert.areEqual("true,false", answers.map(t => Array.isArray(t)).join(","));
   }
 
   @TestMethod

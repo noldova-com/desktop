@@ -17,7 +17,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import {
   WebViewAction, type WebViewAnswered, WebViewCutAddress, WebViewDeclaration, WebViewDownloadRules, WebViewDownloads, type WebViewEvent,
   WebViewEventKind, WebViewInfo, WebViewInjection, WebViewPane, WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewPrivacy,
-  WebViewSitePermission, WebViewThirdPartyCookies, WebViewZooms
+  WebViewSitePermission, WebViewSleepAnswer, WebViewThirdPartyCookies, WebViewZooms
 } from "@noldova/desktop.protocol";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
@@ -289,6 +289,7 @@ export class OpenWebViewTests {
   private static readonly FILE: string = "https://example.com/report.pdf";
   private static readonly PAGE: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true };
   private static readonly FRAME: IWebViewPermissionRequest = { requestingUrl: "https://frame.test/", isMainFrame: false };
+  private static readonly NOT_MOVED: string = "Web view 1 of browser stays in its window, since what it holds could not be read, or would be lost without a question.";
   private static readonly DECLARATION: WebViewDeclaration = WebViewDeclaration.fromJson({
     methods: [
       { name: "Page.captureScreenshot", parameters: { format: { values: ["png"] } } },
@@ -11145,7 +11146,7 @@ export class OpenWebViewTests {
     const scrolled = harness.record.lastWrite;
     harness.contents.show("https://example.com/b");
     harness.open.saveSession();
-    const last = harness.record.lastAsleep;
+    const last = harness.record.lastWrite;
     harness.open.dropSession();
 
     Assert.areEqual('https://example.com/a 0 {"x":0,"y":40,"anchor":null}', committed);
@@ -11224,18 +11225,8 @@ export class OpenWebViewTests {
     const answerAsync = contents.debugger.replies.get("Runtime.evaluate");
     contents.debugger.replies.set("Runtime.evaluate", (params, session) =>
       JSON.stringify(params).includes("noldovaIsUnsaved") ? Promise.resolve({ result: { value: false } }) : answerAsync?.(params, session) ?? Promise.resolve({}));
-    if (isPage) {
-      const document = new FakeWebViewFrame(1, "https://example.com");
-      await open.judgeResponseAsync({
-        id: 1, url: "https://example.com/a.pdf", resourceType: "mainFrame", frame: document, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
-      });
-      contents.show("https://example.com/a.pdf");
-      const viewer: IWebViewRequest = {
-        id: 2, url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document)
-      };
-      await open.judgeRequestAsync(viewer);
-      await open.judgeResponseAsync({ ...viewer, statusCode: 200 });
-    }
+    if (isPage)
+      await OpenWebViewTests.showPdfAsync(harness);
     contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
     contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
     await OpenWebViewTests.drainAsync();
@@ -11357,7 +11348,7 @@ export class OpenWebViewTests {
     harness.contents.show("https://example.com/d");
     harness.open.saveSession();
 
-    Assert.areEqual("https://example.com/d 0 null", harness.record.lastAsleep);
+    Assert.areEqual("https://example.com/d 0 null", harness.record.lastWrite);
   }
 
   @TestMethod
@@ -11367,12 +11358,12 @@ export class OpenWebViewTests {
     harness.open.clearProfile();
     harness.contents.show("https://example.com/login");
     harness.open.saveSession();
-    const elsewhere = harness.record.lastAsleep;
+    const elsewhere = harness.record.lastWrite;
     harness.contents.show("https://example.com/a");
     harness.open.saveSession();
 
     Assert.areEqual("https://example.com/login 0 null", elsewhere);
-    Assert.isTrue(harness.record.lastAsleep.endsWith("https://example.com/login https://example.com/a 2 null"), harness.record.lastAsleep);
+    Assert.isTrue(harness.record.lastWrite.endsWith("https://example.com/login https://example.com/a 2 null"), harness.record.lastWrite);
   }
 
   @TestMethod
@@ -11392,12 +11383,12 @@ export class OpenWebViewTests {
     restored.resolve();
     await Condition.waitAsync(() => contents.history.length === 2);
     harness.open.saveSession();
-    const afterClear = harness.record.lastAsleep;
+    const afterClear = harness.record.lastWrite;
     contents.show("https://example.com/c");
     harness.open.saveSession();
 
     Assert.areEqual("none", afterClear);
-    Assert.areEqual("https://example.com/c 0 null", harness.record.lastAsleep);
+    Assert.areEqual("https://example.com/c 0 null", harness.record.lastWrite);
   }
 
   @TestMethod
@@ -11421,7 +11412,7 @@ export class OpenWebViewTests {
     fresh.show("https://example.com/b");
     harness.open.saveSession();
 
-    Assert.areEqual("https://example.com/b 0 null", harness.record.lastAsleep);
+    Assert.areEqual("https://example.com/b 0 null", harness.record.lastWrite);
   }
 
   @TestMethod
@@ -11484,36 +11475,187 @@ export class OpenWebViewTests {
   @TestMethod
   @TestData("camera", true, "DevicesInUse")
   @TestData("upload", true, "Sending")
-  @TestData("typed", true, "null")
+  @TestData("typed", true, "")
   @TestData("typed", false, "TypedText")
   @TestData("lost", true, "TypedText")
-  @TestData("sound", true, "null")
+  @TestData("sound", true, "")
   public async saysWhatMovingItsPageToAnotherWindowWouldLose(way: string, keepsSession: boolean, expected: string): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(WebViewDeclaration.fromJson({ popUps: true, permissions: ["Camera"] }), keepsSession);
-    const page = new FakeFormPage(harness.contents);
+    const page = await OpenWebViewTests.showFormAsync(harness);
     if (way === "lost")
       page.main.isLost = true;
     else
       await OpenWebViewTests.keepBusyAsync(harness, page, way);
 
-    const risk = await harness.open.findMoveRiskAsync();
+    const losses = await harness.open.findMoveLossesAsync();
     harness.contents.destroyed = true;
 
-    Assert.areEqual([expected, "null"].join(","), [String(risk), String(await harness.open.findMoveRiskAsync())].join(","));
+    Assert.areEqual(`${expected}|`, [losses.join(","), (await harness.open.findMoveLossesAsync()).join(",")].join("|"));
   }
 
   @TestMethod
-  @TestData(true, "UnsavedPdf")
-  @TestData(false, "null")
-  public async saysThatMovingAPdfLosesWhatThePersonChangedInIt(isChanged: boolean, expected: string): Promise<void> {
-    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
-    const { contents, open } = harness;
-    contents.debugger.replies.set("Runtime.evaluate", params => Promise.resolve({ result: JSON.stringify(params).includes("noldovaIsUnsaved") ? { value: isChanged } : {} }));
-    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
-    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+  public async saysEverythingAMoveWouldLoseAtOnce(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(WebViewDeclaration.fromJson({ popUps: true, permissions: ["Camera"] }), true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    OpenWebViewTests.embedPdf(harness, true);
+    await OpenWebViewTests.keepBusyAsync(harness, page, "camera");
+    await OpenWebViewTests.keepBusyAsync(harness, page, "upload");
+    page.main.isLost = true;
     await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual(expected, String(await open.findMoveRiskAsync()));
+    Assert.areEqual("DevicesInUse,Sending,UnsavedPdf,TypedText", (await harness.open.findMoveLossesAsync()).join(","));
+  }
+
+  @TestMethod
+  @TestData(true, false, false, "")
+  @TestData(true, true, true, "UnsavedPdf")
+  @TestData(true, false, true, "")
+  @TestData(false, true, false, "UnsavedPdf")
+  @TestData(false, false, false, "")
+  @TestData(false, false, true, "TypedText")
+  public async saysThatMovingAPdfLosesWhatThePersonChangedInItAndThePageAroundItWhatTheyTyped(isWhole: boolean, isChanged: boolean, isTyped: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    page.main.isLost = isTyped;
+    if (isWhole)
+      await OpenWebViewTests.showPdfAsync(harness);
+    OpenWebViewTests.embedPdf(harness, isChanged);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(expected, (await harness.open.findMoveLossesAsync()).join(","));
+  }
+
+  @TestMethod
+  public async takesWhatWasTypedAndScrolledAfterTheLastSaveAlongInAMove(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    let state = "empty";
+    harness.contents.readHistory = () => new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: state }], 0);
+    harness.waits.elapse(2000);
+    await Condition.waitAsync(() => harness.record.writes.length === 1);
+    const saved = harness.record.writes.at(-1);
+    state = "typed";
+    page.main.isUnsent = true;
+    OpenWebViewTests.scrolled(harness.contents, 0, 340);
+
+    const losses = await harness.open.findMoveLossesAsync();
+    const isSaved = await harness.open.saveForMoveAsync(new Set());
+    const kept = harness.record.asleep.at(-1);
+
+    Assert.areEqual("empty||true|typed|340", [saved?.history.entries[0]?.pageState, losses.join(","), isSaved, kept?.history.entries[0]?.pageState, kept?.scroll?.y].join("|"));
+    Assert.isFalse(harness.contents.destroyed);
+  }
+
+  @TestMethod
+  public async readsAPageForAMoveOnlyOnceTheEngineHasNotedWhatWasTypedLast(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    const settled = Promise.withResolvers<void>();
+    let state = "half";
+    harness.contents.readHistory = () => new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: state }], 0);
+    page.main.isUnsent = true;
+    page.main.settled = settled.promise;
+
+    const saving = harness.open.saveForMoveAsync(new Set());
+    await OpenWebViewTests.drainAsync();
+    const early = harness.record.asleep.length;
+    state = "half a thought";
+    settled.resolve();
+    const isSaved = await saving;
+
+    Assert.areEqual("0,true,half a thought", [early, isSaved, harness.record.asleep.at(-1)?.history.entries[0]?.pageState].join(","));
+  }
+
+  @TestMethod
+  @TestData(true, "false,0,1")
+  @TestData(false, "true,0,0")
+  public async keepsAPageThatCantSayThatItsTextIsNotedWhereItIsOnlyWhenItHoldsTypedText(isTyped: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    page.main.isUnsent = isTyped;
+    page.main.settled = Promise.reject(new Error("The document is gone."));
+    page.main.settled.catch(() => undefined);
+
+    const isSaved = await harness.open.saveForMoveAsync(new Set());
+
+    Assert.areEqual(expected, [isSaved, harness.record.asleep.length, harness.logs.filter(t => t === OpenWebViewTests.NOT_MOVED).length].join(","));
+  }
+
+  @TestMethod
+  @TestData(2, true, "true,1,0")
+  @TestData(9, true, "false,0,1")
+  @TestData(9, false, "true,0,0")
+  public async readsAPageThatChangesAgainForAMoveAndKeepsItWhereItIsOnlyWhenTypedTextWouldBeLost(changes: number, isTyped: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    await harness.open.findMoveLossesAsync();
+    page.main.isUnsent = isTyped;
+    let reads = 0;
+    page.onRead = () => {
+      reads += 1;
+      if (reads > 1 && reads <= changes + 1)
+        page.main.loader = `load-${reads + 1}`;
+    };
+
+    const isSaved = await harness.open.saveForMoveAsync(new Set());
+
+    Assert.areEqual(expected, [isSaved, harness.record.asleep.length, harness.logs.filter(t => t === OpenWebViewTests.NOT_MOVED).length].join(","));
+  }
+
+  @TestMethod
+  @TestData("", "false,0,1")
+  @TestData("TypedText", "true,1,0")
+  public async savesAPageForAMoveOnlyWhenThePersonWasAskedAboutWhatItLoses(accepted: string, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    page.main.isLost = true;
+
+    const isSaved = await harness.open.saveForMoveAsync(new Set([accepted]));
+
+    Assert.areEqual(expected, [isSaved, harness.record.asleep.length, harness.logs.filter(t => t === OpenWebViewTests.NOT_MOVED).length].join(","));
+  }
+
+  @TestMethod
+  public async letsAViewMoveThatHasNoSessionOrNoPage(): Promise<void> {
+    const plain = await OpenWebViewTests.showAsync();
+    await OpenWebViewTests.showFormAsync(plain);
+    const unbound = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, true);
+    const gone = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    gone.contents.destroyed = true;
+
+    const answers = [await plain.open.saveForMoveAsync(new Set()), await unbound.open.saveForMoveAsync(new Set()), await gone.open.saveForMoveAsync(new Set())];
+
+    Assert.areEqual("true,true,true", answers.join(","));
+    Assert.areEqual(0, gone.record.asleep.length);
+  }
+
+  private static embedPdf({ contents }: OpenWebViewHarness, isChanged: boolean): void {
+    const answerAsync = contents.debugger.replies.get("Runtime.evaluate");
+    contents.debugger.replies.set("Runtime.evaluate", (params, session) =>
+      JSON.stringify(params).includes("noldovaIsUnsaved") ? Promise.resolve({ result: { value: isChanged } }) : answerAsync?.(params, session) ?? Promise.resolve({}));
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+  }
+
+  private static async showPdfAsync({ contents, open }: OpenWebViewHarness): Promise<void> {
+    const document = new FakeWebViewFrame(1, "https://example.com");
+    await open.judgeResponseAsync({
+      id: 1, url: "https://example.com/a.pdf", resourceType: "mainFrame", frame: document, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
+    });
+    contents.show("https://example.com/a.pdf");
+    const viewer: IWebViewRequest = {
+      id: 2, url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document)
+    };
+    await open.judgeRequestAsync(viewer);
+    await open.judgeResponseAsync({ ...viewer, statusCode: 200 });
+  }
+
+  private static async showFormAsync(harness: OpenWebViewHarness): Promise<FakeFormPage> {
+    const request: IWebViewRequest = { id: 1, url: "https://example.com/a", resourceType: "mainFrame", method: "GET" };
+    await harness.open.judgeRequestAsync(request);
+    await harness.open.judgeResponseAsync({ ...request, statusCode: 200 });
+    harness.contents.show(request.url);
+    return new FakeFormPage(harness.contents);
   }
 
   private static async keepBusyAsync(harness: OpenWebViewHarness, page: FakeFormPage, way: string): Promise<void> {
@@ -12447,6 +12589,21 @@ export class OpenWebViewTests {
     Assert.areEqual(cleared, harness.open.savedPage?.isClosed);
     Assert.areEqual(harness.open.savedPage?.access.address + "#map", fresh.getURL());
     Assert.areEqual(2, fresh.history.length);
+  }
+
+  @TestMethod
+  public async saysThatMovingAFileItShowsNeedsANewChoiceThere(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, true, undefined, true).startAsync();
+    harness.open.setAllowedOrigins([], true);
+    harness.open.offerFile(pathToFileURL(join(tmpdir(), "Trip.html")).href);
+    await harness.open.navigateAsync("file:///Trip.html", false, undefined, true, false, true);
+    const file = harness.open.savedPage;
+    if (Object.isNull(file))
+      throw new Error("Expected a file.");
+    harness.contents.show(file.access.address);
+
+    Assert.isTrue((await harness.open.findMoveLossesAsync()).includes(WebViewSleepAnswer.SavedPage));
+    Assert.isFalse(await harness.open.saveForMoveAsync(new Set()));
   }
 
   @TestMethod

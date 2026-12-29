@@ -221,6 +221,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
   It stays when the window reloads, when the app quits and when the module's window part ends.
   On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
+  A window that found no layout it can read names them once it has saved one of its own.
 
 ### A sleeping view
 
@@ -265,11 +266,20 @@ Which views sleep, and when, is the module's decision; the main process decides 
 
 ### Moving a view to another window
 
-- A view whose tab moves to another window, as [WINDOW.md](WINDOW.md#several-windows) says, closes in the first window with its session kept, and the session then belongs to the same pane of the other window, where the view's opening navigation restores it.
+- A view whose tab moves to another window, as [WINDOW.md](WINDOW.md#several-windows) says, opens there with a copy of its session, which its opening navigation restores, and closes in the first window only once the other one has the tab.
   The page loads again, so what only its scripts held is gone, as after a restart.
-- Where the system protects no secrets, the session moves in memory, so it is there for this move and not after a restart.
-- `findMoveRiskAsync` of the host answers what the move would lose, with the reasons of [a sleeping view](#a-sleeping-view): `DevicesInUse`, `Sending`, `UnsavedPdf`, `TypedText` or `Unclear`.
-  Text the session keeps isn't lost, so it gives no reason; a password, a field the page forbids to keep and text in an editor of the page's own do, and a view without a session loses any typed text.
+- Before it copies, the main process reads each page's history, text and scroll once more, so what the person typed since the last save comes along; from the question until then, the views of the tabs take no input.
+  The engine notes what a person types up to a second later, or five in a hidden page, and so it does with text it restores as a page loads.
+  So the main process first waits until that time has passed since the page loaded and since the last change to a field; after that, it waits for nothing.
+  When it can't read a page that may hold typed text in 3 tries, or the move would now lose something the person wasn't asked about, no tab moves and the main process logs it.
+- The copy never replaces a session the other window has, and it stays while the other window hasn't told that it shows the pane, whatever other panes it tells.
+  When the tabs don't move, the main process removes the copies, and the first window's sessions were never touched.
+  Once the other window has the tabs, the main process drops the first window's sessions of them and saves none again, so the tabs can come back.
+- Where the system protects no secrets, the copy stays in memory, so it is there for this move and not after a restart.
+- `findMoveLossesAsync` of the host answers everything the move would lose, with the reasons of [a sleeping view](#a-sleeping-view): `DevicesInUse`, `Sending`, `UnsavedPdf`, and `TypedText` or `Unclear`, and with `SavedPage`, which only a move has.
+  Text the session keeps isn't lost, so it gives no reason; a password, a field the page forbids to keep and text in an editor of the page's own do.
+  A page whose form state the session doesn't keep, such as one with a password in another frame, and a view without a session lose any typed text, and a page with a frame that doesn't answer is unclear.
+  A view that shows a file of the computer gives `SavedPage`: the right to open the file stays with the first window, so the person chooses it again in the other one.
 
 ### The same text at the top
 
@@ -1397,7 +1407,7 @@ On Windows, restoring a file outside the person's home folder after a restart re
 If an editor replaced it since then, the person must choose it again.
 Links to sections keep the section in the displayed address and in the tab's history.
 A missing or unreadable file leaves the tab open with a notice.
-Copies and recently closed tabs keep the display name and their web history but require a new choice for each saved page.
+Copies, recently closed tabs and tabs moved to another window keep the display name and their web history but require a new choice for each saved page.
 
 Call `chooseBrowserFileAsync()` from the notice in the focused window to let the person choose a saved page in the system dialog.
 The caller supplies no path or starting folder.

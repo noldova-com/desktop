@@ -118,6 +118,7 @@ describe("PreloadBridgeService", () => {
     moveTabs: (): Promise<boolean> => Promise.resolve(false),
     onTabsOver: (): (() => void) => () => undefined,
     onTabsArrived: (): (() => void) => () => undefined,
+    claimTabsArrived: (): Promise<boolean> => Promise.resolve(true),
     answerTabsArrived: (): Promise<boolean> => Promise.resolve(true),
     takeCommand: (): Promise<unknown> => Promise.resolve(null),
     takeOpenPath: (): Promise<unknown> => Promise.resolve(null),
@@ -144,7 +145,7 @@ describe("PreloadBridgeService", () => {
     closeWebView: (): void => undefined,
     checkWebViewPage: (): Promise<unknown> => Promise.resolve(false),
     sleepWebView: (): Promise<unknown> => Promise.resolve(null),
-    readWebViewMoveRisk: (): Promise<unknown> => Promise.resolve(null),
+    readWebViewMoveLosses: (): Promise<unknown> => Promise.resolve(null),
     hasActiveDownloads: (): Promise<boolean> => Promise.resolve(false),
     keepWebViewPanes: (): void => undefined,
     keepWebViews: (): unknown => true,
@@ -247,6 +248,7 @@ describe("PreloadBridgeService", () => {
     ["no moveTabs", { ...complete, moveTabs: null }],
     ["no onTabsOver", { ...complete, onTabsOver: null }],
     ["no onTabsArrived", { ...complete, onTabsArrived: null }],
+    ["no claimTabsArrived", { ...complete, claimTabsArrived: null }],
     ["no answerTabsArrived", { ...complete, answerTabsArrived: null }],
     ["no takeCommand", { ...complete, takeCommand: null }],
     ["no takeOpenPath", { ...complete, takeOpenPath: null }],
@@ -273,7 +275,7 @@ describe("PreloadBridgeService", () => {
     ["no closeWebView", { ...complete, closeWebView: null }],
     ["no checkWebViewPage", { ...complete, checkWebViewPage: null }],
     ["no sleepWebView", { ...complete, sleepWebView: null }],
-    ["no readWebViewMoveRisk", { ...complete, readWebViewMoveRisk: null }],
+    ["no readWebViewMoveLosses", { ...complete, readWebViewMoveLosses: null }],
     ["no hasActiveDownloads", { ...complete, hasActiveDownloads: null }],
     ["no keepWebViewPanes", { ...complete, keepWebViewPanes: null }],
     ["no keepWebViews", { ...complete, keepWebViews: null }],
@@ -1049,18 +1051,18 @@ describe("PreloadBridgeService", () => {
     expect(answers).toEqual(["Asleep", "TypedText", null, null, null]);
   });
 
-  it("reads only an answer it knows about what a web view would lose in a move", async () => {
+  it("reads everything a web view would lose in a move, an answer it doesn't know as unclear", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const answers: unknown[] = [];
 
-    for (const answer of ["TypedText", "Gone", null]) {
-      bridge.moveRisk = answer;
-      answers.push(await service.readWebViewMoveRiskAsync("notes", "1"));
+    for (const answer of [["Sending", "TypedText"], ["Gone"], [], null]) {
+      bridge.moveLosses = answer;
+      answers.push(await service.readWebViewMoveLossesAsync("notes", "1"));
     }
 
-    expect(answers).toEqual(["TypedText", null, null]);
-    expect(bridge.moveRiskReads).toEqual(["notes/1", "notes/1", "notes/1"]);
+    expect(answers).toEqual([["Sending", "TypedText"], ["Unclear"], [], []]);
+    expect(bridge.moveLossReads).toEqual(["notes/1", "notes/1", "notes/1", "notes/1"]);
   });
 
   it("gives the main process the window's keys with their commands as an app shortcut list", () => {
@@ -1363,7 +1365,7 @@ describe("PreloadBridgeService", () => {
     stop();
     bridge.changeOtherWindows([]);
     const answers = [
-      await service.moveWindowAsync(12, 34), await service.dragTabsAsync(new WindowPoint(1.4, 2.6)), await service.dragTabsAsync(null), await service.moveTabsAsync(move),
+      await service.moveWindowAsync(12, 34), await service.dragTabsAsync(new WindowPoint(1.4, 2.6), true), await service.dragTabsAsync(null), await service.moveTabsAsync(move),
       await service.hasActiveDownloadsAsync()
     ];
 
@@ -1371,27 +1373,51 @@ describe("PreloadBridgeService", () => {
     expect(windows).toEqual([["third Third"]]);
     expect(answers).toEqual([true, false, false, true, false]);
     expect(bridge.windowMoves).toEqual([[12, 34]]);
-    expect(bridge.tabPoints).toEqual([new WindowPoint(1, 3), null]);
+    expect(bridge.tabPoints).toEqual([{ x: 1, y: 3, isSet: true }, null]);
     expect(bridge.tabMoves).toEqual([move]);
   });
 
-  it("passes on where tabs of another window are held over this one, and answers for the tabs that arrive", () => {
+  it("passes on where tabs of another window are held over this one, and answers for the tabs that arrive", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    const points: (WindowPoint | null)[] = [];
-    const stops = [service.onTabsOver(t => points.push(t)), service.onTabsArrived(t => t.readBoolean("isWanted"))];
+    const points: (readonly [WindowPoint | null, boolean])[] = [];
+    const taken: string[] = [];
+    const stops = [service.onTabsOver((t, isSet) => points.push([t, isSet])), service.onTabsArrived(t => t.readBoolean("isWanted"), t => {
+      taken.push(t.readString("id"));
+      return t.readString("id") === "first";
+    })];
 
-    bridge.dragTabsOver({ x: 7, y: 8 });
+    bridge.dragTabsOver({ x: 7, y: 8, isSet: true });
     bridge.dragTabsOver(null);
     bridge.bringTabs({ id: "first", isWanted: true });
     bridge.bringTabs({ id: "second", isWanted: false });
+    bridge.bringTabs({ id: "failing", isWanted: true });
     for (const stop of stops)
       stop();
-    bridge.dragTabsOver({ x: 9, y: 9 });
+    bridge.dragTabsOver({ x: 9, y: 9, isSet: false });
     bridge.bringTabs({ id: "third", isWanted: true });
+    await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(3));
 
-    expect(points).toEqual([new WindowPoint(7, 8), null]);
-    expect(bridge.tabAnswers).toEqual([["first", true], ["second", false]]);
+    expect(points).toEqual([[new WindowPoint(7, 8), true], [null, false]]);
+    expect([bridge.tabClaims, taken]).toEqual([["first", "failing"], ["first", "failing"]]);
+    expect(bridge.tabAnswers.toSorted(([t], [u]) => t.localeCompare(u))).toEqual([["failing", false], ["first", true], ["second", false]]);
+  });
+
+  it("takes no tabs whose window stopped waiting for this one", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const taken = vi.fn(() => true);
+    service.onTabsArrived(() => true, taken);
+    const claim = vi.spyOn(bridge, "claimTabsArrived");
+
+    bridge.isStillWaiting = false;
+    bridge.bringTabs({ id: "late" });
+    await Promise.all(claim.mock.results.map(t => t.value as Promise<boolean>));
+    bridge.isStillWaiting = true;
+    bridge.bringTabs({ id: "next" });
+    await vi.waitFor(() => expect(bridge.tabAnswers).toEqual([["next", true]]));
+
+    expect(taken).toHaveBeenCalledTimes(1);
   });
 
   it("takes the path the window was opened with, counting anything but a path as none", async () => {

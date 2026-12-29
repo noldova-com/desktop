@@ -534,8 +534,19 @@ export class WebViewHost {
     return answer;
   }
 
-  public async findMoveRiskAsync(windowId: number, module: unknown, view: unknown): Promise<string | null> {
-    return await this.find(windowId, module, view)?.findMoveRiskAsync() ?? null;
+  public async findMoveLossesAsync(windowId: number, module: unknown, view: unknown): Promise<readonly string[] | null> {
+    return await this.find(windowId, module, view)?.findMoveLossesAsync() ?? null;
+  }
+
+  public async saveForMoveAsync(windowId: number, pane: WebViewPane, accepted: ReadonlySet<string>): Promise<boolean> {
+    const saved = await Promise.all([...this.views.values()].filter(t => t.windowId === windowId && t.info.pane.equals(pane)).map(t => t.saveForMoveAsync(accepted)));
+    return !saved.includes(false);
+  }
+
+  public releaseMoved(windowId: number, pane: WebViewPane): void {
+    for (const open of this.views.values())
+      if (open.windowId === windowId && open.info.pane.equals(pane))
+        open.dropSession();
   }
 
   public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean | number {

@@ -20,6 +20,7 @@ import type { Tab } from "../../../src/app/models/layout/tab";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-target";
+import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { TabSet } from "../../../src/app/models/layout/tab-set";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import { ShellViews } from "../../../src/app/models/shell-views";
@@ -480,7 +481,7 @@ describe("TabDragService", () => {
     let isCarried = true;
     drag.follow({
       canCarry: () => isCarried,
-      over: t => heard.push(Object.isNull(t) ? "back" : `over ${String(t.x)} ${String(t.y)}`),
+      over: (t, setId) => heard.push(Object.isNull(t) ? "back" : `over ${String(t.x)} ${String(t.y)} ${String(setId)}`),
       drop: (tabs, setId, point, grab) => heard.push(`drop ${tabs.map(t => t.key).join(" ")} ${String(setId)} ${String(point.x)} ${String(point.y)} ${String(grab.x)} ${String(grab.y)}`)
     });
     const leave = (x: number, y: number): void => {
@@ -506,7 +507,7 @@ describe("TabDragService", () => {
 
     expect(outside).toEqual([null, null, LayoutFixture.plan]);
     expect(returned).toEqual(new TabDropTarget(0, 2, null));
-    expect(heard).toEqual(["over 480 315", "back", "over 470 315", "back", `over 520 ${String(document.documentElement.clientHeight + 300)}`,
+    expect(heard).toEqual(["over 480 315 null", "back", "over 470 315 null", "back", `over 520 ${String(document.documentElement.clientHeight + 300)} null`,
       `drop ${LayoutFixture.plan.key} null 520 ${String(document.documentElement.clientHeight + 300)} 10 10`]);
     expect([layout.layout(), drag.dragging()]).toEqual([before, null]);
   });
@@ -529,13 +530,13 @@ describe("TabDragService", () => {
   it("hands a whole dragged group to the carrier", () => {
     const dropped: unknown[] = [];
     layout.changeSets(t => t.with(new TabSet("trip", "Trip", TabSetColor.Blue, false, [LayoutFixture.plan.key, LayoutFixture.todo.key])));
-    drag.follow({ canCarry: () => true, over: () => undefined, drop: (tabs, setId) => dropped.push(tabs, setId) });
+    drag.follow({ canCarry: () => true, over: (_point, setId) => dropped.push(setId), drop: (tabs, setId) => dropped.push(tabs, setId) });
     start(LayoutFixture.plan, element("plan"), 0, "trip");
     under = null;
     document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: -20, clientY: 15 }));
     document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
 
-    expect(dropped).toEqual([[LayoutFixture.plan, LayoutFixture.todo], "trip"]);
+    expect(dropped).toEqual(["trip", [LayoutFixture.plan, LayoutFixture.todo], "trip"]);
   });
 
   it("hands only the tabs a dragged group shows to the carrier while a module is off", () => {
@@ -568,5 +569,19 @@ describe("TabDragService", () => {
     expect(targets).toEqual([new TabDropTarget(0, 1, null), new TabDropTarget(0, 2, null), new TabDropTarget(0, 2, null), null, null, null]);
     expect([shown, cleared]).toEqual([new TabDropTarget(0, 1, null), null]);
     expect([at("todo", 5), drag.target()]).toEqual([null, new SideDropTarget(DockSide.Bottom)]);
+  });
+
+  it("shows a group of another window beside a tab without a group and beside a whole group, never inside one", () => {
+    const at = (name: string, share: number, isSet: boolean): unknown => {
+      under = element(name);
+      const bounds = under.getBoundingClientRect();
+      return drag.showArriving(new DocumentTab("notes.note", "arriving"), new WindowPoint(bounds.left + bounds.width * share, 5), isSet);
+    };
+    const alone = [at("todo", 0.45, true), at("todo", 0.55, true)];
+    layout.changeSets(t => t.with(new TabSet("trip", "Trip", TabSetColor.Blue, false, [LayoutFixture.plan.key, LayoutFixture.todo.key])));
+    const grouped = [at("plan", 0.9, true), at("todo", 0.1, true), at("todo", 0.9, true), at("todo", 0.1, false)];
+
+    expect(alone).toEqual([new TabDropTarget(0, 1, null), new TabDropTarget(0, 2, null)]);
+    expect(grouped).toEqual([new TabDropTarget(0, 2, null), new TabDropTarget(0, 0, null), new TabDropTarget(0, 2, null), new TabDropTarget(0, 1, "trip")]);
   });
 });

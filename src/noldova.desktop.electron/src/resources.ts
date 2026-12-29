@@ -96,7 +96,8 @@ export class Resources {
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
   public static readonly webViewPageCheckChannel: string = "desktop:webViewPageCheck";
   public static readonly webViewSleepChannel: string = "desktop:webViewSleep";
-  public static readonly webViewMoveRiskChannel: string = "desktop:webViewMoveRisk";
+  public static readonly webViewMoveLossesChannel: string = "desktop:webViewMoveLosses";
+  public static readonly webViewMoveReadLimit: number = 3;
   public static readonly activeDownloadsChannel: string = "desktop:activeDownloads";
   public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
@@ -344,7 +345,11 @@ export class Resources {
   public static readonly moveTabsChannel: string = "desktop:moveTabs";
   public static readonly tabsOverChannel: string = "desktop:tabsOver";
   public static readonly tabsArrivedChannel: string = "desktop:tabsArrived";
+  public static readonly tabsArrivedClaimChannel: string = "desktop:tabsArrivedClaim";
   public static readonly tabsArrivedAnswerChannel: string = "desktop:tabsArrivedAnswer";
+  public static readonly lossesField: string = "losses";
+  public static readonly isSetField: string = "isSet";
+  public static readonly movedCopiesLeft: string = "The tabs stayed in their window, but copies of their pages' sessions for the other window could not be removed.";
   public static readonly tabMoveAnswerLimit: number = 5000;
   public static readonly tabsField: string = "tabs";
   public static readonly instanceField: string = "instance";
@@ -753,6 +758,9 @@ export class Resources {
   public static readonly webViewClosedSessionByteLimit: number = 8 * 1024 * 1024;
   public static readonly webViewSessionVersion: number = 1;
   public static readonly webViewFormTimeout: number = 1000;
+  public static readonly webViewFormNoteTime: number = 1100;
+  public static readonly webViewHiddenFormNoteTime: number = 5100;
+  public static readonly webViewFormSettleTimeout: number = 7000;
   public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly sessionDataPath: "sessionData" = "sessionData";
   public static readonly temporaryPath: "temp" = "temp";
@@ -1433,6 +1441,7 @@ export class Resources {
   public static readonly isLostField: string = "isLost";
   public static readonly methodsWithoutBody: readonly string[] = ["GET", "HEAD", "OPTIONS"];
   public static readonly formReadScript: string = "noldovaForms()";
+  public static readonly formSettledScript: string = "noldovaFormsSettled()";
   public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
   public static readonly formSecretTokens: readonly string[] = ["one-time-code", "current-password", "new-password"];
   public static readonly formCodeWords: readonly string[] = ["csc", "cvn", "cvd"];
@@ -1455,6 +1464,7 @@ export class Resources {
   const typed = new Set();
   const sealed = new WeakSet();
   const isLate = body?.hasChildNodes() === true;
+  let changedAt = -Infinity;
   let state = body?.hasChildNodes() ? "Unknown" : "Clean";
   const tell = () => {
     if (state !== "Secret")
@@ -1548,6 +1558,8 @@ export class Resources {
   };
   const hear = event => {
     const [field, ...around] = event.composedPath();
+    if (event.type === "input")
+      changedAt = performance.now();
     noteTyped(event, field);
     if (field instanceof Element && isEditable(field))
       around.filter(node => node instanceof Element && isControl(node)).forEach(node => edited.add(node));
@@ -1576,6 +1588,14 @@ export class Resources {
     const isUnsent = document !== page || hasUnsent();
     const isLost = isUnsent && (now !== "Clean" || [...typed].map(ref => ref.deref()).some(node => node?.isConnected === true && !isText(node) && holdsTyped(node)));
     return { script, state: now, isUnsent, isLost };
+  };
+  globalThis.noldovaFormsSettled = async () => {
+    const [load] = performance.getEntriesByType("navigation");
+    const loadedAt = document.readyState === "loading" ? performance.now() : Math.max(load?.domContentLoadedEventStart ?? 0, load?.loadEventStart ?? 0);
+    const left = Math.max(changedAt, loadedAt > 0 ? loadedAt : -Infinity) + (document.hidden ? ${Resources.webViewHiddenFormNoteTime} : ${Resources.webViewFormNoteTime}) - performance.now();
+    if (left > 0)
+      await new Promise(resolve => setTimeout(resolve, left));
+    return {};
   };
 })()`;
   public static readonly printWorld: string = "noldova.prints";
@@ -2078,6 +2098,7 @@ export class Resources {
     moveTabs: Resources.moveTabsChannel,
     tabsOver: Resources.tabsOverChannel,
     tabsArrived: Resources.tabsArrivedChannel,
+    tabsArrivedClaim: Resources.tabsArrivedClaimChannel,
     tabsArrivedAnswer: Resources.tabsArrivedAnswerChannel,
     takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
@@ -2098,7 +2119,7 @@ export class Resources {
     webViewClose: Resources.webViewCloseChannel,
     webViewPageCheck: Resources.webViewPageCheckChannel,
     webViewSleep: Resources.webViewSleepChannel,
-    webViewMoveRisk: Resources.webViewMoveRiskChannel,
+    webViewMoveLosses: Resources.webViewMoveLossesChannel,
     activeDownloads: Resources.activeDownloadsChannel,
     webViewPanes: Resources.webViewPanesChannel,
     webViewBox: Resources.webViewBoxChannel,
@@ -3030,6 +3051,10 @@ export class Resources {
     return `${Resources.applicationName} could not start itself apart from the terminal, so it runs in the terminal and quits when the terminal closes: ${reason}`;
   }
 
+  public static formatMovedTabsNotInFront(reason: string): string {
+    return `The tabs moved, but their window could not come to the front: ${reason}`;
+  }
+
   public static formatTabsNotMoved(reason: string): string {
     return `The tabs stayed in their window, since moving them failed: ${reason}`;
   }
@@ -3262,6 +3287,10 @@ export class Resources {
 
   public static formatWebViewFormsNotWatched(view: string, reason: string): string {
     return `Web view ${view} has a page whose form fields could not be watched, so its text is not kept: ${reason}`;
+  }
+
+  public static formatWebViewNotMoved(module: string, view: string): string {
+    return `Web view ${view} of ${module} stays in its window, since what it holds could not be read, or would be lost without a question.`;
   }
 
   public static formatWebViewSessionNotRead(module: string, view: string, error: string): string {

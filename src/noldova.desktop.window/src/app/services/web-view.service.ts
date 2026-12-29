@@ -332,15 +332,17 @@ export class WebViewService {
       this.leaving.add(tab.key);
     else
       this.leaving.delete(tab.key);
+    for (const handle of this.handlesOf(tab))
+      handle.frame.inert = isLeaving;
   }
 
-  public async findMoveRiskAsync(tab: Tab): Promise<WebViewSleepAnswer | null> {
-    const risks = await Promise.all([...this.handles.values()].filter(t => t.tab.key === tab.key).map(t => this.bridge.readWebViewMoveRiskAsync(t.moduleId, t.id)));
-    return risks.find(t => !Object.isNull(t)) ?? null;
+  public async findMoveLossesAsync(tab: Tab): Promise<readonly WebViewSleepAnswer[]> {
+    const losses = await Promise.all(this.handlesOf(tab).map(t => this.bridge.readWebViewMoveLossesAsync(t.moduleId, t.id)));
+    return [...new Set(losses.flat())];
   }
 
   public withdrawOf(tab: Tab): void {
-    for (const handle of [...this.handles.values()].filter(t => t.tab.key === tab.key))
+    for (const handle of this.handlesOf(tab))
       this.withdraw(handle);
   }
 
@@ -358,6 +360,10 @@ export class WebViewService {
     this.clearFullScreen(handle);
     this.bridge.closeWebView(handle.moduleId, handle.id, keepsSession);
     this.remove(handle);
+  }
+
+  private handlesOf(tab: Tab): readonly WebViewHandle[] {
+    return [...this.handles.values()].filter(t => t.tab.key === tab.key);
   }
 
   private createFrame(): HTMLElement {

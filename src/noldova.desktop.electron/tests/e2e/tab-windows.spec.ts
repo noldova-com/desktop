@@ -22,6 +22,7 @@ const unprotected = /This system protects no secrets, so no web view's session i
 const pageKey = "document/pages.page/keeping";
 const firstNote = "document/notes.note/1";
 const secondNote = "document/notes.note/2";
+const filled = { title: "Second", scroll: 900, text: "half a thought" };
 const places: readonly Rectangle[] = [{ x: 20, y: 60, width: 900, height: 600 }, { x: 960, y: 100, width: 900, height: 600 }];
 
 async function placeAsync(mainProcess: MainProcessFixture, window: Page, place: Rectangle | undefined): Promise<Rectangle> {
@@ -65,11 +66,19 @@ test.describe("a tab that moves to another window", () => {
     await expect.poll(() => sessions.readPagesAsync()).toEqual(["/first", "/second"]);
   };
 
-  test("opens a window of its own where the system's mouse drops it outside every window, with its page's history", async ({ mainProcess }) => {
+  const fillAsync = async (window: Page): Promise<void> => {
+    await PageBridgeFixture.payloadAsync(window, "pages.focus", { view: 0, id: "note" });
+    await PageBridgeFixture.payloadAsync(window, "pages.type", { view: 0, text: filled.text });
+    await sessions.runAsync<null>(`scrollTo(0, ${filled.scroll}), null`);
+    await expect.poll(() => sessions.readStateAsync()).toEqual(filled);
+  };
+
+  test("opens a window of its own where the system's mouse drops it outside every window, with its page's history, scroll position and text", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await sessions.showTwoPagesAsync();
     const area = await placeAsync(mainProcess, window, places[0]);
     await expect.poll(() => window.evaluate(() => innerWidth)).toBe(area.width);
+    await fillAsync(window);
     const opened = mainProcess.application.waitForEvent("window");
 
     await new SystemMouse(mainProcess).dragAsync(await TabDragFixture.centerOfAsync(TabDragFixture.tab(window, pageKey)), { x: area.width, y: 200 });
@@ -79,7 +88,36 @@ test.describe("a tab that moves to another window", () => {
     await expect(TabDragFixture.tab(window, pageKey)).toHaveCount(0);
     expect(await mainProcess.readWindowIdsAsync()).toHaveLength(2);
     await expectHistoryAsync(second);
+    await expect.poll(() => sessions.readStateAsync()).toEqual(filled);
     await mainProcess.checkpointAsync("tab-in-its-own-window");
+  });
+
+  test("takes no click and no key in its page while it leaves", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await sessions.showTwoPagesAsync();
+    const guest = window.locator("webview").first();
+    const place = await sessions.runAsync<IPoint>("(() => { const box = document.getElementById('note').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()");
+    const box = await guest.boundingBox() ?? { x: 0, y: 0 };
+    const typeAsync = async (text: string): Promise<void> => {
+      await window.mouse.click(box.x + place.x, box.y + place.y);
+      await window.keyboard.type(text);
+    };
+    const setLeavingAsync = async (isLeaving: boolean): Promise<void> => {
+      await guest.evaluate((t, isInert) => {
+        if (t.parentElement !== null)
+          t.parentElement.inert = isInert;
+      }, isLeaving);
+    };
+
+    await typeAsync("a");
+    await expect.poll(async () => (await sessions.readStateAsync()).text).toBe("a");
+    await setLeavingAsync(true);
+    await typeAsync("b");
+    await setLeavingAsync(false);
+    await typeAsync("c");
+
+    await expect.poll(async () => (await sessions.readStateAsync()).text).toContain("c");
+    expect((await sessions.readStateAsync()).text).not.toContain("b");
   });
 
   test("lands between two tabs of the window it is dropped on, which shows that place first, goes back by its menu, and is there after a restart", async ({ mainProcess }) => {
@@ -90,6 +128,7 @@ test.describe("a tab that moves to another window", () => {
     const [from, to] = [await placeAsync(mainProcess, window, places[0]), await placeAsync(mainProcess, second, places[1])];
     await expect.poll(() => second.evaluate(() => innerWidth)).toBe(to.width);
     const box = await TabDragFixture.tab(second, secondNote).boundingBox() ?? { x: 0, y: 0, width: 0, height: 0 };
+    await fillAsync(window);
     const target: IPoint = { x: to.x - from.x + box.x + 4, y: to.y - from.y + box.y + box.height / 2 };
 
     await TabDragFixture.startAsync(window, pageKey);
@@ -101,6 +140,7 @@ test.describe("a tab that moves to another window", () => {
     await expect(TabDragFixture.tab(second, secondNote)).not.toHaveClass(/nol-drop-line-before/);
     await expect(TabDragFixture.tab(window, pageKey)).toHaveCount(0);
     await expectHistoryAsync(second);
+    await expect.poll(() => sessions.readStateAsync()).toEqual(filled);
 
     await TabDragFixture.tab(second, pageKey).click({ button: "right" });
     await second.getByRole("menuitem", { name: "Move to window" }).click();
@@ -110,7 +150,9 @@ test.describe("a tab that moves to another window", () => {
     await expect(TabDragFixture.tab(window, pageKey)).toBeVisible();
     await expect(TabDragFixture.tab(second, pageKey)).toHaveCount(0);
     await expectHistoryAsync(window);
+    await expect.poll(() => sessions.readStateAsync()).toEqual(filled);
 
+    await sessions.standInAsync();
     await mainProcess.reopenAsync();
     await expect.poll(async () => {
       const shown = mainProcess.application.windows().filter(t => t.url() === mainProcess.window.url());

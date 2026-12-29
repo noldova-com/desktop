@@ -79,13 +79,14 @@ export class TabDragService {
     this.carrier = carrier;
   }
 
-  public showArriving(tab: Tab, point: WindowPoint | null): DropTarget | null {
+  public showArriving(tab: Tab, point: WindowPoint | null, isSet: boolean = false): DropTarget | null {
     if (!Object.isNull(this.draggingState()))
       return null;
     const element = Object.isNull(point) ? null : this.document.elementFromPoint(point.x, point.y);
     const group = this.groupAt(element);
     const isOverRow = !Object.isNull(element?.closest(Resources.dropTabsSelector) ?? null);
-    const target = Object.isNull(point) || Object.isNull(element) || Object.isNull(group) || !isOverRow ? null : this.rowTargetAt(tab, element, group, point.x, point.y);
+    const target = Object.isNull(point) || Object.isNull(element) || Object.isNull(group) || !isOverRow || !this.layout.layout().takes(tab, group) ? null
+      : isSet ? this.setTargetAt(element, group, point.x, point.y) : this.rowTargetAt(tab, element, group, point.x, point.y);
     this.showTarget(target);
     return target;
   }
@@ -127,7 +128,7 @@ export class TabDragService {
     const wasOutside = !Object.isNull(this.outside);
     this.outside = isOutside ? new WindowPoint(event.screenX, event.screenY) : null;
     if (isOutside || wasOutside)
-      this.carrier?.over(this.outside);
+      this.carrier?.over(this.outside, this.draggedSetState());
     if (!isOutside)
       return false;
     this.targetState.set(null);
@@ -168,7 +169,7 @@ export class TabDragService {
     this.pointer?.stop();
     this.pointer = null;
     if (!Object.isNull(this.outside))
-      this.carrier?.over(null);
+      this.carrier?.over(null, null);
     this.outside = null;
     this.draggingState.set(null);
     this.draggedSetState.set(null);

@@ -11,7 +11,10 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import type { WebViewPane } from "@noldova/desktop.protocol";
 
+import { WebViewHost } from "../../src/services/web-view-host.js";
+import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
@@ -62,8 +65,15 @@ class MovesHarness {
     const arrival = JsonReader.fromValue(MovesHarness.sent(this.target, "tabsArrived").at(-1));
     const id = arrival.readString("id");
     Assert.isFalse(await this.invokeAsync(this.source, "tabsArrivedAnswer", id, isTaken) === true);
+    Assert.isFalse(await this.invokeAsync(this.source, "tabsArrivedClaim", id) === true);
+    Assert.isTrue(await this.invokeAsync(this.target, "tabsArrivedClaim", id) === true);
     Assert.isTrue(await this.invokeAsync(this.target, "tabsArrivedAnswer", id, isTaken) === true);
     return JsonReader.fromValue(Object.fromEntries(Object.entries(arrival.toJson()).filter(([name]) => name !== "id"))).toJson();
+  }
+
+  public async arrivalIdAsync(): Promise<string> {
+    await Condition.waitAsync(() => MovesHarness.sent(this.target, "tabsArrived").length > 0);
+    return JsonReader.fromValue(MovesHarness.sent(this.target, "tabsArrived").at(-1)).readString("id");
   }
 
   public static keyOf(window: FakeMainProcessWindow): string {
@@ -75,7 +85,7 @@ class MovesHarness {
   }
 
   public static move(x: number, y: number, values: JsonObject = {}): JsonObject {
-    return { x, y, tabs: [{ name: "browser.page", instance: "4" }], set: null, isNewWindow: false, window: null, layout: { version: 3 }, ...values };
+    return { x, y, tabs: [{ name: "browser.page", instance: "4", losses: [] }], set: null, isNewWindow: false, window: null, layout: { version: 3 }, ...values };
   }
 }
 
@@ -103,16 +113,16 @@ export class TabMovesTests {
     const answers: unknown[] = [];
     const dragAsync = async (point: unknown): Promise<void> => void answers.push(await harness.invokeAsync(source, "dragTabs", point));
 
-    await dragAsync({ x: 1100, y: 130 });
-    await dragAsync({ x: 1200, y: 140 });
-    await dragAsync({ x: 900, y: 140 });
-    await dragAsync({ x: 1100, y: 130 });
-    await dragAsync({ x: 200, y: 140 });
-    await dragAsync({ x: 1100, y: 130 });
+    await dragAsync({ x: 1100, y: 130, isSet: true });
+    await dragAsync({ x: 1200, y: 140, isSet: true });
+    await dragAsync({ x: 900, y: 140, isSet: true });
+    await dragAsync({ x: 1100, y: 130, isSet: true });
+    await dragAsync({ x: 200, y: 140, isSet: true });
+    await dragAsync({ x: 1100, y: 130, isSet: true });
     await dragAsync(null);
 
     Assert.areEqual("true,true,false,true,false,true,false", answers.join(","));
-    Assert.areEqual(JSON.stringify([{ x: 100, y: 30 }, { x: 200, y: 40 }, null, { x: 100, y: 30 }, null, { x: 100, y: 30 }, null]), JSON.stringify(MovesHarness.sent(target, "tabsOver")));
+    Assert.areEqual(JSON.stringify([{ x: 100, y: 30, isSet: true }, { x: 200, y: 40, isSet: true }, null, { x: 100, y: 30, isSet: true }, null, { x: 100, y: 30, isSet: true }, null]), JSON.stringify(MovesHarness.sent(target, "tabsOver")));
     Assert.areEqual(0, MovesHarness.sent(source, "tabsOver").length);
   }
 
@@ -135,7 +145,7 @@ export class TabMovesTests {
       source.gainFocus();
     }
 
-    const isOver = await harness.invokeAsync(source, "dragTabs", { x: 1100, y: 130 });
+    const isOver = await harness.invokeAsync(source, "dragTabs", { x: 1100, y: 130, isSet: false });
 
     Assert.areEqual(false, isOver);
     Assert.areEqual(0, MovesHarness.sent(target, "tabsOver").length);
@@ -153,7 +163,7 @@ export class TabMovesTests {
     const isLate = await harness.invokeAsync(target, "tabsArrivedAnswer", "gone", true);
 
     Assert.areEqual("true,false", [isMoved, isLate].join(","));
-    Assert.areEqual(JSON.stringify({ tabs: [{ name: "browser.page", instance: "4" }], set, point: { x: 100, y: 30 } }), JSON.stringify(arrival));
+    Assert.areEqual(JSON.stringify({ tabs: [{ name: "browser.page", instance: "4", losses: [] }], set, point: { x: 100, y: 30 } }), JSON.stringify(arrival));
     Assert.isTrue(target.calls.includes("focus"));
     Assert.areEqual(2, harness.electron.windows.length);
   }
@@ -175,6 +185,52 @@ export class TabMovesTests {
   }
 
   @TestMethod
+  @TestData(1100, true, true)
+  @TestData(1100, false, false)
+  @TestData(900, true, true)
+  public async dropsTheFirstWindowsSessionsOfTheTabsOnlyOnceTheOtherWindowHasThem(x: number, isTaken: boolean, isLeft: boolean): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const released: string[] = [];
+    const dropped: string[] = [];
+    const releasing = mock.method(WebViewHost.prototype, "releaseMoved", (window: number, pane: WebViewPane) => released.push(`${window} ${pane.name.text} ${String(pane.instance)}`));
+    const dropping = mock.method(WebViewSessionStore.prototype, "dropPanesAsync", (window: string) => {
+      dropped.push(window);
+      return Promise.resolve(true);
+    });
+    try {
+      const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(x, 130, { isNewWindow: x === 900 }));
+      if (x === 1100)
+        await harness.answerAsync(isTaken);
+      await moving;
+
+      Assert.areEqual(isLeft ? `${harness.source.webContents.id} browser.page 4` : String.empty, released.join());
+      Assert.areEqual(MovesHarness.keyOf(isLeft ? harness.source : harness.target), dropped.join());
+    }
+    finally {
+      dropping.mock.restore();
+      releasing.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async countsTheTabsAsMovedWhenTheFirstWindowClosesBeforeTheAnswer(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const releasing = mock.method(WebViewHost.prototype, "releaseMoved");
+    try {
+      const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
+      const id = await harness.arrivalIdAsync();
+      const isClaimed = await harness.invokeAsync(harness.target, "tabsArrivedClaim", id);
+      harness.source.destroy();
+      await harness.invokeAsync(harness.target, "tabsArrivedAnswer", id, true);
+
+      Assert.areEqual("true,true,0", [isClaimed, await moving, releasing.mock.callCount()].join(","));
+    }
+    finally {
+      releasing.mock.restore();
+    }
+  }
+
+  @TestMethod
   public async leavesTheTabsWhereTheyAreWhenTheOtherWindowRefusesThem(): Promise<void> {
     const harness = await new MovesHarness().startTwoAsync();
 
@@ -193,11 +249,183 @@ export class TabMovesTests {
       const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
       await Condition.waitAsync(() => MovesHarness.sent(harness.target, "tabsArrived").length === 1);
       mock.timers.tick(5_000);
+      const isMoved = await moving;
+      const id = JsonReader.fromValue(MovesHarness.sent(harness.target, "tabsArrived").at(-1)).readString("id");
 
-      Assert.areEqual(false, await moving);
+      Assert.areEqual("false,false,false", [isMoved, await harness.invokeAsync(harness.target, "tabsArrivedClaim", id), await harness.invokeAsync(harness.target, "tabsArrivedAnswer", id, true)].join(","));
     }
     finally {
       mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async waitsForAWindowThatAskedInTimeUntilItAnswers(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
+      await Condition.waitAsync(() => MovesHarness.sent(harness.target, "tabsArrived").length === 1);
+      const id = JsonReader.fromValue(MovesHarness.sent(harness.target, "tabsArrived").at(-1)).readString("id");
+      const isClaimed = await harness.invokeAsync(harness.target, "tabsArrivedClaim", id);
+      mock.timers.tick(60_000);
+      const isAnswered = await harness.invokeAsync(harness.target, "tabsArrivedAnswer", id, true);
+
+      Assert.areEqual("true,true,true", [isClaimed, isAnswered, await moving].join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("closes")
+  @TestData("crashes")
+  @TestData("loads again")
+  public async leavesTheTabsWhereTheyAreWhenTheOtherWindowAskedInTimeAndThenEnds(way: string): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const { source, target } = harness;
+    const moving = harness.invokeAsync(source, "moveTabs", MovesHarness.move(1100, 130));
+    await Condition.waitAsync(() => MovesHarness.sent(target, "tabsArrived").length === 1);
+    await harness.invokeAsync(target, "tabsArrivedClaim", JsonReader.fromValue(MovesHarness.sent(target, "tabsArrived").at(-1)).readString("id"));
+
+    if (way === "closes")
+      target.destroy();
+    else if (way === "crashes")
+      target.webContents.goAway("crashed", 5);
+    else
+      target.webContents.startLoading();
+
+    Assert.areEqual(false, await moving);
+  }
+
+  @TestMethod
+  public async leavesTheTabsWhereTheyAreWhenAWindowSaysItTookThemButNeverAsked(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
+    await harness.invokeAsync(harness.target, "tabsArrivedAnswer", await harness.arrivalIdAsync(), true);
+
+    Assert.areEqual(false, await moving);
+  }
+
+  @TestMethod
+  public async letsAWindowAskForTheTabsOnlyOnce(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
+    const id = await harness.arrivalIdAsync();
+    const claims = [await harness.invokeAsync(harness.target, "tabsArrivedClaim", id), await harness.invokeAsync(harness.target, "tabsArrivedClaim", id)];
+    await harness.invokeAsync(harness.target, "tabsArrivedAnswer", id, true);
+
+    Assert.areEqual("true,false,true", [...claims, await moving].join(","));
+  }
+
+  @TestMethod
+  @TestData("a page can't be saved", 0)
+  @TestData("saving fails", 1)
+  @TestData("the other window has the pane", 0)
+  @TestData("this window closes meanwhile", 0)
+  public async refusesTheOtherWindowWhenNotEveryTabCanGo(way: string, errors: number): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const { source, target } = harness;
+    const asked: string[] = [];
+    const saving = mock.method(WebViewHost.prototype, "saveForMoveAsync", (_: number, pane: WebViewPane, accepted: ReadonlySet<string>) => {
+      asked.push([pane.name.text, pane.instance, ...accepted].join(" "));
+      if (way === "this window closes meanwhile")
+        source.destroy();
+      return way === "saving fails" ? Promise.reject(new Error("The page is gone.")) : Promise.resolve(way !== "a page can't be saved");
+    });
+    try {
+      if (way === "the other window has the pane")
+        harness.electron.ipcMain.send("desktop:webViewPanes", MainProcessStartFixture.trustedEvent("linux", target.webContents.id), [{ name: "browser.page", instance: "4" }]);
+      const moving = harness.invokeAsync(source, "moveTabs", MovesHarness.move(1100, 130, { tabs: [{ name: "browser.page", instance: "4", losses: ["Sending"] }] }));
+      const isClaimed = await harness.invokeAsync(target, "tabsArrivedClaim", await harness.arrivalIdAsync());
+
+      Assert.areEqual("false,false", [isClaimed, await moving].join(","));
+      Assert.areEqual("browser.page 4 Sending", asked.join(","));
+      Assert.areEqual(errors, MainProcessStartFixture.readErrors(harness.process, "The tabs stayed in their window, since moving them failed: ").length);
+    }
+    finally {
+      saving.mock.restore();
+    }
+  }
+
+  @TestMethod
+  @TestData(true, 0)
+  @TestData(false, 1)
+  public async removesTheCopiesOfTheSessionsWhenTheOtherWindowRefusesAfterAllAndSaysWhenItCannot(isRemoved: boolean, errors: number): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const removing = mock.method(WebViewSessionStore.prototype, "dropPanesAsync", () => Promise.resolve(isRemoved));
+    try {
+      const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
+      await harness.answerAsync(false);
+
+      Assert.areEqual(false, await moving);
+      Assert.areEqual(MovesHarness.keyOf(harness.target), removing.mock.calls.map(t => t.arguments[0]).join(","));
+      Assert.areEqual(errors, MainProcessStartFixture.readErrors(harness.process, "The tabs stayed in their window, but copies of their pages' sessions").length);
+    }
+    finally {
+      removing.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async leavesTheTabsWhereTheyAreWhenTheOtherWindowCannotBeTold(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const { source, target } = harness;
+    const send = target.webContents.send.bind(target.webContents);
+    let id = String.empty;
+    target.webContents.send = (channel: string, ...values: unknown[]): void => {
+      if (channel !== "desktop:tabsArrived") {
+        send(channel, ...values);
+        return;
+      }
+      id = JsonReader.fromValue(values[0]).readString("id");
+      throw new Error("The page is gone.");
+    };
+
+    const isMoved = await harness.invokeAsync(source, "moveTabs", MovesHarness.move(1100, 130));
+
+    Assert.areEqual("false,false", [isMoved, await harness.invokeAsync(target, "tabsArrivedClaim", id)].join(","));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(harness.process, "The tabs stayed in their window, since moving them failed: ").length);
+  }
+
+  @TestMethod
+  public async countsTheTabsAsMovedAlsoWhenTheirWindowCannotComeToTheFront(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    harness.target.focus = () => {
+      throw new Error("The window is gone.");
+    };
+
+    const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
+    await harness.answerAsync(true);
+
+    Assert.areEqual(true, await moving);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(harness.process, "The tabs moved, but their window could not come to the front: ").length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async forgetsTheNewWindowsLayoutAndSessionsWhenItCannotOpenOrAPageCannotBeSaved(isSaved: boolean): Promise<void> {
+    const harness = await new MovesHarness().startAsync();
+    const saving = mock.method(WebViewHost.prototype, "saveForMoveAsync", () => Promise.resolve(isSaved));
+    const removing = mock.method(WebViewSessionStore.prototype, "dropPanesAsync");
+    try {
+      const kept = [...harness.connection.states.keys()].join();
+      harness.electron.screen.getAllDisplays = () => {
+        throw new Error("No screen.");
+      };
+
+      const isMoved = await harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(900, 300));
+
+      Assert.areEqual(false, isMoved);
+      Assert.areEqual(1, harness.electron.windows.length);
+      Assert.areEqual(kept, [...harness.connection.states.keys()].join());
+      Assert.areEqual(isSaved ? 1 : 0, removing.mock.callCount());
+    }
+    finally {
+      removing.mock.restore();
+      saving.mock.restore();
     }
   }
 
@@ -278,9 +506,9 @@ export class TabMovesTests {
     const harness = await new MovesHarness().startTwoAsync();
     const askAsync = async (channel: string, ...values: unknown[]): Promise<unknown> => await harness.electron.ipcMain.invoke(`desktop:${channel}`, { sender: { id: 1 }, senderFrame: null }, ...values);
 
-    const answers = [await askAsync("readOtherWindows"), await askAsync("dragTabs", { x: 1100, y: 130 }), await askAsync("moveTabs", MovesHarness.move(1100, 130)), await askAsync("moveWindow", 1, 2), await askAsync("tabsArrivedAnswer", "1", true)];
+    const answers = [await askAsync("readOtherWindows"), await askAsync("dragTabs", { x: 1100, y: 130, isSet: false }), await askAsync("moveTabs", MovesHarness.move(1100, 130)), await askAsync("moveWindow", 1, 2), await askAsync("tabsArrivedClaim", "1"), await askAsync("tabsArrivedAnswer", "1", true)];
 
-    Assert.areEqual("[[],false,false,false,false]", JSON.stringify(answers));
+    Assert.areEqual("[[],false,false,false,false,false]", JSON.stringify(answers));
     Assert.areEqual(0, MovesHarness.sent(harness.target, "tabsOver").length + MovesHarness.sent(harness.target, "tabsArrived").length);
   }
 }

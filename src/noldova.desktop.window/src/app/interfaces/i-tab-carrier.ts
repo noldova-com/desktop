@@ -11,6 +11,6 @@ import type { WindowPoint } from "../models/window-point.js";
 
 export interface ITabCarrier {
   canCarry(tabs: readonly Tab[]): boolean;
-  over(point: WindowPoint | null): void;
+  over(point: WindowPoint | null, setId: string | null): void;
   drop(tabs: readonly Tab[], setId: string | null, point: WindowPoint, grab: WindowPoint): void;
 }

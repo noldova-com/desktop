@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import "@noldova/context.core";
@@ -29,6 +29,7 @@ export class WebViewSessionStore {
   private readonly unread: Set<string> = new Set();
   private readonly asleep: Map<string, WebViewSavedSession> = new Map();
   private readonly open: Map<string, ReadonlySet<string> | null> = new Map();
+  private readonly arriving: Set<string> = new Set();
   private hasWindows: boolean = false;
   private work: Promise<void> = Promise.resolve();
   private isRefusalLogged: boolean = false;
@@ -120,40 +121,55 @@ export class WebViewSessionStore {
     for (const window of kept)
       this.open.set(window, this.open.get(window) ?? null);
     this.hasWindows = true;
-    this.dropWhere(t => !kept.has(WebViewSessionKey.windowOf(t)));
+    void this.dropWhere(t => !kept.has(WebViewSessionKey.windowOf(t)));
   }
 
   public dropWindow(window: string): void {
     const prefix = WebViewSessionKey.formatWindow(window);
     this.open.delete(prefix);
-    this.dropWhere(t => t.startsWith(prefix));
+    for (const pane of [...this.arriving].filter(t => t.startsWith(prefix)))
+      this.arriving.delete(pane);
+    void this.dropWhere(t => t.startsWith(prefix));
   }
 
   public keepPanes(window: string, panes: readonly WebViewPane[]): void {
     const prefix = WebViewSessionKey.formatWindow(window);
     const kept = new Set(panes.map(t => WebViewSessionKey.formatPane(window, t)));
     this.open.set(prefix, kept);
-    this.dropWhere(t => t.startsWith(prefix) && !kept.has(WebViewSessionKey.paneOf(t)));
+    for (const pane of kept)
+      this.arriving.delete(pane);
+    const arriving = new Set(this.arriving);
+    void this.dropWhere(t => t.startsWith(prefix) && !kept.has(WebViewSessionKey.paneOf(t)) && !arriving.has(WebViewSessionKey.paneOf(t)));
   }
 
-  public movePanesAsync(from: string, to: string, panes: readonly WebViewPane[]): Promise<boolean> {
-    const window = WebViewSessionKey.formatWindow(to);
-    const open = this.open.get(window);
-    if (!Object.isUndefined(open) && !Object.isNull(open))
-      this.open.set(window, new Set([...open, ...panes.map(t => WebViewSessionKey.formatPane(to, t))]));
-    return this.run(Resources.webViewSessionsFolder, async () => {
-      for (const pane of panes) {
-        const left = WebViewSessionKey.formatPane(from, pane);
-        const taken = WebViewSessionKey.formatPane(to, pane);
-        const placeOf = (file: string): string => join(dirname(file), `${taken}${basename(file).slice(left.length)}`);
-        for (const [file, session] of [...this.asleep].filter(([t]) => basename(t).startsWith(left))) {
-          this.asleep.delete(file);
-          this.asleep.set(placeOf(file), session);
-        }
-        for (const file of await this.listAsync(t => t.startsWith(left)))
-          await rename(file, placeOf(file));
-      }
+  public async copyPanesAsync(from: string, to: string, panes: readonly WebViewPane[]): Promise<boolean> {
+    const places = new Map(panes.map(t => [WebViewSessionKey.formatPane(from, t), WebViewSessionKey.formatPane(to, t)]));
+    const taken = new Set(places.values());
+    const open = this.open.get(WebViewSessionKey.formatWindow(to));
+    if ([...taken].some(t => this.arriving.has(t) || open?.has(t) === true))
+      return false;
+    for (const pane of taken)
+      this.arriving.add(pane);
+    let isFree = false;
+    const isDone = await this.run(Resources.webViewSessionsFolder, async () => {
+      isFree = !await this.hasSessionsAsync(t => taken.has(WebViewSessionKey.paneOf(t)));
+      if (isFree)
+        await this.copyAsync(places);
     });
+    if (isDone && isFree)
+      return true;
+    if (isFree)
+      await this.dropPanesAsync(to, panes);
+    for (const pane of taken)
+      this.arriving.delete(pane);
+    return false;
+  }
+
+  public dropPanesAsync(window: string, panes: readonly WebViewPane[]): Promise<boolean> {
+    const taken = new Set(panes.map(t => WebViewSessionKey.formatPane(window, t)));
+    for (const pane of taken)
+      this.arriving.delete(pane);
+    return this.dropWhere(t => taken.has(WebViewSessionKey.paneOf(t)));
   }
 
   public settle(then: () => void): void {
@@ -208,8 +224,24 @@ export class WebViewSessionStore {
     await rename(temporary, file);
   }
 
-  private dropWhere(test: (name: string) => boolean): void {
-    void this.run(Resources.webViewSessionsFolder, async () => {
+  private async hasSessionsAsync(test: (name: string) => boolean): Promise<boolean> {
+    return [...this.asleep.keys()].some(t => test(basename(t))) || (await this.listAsync(test)).length > 0;
+  }
+
+  private async copyAsync(places: ReadonlyMap<string, string>): Promise<void> {
+    const isLeft = (name: string): boolean => places.has(WebViewSessionKey.paneOf(name)) && !name.endsWith(Resources.temporarySuffix);
+    const placeOf = (file: string): string => {
+      const pane = WebViewSessionKey.paneOf(basename(file));
+      return join(dirname(file), `${String(places.get(pane))}${basename(file).slice(pane.length)}`);
+    };
+    for (const [file, session] of [...this.asleep].filter(([t]) => isLeft(basename(t))))
+      this.asleep.set(placeOf(file), session);
+    for (const file of await this.listAsync(isLeft))
+      await copyFile(file, placeOf(file));
+  }
+
+  private dropWhere(test: (name: string) => boolean): Promise<boolean> {
+    return this.run(Resources.webViewSessionsFolder, async () => {
       this.forgetAsleep(t => test(basename(t)));
       for (const file of await this.listAsync(test))
         await rm(file, { force: true });
@@ -217,6 +249,8 @@ export class WebViewSessionStore {
   }
 
   private isOpen(name: string): boolean {
+    if (this.arriving.has(WebViewSessionKey.paneOf(name)))
+      return true;
     const panes = this.open.get(WebViewSessionKey.windowOf(name));
     if (Object.isUndefined(panes))
       return !this.hasWindows;

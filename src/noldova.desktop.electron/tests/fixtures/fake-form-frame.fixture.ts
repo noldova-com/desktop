@@ -15,6 +15,7 @@ export class FakeFormFrame {
   public isUnsent: boolean = false;
   public isLost: boolean = false;
   public answer: Promise<void> = Promise.resolve();
+  public settled: Promise<void> = Promise.resolve();
 
   public constructor(id: string, loader: string, session: string = String.empty) {
     this.id = id;
