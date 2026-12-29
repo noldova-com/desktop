@@ -1831,7 +1831,8 @@ In the views of a module with `"videoButton": true` in its [webViews.json](#webv
   Something fixed in front of the video, such as a dialog, keeps it away; a player's own layer over its video doesn't.
 - For a video in a page's full screen or in a modal dialog, the host puts the button inside that element, since the engine lets a press reach nothing outside it.
   Where a press can't reach the button, none shows, as on a video that is in full screen by itself.
-  As the page enters or leaves full screen, the engine can say that a resting pointer left the view, so the button stays until the pointer moves or has rested its 3 seconds.
+  As the page enters or leaves full screen, the engine can say that a resting pointer left the view, so that doesn't hide the button while the pointer is still where it last moved.
+  On Windows the engine doesn't say it again when that pointer then leaves without a move in the view, so there the button goes after its 3 seconds.
 - It follows the app's Light or Dark, and a frame of the page has it for its own videos.
 - The host draws it in a closed shadow root from its world of its own, and keeps its presses from the page.
   The page can see that an element was added, and can remove it.

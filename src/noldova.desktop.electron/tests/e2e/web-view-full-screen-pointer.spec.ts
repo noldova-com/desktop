@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { test } from "./fixtures/main-process-test.fixture.ts";
-import { SystemMouse } from "./fixtures/system-mouse.ts";
+import { test } from "./fixtures/system-mouse-test.fixture.ts";
 import { SystemPointerFixture } from "./fixtures/system-pointer.fixture.ts";
 import { WebViewVideoFixture } from "./fixtures/web-view-video.fixture.ts";
 
@@ -20,14 +19,13 @@ const PLAYER = `(() => {
 
 test.describe("the system's pointer", () => {
   test.use({ mainProcessWindowPlacement: true });
-  test.beforeEach(({ mainProcess }) => new SystemMouse(mainProcess).moveAsync({ x: -20, y: -20 }));
 
   for (const isByEscape of [true, false])
-    test(`reaches a page in full screen, and the page and the window after ${isByEscape ? "Escape" : "the page"} ended it, each of three times`, async ({ mainProcess }) => {
+    test(`reaches a page in full screen, and the page and the window after ${isByEscape ? "Escape" : "the page"} ended it, each of three times`, async ({ mainProcess, systemMouse }) => {
       await using videos = await WebViewVideoFixture.openAsync(mainProcess);
       await videos.enlargeAsync();
       await videos.playLargeAsync(PLAYER);
-      const pointer = await SystemPointerFixture.watchAsync(mainProcess);
+      const pointer = await SystemPointerFixture.watchAsync(mainProcess, systemMouse);
       await pointer.expectPageFollowsAsync(false);
 
       for (const round of [1, 2, 3])

@@ -4770,8 +4770,9 @@ export class Resources {
     if (shown !== null && (findVideo(document, ...at) !== shown || !place(shown)))
       hideButton();
   };
+  const readSpot = event => event.screenX + " " + event.screenY;
   const point = event => {
-    const spot = event.screenX + " " + event.screenY;
+    const spot = readSpot(event);
     if (!event.isTrusted || event.pointerType === "touch" || spot === pointed)
       return;
     pointed = spot;
@@ -4781,7 +4782,7 @@ export class Resources {
       waiting = setTimeout(showButton, ${Resources.videoButtonWait});
   };
   const leaveView = event => {
-    if (event.relatedTarget === null && hasMoved)
+    if (event.relatedTarget === null && (hasMoved || readSpot(event) !== pointed))
       hideButton();
   };
   const pressButton = event => {

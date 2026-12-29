@@ -10,6 +10,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import "@noldova/context.core";
+import { expect } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import type { IPoint } from "./off-cursor-placement.ts";
@@ -62,9 +63,26 @@ export class SystemMouse {
   ].join("\n");
 
   private readonly mainProcess: MainProcessFixture;
+  private start: IPoint | null = null;
 
   public constructor(mainProcess: MainProcessFixture) {
     this.mainProcess = mainProcess;
+  }
+
+  public async borrowAsync(): Promise<void> {
+    this.start = await this.readPlaceAsync();
+    await this.moveAsync({ x: -20, y: -20 });
+  }
+
+  public async giveBackAsync(): Promise<void> {
+    const start = this.start;
+    if (Object.isNull(start))
+      return;
+    await SystemMouse.sendAsync([`move,${start.x},${start.y},0`]);
+    await expect.poll(async () => {
+      const { x, y } = await this.readPlaceAsync();
+      return Math.max(Math.abs(x - start.x), Math.abs(y - start.y));
+    }).toBeLessThanOrEqual(2);
   }
 
   public async moveAsync(at: IPoint): Promise<void> {
@@ -87,6 +105,14 @@ export class SystemMouse {
     const end = await this.onScreenAsync({ x: from.x + by.x, y: from.y + by.y });
     const moves = [0.1, 0.25, 0.5, 0.75, 1, 1].map(t => `move,${Math.round(start.x + (end.x - start.x) * t)},${Math.round(start.y + (end.y - start.y) * t)},1`);
     await SystemMouse.sendAsync([`move,${start.x},${start.y},0`, `down,${start.x},${start.y},1`, ...moves, `up,${end.x},${end.y},1`]);
+  }
+
+  private readPlaceAsync(): Promise<IPoint> {
+    return this.mainProcess.application.evaluate(({ screen }) => {
+      const place = screen.getCursorScreenPoint();
+      const pixel = process.platform === "darwin" ? place : screen.dipToScreenPoint(place);
+      return { x: Math.round(pixel.x), y: Math.round(pixel.y) };
+    });
   }
 
   private onScreenAsync(at: IPoint): Promise<IPoint> {

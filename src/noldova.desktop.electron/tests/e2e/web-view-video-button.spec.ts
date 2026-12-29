@@ -7,7 +7,7 @@
  */
 
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
-import { SystemMouse } from "./fixtures/system-mouse.ts";
+import { test as mouseTest } from "./fixtures/system-mouse-test.fixture.ts";
 import { WebViewVideoFixture } from "./fixtures/web-view-video.fixture.ts";
 
 const icon = "142 20 32 icon";
@@ -82,15 +82,13 @@ test("a video under a player's own layer, in an open shadow root or deaf to the 
   expect(await videos.countPressesAsync(frame)).toBe(0);
 });
 
-test.describe("over the whole window", () => {
-  test.use({ mainProcessWindowPlacement: true });
-  test.beforeEach(({ mainProcess }) => new SystemMouse(mainProcess).moveAsync({ x: -20, y: -20 }));
+mouseTest.describe("over the whole window", () => {
+  mouseTest.use({ mainProcessWindowPlacement: true });
 
-  test("a video in a player's full screen or in a modal dialog gets the button where a press reaches it, which goes by itself there too, and one in full screen by itself gets none", async ({ mainProcess }) => {
+  mouseTest("a video in a player's full screen or in a modal dialog gets the button where a press reaches it, which goes by itself there too, and one in full screen by itself gets none", async ({ mainProcess, systemMouse }) => {
     await using videos = await WebViewVideoFixture.openAsync(mainProcess);
     await videos.enlargeAsync();
     const fill = "position:fixed;inset:0;margin:0;border:0;padding:0;width:100vw;height:100vh;max-width:none;max-height:none";
-    const leave = "document.body.dispatchEvent(new PointerEvent(\"pointerout\", { bubbles: true }))";
     const player = "const player = document.createElement(\"div\"); document.body.append(player); globalThis.enter = () => player.requestFullscreen();";
     const dialog = `const dialog = document.createElement("dialog"); dialog.style = "${fill}"; globalThis.enter = () => dialog.showModal();`;
 
@@ -112,16 +110,16 @@ test.describe("over the whole window", () => {
       await videos.leaveFullScreenAsync();
     }
     await videos.playLargeAsync(`(() => { ${player} return player; })()`);
-    await expect(async () => {
-      await videos.leaveFullScreenAsync();
-      await videos.pressAsync();
-      await videos.expectButtonAtAsync(60, 150, icon);
-      await videos.openWithoutMoveAsync();
-      await videos.expectButtonAfterAsync(leave, icon);
-    }).toPass({ timeout: 30_000 });
-    await videos.expectButtonAsync(null);
+    for (const [by, left] of [[0, icon], [1, null]] as const) {
+      await expect(async () => {
+        await videos.leaveFullScreenAsync();
+        await videos.openByRestingMouseAsync(systemMouse);
+        await videos.expectButtonAfterLeaveAsync(by, left);
+      }).toPass({ timeout: 30_000 });
+      await videos.expectButtonAsync(null);
+    }
     await videos.expectButtonAtAsync(60, 150, icon);
-    await videos.expectButtonAfterAsync(leave, null);
+    await videos.expectButtonAfterLeaveAsync(0, null);
     await videos.leaveFullScreenAsync();
     await videos.playLargeAsync();
     await videos.runAsync("globalThis.enter = () => video.requestFullscreen()");
