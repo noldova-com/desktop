@@ -103,16 +103,20 @@ class LoadsPage {
     const view = window.locator("[data-fixture-content=pages-view-0]");
     await expect(view).toHaveAttribute("data-view", /./);
     await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin]);
-    await LoadsPage.listenAsync(window);
-    return new LoadsPage(window, origin, await view.getAttribute("data-view") ?? String.empty);
+    return new LoadsPage(window, origin, await LoadsPage.listenAsync(window));
   }
 
-  public static async listenAsync(window: Page): Promise<void> {
-    await PageBridgeFixture.evaluateAsync(window, bridge => {
+  public static async listenAsync(window: Page): Promise<string> {
+    const view = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    await PageBridgeFixture.evaluateAsync(window, (bridge, id) => {
       const states: unknown[] = [];
       Reflect.set(globalThis, "loadStates", states);
-      bridge.onWebViewEvent(t => states.push(t));
-    });
+      bridge.onWebViewEvent(t => {
+        if (Reflect.get(Object(t), "view") === id)
+          states.push(t);
+      });
+    }, view);
+    return view;
   }
 
   public static async readShownAsync(window: Page): Promise<IShown[]> {
