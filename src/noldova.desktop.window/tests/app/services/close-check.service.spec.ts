@@ -144,13 +144,41 @@ describe("CloseCheckService", () => {
     questions.answer("plan", true);
     await vi.waitFor(() => expect(questions.asked).toEqual(["plan", "todo"]));
     service.close([plan], done);
+    vi.useFakeTimers();
+    const between: unknown[] = [];
     for (const [instance, canClose] of isLast ? [["todo", true], ["plan", false]] as const : [["plan", false], ["todo", true]] as const) {
       questions.answer(instance, canClose);
-      await questions.settleAsync();
+      await vi.advanceTimersByTimeAsync(0);
+      between.push([openTabs().length, closed]);
     }
-    await vi.waitFor(() => expect(closed).toBe(2));
 
     expect([openTabs(), questions.asked]).toEqual([[plan.key, settings.key], ["plan", "todo", "plan"]]);
+    expect(between).toEqual([[3, isLast ? 0 : 1], [2, 2]]);
+  });
+
+  it("stops at a tab that refused while the tabs before it were still asked, without asking it again, and goes by its newest answer", async () => {
+    vi.useFakeTimers();
+    for (const [answers, open] of [[[false], [todo.key, settings.key]], [[false, true], []], [[false, false], [todo.key, settings.key]]] as const) {
+      const questions = new CloseQuestionsFixture();
+      const withdraw = service.register("notes.note", t => questions.askAsync(t));
+      layout.closeTabs([plan, todo, settings]);
+      for (const tab of [plan, todo, settings])
+        layout.openDocument(tab);
+      service.close([todo], done);
+      service.close([plan, todo, settings], done);
+      for (const [index, canClose] of answers.entries()) {
+        if (index > 0)
+          service.close([todo], done);
+        questions.answer("todo", canClose);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      closed = 0;
+      questions.answer("plan", true);
+      await vi.advanceTimersByTimeAsync(0);
+      withdraw();
+
+      expect([openTabs(), closed, questions.asked]).toEqual([open, 1, ["todo", "plan", ...answers.slice(1).map(() => "todo")]]);
+    }
   });
 
   it("keeps a document that closed and opened again under the same key while the tabs after it were asked, and asks it anew", async () => {
@@ -193,15 +221,14 @@ describe("CloseCheckService", () => {
       field.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
       field.focus();
       questions.answer("plan", true);
-      await vi.waitFor(() => expect(openTabs()).toEqual([todo.key, settings.key]));
-      await questions.settleAsync();
-      TestBed.tick();
-      const afterMove = closed;
+      vi.useFakeTimers();
+      await settleAsync();
+      const afterMove = [openTabs(), closed];
       service.close([todo], done);
       questions.answer("todo", true);
-      await vi.waitFor(() => expect(closed).toBe(1));
+      await settleAsync();
 
-      expect(afterMove).toBe(0);
+      expect([afterMove, openTabs(), closed]).toEqual([[[todo.key, settings.key], 0], [settings.key], 1]);
     }
     finally {
       field.remove();

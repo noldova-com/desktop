@@ -600,11 +600,12 @@ describe("ShellCommandsService", () => {
     const questions = new CloseQuestionsFixture();
     TestBed.inject(CloseCheckService).register("notes.note", t => questions.askAsync(t));
 
+    const focusPage = vi.spyOn(TestBed.inject(TabFocusService), "focusPage");
     await runAsync("desktop.closeTab", tab(testCase.asked));
     await runAsync(testCase.command, tab(testCase.target));
     const asked = [...questions.asked];
     questions.answer(asked[0] ?? String.empty, false);
-    await questions.settleAsync();
+    await vi.waitFor(() => expect(focusPage).toHaveBeenCalledTimes(2));
 
     expect([layout.layout().documents.tabs.map(t => t.key), questions.asked]).toEqual([[plan.key, todo.key, settings.key], asked]);
     expect(asked).toHaveLength(1);

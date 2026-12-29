@@ -151,8 +151,28 @@ describe("TabFocusService", () => {
       const afterMenu = service.watchPlace();
       place.guest.focus();
       afterMenu(() => moves.push("menu"));
+      TestBed.tick();
 
       expect([before, moves]).toEqual([[], ["gone", "menu"]]);
+    }
+    finally {
+      place.remove();
+    }
+  });
+
+  it("leaves the focus in a web view the person went into after a menu gave it back to another place", () => {
+    const place = PlaceFixture.show();
+    try {
+      place.row.focus();
+      const moveIfUnmoved = TestBed.inject(TabFocusService).watchPlace();
+      const moves: string[] = [];
+      place.start.focus();
+      TestBed.tick();
+      place.guest.focus();
+      moveIfUnmoved(() => moves.push("moved"));
+      TestBed.tick();
+
+      expect([moves, document.activeElement]).toEqual([[], place.guest]);
     }
     finally {
       place.remove();

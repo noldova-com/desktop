@@ -94,14 +94,18 @@ export class TabFocusService {
   }
 
   public watchPlace(): (move: () => void) => void {
-    const start = this.document.activeElement;
+    let start = this.document.activeElement;
     const presses = this.presses;
     const isUnmoved = (): boolean => {
       const active = this.document.activeElement;
       if (Object.isNull(active) || active === this.document.body || active === start)
         return true;
-      return presses === this.presses && !TabFocusService.isInOverlay(active) && (!active.matches(Resources.webViewGuestSelector) || TabFocusService.isInOverlay(start));
+      return presses === this.presses && !TabFocusService.isInOverlay(active) && !active.matches(Resources.webViewGuestSelector);
     };
+    if (TabFocusService.isInOverlay(start))
+      afterNextRender(() => {
+        start = this.document.activeElement;
+      }, { injector: this.environment });
     return move => {
       if (isUnmoved()) {
         move();

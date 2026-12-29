@@ -39,6 +39,7 @@ import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabRenameService } from "../../../../src/app/services/tab-rename.service";
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
+import { TabFocusService } from "../../../../src/app/services/tab-focus.service";
 import { TabStripService } from "../../../../src/app/services/tab-strip.service";
 import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
@@ -1328,13 +1329,23 @@ describe("TabGroupComponent", () => {
     await renderAsync();
     const questions = new CloseQuestionsFixture();
     TestBed.inject(CloseCheckService).register("notes.note", t => questions.askAsync(t));
+    const focus = TestBed.inject(TabFocusService);
+    const watchPlace = focus.watchPlace.bind(focus);
+    let ends = 0;
+    vi.spyOn(focus, "watchPlace").mockImplementation(() => {
+      const moveIfUnmoved = watchPlace();
+      return move => {
+        moveIfUnmoved(move);
+        ends += 1;
+      };
+    });
     tab(0, 1).focus();
     tab(0, 1).querySelector<HTMLElement>(".nol-tab-close")?.click();
     const chosen = tab(1, 1);
     chosen.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, button: 2, bubbles: true }));
     chosen.focus();
     questions.answer("todo", canClose);
-    await questions.settleAsync();
+    await vi.waitFor(() => expect(ends).toBe(1));
     update();
     await fixture.whenStable();
 

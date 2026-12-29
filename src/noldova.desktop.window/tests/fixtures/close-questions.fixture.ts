@@ -27,9 +27,4 @@ export class CloseQuestionsFixture {
     this.answers.delete(instance);
     answer(canClose);
   }
-
-  public async settleAsync(): Promise<void> {
-    for (let turn = 0; turn < 50; turn += 1)
-      await Promise.resolve();
-  }
 }
