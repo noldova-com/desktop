@@ -122,9 +122,11 @@ export class PageFullScreen {
   }
 
   private settle(): void {
-    if (this.isFilled || this.moves.length === 0)
+    const isRefused = this.moves[0] === true && !this.window.isFullScreen();
+    if (this.moves.length === 0 || (this.isFilled && !isRefused))
       return;
     this.moves.length = 0;
+    this.isFilled = false;
     this.awaitAnswer();
     this.bounds.release();
   }
