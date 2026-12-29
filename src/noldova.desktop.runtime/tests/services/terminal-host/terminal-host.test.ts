@@ -133,13 +133,15 @@ export class TerminalHostTests {
   }
 
   @TestMethod
-  public async ignoresAStandardErrorItCanNoLongerWriteAndRaisesAnyOtherFailure(): Promise<void> {
+  public async writesNothingMoreToAStandardErrorAfterAFailedWrite(): Promise<void> {
     const error = new PassThrough({ encoding: "utf8" });
 
     await TerminalHostEntry.runAsync([], process.platform, process.env, new EventEmitter(), error, TerminalHostTests.ANY_RUNTIME);
 
     error.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
-    Assert.throws(() => error.emit("error", new TypeError("A bug in a write.")), TypeError);
+    TerminalHostTests.read(error);
+    error.write("Later.");
+    Assert.areEqual(String.empty, TerminalHostTests.read(error));
   }
 
   @TestMethod

@@ -11784,7 +11784,8 @@ export declare class UpdateBarrierGate {
  * request and the box asks again. Until the main process log and its folder are attached, records go redacted to standard
  * error and the box offers only restarting or quitting. Restarting relaunches the application and exits; quitting exits.
  * Both exit at once, without the windows' close guard or the quit question, which would run through the failed process;
- * work in the runtime goes on. A box that cannot be shown is recorded, and the application exits with 1.
+ * work in the runtime goes on. A box that cannot be shown is recorded, and the application exits with 1. It records the
+ * first 100 failures of a run and then once that more follow, so a failure that recording causes ends there.
  */
 export declare class MainProcessRecovery {
   /**

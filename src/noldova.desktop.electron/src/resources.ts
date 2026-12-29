@@ -2409,6 +2409,8 @@ export class Resources {
   public static readonly windowUnresponsive: string = "The window's page stopped responding.";
   public static readonly windowResponsiveAgain: string = "The window's page responds again.";
   public static readonly windowStoppedAgainRecord: string = "The window's page stopped again within 10 s of a reload, so the person was offered the log folder instead of another reload.";
+  public static readonly recordedFailureLimit: number = 100;
+  public static readonly moreMainProcessFailures: string = "The main process failed again, and its further failures in this run are not logged.";
   public static readonly uncaughtExceptionEvent: "uncaughtException" = "uncaughtException";
   public static readonly unhandledRejectionEvent: "unhandledRejection" = "unhandledRejection";
   public static readonly quitExitCode: number = 0;

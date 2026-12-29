@@ -15,9 +15,9 @@ import "@noldova/context.core";
 import { DataDirectoryOwnedException } from "../exceptions/data-directory-owned.exception.js";
 import { UpdateInProgressException } from "../exceptions/update-in-progress.exception.js";
 import { RuntimeOptions } from "../models/runtime-options.js";
-import { SystemErrorCode } from "../models/system-error-code.js";
 import { Resources } from "../resources.js";
 import { ErrorText } from "./diagnostics/error-text.js";
+import { OutputGuard } from "./diagnostics/output-guard.js";
 import { StartupTimeline } from "./diagnostics/startup-timeline.js";
 import { ProcessPresence } from "./installation/process-presence.js";
 import { RuntimeHost } from "./lifetime/runtime-host.js";
@@ -31,7 +31,7 @@ export class RuntimeEntry {
 
   public static async runAsync(entryArguments: readonly string[], platform: string, environment: NodeJS.ProcessEnv, signals: EventEmitter, error: Writable,
     responsibility: PosixResponsibilityApi | null = PosixResponsibilityApi.create(platform)): Promise<number> {
-    RuntimeEntry.guard(error);
+    OutputGuard.protect(error);
     const timeline = StartupTimeline.take(environment);
     timeline.mark(Resources.startupEntryRun);
     let options: RuntimeOptions;
@@ -92,13 +92,6 @@ export class RuntimeEntry {
     catch {
       return;
     }
-  }
-
-  private static guard(error: Writable): void {
-    error.on(Resources.errorEvent, (failure: Error) => {
-      if (!SystemErrorCode.isAny(failure, Resources.unwritableStreamCodes))
-        throw failure;
-    });
   }
 
   private static describeResponsibility(responsibility: PosixResponsibilityApi | null): string | null {

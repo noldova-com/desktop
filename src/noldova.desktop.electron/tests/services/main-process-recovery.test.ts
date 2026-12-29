@@ -55,6 +55,15 @@ class Failed {
   }
 }
 
+class FailingMainProcessLog extends FakeMainProcessLog {
+  public onWrite: () => void = () => undefined;
+
+  public override write(text: string): void {
+    super.write(text);
+    this.onWrite();
+  }
+}
+
 @TestClass
 export class MainProcessRecoveryTests {
   private static readonly BOX: string = "null warning Noldova Desktop Sample stopped because of an unexpected error. | Work running in the runtime continues. Changes from the last few seconds may not have been saved. "
@@ -152,6 +161,20 @@ export class MainProcessRecoveryTests {
     Assert.areEqual(1, failed.boxes.length);
     Assert.isTrue(failed.log.lines[1]?.startsWith("The main process's main process failed with an uncaught exception: RangeError: The offset is out of range.\n") === true, failed.log.lines.join("\n"));
     Assert.areEqual(JSON.stringify([]), JSON.stringify(failed.app.calls));
+  }
+
+  @TestMethod
+  public async recordsAHundredFailuresAndThenOnceThatMoreFollowWhenRecordingOneCausesTheNext(): Promise<void> {
+    const log = new FailingMainProcessLog();
+    const failed = new Failed([], true, log);
+    log.onWrite = () => failed.recovery.receive(new Error("The line could not be written."), MainProcessFailureKind.UncaughtException);
+
+    await failed.failReadyAsync(new Error("The pipe broke."));
+
+    Assert.areEqual(1, failed.boxes.length);
+    Assert.areEqual(101, log.lines.length);
+    Assert.isTrue(log.lines[99]?.startsWith("The main process's main process failed with an uncaught exception: Error: The line could not be written.\n") === true, log.lines[99]);
+    Assert.areEqual("The main process failed again, and its further failures in this run are not logged.", log.lines[100]);
   }
 
   @TestMethod

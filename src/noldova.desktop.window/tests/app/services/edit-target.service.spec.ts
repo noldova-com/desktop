@@ -468,6 +468,54 @@ describe("EditTargetService", () => {
     expect([none, places]).toEqual([null, [[true, 0, 3], [true, 0, 7]]]);
   });
 
+  it("gives the focus back, with its caret, when the field is locked as it takes the focus, and keeps it in no locked field", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const parent = DomFixture.present(page.find(".field", HTMLInputElement).parentElement);
+    const other = parent.appendChild(document.createElement("input"));
+    other.value = "elsewhere";
+    const gone = parent.appendChild(document.createElement("button"));
+    const drawing = page.find(".drawing", SVGElement);
+    const runAsync = vi.fn(() => Promise.resolve(true));
+    const leaves: readonly (readonly [() => void, () => void, Element])[] = [
+      [() => elsewhere.focus(), () => undefined, elsewhere],
+      [() => {
+        other.focus();
+        other.setSelectionRange(2, 5);
+      }, () => undefined, other],
+      [() => elsewhere.focus(), () => overlay.focus(), overlay],
+      [() => drawing.focus(), () => undefined, document.body],
+      [() => DomFixture.present(edits.holdTarget()).element.blur(), () => undefined, document.body],
+      [() => {
+        parent.append(gone);
+        gone.focus();
+      }, () => gone.remove(), document.body]
+    ];
+    const places: unknown[] = [];
+    for (const kind of ["input", "div"] as const)
+      for (const [leave, move, place] of leaves) {
+        const field = parent.appendChild(document.createElement(kind));
+        const isInput = field instanceof HTMLInputElement;
+        if (!isInput)
+          field.contentEditable = "true";
+        field.tabIndex = 0;
+        field.focus();
+        const held = DomFixture.present(edits.holdTarget());
+        leave();
+        field.addEventListener("focus", () => {
+          if (isInput)
+            field.readOnly = true;
+          else
+            field.contentEditable = "false";
+          move();
+        });
+        places.push([await edits.runInFieldAsync(held, runAsync), document.activeElement === place, held.isWritable]);
+        field.remove();
+      }
+
+    expect(places).toEqual(Array.from({ length: 2 * leaves.length }, () => [false, true, false]));
+    expect([other.selectionStart, other.selectionEnd, runAsync.mock.calls.length]).toEqual([2, 5, 0]);
+  });
+
   it("follows a focus change made inside a template update without writing a signal inside it", () => {
     const edits = TestBed.inject(EditTargetService);
     page.find(".field", HTMLInputElement).focus();

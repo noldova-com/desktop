@@ -705,6 +705,7 @@ SQLite holds every durable record.
   When the file is removed while a batch is being written, that whole batch goes with the removed file, and the lines after it create the file again.
   Closing the runtime's log waits for every line.
   The running runtime's own standard error, its start log or `runtime.errors.log`, is neither timestamped nor redacted, since the runtime writes it without its log, such as when its log can't be written or when Node ends it; it holds what the runtime and its modules' runtime parts write to standard error.
+  In the main process and in the runtime, a write to standard output or standard error that fails, as when the terminal or the script that started the app has ended, is no uncaught error, and nothing more is written to that output; the log goes on.
   What is kept of it, `runtime.previous.errors.log`, is redacted as the log is, so only the running runtime's own file is raw.
   It is limited like the log: every 5 seconds and once more as the runtime stops, a standard error over 1 MiB has its last 1 MiB written, redacted, to `runtime.previous.errors.log` and is emptied, so it passes 1 MiB only by what is written in 5 seconds, and what is written while it is emptied can be lost.
   The check runs on the runtime's event loop, so a runtime part that writes in a synchronous loop isn't cut back until the loop ends.
