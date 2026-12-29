@@ -4,6 +4,50 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.96
+
+**Web views**
+
+- On macOS, two fingers that move apart on the trackpad magnify the page in a view, up to 4 times, and two that move together bring it back (#1652).
+  The place under the fingers stays where it is, and Cmd with 0 goes back to the normal size.
+  It is separate from the zoom: it raises no `Zoom` event and nothing is kept for the site.
+  A page that handles the gesture itself, such as a map, keeps it, and `"magnify": false` in a module's `webViews.json` leaves it off.
+  Windows and Linux stay as they are.
+- On macOS, a page's full screen, such as a video's, uses the system's own full screen: only the window's display changes, and every other display keeps its menu bar and its Dock (#1731).
+  Entering and leaving now take the system's animation, about half a second each.
+- On macOS, a page and its window get the pointer's moves again in a page's full screen and after it; they could stop (#1730).
+- On Windows, the button on a playing video no longer goes away at once as the page enters or leaves full screen while the pointer rests; it stays its usual 3 seconds (#1742).
+- Ctrl+W, or Cmd+W on the Mac, in a pop-up closes only that pop-up; it closed the tab behind it, and the pop-up with it (#1736).
+- A module can tell which call started the page a view shows (#1692).
+  A `Started` answer of a load, a reload, Back or Forward has the new `load`, a number, and the `State` event names the same number once that page shows, or `null` when the page itself or anything else than a call started it.
+  "Which load a page belongs to" in `WEB-VIEWS.md` has the rules.
+- A window part can place an element of its own at the page's edge: the new `handle.anchorName` is the CSS anchor name of the page's own box, which follows as Desktop shows or hides a line above the page (#1722).
+- What a part draws over a page, a page's dialogs, the arrow of a swipe and the notice of a held site lie exactly over the page also while such a line shows; they sat too high by its height (#1726).
+
+**The window**
+
+- A window that stays blank because its page loaded without its app, as when one of its files wasn't served, loads the page again by itself, once (#1728).
+  The log says why, and names the file when it is one of the app's own.
+- A window part can show a notification only for the moment, such as "Archived" with an Undo button: `context.showMomentaryNotification(post)`, which returns a function that closes it (#1734).
+  It shows in its own window, closes after 8 seconds unless the pointer or the keyboard is on it, and never reaches the list of notifications, the unread count or the operating system.
+- In a see-through window:
+  - on Windows, the minimize, maximize and close buttons stand on the title bar itself, no longer on a nearly solid box (#1748);
+  - on macOS, a window that comes back from the Dock has a solid ground until it stands in its place, so what is behind no longer shows sharply through for a moment (#1735);
+  - the tabs of a full row end at the buttons at its end, rather than run on beneath them (#1727);
+  - the narrow bar of a closed side panel looks like the ground around it (#1715).
+- The Mode setting offers System, the default, first, then Light and Dark (#1713).
+- The window's own icons, in the status bar, the update item and the search field, take the UI kit's softer icon color (#1703).
+
+**The UI kit**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.140 <0.1.0` (#1743).
+
+**For code that implements Desktop's own types**
+
+- New members to add: `anchorName` in `IWebViewHandle`, `showMomentaryNotification` in `IWindowPartContext`, `isFocused` in `IPopUpWindow` and `allowMagnify` in `IWebViewContents`.
+- `IPopUpWindow` has the new event `focus`, `IWindowContents` has `did-stop-loading`, and `IMainProcessWindow` has `minimize` and `restore`.
+- `setSimpleFullScreen` and the events `resized` and `moved` of `IMainProcessWindow` are deprecated: use `setFullScreen`, `resize` and `move`.
+
 ## 0.0.95
 
 **Web views**
