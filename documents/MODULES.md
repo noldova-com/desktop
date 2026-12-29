@@ -422,6 +422,9 @@ Only the window part of the module named by `browserModule` receives these optio
 - After a check that took time, the focus moves as after any close only when the person hasn't moved it meanwhile, or when it was lost; otherwise it stays where they put it.
 - The part's own `closeDocument` and `forgetDocument`, and its deactivation, close its tabs without asking.
 - Closing a window and quitting ask each open document that has a check, in turn, before the parts' saves, and the first `false` keeps the window open or the app running, as [WINDOW.md](WINDOW.md#closing-and-quitting) says.
+- A module can keep a group of tabs the person closes, as [WINDOW.md](WINDOW.md#keys-and-menus) describes groups: `onTabGroupClosing(document, listener)` tells it the group's name, its color and the instances of the module's documents in it just before they close, and `openTabGroup(document, group)` puts those of them that are open into a new group with that name and color, all in the side of a split page that holds most of them.
+  A call while the module starts waits with the documents it opens, and groups nothing when the window's layout already holds one of them.
+  A group's card offers "Close the group and keep it" beside "Delete the group" when a module listens for every tab in it, says how many of its tabs are kept when only some are, and offers a plain close when none is; deleting tells no module.
 
 ## Several windows
 
@@ -543,7 +546,7 @@ A window part may run `desktop.paste` from its own button, menu row or shortcut,
 
 ### Menus and toolbars
 
-- A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link`, its selected text menu `desktop.selection`, its web page menu `desktop.page`, where only the module that holds the page's view adds rows, and the window row's layout menu `desktop.layoutMenu`, and the places a module declares.
+- A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link`, its selected text menu `desktop.selection`, its web page menu `desktop.page`, where only the module that holds the page's view adds rows, and the window row's layout menu `desktop.layoutMenu`, and the card of a group of tabs, `desktop.tabSet`, and the places a module declares.
 - A module describes its places and groups in `menus.json`, which the build checks:
   - `places`: each place the module declares, with its `title` and what it `shows`: `menu`, the default, for a submenu or a tab row; `menuBar` for a menu of its own in the main menu; or `toolbar`.
     A `menuBar` place's title may mark its access letter with `&`, such as `&Notes`, as [WINDOW.md](WINDOW.md#keys-and-menus) says.

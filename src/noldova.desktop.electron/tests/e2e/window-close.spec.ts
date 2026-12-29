@@ -70,7 +70,7 @@ test.describe("a window that a window part closes", () => {
     await closeNotesAsync(mainProcess.window);
 
     if (Object.isNull(exited))
-      expect(await mainProcess.readWindowIdsAsync()).toEqual([]);
+      await expect.poll(() => mainProcess.readWindowIdsAsync()).toEqual([]);
     else
       expect(await exited).toBe(0);
   });

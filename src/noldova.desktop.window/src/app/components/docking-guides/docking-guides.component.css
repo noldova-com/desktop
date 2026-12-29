@@ -45,3 +45,10 @@
 .nol-drag-label-icon {
   font-size: var(--nol-icon);
 }
+
+.nol-drag-label-set {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  forced-color-adjust: none;
+}

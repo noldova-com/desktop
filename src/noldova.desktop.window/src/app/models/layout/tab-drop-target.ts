@@ -13,12 +13,14 @@ import type { Tab } from "./tab.js";
 export class TabDropTarget extends DropTarget {
   public readonly groupId: number;
   public readonly index: number;
+  public readonly setId: string | null | undefined;
 
-  public constructor(groupId: number, index: number) {
+  public constructor(groupId: number, index: number, setId?: string | null) {
     super();
 
     this.groupId = groupId;
     this.index = Math.max(0, Math.round(index));
+    this.setId = setId;
   }
 
   public override place(layout: Layout, tab: Tab, available: Layout = layout): Layout {
@@ -33,6 +35,10 @@ export class TabDropTarget extends DropTarget {
   }
 
   public override equals(other: DropTarget | null): boolean {
-    return other instanceof TabDropTarget && other.groupId === this.groupId && other.index === this.index;
+    return other instanceof TabDropTarget && other.isAt(this.groupId, this.index) && other.setId === this.setId;
+  }
+
+  public isAt(groupId: number, index: number): boolean {
+    return this.groupId === groupId && this.index === index;
   }
 }

@@ -484,6 +484,35 @@ export interface ICommandKey {
 }
 
 /**
+ * A group of tabs that a module keeps while it is closed.
+ *
+ * @example
+ * ```ts
+ * import type { IKeptTabGroup } from "@noldova/desktop.window";
+ *
+ * export function describe(group: IKeptTabGroup): string {
+ *   return `${group.name}, ${group.instances.length} tabs`;
+ * }
+ * ```
+ */
+export interface IKeptTabGroup {
+  /**
+   * The name the person gave it, empty for none.
+   */
+  readonly name: string;
+
+  /**
+   * The name of its color, such as `Green`.
+   */
+  readonly color: string;
+
+  /**
+   * The instances of its documents, in their order.
+   */
+  readonly instances: readonly string[];
+}
+
+/**
  * How {@link IWindowPartContext.openDocument} opens a document.
  */
 export interface IDocumentOptions {
@@ -3697,6 +3726,51 @@ export interface IWindowPartContext {
    * ```
    */
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
+
+  /**
+   * Listens for the person closing a group of tabs to keep it, just before its
+   * tabs close, so the part can open it again later with {@link openTabGroup}.
+   * A group whose close a tab's close check refuses is not told of, and an
+   * error a listener throws is reported while the group still closes. Only the
+   * tabs that close are told of, not one that closed before.
+   *
+   * @param document The name of the module's document whose tabs the group holds.
+   * @param listener Called with the group's name, color and instances in order.
+   * @returns A function that removes the listener.
+   * @throws Error synchronously when the document belongs to another module
+   * or the module does not declare it.
+   * @example
+   * ```ts
+   * import type { IKeptTabGroup, IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function keepClosedGroups(context: IWindowPartContext, keep: (group: IKeptTabGroup) => void): () => void {
+   *   return context.onTabGroupClosing("browser.page", keep);
+   * }
+   * ```
+   */
+  onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void;
+
+  /**
+   * Puts open documents of the module into a new group of tabs, all in the side
+   * of a split page that holds most of them. A call while the part activates
+   * waits with the documents it opens, and does nothing when the window's
+   * layout already holds one of the instances.
+   *
+   * @param document The document's name.
+   * @param group The group's name, color and instances, of which those not open are left out.
+   * @throws Error synchronously when the document belongs to another module
+   * or the module does not declare it.
+   * @example
+   * ```ts
+   * import type { IKeptTabGroup, IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function reopenGroup(context: IWindowPartContext, group: IKeptTabGroup): void {
+   *   group.instances.forEach(t => context.openDocument("browser.page", t, "Page"));
+   *   context.openTabGroup("browser.page", group);
+   * }
+   * ```
+   */
+  openTabGroup(document: string, group: IKeptTabGroup): void;
 
   /**
    * Listens for a person renaming a tab of one of the module's renamable

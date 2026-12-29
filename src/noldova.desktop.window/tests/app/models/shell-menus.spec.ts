@@ -18,7 +18,7 @@ describe("ShellMenus", () => {
     expect([mac.moduleId, other.moduleId]).toEqual(["desktop", "desktop"]);
     expect(mac.places).toEqual(other.places);
     expect(mac.places.filter(t => t.isMenuBar).map(t => t.name)).toEqual(["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help"]);
-    expect(mac.places.length).toBe(18);
+    expect(mac.places.length).toBe(20);
     expect(mac.groups.filter(t => t.place === "desktop.link").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.linkOpen", ["desktop.openLinkInApp", "desktop.openLinkInBrowser"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.selection").map(t => [t.name, t.items.map(u => u.command)]))
@@ -55,7 +55,7 @@ describe("ShellMenus", () => {
         ["desktop.about", ["desktop.openAbout"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)])).toEqual([["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
     expect(mac.groups.filter(t => t.isDynamic).map(t => t.name)).toContain("desktop.tabToolbars");
-    expect(mac.groups.filter(t => t.isDynamic).length).toBe(8);
+    expect(mac.groups.filter(t => t.isDynamic).length).toBe(9);
   });
 
   it("puts Maximize or restore the dock in the View menu right after the docks it shows or hides, in a group of its own, under the command's own title", () => {
@@ -119,6 +119,7 @@ describe("ShellMenus", () => {
       ["desktop.tabClose", ["desktop.tab"]],
       ["desktop.tabDestinations", ["desktop.tabMoveTo"]],
       ["desktop.tabDockSides", ["desktop.tabDock"]],
+      ["desktop.tabSetList", ["desktop.tabSetChoices"]],
       ["desktop.tabSplitEdges", ["desktop.tabSplit"]],
       ["desktop.tabToolbars", ["desktop.tab"]],
       ["desktop.toolbarHide", ["desktop.toolbar"]],

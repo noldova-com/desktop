@@ -92,7 +92,7 @@ export class Resources {
   public static readonly settingsPagesKind: string = "settingsPages";
   public static readonly webViewsFileName: string = "webViews.json";
   public static readonly shellMenuPlaces: readonly string[] = ["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help", "desktop.tab",
-    "desktop.field", "desktop.link", "desktop.selection", "desktop.page", "desktop.layoutMenu"];
+    "desktop.field", "desktop.link", "desktop.selection", "desktop.page", "desktop.layoutMenu", "desktop.tabSet"];
   public static readonly shellMenuGroups: ReadonlyMap<string, readonly string[]> = new Map([
     ["desktop.updates", ["desktop.app", "desktop.help"]],
     ["desktop.new", ["desktop.file"]],
@@ -120,6 +120,7 @@ export class Resources {
     ["desktop.tabDestinations", ["desktop.tabMoveTo"]],
     ["desktop.tabSplitEdges", ["desktop.tabSplit"]],
     ["desktop.tabDockSides", ["desktop.tabDock"]],
+    ["desktop.tabSetList", ["desktop.tabSetChoices"]],
     ["desktop.fieldSpelling", ["desktop.field"]],
     ["desktop.fieldEditing", ["desktop.field"]],
     ["desktop.linkOpen", ["desktop.link"]],

@@ -27,7 +27,11 @@ LICENSE file in the root directory of this source tree.
   }
   @let label = labels.of(tab);
   <div class="nol-drag-label" role="status" [style.left.px]="drag.pointerX()" [style.top.px]="drag.pointerY()">
-    <span class="nol-drag-label-icon material-symbols-rounded" aria-hidden="true">{{ label.icon }}</span>
-    <span class="nol-drag-label-text">{{ resources.formatDraggedTab(label.title) }}</span>
+    @if (draggedSet(); as set) {
+      <span class="nol-drag-label-set" aria-hidden="true" [style.background-color]="resources.tabSetColors[set.color]"></span>
+    } @else {
+      <span class="nol-drag-label-icon material-symbols-rounded" aria-hidden="true">{{ label.icon }}</span>
+    }
+    <span class="nol-drag-label-text">{{ resources.formatDraggedTab(draggedSet()?.title ?? label.title) }}</span>
   </div>
 }

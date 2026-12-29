@@ -53,13 +53,27 @@ export class CloseCheckService {
 
   public close(tabs: readonly Tab[], moveFocus: () => void): void {
     const open = this.openTabs().filter(t => tabs.some(u => u.equals(t)));
-    if (!open.some(t => this.hasCheck(t) || this.asking.has(t))) {
+    if (!this.asksFor(open)) {
       this.layout.closeTabs(open);
       moveFocus();
       return;
     }
     const moveIfUnmoved = this.tabFocus.watchPlace();
-    void this.closeCheckedAsync(open).then(() => moveIfUnmoved(moveFocus));
+    void this.agreeAsync(open).then(t => {
+      this.layout.closeTabs(t);
+      moveIfUnmoved(moveFocus);
+    });
+  }
+
+  public async closeTogetherAsync(tabs: readonly Tab[], closing: (closed: readonly Tab[]) => void): Promise<void> {
+    const listOpen = (): readonly Tab[] => this.layout.available().groups.flatMap(t => t.tabs).filter(t => tabs.some(u => u.equals(t)));
+    const asked = listOpen();
+    const agreed = this.asksFor(asked) ? await this.agreeAsync(asked) : asked;
+    const open = listOpen();
+    if (open.length === 0 || !open.every(t => agreed.includes(t)))
+      return;
+    closing(open);
+    this.layout.closeTabs(open);
   }
 
   public async confirmWindowCloseAsync(requestId: string, isQuitting: boolean): Promise<boolean> {
@@ -87,7 +101,11 @@ export class CloseCheckService {
     return true;
   }
 
-  private async closeCheckedAsync(tabs: readonly Tab[]): Promise<void> {
+  private asksFor(tabs: readonly Tab[]): boolean {
+    return tabs.some(t => this.hasCheck(t) || this.asking.has(t));
+  }
+
+  private async agreeAsync(tabs: readonly Tab[]): Promise<readonly Tab[]> {
     const answers: Map<Tab, boolean> = new Map();
     const agreed: Set<Tab> = new Set();
     this.batches.add(answers);
@@ -106,7 +124,7 @@ export class CloseCheckService {
     finally {
       this.batches.delete(answers);
     }
-    this.layout.closeTabs(this.openTabs().filter(t => agreed.has(t) && answers.get(t) !== false));
+    return this.openTabs().filter(t => agreed.has(t) && answers.get(t) !== false);
   }
 
   private async settleAsync(agreed: ReadonlySet<Tab>, answers: ReadonlyMap<Tab, boolean>): Promise<void> {

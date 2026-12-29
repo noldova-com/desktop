@@ -341,6 +341,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A dock's icon strip at the top starts below those buttons, with its own ground above it.
   A document that draws the row, `drawsWindowRow` in its options, starts at the window's edge and keeps `--nol-document-row-start` and `--nol-document-row-end` free in its own first row for the window's buttons; every other document starts below the row.
   The traffic lights stand in the middle of the row's height at every text size.
+- In an app with browser-style tabs the person may put tabs of the document area into groups, each with a name, one of six colors and a place in the row or the panel, where its tabs always stand together.
+  The group shows as one tinted piece that starts with its name and a dot in its color; a click on the name folds the group to that name and the number of its tabs, which a group without a name shows in the name's place alone, beside the selected tab when the group holds it, and another opens it.
+  A tab's menu makes a group, adds the tab to one or takes it out again; a tab dropped on the middle of a tab without a group makes a group of the two, one dropped between two tabs of a group or on its name joins it, and a group dragged by its name moves whole.
+  A tab that opens after a tab of a group joins that group, and a group goes with its last tab.
+  A right click or F2 on the name opens the group's card with its name, its color, the rows modules add at the menu place `desktop.tabSet`, Ungroup and Close; the arrow keys of the row or the panel stop at the name too, and Show all tabs lists the tabs under their groups.
+  A row whose command is disabled shows so and leaves the card open.
+  A view that stands among the documents can be in a group as a document's tab can; one in a dock can't.
+  Closing a group asks every one of its tabs first, and when one stays open the whole group does.
+  A tab whose module is off keeps its place in its group: the group shows and closes only the tabs the person sees, and the hidden one is back in it with its module.
+  The groups are saved with the window's layout; a layout saved without groups opens as before, and one whose groups can't be read opens its tabs without them and logs why.
 - An app whose `titleBar` sets `panelActions` to false leaves the Panel actions, the group's menu button and its place in the overflow list, out of the window row's tab group, whichever tab is active; the tab's actions stay on its context menu and in the View menu, and every other group keeps its Panel actions.
 - An app whose `titleBar` sets `leftDock` to false shows no button for the left dock in the window row, and one that sets `navigation` to false shows no Back, Forward and Settings there, as [BUILD.md](BUILD.md#an-apps-inputs) says; each is its own choice.
   Their commands, keys and menu rows stay, so the dock still opens with its key and Settings from the app's menu on macOS and with its key everywhere; an app that hides the menus too on Windows and Linux offers Settings in a menu of its own module.
@@ -424,6 +434,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
+  - `desktop.tabSetChoices`, the tab menu's Add to group: `desktop.tabSetList`.
+  - `desktop.tabSet`, the card of a group of tabs: only the groups modules add, with the group's last tab as their context.
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
   - `desktop.link`: `desktop.linkOpen`.
   - `desktop.selection`: `desktop.selectionCopy`.

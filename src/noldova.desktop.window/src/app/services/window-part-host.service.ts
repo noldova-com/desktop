@@ -30,6 +30,7 @@ import { RuntimeDisconnectedException } from "../exceptions/runtime-disconnected
 import { WindowPartActivationFailedException } from "../exceptions/window-part-activation-failed.exception.js";
 import { WindowPartLoadFailedException } from "../exceptions/window-part-load-failed.exception.js";
 import { WindowPartReconnectionFailedException } from "../exceptions/window-part-reconnection-failed.exception.js";
+import type { IKeptTabGroup } from "../interfaces/i-kept-tab-group.js";
 import type { ICommandKey } from "../interfaces/i-command-key.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
@@ -69,6 +70,7 @@ import { ShellDocuments } from "../models/shell-documents.js";
 import { ShellViews } from "../models/shell-views.js";
 import { ModuleFailure } from "../models/module-failure.js";
 import { PendingDocument } from "../models/pending-document.js";
+import { PendingTabGroup } from "../models/pending-tab-group.js";
 import { PendingViewChange } from "../models/pending-view-change.js";
 import type { PlaceholderContribution } from "../models/placeholder-contribution.js";
 import { ProductName } from "../models/product-name.js";
@@ -113,6 +115,7 @@ import { SettingsService } from "./settings.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
 import { TabLabelService } from "./tab-label.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
+import { TabSetService } from "./tab-set.service.js";
 import { TimeFormatService } from "./time-format.service.js";
 import { UndoService } from "./undo.service.js";
 import { ViewDialogService } from "./view-dialog.service.js";
@@ -132,6 +135,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly liveViews: LiveViewService = inject(LiveViewService);
   private readonly opener: DocumentOpenerService = inject(DocumentOpenerService);
+  private readonly tabSets: TabSetService = inject(TabSetService);
   private readonly documentInstances: DocumentInstancesService = inject(DocumentInstancesService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
@@ -170,6 +174,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly posting: Set<Promise<JsonValue>> = new Set();
   private startOpens: PendingDocument[] = [];
   private pendingOpens: PendingDocument[] = [];
+  private pendingGroups: PendingTabGroup[] = [];
   private pendingCloses: (readonly [string, string, string, boolean])[] = [];
   private pendingUpdates: (readonly [string, string, string, string | null, readonly string[] | null, string | null])[] = [];
   private viewChanges: PendingViewChange[] = [];
@@ -415,6 +420,17 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
     return this.documentInstances.onClosed(name, listener);
+  }
+
+  public onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void {
+    return this.tabSets.onClosing(document, listener);
+  }
+
+  public openTabGroup(moduleId: string, document: string, group: IKeptTabGroup): void {
+    if (this.isActivating)
+      this.pendingGroups.push(new PendingTabGroup(moduleId, document, group, this.activatingModules.has(moduleId), this.layout.nextRequest()));
+    else
+      this.tabSets.open(document, group);
   }
 
   public registerUnsavedText(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void {
@@ -1005,7 +1021,9 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private replayPending(openAtStart: (pending: PendingDocument) => void): void {
     this.isActivating = false;
+    const known = this.layout.layout();
     this.layout.reopenEarlyDocuments([
+      ...this.pendingGroups.splice(0).filter(t => !t.isKnownTo(known)).map((t): IHeldOpen => ({ order: t.order, open: () => this.later(() => this.tabSets.open(t.document, t.group)) })),
       ...this.startOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, openAtStart) })),
       ...this.pendingOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, u => this.openPending(u)) }))
     ]);
@@ -1045,6 +1063,7 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private dropPending(moduleId: string): void {
     this.pendingOpens = this.pendingOpens.filter(t => t.moduleId !== moduleId);
+    this.pendingGroups = this.pendingGroups.filter(t => t.moduleId !== moduleId);
     this.pendingUpdates = this.pendingUpdates.filter(([owner]) => owner !== moduleId);
     this.pendingCloses = this.pendingCloses.filter(([owner]) => owner !== moduleId);
     this.viewChanges = this.viewChanges.filter(t => t.moduleId !== moduleId);
