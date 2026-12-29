@@ -33,7 +33,7 @@ LICENSE file in the root directory of this source tree.
           </div>
         }
       </div>
-      <button type="button" nol-icon-button class="nol-toast-close" [icon]="resources.closeGlyph" [label]="resources.closeToastLabel" [nolTooltip]="resources.closeToastLabel" (click)="close(toast)"></button>
+      <button type="button" nol-icon-button class="nol-toast-close" [icon]="resources.closeGlyph" [label]="resources.closeToastLabel" [nolTooltip]="resources.closeToastLabel" [nolWholePress]="postOf(toast)" (pressed)="close(toast)"></button>
     </section>
   }
 </div>

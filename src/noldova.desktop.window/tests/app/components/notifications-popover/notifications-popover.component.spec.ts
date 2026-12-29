@@ -110,7 +110,7 @@ describe("NotificationsPopoverComponent", () => {
     list.querySelector<HTMLInputElement>(".nol-notifications-quiet .nol-checkbox-box")?.click();
 
     expect(closedAfterAction).toBeNull();
-    expect(service.calls).toEqual(["run notes.undo", "run notes.open", "dismiss 2", "clear", "quiet true"]);
+    expect(service.calls).toEqual(["run notes.undo", "run notes.open", "dismiss 2 2", "clear", "quiet true"]);
   });
 
   it("runs and dismisses nothing when the notification changes under a held button, and what the button means now at the next press", async () => {
@@ -123,17 +123,17 @@ describe("NotificationsPopoverComponent", () => {
     const buttons = ["button.nol-notifications-open", ".nol-notifications-action", ".nol-notifications-dismiss"].map(t => DomFixture.oneOf(popover, t, HTMLButtonElement));
 
     for (const button of buttons)
-      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      button.dispatchEvent(new PointerEvent("pointerdown", { isPrimary: true, bubbles: true }));
     show(2, "notes.undo");
     await fixture.whenStable();
     const areSame = buttons.every(t => t.isConnected);
     for (const button of buttons)
-      button.click();
+      button.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true }));
     const afterHeld = [...service.calls];
     buttons[2]?.click();
     buttons[1]?.click();
 
-    expect([areSame, afterHeld.filter(t => t !== "read"), service.calls.filter(t => t !== "read")]).toEqual([true, [], ["dismiss 1", "run notes.undo"]]);
+    expect([areSame, afterHeld.filter(t => t !== "read"), service.calls.filter(t => t !== "read")]).toEqual([true, [], ["dismiss 1 2", "run notes.undo"]]);
   });
 
   it("moves the focus from a dismissed row to the next row's Dismiss, else the previous row's, else the popover", async () => {
@@ -155,7 +155,7 @@ describe("NotificationsPopoverComponent", () => {
     const only = await dismissAsync(3);
 
     expect([middle, last, only]).toEqual(["1", "3", "popover"]);
-    expect(service.calls.filter(t => t.startsWith("dismiss"))).toEqual(["dismiss 2", "dismiss 1", "dismiss 3"]);
+    expect(service.calls.filter(t => t.startsWith("dismiss"))).toEqual(["dismiss 2 2", "dismiss 1 1", "dismiss 3 3"]);
   });
 
   it("checks its Do not disturb box while Do not disturb is on", async () => {

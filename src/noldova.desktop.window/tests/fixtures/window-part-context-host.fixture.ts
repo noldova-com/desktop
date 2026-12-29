@@ -487,7 +487,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
 
   public postNotificationAsync(post: NotificationPost): Promise<NotificationReference> {
     this.calls.push(`post ${post.title}`);
-    return Promise.resolve(new NotificationReference(String(this.calls.length), this.calls.length));
+    return Promise.resolve(new NotificationReference(post.key ?? String(this.calls.length), this.calls.length));
   }
 
   public showMomentaryNotification(post: NotificationPost): () => void {

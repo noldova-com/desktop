@@ -90,6 +90,17 @@ describe("WindowPartContext", () => {
     expect(host.calls).toEqual(["post Saved", "post Saved again", "dismiss 1 1", "dismiss 2 2", "refresh"]);
   });
 
+  it("dismisses the post each handle came from, also once a later one of the same kind and key has its id", async () => {
+    const draft = (title: string): NotificationPost => new NotificationPost(QualifiedName.parse("notes.saved"), "draft", title, null, NotificationSeverity.Info, null, [], null);
+    const first = await context.postNotificationAsync(draft("Saved"));
+    const second = await context.postNotificationAsync(draft("Saved again"));
+    first.dismiss();
+    context.withdraw();
+
+    expect([first.id, second.id]).toEqual(["draft", "draft"]);
+    expect(host.calls).toEqual(["post Saved", "post Saved again", "dismiss draft 1", "dismiss draft 2", "refresh"]);
+  });
+
   it("keeps its save steps in order until it removes one or is withdrawn, and removing a step twice changes nothing", () => {
     const first = (): Promise<void> => Promise.resolve();
     const second = (): Promise<void> => Promise.resolve();

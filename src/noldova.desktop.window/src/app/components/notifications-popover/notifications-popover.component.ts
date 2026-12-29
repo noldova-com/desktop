@@ -93,7 +93,7 @@ export class NotificationsPopoverComponent {
     const next = Object.isUndefined(neighbour) ? null
       : this.element.querySelector<HTMLElement>(Resources.formatNotificationDismissSelector(neighbour.id));
     (next ?? this.element).focus();
-    this.service.dismiss(notification.id);
+    this.service.dismiss(notification);
   }
 
   protected clear(): void {

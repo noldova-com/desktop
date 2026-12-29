@@ -9,7 +9,7 @@
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
-import { CommandRun, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, Notification, QualifiedName } from "@noldova/desktop.protocol";
 
 import { ActionNotConfirmedException } from "../../../src/app/exceptions/action-not-confirmed.exception";
 import { RuntimeDisconnectedException } from "../../../src/app/exceptions/runtime-disconnected.exception";
@@ -129,7 +129,7 @@ describe("NotificationService", () => {
 
     service.markAllRead();
     service.clear();
-    service.dismiss("7");
+    service.dismiss(Notification.fromJson(JSON.parse(JSON.stringify(notification(7, "Saved", false)))));
     service.setDoNotDisturb(true);
     await vi.waitFor(() => expect(errors.length).toBe(3));
 
@@ -138,7 +138,7 @@ describe("NotificationService", () => {
     expect(bridge.requests.slice(-4)).toEqual([
       ["desktop.markNotificationsRead", null],
       ["desktop.clearNotifications", null],
-      ["desktop.dismissNotification", { id: "7" }],
+      ["desktop.dismissNotification", { id: "7", sequence: 7 }],
       ["desktop.setSetting", { name: "desktop.doNotDisturb", value: true }]
     ]);
   });

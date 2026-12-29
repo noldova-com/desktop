@@ -10,7 +10,7 @@ import { DestroyRef, ErrorHandler, Injectable, type Signal, type WritableSignal,
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type CommandRun, NotificationReference, NotificationState, ShellEvents, ShellMethods } from "@noldova/desktop.protocol";
+import { type CommandRun, type Notification, NotificationReference, NotificationState, ShellEvents, ShellMethods } from "@noldova/desktop.protocol";
 
 import { UnconfirmedAction } from "../enums/unconfirmed-action.js";
 import { Resources } from "../../resources.js";
@@ -67,8 +67,8 @@ export class NotificationService {
     this.send(ShellMethods.clearNotifications.text, null);
   }
 
-  public dismiss(id: string): void {
-    this.send(ShellMethods.dismissNotification.text, new NotificationReference(id).toJson());
+  public dismiss(notification: Notification): void {
+    this.send(ShellMethods.dismissNotification.text, new NotificationReference(notification.id, notification.sequence).toJson());
   }
 
   public setDoNotDisturb(isOn: boolean): void {

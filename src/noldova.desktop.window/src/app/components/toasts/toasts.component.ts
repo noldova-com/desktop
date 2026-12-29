@@ -68,6 +68,10 @@ export class ToastsComponent {
     return JSON.stringify(command.toJson());
   }
 
+  protected postOf(notification: Notification): string {
+    return String(notification.sequence);
+  }
+
   protected run(notification: Notification, command: CommandRun): void {
     this.notifications.runAsync(command).catch((error: unknown) => this.errors.handleError(error));
     this.service.close(notification.id);

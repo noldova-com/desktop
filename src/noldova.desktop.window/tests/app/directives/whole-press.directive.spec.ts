@@ -35,42 +35,75 @@ describe("WholePressDirective", () => {
     };
   }
 
-  const press = (button: HTMLButtonElement, key: string, repeat: boolean = false): boolean =>
-    button.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+  const key = (type: "keydown" | "keyup", name: string, repeat: boolean = false) => (button: HTMLButtonElement): boolean =>
+    button.dispatchEvent(new KeyboardEvent(type, { key: name, repeat, bubbles: true, cancelable: true }));
+  const point = (type: string, isPrimary: boolean = true) => (target: EventTarget): boolean => target.dispatchEvent(new PointerEvent(type, { isPrimary, bubbles: true }));
+  const click = (detail: number) => (button: HTMLButtonElement): boolean => button.dispatchEvent(new MouseEvent("click", { detail, bubbles: true }));
+  const ways = [
+    ["a pointer", [point("pointerdown")], [point("pointerup"), click(1)]],
+    ["Space", [key("keydown", " ")], [key("keyup", " "), click(0)]],
+    ["a held Space", [key("keydown", " "), key("keydown", " ", true)], [key("keyup", " "), click(0)]],
+    ["Enter", [key("keydown", "Enter")], [click(0), key("keyup", "Enter")]]
+  ] as const;
+  const others = [
+    ["nothing", []],
+    ["Shift", [key("keydown", "Shift"), key("keyup", "Shift")]],
+    ["a letter", [key("keydown", "a"), key("keyup", "a")]],
+    ["a second finger", [point("pointerdown", false), point("pointerup", false)]]
+  ] as const;
 
-  it.each(["pointer", "key"])("tells a whole press by the %s, and none whose meaning changed before it ended", kind => {
+  for (const [way, begin, end] of ways)
+    for (const [other, between] of others)
+      it(`tells a whole press by ${way} with ${other} meanwhile, and none whose meaning changed before it ended`, () => {
+        const { button, host, change } = show();
+        const run = (steps: readonly ((target: HTMLButtonElement) => boolean)[]): void => steps.forEach(t => t(button));
+
+        run([...begin, ...between, ...end]);
+        run(begin);
+        change("discard");
+        run([...between, ...end]);
+        const afterChange = [...host.runs];
+        run([...begin, ...end]);
+
+        expect([afterChange, host.runs]).toEqual([["undo"], ["undo", "discard"]]);
+      });
+
+  it("keeps a held press apart from another one that begins and ends meanwhile", () => {
     const { button, host, change } = show();
-    const hold = (): boolean => kind === "key" ? press(button, " ") : button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 
-    hold();
-    button.click();
-    hold();
+    point("pointerdown")(button);
+    key("keydown", " ")(button);
     change("discard");
-    button.click();
-    const afterChange = [...host.runs];
-    hold();
-    button.click();
+    [key("keydown", "Enter"), click(0), key("keyup", "Enter")].forEach(t => t(button));
+    const byEnter = [...host.runs];
+    [key("keyup", " "), click(0), point("pointerup"), click(1)].forEach(t => t(button));
 
-    expect([afterChange, host.runs]).toEqual([["undo"], ["undo", "discard"]]);
+    expect([byEnter, host.runs]).toEqual([["discard"], ["discard"]]);
   });
 
-  it("goes by the meaning the held key began with, not the one its repeats find", () => {
-    const { button, host, change } = show();
+  const left: readonly (readonly [string, readonly ((button: HTMLButtonElement) => boolean)[]])[] = [
+    ["let go elsewhere", [point("pointerdown"), () => point("pointerup")(document.body)]],
+    ["cancelled", [point("pointerdown"), point("pointercancel")]],
+    ["left with Space down", [key("keydown", " "), t => t.dispatchEvent(new FocusEvent("blur"))]],
+    ["ended without a click by Enter", [key("keydown", "Enter"), key("keyup", "Enter")]]
+  ];
+  for (const [name, steps] of left)
+    it.each([0, 1])(`forgets a press ${name}, so a click of its own after the meaning changed runs (detail %i)`, detail => {
+      const { button, host, change } = show();
 
-    press(button, " ");
-    change("discard");
-    const isRepeatAllowed = press(button, " ", true);
-    button.click();
+      steps.forEach(t => t(button));
+      change("discard");
+      click(detail)(button);
 
-    expect([isRepeatAllowed, host.runs]).toEqual([true, []]);
-  });
+      expect(host.runs).toEqual(["discard"]);
+    });
 
   it("runs once for a held Enter, and tells a click that no press began, such as a screen reader's", () => {
     const { button, host } = show();
 
-    const allowed = [press(button, "Enter"), press(button, "Enter", true)];
+    const allowed = [key("keydown", "Enter")(button), key("keydown", "Enter", true)(button), key("keydown", " ", true)(button)];
     button.click();
 
-    expect([allowed, host.runs]).toEqual([[true, false], ["undo"]]);
+    expect([allowed, host.runs]).toEqual([[true, false, true], ["undo"]]);
   });
 });
