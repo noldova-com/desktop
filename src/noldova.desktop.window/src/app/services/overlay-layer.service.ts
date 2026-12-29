@@ -34,8 +34,8 @@ export class OverlayLayerService implements IOverlayLayer {
     });
   }
 
-  public show(place: DOMRectReadOnly, takesFocus: boolean): IOverlayLayerHold | null {
-    return this.menus.show(place, takesFocus);
+  public show(place: DOMRectReadOnly, takesFocus: boolean, from: DOMRectReadOnly | null = null): IOverlayLayerHold | null {
+    return this.menus.show(place, takesFocus, from);
   }
 
   private cover(areas: readonly DOMRectReadOnly[]): void {

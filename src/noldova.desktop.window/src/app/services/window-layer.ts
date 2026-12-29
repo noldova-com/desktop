@@ -49,12 +49,12 @@ export class WindowLayer {
     void this.content.loadAsync();
   }
 
-  public show(place: DOMRectReadOnly, takesFocus: boolean): IOverlayLayerHold | null {
+  public show(place: DOMRectReadOnly, takesFocus: boolean, from: DOMRectReadOnly | null): IOverlayLayerHold | null {
     const content = this.content;
     if (content?.isReady !== true)
       return null;
     content.update();
-    const hold = new WindowLayerHold(content.root, place, takesFocus, () => this.place(), t => {
+    const hold = new WindowLayerHold(content.root, place, takesFocus, from, () => this.place(), t => {
       this.holds.delete(t);
       this.place();
     });
@@ -103,11 +103,11 @@ export class WindowLayer {
   private get bounds(): DOMRectReadOnly {
     if (this.hasKeyboard)
       return new DOMRectReadOnly(0, 0, window.innerWidth, window.innerHeight);
-    const places = [...this.holds].map(t => t.place);
-    const left = Math.max(0, Math.floor(Math.min(...places.map(t => t.left))) - Resources.layerShadowRoom);
-    const top = Math.max(0, Math.floor(Math.min(...places.map(t => t.top))) - Resources.layerShadowRoom);
-    const right = Math.min(window.innerWidth, Math.ceil(Math.max(...places.map(t => t.right))) + Resources.layerShadowRoom);
-    const bottom = Math.min(window.innerHeight, Math.ceil(Math.max(...places.map(t => t.bottom))) + Resources.layerShadowRoom);
+    const boxes = [...this.holds].map(t => t.boxWith(Resources.layerShadowRoom));
+    const left = Math.max(0, Math.min(...boxes.map(t => t.left)));
+    const top = Math.max(0, Math.min(...boxes.map(t => t.top)));
+    const right = Math.min(window.innerWidth, Math.max(...boxes.map(t => t.right)));
+    const bottom = Math.min(window.innerHeight, Math.max(...boxes.map(t => t.bottom)));
     return new DOMRectReadOnly(left, top, right - left, bottom - top);
   }
 }

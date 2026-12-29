@@ -142,6 +142,27 @@ describe("OverlayLayerService", () => {
     ]);
   });
 
+  it.each([
+    ["below", new DOMRectReadOnly(200, 60.5, 80, 34), { x: 176, y: 95, width: 148, height: 59 }],
+    ["above", new DOMRectReadOnly(200, 134, 80, 34), { x: 176, y: 76, width: 148, height: 58 }],
+    ["right of", new DOMRectReadOnly(100, 100, 96, 30), { x: 196, y: 76, width: 128, height: 78 }],
+    ["left of", new DOMRectReadOnly(304, 100, 80, 30), { x: 176, y: 76, width: 128, height: 78 }],
+    ["flush below", new DOMRectReadOnly(200, 60, 80, 40), { x: 176, y: 100, width: 148, height: 54 }],
+    ["over", new DOMRectReadOnly(190, 90, 120, 60), { x: 176, y: 76, width: 148, height: 78 }]
+  ])("keeps clear of the box a hover text stands %s, which needs the pointer", async (_name, from, expected) => {
+    const service = await coverAsync();
+    const opened = service.show(new DOMRectReadOnly(200, 100, 100, 30), false, from);
+    await Promise.resolve();
+    const moved = service.show(new DOMRectReadOnly(200, 100, 100, 30), false);
+    opened?.close();
+    moved?.move(new DOMRectReadOnly(200, 100, 100, 30), from);
+    await Promise.resolve();
+    moved?.close();
+    await Promise.resolve();
+
+    expect(bridge.layerPlaces).toEqual([["desktop-menus", { ...expected, hasKeyboard: false }], ["desktop-menus", null]]);
+  });
+
   it("keeps the layer in the window and follows the window's size until the window closes", async () => {
     const service = await coverAsync();
     const { innerWidth, innerHeight } = window;
