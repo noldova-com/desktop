@@ -1209,6 +1209,82 @@ describe("LayoutService", () => {
       expect(service.layout()).toBe(before);
     });
 
+    it.each([
+      ["behind a tab with a hidden one before it", ["y", "a", "b", "c", "d"], ["c", "d"], 1, ["y", "a", "c", "d", "b"]],
+      ["at the end, behind a hidden one there", ["a", "b", "c", "d", "y"], ["a", "b"], 4, ["c", "d", "y", "a", "b"]],
+      ["at the start, with a hidden tab in the group", ["y", "c", "x", "a", "b", "d"], ["x", "a", "b"], 0, ["y", "x", "a", "b", "c", "d"]]
+    ])("puts a dragged group where the person sees it land while a module's tabs are hidden: %s", async (_: string, tabs: readonly string[], grouped: readonly string[], index: number, expected: readonly string[]) => {
+      const named = (name: string): DocumentTab => name === "x" || name === "y" ? new DocumentTab("desktop.settings", name) : note(name);
+      const placed = tabs.reduce((current, t) => current.openDocument(named(t)), Layout.createDefault(registry));
+      await loadAsync(grouped.slice(0, 1).reduce((current, t) => current.activate(named(t)), placed));
+      group("trip", ...grouped.map(named));
+      service.setRegistry(new ViewRegistry(registry.views, ["notes.note"]));
+
+      service.placeSet("trip", service.layout().documents.id, index);
+
+      expect(documents()).toEqual(expected.map(named));
+      expect([service.layout().documents.active?.name, service.available().documents.active]).toEqual(["notes.note", service.layout().documents.active]);
+      expect(members()).toEqual([["trip", grouped.map(t => named(t).key)]]);
+    });
+
+    it.each(["tab", "group"])("puts a %s dropped before a group whose first tab is hidden in front of the whole group", async moved => {
+      const hidden = new DocumentTab("desktop.settings");
+      await loadAsync([hidden, a, b, c].reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)));
+      group("trip", hidden, a);
+      group("home", c);
+      service.setRegistry(new ViewRegistry(registry.views, ["notes.note"]));
+      const id = service.layout().documents.id;
+
+      if (moved === "tab")
+        service.place(c, new TabDropTarget(id, 0, null));
+      else
+        service.placeSet("home", id, 0);
+
+      expect(documents()).toEqual([c, hidden, a, b]);
+      expect(members()).toEqual([["trip", [hidden.key, a.key]], ...moved === "tab" ? [] : [["home", [c.key]]]]);
+    });
+
+    it("puts a dragged group into another side of a split page behind the tab the person sees, past a hidden one", async () => {
+      const hidden = new DocumentTab("desktop.settings");
+      await loadAsync(opened().splitGroup(c, opened().documents.id, PanelEdge.Right).openDocument(hidden).openDocument(d));
+      const right = service.layout().groupOf(c)?.id ?? Number.NaN;
+      service.place(c, new TabDropTarget(right, 9));
+      service.place(d, new TabDropTarget(right, 9));
+      group("trip", a, b);
+      const before = service.layout().group(right)?.tabs;
+      service.setRegistry(new ViewRegistry(registry.views, ["notes.note"]));
+
+      service.placeSet("trip", right, 1);
+
+      expect([before, service.layout().group(right)?.tabs]).toEqual([[hidden, c, d], [hidden, c, a, b, d]]);
+    });
+
+    it("gathers the tabs of a new group from both sides of a split page into the side that holds most of them, and leaves the other tabs in their groups", async () => {
+      await loadAsync(opened().splitGroup(c, opened().documents.id, PanelEdge.Right));
+      const right = service.layout().groupOf(c)?.id ?? Number.NaN;
+      service.place(d, new TabDropTarget(right, 1));
+      group("home", c, d);
+      service.activate(c);
+
+      service.makeSet([a, b, c], new TabSet("trip", "trip", TabSetColor.Red, false, [a.key, b.key, c.key]));
+
+      expect(service.layout().documentGroups.map(t => t.tabs)).toEqual([[a, b, c], [d]]);
+      expect([members(), service.layout().documents.active]).toEqual([[["home", [d.key]], ["trip", [a.key, b.key, c.key]]], c]);
+    });
+
+    it("gathers a new group into the first side where both hold as many, and changes nothing for tabs that are not open", async () => {
+      await loadAsync(opened().splitGroup(d, opened().documents.id, PanelEdge.Right));
+      service.activate(b);
+
+      service.makeSet([d, a], new TabSet("trip", "trip", TabSetColor.Red, false, [d.key, a.key]));
+      const made = [service.layout().documentGroups.map(t => t.tabs), members(), service.layout().documents.active];
+      const before = service.layout();
+      service.makeSet([], new TabSet("gone", "gone", TabSetColor.Red, false, []));
+
+      expect(made).toEqual([[[a, d, b, c]], [["trip", [a.key, d.key]]], b]);
+      expect([service.layout() === before, members().length]).toEqual([true, 1]);
+    });
+
     it("saves the groups with the layout, restores them, and opens a layout saved without groups as before", async () => {
       await loadAsync(opened());
       group("trip", c, d);

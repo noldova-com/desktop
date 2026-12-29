@@ -538,6 +538,20 @@ describe("TabDragService", () => {
     expect(dropped).toEqual([[LayoutFixture.plan, LayoutFixture.todo], "trip"]);
   });
 
+  it("hands only the tabs a dragged group shows to the carrier while a module is off", () => {
+    const dropped: unknown[] = [];
+    layout.openDocument(LayoutFixture.settings);
+    layout.changeSets(t => t.with(new TabSet("trip", "Trip", TabSetColor.Blue, false, [LayoutFixture.plan.key, LayoutFixture.settings.key])));
+    layout.setRegistry(new ViewRegistry(layout.registry().views, ["notes.note"]));
+    drag.follow({ canCarry: () => true, over: () => undefined, drop: tabs => dropped.push(tabs) });
+    start(LayoutFixture.plan, element("plan"), 0, "trip");
+    under = null;
+    document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: -20, clientY: 15 }));
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(dropped).toEqual([[LayoutFixture.plan]]);
+  });
+
   it("shows where a tab of another window would land in a tab strip, and nothing beside one or during a drag of its own", () => {
     const at = (name: string | null, x: number): unknown => {
       under = Object.isNull(name) ? null : element(name);

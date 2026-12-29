@@ -17,8 +17,10 @@ import type { IKeptTabGroup } from "../../../src/app/interfaces/i-kept-tab-group
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
+import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import type { Tab } from "../../../src/app/models/layout/tab";
 import type { TabSet } from "../../../src/app/models/layout/tab-set";
+import { ShellViews } from "../../../src/app/models/shell-views";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import type { LayoutService } from "../../../src/app/services/layout.service";
@@ -64,6 +66,10 @@ describe("TabSetService", () => {
     await service.commands.find(t => t.name === name)?.runAsync(commandArguments);
   }
 
+  function showNotes(isActive: boolean): void {
+    layout.setRegistry(new ViewRegistry(registry.views, isActive ? ["notes.note", "desktop.settings"] : ["desktop.settings"]));
+  }
+
   function tabMenu(tab: Tab): readonly string[] {
     return TestBed.inject(MenuService).resolve("desktop.tab", { tab: tab.key }).flatMap(t => t.rows).map(t => t.title);
   }
@@ -103,6 +109,52 @@ describe("TabSetService", () => {
     expect([service.tabOf({ tab: plan.key }), groupMenu(plan), tabMenu(plan).filter(t => t.includes("group") && !t.includes("next") && !t.includes("previous"))]).toEqual([null, [], []]);
   });
 
+  it("offers a view that stands among the documents the same as a document's tab, and a view in a dock nothing", async () => {
+    await startAsync();
+    const { tabsTab } = ShellViews;
+    layout.moveTab(files, layout.layout().documents.id, 1, true);
+    const found = [service.tabOf({ tab: files.key }), service.tabOf({ tab: LayoutFixture.changes.key })];
+    await runAsync("desktop.addTabToGroup", { tab: files.key });
+    const [grouped, isOffered] = [only().keys, tabMenu(files).includes("Remove from group")];
+    const resolve = vi.spyOn(TestBed.inject(MenuService), "resolve");
+    TestBed.inject(TabSetMenuService).rowsOf(only());
+    const context = resolve.mock.calls.at(-1)?.[1];
+    service.onClosing("files.tree", () => undefined);
+    const kept = service.countKept(only());
+    await runAsync("desktop.removeTabFromGroup", { tab: files.key });
+
+    expect([found, grouped, isOffered, service.sets().sets]).toEqual([[files, null], [files.key], true, []]);
+    expect([context, kept]).toEqual([{ tab: files.key, view: "files.tree" }, 0]);
+    expect(layout.layout().takes(tabsTab, layout.layout().documents)).toBe(false);
+  });
+
+  it.each([true, false])("closes only the tabs a group shows while a module is off, and keeps that module's tab in the group for when it is back: %s", async isKept => {
+    await startAsync();
+    const heard: IKeptTabGroup[] = [];
+    service.onClosing("desktop.settings", t => heard.push(t));
+    const app = new DocumentTab("desktop.settings", "app");
+    layout.openDocument(app);
+    service.create([plan, app, todo], "Trip");
+    showNotes(false);
+    const resolve = vi.spyOn(TestBed.inject(MenuService), "resolve");
+    TestBed.inject(TabSetMenuService).rowsOf(only());
+    const [shown, count, context] = [only().keys, service.countKept(only()), resolve.mock.calls.at(-1)?.[1]];
+    service.rename(only(), "Home");
+    service.toggle(only());
+    service.recolor(only(), TabSetColor.Red);
+    service.close(only(), isKept);
+    const closed = [service.sets().sets, layout.layout().isOpen(app)];
+    await layout.saveAsync();
+    await layout.loadAsync();
+    showNotes(true);
+
+    expect([shown, count, context]).toEqual([[app.key], 1, { tab: app.key, document: "desktop.settings", instance: "app" }]);
+    expect(closed).toEqual([[], false]);
+    expect(heard).toEqual(isKept ? [{ name: "Home", color: "Red", instances: ["app"] }] : []);
+    expect([only().name, only().isFolded, only().color, only().keys]).toEqual(["Home", true, TabSetColor.Red, [plan.key, todo.key]]);
+    expect(layout.layout().documents.tabs).toEqual([plan, todo, list, settings]);
+  });
+
   it("folds, colors and ungroups a group, leaving its tabs open", async () => {
     await startAsync();
     service.create([plan, todo], "Trip");
@@ -121,20 +173,74 @@ describe("TabSetService", () => {
     const hear = (name: string) => (group: IKeptTabGroup): void => {
       heard.push([name, group, layout.layout().isOpen(plan)]);
     };
-    const before = service.keepsClosed();
     const stop = service.onClosing("notes.note", hear("notes"));
     service.onClosing("notes.sheet", hear("sheets"));
-    const during = service.keepsClosed();
     service.create([plan, todo, settings], "Trip", TabSetColor.Purple);
+    const during = service.countKept(only());
     service.close(only(), true);
     const kept = [layout.layout().documents.tabs, service.sets().sets];
     service.create([list], "Home");
-    service.close(only(), false);
+    const before = service.countKept(only());
     stop();
+    const after = service.countKept(only());
+    service.close(only(), false);
 
-    expect([before, during, service.keepsClosed()]).toEqual([false, true, true]);
+    expect([during, before, after]).toEqual([2, 1, 0]);
     expect(heard).toEqual([["notes", { name: "Trip", color: "Purple", instances: ["plan", "todo"] }, true]]);
     expect([kept, layout.layout().documents.tabs]).toEqual([[[list], []], []]);
+  });
+
+  it("counts what a module keeps by the documents in the group: none, some or all of them", async () => {
+    await startAsync();
+    service.create([settings], "App");
+    const app = new DocumentTab("desktop.settings", "app");
+    layout.openDocument(app);
+    service.create([plan, app], "Mixed");
+    service.create([todo, list], "Notes");
+    const count = (): readonly number[] => service.sets().sets.map(t => service.countKept(t));
+    const none = count();
+    service.onClosing("notes.sheet", () => undefined);
+    const unrelated = count();
+    service.onClosing("notes.note", () => undefined);
+
+    expect([none, unrelated, count()]).toEqual([[0, 0, 0], [0, 0, 0], [0, 1, 2]]);
+  });
+
+  it("tells one listener of two documents of each, until each is withdrawn", async () => {
+    await startAsync();
+    const heard: (readonly string[])[] = [];
+    const hear = (group: IKeptTabGroup): void => {
+      heard.push(group.instances);
+    };
+    const stops = [service.onClosing("notes.note", hear), service.onClosing("desktop.settings", hear)];
+    const app = (name: string): DocumentTab => new DocumentTab("desktop.settings", name);
+    for (const [index, tab] of [plan, todo, list].entries()) {
+      layout.openDocument(app(`app ${index}`));
+      service.create([tab, app(`app ${index}`)], "Trip");
+      service.close(only(), true);
+      stops[index]?.();
+    }
+
+    expect(heard).toEqual([["plan"], ["app 0"], ["app 1"]]);
+  });
+
+  it("tells of a group closed twice while a tab is asked once, without a tab closed meanwhile", async () => {
+    await startAsync();
+    const heard: IKeptTabGroup[] = [];
+    service.onClosing("notes.note", t => heard.push(t));
+    let answer: (canClose: boolean) => void = () => undefined;
+    TestBed.inject(CloseCheckService).register("notes.note", t => t === "list" ? new Promise<boolean>(resolve => answer = resolve) : Promise.resolve(true));
+    service.create([plan, todo, list], "Trip");
+    const set = only();
+    service.close(set, true);
+    service.close(set, true);
+    await vi.waitFor(() => {
+      layout.close(plan);
+      answer(true);
+      expect(layout.layout().documents.tabs).toEqual([settings]);
+    });
+
+    expect(heard).toEqual([{ name: "Trip", color: "Green", instances: ["todo", "list"] }]);
   });
 
   it("reports a listener that fails, still tells the others and closes the group", async () => {

@@ -96,7 +96,7 @@ export class TabMoveService implements ITabCarrier {
 
   private async dropAsync(tabs: readonly Tab[], setId: string | null, point: WindowPoint, grab: WindowPoint): Promise<void> {
     const isOverOther = await this.bridge.dragTabsAsync(point);
-    if (isOverOther || !this.isAll(tabs)) {
+    if (isOverOther || !TabMoveService.isAllOf(this.layout.available(), tabs)) {
       await this.moveAsync(tabs, setId, { point, window: null, isNewWindow: !isOverOther });
       return;
     }
@@ -120,16 +120,12 @@ export class TabMoveService implements ITabCarrier {
 
   private canMoveByCommand(commandArguments: JsonValue): boolean {
     const tab = this.tabOf(commandArguments);
-    return !Object.isNull(tab) && this.canCarry([tab]) && (!Object.isNull(TabMoveService.windowOf(commandArguments)) || !this.isAll([tab]));
+    return !Object.isNull(tab) && this.canCarry([tab]) && (!Object.isNull(TabMoveService.windowOf(commandArguments)) || !TabMoveService.isAllOf(this.layout.available(), [tab]));
   }
 
   private tabOf(commandArguments: JsonValue): Tab | null {
     const key = JsonReader.fromValue(commandArguments ?? {}).readOptionalString(Resources.tabArgument);
-    return this.layout.layout().groups.flatMap(t => t.tabs).find(t => t.key === key) ?? null;
-  }
-
-  private isAll(tabs: readonly Tab[]): boolean {
-    return this.layout.layout().documentGroups.flatMap(t => t.tabs).every(t => tabs.some(u => u.equals(t)));
+    return this.layout.available().groups.flatMap(t => t.tabs).find(t => t.key === key) ?? null;
   }
 
   private async moveAsync(tabs: readonly Tab[], setId: string | null, place: ITabMovePlace): Promise<void> {
@@ -147,7 +143,7 @@ export class TabMoveService implements ITabCarrier {
   }
 
   private async handOverAsync(tabs: readonly DocumentTab[], set: TabSet | null, place: ITabMovePlace): Promise<void> {
-    const isEmptied = this.isAll(tabs);
+    const isEmptied = TabMoveService.isAllOf(this.layout.layout(), tabs);
     const move = this.describe(tabs, set, place);
     let isMoved = false;
     try {
@@ -194,7 +190,7 @@ export class TabMoveService implements ITabCarrier {
       if (!Object.isNull(risk) && !await this.confirmAsync(Resources.formatMoveQuestion(this.labels.of(tab).title, risk)))
         return false;
     }
-    return !this.isAll(tabs) || !await this.bridge.hasActiveDownloadsAsync() || await this.confirmAsync(Resources.moveDownloadQuestion);
+    return !TabMoveService.isAllOf(this.layout.layout(), tabs) || !await this.bridge.hasActiveDownloadsAsync() || await this.confirmAsync(Resources.moveDownloadQuestion);
   }
 
   private confirmAsync(text: string): Promise<boolean> {
@@ -219,7 +215,7 @@ export class TabMoveService implements ITabCarrier {
   }
 
   private areOpen(tabs: readonly Tab[]): boolean {
-    return tabs.every(t => this.layout.layout().isOpen(t));
+    return tabs.every(t => this.layout.available().isOpen(t));
   }
 
   private placeOf(tab: DocumentTab): readonly ILeftPlace[] {
@@ -283,6 +279,10 @@ export class TabMoveService implements ITabCarrier {
       imageGlyph: from.readNullableString(Resources.imageGlyphField)
     }));
     this.layout.openDocument(tab, false, previous);
+  }
+
+  private static isAllOf(layout: Layout, tabs: readonly Tab[]): boolean {
+    return layout.documentGroups.flatMap(t => t.tabs).every(t => tabs.some(u => u.equals(t)));
   }
 
   private static windowOf(commandArguments: JsonValue): string | null {

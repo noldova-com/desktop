@@ -1061,7 +1061,7 @@ describe("WindowPartContext", () => {
     context.openTabGroup("notes.note", trip);
 
     expect(heard).toEqual(["notes.note", "Trip"]);
-    expect([host.groupListeners.size, host.calls.filter(t => t.startsWith("open group "))]).toEqual([0, ["open group notes.note Trip Blue 1 2"]]);
+    expect([host.groupListeners.size, host.calls.filter(t => t.startsWith("open group "))]).toEqual([0, ["open group notes notes.note Trip Blue 1 2"]]);
   });
 
   it("lets go of its own document's tabs for another window until it stops or is withdrawn, and refuses another module's or an undeclared document", async () => {

@@ -346,7 +346,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A tab's menu makes a group, adds the tab to one or takes it out again; a tab dropped on the middle of a tab without a group makes a group of the two, one dropped between two tabs of a group or on its name joins it, and a group dragged by its name moves whole.
   A tab that opens after a tab of a group joins that group, and a group goes with its last tab.
   A right click or F2 on the name opens the group's card with its name, its color, the rows modules add at the menu place `desktop.tabSet`, Ungroup and Close; the arrow keys of the row or the panel stop at the name too, and Show all tabs lists the tabs under their groups.
+  A row whose command is disabled shows so and leaves the card open.
+  A view that stands among the documents can be in a group as a document's tab can; one in a dock can't.
   Closing a group asks every one of its tabs first, and when one stays open the whole group does.
+  A tab whose module is off keeps its place in its group: the group shows and closes only the tabs the person sees, and the hidden one is back in it with its module.
   The groups are saved with the window's layout; a layout saved without groups opens as before, and one whose groups can't be read opens its tabs without them and logs why.
 - An app whose `titleBar` sets `panelActions` to false leaves the Panel actions, the group's menu button and its place in the overflow list, out of the window row's tab group, whichever tab is active; the tab's actions stay on its context menu and in the View menu, and every other group keeps its Panel actions.
 - An app whose `titleBar` sets `leftDock` to false shows no button for the left dock in the window row, and one that sets `navigation` to false shows no Back, Forward and Settings there, as [BUILD.md](BUILD.md#an-apps-inputs) says; each is its own choice.
@@ -647,7 +650,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   An app that keeps one window takes no path, and macOS's paths go unheard.
 - The person moves tabs between windows by dragging them, when their module [lets them go](MODULES.md#moving-a-document-to-another-window): a tab, or a whole group by its name, dropped on another window's tabs or pages lands there as a tab dragged inside that window does, and one dropped where no window of the app is opens a new window there, as large as the one it left.
   The window under the pointer shows the drop guides while the pointer is over it, and comes to the front once it took the tabs.
-  Dragging out every tab of a window moves the window itself, and dropping them on another window closes the one they left.
+  Dragging out every tab the person sees of a window moves the window itself, and dropping them on another window closes the one they left.
+  The tab of a module that is off stays where it is, in its group too, and keeps its window open.
   Under Wayland an app doesn't know where its windows are, so a drop outside the window always opens a new one.
 - The tab menu's Move to window, `desktop.tabWindows`, has New window, off for a window's only tab, and the app's other windows by their titles; it runs `desktop.moveTabToWindow`, which has no default key.
 - Before a tab moves, the window asks when something would be lost: text typed in a page that no session keeps, a file on its way to a site, a device or a changed PDF in use there, or a download that ends with the window.

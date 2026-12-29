@@ -71,7 +71,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   onDocumentLeaving(document: string, listener: (instance: string) => Promise<void>): () => void;
   onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void;
 
-  openTabGroup(document: string, group: IKeptTabGroup): void;
+  openTabGroup(moduleId: string, document: string, group: IKeptTabGroup): void;
 
   registerUnsavedText(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void;
   readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]>;

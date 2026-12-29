@@ -422,8 +422,9 @@ Only the window part of the module named by `browserModule` receives these optio
 - After a check that took time, the focus moves as after any close only when the person hasn't moved it meanwhile, or when it was lost; otherwise it stays where they put it.
 - The part's own `closeDocument` and `forgetDocument`, and its deactivation, close its tabs without asking.
 - Closing a window and quitting ask each open document that has a check, in turn, before the parts' saves, and the first `false` keeps the window open or the app running, as [WINDOW.md](WINDOW.md#closing-and-quitting) says.
-- A module can keep a group of tabs the person closes, as [WINDOW.md](WINDOW.md#keys-and-menus) describes groups: `onTabGroupClosing(document, listener)` tells it the group's name, its color and the instances of the module's documents in it just before they close, and `openTabGroup(document, group)` puts those of them that are open into a new group with that name and color.
-  While a module listens, a group's card offers "Close the group and keep it" beside "Delete the group"; deleting tells no module.
+- A module can keep a group of tabs the person closes, as [WINDOW.md](WINDOW.md#keys-and-menus) describes groups: `onTabGroupClosing(document, listener)` tells it the group's name, its color and the instances of the module's documents in it just before they close, and `openTabGroup(document, group)` puts those of them that are open into a new group with that name and color, all in the side of a split page that holds most of them.
+  A call while the module starts waits with the documents it opens, and groups nothing when the window's layout already holds one of them.
+  A group's card offers "Close the group and keep it" beside "Delete the group" when a module listens for every tab in it, says how many of its tabs are kept when only some are, and offers a plain close when none is; deleting tells no module.
 
 ## Moving a document to another window
 

@@ -137,7 +137,7 @@ export class TabDragService {
 
   private draggedTabs(tab: Tab): readonly Tab[] {
     const setId = this.draggedSetState();
-    return Object.isNull(setId) ? [tab] : this.layout.tabsOf(setId);
+    return Object.isNull(setId) ? [tab] : this.layout.shownTabsOf(setId);
   }
 
   private end(): void {

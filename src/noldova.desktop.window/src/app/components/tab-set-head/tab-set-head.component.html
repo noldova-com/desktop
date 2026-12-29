@@ -31,14 +31,16 @@ LICENSE file in the root directory of this source tree.
     </div>
     <div class="nol-tab-set-rows">
       @for (row of rows(); track row.command) {
-        <button type="button" class="nol-tab-set-row" [attr.data-command]="row.command" (click)="card.close(); tabRows.run(row)">
+        <button type="button" class="nol-tab-set-row" [attr.data-command]="row.command" [attr.aria-disabled]="row.isEnabled ? null : resources.trueValue"
+          (click)="run(row, card)">
           <span class="material-symbols-rounded" aria-hidden="true">{{ row.icon ?? resources.tabRowCommandGlyph }}</span>{{ row.title }}</button>
       }
       <button type="button" class="nol-tab-set-row" data-action="ungroup" (click)="card.close(); sets.ungroup(set())">
         <span class="material-symbols-rounded" aria-hidden="true">{{ resources.ungroupGlyph }}</span>{{ resources.ungroupLabel }}</button>
+      @let kept = sets.countKept(set());
       <button type="button" class="nol-tab-set-row" data-action="close" (click)="card.close(); sets.close(set(), true)">
-        <span class="material-symbols-rounded" aria-hidden="true">{{ resources.closeGlyph }}</span>{{ sets.keepsClosed() ? resources.closeTabSetLabel : resources.formatCloseTabSet(set().keys.length) }}</button>
-      @if (sets.keepsClosed()) {
+        <span class="material-symbols-rounded" aria-hidden="true">{{ resources.closeGlyph }}</span>{{ resources.formatCloseTabSet(set().keys.length, kept) }}</button>
+      @if (kept > 0) {
         <button type="button" class="nol-tab-set-row" data-action="delete" (click)="card.close(); sets.close(set(), false)">
           <span class="material-symbols-rounded" aria-hidden="true">{{ resources.deleteTabSetGlyph }}</span>{{ resources.deleteTabSetLabel }}</button>
       }

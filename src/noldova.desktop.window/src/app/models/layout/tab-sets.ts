@@ -24,6 +24,12 @@ export class TabSets {
     this.sets = [...sets];
   }
 
+  public static paneOf(set: TabSet, layout: Layout): TabGroup | null {
+    const count = (group: TabGroup): number => group.tabs.filter(t => set.has(t)).length;
+    const most = [...layout.documentGroups].sort((a, b) => count(b) - count(a)).at(0);
+    return Object.isUndefined(most) || count(most) === 0 ? null : most;
+  }
+
   public find(id: string): TabSet | null {
     return this.sets.find(t => t.id === id) ?? null;
   }
@@ -39,6 +45,10 @@ export class TabSets {
 
   public with(set: TabSet): TabSets {
     return this.sets.some(t => t.id === set.id) ? new TabSets(this.sets.map(t => t.id === set.id ? set : t)) : new TabSets([...this.sets, set]);
+  }
+
+  public changed(id: string, change: (set: TabSet) => TabSet): TabSets {
+    return new TabSets(this.sets.map(t => t.id === id ? change(t) : t));
   }
 
   public without(id: string): TabSets {
@@ -63,6 +73,17 @@ export class TabSets {
     return Object.isNull(own) || own.keys.length === 1 || before === own || after === own ? this : this.assign([tab], null);
   }
 
+  public shownIn(layout: Layout): TabSets {
+    const keys = new Set(layout.documentGroups.flatMap(t => t.tabs).map(t => t.key));
+    const shown = this.sets.map(t => t.withKeys(t.keys.filter(u => keys.has(u)))).filter(t => t.keys.length > 0);
+    return this.isSame(shown) ? this : new TabSets(shown);
+  }
+
+  public outsideOf(tabs: readonly Tab[], index: number): number {
+    const set = this.of(tabs[index]);
+    return Object.isNull(set) || set !== this.of(tabs[index - 1]) ? index : tabs.findIndex(t => set.has(t));
+  }
+
   public settle(from: Layout, to: Layout): readonly [Layout, TabSets] {
     if (this.sets.length === 0)
       return [to, this];
@@ -76,23 +97,20 @@ export class TabSets {
       sets.push(settled);
       layout = layout.withOrder(pane.id, TabSets.gather(settled, pane));
     }
-    const isSame = sets.length === this.sets.length && sets.every((t, index) => t === this.sets[index]);
-    return [layout, isSame ? this : new TabSets(sets)];
+    return [layout, this.isSame(sets) ? this : new TabSets(sets)];
   }
 
   public toJson(): readonly JsonObject[] {
     return this.sets.map(t => t.toJson());
   }
 
-  private static paneOf(set: TabSet, layout: Layout): TabGroup | null {
-    const count = (group: TabGroup): number => group.tabs.filter(t => set.has(t)).length;
-    const most = [...layout.documentGroups].sort((a, b) => count(b) - count(a)).at(0);
-    return Object.isUndefined(most) || count(most) === 0 ? null : most;
-  }
-
   private static gather(set: TabSet, pane: TabGroup): readonly Tab[] {
     const first = pane.tabs.findIndex(t => set.has(t));
     return [...pane.tabs.slice(0, first), ...pane.tabs.filter(t => set.has(t)), ...pane.tabs.slice(first).filter(t => !set.has(t))];
+  }
+
+  private isSame(sets: readonly TabSet[]): boolean {
+    return sets.length === this.sets.length && sets.every((t, index) => t === this.sets[index]);
   }
 
   private membersIn(set: TabSet, pane: TabGroup, from: Layout): readonly Tab[] {

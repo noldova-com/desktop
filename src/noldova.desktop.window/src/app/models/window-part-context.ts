@@ -628,7 +628,7 @@ export class WindowPartContext implements IWindowPartContext {
     untracked(() => {
       this.requireOwnDocument(document);
       if (!this.isWithdrawn)
-        this.host.openTabGroup(document, group);
+        this.host.openTabGroup(this.moduleId, document, group);
     });
   }
 

@@ -1914,7 +1914,9 @@ export class Resources {
     return `In the group ${title}`;
   }
 
-  public static formatCloseTabSet(count: number): string {
+  public static formatCloseTabSet(count: number, kept: number): string {
+    if (kept > 0)
+      return kept === count ? Resources.closeTabSetLabel : `Close the group and keep ${kept} of its ${count} tabs`;
     return count === 1 ? "Close this tab" : `Close these ${count} tabs`;
   }
 

@@ -21,6 +21,7 @@ import { DocumentLook } from "../../../src/app/models/document-look";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import type { Tab } from "../../../src/app/models/layout/tab";
+import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { WindowPoint } from "../../../src/app/models/window-point";
@@ -284,6 +285,36 @@ describe("TabMoveService", () => {
     expect(last).toBeGreaterThan(0);
     expect(moves).toEqual([expect.objectContaining({ x: 900, y: 300, window: null, isNewWindow: true }), expect.objectContaining({ window: null, isNewWindow: false })]);
     expect([bridge.windowMoves, bridge.tabMoves, bridge.tabPoints.at(-1), documents()]).toEqual([[[860, 288]], [], null, [list]]);
+  });
+
+  it("leaves the tab of a module that is off in its group here, moves the window of its only shown tab, and keeps it open once that tab moved to another", async () => {
+    await startAsync([plan, settings]);
+    const id = TestBed.inject(TabSetService).create([plan, settings], "Trip", TabSetColor.Red);
+    layout.setRegistry(new ViewRegistry(registry.views, ["notes.note"]));
+    bridge.changeOtherWindows([{ key: "w2", title: "Home" }]);
+    const offered = windowMenu(plan);
+    await dropAsync([plan], id);
+    const whole = [bridge.windowMoves.length, bridge.tabMoves.length, documents()];
+    bridge.isOverOther = true;
+    service.drop([plan], id, point, grab);
+    await vi.waitFor(() => expect(documents()).toEqual([settings]));
+    await vi.waitFor(() => expect(service.canCarry([list])).toBe(true));
+
+    expect([offered, whole]).toEqual([["Home"], [1, 0, [plan, settings]]]);
+    expect(bridge.tabMoves).toEqual([expect.objectContaining({ set: { name: "Trip", color: TabSetColor.Red }, tabs: [expect.objectContaining({ instance: "plan" })] })]);
+    expect([layout.tabSets().sets.map(t => [t.id, t.keys]), bridge.windowActions]).toEqual([[[id, [settings.key]]], []]);
+  });
+
+  it("does not move a tab whose module went off while the question stood", async () => {
+    await startAsync();
+    bridge.moveRisk = WebViewSleepAnswer.TypedText;
+    vi.spyOn(TestBed.inject(ConfirmationService), "confirmAsync").mockImplementation(() => {
+      layout.setRegistry(new ViewRegistry(registry.views, ["desktop.settings"]));
+      return Promise.resolve(true);
+    });
+    await moveAsync(plan, "w2");
+
+    expect([bridge.tabMoves, documents()]).toEqual([[], [plan, todo, list]]);
   });
 
   it("takes a whole group along with its name and color", async () => {
