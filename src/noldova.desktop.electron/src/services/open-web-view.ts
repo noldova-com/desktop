@@ -1533,6 +1533,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return await this.askMenuAsync(t => this.menu.returnFocusAsync(t, number));
   }
 
+  public paste(): boolean {
+    const guest = this.guest;
+    if (Object.isNull(guest) || guest.isDestroyed() || this.isControlAsked || this.relayedInputs > 0 || this.isRecent(this.lastRelay))
+      return false;
+    guest.paste();
+    return true;
+  }
+
   private async askMenuAsync(ask: (guest: IWebViewContents) => Promise<boolean>): Promise<boolean> {
     const guest = this.guest;
     return !Object.isNull(guest) && !guest.isDestroyed() && await ask(guest);

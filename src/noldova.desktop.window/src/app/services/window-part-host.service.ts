@@ -11,7 +11,7 @@ import { DestroyRef, ErrorHandler, Injectable, Injector, type Signal, type Type,
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, type CommandInfo, CommandList, CommandRun, type KeptText, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
+  type AgentControlState, type CommandInfo, CommandList, CommandRun, EditAction, type KeptText, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
   type WebViewDownloadAction, type WebViewDownloadRules, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
@@ -22,6 +22,7 @@ import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import { ContentPadding } from "../enums/content-padding.js";
 import { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
+import { CommandNotEnabledException } from "../exceptions/command-not-enabled.exception.js";
 import { DependencyNotFollowedException } from "../exceptions/dependency-not-followed.exception.js";
 import { FileNotOpenedException } from "../exceptions/file-not-opened.exception.js";
 import { FileNotShownException } from "../exceptions/file-not-shown.exception.js";
@@ -90,6 +91,7 @@ import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { CommandService } from "./command.service.js";
 import { ConfirmationService } from "./confirmation.service.js";
+import { PersonPressService } from "./person-press.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { DockGrowthService } from "./dock-growth.service.js";
 import { DocumentHistoryService } from "./document-history.service.js";
@@ -132,6 +134,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly documentInstances: DocumentInstancesService = inject(DocumentInstancesService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
+  private readonly presses: PersonPressService = inject(PersonPressService);
   private readonly undo: UndoService = inject(UndoService);
   private readonly openPaths: OpenPathService = inject(OpenPathService);
   private readonly waitingCommands: WaitingCommandService = inject(WaitingCommandService);
@@ -611,6 +614,19 @@ export class WindowPartHostService implements IWindowPartHost {
     if (Resources.moduleSplitCommands.includes(name))
       this.enterTab(commandArguments);
     return result;
+  }
+
+  public async pasteAsync(moduleId: string): Promise<JsonValue> {
+    const name = Resources.editCommands[EditAction.Paste];
+    const element = this.edits.pasteTarget();
+    if (Object.isNull(element) || this.presses.ownerOf(element) !== moduleId || !this.presses.take(moduleId))
+      throw new CommandNotEnabledException(name);
+    const field = this.edits.holdTarget();
+    const isPasted = Object.isNull(field) ? await this.webViews.pasteAsync(element)
+      : await this.edits.runInFieldAsync(field, () => this.bridge.editAsync(EditAction.Paste));
+    if (!isPasted)
+      throw new CommandNotEnabledException(name);
+    return null;
   }
 
   private enterTab(commandArguments: JsonValue): void {

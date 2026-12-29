@@ -69,13 +69,13 @@ LICENSE file in the root directory of this source tree.
       <button #overflowTrigger="nolMenuTriggerFor" type="button" nol-icon-button class="nol-tab-group-overflow" [icon]="resources.overflowGlyph"
         [label]="resources.overflowLabel" [nolTooltip]="resources.overflowLabel" [nolTooltipSide]="below" [nolMenuTriggerFor]="overflow" [nolMenuAlignment]="end"></button>
       <ng-template #overflow>
-        <nol-menu class="nol-tab-group-overflow-menu">
+        <nol-menu class="nol-tab-group-overflow-menu" data-press-owner="">
           @for (row of foldedRows(); track $index) {
             @if (row.isSubmenu) {
               <nol-place-menu #nested [place]="row.place" [context]="row.context" />
               <button nol-menu-item class="nol-tab-row-menu-submenu" [attr.data-submenu]="row.place" [icon]="row.icon ?? resources.tabRowSubmenuGlyph" [label]="row.title" [nolMenuTriggerFor]="nested.menu()"></button>
             } @else {
-              <button nol-menu-item class="nol-tab-row-menu-command" [attr.data-command]="row.command" [icon]="row.icon ?? resources.tabRowCommandGlyph" [label]="row.title"
+              <button nol-menu-item class="nol-tab-row-menu-command" [attr.data-command]="row.command" [attr.data-press-owner]="row.owner" [icon]="row.icon ?? resources.tabRowCommandGlyph" [label]="row.title"
                 [shortcut]="row.key" [disabled]="!row.isEnabled" (triggered)="tabRows.run(row)"></button>
             }
           }

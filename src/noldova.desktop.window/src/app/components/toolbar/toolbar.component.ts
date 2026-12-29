@@ -29,6 +29,7 @@ import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
   styleUrl: "./toolbar.component.css",
   host: {
     "class": "nol-toolbar",
+    "data-press-owner": "",
     "[attr.data-toolbar]": "toolbar().name",
     "[class.nol-toolbar-dragging]": "drag.dragging() === toolbar().name",
     "[style.flex-basis.px]": "naturalWidth()",

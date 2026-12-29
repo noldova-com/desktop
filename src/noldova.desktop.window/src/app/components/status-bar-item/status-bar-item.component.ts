@@ -12,6 +12,7 @@ import { TooltipDirective } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
 
 import { StatusBarItemTone } from "../../enums/status-bar-item-tone.js";
+import { PersonPress } from "../../models/person-press.js";
 import type { StatusBarItem } from "../../models/status-bar-item.js";
 import type { StatusBarItemState } from "../../models/status-bar-item-state.js";
 import { CommandService } from "../../services/command.service.js";
@@ -32,6 +33,7 @@ export class StatusBarItemComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
 
   protected readonly state: Signal<StatusBarItemState> = computed(() => this.item().state());
+  protected readonly owner: Signal<string | null> = computed(() => PersonPress.ownerOf(this.item().name));
   protected readonly isMuted: Signal<boolean> = computed(() => this.state().tone === StatusBarItemTone.Muted);
 
   public readonly item = input.required<StatusBarItem>();

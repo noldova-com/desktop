@@ -462,6 +462,10 @@ export class WebViewHost {
     return true;
   }
 
+  public paste(windowId: number, module: unknown, view: unknown): boolean {
+    return this.find(windowId, module, view)?.paste() ?? false;
+  }
+
   public setDeveloperToolsLook(windowId: number, look: unknown): boolean {
     try {
       this.looks.set(windowId, DeveloperToolsLook.fromJson(look));

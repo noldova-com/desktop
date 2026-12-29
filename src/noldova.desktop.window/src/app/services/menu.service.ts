@@ -111,7 +111,7 @@ export class MenuService {
       return [];
     const check = Object.isNull(command.isChecked) ? MenuCheck.None : group.isExclusive ? MenuCheck.Radio : MenuCheck.Checkbox;
     return [new CommandRow(name, commandArguments, item.label ?? command.title, item.icon ?? command.icon, this.commands.keyLabel(name), this.commands.isEnabled(name, commandArguments), check,
-      this.commands.isChecked(name, commandArguments), item.count)];
+      this.commands.isChecked(name, commandArguments), item.count, group.name.slice(0, group.name.indexOf(Resources.contributionSeparator)))];
   }
 
   private resolveChoice(placeName: string, context: JsonObject, owner: string | null): readonly SubmenuRow[] {

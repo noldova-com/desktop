@@ -19,6 +19,7 @@ export class WindowLayer {
   private readonly page: Document;
   private readonly bridge: PreloadBridgeService;
   private readonly name: string;
+  private readonly opened: (layer: Document) => void;
   private readonly holds: Set<WindowLayerHold> = new Set<WindowLayerHold>();
   private readonly resized: () => void = () => this.place();
   private content: LayerDocument | null = null;
@@ -26,10 +27,11 @@ export class WindowLayer {
   private isTelling: boolean = false;
   private told: string | null = null;
 
-  public constructor(page: Document, bridge: PreloadBridgeService, name: string) {
+  public constructor(page: Document, bridge: PreloadBridgeService, name: string, opened: (layer: Document) => void) {
     this.page = page;
     this.bridge = bridge;
     this.name = name;
+    this.opened = opened;
   }
 
   public open(): void {
@@ -42,6 +44,7 @@ export class WindowLayer {
       return;
     }
     this.content = new LayerDocument(this.page, opened.document);
+    this.opened(opened.document);
     window.addEventListener(Resources.resizeEvent, this.resized);
     void this.content.loadAsync();
   }

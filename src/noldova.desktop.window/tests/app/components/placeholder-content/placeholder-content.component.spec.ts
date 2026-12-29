@@ -72,6 +72,7 @@ describe("PlaceholderContentComponent", () => {
     expect([before, fixture.componentInstance.isLoaded()]).toEqual([false, true]);
     expect([start.context, start.isShown, start.isActiveDocument]).toEqual([context, true, false]);
     expect(fixture.componentInstance.element.querySelector(".start")?.textContent).toBe("Start");
+    expect(fixture.componentInstance.element.getAttribute("data-press-owner")).toBe(context.moduleId);
   });
 
   it("shows another placeholder when its contribution changes", async () => {

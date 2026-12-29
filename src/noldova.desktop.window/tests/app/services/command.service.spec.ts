@@ -21,6 +21,7 @@ import { RuntimeDisconnectedException } from "../../../src/app/exceptions/runtim
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
 import { CommandKey } from "../../../src/app/models/command-key";
+import { PersonPressService } from "../../../src/app/services/person-press.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
@@ -153,6 +154,19 @@ describe("CommandService", () => {
     await vi.waitFor(() => expect(runs).toEqual(["notes.newNote null"]));
     expect(pressed.defaultPrevented).toBe(true);
     expect(other.defaultPrevented).toBe(false);
+  });
+
+  it("counts a person's key that runs a module's command as a press for that module, and none that a script raises", () => {
+    const service = start("win32");
+    service.setCommands([command("notes.paste", "Mod+Alt+V")]);
+    const presses = TestBed.inject(PersonPressService);
+    const key = { key: "v", code: "KeyV", ctrlKey: true, altKey: true };
+
+    press(key);
+    const raised = presses.take("notes");
+    service.dispatch(new KeyboardEvent("keydown", { cancelable: true, ...key }), true);
+
+    expect([raised, presses.take("notes")]).toEqual([false, true]);
   });
 
   it("offers no command and runs none for a key while the runtime starts again", async () => {

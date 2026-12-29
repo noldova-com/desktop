@@ -3404,7 +3404,9 @@ export interface IWindowPartContext {
    * `desktop.splitTabRight` and `desktop.splitTabDown`, which move the tab
    * their `tab` argument names, a tab of the module or a dependency, into a
    * group of its own to the right of the one it is in or below it, and the
-   * keyboard into the tab's page, or `desktop.restoreDatabase`, which asks the person whether to restore the
+   * keyboard into the tab's page, `desktop.paste`, which pastes into the
+   * module's own focused field or web view after the person's press on the
+   * module's part, and answers null, or `desktop.restoreDatabase`, which asks the person whether to restore the
    * module's own database, whose id its `module` argument names, from the
    * backup made at its `backupMadeAt` argument, as the database's
    * `findRestorableAsync` gives it in the runtime.
@@ -3413,6 +3415,12 @@ export interface IWindowPartContext {
    * for a tab with an instance, `/` and the instance, such as
    * `document/notes.note/12`. A split isn't enabled for a tab that can't leave
    * its group, such as a document alone in it, or that closed.
+   *
+   * A paste needs the person's own click or key within the last 5 seconds: on
+   * the module's part, on a row of a menu the module opened or filled, or its
+   * own shortcut. Typing doesn't count, and each press allows one paste. The
+   * field gets the same `paste` event as from the paste key, and the call
+   * answers null. Otherwise it rejects, and nothing reads the clipboard.
    *
    * @param name The command's name.
    * @param commandArguments The arguments; null when left out.

@@ -16,6 +16,7 @@ import type { MenuPlace } from "../models/menu-place.js";
 import { MenuSearchRow } from "../models/menu-search-row.js";
 import { CommandService } from "./command.service.js";
 import { MenuService } from "./menu.service.js";
+import { PersonPressService } from "./person-press.service.js";
 import { UndoService } from "./undo.service.js";
 import { Resources } from "../../resources.js";
 
@@ -26,6 +27,7 @@ export class MenuBarService {
 
   private readonly menus: MenuService = inject(MenuService);
   private readonly commands: CommandService = inject(CommandService);
+  private readonly presses: PersonPressService = inject(PersonPressService);
   private readonly undo: UndoService = inject(UndoService);
   private opener: ((event: KeyboardEvent) => boolean) | null = null;
 
@@ -78,8 +80,10 @@ export class MenuBarService {
       return;
     }
     const row = this.find(id.split(Resources.menuRowPathSeparator));
-    if (!Object.isNull(row) && row.isEnabled && !this.commands.isHeldByDialog(row.command))
+    if (!Object.isNull(row) && row.isEnabled && !this.commands.isHeldByDialog(row.command)) {
+      this.presses.note(row.owner);
       this.commands.run(row.command, row.commandArguments);
+    }
   }
 
   private rowsOf(path: readonly string[]): JsonValue[] {

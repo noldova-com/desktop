@@ -5999,6 +5999,31 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async pastesOnlyForTheWindowAndModuleThatHoldTheViewAndNeverWhileAnAgentControlsItOrFor5SecondsAfterItsInput(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const paste = (module: string = "browser", view: unknown = "1", sender: IIpcEvent = event): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewPaste", sender, module, view));
+    const pastes = (): number => contents.calls.filter(t => t === "paste").length;
+
+    const strangers = [await paste("notes"), await paste("browser", "9"), await paste("browser", "1", { ...event, senderFrame: null }), pastes()];
+    const own = [await paste(), pastes()];
+    await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+    const controlled = [await paste(), pastes()];
+    await this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+      { method: "Input.dispatchKeyEvent", params: { type: "keyDown", key: "k", code: "KeyK", modifiers: 0 }, timeoutMilliseconds: 1000 });
+    await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", false);
+    electron.webViews.time += 5000;
+    const after = [await paste(), pastes()];
+    electron.webViews.time += 1;
+    const later = [await paste(), pastes()];
+
+    Assert.areEqual("false,false,false,0|true,1|false,1|false,1|true,2", [strangers, own, controlled, after, later].map(t => t.join(",")).join("|"));
+  }
+
+  @TestMethod
   public async offersInspectingOnlyInAViewOpenedToAllowItAndRefusesAChoiceThatIsNoFlag(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");

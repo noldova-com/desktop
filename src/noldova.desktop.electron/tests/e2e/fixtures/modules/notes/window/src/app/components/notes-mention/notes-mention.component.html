@@ -7,5 +7,17 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <div style="position: relative">
-  <textarea data-fixture-field="notes-mention" aria-label="Mention" [nolMentionField]="people"></textarea>
+  <textarea #field data-fixture-field="notes-mention" aria-label="Mention" [nolMentionField]="people"></textarea>
+  <button type="button" data-fixture-action="paste-menu" [nolMenuTriggerFor]="menu">Paste menu</button>
+  <ng-template #menu>
+    <nol-menu>
+      <button nol-menu-item label="Paste here" (triggered)="paste(field)"></button>
+      <button nol-menu-item label="More" [nolMenuTriggerFor]="more"></button>
+    </nol-menu>
+  </ng-template>
+  <ng-template #more>
+    <nol-menu>
+      <button nol-menu-item label="Paste again" (triggered)="paste(field)"></button>
+    </nol-menu>
+  </ng-template>
 </div>

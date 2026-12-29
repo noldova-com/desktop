@@ -257,6 +257,7 @@ describe("TabContentComponent", () => {
     findWindowCommand: () => null,
     keyOf: () => signal(null),
     postNotificationAsync: () => Promise.resolve(new NotificationReference("1")),
+    pasteAsync: () => Promise.resolve(null),
     dismissNotification: () => undefined,
     showMomentaryNotification: () => () => undefined,
     readSetting: () => undefined,

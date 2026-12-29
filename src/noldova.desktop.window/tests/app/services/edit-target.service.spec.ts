@@ -374,6 +374,100 @@ describe("EditTargetService", () => {
     return errors;
   }
 
+  it("keeps where a paste goes while a menu in another document has the focus or a press", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const frame = document.createElement("iframe");
+    page.host.append(frame);
+    const row = frame.contentDocument?.body.appendChild(document.createElement("button"));
+    const targets: (HTMLElement | null)[] = [];
+    for (const selector of [".field", ".guest"]) {
+      page.find(selector, HTMLElement).focus();
+      for (const event of [new FocusEvent("focusin", { bubbles: true }), new MouseEvent("mousedown", { bubbles: true })])
+        document.body.dispatchEvent(Object.defineProperty(event, "target", { value: row }));
+      targets.push(edits.pasteTarget());
+    }
+
+    expect(row).toBeInstanceOf(HTMLElement);
+    expect(targets).toEqual([page.find(".field", HTMLElement), page.find(".guest", HTMLElement)]);
+  });
+
+  it("sends a paste to the field a module gives the focus to while the page isn't focused, which tells no focus", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    elsewhere.focus();
+    const quiet = new AbortController();
+    window.addEventListener("focusin", event => event.stopImmediatePropagation(), { capture: true, signal: quiet.signal });
+    try {
+      field.focus();
+      const whileFocused = edits.pasteTarget();
+      vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      const targets = [edits.pasteTarget(), edits.pasteTarget()];
+
+      expect([whileFocused, ...targets, edits.canRun(EditAction.Paste)]).toEqual([null, field, field, true]);
+    }
+    finally {
+      quiet.abort();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("names the focused editable field or web view as where a paste goes, kept while a menu has the focus, and nothing else", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    const targets = [edits.pasteTarget()];
+    for (const selector of [".field", ".row", ".locked", ".elsewhere", ".guest"]) {
+      page.find(selector, HTMLElement).focus();
+      targets.push(edits.pasteTarget());
+    }
+    field.focus();
+    field.blur();
+    targets.push(edits.pasteTarget());
+    field.focus();
+    field.remove();
+
+    expect([...targets, edits.pasteTarget()]).toEqual([null, field, field, null, null, page.find(".guest", HTMLElement), null, null]);
+  });
+
+  it("sends a paste to the focused field as it can be written to now, though that changed while it had the focus", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    const text = page.host.appendChild(document.createElement("div"));
+    text.tabIndex = 0;
+    const targets: (HTMLElement | null)[] = [];
+    for (const [element, set] of [
+      [field, (t: boolean) => field.readOnly = !t],
+      [text, (t: boolean) => text.contentEditable = String(t)]
+    ] as const) {
+      set(false);
+      element.focus();
+      for (const isWritable of [false, true, false, true]) {
+        set(isWritable);
+        targets.push(edits.pasteTarget());
+      }
+    }
+
+    expect(targets).toEqual([null, field, null, field, null, text, null, text]);
+  });
+
+  it("holds the field with its selection as it is now, or as it was when a menu took the focus, and nothing without a field", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    const places: (readonly [boolean, number | null, number | null])[] = [];
+    const none = edits.holdTarget();
+    field.focus();
+    for (const [end, isInMenu] of [[3, false], [7, true]] as const) {
+      field.focus();
+      field.setSelectionRange(0, end);
+      if (isInMenu)
+        overlay.focus();
+      const held = DomFixture.present(edits.holdTarget());
+      field.setSelectionRange(1, 1);
+      places.push([await edits.runInFieldAsync(held, () => Promise.resolve(true)), field.selectionStart, field.selectionEnd]);
+    }
+
+    expect([none, places]).toEqual([null, [[true, 0, 3], [true, 0, 7]]]);
+  });
+
   it("follows a focus change made inside a template update without writing a signal inside it", () => {
     const edits = TestBed.inject(EditTargetService);
     page.find(".field", HTMLInputElement).focus();
