@@ -2929,6 +2929,19 @@ describe("WindowPartHostService", () => {
       expect([onButton, inOther, await pasteAsync()]).toEqual([[paste, []], [paste, []], [null, ["Paste"]]]);
     });
 
+    it("goes into the field that had the focus as it asked, though a closing menu gives the focus to its button at once, and is refused when that field is gone", async () => {
+      const answers: unknown[] = [];
+      for (const leave of [() => buttonOf("notes").focus(), () => field.remove()]) {
+        await userEvent.click(buttonOf("notes"));
+        field.focus();
+        const pasted = pasteAsync();
+        leave();
+        answers.push(await pasted, document.activeElement === field);
+      }
+
+      expect(answers).toEqual([[null, ["Paste"]], true, [paste, []], false]);
+    });
+
     it("goes into its focused web view through the main process, and is refused when that refuses, as while an agent controls the view", async () => {
       const guest = buttonOf("notes").parentElement?.appendChild(document.createElement("webview"));
       guest?.setAttribute("tabindex", "0");

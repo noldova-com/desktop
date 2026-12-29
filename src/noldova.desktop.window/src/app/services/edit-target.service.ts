@@ -107,9 +107,9 @@ export class EditTargetService {
     }
   }
 
-  public async restoreAsync(): Promise<boolean> {
+  public async restoreAsync(held: EditTarget | null = null): Promise<boolean> {
     await Promise.resolve();
-    const target = this.targetValue();
+    const target = held ?? this.targetValue();
     if (Object.isNull(target) || !target.element.isConnected)
       return false;
     target.restore(this.document);
