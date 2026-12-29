@@ -2137,7 +2137,7 @@ describe("WindowPartHostService", () => {
     expect(log).toEqual(["activate notes", "deactivate notes"]);
   });
 
-  it("groups documents a part opens while it starts, and ones asked for before the saved layout is read, after they open", async () => {
+  it("groups documents a part opens while it starts, and ones asked for before the saved layout is read, after the ones opened before the request and without one opened after it", async () => {
     const part = new WindowPartFixture("notes", log, t => {
       t.registerDocument(new DocumentContribution("notes.note", load));
       ["1", "2", "3"].forEach(u => t.openDocument("notes.note", u, `Note ${u}`));
@@ -2148,15 +2148,22 @@ describe("WindowPartHostService", () => {
     vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockReturnValue(new Promise(resolve => read = resolve));
     await vi.waitFor(() => expect(host.generation()).toBe(1));
     host.openDocument("notes", "notes.note", "4", new DocumentHeading("Note 4"), false);
-    host.openTabGroup("notes", "notes.note", { name: "Home", color: "Blue", instances: ["2", "4"] });
+    host.openTabGroup("notes", "notes.note", { name: "Home", color: "Blue", instances: ["2", "4", "5"] });
+    host.openTabGroup("notes", "notes.note", { name: "Early", color: "Teal", instances: ["5"] });
+    host.openDocument("notes", "notes.note", "5", new DocumentHeading("Note 5"), false);
     read(null);
-    await vi.waitFor(() => expect(layout.tabSets().sets).toHaveLength(2));
+    await vi.waitFor(() => expect(layout.layout().isOpen(new DocumentTab("notes.note", "5"))).toBe(true));
+    const started = layout.tabSets().sets.map(t => [t.name, t.keys]);
     host.openTabGroup("notes", "notes.note", { name: "Work", color: "Green", instances: ["4"] });
 
     expect(layout.tabSets().sets.map(t => [t.name, t.color, t.keys])).toEqual([
       ["Trip", "Red", [new DocumentTab("notes.note", "1").key, new DocumentTab("notes.note", "3").key]],
       ["Home", "Blue", [new DocumentTab("notes.note", "2").key]],
       ["Work", "Green", [new DocumentTab("notes.note", "4").key]]
+    ]);
+    expect(started).toEqual([
+      ["Trip", [new DocumentTab("notes.note", "1").key, new DocumentTab("notes.note", "3").key]],
+      ["Home", [new DocumentTab("notes.note", "2").key, new DocumentTab("notes.note", "4").key]]
     ]);
     expect(errors).toEqual([]);
   });

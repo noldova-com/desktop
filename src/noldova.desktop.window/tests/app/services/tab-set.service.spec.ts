@@ -13,11 +13,13 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonObject } from "@noldova/context.json";
 
 import { TabSetColor } from "../../../src/app/enums/tab-set-color";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import type { IKeptTabGroup } from "../../../src/app/interfaces/i-kept-tab-group";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
+import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { Tab } from "../../../src/app/models/layout/tab";
 import type { TabSet } from "../../../src/app/models/layout/tab-set";
 import { ShellViews } from "../../../src/app/models/shell-views";
@@ -278,6 +280,31 @@ describe("TabSetService", () => {
 
     expect(service.sets().sets.map(t => [t.name, t.color, t.keys])).toEqual([["Trip", TabSetColor.Orange, [plan.key, list.key]], ["Home", TabSetColor.Green, [todo.key]]]);
   });
+
+  for (const canClose of [true, false])
+    it(`goes by the answer to a close that a tab of another pane waits for as a module's group brings it over, and asks once: ${canClose ? "closes it" : "keeps it"}`, async () => {
+      await startAsync();
+      layout.place(list, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+      const pane = layout.layout().groupOf(plan)?.id;
+      const asked: string[] = [];
+      const settled: string[] = [];
+      let answer: (canClose: boolean) => void = () => undefined;
+      const checks = TestBed.inject(CloseCheckService);
+      checks.register("notes.note", t => {
+        asked.push(t);
+        return new Promise(resolve => answer = resolve);
+      });
+      checks.close([list], () => settled.push("first"));
+      service.open("notes.note", { name: "Trip", color: "Red", instances: ["plan", "list"] });
+      const gathered = layout.layout().groupOf(list)?.id;
+      checks.close([note("list")], () => settled.push("second"));
+      const waiting = [...asked];
+      answer(canClose);
+      await vi.waitFor(() => expect(settled).toHaveLength(2));
+
+      expect([gathered === pane, waiting, asked]).toEqual([true, ["list"], ["list"]]);
+      expect([layout.layout().isOpen(list), only().keys]).toEqual([!canClose, canClose ? [plan.key] : [plan.key, list.key]]);
+    });
 
   it("lists the rows modules add to a group's menu for its last tab, and none for a group that is gone", async () => {
     await startAsync();
