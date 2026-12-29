@@ -110,6 +110,21 @@ test.describe("developer tools", () => {
     expect(await tools.countAsync()).toBe(1);
     expect(await tools.readTitlesAsync()).toHaveLength(1);
 
+    expect(await tools.dockAsync(id, "Right")).toBe(true);
+    await expectPlaceAsync();
+    const before = await area.boundingBox();
+    expect(before).not.toBeNull();
+    if (!Object.isNull(before)) {
+      const y = before.y + before.height / 2;
+      await window.mouse.move(before.x + 1, y);
+      await window.mouse.down();
+      await window.mouse.move(before.x - 59, y);
+      await window.mouse.move(before.x - 79, y);
+      await window.mouse.up();
+      await expect.poll(async () => Math.round((await area.boundingBox())?.width ?? 0), "a quick drag of the edge over the page").toBe(Math.round(before.width + 80));
+      await expectPlaceAsync();
+    }
+
     await window.evaluate(() => {
       const backdrop = document.createElement("div");
       backdrop.className = "cdk-overlay-backdrop";

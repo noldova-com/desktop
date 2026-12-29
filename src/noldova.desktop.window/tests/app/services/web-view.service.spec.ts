@@ -569,6 +569,24 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["attach notes 1 7", "attach notes 1 9", "attach notes 1 10", "attach notes 1 11", "close notes 1 keeping its session"]);
   });
 
+  it.each(["pointerup", "pointercancel", "lostpointercapture"])("lets a press on a part's edge pass over every view until %s, and no other press", async end => {
+    const handle = await openAsync();
+    const edge = document.createElement("div");
+    edge.setAttribute("role", "separator");
+    edge.tabIndex = 0;
+    const line = document.createElement("span");
+    edge.append(line);
+    document.body.append(edge);
+    const seen: string[] = [];
+    for (const [target, type] of [[document.body, "pointerdown"], [line, "pointerdown"], [line, "pointermove"], [line, end]] as const) {
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, buttons: 1 }));
+      seen.push(getComputedStyle(handle.guest).pointerEvents);
+    }
+    edge.remove();
+
+    expect(seen).toEqual(["auto", "none", "none", "auto"]);
+  });
+
   it("lets a tab drag pass over every view and gives the views the pointer back when it ends", async () => {
     const first = await openAsync();
     first.mount(host);
