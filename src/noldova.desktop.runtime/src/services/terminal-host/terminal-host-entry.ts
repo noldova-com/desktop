@@ -17,6 +17,7 @@ import type { IRuntimePeerCheck } from "../../interfaces/i-runtime-peer-check.js
 import { TerminalHostOptions } from "../../models/terminal-host-options.js";
 import { Resources } from "../../resources.js";
 import { OutputGuard } from "../diagnostics/output-guard.js";
+import { ExitGuard } from "../lifetime/exit-guard.js";
 import { RuntimePeerCheck } from "./runtime-peer-check.js";
 import { TerminalHost } from "./terminal-host.js";
 
@@ -77,4 +78,4 @@ export class TerminalHostEntry {
 
 if (import.meta.main)
   void TerminalHostEntry.settleAsync(TerminalHostEntry.runAsync(process.argv.slice(Resources.entryArgumentsStart), process.platform, process.env, process, process.stderr),
-    process.stderr, process);
+    process.stderr, process).then(() => ExitGuard.start(process, Resources.exitLimit, Resources.terminalHostRole));

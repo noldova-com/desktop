@@ -93,7 +93,7 @@ export class TerminalHost implements IIdleParticipant {
       return;
     this.isStopping = true;
     this.idle[Symbol.dispose]();
-    void this.stopAsync().finally(() => this.stopped.resolve());
+    void this.terminals.endAllAsync().then(() => this.stopAsync()).finally(() => this.stopped.resolve());
   }
 
   public waitForStopAsync(): Promise<void> {

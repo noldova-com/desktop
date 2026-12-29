@@ -465,6 +465,45 @@ export class HeldTerminalsTests {
     Assert.areEqual(0, terminals.count);
   }
 
+  @TestMethod
+  public async startsNothingMoreOnceItEndsAllAndReleasesTheCopyOfAStartUnderWay(): Promise<void> {
+    const copies = new FakeCopies();
+    const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
+
+    const underWay = Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+    await terminals.endAllAsync();
+    const late = await Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+
+    for (const refused of [await underWay, late]) {
+      Assert.areEqual(FailureCode.Unavailable, refused.failure.code);
+      Assert.areEqual("The terminal host is stopping, so it starts no pseudo-terminal.", refused.failure.message);
+    }
+    Assert.areEqual(0, copies.spawned.length);
+    Assert.areEqual("acquire notes file:///modules/notes/node-pty/lib/index.js|release /copies/notes", copies.calls.join("|"));
+    Assert.areEqual(0, terminals.count);
+  }
+
+  @TestMethod
+  public async endsATerminalWhoseProcessHasNoIdYetOnceItHasOne(): Promise<void> {
+    const copies = new FakeCopies();
+    copies.handle = new FakeHandle(0);
+    const terminals = new HeldTerminals(copies, "win32", () => true, () => undefined, HeldTerminalEnderFixture.create());
+    const starting = terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    await HeldTerminalsTests.untilWaitingAsync(copies.handle);
+
+    const ending = terminals.endAllAsync();
+    const callsBefore = copies.handle.calls.length;
+    copies.handle.pid = 7;
+    copies.handle.emit("ready");
+    const processId = await starting;
+    await ending;
+
+    Assert.areEqual(0, callsBefore);
+    Assert.areEqual(7, processId);
+    Assert.isTrue(copies.handle.calls.includes("kill default"), copies.handle.calls.join(","));
+    Assert.areEqual(0, terminals.count);
+  }
+
   private static start(commandArguments: readonly string[], commandLine: string | null = null, key: string = "shell-1"): HeldTerminalStart {
     return new HeldTerminalStart(new HeldTerminalName("notes", key), "file:///modules/notes/node-pty/lib/index.js", "/bin/bash", commandArguments, commandLine,
       80, 24, "/home", { TERM: "xterm" }, false);

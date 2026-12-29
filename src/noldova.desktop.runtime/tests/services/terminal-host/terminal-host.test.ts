@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { existsSync, watch } from "node:fs";
+import { existsSync, readFileSync, watch } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -40,20 +40,31 @@ import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js
 import { CoverageEnvironmentFixture } from "../../fixtures/coverage-environment.fixture.js";
 import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
 import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
+import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
+import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
 export class TerminalHostTests {
   private static readonly ANY_RUNTIME: IRuntimePeerCheck = new AnsweringPeerCheckFixture(true);
-  private static readonly END_CLIENT: string = [
+  private static readonly REQUEST_CLIENT: string = [
     "const socket = require(\"node:net\").connect(JSON.parse(process.argv[1]));",
     "let isSent = false;",
     "socket.setEncoding(\"utf8\");",
     "socket.on(\"connect\", () => socket.write(process.argv[2]));",
-    "socket.on(\"data\", chunk => { process.stdout.write(chunk); if (!isSent) { isSent = true; socket.write(process.argv[3]); } });",
+    "let text = \"\";",
+    "socket.on(\"data\", chunk => { process.stdout.write(chunk); text += chunk; if (!isSent) { isSent = true; socket.write(process.argv[3]); }",
+    "  if (text.split(\"\\n\").length > 2) socket.end(); });",
     "socket.on(\"error\", () => undefined);"
   ].join(" ");
+  private static readonly OUTLIVE: string = `
+    process.on("SIGHUP", () => undefined);
+    require("node:fs").writeFileSync("started.txt", "launched=" + process.ppid + " " + process.pid + "; started=" + process.pid + ".");
+    setInterval(() => process.uptime() > 60 && process.exit(), 1000);`;
+  private static readonly LAUNCHER: string = `
+    require("node:child_process").spawn(process.execPath, ["outlive.cjs"], { stdio: "inherit" });
+    setInterval(() => process.uptime() > 60 && process.exit(), 1000);`;
   private static readonly FAKE_LIBRARY: string = [
     "exports.spawn = () => {",
     "  let ended = () => undefined;",
@@ -197,7 +208,7 @@ export class TerminalHostTests {
       const refused = await Assert.throwsAsync(() => RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime",
         new ClientListenerFixture(), new ClientSettings()), ConnectionRefusedException);
       await reported;
-      await TerminalHostTests.endInNodeModeAsync(discovery, environment);
+      await TerminalHostTests.requestInNodeModeAsync(discovery, environment, HeldTerminalMethods.end, null);
       const [code] = await closed;
 
       Assert.areEqual("Only the runtime of the same person and app may connect to the terminal host.", refused.message);
@@ -237,6 +248,48 @@ export class TerminalHostTests {
     Assert.isFalse(isIdleWhileHeld);
   }
 
+  @TestMethod
+  public async leavesNoShellAndNoProgramRunningWhenItsOwnProcessIsAskedToEnd(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    await writeFile(path.join(folder.path, "outlive.cjs"), TerminalHostTests.OUTLIVE);
+    await writeFile(path.join(folder.path, "launcher.cjs"), TerminalHostTests.LAUNCHER);
+    const environment = CoverageEnvironmentFixture.forChild(process.env);
+    const child = spawn(process.execPath, [TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "60000"], {
+      env: environment,
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true
+    });
+    const closed = once(child, "close");
+    let log = String.empty;
+    child.stderr.setEncoding("utf8").on("data", (t: string) => {
+      log += t;
+    });
+    const started = path.join(folder.path, "started.txt");
+    const read = (): string => existsSync(started) ? readFileSync(started, "utf8") : String.empty;
+    try {
+      const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, Number(child.pid));
+      const shellEnvironment = Object.fromEntries(Object.entries(process.env).flatMap(([t, u]) => Object.isUndefined(u) ? [] : [[t, u]]));
+      await TerminalHostTests.requestInNodeModeAsync(discovery, environment, HeldTerminalMethods.start, new HeldTerminalStart(new HeldTerminalName("notes", "shell-1"),
+        import.meta.resolve("node-pty"), process.execPath, ["launcher.cjs"], null, 80, 24, folder.path, shellEnvironment, false).toJson());
+      await ProcessSupervisorFixture.waitForAsync(() => /started=\d+\./u.test(read()), () => log, 10_000);
+      const [shell, program] = ProgramFixture.readLaunched(read());
+
+      child.kill("SIGTERM");
+      const [code] = await closed;
+
+      Assert.areEqual(process.platform === "win32" ? null : 0, code, log);
+      Assert.isTrue(await ProgramFixture.waitForEndAsync(shell, Number.POSITIVE_INFINITY), `The shell still runs. ${log}`);
+      Assert.isTrue(await ProgramFixture.waitForEndAsync(program, Number.POSITIVE_INFINITY), `The program outlived its terminal. ${log}`);
+      Assert.areEqual(process.platform === "win32", existsSync(dataDirectory.terminalHostFile));
+    }
+    finally {
+      if (Object.isNull(child.exitCode))
+        child.kill();
+      await ProgramFixture.endLaunchedAsync(read());
+    }
+  }
+
   private static async callAsync(host: TerminalHost, method: QualifiedName, payload: JsonValue): Promise<JsonValue> {
     const handler = host.methods.find(method);
     if (Object.isUndefined(handler))
@@ -263,12 +316,13 @@ export class TerminalHostTests {
     });
   }
 
-  private static async endInNodeModeAsync(discovery: RuntimeDiscovery, environment: Record<string, string | undefined>): Promise<void> {
+  private static async requestInNodeModeAsync(discovery: RuntimeDiscovery, environment: Record<string, string | undefined>, method: QualifiedName,
+    payload: JsonValue): Promise<void> {
     const endpoint = Endpoint.parse(discovery.endpoint);
     const address = Object.isNull(endpoint.path) ? { port: endpoint.port, host: "127.0.0.1" } : { path: endpoint.path };
     const handshake = `${new Handshake("runtime:0", RuntimeBuild.identity, discovery.token, "runtime").toText()}\n`;
-    const request = `${new Request("runtime:1", HeldTerminalMethods.end, null).toText()}\n`;
-    const client = spawn(process.execPath, ["-e", TerminalHostTests.END_CLIENT, JSON.stringify(address), handshake, request], {
+    const request = `${new Request("runtime:1", method, payload).toText()}\n`;
+    const client = spawn(process.execPath, ["-e", TerminalHostTests.REQUEST_CLIENT, JSON.stringify(address), handshake, request], {
       env: { ...environment, ELECTRON_RUN_AS_NODE: "1" },
       stdio: ["ignore", "pipe", "ignore"],
       windowsHide: true

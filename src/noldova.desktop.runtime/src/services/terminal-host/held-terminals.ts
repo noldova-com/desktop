@@ -38,10 +38,11 @@ export class HeldTerminals {
   private readonly send: (event: Event, connection: number) => boolean;
   private readonly changed: () => void;
   private readonly terminals: Map<string, Map<string, HeldTerminal>> = new Map();
-  private readonly starting: Set<string> = new Set();
+  private readonly starting: Map<string, PromiseWithResolvers<void>> = new Map();
   private readonly ending: Set<HeldTerminal> = new Set();
   private readonly ends: Set<Promise<readonly HeldTerminal[]>> = new Set();
   private readonly ender: HeldTerminalEnder;
+  private isEnded: boolean = false;
 
   public constructor(copies: ILibraryCopies, platform: string, send: (event: Event, connection: number) => boolean, changed: () => void,
     ender: HeldTerminalEnder) {
@@ -74,16 +75,19 @@ export class HeldTerminals {
   }
 
   public async startAsync(start: HeldTerminalStart, connection: number): Promise<number> {
+    this.requireNotEnded();
     const name = start.name;
     const reserved = HeldTerminals.formatReservation(name);
     if (this.starting.has(reserved) || this.terminals.get(name.moduleId)?.has(name.key) === true)
       throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.formatHeldTerminalKeyTaken(name.key)));
-    this.starting.add(reserved);
+    const started = Promise.withResolvers<void>();
+    this.starting.set(reserved, started);
     try {
       const copy = await this.copies.acquireAsync(name.moduleId, start.libraryUrl);
       const requested = this.ender.now();
       let handle: IPseudoTerminalHandle;
       try {
+        this.requireNotEnded();
         handle = copy.library.spawn(start.file, start.commandLine ?? [...start.arguments], {
           name: Resources.terminalName,
           cols: start.columns,
@@ -96,6 +100,8 @@ export class HeldTerminals {
       }
       catch (error) {
         await this.copies.releaseAsync(copy.folder);
+        if (error instanceof MethodFailureException)
+          throw error;
         throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.formatHeldTerminalNotStarted(inspect(error))));
       }
       const terminal = new HeldTerminal(name, start.file, handle, start.columns, start.rows, copy.folder, this.platform, connection, new Date(), this.send);
@@ -106,11 +112,14 @@ export class HeldTerminals {
     }
     finally {
       this.starting.delete(reserved);
+      started.resolve();
       this.changed();
     }
   }
 
   public async endAllAsync(): Promise<void> {
+    this.isEnded = true;
+    await Promise.all([...this.starting.values()].map(t => t.promise));
     const terminals = [...this.terminals.values()].flatMap(t => [...t.values()]);
     this.terminals.clear();
     void this.endAsync(terminals);
@@ -123,6 +132,11 @@ export class HeldTerminals {
 
   public attach(name: HeldTerminalName, connection: number): HeldTerminalAttachment {
     return this.find(name).attach(connection);
+  }
+
+  private requireNotEnded(): void {
+    if (this.isEnded)
+      throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.terminalHostStopping));
   }
 
   private hold(terminal: HeldTerminal): void {
