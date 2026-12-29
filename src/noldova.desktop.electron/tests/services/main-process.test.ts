@@ -144,6 +144,18 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async loadsAWindowAgainAsItsLoadEndsWhenOneOfItsPageFilesWasRefused(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()));
+    const { webContents } = MainProcessStartFixture.firstWindow(electron);
+
+    await electron.windowSession.protocol.serveAsync("desktop-window://app/missing.css");
+    webContents.stopLoading();
+    await Condition.waitAsync(() => webContents.calls.includes("reload"));
+
+    Assert.areEqual(1, webContents.calls.filter(t => t === "reload").length);
+  }
+
+  @TestMethod
   public async writesTheLinesStillWaitingForItsLogBeforeItQuits(): Promise<void> {
     await MainProcessTests.withDataAsync(async (data, launcher, electron) => {
       const file = join(data, "logs", "main.log");

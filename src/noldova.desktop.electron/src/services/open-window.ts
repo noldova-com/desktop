@@ -38,7 +38,8 @@ export class OpenWindow implements IQuitPrompt {
   private hasPagePainted: boolean = false;
   private isSettled: boolean = false;
   private isReady: boolean = false;
-  private isBlankChecked: boolean = false;
+  private isLoadedAgainOnce: boolean = false;
+  private isLoadJudged: boolean = false;
   private isInFrontValue: boolean = false;
   private settleTimer: NodeJS.Timeout | undefined;
   private paintTimer: NodeJS.Timeout | undefined;
@@ -91,7 +92,7 @@ export class OpenWindow implements IQuitPrompt {
         event.preventDefault();
     });
     window.webContents.on(Resources.renderProcessGoneEvent, () => {
-      this.isBlankChecked = true;
+      this.isLoadedAgainOnce = true;
       this.leavePage();
     });
     window.webContents.on(Resources.didStartNavigationEvent, t => {
@@ -158,6 +159,11 @@ export class OpenWindow implements IQuitPrompt {
 
   public whenPagePaintedAsync(): Promise<boolean> {
     return this.pagePainted.promise;
+  }
+
+  public watchPageFiles(countRefused: () => number): void {
+    const before = countRefused();
+    this.window.webContents.on(Resources.didStopLoadingEvent, () => void this.loadIncompleteAgainAsync(countRefused() > before));
   }
 
   public showUnpaintedWithin(milliseconds: number): void {
@@ -274,11 +280,24 @@ export class OpenWindow implements IQuitPrompt {
       void this.loadBlankAgainAsync(milliseconds);
   }
 
+  private async loadIncompleteAgainAsync(isRefused: boolean): Promise<void> {
+    const contents = this.window.webContents;
+    if (this.isLoadJudged || this.window.isDestroyed() || contents.isCrashed())
+      return;
+    this.isLoadJudged = true;
+    const isIncomplete = isRefused || await contents.executeJavaScript(Resources.lostStyleSheetScript).catch(() => false) === true;
+    if (!isIncomplete || this.isLoadedAgainOnce || this.window.isDestroyed())
+      return;
+    this.isLoadedAgainOnce = true;
+    this.log.write(Resources.formatIncompletePageLoadedAgain((Date.now() - this.openedAt) / Resources.millisecondsPerSecond));
+    contents.reload();
+  }
+
   private async loadBlankAgainAsync(milliseconds: number): Promise<void> {
     const contents = this.window.webContents;
-    if (this.isBlankChecked || this.hasPagePainted || this.window.isDestroyed() || contents.isCrashed())
+    if (this.isLoadedAgainOnce || this.hasPagePainted || this.window.isDestroyed() || contents.isCrashed())
       return;
-    this.isBlankChecked = true;
+    this.isLoadedAgainOnce = true;
     const isBlank = await contents.executeJavaScript(Resources.blankPageScript).catch(() => false);
     if (isBlank !== true || this.hasPagePainted || this.window.isDestroyed())
       return;

@@ -127,6 +127,7 @@ export class MainProcess {
   private readonly windows: WindowRegistry;
   private readonly phase: MainProcessPhase;
   private readonly device: KnownDevice;
+  private readonly pages: WindowPageServer;
   private readonly factory: WindowFactory;
   private readonly appearance: AppearanceKeeper;
   private readonly notifier: SystemNotifier;
@@ -170,7 +171,8 @@ export class MainProcess {
     this.windows = new WindowRegistry(policy);
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
-    this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.writeKept(t)),
+    this.pages = new WindowPageServer(settings.windowFolder, t => log.writeKept(t));
+    this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, this.pages,
       t => log.writeKept(t), options.timeline.isOn);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, options.theme, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
@@ -838,6 +840,7 @@ export class MainProcess {
       open.settleWithin(Resources.connectingShowLimit);
     else
       open.settle();
+    open.watchPageFiles(() => this.pages.refused);
     open.showUnpaintedWithin(Resources.paintShowLimit);
     void this.placement.prepareAsync(open);
     return open;

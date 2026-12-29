@@ -66,6 +66,20 @@ export class WindowPageServerTests {
   }
 
   @TestMethod
+  public countsTheRequestsItRefuses(): Promise<void> {
+    return WindowPageServerTests.runAsync(async t => {
+      const server = new WindowPageServer(t.folder, line => t.logs.push(line));
+
+      await server.serveAsync(new Request("desktop-window://app/index.html"));
+      const before = server.refused;
+      await server.serveAsync(new Request("desktop-window://app/missing.css"));
+      await server.serveAsync(new Request("desktop-window://other/index.html"));
+
+      Assert.areEqual("0,2,2", [before, server.refused, t.logs.length].join(","));
+    });
+  }
+
+  @TestMethod
   public servesAFileWhoseNameIsEncoded(): Promise<void> {
     return WindowPageServerTests.runAsync(async t => {
       await writeFile(path.join(t.folder, "a page.html"), WindowPageServerTests.PAGE);

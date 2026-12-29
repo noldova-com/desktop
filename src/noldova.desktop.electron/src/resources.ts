@@ -2288,6 +2288,7 @@ export class Resources {
   public static readonly boundsSaveDelay: number = 500;
   public static readonly connectingShowLimit: number = 2_000;
   public static readonly paintShowLimit: number = 10_000;
+  public static readonly lostStyleSheetScript: string = "[...document.querySelectorAll(\"link[rel~=stylesheet]\")].some(t => !t.disabled && t.sheet === null)";
   public static readonly blankPageScript: string = "document.querySelector(\"nol-window\")?.hasChildNodes() !== true";
   public static readonly logLineSeparator: string = "\n";
   public static readonly moduleIdPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -5039,6 +5040,10 @@ export class Resources {
 
   public static formatBlankPageLoadedAgain(seconds: number): string {
     return `The window's page loaded but its app did not start, so the window loads it again, ${seconds} s after it opened.`;
+  }
+
+  public static formatIncompletePageLoadedAgain(seconds: number): string {
+    return `The window's page loaded without one of its files, so the window loads it again, ${seconds} s after it opened.`;
   }
 
   public static formatPageStillUnpainted(seconds: number): string {

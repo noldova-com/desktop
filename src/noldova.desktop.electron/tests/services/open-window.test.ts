@@ -456,6 +456,80 @@ export class OpenWindowTests {
   }
 
   @TestMethod
+  @TestData("one of its files was refused")
+  @TestData("its style sheet didn't load")
+  public async loadsAPageAgainOnceAsItsLoadEndsWhen(state: string): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    window.webContents.script = () => Promise.resolve(state === "its style sheet didn't load");
+    const log = new FakeMainProcessLog();
+    let refused = 3;
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    try {
+      const open = new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32");
+      open.watchPageFiles(() => refused);
+      open.showUnpaintedWithin(10_000);
+      if (state === "one of its files was refused")
+        refused += 1;
+
+      mock.timers.tick(500);
+      for (let ended = 0; ended < 2; ended += 1) {
+        window.webContents.stopLoading();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      const atEnd = window.webContents.calls.join(",");
+      window.webContents.script = () => Promise.resolve(true);
+      mock.timers.tick(20_000);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      Assert.areEqual("reload|reload", `${atEnd}|${window.webContents.calls.join(",")}`);
+      Assert.areEqual([
+        "The window's page loaded without one of its files, so the window loads it again, 0.5 s after it opened.",
+        "The window was shown before it was painted, 10 s after it opened, because its page loaded but did not report its first paint."
+      ].join("\n"), log.lines.join("\n"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("it has all its files")
+  @TestData("it can't be asked")
+  @TestData("it crashed")
+  @TestData("its window closed")
+  @TestData("its window closed while asked")
+  @TestData("it loaded whole before a later load")
+  public async leavesALoadedPageAsItIsWhen(state: string): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const log = new FakeMainProcessLog();
+    const { webContents } = window;
+    webContents.crashed = state === "it crashed";
+    webContents.script = () => {
+      if (state === "its window closed while asked")
+        window.destroy();
+      return state === "it can't be asked" ? Promise.reject(new Error("The page is gone.")) : Promise.resolve(state === "its window closed while asked");
+    };
+    new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32").watchPageFiles(() => 0);
+    if (state === "its window closed")
+      window.destroy();
+
+    webContents.stopLoading();
+    if (state === "it loaded whole before a later load") {
+      webContents.script = () => Promise.resolve(true);
+      webContents.stopLoading();
+    }
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    Assert.areEqual(["it crashed", "its window closed"].includes(state) ? 0 : 1, webContents.ran.length);
+    Assert.areEqual("|", `${webContents.calls.join(",")}|${log.lines.join(",")}`);
+  }
+
+  @TestMethod
   public async loadsABlankPageThatStillLoadedAtTheLimitAgainOnceItsLoadEnds(): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
     window.webContents.script = () => Promise.resolve(true);
