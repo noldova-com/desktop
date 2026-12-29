@@ -152,6 +152,10 @@ describe("The document tabs in a panel", () => {
     return DomFixture.all(root, "nol-tab-list nol-tab").map(t => t.dataset["tabKey"]);
   }
 
+  function shownInList(): number {
+    return DomFixture.all(root, "nol-tab-list nol-tab").filter(t => t.checkVisibility({ visibilityProperty: true })).length;
+  }
+
   function pixels(rem: number): number {
     return AppearanceFixture.toPixels(rem);
   }
@@ -341,6 +345,113 @@ describe("The document tabs in a panel", () => {
 
     expect([layout.layout().isOpen(ShellViews.tabsTab), listed().length, root.querySelectorAll("nol-window-row nol-tab").length]).toEqual([true, 0, 2]);
   });
+
+  for (const isSaved of [true, false])
+    it(`shows the tabs in the row while another view covers them in a maximized panel ${isSaved ? "a saved layout opens with" : "the person maximized"}, and shows the page of the one that is pressed`, async () => {
+      const covered = inPanel(notes(2)).openView(files, registry).activate(files);
+      await renderAsync(isSaved ? covered.toggleMaximized(DockSide.Left) : inPanel(notes(2)).openView(files, registry).activate(ShellViews.tabsTab).toggleMaximized(DockSide.Left));
+      const before = listed().length;
+      layout.activate(files);
+      await settleAsync();
+      const tabs = DomFixture.all(root, "nol-window-row nol-tab");
+      const [row, first] = [DomFixture.one(root, "nol-window-row").getBoundingClientRect(), tabs[0]?.getBoundingClientRect()];
+      const maximized = [before, shownInList(), layout.layout().maximizedSide, tabs.map(t => t.dataset["tabKey"])];
+      DomFixture.tabOf(root, note("note 0")).click();
+      await settleAsync();
+
+      expect(maximized).toEqual([isSaved ? 0 : 2, 0, DockSide.Left, [note("note 0").key, note("note 1").key]]);
+      expect([(first?.width ?? 0) > 0, (first?.left ?? -1) >= row.left - 0.5, (first?.right ?? Number.NaN) <= row.right + 0.5]).toEqual([true, true, true]);
+      expect([layout.layout().maximizedSide, layout.layout().documents.active, root.querySelectorAll("nol-window-row nol-tab").length]).toEqual([null, note("note 0"), 2]);
+    });
+
+  it("shows the tabs of both sides of a split page in the row while another view covers them in a maximized panel", async () => {
+    const opened = notes(3);
+    const split = opened.splitGroup(note("note 2"), opened.documents.id, PanelEdge.Right);
+    await renderAsync(inPanel(split).openView(files, registry).activate(files).toggleMaximized(DockSide.Left));
+
+    expect(DomFixture.all(root, "nol-window-row .nol-window-row-segment").map(t => DomFixture.all(t, "nol-tab").map(u => u.dataset["tabKey"])))
+      .toEqual([[note("note 0").key, note("note 1").key], [note("note 2").key]]);
+  });
+
+  it("moves the focus along the tabs of a lower page, which keep their own row, once another view covered the panel that listed them", async () => {
+    const opened = notes(3);
+    const split = opened.splitGroup(note("note 2"), opened.documents.id, PanelEdge.Bottom);
+    await renderAsync(inPanel(split.moveTab(note("note 1"), split.groupOf(note("note 2"))?.id ?? -1, 0)).openView(files, registry).activate(ShellViews.tabsTab));
+    const before = shownInList();
+    layout.activate(files);
+    await settleAsync();
+    const strip = DomFixture.one(root, `nol-tab-group[data-group="${layout.layout().groupOf(note("note 1"))?.id ?? -1}"] [role=tablist]`);
+    const focused: (string | undefined)[] = [];
+    for (const key of ["End", "Home"]) {
+      strip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      await settleAsync();
+      focused.push(document.activeElement?.closest<HTMLElement>("nol-tab")?.dataset["tabKey"]);
+    }
+
+    expect([before, shownInList()]).toEqual([3, 0]);
+    expect(focused).toEqual([note("note 2").key, note("note 1").key]);
+  });
+
+  it("lists the tabs once, in the strip or in the panel, as the person folds the panel and opens it again", async () => {
+    await renderAsync(inPanel(notes(3)));
+    const seen = [listed().length];
+    for (let round = 0; round < 2; round++) {
+      layout.toggleDock(DockSide.Left);
+      await settleAsync();
+      seen.push(listed().length);
+    }
+
+    expect(seen).toEqual([3, 3, 3]);
+  });
+
+  it("keeps the page's part marked as the one that is shown while a view in a dock has the focus", async () => {
+    await renderAsync(inPanel(notes(2)).openView(search, registry));
+    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
+    await settleAsync();
+
+    expect(layout.currentGroup().has(search)).toBe(true);
+    expect(DomFixture.one(root, "nol-tab-list .nol-tab-group-list").classList.contains("nol-tab-group-list-quiet")).toBe(false);
+  });
+
+  for (const isFolded of [false, true])
+    it(`brings the selected tab back in sight on Home, on End and when it moves, and leaves the list where it was scrolled when another tab closes, in the ${isFolded ? "folded" : "open"} panel`, async () => {
+      const initial = inPanel(notes(40).activate(note("note 0")));
+      await renderAsync(isFolded ? initial.toggleDock(DockSide.Left) : initial, "win32", "Panel", ThemeMode.Light, 400);
+      const list = DomFixture.one(root, "nol-tab-list");
+      const isInSight = (name: string): boolean => {
+        const [tab, frame] = [DomFixture.tabOf(root, note(name)).getBoundingClientRect(), list.getBoundingClientRect()];
+        return tab.top >= frame.top - 0.5 && tab.bottom <= frame.bottom + 0.5;
+      };
+      const scrollAsync = async (top: number): Promise<void> => {
+        list.scrollTop = top;
+        await settleAsync();
+      };
+      const pressAsync = async (key: string): Promise<void> => {
+        DomFixture.one(root, "nol-tab-list [role=tablist]").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        await settleAsync();
+      };
+      const seen: boolean[] = [];
+      await scrollAsync(10000);
+      seen.push(isInSight("note 0"));
+      await pressAsync("a");
+      seen.push(isInSight("note 0"));
+      await pressAsync("Home");
+      seen.push(isInSight("note 0"));
+      await pressAsync("End");
+      await scrollAsync(0);
+      seen.push(isInSight("note 39"));
+      await pressAsync("End");
+      seen.push(isInSight("note 39"));
+      await scrollAsync(0);
+      layout.close(note("note 1"));
+      await settleAsync();
+      seen.push(isInSight("note 39"));
+      layout.moveTab(note("note 39"), layout.layout().documents.id, 30, true);
+      await settleAsync();
+      seen.push(isInSight("note 39"));
+
+      expect(seen).toEqual([false, false, true, false, true, false, true]);
+    });
 
   it("keeps the window's row a row of its own while a toolbar stands below it", async () => {
     const toolbar = new Toolbar("notes.main", "Main", [new MenuSection("notes.create", [new CommandRow("notes.new", {}, "New note", "add", null, true, MenuCheck.None, false)])]);

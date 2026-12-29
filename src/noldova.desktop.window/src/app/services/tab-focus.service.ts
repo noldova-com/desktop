@@ -161,7 +161,8 @@ export class TabFocusService {
   }
 
   private elementOf(tab: Tab): HTMLElement | null | undefined {
-    const element = [...this.document.querySelectorAll<HTMLElement>(Resources.tabKeySelector)].find(t => t.dataset[Resources.tabKeyData] === tab.key);
+    const elements = [...this.document.querySelectorAll<HTMLElement>(Resources.tabKeySelector)].filter(t => t.dataset[Resources.tabKeyData] === tab.key);
+    const element = elements.find(t => t.checkVisibility({ visibilityProperty: true })) ?? elements[0];
     return element?.checkVisibility({ visibilityProperty: true }) === false
       ? element.closest(Resources.tabRowSelector)?.querySelector<HTMLElement>(Resources.tabListButtonSelector)
       : element;

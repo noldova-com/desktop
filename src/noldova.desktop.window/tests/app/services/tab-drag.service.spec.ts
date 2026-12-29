@@ -18,6 +18,8 @@ import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-targe
 import type { Tab } from "../../../src/app/models/layout/tab";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
+import { ViewType } from "../../../src/app/models/layout/view-type";
+import { ShellViews } from "../../../src/app/models/shell-views";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { TabDragService } from "../../../src/app/services/tab-drag.service";
@@ -309,6 +311,23 @@ describe("TabDragService", () => {
     const early = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     document.dispatchEvent(early);
     expect(early.defaultPrevented).toBe(false);
+  });
+
+  it("targets the docks for the Tabs view, and nowhere among the documents", () => {
+    const views = new ViewRegistry([...registry.views, new ViewType(ShellViews.tabsTab.name, DockSide.Left, false)], ["notes.note"]);
+    layout.setRegistry(views);
+    layout.openView(ShellViews.tabsTab);
+    start(ShellViews.tabsTab);
+    const targets: unknown[] = [];
+    for (const name of ["documents-center", "documents-arrow", "todo", "rest", "listed-plan", "below", "center", "side"]) {
+      moveOver(name, 10);
+      targets.push(drag.target());
+    }
+    moveOver("documents-center");
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(targets).toEqual([null, null, null, null, null, null, new GroupDropTarget(2), new SideDropTarget(DockSide.Bottom)]);
+    expect(layout.layout().sideOf(layout.layout().groupOf(ShellViews.tabsTab)?.id ?? -1)).toBe(DockSide.Left);
   });
 
   it("targets a document group's plate and tab strip for a document, and never a side guide or a views group", () => {

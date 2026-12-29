@@ -60,7 +60,7 @@ export class WindowRowTabsService {
     const geometry = this.layout.geometry();
     return Object.isNull(this.listSide()) ? [] : TabListPart.of(geometry.pages, geometry.isMaximized ? geometry.area : geometry.middle);
   });
-  public readonly hiddenPages: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().isMaximized && !Object.isNull(this.listSide()) ? this.layout.geometry().pages : []);
+  public readonly hiddenPages: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().isMaximized && this.isPanel() ? this.layout.geometry().pages : []);
   public readonly shownPart: Signal<TabListPart | null> = computed(() => {
     const current = this.layout.currentGroup();
     return this.parts().find(t => t.group.id === current.id) ?? this.parts().find(t => t.group.id === this.layout.layout().documents.id) ?? null;
@@ -70,9 +70,9 @@ export class WindowRowTabsService {
     const first = this.groupId();
     if (Object.isNull(first))
       return [];
-    const frames = this.isBrowserStyle
-      ? this.layout.geometry().frames.filter(t => Object.isNull(t.side) && t.bounds.y === 0).sort((a, b) => a.bounds.x - b.bounds.x)
-      : [];
+    const geometry = this.layout.geometry();
+    const pages = geometry.isMaximized ? this.hiddenPages() : geometry.pages;
+    const frames = this.isBrowserStyle ? pages.filter(t => t.bounds.y === 0).sort((a, b) => a.bounds.x - b.bounds.x) : [];
     return frames.length < 2 ? [new WindowRowSegment(first, null, null)]
       : frames.map((t, index) => new WindowRowSegment(t.group.id, index === 0 ? null : t.bounds.x, index === frames.length - 1 ? null : t.bounds.right));
   });
