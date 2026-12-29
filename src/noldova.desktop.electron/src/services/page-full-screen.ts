@@ -133,19 +133,23 @@ export class PageFullScreen {
 
   private awaitAnswer(): void {
     clearTimeout(this.timer);
-    this.timer = this.moves.length === 0 ? undefined : setTimeout(() => this.giveUp(), Resources.fullScreenAnswerTimeout);
+    this.timer = this.moves[0] === true ? setTimeout(() => this.giveUp(), Resources.fullScreenAnswerTimeout) : undefined;
   }
 
   private giveUp(): void {
-    this.moves.length = 0;
     if (this.window.isDestroyed())
       return;
-    if (!this.isFilled)
-      this.finish();
-    else if (!this.window.isFullScreen()) {
+    if (this.window.isFullScreen()) {
+      this.awaitAnswer();
+      return;
+    }
+    this.moves.length = 0;
+    if (this.isFilled) {
       this.isFilled = false;
       this.bounds.release();
     }
+    else
+      this.finish();
   }
 
   private refreshLater(): void {
