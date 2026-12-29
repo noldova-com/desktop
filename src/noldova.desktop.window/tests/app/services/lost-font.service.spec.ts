@@ -62,32 +62,29 @@ describe("LostFontService", () => {
       expect(bridge.errorsLogged).toEqual([[null, "The window's page lost the font Lost Face, so it asks for it once more."]]);
     });
 
-  it("asks once more for each face of a family that fails, also later than another, and logs each family once", async () => {
-    style.textContent = `@font-face { font-family: "Lost Face"; src: url("data:font/woff2;base64,AAAA"); }
-      @font-face { font-family: "Lost Face"; font-style: italic; src: url("data:font/woff2;base64,AAAA"); }
-      @font-face { font-family: "Lost Face"; font-weight: 700; unicode-range: U+41-5A; src: url("data:font/woff2;base64,AAAA"); }
-      @font-face { font-family: "Other Face"; src: url("data:font/woff2;base64,AAAA"); }`;
-    const faces = (): FontFace[] => [...document.fonts].filter(t => t.family.includes("Lost Face"));
-    const at = (index: number): FontFace => {
-      const face = faces().at(index);
+  it("asks once more for each face of a family that fails, told apart by its style, weight or range alone, and logs each family once", async () => {
+    const faces = [["normal", "normal", "U+0-10FFFF"], ["normal", "italic", "U+0-10FFFF"], ["700", "normal", "U+0-10FFFF"], ["700", "normal", "U+41-5A"]] as const;
+    style.textContent = [
+      ...faces.map(([weight, slant, range]) => `@font-face { font-family: "Lost Face"; font-weight: ${weight}; font-style: ${slant}; unicode-range: ${range}; src: url("data:font/woff2;base64,AAAA"); }`),
+      "@font-face { font-family: \"Other Face\"; src: url(\"data:font/woff2;base64,AAAA\"); }"
+    ].join("\n");
+    const rules = (): readonly CSSRule[] => [...style.sheet?.cssRules ?? []];
+    const failAndListAsync = async (weight: string, slant: string, range: string): Promise<readonly number[]> => {
+      const before = rules();
+      const face = [...document.fonts].find(t => t.family.includes("Lost Face") && t.weight === weight && t.style === slant && t.unicodeRange === range);
       if (face === undefined)
-        throw new Error(`The family has no face ${index}.`);
-      return face;
+        throw new Error(`The family has no face of ${weight}, ${slant} and ${range}.`);
+      await failAsync(face);
+      return rules().flatMap((t, index) => t === before[index] ? [] : [index]);
     };
     stop = TestBed.inject(LostFontService).listen();
 
-    const answers: (readonly boolean[])[] = [];
-    for (const index of [0, 1, 2]) {
-      const first = at(index);
-      await failAsync(first);
-      const second = at(index);
-      await failAsync(second);
-      answers.push([second !== first, at(index) === second]);
-    }
-
+    const askedAgain: (readonly number[])[] = [];
+    for (const face of faces)
+      askedAgain.push(await failAndListAsync(...face), await failAndListAsync(...face));
     await failAsync(faceOf("Other Face"));
 
-    expect(answers).toEqual([[true, true], [true, true], [true, true]]);
+    expect(askedAgain).toEqual([[0], [], [1], [], [2], [], [3], []]);
     expect(bridge.errorsLogged).toEqual(["Lost Face", "Other Face"].map(t => [null, `The window's page lost the font ${t}, so it asks for it once more.`]));
   });
 

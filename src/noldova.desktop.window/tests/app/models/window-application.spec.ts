@@ -67,16 +67,22 @@ describe("WindowApplication", () => {
     const link = document.createElement("link");
     link.rel = "stylesheet";
     const startAsync = async (css: string): Promise<void> => {
-      link.href = URL.createObjectURL(new Blob([css], { type: "text/css" }));
-      const loaded = new Promise<void>(resolve => link.addEventListener("load", () => resolve(), { once: true }));
-      document.head.append(link);
-      await loaded;
-      const host = document.body.appendChild(document.createElement("nol-window"));
-      const application = await WindowApplication.startAsync({ productName, windowParts: [], menus: {}, gallery: null });
-      application.destroy();
-      host.remove();
-      document.head.querySelectorAll(`link[href="${link.href}"]`).forEach(t => t.remove());
-      URL.revokeObjectURL(link.href);
+      const host = document.createElement("nol-window");
+      const address = URL.createObjectURL(new Blob([css], { type: "text/css" }));
+      try {
+        link.href = address;
+        const loaded = new Promise<void>(resolve => link.addEventListener("load", () => resolve(), { once: true }));
+        document.head.append(link);
+        await loaded;
+        document.body.append(host);
+        const application = await WindowApplication.startAsync({ productName, windowParts: [], menus: {}, gallery: null });
+        application.destroy();
+      }
+      finally {
+        host.remove();
+        document.head.querySelectorAll(`link[href="${address}"]`).forEach(t => t.remove());
+        URL.revokeObjectURL(address);
+      }
     };
 
     await startAsync(".window-application { color: red; }");
