@@ -227,7 +227,7 @@ export class LayoutService {
 
   public openInCurrentGroup(tab: Tab): void {
     const current = this.currentGroup();
-    const group = current.accepts(tab) ? current : this.available().documents;
+    const group = this.available().takes(tab, current) ? current : this.available().documents;
     this.place(tab, new TabDropTarget(group.id, group.tabs.length));
     this.activate(tab);
   }
@@ -267,7 +267,7 @@ export class LayoutService {
   public joinSet(tab: Tab, id: string): void {
     const last = this.tabsOf(id).at(-1);
     const group = Object.isUndefined(last) ? null : this.layoutState().groupOf(last);
-    if (Object.isUndefined(last) || Object.isNull(group) || !group.accepts(tab))
+    if (Object.isUndefined(last) || Object.isNull(group) || !this.layoutState().takes(tab, group))
       return;
     const layout = group.has(tab) ? this.layoutState() : this.layoutState().moveTab(tab, group.id, group.tabs.findIndex(t => t.equals(last)) + 1);
     this.update(layout, this.tabSetsState().assign([tab], id));
@@ -292,7 +292,7 @@ export class LayoutService {
     const layout = this.layoutState();
     const tabs = this.tabsOf(id);
     const group = layout.group(groupId);
-    if (Object.isNull(group) || tabs.length === 0 || !tabs.every(t => group.accepts(t)))
+    if (Object.isNull(group) || tabs.length === 0 || !tabs.every(t => layout.takes(t, group)))
       return;
     const active = tabs.find(t => t.equals(layout.groupOf(t)?.active ?? null)) ?? tabs[0];
     const next = group.tabs.slice(index).find(t => !tabs.some(u => u.equals(t))) ?? null;

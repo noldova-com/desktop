@@ -59,6 +59,7 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
   styleUrl: "./tab-group.component.css",
   host: {
     "[attr.data-group]": "group().id",
+    "[hidden]": "isListOnly()",
     "[attr.data-side]": "frame().side",
     "[attr.data-edges]": "edges()",
     "[attr.data-dock-edges]": "dockEdges()",
@@ -123,7 +124,7 @@ export class TabGroupComponent {
   protected readonly listSide: Signal<DockSide | null> = computed(() => Object.isNull(this.frame().side) ? this.windowRowTabs.listSide() : null);
   protected readonly isAcross: Signal<boolean> = computed(() => this.listSide() === DockSide.Bottom && this.windowRowTabs.isListFolded());
   protected readonly isVertical: Signal<boolean> = computed(() => !Object.isNull(this.listSide()) && !this.isAcross());
-  protected readonly isQuiet: Signal<boolean> = computed(() => this.layout.layout().documentGroups.length > 1 && this.group().id !== this.layout.layout().documents.id);
+  protected readonly isQuiet: Signal<boolean> = computed(() => this.windowRowTabs.shownPart()?.group.id !== this.group().id);
   protected readonly tabTooltipSide: Signal<OverlaySide> = computed(() => {
     const side = this.listSide();
     return Object.isNull(side) ? OverlaySide.below : Resources.dockStripTooltipSides[side];
@@ -164,6 +165,7 @@ export class TabGroupComponent {
   });
 
   public readonly frame = input.required<GroupFrame>();
+  public readonly isListOnly = input<boolean>(false);
 
   public constructor() {
     const strips = inject(TabStripService);

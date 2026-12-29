@@ -26,6 +26,10 @@ export class ViewTab extends Tab {
     return false;
   }
 
+  public override get staysInDock(): boolean {
+    return this.name === Resources.tabsView;
+  }
+
   public override isAvailable(registry: ViewRegistry): boolean {
     return registry.hasView(this.name);
   }

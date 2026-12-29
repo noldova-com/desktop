@@ -26,6 +26,10 @@ export class DocumentTab extends Tab {
     return true;
   }
 
+  public override get staysInDock(): boolean {
+    return false;
+  }
+
   public override isAvailable(registry: ViewRegistry): boolean {
     return registry.showsDocument(this.name);
   }

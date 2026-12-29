@@ -51,13 +51,13 @@ export class WorkspaceComponent {
   private readonly focusTraps: FocusTrapFactory = inject(FocusTrapFactory);
   private readonly host: WindowPartHostService = inject(WindowPartHostService);
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
-  private readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   private readonly generation: Signal<number> = this.host.generation;
   private readonly placeholderContent: Signal<PlaceholderContentComponent | undefined> = viewChild(PlaceholderContentComponent);
   private focused: WeakRef<HTMLElement> | null = null;
   private focusedGroup: number | null = null;
   private readonly dockEntries: Map<DockSide, WeakRef<HTMLElement>> = new Map<DockSide, WeakRef<HTMLElement>>();
 
+  protected readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly layout: LayoutService = inject(LayoutService);
   protected readonly sides: readonly DockSide[] = Object.values(DockSide);

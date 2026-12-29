@@ -8606,7 +8606,8 @@ export interface IMainProcessWindow {
   setBackgroundColor(color: string): void;
 
   /**
-   * Places the traffic lights over the page on macOS.
+   * Places the traffic lights over the page on macOS. A window without it keeps
+   * them where the system puts them.
    *
    * @param position The place of the first one, from the window's top left corner.
    * @example
@@ -8614,11 +8615,11 @@ export interface IMainProcessWindow {
    * import type { IMainProcessWindow } from "@noldova/desktop.electron";
    *
    * export function placeButtons(window: IMainProcessWindow): void {
-   *   window.setWindowButtonPosition({ x: 12, y: 9 });
+   *   window.setWindowButtonPosition?.({ x: 12, y: 9 });
    * }
    * ```
    */
-  setWindowButtonPosition(position: { x: number; y: number }): void;
+  setWindowButtonPosition?(position: { x: number; y: number }): void;
 
   /**
    * Sets the colors and height of the native window controls drawn over the page on Windows and Linux.

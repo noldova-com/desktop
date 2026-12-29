@@ -146,7 +146,7 @@ export class TabDragService {
     const encoded = String(icon.dataset[isBefore ? Resources.dropBeforeData : Resources.dropAfterData]);
     const separator = encoded.indexOf(Resources.dropTargetSeparator);
     const group = this.groupOf(Number(encoded.slice(0, separator)));
-    return Object.isNull(group) || !group.accepts(tab) ? null : new TabDropTarget(group.id, Number(encoded.slice(separator + 1)));
+    return Object.isNull(group) || !this.layout.layout().takes(tab, group) ? null : new TabDropTarget(group.id, Number(encoded.slice(separator + 1)));
   }
 
   private dockingTargetAt(tab: Tab, element: Element, group: TabGroup | null): DropTarget | null {
@@ -156,14 +156,14 @@ export class TabDragService {
       return new SideDropTarget(side, Object.values(BottomDockSpan).find(t => t === sideGuide?.dataset[Resources.dropSpanData]) ?? null);
     const plate = element.closest(Resources.dropPlateSelector);
     const guide = element.closest<HTMLElement>(Resources.directionSelector);
-    if (Object.isNull(plate) || Object.isNull(guide) || Object.isNull(group) || !group.accepts(tab))
+    if (Object.isNull(plate) || Object.isNull(guide) || Object.isNull(group) || !this.layout.layout().takes(tab, group))
       return null;
     const edge = Object.values(PanelEdge).find(t => t === guide.dataset[Resources.directionData]);
     return Object.isUndefined(edge) ? new GroupDropTarget(group.id) : new SplitDropTarget(group.id, edge);
   }
 
   private rowTargetAt(tab: Tab, element: Element, group: TabGroup, x: number, y: number): DropTarget | null {
-    if (!group.accepts(tab))
+    if (!this.layout.layout().takes(tab, group))
       return null;
     const marker = element.closest<HTMLElement>(Resources.tabIndexSelector);
     const head = element.closest<HTMLElement>(Resources.tabSetSelector);

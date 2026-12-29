@@ -17,7 +17,7 @@ export interface IMainProcessWindow {
 
   loadURL(url: string): Promise<void>;
   setBackgroundColor(color: string): void;
-  setWindowButtonPosition(position: { x: number; y: number }): void;
+  setWindowButtonPosition?(position: { x: number; y: number }): void;
   setTitleBarOverlay(options: TitleBarOverlayOptions): void;
   setBackgroundMaterial(material: "acrylic" | "none"): void;
   setVibrancy(type: "hud" | "under-window" | null): void;

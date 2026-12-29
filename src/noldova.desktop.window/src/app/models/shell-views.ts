@@ -8,6 +8,7 @@
 
 import { ContentPadding } from "../enums/content-padding.js";
 import { DockSide } from "../enums/dock-side.js";
+import type { IProductTitleBar } from "../interfaces/i-product-title-bar.js";
 import { Resources } from "../../resources.js";
 import type { Tab } from "./layout/tab.js";
 import { TabLabel } from "./layout/tab-label.js";
@@ -21,6 +22,10 @@ export class ShellViews {
     ContentPadding.None);
   public static readonly tabsTab: ViewTab = new ViewTab(Resources.tabsView);
   public static readonly tabsLabel: TabLabel = new TabLabel(Resources.tabsViewTitle, Resources.tabsViewGlyph);
+
+  public static isTabsOffered(titleBar: IProductTitleBar): boolean {
+    return titleBar.documentTabs && titleBar.tabStyle === Resources.browserTabStyle;
+  }
 
   public static find(tab: Tab): ViewContribution | null {
     return tab.equals(ShellViews.tabsTab) ? ShellViews.tabs : null;

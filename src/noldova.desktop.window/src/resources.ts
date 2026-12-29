@@ -892,7 +892,10 @@ export class Resources {
   public static readonly closeTabSetLabel: string = "Close the group and keep it";
   public static readonly deleteTabSetLabel: string = "Delete the group";
   public static readonly tabSetEdgeShare: number = 0.3;
-  public static readonly panePlaces: readonly string[] = ["Top left", "Top right", "Bottom left", "Bottom right"];
+  public static readonly paneCorners: ReadonlyMap<string, string> = new Map([...new Map<string, readonly PanelEdge[]>([
+    ["Top left", [PanelEdge.Left, PanelEdge.Top]], ["Top right", [PanelEdge.Right, PanelEdge.Top]],
+    ["Bottom left", [PanelEdge.Left, PanelEdge.Bottom]], ["Bottom right", [PanelEdge.Right, PanelEdge.Bottom]]
+  ])].map(([title, edges]): [string, string] => [Object.values(PanelEdge).filter(t => edges.includes(t)).join(), title]));
   public static readonly panesBeside: readonly string[] = ["Left", "Right"];
   public static readonly panesStacked: readonly string[] = ["Top", "Bottom"];
   public static readonly panelGround: string = "var(--nol-panel)";

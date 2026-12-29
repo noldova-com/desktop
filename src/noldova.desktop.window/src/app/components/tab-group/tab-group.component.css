@@ -577,7 +577,7 @@
 }
 
 .nol-tab-group-list-across,
-.nol-tab-group-list-across .nol-tab-group-strip {
+.nol-tab-group-list-across :is(.nol-tab-group-strip, .nol-tab-group-list-actions) {
   flex-direction: row;
 }
 
@@ -603,4 +603,8 @@
 
 .nol-tab-group-overflow-in-set {
   padding-inline-start: 1.25rem;
+}
+
+:host([hidden]) {
+  display: none;
 }

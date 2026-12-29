@@ -92,6 +92,7 @@ export class WindowRowComponent {
   private readonly nameRoom: WritableSignal<number | null> = signal(null);
   private readonly heldTabsWidth: WritableSignal<number | null> = signal(null);
   private readonly tabsStart: WritableSignal<number> = signal(0);
+  private readonly rowHeight: WritableSignal<number> = signal(0);
   private readonly fontLoads: WritableSignal<number> = signal(0);
   private readonly fullScreenValue: WritableSignal<boolean> = signal(false);
   private readonly bar: Signal<ElementRef<HTMLElement> | undefined> = viewChild("bar", { read: ElementRef });
@@ -197,6 +198,7 @@ export class WindowRowComponent {
     afterNextRender(() => {
       this.leaving.observe(this.overlays.getContainerElement(), Resources.overlayHostMutations);
       this.markPage();
+      this.rowHeight.set(host.getBoundingClientRect().height);
       this.bridge.notifyReady(this.readAppearance(host, this.backdrops()));
     });
     afterRenderEffect(() => {
@@ -204,6 +206,7 @@ export class WindowRowComponent {
       appearance.mode();
       this.translucency.isBlurred();
       this.ground();
+      this.rowHeight();
       const shown = this.backdrops();
       this.markPage();
       if (isReported)
@@ -218,7 +221,10 @@ export class WindowRowComponent {
     host.ownerDocument.addEventListener(Resources.keyDownEvent, this.keyArriving, { capture: true });
     inject(DestroyRef).onDestroy(() => host.ownerDocument.removeEventListener(Resources.keyDownEvent, this.keyArriving, { capture: true }));
     inject(DestroyRef).onDestroy(() => host.ownerDocument.fonts.removeEventListener(Resources.fontsLoadedEvent, this.fontsLoaded));
-    const observer = new ResizeObserver(() => this.measure());
+    const observer = new ResizeObserver(() => {
+      this.rowHeight.set(host.getBoundingClientRect().height);
+      this.measure();
+    });
     afterRenderEffect(() => {
       this.search.placeholder();
       this.documentTabs.firstEnd();
@@ -229,7 +235,7 @@ export class WindowRowComponent {
       appearance.typography();
       this.fontLoads();
       observer.disconnect();
-      for (const element of [host, this.bar()?.nativeElement, this.menuButton()?.nativeElement, this.start().nativeElement, this.end().nativeElement, this.controls()?.nativeElement, this.middle().nativeElement])
+      for (const element of [host, this.identity()?.nativeElement, this.bar()?.nativeElement, this.menuButton()?.nativeElement, this.start().nativeElement, this.end().nativeElement, this.controls()?.nativeElement, this.middle().nativeElement])
         if (!Object.isUndefined(element))
           observer.observe(element);
     });
@@ -412,9 +418,10 @@ export class WindowRowComponent {
     this.foldedValue.set(!Object.isUndefined(bar) && start + WindowRowComponent.outerWidth(bar) > documentsStart);
     const menu = widthOf(this.isFolded() ? this.menuButton()?.nativeElement : bar ?? this.menuButton()?.nativeElement);
     this.placeIdentity(documentsStart - start - menu, rem);
+    const lead = start + menu + (this.hasIdentity && this.isIdentityShown() ? widthOf(this.identity()?.nativeElement) : 0);
     const tail = parseFloat(style.paddingRight) + WindowRowComponent.uncutWidth(this.end().nativeElement) + widthOf(this.controls()?.nativeElement);
-    this.documentTabs.reserveRow(Math.max(0, start + menu - documentsStart), Math.max(0, tail - this.documentTabs.documentsEnd() * rem),
-      (start + menu) / rem, tail / rem);
+    this.documentTabs.reserveRow(Math.max(0, lead - documentsStart), Math.max(0, tail - this.documentTabs.documentsEnd() * rem),
+      lead / rem, tail / rem);
     this.shiftValue.set(0);
   }
 
