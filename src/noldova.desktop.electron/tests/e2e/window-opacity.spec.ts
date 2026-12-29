@@ -37,6 +37,7 @@ test.describe("Window opacity and Blur on macOS", () => {
     await expect.poll(contrast).toBeGreaterThan(200);
     await setAsync(mainProcess.window, "desktop.windowBlur", true);
     await expect.poll(contrast).toBeLessThan(60);
+    await expect.poll(contrast).toBeGreaterThan(8);
     await setAsync(mainProcess.window, "desktop.windowBlur", false);
     await expect.poll(contrast).toBeGreaterThan(200);
     await setAsync(mainProcess.window, "desktop.windowOpacity", 100);
