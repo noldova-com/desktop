@@ -29,6 +29,49 @@ class PressCase {
   }
 }
 
+class PlaceFixture {
+  private readonly host: HTMLElement;
+
+  public readonly start: HTMLElement;
+  public readonly field: HTMLElement;
+  public readonly guest: HTMLElement;
+  public readonly row: HTMLElement;
+
+  private constructor(host: HTMLElement) {
+    this.host = host;
+    this.start = DomFixture.oneOf(host, ".start", HTMLElement);
+    this.field = DomFixture.oneOf(host, ".field", HTMLElement);
+    this.guest = DomFixture.oneOf(host, ".nol-web-view-guest", HTMLElement);
+    this.row = DomFixture.oneOf(host, ".row", HTMLElement);
+  }
+
+  public static show(): PlaceFixture {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "<button class=\"start\"></button><input class=\"field\"><div class=\"nol-web-view-guest\" tabindex=\"0\"></div><div class=\"cdk-overlay-container\"><button class=\"row\"></button></div>";
+    return new PlaceFixture(host);
+  }
+
+  public press(target: HTMLElement): void {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+  }
+
+  public remove(): void {
+    this.host.remove();
+  }
+}
+
+class PlaceCase {
+  public readonly name: string;
+  public readonly moves: boolean;
+  public readonly act: (place: PlaceFixture) => void;
+
+  public constructor(name: string, moves: boolean, act: (place: PlaceFixture) => void) {
+    this.name = name;
+    this.moves = moves;
+    this.act = act;
+  }
+}
+
 describe("TabFocusService", () => {
   const plan = new DocumentTab("notes.note", "plan");
   let elements: HTMLButtonElement[];
@@ -51,6 +94,128 @@ describe("TabFocusService", () => {
     TestBed.tick();
 
     expect([before, document.activeElement]).toEqual([document.body, elements[1]]);
+  });
+
+  it.each([
+    new PlaceCase("nothing happened", true, () => undefined),
+    new PlaceCase("the focus went back from an overlay that closed", true, t => t.field.focus()),
+    new PlaceCase("the person pressed a key and stayed where they were", true, t => t.press(t.start)),
+    new PlaceCase("the person pressed in another place, and the focus was lost", true, t => {
+      t.press(t.field);
+      t.start.blur();
+    }),
+    new PlaceCase("the person answered in an overlay that closed", true, t => {
+      t.press(t.row);
+      t.field.focus();
+    }),
+    new PlaceCase("the person pressed and moved to another field", false, t => {
+      t.press(t.field);
+      t.field.focus();
+    }),
+    new PlaceCase("the person went into a web view, whose presses don't reach the window", false, t => t.guest.focus()),
+    new PlaceCase("an overlay has the focus", false, t => t.row.focus())
+  ])("after a wait, moves the focus as asked or leaves it where it is: $name", testCase => {
+    const place = PlaceFixture.show();
+    try {
+      place.start.focus();
+      const moveIfUnmoved = TestBed.inject(TabFocusService).watchPlace();
+      let moves = 0;
+
+      testCase.act(place);
+      moveIfUnmoved(() => {
+        moves += 1;
+      });
+      TestBed.tick();
+
+      expect(moves).toBe(testCase.moves ? 1 : 0);
+    }
+    finally {
+      place.remove();
+    }
+  });
+
+  it("moves the focus after a wait once the element the person moved to is gone, and out of a web view a menu gave it back to", () => {
+    const place = PlaceFixture.show();
+    try {
+      const service = TestBed.inject(TabFocusService);
+      const moves: string[] = [];
+      place.start.focus();
+      const afterPress = service.watchPlace();
+      place.press(place.field);
+      place.field.focus();
+      afterPress(() => moves.push("gone"));
+      const before = [...moves];
+      place.field.remove();
+      TestBed.tick();
+      place.row.focus();
+      const afterMenu = service.watchPlace();
+      place.guest.focus();
+      afterMenu(() => moves.push("menu"));
+      TestBed.tick();
+
+      expect([before, moves]).toEqual([[], ["gone", "menu"]]);
+    }
+    finally {
+      place.remove();
+    }
+  });
+
+  it.each([
+    new PlaceCase("the menu gave the focus back and nothing else happened", true, t => t.start.focus()),
+    new PlaceCase("the menu gave the focus back to a web view", true, t => t.guest.focus()),
+    new PlaceCase("the person pressed a key where the menu gave the focus back", true, t => {
+      t.start.focus();
+      t.press(t.start);
+    }),
+    new PlaceCase("the person then pressed and moved to another field", false, t => {
+      t.start.focus();
+      t.press(t.field);
+      t.field.focus();
+    }),
+    new PlaceCase("the person then went into a web view", false, t => {
+      t.start.focus();
+      t.guest.focus();
+    }),
+    new PlaceCase("the menu lost the focus, and the person pressed and moved to a field", false, t => {
+      t.row.blur();
+      t.press(t.field);
+      t.field.focus();
+    })
+  ])("after a wait that began in a menu, moves the focus as asked or leaves it where it is, all before the next render: $name", testCase => {
+    const place = PlaceFixture.show();
+    try {
+      place.row.focus();
+      const moveIfUnmoved = TestBed.inject(TabFocusService).watchPlace();
+      const moves: string[] = [];
+      testCase.act(place);
+      TestBed.tick();
+      moveIfUnmoved(() => moves.push("moved"));
+      TestBed.tick();
+
+      expect(moves).toEqual(testCase.moves ? ["moved"] : []);
+    }
+    finally {
+      place.remove();
+    }
+  });
+
+  it("leaves the focus in a web view the person went into after a menu gave it back to another place", () => {
+    const place = PlaceFixture.show();
+    try {
+      place.row.focus();
+      const moveIfUnmoved = TestBed.inject(TabFocusService).watchPlace();
+      const moves: string[] = [];
+      place.start.focus();
+      TestBed.tick();
+      place.guest.focus();
+      moveIfUnmoved(() => moves.push("moved"));
+      TestBed.tick();
+
+      expect([moves, document.activeElement]).toEqual([[], place.guest]);
+    }
+    finally {
+      place.remove();
+    }
   });
 
   it("focuses a tab without scrolling the row that holds it, also when focus was lost, and nothing for a tab that isn't shown", () => {

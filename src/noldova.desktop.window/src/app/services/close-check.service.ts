@@ -21,18 +21,21 @@ import { Resources } from "../../resources.js";
 import { DialogCoverService } from "./dialog-cover.service.js";
 import { LayoutService } from "./layout.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
+import { TabFocusService } from "./tab-focus.service.js";
 import { TabLabelService } from "./tab-label.service.js";
 
 @Injectable({ providedIn: "root" })
 export class CloseCheckService {
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly labels: TabLabelService = inject(TabLabelService);
+  private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly covers: DialogCoverService = inject(DialogCoverService);
   private readonly injector: Injector = inject(Injector);
   private readonly checks: Map<string, (instance: string) => Promise<boolean>> = new Map();
-  private readonly asking: Map<string, Promise<boolean>> = new Map();
+  private readonly asking: Map<Tab, Promise<boolean>> = new Map();
+  private readonly batches: Set<Map<Tab, boolean>> = new Set();
   private readonly noticeValue: WritableSignal<CloseNotice | null> = signal(null);
   private dialog: DialogRef<unknown, CloseNoticeDialogComponent> | null = null;
   private answerNotice: ((canClose: boolean) => void) | null = null;
@@ -48,17 +51,19 @@ export class CloseCheckService {
     };
   }
 
-  public close(tabs: readonly Tab[], done: () => void): void {
-    if (!tabs.some(t => this.hasCheck(t))) {
-      this.layout.closeTabs(tabs.filter(t => !this.asking.has(t.key)));
-      done();
+  public close(tabs: readonly Tab[], moveFocus: () => void): void {
+    const open = this.openTabs().filter(t => tabs.some(u => u.equals(t)));
+    if (!open.some(t => this.hasCheck(t) || this.asking.has(t))) {
+      this.layout.closeTabs(open);
+      moveFocus();
       return;
     }
-    void this.closeCheckedAsync(tabs).then(done);
+    const moveIfUnmoved = this.tabFocus.watchPlace();
+    void this.closeCheckedAsync(open).then(() => moveIfUnmoved(moveFocus));
   }
 
   public async confirmWindowCloseAsync(requestId: string, isQuitting: boolean): Promise<boolean> {
-    const tabs = this.layout.layout().groups.flatMap(t => t.tabs);
+    const tabs = this.openTabs();
     if (!tabs.some(t => this.hasCheck(t)))
       return true;
     this.confirming ??= this.confirmTabsAsync(tabs, isQuitting).finally(() => {
@@ -83,25 +88,56 @@ export class CloseCheckService {
   }
 
   private async closeCheckedAsync(tabs: readonly Tab[]): Promise<void> {
-    const closing: Tab[] = [];
-    for (const tab of tabs) {
-      if (this.asking.has(tab.key))
-        continue;
-      const check = this.checkOf(tab);
-      if (!Object.isNull(check) && !await this.askAsync(tab, check))
-        break;
-      closing.push(tab);
+    const answers: Map<Tab, boolean> = new Map();
+    const agreed: Set<Tab> = new Set();
+    this.batches.add(answers);
+    try {
+      for (const tab of tabs) {
+        if (!this.openTabs().includes(tab))
+          continue;
+        const check = this.checkOf(tab);
+        const answer = this.asking.get(tab) ?? answers.get(tab) ?? (Object.isNull(check) || this.askAsync(tab, check));
+        if (!await answer)
+          break;
+        agreed.add(tab);
+      }
+      await this.settleAsync(agreed, answers);
     }
-    this.layout.closeTabs(closing.filter(t => this.layout.layout().isOpen(t)));
+    finally {
+      this.batches.delete(answers);
+    }
+    this.layout.closeTabs(this.openTabs().filter(t => agreed.has(t) && answers.get(t) !== false));
+  }
+
+  private async settleAsync(agreed: ReadonlySet<Tab>, answers: ReadonlyMap<Tab, boolean>): Promise<void> {
+    let running = this.runningOf(agreed, answers);
+    while (running.length > 0) {
+      await Promise.all(running);
+      running = this.runningOf(agreed, answers);
+    }
+  }
+
+  private runningOf(agreed: ReadonlySet<Tab>, answers: ReadonlyMap<Tab, boolean>): readonly Promise<boolean>[] {
+    return [...this.asking].filter(([tab]) => agreed.has(tab) && answers.get(tab) !== false).map(([, answer]) => answer);
+  }
+
+  private openTabs(): readonly Tab[] {
+    return this.layout.layout().groups.flatMap(t => t.tabs);
   }
 
   private askAsync(tab: Tab, check: () => Promise<boolean>): Promise<boolean> {
-    const running = this.asking.get(tab.key);
+    const running = this.asking.get(tab);
     if (!Object.isUndefined(running))
       return running;
-    const asking = CloseCheckService.runAsync(check).finally(() => this.asking.delete(tab.key));
-    this.asking.set(tab.key, asking);
+    const asking = CloseCheckService.runAsync(check).then(t => this.noteAnswer(tab, t)).finally(() => this.asking.delete(tab));
+    this.asking.set(tab, asking);
     return asking;
+  }
+
+  private noteAnswer(tab: Tab, canClose: boolean): boolean {
+    for (const answers of this.batches)
+      answers.set(tab, canClose);
+    return canClose;
   }
 
   private static async runAsync(check: () => Promise<boolean>): Promise<boolean> {

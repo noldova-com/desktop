@@ -805,6 +805,7 @@ export class Resources {
   public static readonly windowFocusEvent: "focus" = "focus";
   public static readonly windowBlurEvent: "blur" = "blur";
   public static readonly pointerDownEvent: string = "pointerdown";
+  public static readonly overlaySelector: string = ".cdk-overlay-container";
   public static readonly transientFocusSelector: string = ".cdk-overlay-container, [data-nol-chrome]";
   public static readonly textInputTypes: readonly string[] = ["text", "search", "url", "tel", "password", "email", "number"];
   public static readonly editingGroup: string = "desktop.editing";
