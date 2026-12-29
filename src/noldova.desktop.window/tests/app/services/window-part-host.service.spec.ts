@@ -1493,14 +1493,19 @@ describe("WindowPartHostService", () => {
   });
 
   for (const [command, isBeside] of [["desktop.splitTabRight", true], ["desktop.splitTabDown", false]] as const)
-    it(`runs ${command} for a part's tab, which opens next to the group it was in with the keyboard in its page, and refuses it for a tab that closed meanwhile`, async () => {
+    it(`runs ${command} for a part's tab, which opens next to the group it was in with the keyboard in its page, also when the part names another tab in the same arguments meanwhile, and refuses it for a tab that closed meanwhile`, async () => {
       const shell = (instance: string): ViewTab => new ViewTab("terminal.shell", instance);
       let splitAsync = (tab: ViewTab): Promise<JsonValue> => Promise.reject(new Error(`terminal isn't active for ${tab.key}.`));
       const terminal = new WindowPartFixture("terminal", log, t => {
         t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
         for (const instance of ["1", "2", "3"])
           t.openView("terminal.shell", instance, `pwsh ${instance}`);
-        splitAsync = u => t.runCommandAsync(command, { tab: u.key });
+        splitAsync = u => {
+          const commandArguments = { tab: u.key };
+          const running = t.runCommandAsync(command, commandArguments);
+          commandArguments.tab = shell("3").key;
+          return running;
+        };
       });
       const { host, layout } = start([source("terminal", terminal, [], ["terminal.shell"])], [status("terminal")]);
       layout.setMetrics(LayoutMetricsFixture.standard);

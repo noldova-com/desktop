@@ -498,9 +498,9 @@ export class WindowPartContext implements IWindowPartContext {
       if (!WindowPartContext.runnableShellCommands.includes(name))
         this.requireAllowed(name);
       else if (name === Resources.maximizeDockCommand)
-        this.requireOwnTab(commandArguments);
+        this.requireOwnTab(WindowPartContext.tabKeyOf(commandArguments));
       else if (Resources.moduleSplitCommands.includes(name))
-        this.requireNamedOwnTab(name, commandArguments);
+        return this.host.runCommandAsync(name, { [Resources.tabArgument]: this.readOwnTab(name, commandArguments) });
       else if (name === Resources.restoreDatabaseCommand)
         this.requireOwnDatabase(name, commandArguments);
       return this.host.runCommandAsync(name, commandArguments);
@@ -1333,18 +1333,19 @@ export class WindowPartContext implements IWindowPartContext {
       this.requireAllowed(name);
   }
 
-  private requireNamedOwnTab(name: string, commandArguments: JsonValue): void {
-    if (Object.isUndefined(WindowPartContext.tabKeyOf(commandArguments)))
+  private readOwnTab(name: string, commandArguments: JsonValue): string {
+    const key = WindowPartContext.tabKeyOf(commandArguments);
+    if (Object.isUndefined(key))
       throw new ForeignNameException(this.moduleId, name);
-    this.requireOwnTab(commandArguments);
+    this.requireOwnTab(key);
+    return key;
   }
 
   private static tabKeyOf(commandArguments: JsonValue): string | undefined {
     return Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
   }
 
-  private requireOwnTab(commandArguments: JsonValue): void {
-    const key = WindowPartContext.tabKeyOf(commandArguments);
+  private requireOwnTab(key: string | undefined): void {
     if (Object.isUndefined(key))
       return;
     const tab = TabKey.parse(key);
