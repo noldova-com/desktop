@@ -4,6 +4,57 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.97
+
+**Tabs**
+
+- In an app with browser-style tabs, the person can keep the tabs in a panel at the side instead of in the top row: Settings, Appearance, Layout, Tabs, "On top", the default, or "In a panel" (#1757).
+  The panel lists the tabs below each other, with the tab row's commands below them, and moves between docks like any other.
+  Closing it puts the tabs back on top, where they also show whenever the panel can't show them.
+  A document whose own first row should take the place of the window's row meanwhile sets the new option `drawsWindowRow`.
+- Close all, Close other tabs and Close tabs to the right wait for a question that is already open, such as "Save changes?", and stop there when the person refuses; they skipped that tab and closed the ones after it (#1540).
+  The keyboard stays where the person put it while the question was open.
+- A module can split a tab of its own, or of a module it depends on, to the right or down: `runCommandAsync` takes `desktop.splitTabRight` and `desktop.splitTabDown` with `{ "tab": "<key>" }` (#1761).
+
+**Web views**
+
+- Back and Forward pressed just as a page is about to appear, such as in a tab that comes back from Recently closed, are no longer lost (#1686).
+  Two such presses in the same direction make one move.
+- Stop also ends Back, Forward and Reload to a saved page (#1686).
+- On macOS, a page that two fingers magnified goes back to its normal size also when its module sets the zoom to 1 or to the view's `usual` zoom, so a module's own key or menu row for it works too (#1775).
+- F12, or the system's other key for it, pressed in a page's developer tools closes their window only once the key is done (#1780).
+  The app crashed once at that press; it couldn't be made to crash again, so whether this was the cause isn't known.
+
+**Pasting**
+
+- A module can paste into its own focused field or web view from its own button, menu row or shortcut, with `desktop.paste` (#1763).
+  Each press of the person's allows one paste, within 5 seconds, and the call never returns what was copied.
+  `MODULES.md` has the rules.
+
+**Notifications**
+
+- Pressing a notification brings forward the window that posted it, also a minimized one, rather than the one used last (#1762).
+- When a notification changes while the person holds one of its buttons, letting go no longer runs the new command (#1541).
+- When the same notification is posted again, the earlier handle no longer updates or dismisses the new one: a runtime part's `update` on it answers `false` (#1541).
+  Use the handle of the latest post.
+
+**The window**
+
+- A window whose style sheet, font or title-bar icon wasn't served asks for it once more by itself, without loading the page again, so nothing typed is lost (#1771).
+  The log names the file.
+- On macOS, the window's buttons stand in the middle of the title bar at every text size (#1757).
+- A small window always keeps a part of its title bar free to drag it by, 6rem in the middle, down to the least width and at every interface size (#1781).
+  The search field gives way: it leaves out its key, then its placeholder, down to its magnifier alone.
+  A title bar with document tabs is as before.
+
+**The UI kit**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.141 <0.1.0` (#1791).
+
+**Building an app**
+
+- `noldova-desktop-build install` runs the Angular project's `npm ci` again when the connection to the registry drops, up to three times (#1770).
+
 ## 0.0.96
 
 **Web views**
