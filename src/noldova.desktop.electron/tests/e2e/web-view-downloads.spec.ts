@@ -173,12 +173,14 @@ async function expectPrivateAsync(engine: string, root: string): Promise<void> {
   }
   const access = await readAccessAsync(engine, root);
   const person = /S-1-[0-9-]+/u.exec(await runSystemAsync("whoami.exe", ["/user", "/fo", "csv", "/nh"]))?.[0] ?? String.empty;
-  const allowed = [...access.matchAll(/\(A;[^)]*;([^;)]+)\)/gu)].map(t => t[1] ?? String.empty);
+  const administrator = (await runSystemAsync("WindowsPowerShell\\v1.0\\powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    "[System.Security.AccessControl.RawSecurityDescriptor]::new('O:LA').Owner.Value"])).trim();
+  const allowed = [...access.matchAll(/\(A;[^)]*;([^;)]+)\)/gu)].map(t => t[1] ?? String.empty).map(t => t === "LA" ? administrator : t);
   expect(access).toContain("D:P");
   expect(person).not.toBe(String.empty);
-  const names = person.endsWith("-500") ? [person, "LA"] : [person];
-  expect(allowed.filter(t => names.includes(t))).not.toEqual([]);
-  expect(allowed.filter(t => ![...names, "SY", "BA"].includes(t))).toEqual([]);
+  expect(administrator).toMatch(/^S-1-5-21-[0-9-]+-500$/u);
+  expect(allowed).toContain(person);
+  expect(allowed.filter(t => ![person, "SY", "BA"].includes(t))).toEqual([]);
 }
 
 async function expectMarkAsync(file: string): Promise<void> {

@@ -422,7 +422,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ## Search
 
-- The window row shows one search field in its middle, centred across the window and 27.5rem wide, or as much narrower, down to 12rem, as leaves 6rem beside it to drag the window by: a magnifier, the placeholder "Search" followed by the sources' names in order, such as "Search chats, messages, commands and settings", and the key of `desktop.search`, Ctrl+K, or Cmd+K on macOS.
+- The window row shows one search field in its middle, centred across the window and 27.5rem wide, or as much narrower as leaves 6rem beside it to drag the window by: a magnifier, the placeholder "Search" followed by the sources' names in order, such as "Search chats, messages, commands and settings", and the key of `desktop.search`, Ctrl+K, or Cmd+K on macOS.
+  Too narrow for them it leaves out the key and then the placeholder, down to its magnifier alone, and only then is a window's Administrator mark cut with an ellipsis; in a row with document tabs the field keeps at least 12rem.
   It is as tall as the row's buttons and level with them, drawn as an input edged in the menu border color, or with forced colours in the button text colour, its text and key cap too, and gives way to the window row's drag region on both sides; when the buttons before it are wider than those after it, it moves off the window's centre only as far as the row's middle needs.
 - Clicking the field or pressing its key opens the search palette in the field's place, 40rem wide, its top at the field's top, with its field focused; the key of `desktop.showCommands`, Ctrl+Shift+P by default, opens it with `>` typed.
   The field keeps its place, hidden, while the palette covers it.

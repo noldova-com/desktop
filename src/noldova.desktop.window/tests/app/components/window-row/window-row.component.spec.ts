@@ -1759,30 +1759,63 @@ describe("WindowRowComponent", () => {
       expect(Math.abs(centreOf(field) - centreOf(row))).toBeLessThanOrEqual(0.5);
     });
 
-  for (const [platform, panelSize] of [["win32", 12], ["win32", 18], ["linux", 12], ["darwin", 12]] as const)
-    it(`keeps 6rem of the row's middle to drag by at every width, the search field giving way down to 12rem, at panel size ${panelSize} on ${platform}`, async () => {
-      PreloadBridgeFixture.install(platform);
+  for (const [platform, panelSize, isElevated] of [["win32", 12, false], ["win32", 18, false], ["win32", 12, true], ["win32", 18, true], ["linux", 12, false], ["linux", 18, false], ["darwin", 18, false]] as const)
+    it(`keeps 6rem of the row's middle to drag by from the window's least width on, the search field and then the Administrator mark giving way, at panel size ${panelSize} on ${platform}${isElevated ? " run as administrator" : String.empty}`, async () => {
+      const bridge = PreloadBridgeFixture.install(platform);
+      bridge.isElevated = isElevated;
       useNotesMenus([]);
       apply();
       TestBed.inject(AppearanceService).setTypography(new Typography(panelSize));
       const fixture = TestBed.createComponent(WindowRowComponent);
       const row: HTMLElement = DomFixture.host(fixture);
-      const [field, middle] = [".nol-window-row-search", ".nol-window-row-middle"].map(t => DomFixture.one(row, t));
-      const [drag, minimum, full] = [6, 12, 27.5].map(t => AppearanceFixture.toPixels(t, panelSize));
-      const widths: (readonly [number, number])[] = [];
-      for (const width of [784, 850, 921, 1000, 1100, 1200, 1600]) {
+      const field = DomFixture.one(row, ".nol-window-row-search");
+      const middle = DomFixture.one(row, ".nol-window-row-middle");
+      const end = DomFixture.one(row, ".nol-window-row-actions");
+      if (platform === "win32")
+        row.style.paddingRight = "137px";
+      const [drag, full] = [AppearanceFixture.toPixels(6, panelSize), AppearanceFixture.toPixels(27.5, panelSize)];
+      const measured: (readonly [number, number, number])[] = [];
+      for (const width of [640, 700, 784, 850, 921, 1000, 1100, 1200, 1600]) {
         row.style.width = `${width}px`;
         fixture.detectChanges();
         await settle(fixture);
         fixture.detectChanges();
         await settle(fixture);
-        widths.push([field?.getBoundingClientRect().width ?? 0, middle?.getBoundingClientRect().width ?? 0]);
+        const controls = row.querySelector("nol-window-controls")?.getBoundingClientRect().width ?? 0;
+        const limit = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) - controls;
+        const right = Math.max(end.getBoundingClientRect().right, ...[...end.children].map(t => t.getBoundingClientRect().right));
+        measured.push([field.getBoundingClientRect().width, middle.getBoundingClientRect().width, right - limit]);
       }
 
-      expect(widths.map(([, room]) => room >= (drag ?? 0) + (minimum ?? 0) - 0.5)).toEqual(widths.map(() => true));
-      for (const [actual, room] of widths)
-        expect(actual).toBeCloseTo(Math.min(full ?? 0, room - (drag ?? 0)), 0);
+      expect(measured.map(([width, room, over]) => [room - width >= drag - 0.5, over <= 0.5])).toEqual(measured.map(() => [true, true]));
+      for (const [width, room] of measured)
+        expect(width).toBeCloseTo(Math.min(full, room - drag), 0);
     });
+
+  it("draws the search field without its key and then as its magnifier alone as it narrows, keeping its name, and whole again once there is room", async () => {
+    PreloadBridgeFixture.install("win32");
+    apply();
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    const row: HTMLElement = DomFixture.host(fixture);
+    row.style.width = "1600px";
+    fixture.detectChanges();
+    await settle(fixture);
+    const middle = DomFixture.one(row, ".nol-window-row-middle");
+    const field = DomFixture.one(row, ".nol-window-row-search");
+    const [glyph, text, key] = [DomFixture.one(field, ".nol-window-row-search-glyph"), DomFixture.one(field, ".nol-window-row-search-text"), DomFixture.one(field, ".nol-window-row-search-key")];
+    const seen: unknown[] = [];
+    for (const room of [20, 14, 8, 20]) {
+      middle.style.flex = "none";
+      middle.style.boxSizing = "border-box";
+      middle.style.width = `${room}rem`;
+      fixture.detectChanges();
+      await settle(fixture);
+      const isGlyphInside = glyph.getBoundingClientRect().right <= field.getBoundingClientRect().right;
+      seen.push([getComputedStyle(key).display !== "none", getComputedStyle(text).opacity, isGlyphInside, String(text.textContent).trim().length > 0]);
+    }
+
+    expect(seen).toEqual([[true, "1", true, true], [false, "1", true, true], [false, "0", true, true], [true, "1", true, true]]);
+  });
 
   it("measures the field again when fonts load, so a field drawn narrower moves back towards the window's centre", async () => {
     PreloadBridgeFixture.install("win32");
