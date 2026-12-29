@@ -28,7 +28,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. Once the view's page is bound, a stop also ends an address, a move and a reload whose name is still looked up or that wait for a page that takes the view over, but not the [kept session](#a-kept-session) a view gets back; a newer address that loads, or a link the person pressed, ends a move and a reload too. Each of them then loads nothing, reports no refusal and returns `Started`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. A `Started` answer names [the load it started](#which-load-a-page-belongs-to). |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
-| `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
+| `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. Setting it to 1 or the usual zoom also ends [magnifying](#two-fingers-that-magnify-the-page). |
 | `handle.setZoomsAsync(zooms)` | Gives the view the zoom its pages open at and that of each host that has its own, a [`WebViewZooms`](#zoom-and-find); the page it shows keeps its zoom. |
 | `handle.zoomInAsync()`, `handle.zoomOutAsync()` | Step the zoom to the next or previous of 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 and 500%; returns the zoom. |
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
@@ -416,6 +416,7 @@ Where the fingers are, the page stays in its place.
   The page keeps its layout: it isn't told a new size, and its own scripts see it only in `visualViewport`.
 - It has nothing to do with the view's zoom: it raises no `Zoom` event, no module is told of it, and it isn't kept for the site.
   Both work at once, and the key that resets the zoom, Cmd with 0, also takes the page back to its normal size.
+  So does a module that sets the zoom to 1, or to the `usual` zoom it gave the view, with `setZoomAsync`: a module that takes Cmd with 0 as a key of its own, or has a menu row for it, calls that also when the zoom is already there.
   A new page starts at its normal size.
   A page that is loaded again keeps the size it had, and going back or forward within a site brings back the size the page had, as the engine does it.
 - The size is always the page's own: the engine changes it by itself too, such as for a page's full screen, so the page's top frame tells the host each time, and the fingers and Cmd with 0 go on from there.

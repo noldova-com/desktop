@@ -95,8 +95,8 @@ export class NotificationsFixture {
     this.calls.push("clear");
   }
 
-  public dismiss(id: string): void {
-    this.calls.push(`dismiss ${id}`);
+  public dismiss(notification: Notification): void {
+    this.calls.push(`dismiss ${notification.id} ${notification.sequence}`);
   }
 
   public setDoNotDisturb(isOn: boolean): void {

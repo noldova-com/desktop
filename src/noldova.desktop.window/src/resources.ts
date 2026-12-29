@@ -83,6 +83,7 @@ export class Resources {
   public static readonly secondaryButton: number = 2;
   public static readonly escapeKey: string = "Escape";
   public static readonly enterKey: string = "Enter";
+  public static readonly spaceKey: string = " ";
   public static readonly searchRowSelector: string = "[role=option]";
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly keyUpEvent: "keyup" = "keyup";
@@ -95,7 +96,6 @@ export class Resources {
   public static readonly openMenuSelector: string = "nol-menu";
   public static readonly personPressTimeout: number = 5000;
   public static readonly activatingKeys: readonly string[] = ["Enter", " "];
-  public static readonly spaceKey: string = " ";
   public static readonly functionKeyPattern: RegExp = /^F\d{1,2}$/;
   public static readonly altGraphKey: string = "AltGraph";
   public static readonly inertAttribute: string = "inert";

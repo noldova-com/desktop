@@ -1020,19 +1020,19 @@ describe("WindowPartHostService", () => {
 
   it("posts and dismisses notifications through the runtime and reports a dismissal that fails", async () => {
     const post = new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null, NotificationSeverity.Success, null, [], null);
-    bridge.responses.set("desktop.postNotification", { payload: { id: "n4" } });
+    bridge.responses.set("desktop.postNotification", { payload: { id: "n4", sequence: 7 } });
     bridge.responses.set("desktop.dismissNotification", { failure: { code: "Unavailable", message: "The runtime did not answer desktop.dismissNotification in time." } });
     const { host } = start([], []);
     await vi.waitFor(() => expect(host.generation()).toBe(1));
 
-    const id = await host.postNotificationAsync(post);
-    host.dismissNotification(id);
+    const posted = await host.postNotificationAsync(post);
+    host.dismissNotification(posted);
     await vi.waitFor(() => expect(errors.length).toBe(1));
 
-    expect(id).toBe("n4");
+    expect([posted.id, posted.sequence]).toEqual(["n4", 7]);
     expect(bridge.requests.slice(-2).map(t => [t[0], JSON.stringify(t[1])])).toEqual([
       ["desktop.postNotification", JSON.stringify(post.toJson())],
-      ["desktop.dismissNotification", JSON.stringify({ id: "n4" })]
+      ["desktop.dismissNotification", JSON.stringify({ id: "n4", sequence: 7 })]
     ]);
     expect(FailureFixture.of(errors[0], Error).message).toContain("did not answer");
   });

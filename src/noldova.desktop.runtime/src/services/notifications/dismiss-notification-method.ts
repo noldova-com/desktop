@@ -21,7 +21,8 @@ export class DismissNotificationMethod implements IMethodHandler {
   }
 
   public async handleAsync(context: RequestContext): Promise<JsonValue> {
-    this.notifications.dismiss(NotificationReference.fromJson(context.payload).id);
+    const reference = NotificationReference.fromJson(context.payload);
+    this.notifications.dismiss(reference.id, reference.sequence);
     return null;
   }
 }

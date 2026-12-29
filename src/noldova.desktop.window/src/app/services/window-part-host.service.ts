@@ -642,11 +642,11 @@ export class WindowPartHostService implements IWindowPartHost {
     return computed(() => this.commands.keyOf(name), { equal: (first, second) => first?.label === second?.label && first?.ariaKeyShortcuts === second?.ariaKeyShortcuts });
   }
 
-  public async postNotificationAsync(post: NotificationPost): Promise<string> {
+  public async postNotificationAsync(post: NotificationPost): Promise<NotificationReference> {
     const request = this.bridge.requestAsync(ShellMethods.postNotification.text, post.toJson());
     this.posting.add(request);
     try {
-      return NotificationReference.fromJson(await request).id;
+      return NotificationReference.fromJson(await request);
     }
     finally {
       this.posting.delete(request);
@@ -657,8 +657,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.momentary.show(post);
   }
 
-  public dismissNotification(id: string): void {
-    this.bridge.requestAsync(ShellMethods.dismissNotification.text, new NotificationReference(id).toJson()).catch((error: unknown) => this.errors.handleError(error));
+  public dismissNotification(notification: NotificationReference): void {
+    this.bridge.requestAsync(ShellMethods.dismissNotification.text, notification.toJson()).catch((error: unknown) => this.errors.handleError(error));
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {
