@@ -113,21 +113,27 @@ export class PageFullScreenTests {
   @TestData("person", false)
   @TestData("leave", true)
   public movesTheWindowBackOnMacosWhenTheSystemLeftItElsewhereOnceItHasLeft(way: string, isEnteredAgain: boolean): void {
-    const { window, full } = new FullScreenWindow("darwin");
-    window.reportsFullScreen = false;
-    full.enter(() => full.leave());
-    window.change("enter-full-screen");
-    window.bounds = { x: 320, y: 76, width: 900, height: 600 };
-    if (way === "leave")
-      full.leave();
-    if (isEnteredAgain)
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow("darwin");
+      window.reportsFullScreen = false;
       full.enter(() => full.leave());
-    window.calls.length = 0;
+      window.change("enter-full-screen");
+      window.bounds = { x: 320, y: 76, width: 900, height: 600 };
+      if (way === "leave")
+        full.leave();
+      if (isEnteredAgain)
+        full.enter(() => full.leave());
+      window.calls.length = 0;
 
-    window.change("will-resize");
-    window.change("leave-full-screen");
+      window.change("will-resize");
+      window.change("leave-full-screen");
 
-    Assert.areEqual(isEnteredAgain ? String.empty : "setBounds {\"x\":100,\"y\":80,\"width\":1280,\"height\":800}", window.calls.join("|"));
+      Assert.areEqual(isEnteredAgain ? String.empty : "setBounds {\"x\":100,\"y\":80,\"width\":1280,\"height\":800}", window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
@@ -223,15 +229,21 @@ export class PageFullScreenTests {
 
   @TestMethod
   public fillsTheDisplayAgainForAPageThatComesWhileMacosStillMovesTheWindow(): void {
-    const { window, full } = new FullScreenWindow("darwin");
-    window.reportsFullScreen = false;
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow("darwin");
+      window.reportsFullScreen = false;
 
-    full.enter(() => undefined);
-    full.leave();
-    window.isFullScreenNow = true;
-    full.enter(() => undefined);
+      full.enter(() => undefined);
+      full.leave();
+      window.isFullScreenNow = true;
+      full.enter(() => undefined);
 
-    Assert.areEqual("setFullScreen true|setFullScreen false|setFullScreen true", window.calls.join("|"));
+      Assert.areEqual("setFullScreen true|setFullScreen false|setFullScreen true", window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
