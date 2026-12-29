@@ -398,6 +398,14 @@ export class MainProcessFixture {
     await this.applyViewportAsync(this.viewport);
   }
 
+  public async fitViewportAsync(): Promise<void> {
+    const size = await this.answerAsync("read the window's content size", this.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getContentSize()));
+    const [width, height] = size ?? [];
+    if (Object.isUndefined(width) || Object.isUndefined(height))
+      throw new Error("No window is open, so the page can't take its size.");
+    await this.useViewportAsync(width, height);
+  }
+
   public async useWindowAsync(width: number, height: number): Promise<void> {
     await this.answerAsync(`size the window's content to ${width} × ${height}`, this.application.evaluate(({ BrowserWindow }, size) =>
       BrowserWindow.getAllWindows()[0]?.setContentSize(size.width, size.height), { width, height }));

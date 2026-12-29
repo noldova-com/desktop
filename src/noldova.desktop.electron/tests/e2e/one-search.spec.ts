@@ -124,7 +124,7 @@ test.describe("search", () => {
       await window.keyboard.press("Escape");
     });
 
-    test("keeps a narrow field unshifted in its group when the row has no room to centre it", async ({ mainProcess }) => {
+    test("moves a narrowed field to the window's centre as far as the row's middle lets it, its drag space then on the other side", async ({ mainProcess }) => {
       const window = mainProcess.window;
       await expect(searchField(window)).toBeVisible();
       const natural = await window.evaluate(() => innerWidth);
@@ -143,18 +143,20 @@ test.describe("search", () => {
           throw new Error("The search field is outside the row's middle group.");
         const box = t.getBoundingClientRect();
         const group = middle.getBoundingClientRect();
+        const { paddingLeft, paddingRight } = getComputedStyle(middle);
         return {
-          shift: t.style.translate,
-          inGroup: box.left + box.width / 2 - (group.left + group.width / 2),
+          room: (group.width - parseFloat(paddingLeft) - parseFloat(paddingRight) - box.width) / 2,
+          groupInWindow: group.left + group.width / 2 - innerWidth / 2,
+          free: (group.width - box.width) / parseFloat(getComputedStyle(document.documentElement).fontSize),
           inWindow: box.left + box.width / 2 - innerWidth / 2,
           width: box.width / parseFloat(getComputedStyle(document.documentElement).fontSize)
         };
       });
 
       expect(shown.width).toBeLessThan(27.5);
-      expect(shown.shift).toBe("0px");
-      expect(Math.abs(shown.inGroup)).toBeLessThan(1);
-      expect(Math.abs(shown.inWindow)).toBeGreaterThan(1);
+      expect(shown.free).toBeCloseTo(6, 1);
+      expect(Math.abs(shown.groupInWindow)).toBeGreaterThan(1);
+      expect(Math.abs(Math.abs(shown.inWindow) - Math.max(Math.abs(shown.groupInWindow) - shown.room, 0))).toBeLessThan(1);
     });
   });
 

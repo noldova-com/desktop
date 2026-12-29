@@ -68,6 +68,8 @@ test.describe("the layer for menus above a native view", () => {
   test.describe("a list under a field", () => {
     test.use({ mainProcessDataFiles: { "modules/notes/mention": String.empty } });
 
+    test.beforeEach(({ mainProcess }) => mainProcess.fitViewportAsync());
+
     test("a suggestion pressed in the layer goes into the field, and the person types on there", async ({ mainProcess }) => {
       const window = mainProcess.window;
       const layer = new WindowLayerFixture(mainProcess);
