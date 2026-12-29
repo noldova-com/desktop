@@ -181,6 +181,26 @@ describe("CloseCheckService", () => {
     }
   });
 
+  it.each([true, false])("takes an answer given before a tab's turn for every closing that waited for it, and closes only the tabs it reached: %s", async canClose => {
+    vi.useFakeTimers();
+    const draft = new DocumentTab("notes.note", "draft");
+    layout.openDocument(draft);
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+    const states: unknown[] = [];
+
+    service.close([todo, draft], done);
+    service.close([plan, todo, draft], done);
+    for (const [instance, isAgreed] of [["todo", true], ["plan", canClose], ["draft", true]] as const) {
+      questions.answer(instance, isAgreed);
+      await vi.advanceTimersByTimeAsync(0);
+      states.push([[plan, todo, draft].filter(t => openTabs().includes(t.key)).map(t => t.instance), closed]);
+    }
+
+    expect(states).toEqual([[["plan", "todo", "draft"], 0], [["plan", "todo", "draft"], canClose ? 0 : 1], [canClose ? [] : ["plan"], 2]]);
+    expect(questions.asked).toEqual(["todo", "plan", "draft"]);
+  });
+
   it("keeps a document that closed and opened again under the same key while the tabs after it were asked, and asks it anew", async () => {
     const questions = new CloseQuestionsFixture();
     service.register("notes.note", t => questions.askAsync(t));

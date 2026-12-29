@@ -89,6 +89,7 @@ export class CloseCheckService {
 
   private async closeCheckedAsync(tabs: readonly Tab[]): Promise<void> {
     const answers: Map<Tab, boolean> = new Map();
+    const agreed: Set<Tab> = new Set();
     this.batches.add(answers);
     try {
       for (const tab of tabs) {
@@ -98,26 +99,26 @@ export class CloseCheckService {
         const answer = this.asking.get(tab) ?? answers.get(tab) ?? (Object.isNull(check) || this.askAsync(tab, check));
         if (!await answer)
           break;
-        answers.set(tab, true);
+        agreed.add(tab);
       }
-      await this.settleAsync(answers);
+      await this.settleAsync(agreed, answers);
     }
     finally {
       this.batches.delete(answers);
     }
-    this.layout.closeTabs(this.openTabs().filter(t => answers.get(t) === true));
+    this.layout.closeTabs(this.openTabs().filter(t => agreed.has(t) && answers.get(t) !== false));
   }
 
-  private async settleAsync(answers: ReadonlyMap<Tab, boolean>): Promise<void> {
-    let running = this.runningOf(answers);
+  private async settleAsync(agreed: ReadonlySet<Tab>, answers: ReadonlyMap<Tab, boolean>): Promise<void> {
+    let running = this.runningOf(agreed, answers);
     while (running.length > 0) {
       await Promise.all(running);
-      running = this.runningOf(answers);
+      running = this.runningOf(agreed, answers);
     }
   }
 
-  private runningOf(answers: ReadonlyMap<Tab, boolean>): readonly Promise<boolean>[] {
-    return [...this.asking].filter(([tab]) => answers.get(tab) === true).map(([, answer]) => answer);
+  private runningOf(agreed: ReadonlySet<Tab>, answers: ReadonlyMap<Tab, boolean>): readonly Promise<boolean>[] {
+    return [...this.asking].filter(([tab]) => agreed.has(tab) && answers.get(tab) !== false).map(([, answer]) => answer);
   }
 
   private openTabs(): readonly Tab[] {
@@ -135,10 +136,7 @@ export class CloseCheckService {
 
   private noteAnswer(tab: Tab, canClose: boolean): boolean {
     for (const answers of this.batches)
-      if (!canClose)
-        answers.set(tab, false);
-      else if (answers.get(tab) === false)
-        answers.delete(tab);
+      answers.set(tab, canClose);
     return canClose;
   }
 

@@ -160,6 +160,45 @@ describe("TabFocusService", () => {
     }
   });
 
+  it.each([
+    new PlaceCase("the menu gave the focus back and nothing else happened", true, t => t.start.focus()),
+    new PlaceCase("the menu gave the focus back to a web view", true, t => t.guest.focus()),
+    new PlaceCase("the person pressed a key where the menu gave the focus back", true, t => {
+      t.start.focus();
+      t.press(t.start);
+    }),
+    new PlaceCase("the person then pressed and moved to another field", false, t => {
+      t.start.focus();
+      t.press(t.field);
+      t.field.focus();
+    }),
+    new PlaceCase("the person then went into a web view", false, t => {
+      t.start.focus();
+      t.guest.focus();
+    }),
+    new PlaceCase("the menu lost the focus, and the person pressed and moved to a field", false, t => {
+      t.row.blur();
+      t.press(t.field);
+      t.field.focus();
+    })
+  ])("after a wait that began in a menu, moves the focus as asked or leaves it where it is, all before the next render: $name", testCase => {
+    const place = PlaceFixture.show();
+    try {
+      place.row.focus();
+      const moveIfUnmoved = TestBed.inject(TabFocusService).watchPlace();
+      const moves: string[] = [];
+      testCase.act(place);
+      TestBed.tick();
+      moveIfUnmoved(() => moves.push("moved"));
+      TestBed.tick();
+
+      expect(moves).toEqual(testCase.moves ? ["moved"] : []);
+    }
+    finally {
+      place.remove();
+    }
+  });
+
   it("leaves the focus in a web view the person went into after a menu gave it back to another place", () => {
     const place = PlaceFixture.show();
     try {

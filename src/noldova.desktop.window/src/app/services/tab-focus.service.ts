@@ -102,10 +102,17 @@ export class TabFocusService {
         return true;
       return presses === this.presses && !TabFocusService.isInOverlay(active) && !active.matches(Resources.webViewGuestSelector);
     };
-    if (TabFocusService.isInOverlay(start))
+    if (TabFocusService.isInOverlay(start)) {
+      const adopt = (): void => {
+        if (presses === this.presses && TabFocusService.isInOverlay(start))
+          start = this.document.activeElement;
+      };
+      this.document.addEventListener(Resources.focusInEvent, adopt, true);
       afterNextRender(() => {
-        start = this.document.activeElement;
+        this.document.removeEventListener(Resources.focusInEvent, adopt, true);
+        adopt();
       }, { injector: this.environment });
+    }
     return move => {
       if (isUnmoved()) {
         move();
