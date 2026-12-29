@@ -29,6 +29,7 @@ import { RuntimeDisconnectedException } from "../exceptions/runtime-disconnected
 import { WindowPartActivationFailedException } from "../exceptions/window-part-activation-failed.exception.js";
 import { WindowPartLoadFailedException } from "../exceptions/window-part-load-failed.exception.js";
 import { WindowPartReconnectionFailedException } from "../exceptions/window-part-reconnection-failed.exception.js";
+import type { IKeptTabGroup } from "../interfaces/i-kept-tab-group.js";
 import type { ICommandKey } from "../interfaces/i-command-key.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
@@ -108,6 +109,7 @@ import { SettingCheckService } from "./setting-check.service.js";
 import { SettingNoteService } from "./setting-note.service.js";
 import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
+import { TabSetService } from "./tab-set.service.js";
 import { TabLabelService } from "./tab-label.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
 import { TimeFormatService } from "./time-format.service.js";
@@ -130,6 +132,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly liveViews: LiveViewService = inject(LiveViewService);
   private readonly opener: DocumentOpenerService = inject(DocumentOpenerService);
+  private readonly tabSets: TabSetService = inject(TabSetService);
   private readonly documentInstances: DocumentInstancesService = inject(DocumentInstancesService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
@@ -410,6 +413,14 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
     return this.documentInstances.onClosed(name, listener);
+  }
+
+  public onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void {
+    return this.tabSets.onClosing(document, listener);
+  }
+
+  public openTabGroup(document: string, group: IKeptTabGroup): void {
+    this.tabSets.open(document, group);
   }
 
   public registerUnsavedText(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void {

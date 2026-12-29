@@ -195,6 +195,11 @@ export class Layout {
     return (isRevealing ? moved.reveal(groupId) : moved).focusDocuments(groupId);
   }
 
+  public withOrder(groupId: number, tabs: readonly Tab[]): Layout {
+    const group = this.group(groupId);
+    return Object.isNull(group) ? this : this.withGroup(group.ordered(tabs));
+  }
+
   public splitGroup(tab: Tab, groupId: number, edge: PanelEdge): Layout {
     if (!this.canSplit(tab, groupId))
       return this;

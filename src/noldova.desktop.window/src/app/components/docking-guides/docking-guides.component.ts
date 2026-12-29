@@ -20,6 +20,7 @@ import { GroupDropTarget } from "../../models/layout/group-drop-target.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import { SideDropTarget } from "../../models/layout/side-drop-target.js";
 import { SplitDropTarget } from "../../models/layout/split-drop-target.js";
+import type { TabSet } from "../../models/layout/tab-set.js";
 import { LayoutService } from "../../services/layout.service.js";
 import { TabDragService } from "../../services/tab-drag.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
@@ -36,6 +37,10 @@ export class DockingGuidesComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly drag: TabDragService = inject(TabDragService);
   protected readonly labels: TabLabelService = inject(TabLabelService);
+  protected readonly draggedSet: Signal<TabSet | null> = computed(() => {
+    const id = this.drag.draggedSet();
+    return Object.isNull(id) ? null : this.layout.tabSets().find(id);
+  });
   protected readonly sides: readonly DockSide[] = Object.values(DockSide);
   protected readonly overlay: Signal<DockingOverlay> = computed(() => new DockingOverlay(this.layout.geometry()));
   protected readonly preview: Signal<Bounds | null> = computed(() => this.drag.target()?.preview(this.layout.geometry()) ?? null);

@@ -345,7 +345,7 @@
 }
 
 .nol-tab-group-browser .nol-tab-group-scroller {
-  flex: 0 1 calc(var(--nol-tab-group-count) * var(--nol-tab-max-width));
+  flex: 0 1 calc(var(--nol-tab-group-count) * var(--nol-tab-max-width) + var(--nol-tab-set-heads, 0px));
   padding-inline-start: 0;
   contain-intrinsic-inline-size: none;
 }
@@ -525,9 +525,44 @@
   text-overflow: ellipsis;
 }
 
+.nol-tab-group-strip {
+  position: relative;
+  isolation: isolate;
+}
+
+.nol-tab-set-tint {
+  position: absolute;
+  z-index: -1;
+  border-radius: var(--nol-radius-medium);
+  background-color: light-dark(color-mix(in srgb, var(--nol-tab-set-color) 9%, transparent), color-mix(in srgb, var(--nol-tab-set-color) 16%, transparent));
+  pointer-events: none;
+}
+
+.nol-tab-set-tint-target {
+  outline: var(--nol-border-width) solid var(--nol-tab-set-color);
+}
+
+.nol-tab-in-set {
+  --nol-selected: color-mix(in srgb, var(--nol-tab-set-color) 24%, transparent);
+}
+
 .nol-tab-group-list-quiet nol-tab {
   --nol-selected: var(--nol-hover);
   --nol-text: var(--nol-text-tab);
+}
+
+.nol-tab-group-list-quiet .nol-tab-in-set {
+  --nol-selected: color-mix(in srgb, var(--nol-tab-set-color) 12%, transparent);
+}
+
+.nol-tab-partner {
+  border-radius: var(--nol-row-radius);
+  outline: calc(var(--nol-border-width) * 2) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -2);
+}
+
+.nol-tab-group-list:not(.nol-tab-group-list-folded) .nol-tab-in-set {
+  padding-inline-start: 1.125rem;
 }
 
 .nol-tab-group-list-folded {
@@ -544,4 +579,28 @@
 .nol-tab-group-list-across,
 .nol-tab-group-list-across .nol-tab-group-strip {
   flex-direction: row;
+}
+
+.nol-tab-group-list nol-tab-set-head {
+  width: 100%;
+}
+
+.nol-tab-group-overflow-set {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-1) var(--nol-space-2);
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-panel);
+}
+
+.nol-tab-group-overflow-set-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--nol-tab-set-color);
+}
+
+.nol-tab-group-overflow-in-set {
+  padding-inline-start: 1.25rem;
 }

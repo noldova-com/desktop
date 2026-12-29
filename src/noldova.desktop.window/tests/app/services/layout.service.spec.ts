@@ -15,6 +15,7 @@ import { DockSide } from "../../../src/app/enums/dock-side";
 import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { SplitAxis } from "../../../src/app/enums/split-axis";
+import { TabSetColor } from "../../../src/app/enums/tab-set-color";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentLook } from "../../../src/app/models/document-look";
@@ -22,6 +23,9 @@ import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { LayoutMetrics } from "../../../src/app/models/layout/layout-metrics";
 import { LayoutReader } from "../../../src/app/services/layout.reader";
+import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
+import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-target";
+import { TabSet } from "../../../src/app/models/layout/tab-set";
 import { ToolbarLayout } from "../../../src/app/models/layout/toolbar-layout";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { ViewType } from "../../../src/app/models/layout/view-type";
@@ -923,13 +927,14 @@ describe("LayoutService", () => {
     moved.setRegistry(registry);
     const labels = TestBed.inject(TabLabelService);
     const layout = Layout.createDefault(registry).openView(LayoutFixture.terminal, registry).openDocument(sheet).openDocument(LayoutFixture.todo);
-    await TestBed.inject(LayoutStoreService).writeAsync({ ...layout.toJson(), titles: { [sheet.key]: "Plan" } });
+    await TestBed.inject(LayoutStoreService).writeAsync({ ...layout.toJson(), titles: { [sheet.key]: "Plan" }, tabSets: [new TabSet("trip", "Trip", TabSetColor.Blue, false, [sheet.key, LayoutFixture.todo.key]).toJson()] });
 
     expect(await moved.loadAsync()).toBe(true);
     TestBed.tick();
 
     expect(moved.layout().toJson()).toEqual(prepared().toJson());
     expect([labels.titleOf(LayoutFixture.plan), labels.titleOf(sheet)]).toEqual(["Plan", null]);
+    expect(moved.tabSets().of(LayoutFixture.plan)?.keys).toEqual([LayoutFixture.plan.key, LayoutFixture.todo.key]);
   });
 
   it("treats a layout whose titles are not text as unreadable", async () => {
@@ -1090,5 +1095,150 @@ describe("LayoutService", () => {
     service.close(LayoutFixture.todo);
 
     expect(closed).toEqual([[LayoutFixture.plan.key]]);
+  });
+
+  describe("groups of tabs", () => {
+    const [a, b, c, d] = [note("a"), note("b"), note("c"), note("d")];
+
+    function note(name: string): DocumentTab {
+      return new DocumentTab("notes.note", name);
+    }
+
+    function opened(): Layout {
+      return [a, b, c, d].reduce((current, t) => current.openDocument(t), Layout.createDefault(registry));
+    }
+
+    function group(id: string, ...tabs: readonly DocumentTab[]): void {
+      service.changeSets(t => t.with(new TabSet(id, id, TabSetColor.Blue, false, tabs.map(u => u.key))));
+    }
+
+    function members(): readonly (readonly [string, readonly string[]])[] {
+      return service.tabSets().sets.map(t => [t.name, t.keys]);
+    }
+
+    function documents(): readonly unknown[] {
+      return service.layout().documents.tabs;
+    }
+
+    it("makes a group of two tabs when one is dropped onto the other, taking it out of its own", async () => {
+      await loadAsync(opened());
+      group("trip", c, d);
+
+      service.place(d, new TabPairDropTarget(service.layout().documents.id, 1, a));
+
+      expect(documents()).toEqual([a, d, b, c]);
+      expect(members()).toEqual([["trip", [c.key]], ["", [a.key, d.key]]]);
+      expect(service.tabSets().sets.map(t => t.color)).toEqual([TabSetColor.Blue, TabSetColor.Green]);
+    });
+
+    it("puts a dropped tab into the group its place belongs to, out of every group beside one, and by its place where the target names none", async () => {
+      await loadAsync(opened());
+      group("trip", a, b);
+      const id = service.layout().documents.id;
+
+      service.place(d, new TabDropTarget(id, 2, "trip"));
+      const joined = members();
+      service.place(d, new TabDropTarget(id, 2, null));
+      const left = members();
+      service.place(d, new TabDropTarget(id, 1));
+
+      expect([joined, left, members()]).toEqual([[["trip", [a.key, b.key, d.key]]], [["trip", [a.key, b.key]]], [["trip", [a.key, d.key, b.key]]]]);
+      expect(documents()).toEqual([a, d, b, c]);
+    });
+
+    it("lets a tab moved by a command join the group it comes to stand inside", async () => {
+      await loadAsync(opened());
+      group("trip", a, b);
+
+      service.moveTab(c, service.layout().documents.id, 1, true);
+
+      expect([documents(), members()]).toEqual([[a, c, b, d], [["trip", [a.key, c.key, b.key]]]]);
+    });
+
+    it("opens a new tab after a tab of a group in that group, and leaves an open one where it is", async () => {
+      await loadAsync(opened());
+      group("trip", a, b);
+
+      service.openDocument(note("new"), false, b);
+      service.openDocument(d, false, b);
+
+      expect(members()).toEqual([["trip", [a.key, b.key, note("new").key]]]);
+    });
+
+    it("moves a tab behind the last of a group as it joins, from the other side of a split page too", async () => {
+      await loadAsync(opened().splitGroup(d, opened().documents.id, PanelEdge.Right));
+      group("trip", a, b);
+
+      service.joinSet(d, "trip");
+      service.joinSet(c, "trip");
+      service.joinSet(b, "gone");
+
+      expect([service.layout().firstDocuments.tabs, members()]).toEqual([[a, b, d, c], [["trip", [a.key, b.key, d.key, c.key]]]]);
+    });
+
+    it("moves a tab behind its group as it leaves, and drops the group with its last tab", async () => {
+      await loadAsync(opened());
+      group("trip", a, b);
+
+      service.leaveSet(a);
+      const left = [documents(), members()];
+      service.leaveSet(b);
+      const before = service.layout();
+      service.leaveSet(c);
+
+      expect(left).toEqual([[b, a, c, d], [["trip", [b.key]]]]);
+      expect([members(), service.layout() === before]).toEqual([[], true]);
+    });
+
+    it("moves a whole group within its row and into the other side of a split page, keeping its order and its selected tab", async () => {
+      await loadAsync(opened().activate(b));
+      group("trip", a, b);
+      const id = service.layout().documents.id;
+
+      service.placeSet("trip", id, 4);
+      const moved = documents();
+      service.place(d, new SplitDropTarget(id, PanelEdge.Right));
+      const right = service.layout().groupOf(d)?.id ?? Number.NaN;
+      service.placeSet("trip", right, 0);
+      const before = service.layout();
+      service.placeSet("gone", right, 0);
+      service.placeSet("trip", 99, 0);
+
+      expect(moved).toEqual([c, d, a, b]);
+      expect([service.layout().group(right)?.tabs, service.layout().group(right)?.active, members()]).toEqual([[a, b, d], b, [["trip", [a.key, b.key]]]]);
+      expect(service.layout()).toBe(before);
+    });
+
+    it("saves the groups with the layout, restores them, and opens a layout saved without groups as before", async () => {
+      await loadAsync(opened());
+      group("trip", c, d);
+      service.changeSets(t => t);
+      vi.runAllTimers();
+      await vi.waitFor(async () => expect(await store.readAsync()).toEqual({ ...opened().toJson(), tabSets: [{ id: "trip", name: "trip", color: "Blue", folded: false, tabs: [c.key, d.key] }] }));
+
+      await service.loadAsync();
+      const restored = members();
+      await loadAsync(opened());
+
+      expect([restored, members(), documents()]).toEqual([[["trip", [c.key, d.key]]], [], [a, b, c, d]]);
+    });
+
+    it("passes on a failure other than unreadable groups", async () => {
+      const failure = new Error("read failed");
+      vi.spyOn(LayoutReader, "readTabSets").mockImplementation(() => {
+        throw failure;
+      });
+      await store.writeAsync(opened().toJson());
+
+      await expect(service.loadAsync()).rejects.toBe(failure);
+    });
+
+    it("keeps the tabs and logs why when the saved groups can't be read", async () => {
+      await store.writeAsync({ ...opened().toJson(), tabSets: [{ id: 3 }] });
+      await service.loadAsync();
+
+      expect([documents(), members(), service.isLoaded()]).toEqual([[a, b, c, d], [], true]);
+      expect(bridge.errorsLogged).toEqual([[null, expect.stringMatching(/^The saved groups of tabs could not be read, so their tabs open without them: /u)]]);
+    });
   });
 });

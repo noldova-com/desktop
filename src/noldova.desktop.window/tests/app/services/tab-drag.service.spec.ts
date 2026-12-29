@@ -11,6 +11,7 @@ import { TestBed } from "@angular/core/testing";
 
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
+import { TabSetColor } from "../../../src/app/enums/tab-set-color";
 import { GroupDropTarget } from "../../../src/app/models/layout/group-drop-target";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
@@ -18,6 +19,8 @@ import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-targe
 import type { Tab } from "../../../src/app/models/layout/tab";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
+import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-target";
+import { TabSet } from "../../../src/app/models/layout/tab-set";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { TabDragService } from "../../../src/app/services/tab-drag.service";
@@ -110,9 +113,9 @@ describe("TabDragService", () => {
     return DomFixture.one(root, `.${name}`);
   }
 
-  function start(tab: Tab, from: Element = element("files"), button: number = 0): void {
+  function start(tab: Tab, from: Element = element("files"), button: number = 0, setId: string | null = null): void {
     const event = new PointerEvent("pointerdown", { pointerId: 1, button, clientX: 10, clientY: 10, bubbles: true });
-    from.addEventListener("pointerdown", () => drag.begin(tab, event), { once: true });
+    from.addEventListener("pointerdown", () => drag.begin(tab, event, setId), { once: true });
     from.dispatchEvent(event);
   }
 
@@ -167,17 +170,17 @@ describe("TabDragService", () => {
     expect(drag.target()).toBeNull();
     expect(drag.hoveredGroup()).toBeNull();
     moveOver("search", 10);
-    expect(drag.target()).toEqual(new TabDropTarget(1, 1));
+    expect(drag.target()).toEqual(new TabDropTarget(1, 1, null));
     expect(drag.isDropBefore(1, 1)).toBe(true);
     expect(drag.hoveredGroup()).toBeNull();
     moveOver("search", 90);
-    expect(drag.target()).toEqual(new TabDropTarget(1, 2));
+    expect(drag.target()).toEqual(new TabDropTarget(1, 2, null));
     moveOver("rest");
-    expect(drag.target()).toEqual(new TabDropTarget(0, 2));
+    expect(drag.target()).toEqual(new TabDropTarget(0, 2, null));
     moveOver("rest");
-    expect(drag.target()).toEqual(new TabDropTarget(0, 2));
+    expect(drag.target()).toEqual(new TabDropTarget(0, 2, null));
     moveOver("actions");
-    expect([drag.target(), drag.hoveredGroup()]).toEqual([new TabDropTarget(1, 2), null]);
+    expect([drag.target(), drag.hoveredGroup()]).toEqual([new TabDropTarget(1, 2, null), null]);
     moveOver("body");
     expect(drag.target()).toBeNull();
     expect(drag.hoveredGroup()).toBe(1);
@@ -201,7 +204,7 @@ describe("TabDragService", () => {
       targets.push(drag.target());
     }
 
-    expect(targets).toEqual([new TabDropTarget(1, 1), new TabDropTarget(1, 0), new TabDropTarget(1, 2), new TabDropTarget(1, 1), new TabDropTarget(2, 1), new TabDropTarget(2, 0)]);
+    expect(targets).toEqual([new TabDropTarget(1, 1, null), new TabDropTarget(1, 0, null), new TabDropTarget(1, 2, null), new TabDropTarget(1, 1, null), new TabDropTarget(2, 1), new TabDropTarget(2, 0)]);
   });
 
   it("targets the place above or below a tab of a list, by the half of its height the pointer is in, and the end of the list below the tabs", () => {
@@ -212,7 +215,7 @@ describe("TabDragService", () => {
       targets.push(drag.target());
     }
 
-    expect(targets).toEqual([new TabDropTarget(0, 1), new TabDropTarget(0, 2), new TabDropTarget(0, 0), new TabDropTarget(0, 2)]);
+    expect(targets).toEqual([new TabDropTarget(0, 1, null), new TabDropTarget(0, 2, null), new TabDropTarget(0, 0, null), new TabDropTarget(0, 2, null)]);
   });
 
   it("targets the place before or after a strip icon along the strip's axis, for a group that takes the tab", () => {
@@ -327,7 +330,7 @@ describe("TabDragService", () => {
     moveOver("documents-center");
     expect(drag.target()).toEqual(new GroupDropTarget(0));
     moveOver("todo", 90);
-    expect(drag.target()).toEqual(new TabDropTarget(0, 2));
+    expect(drag.target()).toEqual(new TabDropTarget(0, 2, null));
     document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
 
     expect(layout.layout().documents.tabs).toEqual([LayoutFixture.todo, LayoutFixture.plan]);
@@ -343,5 +346,112 @@ describe("TabDragService", () => {
     document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
 
     expect([isDragging, drag.dragging(), drag.target(), layout.layout()]).toEqual([true, null, null, before]);
+  });
+
+  describe("with groups of tabs", () => {
+    const { plan, todo, settings } = LayoutFixture;
+
+    function drop(): void {
+      document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+    }
+
+    function group(tabs: readonly Tab[], isFolded: boolean = false): void {
+      layout.changeSets(t => t.with(new TabSet("trip", "Trip", TabSetColor.Blue, isFolded, tabs.map(u => u.key))));
+    }
+
+    function addHead(id: string = "trip"): void {
+      const head = document.createElement("span");
+      head.className = `head-${id}`;
+      head.dataset["tabSet"] = id;
+      head.style.cssText = "display: inline-block; width: 100px; height: 20px;";
+      element("plan").before(head);
+    }
+
+    function targets(name: string, ...places: readonly number[]): readonly unknown[] {
+      return places.map(t => {
+        moveOver(name, t);
+        return drag.target();
+      });
+    }
+
+    it("pairs a tab with the one it is over the middle of, and lands beside it at the edges", () => {
+      element("plan").dataset["pairs"] = "true";
+      start(todo, element("todo"));
+      const found = targets("plan", 10, 50, 90);
+      moveOver("plan", 50);
+      const shown = [drag.partner(), drag.isDropBefore(0, 0), drag.isDropBefore(0, 1), drag.targetSet()];
+      drop();
+
+      expect(found).toEqual([new TabDropTarget(0, 0, null), new TabPairDropTarget(0, 1, plan), new TabDropTarget(0, 1, null)]);
+      expect(shown).toEqual([plan, false, false, null]);
+      expect([layout.tabSets().sets.map(t => t.keys), layout.layout().documents.tabs, drag.partner()]).toEqual([[[plan.key, todo.key]], [plan, todo], null]);
+    });
+
+    it("pairs a tab neither with itself, with one that can't be paired nor with one of a group", () => {
+      element("plan").dataset["pairs"] = "true";
+      start(plan, element("plan"));
+      const own = targets("plan", 50);
+      const unpaired = targets("todo", 60);
+      start(todo, element("todo"));
+      group([plan]);
+      const grouped = targets("plan", 50, 60);
+
+      expect([own, unpaired, grouped]).toEqual([[new TabDropTarget(0, 0, null)], [new TabDropTarget(0, 2, null)], [new TabDropTarget(0, 0, "trip"), new TabDropTarget(0, 1, "trip")]]);
+      expect(drag.targetSet()).toBe("trip");
+    });
+
+    it("puts a tab over the start of a group's name before the group, and over the rest into it, at the front while it is open and at the end while it is folded", () => {
+      layout.openDocument(settings);
+      group([plan, todo]);
+      addHead();
+      addHead("gone");
+      start(settings, element("todo"));
+      const unfolded = targets("head-trip", 10, 60);
+      group([plan, todo], true);
+      const folded = targets("head-trip", 60);
+
+      expect([unfolded, folded, targets("head-gone", 60)]).toEqual([[new TabDropTarget(0, 0, null), new TabDropTarget(0, 0, "trip")], [new TabDropTarget(0, 2, "trip")], [null]]);
+    });
+
+    it("measures a list's group name by its height", () => {
+      group([plan]);
+      addHead();
+      element("listed-plan").before(element("head-trip"));
+      start(todo, element("todo"));
+      moveWithin("head-trip", 90, 2);
+      const above = drag.target();
+      moveWithin("head-trip", 10, 15);
+
+      expect([above, drag.target()]).toEqual([new TabDropTarget(0, 0, null), new TabDropTarget(0, 0, "trip")]);
+    });
+
+    it("moves a whole group between the others and to the end, never into another group or itself, and nowhere outside the tabs", () => {
+      layout.openDocument(settings);
+      layout.changeSets(t => t.with(new TabSet("home", "Home", TabSetColor.Red, false, [plan.key, todo.key])));
+      layout.changeSets(t => t.with(new TabSet("trip", "Trip", TabSetColor.Blue, false, [settings.key])));
+      addHead();
+      addHead("home");
+      start(settings, element("todo"), 0, "trip");
+      const found = [...targets("todo", 10, 90), ...targets("head-home", 10, 90), ...targets("head-trip", 50), ...targets("rest", 5), ...targets("side", 5), ...targets("body", 5)];
+      const dragged = drag.draggedSet();
+      moveOver("plan", 10);
+      drop();
+
+      expect(found).toEqual([new TabDropTarget(0, 0, null), new TabDropTarget(0, 2, null), new TabDropTarget(0, 0, null), new TabDropTarget(0, 2, null), null, new TabDropTarget(0, 3, null), null, null]);
+      expect([dragged, drag.draggedSet(), layout.layout().documents.tabs]).toEqual(["trip", null, [settings, plan, todo]]);
+    });
+
+    it("moves a whole group beside a tab without a group, and leaves it where it is when it is dropped nowhere", () => {
+      group([todo]);
+      start(todo, element("todo"), 0, "trip");
+      moveOver("outside");
+      drop();
+      const before = layout.layout().documents.tabs;
+      start(todo, element("todo"), 0, "trip");
+      const found = targets("plan", 90, 10);
+      drop();
+
+      expect([before, found, layout.layout().documents.tabs]).toEqual([[plan, todo], [new TabDropTarget(0, 1, null), new TabDropTarget(0, 0, null)], [todo, plan]]);
+    });
   });
 });

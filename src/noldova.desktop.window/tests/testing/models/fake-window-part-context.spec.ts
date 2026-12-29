@@ -12,7 +12,7 @@ import type { Type } from "@angular/core";
 import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import {
-  AccentEdgeSide, CommandContribution, Confirmation, DockSide, DocumentContribution, type IWindowPartContext, LinkPlace, PlaceholderContribution, SearchAnswer, SearchSourceContribution,
+  AccentEdgeSide, CommandContribution, Confirmation, DockSide, DocumentContribution, type IKeptTabGroup, type IWindowPartContext, LinkPlace, PlaceholderContribution, SearchAnswer, SearchSourceContribution,
   SettingsPageContribution, StatusBarItemContribution, StatusBarItemState, StatusBarSide, TopBarActionContribution, TopBarActionState, ViewContribution
 } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -69,6 +69,8 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   forgetDocument: FakeMember.told(t => t.forgetDocument("notes.note", "1")),
   updateDocument: FakeMember.told(t => t.updateDocument("notes.note", "1", { title: "Plan" })),
   onDocumentClosed: FakeMember.listened(t => t.onDocumentClosed("notes.note", () => undefined)),
+  onTabGroupClosing: FakeMember.listened(t => t.onTabGroupClosing("notes.note", () => undefined)),
+  openTabGroup: FakeMember.told(t => t.openTabGroup("notes.note", { name: "Trip", color: "Blue", instances: ["1"] })),
   onTabRenamed: FakeMember.listened(t => t.onTabRenamed("notes.note", () => undefined)),
   listOpenDocumentsAsync: FakeMember.answered(t => t.listOpenDocumentsAsync("notes.note")),
   openView: FakeMember.told(t => t.openView("terminal.session", "1", "Shell")),
@@ -126,8 +128,11 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   openDialogAsync: FakeMember.answered(t => t.openDialogAsync(LOAD_COMPONENT, ".notes-cancel"))
 };
 
+const TRIP: IKeptTabGroup = { name: "Trip", color: "Blue", instances: ["1", "2"] };
+
 const RAISERS: readonly FakeRaiser[] = [
   new FakeRaiser("raiseDocumentClosed", "removed|third|fourth", (context, listener) => context.onDocumentClosed("notes.note", listener), context => context.raiseDocumentClosed("notes.note", "1")),
+  new FakeRaiser("raiseTabGroupClosing", "removed|third|fourth", (context, listener) => context.onTabGroupClosing("notes.note", listener), context => context.raiseTabGroupClosing("notes.note", TRIP)),
   new FakeRaiser("raiseTabRenamed", "removed|third|fourth", (context, listener) => context.onTabRenamed("notes.note", listener), context => context.raiseTabRenamed("notes.note", "1", "Plan")),
   new FakeRaiser("raiseViewClosed", "removed|third|fourth", (context, listener) => context.onViewClosed("terminal.session", listener), context => context.raiseViewClosed("terminal.session", "1")),
   new FakeRaiser("raisePlaceShown", "removed|third|fourth", (context, listener) => context.onPlaceShown("notes.list", listener), context => context.raisePlaceShown("notes.list", "note-1")),
@@ -144,6 +149,7 @@ describe("FakeWindowPartContext", () => {
     const heard: string[] = [];
     const stops = [
       context.onDocumentClosed("notes.note", t => heard.push(`closed ${t}`)),
+      context.onTabGroupClosing("notes.note", t => heard.push(`group ${t.name} ${t.color} ${t.instances.join(" ")}`)),
       context.onTabRenamed("notes.note", (t, title) => heard.push(`renamed ${t} ${title}`)),
       context.onViewClosed("terminal.session", t => heard.push(`view closed ${t}`)),
       context.onPlaceShown("terminal.session", (place, instance) => heard.push(`place ${place} ${instance ?? "none"}`)),
@@ -154,6 +160,7 @@ describe("FakeWindowPartContext", () => {
     context.onDocumentClosed("notes.other", t => heard.push(`other closed ${t}`));
     const raiseAll = (round: string): void => {
       context.raiseDocumentClosed("notes.note", round);
+      context.raiseTabGroupClosing("notes.note", TRIP);
       context.raiseTabRenamed("notes.note", round, "Plan");
       context.raiseViewClosed("terminal.session", round);
       context.raisePlaceShown("terminal.session", `/home/${round}`, round);
@@ -167,7 +174,7 @@ describe("FakeWindowPartContext", () => {
       stop();
     raiseAll("2");
 
-    expect(heard).toEqual(["closed 1", "renamed 1 Plan", "view closed 1", "place /home/1 1", "event {\"round\":\"1\"}", "setting [\"dark\",null,true]", "dependency git false"]);
+    expect(heard).toEqual(["closed 1", "group Trip Blue 1 2", "renamed 1 Plan", "view closed 1", "place /home/1 1", "event {\"round\":\"1\"}", "setting [\"dark\",null,true]", "dependency git false"]);
   });
 
   for (const raiser of RAISERS)
@@ -199,6 +206,7 @@ describe("FakeWindowPartContext", () => {
     const context = new FakeWindowPartContext();
     const heard: string[] = [];
     context.onDocumentClosed("notes.other", t => heard.push(t));
+    context.onTabGroupClosing("notes.other", t => heard.push(t.name));
     context.onTabRenamed("notes.other", t => heard.push(t));
     context.onViewClosed("terminal.other", t => heard.push(t));
     context.onPlaceShown("notes.other", t => heard.push(t));
@@ -206,6 +214,7 @@ describe("FakeWindowPartContext", () => {
     context.onSettingChanged("terminal.other", () => heard.push("setting"));
 
     context.raiseDocumentClosed("notes.note", "1");
+    context.raiseTabGroupClosing("notes.note", TRIP);
     context.raiseTabRenamed("notes.note", "1", "Plan");
     context.raiseViewClosed("terminal.session", "1");
     context.raisePlaceShown("notes.list", "note-1");

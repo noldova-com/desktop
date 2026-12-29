@@ -28,6 +28,7 @@ import type { IFilePathChoiceOptions } from "../../src/app/interfaces/i-file-pat
 import type { IFolderChoiceOptions } from "../../src/app/interfaces/i-folder-choice-options";
 import type { IFileGrantOptions } from "../../src/app/interfaces/i-file-grant-options";
 import type { IInAppBrowser } from "../../src/app/interfaces/i-in-app-browser";
+import type { IKeptTabGroup } from "../../src/app/interfaces/i-kept-tab-group";
 import type { ILinkOpenOptions } from "../../src/app/interfaces/i-link-open-options";
 import type { IUndoProvider } from "../../src/app/interfaces/i-undo-provider";
 import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
@@ -94,6 +95,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly checks: Map<string, (value: string) => string | null> = new Map();
   public readonly viewListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
   public readonly placeListeners: Set<FakeNamedListener<(place: string, instance: string | null) => void>> = new Set();
+  public readonly groupListeners: Set<readonly [string, (group: IKeptTabGroup) => void]> = new Set();
   public readonly documentListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
   public readonly renameListeners: Set<FakeNamedListener<(instance: string, title: string) => void>> = new Set();
   public openDocuments: readonly string[] = [];
@@ -154,6 +156,16 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     const entry = new FakeNamedListener(name, listener);
     this.documentListeners.add(entry);
     return () => this.documentListeners.delete(entry);
+  }
+
+  public onTabGroupClosing(name: string, listener: (group: IKeptTabGroup) => void): () => void {
+    const entry: readonly [string, (group: IKeptTabGroup) => void] = [name, listener];
+    this.groupListeners.add(entry);
+    return () => this.groupListeners.delete(entry);
+  }
+
+  public openTabGroup(name: string, group: IKeptTabGroup): void {
+    this.calls.push(`open group ${name} ${group.name} ${group.color} ${group.instances.join(" ")}`);
   }
 
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {

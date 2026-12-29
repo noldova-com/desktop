@@ -269,4 +269,35 @@ describe("CloseCheckService", () => {
     expect(await canClose).toBe(true);
     expect(service.notice()).toBeNull();
   });
+
+  it("closes tabs together once every close check allows it, telling so just before, and closes none when one refuses", async () => {
+    const asked: string[] = [];
+    const told: (readonly string[])[] = [];
+    let canClose = false;
+    service.register("notes.note", t => {
+      asked.push(t);
+      return Promise.resolve(t === "plan" || canClose);
+    });
+    const closing = (): void => {
+      told.push(openTabs());
+    };
+
+    await service.closeTogetherAsync([plan, todo, settings], closing);
+    const refused = [openTabs(), [...told], [...asked]];
+    canClose = true;
+    await service.closeTogetherAsync([plan, todo, settings], closing);
+
+    expect(refused).toEqual([[plan.key, todo.key, settings.key], [], ["plan", "todo"]]);
+    expect([openTabs(), told]).toEqual([[], [[plan.key, todo.key, settings.key]]]);
+  });
+
+  it("leaves a tab that closed while the others were asked out of the ones it closes together", async () => {
+    service.register("notes.note", () => {
+      layout.close(plan);
+      return Promise.resolve(true);
+    });
+    await service.closeTogetherAsync([plan, todo], () => undefined);
+
+    expect(openTabs()).toEqual([settings.key]);
+  });
 });

@@ -26,6 +26,7 @@ import type { SettingNoteAction } from "../models/setting-note-action.js";
 import type { ViewBadge } from "../models/view-badge.js";
 import type { ViewPlace } from "../models/view-place.js";
 import type { TimeFormatService } from "../services/time-format.service.js";
+import type { IKeptTabGroup } from "./i-kept-tab-group.js";
 import type { ICommandKey } from "./i-command-key.js";
 import type { IDocumentUpdate } from "./i-document-update.js";
 import type { IInAppBrowser } from "./i-in-app-browser.js";
@@ -66,6 +67,10 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   forgetDocument(moduleId: string, name: string, instance: string): void;
 
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
+
+  onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void;
+
+  openTabGroup(document: string, group: IKeptTabGroup): void;
 
   registerUnsavedText(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void;
   readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]>;

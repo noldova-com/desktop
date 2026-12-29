@@ -191,6 +191,8 @@ class EffectCase {
       EffectCase.of("listOpenDocumentsAsync", t => t.listOpenDocumentsAsync("notes.note"), t => t.openDocument("notes.note", "5", "Note 5")),
       EffectCase.of("readSetting", t => t.readSetting("notes.size"), (_, u) => u.publishEvent("desktop.settingsChanged", { name: "notes.size", value: 14, isSet: true })),
       EffectCase.of("onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined)),
+      EffectCase.of("onTabGroupClosing", t => t.onTabGroupClosing("notes.note", () => undefined)),
+      EffectCase.of("openTabGroup", t => t.openTabGroup("notes.note", { name: "Trip", color: "Blue", instances: ["1"] })),
       EffectCase.of("onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined)),
       EffectCase.swapping("markWorking and its disposer", t => t.markWorking("notes.note", "1")),
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),

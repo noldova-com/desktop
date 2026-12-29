@@ -23,7 +23,7 @@ LICENSE file in the root directory of this source tree.
     <div #barElement class="nol-tab-group-bar nol-tab-group-tabs" [class.nol-tab-group-in-window-row]="isInWindowRow()" [class.nol-tab-group-browser]="isBrowserStyle()" [class.nol-tab-group-compact]="isCompact()" data-drop-tabs [attr.data-drop-group]="group().id"
       (focusin)="layout.focusGroup(group().id)">
       @if (isBrowserStyle()) {
-        <div class="nol-tab-group-scroller" [style.--nol-tab-group-count]="group().tabs.length" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()"
+        <div class="nol-tab-group-scroller" [style.--nol-tab-group-count]="tabCount()" [style.--nol-tab-set-heads.px]="headsWidth()" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()"
           [nolTabScrollerRows]="rowActions().length" [nolTabScrollerShrinks]="true" [nolTabScrollerRow]="barElement" (focusReleased)="keepFocus()">
           <ng-container [ngTemplateOutlet]="strip" />
         </div>
@@ -67,17 +67,29 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template #strip>
     <div class="nol-tab-group-strip" [class.nol-tab-group-strip-cut]="isStripCut()" role="tablist" [attr.aria-orientation]="isVertical() ? resources.verticalOrientation : null" [attr.aria-label]="windowRowTabs.titleOf(group().id)" (keydown)="onStripKey($event)">
-      @for (tab of group().tabs; track tab.key; let index = $index) {
-        @let label = labels.of(tab);
-        <nol-place-menu #menu [place]="resources.tabMenu" [context]="{ tab: tab.key }" />
-        @let badge = labels.badgeOf(tab);
-        @let look = labels.lookOf(tab);
-        <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index"
-          [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [dimmed]="look.dimmed" [closeShown]="isBrowserStyle() && listSide() === null" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
-          [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-drop-line-vertical]="isVertical() && drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging())"
-          [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="tabTooltipSide()" [nolTooltipTruncated]="look.tooltip === null && !windowRowTabs.isListFolded()"
-          [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
-          (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
+      @for (set of setsShown(); track set.id) {
+        <span class="nol-tab-set-tint" aria-hidden="true" [class.nol-tab-set-tint-target]="set.id === drag.targetSet()" [style.--nol-tab-set-color]="resources.tabSetColors[set.color]"
+          [style.inset]="resources.formatTabSetInset(set.id, isVertical())"></span>
+      }
+      @for (item of items(); track item.key) {
+        @let index = item.index;
+        @if (item.tab; as tab) {
+          @let label = labels.of(tab);
+          <nol-place-menu #menu [place]="resources.tabMenu" [context]="{ tab: tab.key }" />
+          @let badge = labels.badgeOf(tab);
+          @let look = labels.lookOf(tab);
+          <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index" [attr.data-pairs]="isBrowserStyle() ? resources.trueValue : null"
+            [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [dimmed]="look.dimmed" [closeShown]="isBrowserStyle() && listSide() === null" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
+            [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-drop-line-vertical]="isVertical() && drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging()) || (item.set !== null && item.set.id === drag.draggedSet())" [class.nol-tab-partner]="tab.equals(drag.partner())"
+            [class.nol-tab-in-set]="item.set !== null" [style.--nol-tab-set-color]="item.set === null ? null : resources.tabSetColors[item.set.color]" [style.anchor-name]="item.anchors" [attr.aria-description]="item.set === null ? null : resources.formatInTabSet(item.set.title)"
+            [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="tabTooltipSide()" [nolTooltipTruncated]="look.tooltip === null && !windowRowTabs.isListFolded()"
+            [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
+            (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
+        } @else if (item.set; as set) {
+          <nol-tab-set-head [set]="set" [isIconsOnly]="listSide() !== null && windowRowTabs.isListFolded()" [tooltipSide]="tabTooltipSide()" [style.anchor-name]="item.anchors"
+            [class.nol-drop-line-before]="drag.isDropBefore(group().id, index) && drag.targetSet() === null" [class.nol-drop-line-vertical]="isVertical() && drag.isDropBefore(group().id, index) && drag.targetSet() === null"
+            [class.nol-tab-dragged]="set.id === drag.draggedSet()" (pointerdown)="onSetPointerDown(set, $event)" />
+        }
       }
       <span class="nol-tab-group-end" [class.nol-drop-line-before]="isDropAtEnd() && !isOverflowing() && !isBrowserStyle()"></span>
     </div>
@@ -108,7 +120,11 @@ LICENSE file in the root directory of this source tree.
           }
           <button nol-menu-item class="nol-tab-group-overflow-close-all" [icon]="resources.closeAllGlyph" [label]="resources.closeAllLabel" (triggered)="closeAll()"></button>
           <nol-menu-separator />
-          @for (tab of group().tabs; track tab.key) {
+          @for (tab of group().tabs; track tab.key; let index = $index) {
+            @let listedSet = tabSets.sets().of(tab);
+            @if (listedSet !== null && listedSet !== tabSets.sets().of(group().tabs[index - 1] ?? null)) {
+              <div class="nol-tab-group-overflow-set" role="presentation" [style.--nol-tab-set-color]="resources.tabSetColors[listedSet.color]"><span class="nol-tab-group-overflow-set-dot"></span>{{ listedSet.title }}</div>
+            }
             @let label = labels.of(tab);
             @let tooltip = labels.lookOf(tab).tooltip;
             @let showsWorkDot = tab.showsWorkDot(layout.registry());
@@ -117,7 +133,7 @@ LICENSE file in the root directory of this source tree.
             @let note = isWaiting ? null : labels.noteOf(tab);
             @let hasDot = note !== null || showsWorkDot && (isWaiting || isWorking);
             @let state = showsWorkDot && isWaiting ? resources.waitingTabText : note;
-            <button nol-menu-item class="nol-tab-group-overflow-tab" [attr.data-tab]="tab.key" [attr.aria-current]="tab.equals(group().active) ? 'true' : null"
+            <button nol-menu-item class="nol-tab-group-overflow-tab" [class.nol-tab-group-overflow-in-set]="listedSet !== null" [attr.aria-description]="listedSet === null ? null : resources.formatInTabSet(listedSet.title)" [attr.data-tab]="tab.key" [attr.aria-current]="tab.equals(group().active) ? 'true' : null"
               [attr.aria-label]="state === null ? null : resources.formatNotedTab(label.title, state)" [attr.aria-busy]="hasDot && isWorking ? 'true' : null"
               [icon]="hasDot ? null : label.icon" [label]="label.title" [nolTooltip]="tooltip ?? label.title" [nolTooltipSide]="besides" [nolTooltipTruncated]="tooltip === null"
               (triggered)="choose(tab)">

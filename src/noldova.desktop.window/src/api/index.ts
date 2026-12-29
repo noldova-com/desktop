@@ -41,6 +41,7 @@ export type { IFilePathChoiceOptions } from "../app/interfaces/i-file-path-choic
 export type { IFolderChoiceOptions } from "../app/interfaces/i-folder-choice-options.js";
 export type { IFileGrantOptions } from "../app/interfaces/i-file-grant-options.js";
 export type { IInAppBrowser } from "../app/interfaces/i-in-app-browser.js";
+export type { IKeptTabGroup } from "../app/interfaces/i-kept-tab-group.js";
 export type { ILinkOpenOptions } from "../app/interfaces/i-link-open-options.js";
 export type { ISelectionSource } from "../app/interfaces/i-selection-source.js";
 export type { IStatusBarItemOptions } from "../app/interfaces/i-status-bar-item-options.js";

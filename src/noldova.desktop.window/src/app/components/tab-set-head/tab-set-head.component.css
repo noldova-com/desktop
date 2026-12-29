@@ -1,0 +1,182 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  flex: none;
+  min-width: 0;
+}
+
+.nol-tab-set-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--nol-tab-height);
+  outline: none;
+}
+
+.nol-tab-set-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--nol-space-1);
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 12rem;
+  height: var(--nol-tab-pill);
+  padding: 0 calc((var(--nol-tab-pill) - var(--nol-icon)) / 2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--nol-row-radius);
+  background: none;
+  color: var(--nol-text);
+  font: inherit;
+  font-size: var(--nol-text-panel);
+  font-weight: var(--nol-weight-emphasis);
+  white-space: nowrap;
+  app-region: no-drag;
+}
+
+.nol-tab-set-button:hover {
+  background-color: var(--nol-hover);
+}
+
+.nol-tab-set-button:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+}
+
+.nol-tab-set-fold {
+  flex: none;
+  width: var(--nol-icon);
+  color: var(--nol-icon-color);
+  font-size: var(--nol-icon);
+  font-weight: 400;
+}
+
+.nol-tab-set-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 0.25rem solid var(--nol-tab-set-color);
+  border-radius: 50%;
+}
+
+.nol-tab-set-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nol-tab-set-count {
+  flex: none;
+  color: var(--nol-text-muted);
+  font-weight: 400;
+}
+
+:host-context(.nol-tab-group-list) {
+  .nol-tab-set-button {
+    max-width: none;
+  }
+
+  .nol-tab-set-name {
+    flex: 1;
+    text-align: start;
+  }
+}
+
+.nol-tab-set-head-icon .nol-tab-set-button {
+  justify-content: center;
+  width: var(--nol-tab-pill);
+  padding: 0;
+}
+
+.nol-tab-set-head-icon :is(.nol-tab-set-fold, .nol-tab-set-name, .nol-tab-set-count) {
+  display: none;
+}
+
+.nol-tab-set-card {
+  --nol-popover-preferred-width: 15rem;
+
+  font-weight: 400;
+}
+
+.nol-tab-set-colors {
+  display: flex;
+  gap: var(--nol-space-1);
+}
+
+.nol-tab-set-color {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.nol-tab-set-color::before {
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  border: 0.5rem solid var(--nol-tab-set-color);
+  border-radius: 50%;
+  content: "";
+}
+
+.nol-tab-set-color[aria-checked="true"] {
+  box-shadow: inset 0 0 0 0.125rem var(--nol-tab-set-color);
+}
+
+.nol-tab-set-color:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: 0.125rem;
+}
+
+@media (forced-colors: active) {
+  .nol-tab-set-color,
+  .nol-tab-set-dot {
+    forced-color-adjust: none;
+  }
+}
+
+.nol-tab-set-rows {
+  display: flex;
+  flex-direction: column;
+  margin-inline: calc(var(--nol-space-2) * -1);
+}
+
+.nol-tab-set-row {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-height: var(--nol-menu-item-height);
+  padding: 0 var(--nol-space-2);
+  border: 0;
+  border-radius: var(--nol-row-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.nol-tab-set-row > span {
+  color: var(--nol-icon-color);
+  font-size: var(--nol-icon);
+}
+
+.nol-tab-set-row:is(:hover, :focus-visible) {
+  outline: none;
+  background-color: var(--nol-hover);
+}

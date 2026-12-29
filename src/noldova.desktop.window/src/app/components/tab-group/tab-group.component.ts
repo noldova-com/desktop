@@ -8,7 +8,7 @@
 
 import { NgTemplateOutlet } from "@angular/common";
 import {
-  Component, DestroyRef, ElementRef, type Signal, type TemplateRef, type WritableSignal, computed, effect, inject, input, signal, untracked, viewChild
+  Component, DestroyRef, ElementRef, type Signal, type TemplateRef, type WritableSignal, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -26,7 +26,9 @@ import type { CommandRow } from "../../models/command-row.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import { DocumentTab } from "../../models/layout/document-tab.js";
 import type { Tab } from "../../models/layout/tab.js";
+import type { TabSet } from "../../models/layout/tab-set.js";
 import type { TabGroup } from "../../models/layout/tab-group.js";
+import type { StripItem } from "../../models/strip-item.js";
 import type { SubmenuRow } from "../../models/submenu-row.js";
 import { AccentEdgeService } from "../../services/accent-edge.service.js";
 import { CloseCheckService } from "../../services/close-check.service.js";
@@ -36,19 +38,22 @@ import { TabDestinationsService } from "../../services/tab-destinations.service.
 import { TabDragService } from "../../services/tab-drag.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
+import { TabSetMenuService } from "../../services/tab-set-menu.service.js";
+import { TabSetService } from "../../services/tab-set.service.js";
 import { TabRenameService } from "../../services/tab-rename.service.js";
 import { TabRowService } from "../../services/tab-row.service.js";
 import { TabStripService } from "../../services/tab-strip.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
+import { TabSetHeadComponent } from "../tab-set-head/tab-set-head.component.js";
 import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.component.js";
 
 @Component({
   selector: "nol-tab-group",
   imports: [
     ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, NgTemplateOutlet, PanelCardComponent, PlaceMenuComponent,
-    TabComponent, TabRowActionsComponent, TabScrollerDirective, TooltipDirective
+    TabComponent, TabRowActionsComponent, TabScrollerDirective, TabSetHeadComponent, TooltipDirective
   ],
   templateUrl: "./tab-group.component.html",
   styleUrl: "./tab-group.component.css",
@@ -101,6 +106,11 @@ export class TabGroupComponent {
   protected readonly tabRows: TabRowService = inject(TabRowService);
   protected readonly group: Signal<TabGroup> = computed(() => this.frame().group);
   protected readonly rowActions: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.tabRows.rowsOf(this.group()));
+  protected readonly tabSets: TabSetService = inject(TabSetService);
+  protected readonly items: Signal<readonly StripItem[]> = computed(() => this.tabSets.itemsOf(this.group()));
+  protected readonly setsShown: Signal<readonly TabSet[]> = computed(() => this.items().flatMap(t => Object.isNull(t.tab) && !Object.isNull(t.set) ? [t.set] : []));
+  protected readonly tabCount: Signal<number> = computed(() => this.items().filter(t => !Object.isNull(t.tab)).length);
+  protected readonly headsWidth: WritableSignal<number> = signal(0);
   protected readonly accentSides: Signal<readonly AccentEdgeSide[]> = computed(() => this.accents.sidesOf(this.group()));
   protected readonly isAccentOnContent: Signal<boolean> = computed(() => this.accents.reachOf(this.group()) === AccentEdgeReach.Content);
   protected readonly contentTop: WritableSignal<number> = signal(0);
@@ -158,6 +168,7 @@ export class TabGroupComponent {
   public constructor() {
     const strips = inject(TabStripService);
     inject(TabDestinationsService);
+    inject(TabSetMenuService);
     effect(() => strips.setOverflowing(this.group().id, this.isOverflowing()));
     effect(() => {
       const group = this.group();
@@ -188,6 +199,13 @@ export class TabGroupComponent {
       observer.observe(body);
       onCleanup(() => observer.disconnect());
     });
+    afterRenderEffect({
+      read: () => {
+        this.items();
+        const heads = [...this.barElement()?.nativeElement.querySelectorAll(Resources.tabSetHeadSelector) ?? []];
+        this.headsWidth.set(heads.reduce((sum: number, t: Element) => sum + t.getBoundingClientRect().width, 0));
+      }
+    });
     inject(DestroyRef).onDestroy(() => {
       strips.setOverflowing(this.group().id, false);
       for (const template of [this.barTemplate(), this.listTemplate()])
@@ -213,6 +231,12 @@ export class TabGroupComponent {
   protected onTabPointerDown(tab: Tab, event: PointerEvent): void {
     if (!tab.equals(this.renames.editing()))
       this.drag.begin(tab, event);
+  }
+
+  protected onSetPointerDown(set: TabSet, event: PointerEvent): void {
+    const first = this.group().tabs.find(t => set.has(t));
+    if (!Object.isUndefined(first))
+      this.drag.begin(first, event, set.id);
   }
 
   protected onTabClick(tab: Tab, event: MouseEvent): void {
@@ -261,20 +285,24 @@ export class TabGroupComponent {
   }
 
   protected onStripKey(event: KeyboardEvent): void {
-    const tabs = this.group().tabs;
-    const current = tabs.findIndex(t => t.equals(this.group().active));
+    const stops = this.items();
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>(Resources.tabSetSelector) : null;
+    const current = stops.findIndex(t => Object.isNull(target) ? t.tab?.equals(this.group().active) : Object.isNull(t.tab) && t.key === target.dataset[Resources.tabSetData]);
     const key = event.ctrlKey || event.metaKey || event.altKey ? String.empty : event.key;
     const active = this.group().active;
-    if (key === Resources.renameKey && !Object.isNull(active) && this.renames.canRename(active)) {
+    if (key === Resources.renameKey && Object.isNull(target) && !Object.isNull(active) && this.renames.canRename(active)) {
       event.preventDefault();
       this.renames.begin(active);
       return;
     }
-    const tab = tabs[this.indexFor(this.isVertical() ? Resources.listKeys.get(key) ?? String.empty : key, current, tabs.length)];
-    if (Object.isUndefined(tab))
+    const stop = stops[this.indexFor(this.isVertical() ? Resources.listKeys.get(key) ?? String.empty : key, current, stops.length)];
+    if (Object.isUndefined(stop))
       return;
     event.preventDefault();
-    this.choose(tab);
+    if (Object.isNull(stop.tab))
+      [...this.barElement()?.nativeElement.querySelectorAll<HTMLElement>(Resources.tabSetHeadSelector) ?? []].find(t => t.dataset[Resources.tabSetData] === stop.key)?.focus();
+    else
+      this.choose(stop.tab);
   }
 
   private indexFor(key: string, current: number, count: number): number {

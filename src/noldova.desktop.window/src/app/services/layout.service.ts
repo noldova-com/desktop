@@ -34,7 +34,10 @@ import type { SplitHandle } from "../models/layout/split-handle.js";
 import type { Tab } from "../models/layout/tab.js";
 import type { TabGroup } from "../models/layout/tab-group.js";
 import { TabDropTarget } from "../models/layout/tab-drop-target.js";
+import { TabPairDropTarget } from "../models/layout/tab-pair-drop-target.js";
 import { TabReveal } from "../models/layout/tab-reveal.js";
+import { TabSet } from "../models/layout/tab-set.js";
+import { TabSets } from "../models/layout/tab-sets.js";
 import { ViewRegistry } from "../models/layout/view-registry.js";
 import type { ViewTab } from "../models/layout/view-tab.js";
 import { LayoutStoreService } from "./layout-store.service.js";
@@ -62,10 +65,12 @@ export class LayoutService {
   private readonly isLoadedState: WritableSignal<boolean> = signal(false);
   private readonly isReadyState: WritableSignal<boolean> = signal(false);
   private readonly revealedState: WritableSignal<TabReveal | null> = signal(null);
+  private readonly tabSetsState: WritableSignal<TabSets> = signal(TabSets.empty);
   private readonly hiddenState: WritableSignal<Tab | null> = signal(null);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saved: Layout | null = null;
   private savedTitles: ReadonlyMap<string, string> = new Map();
+  private savedTabSets: TabSets = TabSets.empty;
   private early: EarlyDocument[] | null = [];
   private reopening: readonly EarlyDocument[] = [];
   private requests: number = 0;
@@ -92,6 +97,7 @@ export class LayoutService {
   public readonly isReady: Signal<boolean> = this.isReadyState.asReadonly();
   public readonly revealed: Signal<TabReveal | null> = this.revealedState.asReadonly();
   public readonly registry: Signal<ViewRegistry> = this.registryState.asReadonly();
+  public readonly tabSets: Signal<TabSets> = this.tabSetsState.asReadonly();
   public readonly hidden: Signal<Tab | null> = this.hiddenState.asReadonly();
   public readonly iconSides: Signal<ReadonlySet<DockSide>> = computed(() =>
     new Set([...Resources.dockStyleSettings].filter(([, name]) => this.settings.values().get(name) === DockStyle.Icons).map(([side]) => side)));
@@ -169,6 +175,10 @@ export class LayoutService {
     this.saved = layout;
     this.restoreTitles(layout, read?.[1] ?? new Map());
     this.savedTitles = this.titles();
+    const [settled, sets] = (read?.[2] ?? TabSets.empty).settle(layout, layout);
+    this.layoutState.set(settled);
+    this.tabSetsState.set(sets);
+    this.savedTabSets = sets;
     this.isLoadedState.set(!Object.isNull(read));
     this.isReadyState.set(true);
     return !Object.isNull(read);
@@ -183,7 +193,9 @@ export class LayoutService {
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): void {
     this.early?.push(new EarlyDocument(tab, isPreview, after, activate, this.nextRequest()));
-    this.update(this.layoutState().openDocument(tab, isPreview && this.previewTabs(), after, activate));
+    const sets = this.tabSetsState();
+    const joined = this.layoutState().isOpen(tab) ? null : sets.of(after);
+    this.update(this.layoutState().openDocument(tab, isPreview && this.previewTabs(), after, activate), Object.isNull(joined) ? sets : sets.assign([tab], joined.id));
     if (activate)
       this.reveal(tab);
   }
@@ -193,7 +205,8 @@ export class LayoutService {
   }
 
   public moveTab(tab: Tab, groupId: number, index: number, isRevealing: boolean): void {
-    this.update(this.layoutState().moveTab(tab, groupId, index, isRevealing));
+    const layout = this.layoutState().moveTab(tab, groupId, index, isRevealing);
+    this.update(layout, this.tabSetsState().assignByPlace(tab, layout));
   }
 
   public nextRequest(): number {
@@ -242,8 +255,58 @@ export class LayoutService {
   }
 
   public place(tab: Tab, target: DropTarget): void {
-    this.update(target.place(this.layoutState(), tab, this.available()));
+    const layout = target.place(this.layoutState(), tab, this.available());
+    const sets = this.tabSetsState();
+    if (target instanceof TabPairDropTarget)
+      this.update(layout, sets.assign([tab], null).with(new TabSet(crypto.randomUUID(), String.empty, sets.nextColor(), false, [target.partner.key, tab.key])));
+    else
+      this.update(layout, target instanceof TabDropTarget && !Object.isUndefined(target.setId) ? sets.assign([tab], target.setId) : sets.assignByPlace(tab, layout));
     this.keepShown(tab);
+  }
+
+  public joinSet(tab: Tab, id: string): void {
+    const last = this.tabsOf(id).at(-1);
+    const group = Object.isUndefined(last) ? null : this.layoutState().groupOf(last);
+    if (Object.isUndefined(last) || Object.isNull(group) || !group.accepts(tab))
+      return;
+    const layout = group.has(tab) ? this.layoutState() : this.layoutState().moveTab(tab, group.id, group.tabs.findIndex(t => t.equals(last)) + 1);
+    this.update(layout, this.tabSetsState().assign([tab], id));
+  }
+
+  public leaveSet(tab: Tab): void {
+    const set = this.tabSetsState().of(tab);
+    const layout = this.layoutState();
+    const group = layout.groupOf(tab);
+    if (Object.isNull(set) || Object.isNull(group))
+      return;
+    const others = group.tabs.filter(t => !t.equals(tab));
+    const end = others.findLastIndex(t => set.has(t)) + 1;
+    this.update(end === 0 ? layout : layout.withOrder(group.id, [...others.slice(0, end), tab, ...others.slice(end)]), this.tabSetsState().assign([tab], null));
+  }
+
+  public changeSets(change: (sets: TabSets) => TabSets): void {
+    this.update(this.layoutState(), change(this.tabSetsState()));
+  }
+
+  public placeSet(id: string, groupId: number, index: number): void {
+    const layout = this.layoutState();
+    const tabs = this.tabsOf(id);
+    const group = layout.group(groupId);
+    if (Object.isNull(group) || tabs.length === 0 || !tabs.every(t => group.accepts(t)))
+      return;
+    const active = tabs.find(t => t.equals(layout.groupOf(t)?.active ?? null)) ?? tabs[0];
+    const next = group.tabs.slice(index).find(t => !tabs.some(u => u.equals(t))) ?? null;
+    const moved = tabs.reduce((from, t) => {
+      const target = from.group(groupId)?.tabs ?? [];
+      const at = target.findIndex(u => u.equals(next));
+      return from.moveTab(t, groupId, at < 0 ? target.length : at, false);
+    }, layout);
+    this.update(Object.isUndefined(active) ? moved : moved.activate(active));
+  }
+
+  public tabsOf(id: string): readonly Tab[] {
+    const set = this.tabSetsState().find(id);
+    return Object.isNull(set) ? [] : this.layoutState().groups.flatMap(t => t.tabs).filter(t => set.has(t));
   }
 
   public activate(tab: Tab): void {
@@ -397,10 +460,14 @@ export class LayoutService {
   private async writeLatestAsync(): Promise<void> {
     const layout = this.layoutState();
     const titles = this.titles();
-    if (Object.isNull(this.saved) || (layout === this.saved && LayoutService.isSame(titles, this.savedTitles)) || !this.startup.state().canSave)
+    const tabSets = this.tabSetsState();
+    if (Object.isNull(this.saved) || (layout === this.saved && tabSets === this.savedTabSets && LayoutService.isSame(titles, this.savedTitles)) || !this.startup.state().canSave)
       return;
-    if (await this.store.writeAsync({ ...layout.toJson(), ...titles.size === 0 ? {} : { [Resources.titlesField]: Object.fromEntries(titles) } })) {
+    const titlesPart = titles.size === 0 ? {} : { [Resources.titlesField]: Object.fromEntries(titles) };
+    const tabSetsPart = tabSets.sets.length === 0 ? {} : { [Resources.tabSetsField]: tabSets.toJson() };
+    if (await this.store.writeAsync({ ...layout.toJson(), ...titlesPart, ...tabSetsPart })) {
       this.saved = layout;
+      this.savedTabSets = tabSets;
       this.savedTitles = titles;
     }
   }
@@ -417,9 +484,9 @@ export class LayoutService {
     return titles.size === others.size && [...titles].every(([key, title]) => others.get(key) === title);
   }
 
-  private read(saved: unknown): readonly [Layout, ReadonlyMap<string, string>] | null {
+  private read(saved: unknown): readonly [Layout, ReadonlyMap<string, string>, TabSets] | null {
     try {
-      return [LayoutReader.read(saved, this.formerDocumentNames), LayoutReader.readTitles(saved, this.formerDocumentNames)];
+      return [LayoutReader.read(saved, this.formerDocumentNames), LayoutReader.readTitles(saved, this.formerDocumentNames), this.readTabSets(saved)];
     }
     catch (error) {
       if (!(error instanceof JsonException))
@@ -429,11 +496,29 @@ export class LayoutService {
     }
   }
 
-  private update(changed: Layout): void {
+  private readTabSets(saved: unknown): TabSets {
+    try {
+      return LayoutReader.readTabSets(saved, this.formerDocumentNames);
+    }
+    catch (error) {
+      if (!(error instanceof JsonException))
+        throw error;
+      this.bridge.logError(null, Resources.formatTabSetsDropped(error.message));
+      return TabSets.empty;
+    }
+  }
+
+  private update(changed: Layout, changedSets: TabSets = this.tabSetsState()): void {
     const from = this.layoutState();
-    if (changed === from)
+    if (changed === from && changedSets === this.tabSetsState())
       return;
-    const layout = changed.selectShown(from, this.registryState());
+    const [layout, sets] = changedSets.settle(from, changed.selectShown(from, this.registryState()));
+    if (sets !== this.tabSetsState())
+      this.tabSetsState.set(sets);
+    if (layout === from) {
+      this.scheduleSave();
+      return;
+    }
     for (const listener of [...this.changeListeners])
       listener(from, layout);
     this.layoutState.set(layout);

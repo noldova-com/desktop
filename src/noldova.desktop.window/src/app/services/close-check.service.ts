@@ -57,6 +57,16 @@ export class CloseCheckService {
     void this.closeCheckedAsync(tabs).then(done);
   }
 
+  public async closeTogetherAsync(tabs: readonly Tab[], closing: () => void): Promise<void> {
+    for (const tab of tabs) {
+      const check = this.checkOf(tab);
+      if (!Object.isNull(check) && !await this.askAsync(tab, check))
+        return;
+    }
+    closing();
+    this.layout.closeTabs(tabs.filter(t => this.layout.layout().isOpen(t)));
+  }
+
   public async confirmWindowCloseAsync(requestId: string, isQuitting: boolean): Promise<boolean> {
     const tabs = this.layout.layout().groups.flatMap(t => t.tabs);
     if (!tabs.some(t => this.hasCheck(t)))

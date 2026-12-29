@@ -40,6 +40,8 @@ describe("TabDropTarget", () => {
     expect(new TabDropTarget(1, 2).equals(new TabDropTarget(1, 2))).toBe(true);
     expect(new TabDropTarget(1, 2).equals(new TabDropTarget(1, 3))).toBe(false);
     expect(new TabDropTarget(1, 2).equals(new TabDropTarget(2, 2))).toBe(false);
+    expect(new TabDropTarget(1, 2, "trip").equals(new TabDropTarget(1, 2, "trip"))).toBe(true);
+    expect(new TabDropTarget(1, 2, "trip").equals(new TabDropTarget(1, 2, null))).toBe(false);
     expect(new TabDropTarget(1, 2).equals(new SideDropTarget(DockSide.Left))).toBe(false);
   });
 });
