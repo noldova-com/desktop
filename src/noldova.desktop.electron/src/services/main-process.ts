@@ -207,7 +207,7 @@ export class MainProcess {
       notifier: this.notifier,
       open: () => this.reopen(),
       openNewWindow: () => this.openPath(null),
-      openNotification: t => this.openWaiting(t.post.open),
+      openNotification: t => this.openWaiting(t.post.open, this.findPoster(t)),
       openWaiting: t => this.openWaiting(t),
       stopAgents: () => void this.agents.stopAsync(Resources.stopSourceTray),
       stopAgentsByKeyAsync: t => this.agents.stopAsync(Resources.formatStopSourceKey(t.label(process.platform))),
@@ -979,7 +979,7 @@ export class MainProcess {
   }
 
   private openNotification(notification: Notification): void {
-    const open = this.windows.last;
+    const open = this.findPoster(notification) ?? this.windows.last;
     if (Object.isNull(open)) {
       this.openWaiting(notification.post.open);
       return;
@@ -989,9 +989,14 @@ export class MainProcess {
     MainProcess.giveCommand(open, notification.post.open);
   }
 
-  private openWaiting(command: CommandRun | null): void {
-    this.reopen();
-    MainProcess.giveCommand(this.windows.last, command);
+  private findPoster(notification: Notification): OpenWindow | null {
+    const window = this.notifier.posterOf(notification.id);
+    return Object.isNull(window) ? null : this.windows.find(window);
+  }
+
+  private openWaiting(command: CommandRun | null, wanted: OpenWindow | null = null): void {
+    this.reopen(wanted);
+    MainProcess.giveCommand(wanted ?? this.windows.last, command);
   }
 
   private static giveCommand(open: OpenWindow | null, command: CommandRun | null): void {
@@ -1041,8 +1046,8 @@ export class MainProcess {
     this.surface.receiveStopKey(this.trays.offeredStopKey);
   }
 
-  private reopen(): void {
-    if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.comeForward()) && !this.quits.flow.isQuitting)
+  private reopen(wanted: OpenWindow | null = null): void {
+    if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.comeForward(wanted)) && !this.quits.flow.isQuitting)
       this.restore();
   }
 
@@ -1063,8 +1068,8 @@ export class MainProcess {
     return problems.flat();
   }
 
-  private comeForward(): OpenWindow | null {
-    const open = this.windows.last;
+  private comeForward(wanted: OpenWindow | null = null): OpenWindow | null {
+    const open = wanted ?? this.windows.last;
     this.unhide();
     open?.comeForward();
     return open;

@@ -237,6 +237,29 @@ export class SystemNotifierTests {
     Assert.areEqual("Saved,Alarm later", host.created.map(t => t.title).join(","));
   }
 
+  @TestMethod
+  public keepsWhichWindowPostedANotificationUntilItIsGoneOrTheConnectionEnds(): void {
+    const { notifier } = SystemNotifierTests.create();
+    const alarm = SystemNotifierTests.notification(1, 1, "Alarm");
+    const saved = SystemNotifierTests.notification(2, 2, "Saved");
+    const posters: string[] = [];
+    const read = (): void => {
+      posters.push(["1", "2", "3"].map(t => String(notifier.posterOf(t))).join(","));
+    };
+
+    notifier.receive(SystemNotifierTests.broadcast([], alarm, saved));
+    notifier.notePoster("1", 7);
+    notifier.notePoster("2", 7);
+    notifier.notePoster("2", 8);
+    read();
+    notifier.receive(SystemNotifierTests.broadcast([], saved));
+    read();
+    notifier.reset();
+    read();
+
+    Assert.areEqual("7,8,null|null,8,null|null,null,null", posters.join("|"));
+  }
+
   private static create(): { host: FakeNotificationHost; notifier: SystemNotifier; log: FakeMainProcessLog; opened: Notification[]; focus: { isFocused: boolean } } {
     const host = new FakeNotificationHost();
     const log = new FakeMainProcessLog();

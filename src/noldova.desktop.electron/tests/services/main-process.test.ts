@@ -1079,6 +1079,51 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("open", "focus|focus", "|")
+  @TestData("minimized", "restore,focus|restore,focus", "|")
+  @TestData("closed", "|", "focus|focus")
+  @TestData("posted by the runtime", "|", "focus|focus")
+  public async opensAClickedNotificationInTheWindowThatPostedItAndInTheOneUsedLastWithoutIt(state: string, inPoster: string, inLast: string): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    const { electron } = fixture;
+    await fixture.startAsync(undefined, null, true);
+    const poster = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "win32", poster);
+    electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent("win32", poster.id), "NewWindow");
+    await Condition.waitAsync(() => electron.windows.length === 2);
+    const last = electron.windows[1];
+    Assert.isDefined(last);
+    await MainProcessStartFixture.showAsync(electron, "win32", last);
+    await MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("win32", last.id), "desktop.notifications", {});
+    const post = (): void => fixture.send("notifications", { notifications: [TrayFixture.opening(1, "Alarm")], quietDevices: [], mutedModules: [], sequence: 1 });
+    fixture.connection.deferred.set("desktop.postNotification", () => {
+      post();
+      return Promise.resolve(Response.success("r", { id: "1" }));
+    });
+    if (state === "posted by the runtime")
+      post();
+    else
+      await MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("win32", poster.id), "desktop.postNotification", {});
+    if (state === "closed")
+      poster.destroy();
+    const calls: string[][] = [[], []];
+    const taken: unknown[] = [];
+
+    for (const click of [() => electron.notifications.created[0]?.click(), () => fixture.click("Alarm")]) {
+      poster.isMinimizedNow = state === "minimized";
+      poster.calls.splice(0);
+      last.calls.splice(0);
+      click();
+      [poster, last].forEach((t, index) => calls[index]?.push(t.calls.filter(u => u === "restore" || u === "focus").join(",")));
+      taken.push(await electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent("win32", inPoster === "|" ? last.id : poster.id)));
+    }
+
+    Assert.areEqual([inPoster, inLast].join(" "), calls.map(t => t.join("|")).join(" "));
+    const command = { name: "clock.open", arguments: { alarm: "Alarm" } };
+    Assert.areEqual(JSON.stringify([command, command]), JSON.stringify(taken));
+  }
+
+  @TestMethod
   public async runsTheCommandATrayRowHasNowWhenOnlyThatChanged(): Promise<void> {
     const fixture = new TrayFixture("win32");
     const { electron } = fixture;

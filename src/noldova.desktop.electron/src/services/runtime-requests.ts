@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { Failure, FailureCode, NotificationState, NotificationsQuery, QualifiedName, Response, ShellMethods } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, NotificationReference, NotificationState, NotificationsQuery, QualifiedName, Response, ShellMethods } from "@noldova/desktop.protocol";
 
 import type { IIpcEvent } from "../interfaces/i-ipc-event.js";
 import type { KnownDevice } from "../models/known-device.js";
@@ -55,7 +55,10 @@ export class RuntimeRequests {
     const current = this.windows.pageOf(event.sender.id, page);
     const signal = current?.startRequest(id) ?? AbortSignal.abort();
     try {
-      return (await this.runtime.callAsync(name, value, event.sender.id, signal, current?.serial, undefined, open.key)).toJson();
+      const response = await this.runtime.callAsync(name, value, event.sender.id, signal, current?.serial, undefined, open.key);
+      if (name.text === ShellMethods.postNotification.text && !response.hasFailed)
+        this.notePoster(response, event.sender.id);
+      return response.toJson();
     }
     finally {
       current?.endRequest(id);
@@ -97,6 +100,15 @@ export class RuntimeRequests {
     }
     catch (error) {
       this.log(Resources.formatNotificationsNotRead(String(error)));
+    }
+  }
+
+  private notePoster(response: Response, window: number): void {
+    try {
+      this.notifier.notePoster(NotificationReference.fromJson(response.payload).id, window);
+    }
+    catch (error) {
+      this.log(Resources.formatNotificationPosterNotKept(String(error)));
     }
   }
 
