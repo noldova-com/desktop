@@ -533,6 +533,13 @@ function readCoveringViewAsync(window: Page): Promise<string | null> {
   });
 }
 
+function readFillingViewsAsync(window: Page): Promise<readonly (string | null)[]> {
+  return window.evaluate(() => [...document.querySelectorAll("webview")].filter(t => {
+    const box = t.getBoundingClientRect();
+    return t.closest(":popover-open") !== null && t.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && box.x === 0 && box.y === 0 && box.width === innerWidth && box.height === innerHeight;
+  }).map(t => t.getAttribute("webpreferences")?.replace("noldovaView=view:", "") ?? null));
+}
+
 function commandClickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: number): Promise<boolean> {
   return new ViewPressFixture(mainProcess).pressAsync(null, x, y, "left", true);
 }
@@ -4752,7 +4759,7 @@ test.describe("web views", () => {
       expect(await runInViewAtAsync(mainProcess, sideUrl, "globalThis.hasAsked === true")).toBe(true);
       await expect.poll(() => runInViewAtAsync(mainProcess, sideUrl, "document.fullscreenElement === null")).toBe(true);
       expect(await runInViewAtAsync(mainProcess, firstUrl, "document.fullscreenElement?.id ?? null")).toBe("v");
-      expect(await readCoveringViewAsync(window)).toBe(firstId);
+      await expect.poll(() => readFillingViewsAsync(window)).toEqual([firstId]);
 
       await pressEscapeInWindowAsync(mainProcess);
       await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("entered,left");

@@ -18,7 +18,6 @@ export class PageFullScreen {
   private readonly isMac: boolean;
   private readonly moves: boolean[] = [];
   private endPage: (() => void) | null = null;
-  private refreshPages: () => void = () => undefined;
   private isFilled: boolean = false;
   private wasMaximized: boolean = false;
 
@@ -34,8 +33,7 @@ export class PageFullScreen {
     window.on(Resources.willMoveEvent, () => this.settle());
   }
 
-  public enter(endPage: () => void, refreshPages: () => void = () => undefined): void {
-    this.refreshPages = refreshPages;
+  public enter(endPage: () => void): void {
     if (!Object.isNull(this.endPage))
       return;
     this.endPage = endPage;
@@ -125,7 +123,6 @@ export class PageFullScreen {
       const factor = contents.getZoomFactor();
       contents.setZoomFactor(factor * Resources.refreshZoomStep);
       contents.setZoomFactor(factor);
-      this.refreshPages();
     });
   }
 }

@@ -673,12 +673,6 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
-  public refreshPages(windowId: number): void {
-    for (const open of this.views.values())
-      if (open.windowId === windowId && !open.isFullScreen)
-        open.refreshPage();
-  }
-
   public dropClosed(): void {
     this.closed.clear();
   }
