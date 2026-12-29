@@ -772,7 +772,7 @@ A web view needs no layer: it is a part of the page.
   While Do not disturb is on or its module is muted, it is dropped.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
   Clicking it, or its row in the tray, brings the window that posted it forward, also from minimized, and runs the notification's command there; when that window is closed, or the runtime posted it, the window focused last does so, or a new window once its modules are ready when none is open.
-  The main process keeps which window posted what only while the runtime connection lasts.
+  A notification names its window by its key, which a restart keeps; one posted again under the same key names the window of the later post, or none.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.
 - While no window is open, the main process reads the notifications once the runtime connects, again each second while that read fails, and shows those posted after it; those it already holds only stand in the list.
   When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FailureCode, NotificationBroadcast, ShellMethods } from "@noldova/desktop.protocol";
+import { FailureCode, NotificationBroadcast, Request, ShellMethods } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
@@ -34,6 +34,23 @@ export class PostNotificationMethodTests {
       Assert.areEqual(`${FailureCode.InvalidParams}|The module clock does not declare clock.other among its notifications.`, `${undeclared.failure?.code}|${undeclared.failure?.message}`);
       Assert.areEqual("The notification kind calendar.due belongs to calendar, which is not an active module.", absent.failure?.message);
       Assert.areEqual(FailureCode.InvalidParams, invalid.failure?.code);
+    });
+  }
+
+  @TestMethod
+  public namesTheWindowThatPostedANotificationInTheBroadcastSentBeforeTheAnswer(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("clock", RuntimeHostFixture.createNotificationPart())]));
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+
+      connection.sendMessages(new Request("main:1", ShellMethods.postNotification, RuntimeHostFixture.createAlarm("Posted").toJson(), undefined, 3, undefined, "window-2"));
+      const event = await connection.readEventAsync();
+      const answer = await connection.readAnswerAsync("main:1");
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      const posted = NotificationBroadcast.fromJson(event.payload).notifications.find(t => t.post.title === "Posted");
+      Assert.areEqual("desktop.notifications|window-2|false", `${event.name.text}|${posted?.windowKey}|${answer.hasFailed}`);
     });
   }
 }

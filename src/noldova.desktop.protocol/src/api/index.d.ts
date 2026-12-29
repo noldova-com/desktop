@@ -10719,6 +10719,12 @@ export declare class Notification {
   public readonly isRead: boolean;
 
   /**
+   * The key of the window that posted it last, which stays the same across restarts, such as `main`; `null` when no window
+   * did, as for one a runtime part posted.
+   */
+  public readonly windowKey: string | null;
+
+  /**
    * Creates the notification.
    *
    * @param id The id.
@@ -10726,8 +10732,9 @@ export declare class Notification {
    * @param post What was posted.
    * @param postedAt When it was posted.
    * @param isRead Whether it was read.
-   * @throws ArgumentException synchronously when the id is blank, the sequence is not a whole number from 1 or the time is not a date
-   * and time.
+   * @param windowKey The key of the window that posted it, not blank and at most 64 characters; `null` by default.
+   * @throws ArgumentException synchronously when the id or the window's key is blank, that key is over 64 characters, the sequence is not a
+   * whole number from 1 or the time is not a date and time.
    *
    * @example
    * ```ts
@@ -10738,7 +10745,7 @@ export declare class Notification {
    * }
    * ```
    */
-  public constructor(id: string, sequence: number, post: NotificationPost, postedAt: string, isRead: boolean);
+  public constructor(id: string, sequence: number, post: NotificationPost, postedAt: string, isRead: boolean, windowKey?: string | null);
 
   /**
    * Reads the notification from its wire form, which accepts no unknown fields.
@@ -10762,7 +10769,7 @@ export declare class Notification {
   /**
    * Returns the wire form.
    *
-   * @returns The `id`, `sequence`, `post`, `postedAt` and `isRead` fields.
+   * @returns The `id`, `sequence`, `post`, `postedAt` and `isRead` fields, and `windowKey` when a window posted it.
    *
    * @example
    * ```ts

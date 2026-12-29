@@ -3906,10 +3906,6 @@ export class Resources {
     return `The operating system did not show a notification: ${reason}`;
   }
 
-  public static formatNotificationPosterNotKept(reason: string): string {
-    return `The window that posted a notification could not be kept, so a click on it opens the window used last: ${reason}`;
-  }
-
   public static formatNotificationsNotRead(reason: string): string {
     return `The notifications could not be read, so the operating system shows none until the window reads them again: ${reason}`;
   }

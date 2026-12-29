@@ -13040,38 +13040,6 @@ export declare class SystemNotifier {
   public resume(epoch: number, device: string, sequence: number): void;
 
   /**
-   * Keeps which window posted a notification, until the notification is gone or the runtime connection ends.
-   *
-   * @param id The notification's id.
-   * @param window The id of the window's web contents.
-   * @example
-   * ```ts
-   * import type { SystemNotifier } from "@noldova/desktop.electron";
-   *
-   * export function keep(notifier: SystemNotifier, id: string, window: number): void {
-   *   notifier.notePoster(id, window);
-   * }
-   * ```
-   */
-  public notePoster(id: string, window: number): void;
-
-  /**
-   * Returns the window that posted a notification, which may be closed since.
-   *
-   * @param id The notification's id.
-   * @returns The id of the window's web contents, or null when no window of this app posted it, as for one of the runtime.
-   * @example
-   * ```ts
-   * import type { SystemNotifier } from "@noldova/desktop.electron";
-   *
-   * export function isFromWindow(notifier: SystemNotifier, id: string): boolean {
-   *   return notifier.posterOf(id) !== null;
-   * }
-   * ```
-   */
-  public posterOf(id: string): number | null;
-
-  /**
    * Follows a broadcast of the runtime's notifications.
    *
    * @param broadcast The notifications, the quiet devices and the latest sequence.

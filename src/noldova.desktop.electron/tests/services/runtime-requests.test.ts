@@ -66,19 +66,6 @@ export class RuntimeRequestsTests {
   }
 
   @TestMethod
-  public async answersAPostWhoseNotificationItCannotReadAndLogsThatItsWindowIsNotKept(): Promise<void> {
-    const connection = new FakeRuntimeConnection();
-    connection.answers.set("desktop.postNotification", Response.success("r", { id: 1 }));
-    const process = new FakeMainProcessEnvironment("linux");
-    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(), process);
-
-    const posted = await RuntimeRequestsTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("linux"), "desktop.postNotification", null);
-
-    Assert.areEqual(JSON.stringify({ id: 1 }), JSON.stringify(posted.payload));
-    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The window that posted a notification could not be kept, so a click on it opens the window used last: ").length);
-  }
-
-  @TestMethod
   public async addsThisDeviceToItsWindowsSettingsRequests(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     for (const name of ["desktop.settings", "desktop.readSetting", "desktop.setSetting", "desktop.resetSetting"])

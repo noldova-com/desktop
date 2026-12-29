@@ -21,7 +21,6 @@ export class SystemNotifier {
   private readonly isAnyWindowFocused: () => boolean;
   private readonly open: (notification: Notification) => void;
   private readonly shown: Map<string, ShownNotification> = new Map();
-  private readonly posters: Map<string, number> = new Map();
   private start: { device: string; highestSequence: number } | undefined;
   private pending: NotificationBroadcast | undefined;
   private isHeld: boolean = false;
@@ -57,7 +56,6 @@ export class SystemNotifier {
     this.pending = undefined;
     const shown = [...this.shown.values()];
     this.shown.clear();
-    this.posters.clear();
     for (const entry of shown)
       entry.close();
     this.epochValue++;
@@ -84,18 +82,7 @@ export class SystemNotifier {
     this.begin(epoch, device, this.start?.highestSequence ?? sequence);
   }
 
-  public notePoster(id: string, window: number): void {
-    this.posters.set(id, window);
-  }
-
-  public posterOf(id: string): number | null {
-    return this.posters.get(id) ?? null;
-  }
-
   public receive(broadcast: NotificationBroadcast): void {
-    for (const id of [...this.posters.keys()])
-      if (!broadcast.notifications.some(t => t.id === id))
-        this.posters.delete(id);
     for (const [id, entry] of [...this.shown]) {
       const posted = broadcast.notifications.find(t => t.id === id && t.sequence === entry.posted.sequence);
       if (Object.isUndefined(posted)) {

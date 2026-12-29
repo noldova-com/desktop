@@ -990,8 +990,7 @@ export class MainProcess {
   }
 
   private findPoster(notification: Notification): OpenWindow | null {
-    const window = this.notifier.posterOf(notification.id);
-    return Object.isNull(window) ? null : this.windows.find(window);
+    return this.windows.all.find(t => t.key === notification.windowKey) ?? null;
   }
 
   private openWaiting(command: CommandRun | null, wanted: OpenWindow | null = null): void {
