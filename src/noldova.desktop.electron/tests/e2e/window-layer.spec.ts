@@ -78,7 +78,7 @@ test.describe("the layer for menus above a native view", () => {
       await expect(async () => {
         await field.fill("");
         await field.pressSequentially("@");
-        expect(await layer.readRowsAsync(option)).toHaveLength(2);
+        await expect.poll(() => layer.readRowsAsync(option), { timeout: 1000 }).toHaveLength(2);
       }).toPass({ timeout: 20000 });
       expect(await layer.readViewsAsync()).toEqual(["page true", "layer shown false"]);
       await layer.pressRowAsync(option, "Grace");
@@ -98,7 +98,7 @@ test.describe("the layer for menus above a native view", () => {
         await field.focus();
         await expect(async () => {
           await window.locator("[data-fixture-action=paste-menu]").evaluate(t => (t as HTMLElement).click());
-          expect(await layer.readRowsAsync(row)).toHaveLength(2);
+          await expect.poll(() => layer.readRowsAsync(row), { timeout: 1000 }).toHaveLength(2);
         }).toPass({ timeout: 20000 });
         await expect.poll(() => layer.readViewsAsync()).toEqual(["page false", "layer shown true"]);
       };
