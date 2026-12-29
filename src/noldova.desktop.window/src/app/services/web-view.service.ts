@@ -117,6 +117,7 @@ export class WebViewService {
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
     const change = (): void => {
       this.applyFullScreen();
+      this.keepCovering();
       for (const handle of this.handles.values())
         this.resizeHeld(handle);
     };
@@ -867,6 +868,15 @@ export class WebViewService {
         handle.guest.style.setProperty(Resources.visibilityProperty, Resources.hiddenVisibility);
       else
         handle.guest.style.removeProperty(Resources.visibilityProperty);
+  }
+
+  private keepCovering(): void {
+    const page = this.fullScreenPageValue();
+    const handle = [...this.handles.values()].find(t => t.id === page?.view);
+    if (Object.isUndefined(handle) || Object.isNull(this.document.fullscreenElement) || handle.frame.contains(this.document.fullscreenElement))
+      return;
+    WebViewService.uncover(handle);
+    WebViewService.cover(handle);
   }
 
   private clearFullScreen(handle: WebViewHandle): void {

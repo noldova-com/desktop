@@ -340,7 +340,8 @@ A page that asks for full screen, such as from a video's button, fills the displ
   The view shows again when the document leaves full screen or the host grants a new entry.
   The page then sees itself enter and leave, and can ask again on the person's next press.
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
-  On macOS it does so in its current space, without one of its own; a window already in full screen stays as it is.
+  On macOS too this is the system's own full screen, in a space of its own on the window's display, so every other display keeps its menu bar and its Dock.
+  A window already in full screen stays as it is.
 - When another view's page is let in meanwhile, it takes the window over from the first view's, whose place in the window is empty until the full screen ends; once either page leaves, the engine ends the other's too, and both views are back in their places.
 - As the page enters, Desktop shows a notice over it with the site's name, such as "example.com", and "Press Esc to exit full screen"; a page without an origin is called "This page".
   It goes after 5 seconds and shows again when the pointer reaches the top 4 pixels of the window, which the host sees even while the page hangs, so a page that draws itself as the desktop still can't hide whose it is.
@@ -355,15 +356,16 @@ A page that asks for full screen, such as from a video's button, fills the displ
   A quit that has already begun and only saves the window isn't held.
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
   Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
-  On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
-  The two can be told apart by the window's events: the system's own raises `will-resize` and then `resized`, with no `moved` between them and no `maximize`, while the person's, from the title bar or a command, raises `maximize` and no `will-resize`, and the Window menu's Fill raises `moved` right after `will-resize`.
-  So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.
-  The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window.
-  In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
+  On macOS the window goes in and back with the system's animation, about half a second each way.
+  What a page asks for meanwhile follows once that has ended, in the order it came, so the window ends as the last page left it; a close or a quit waits for the animation too.
+  Another view's page that asks meanwhile isn't let in: the engine shows its document full screen inside its own view, and takes it out again once the window is still.
+  The window's document can take that page as its full-screen element meanwhile, so the window lays the first page over everything; the engine then keeps the mouse from the first page until the full screen ends.
 - While macOS moves a window into or out of full screen of its own, the engine goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
-  On macOS it does so until the window has settled, so a maximize by the system is never saved.
+  On macOS the system puts the window back itself, on the same display and in the same space, and the app does so until the system reports that it has.
+  The system can leave it where it was created, or push one that hangs over the display's edge wholly onto it; the app then moves it to its earlier size and place, unless no display shows that place any more; a place whose window row is out of reach, as after a display was disconnected, moves into the display that shows most of it.
+  If macOS refuses the full screen, it reports nothing, so the app takes an entry for refused that has no answer after 3 seconds while the window isn't full screen, and saves the window's own size and place again then, or sooner once the person resizes, moves or maximizes it; the system raises the same event for a resize itself as it leaves full screen, which it does only after it has reported the entry, so that one doesn't count.
 
 ### Zoom and find
 

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonException, type JsonObject } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type IWindowStateStore, WindowBoundsKeeper, WindowStateNotConnectedException, WindowStateRefusedException } from "@noldova/desktop.electron";
 import { Failure, FailureCode, QualifiedName } from "@noldova/desktop.protocol";
 
@@ -553,6 +553,45 @@ export class WindowBoundsKeeperTests {
     Assert.areEqual(0, store.writes.length);
     Assert.areEqual(JSON.stringify([{ x: 30, y: 40, width: 900, height: 640, maximized: false }]), JSON.stringify(next.writes));
     Assert.areEqual(JSON.stringify({ x: 30, y: 40, width: 900, height: 640 }), JSON.stringify(window.bounds));
+  }
+
+  @TestMethod
+  @TestData("moved", "setBounds {\"x\":100,\"y\":80,\"width\":1280,\"height\":800}")
+  @TestData("hanging over the edge", "setBounds {\"x\":100,\"y\":900,\"width\":1280,\"height\":800}")
+  @TestData("wider than the display", "setBounds {\"x\":100,\"y\":80,\"width\":2400,\"height\":800}")
+  @TestData("a sliver left", "setBounds {\"x\":1020,\"y\":80,\"width\":900,\"height\":600}")
+  @TestData("row above the display", "setBounds {\"x\":100,\"y\":0,\"width\":900,\"height\":600}")
+  @TestData("in place", "")
+  @TestData("maximized", "")
+  @TestData("not kept", "")
+  @TestData("gone", "")
+  @TestData("without a known place", "")
+  @TestData("on a display that is gone", "")
+  public movesTheWindowBackToWhatItKeptWhereThatIsKnownAndStillShown(state: string, calls: string): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    const displays = new FakeDisplayHost();
+    const keeper = new WindowBoundsKeeper(window, displays, 60_000, new FakeMainProcessLog(), false, state === "without a known place");
+    if (state === "hanging over the edge")
+      window.bounds = { ...window.bounds, y: 900 };
+    if (state === "wider than the display")
+      window.bounds = { ...window.bounds, width: 2400 };
+    if (state === "a sliver left")
+      window.bounds = { x: 1910, y: 80, width: 900, height: 600 };
+    if (state === "row above the display")
+      window.bounds = { x: 100, y: -200, width: 900, height: 600 };
+    window.isMaximizedNow = state === "maximized";
+    if (state !== "not kept")
+      keeper.keep();
+    if (state !== "in place")
+      window.bounds = { x: 320, y: 76, width: 900, height: 600 };
+    if (state === "gone")
+      window.destroy();
+    if (state === "on a display that is gone")
+      displays.workAreas = [{ x: 1920, y: 0, width: 1920, height: 1040 }];
+
+    keeper.putBack();
+
+    Assert.areEqual(calls, window.calls.join("|"));
   }
 
   @TestMethod

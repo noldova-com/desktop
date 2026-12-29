@@ -907,6 +907,36 @@ describe("WebViewService", () => {
     expect(service.fullScreenPage()).toBeNull();
   });
 
+  it("lays the page in full screen over the window when the document takes another view's page, which isn't let in, as its full-screen element", async () => {
+    const first = await openAsync();
+    const second = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "other"), plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules(), TestBed.inject(Injector));
+    for (const handle of [first, second]) {
+      handle.mount(host);
+      handle.show();
+    }
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(null);
+    vi.spyOn(document, "exitFullscreen").mockResolvedValue();
+    const change = (full: Element | null): void => {
+      element.mockReturnValue(full);
+      document.dispatchEvent(new Event("fullscreenchange"));
+    };
+    const read = (): readonly unknown[] => [first.frame.popover, second.frame.popover, boxOf(first.frame), getComputedStyle(first.guest).visibility];
+    const before = read();
+    const covers = (): boolean => document.elementFromPoint(innerWidth - 2, innerHeight - 2) === first.guest;
+    change(first.guest);
+    bridge.publishWebViewEvent({ module: "notes", view: first.id, kind: "FullScreen", details: { isFullScreen: true, origin: null } });
+    const own = first.frame.popover;
+
+    change(second.guest);
+    const covering = [first.frame.popover, second.frame.popover, covers(), getComputedStyle(second.guest).visibility];
+    change(null);
+    bridge.publishWebViewEvent({ module: "notes", view: first.id, kind: "FullScreen", details: { isFullScreen: false, origin: null } });
+
+    expect(own).toBeNull();
+    expect(covering).toEqual(["manual", null, true, "hidden"]);
+    expect(read()).toEqual(before);
+  });
+
   it("keeps a page in full screen unseen until the main process lets it in, whichever comes first, and shows its view again however it ends", async () => {
     const handle = await openAsync();
     handle.mount(host);

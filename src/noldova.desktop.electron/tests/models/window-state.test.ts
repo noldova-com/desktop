@@ -146,6 +146,15 @@ export class WindowStateTests {
   }
 
   @TestMethod
+  @TestData(1760, 100, true)
+  @TestData(1761, 100, false)
+  @TestData(100, -1, false)
+  @TestData(null, null, false)
+  public isInReachWhenEnoughOfTheTopRowLiesOnOneDisplay(x: number | null, y: number | null, expected: boolean): void {
+    Assert.areEqual(expected, new WindowState(x, y, 1280, 800, false).isInReach([new ScreenArea(0, 0, 1920, 1040)]));
+  }
+
+  @TestMethod
   public centersAPositionThatNoDisplayShowsOnThePrimaryDisplay(): void {
     const placed = new WindowState(4000, 100, 1000, 700, true).placeOn([new ScreenArea(0, 0, 1920, 1040)], WindowStateTests.PRIMARY);
 

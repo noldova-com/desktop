@@ -105,6 +105,7 @@ export class MainProcessFixture {
   private static readonly DIAGNOSTIC_TIMEOUT: number = 10_000;
   private static readonly MAIN_PROCESS_TIMEOUT: number = 10_000;
   private static readonly QUIT_TIMEOUT: number = 30_000;
+  private static readonly WINDOW_RETURN_LIMIT: number = 3_000;
   private static readonly SILENCE_FILE: string = "main-process.txt";
   private static readonly THREADS_FILE: string = "main-process-threads.txt";
   private static readonly SIGNAL_EXIT_FILE: string = "main-process-signal.txt";
@@ -941,7 +942,7 @@ export class MainProcessFixture {
     const shown = await this.window.evaluate(() => [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)]).catch(() => null);
     if (!Object.isNull(shown) && (shown[0] !== viewport.width || shown[1] !== viewport.height))
       this.failures.push(`The workflow ended at a ${shown.join(" × ")} viewport instead of ${viewport.width} × ${viewport.height}, so its viewport was lost.`);
-    if (await this.isCursorInsideAsync()) {
+    if (!await WaitFixture.holdsWithinAsync(async () => !await this.isCursorInsideAsync(), MainProcessFixture.WINDOW_RETURN_LIMIT)) {
       const idle = await this.answerAsync("read the system's idle time", this.application.evaluate(({ powerMonitor }) => powerMonitor.getSystemIdleTime())).catch(() => null);
       this.failures.push(MainProcessFixture.describeCursorReturn(idle, Date.now() - this.cursorOutsideSince));
     }

@@ -8830,6 +8830,7 @@ export interface IMainProcessWindow {
    *   window.setSimpleFullScreen(true);
    * }
    * ```
+   * @deprecated Use `setFullScreen`: this one hides the menu bar and the Dock on every display.
    */
   setSimpleFullScreen(isFullScreen: boolean): void;
 
@@ -9059,6 +9060,7 @@ export interface IMainProcessWindow {
    * @param event The event's name.
    * @param listener Called once the window has been resized.
    * @returns Electron's own return value, which the main process does not use.
+   * @deprecated Use `"resize"`, which every system reports.
    */
   on(event: "resized", listener: () => void): unknown;
 
@@ -9077,6 +9079,7 @@ export interface IMainProcessWindow {
    * @param event The event's name.
    * @param listener Called once the window has been moved.
    * @returns Electron's own return value, which the main process does not use.
+   * @deprecated Use `"move"`, which every system reports.
    */
   on(event: "moved", listener: () => void): unknown;
 
@@ -10676,6 +10679,21 @@ export declare class WindowState {
   public placeOn(workAreas: readonly ScreenArea[], primary: ScreenArea): ScreenArea;
 
   /**
+   * Returns whether at least 160 pixels of the bounds' top row lie on one work area, so the person can reach the window's
+   * title row; `false` for a state without a position.
+   *
+   * @param workAreas The work areas of the connected displays.
+   * @returns Whether the title row is in reach.
+   * @example
+   * ```ts
+   * import { ScreenArea, WindowState } from "@noldova/desktop.electron";
+   *
+   * export const isInReach: boolean = new WindowState(1910, 100, 900, 700, false).isInReach([new ScreenArea(0, 0, 1920, 1040)]);
+   * ```
+   */
+  public isInReach(workAreas: readonly ScreenArea[]): boolean;
+
+  /**
    * Writes the state for saving.
    *
    * @returns The state as JSON.
@@ -11156,8 +11174,9 @@ export declare class UpdateSaveCoordinator {
 
 /**
  * Fills the display with a window while a web view's page is full screen in it, and puts the window back as it was. The
- * page itself already covers the window then. On macOS the window fills its display in its own space, without opening a
- * full-screen space. A window the person had already put in full screen stays so.
+ * page itself already covers the window then. On macOS that is the system's own full screen, a space of its own on
+ * the window's display, so every other display keeps its menu bar and its Dock. A window the person had already put in full
+ * screen stays so.
  */
 export declare class PageFullScreen {
   /**
@@ -11194,10 +11213,10 @@ export declare class PageFullScreen {
 
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
-   * didn't fill the display. On macOS the system can then maximize the window by itself, when it goes back soon after it filled
-   * the display. That raises "will-resize" and "resized" but no "maximize", unlike the person's own; so the window is put
-   * back once more when it ends up maximized that way. The earlier bounds are saved until the window has settled: when
-   * that has happened, when the person maximizes, moves or resizes the window, or after 2 seconds without any of these.
+   * didn't fill the display. On macOS the system puts it back, with an animation: the earlier bounds are saved until that
+   * has ended, or the person resizes, moves or maximizes the window. The window is then moved to them if the system left it
+   * elsewhere, and a page that goes full screen meanwhile fills the display. An entry the system doesn't
+   * answer within 3 seconds, with the window not full screen, counts as refused.
    *
    * @example
    * ```ts
@@ -16967,6 +16986,25 @@ export declare class WindowBoundsKeeper {
    * ```
    */
   public keep(): void;
+
+  /**
+   * Moves the window back to the size and place {@link WindowBoundsKeeper.keep} kept, since macOS puts a window that leaves
+   * full screen where it was created, or wholly onto the display. Does nothing when the window is there already, was
+   * maximized, is gone or wasn't kept, when its place isn't known, as under Wayland, or when no display shows that place
+   * any more. A place whose title row is out of reach, such as after a display was disconnected, is moved into the display
+   * that shows most of it, as {@link WindowState.placeOn} does.
+   *
+   * @example
+   * ```ts
+   * import type { WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function leftFullScreen(keeper: WindowBoundsKeeper): void {
+   *   keeper.putBack();
+   *   keeper.release();
+   * }
+   * ```
+   */
+  public putBack(): void;
 
   /**
    * Saves the window's own size, place and maximized state again after {@link WindowBoundsKeeper.keep}. It also saves them
