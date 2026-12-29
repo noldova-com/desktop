@@ -37,6 +37,8 @@ export class LayoutGeometry {
   public readonly area: Bounds;
   public readonly middle: Bounds;
   public readonly frames: readonly GroupFrame[];
+  public readonly pages: readonly GroupFrame[];
+  public readonly isMaximized: boolean;
   public readonly handles: readonly SplitHandle[];
 
   public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics, iconSides: ReadonlySet<DockSide> = new Set(), yielded: DockYield = DockYield.none) {
@@ -64,6 +66,7 @@ export class LayoutGeometry {
     const bottomSpan = isFull ? area : fitted;
     const frames: GroupFrame[] = [];
     const handles: SplitHandle[] = [];
+    const pages: GroupFrame[] = [];
     this.width = width;
     this.height = height;
     this.registry = registry;
@@ -86,10 +89,13 @@ export class LayoutGeometry {
       this.dockBounds = { ...this.dockBounds, [maximized]: this.dockBounds[maximized].union(fitted) };
     for (const dock of visible.docks.filter(t => !this.isCollapsed(t.side)))
       dock.root?.arrange(this.dockBounds[dock.side], dock.side, frames, handles, metrics);
+    visible.middle.arrange(isMaximized ? area : middle, null, pages, isMaximized ? [] : handles, metrics);
     if (!isMaximized)
-      visible.middle.arrange(middle, null, frames, handles, metrics);
+      frames.push(...pages);
     this.middle = middle;
     this.frames = frames;
+    this.pages = pages;
+    this.isMaximized = isMaximized;
     this.handles = handles;
   }
 

@@ -23,16 +23,18 @@ export class TabListPart {
   }
 
   public static of(frames: readonly GroupFrame[], area: Bounds): readonly TabListPart[] {
+    const corners = [...Resources.paneCorners].flatMap(([edges, title]) => frames.filter(t => t.bounds.sharedEdges(area).join() === edges).map(t => new TabListPart(t.group, title)));
+    if (frames.length === Resources.paneCorners.size && new Set(corners.map(t => t.title)).size === Resources.paneCorners.size)
+      return corners;
     const ordered = [...frames].sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x);
-    const titles = TabListPart.titlesOf(ordered.map(t => t.bounds), area);
+    const titles = TabListPart.titlesOf(ordered.map(t => t.bounds));
     return ordered.map((t, index) => new TabListPart(t.group, titles?.[index] ?? (ordered.length < 2 ? null : Resources.formatPane(index + 1))));
   }
 
-  private static titlesOf(bounds: readonly Bounds[], area: Bounds): readonly string[] | null {
+  private static titlesOf(bounds: readonly Bounds[]): readonly string[] | null {
     const [first, second] = bounds;
     if (bounds.length === 2 && !Object.isUndefined(first) && !Object.isUndefined(second))
       return first.y === second.y ? Resources.panesBeside : Resources.panesStacked;
-    const isCorner = bounds.length === 4 && bounds.filter(t => t.y === area.y).length === 2 && bounds.filter(t => t.x === area.x).length === 2;
-    return isCorner ? Resources.panePlaces : null;
+    return null;
   }
 }

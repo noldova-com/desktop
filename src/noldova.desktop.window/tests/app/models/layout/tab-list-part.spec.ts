@@ -38,6 +38,16 @@ describe("TabListPart", () => {
     expect(titles([30, 10, 20, 10], [10, 10, 20, 10], [30, 0, 20, 10], [10, 0, 20, 10])).toEqual(["Top left", "Top right", "Bottom left", "Bottom right"]);
   });
 
+  it("names four parts by the corner each touches when their dividers stand at different heights", () => {
+    expect(titles([10, 0, 20, 12], [10, 12, 20, 8], [30, 0, 20, 6], [30, 6, 20, 14])).toEqual(["Top left", "Top right", "Bottom left", "Bottom right"]);
+    const frames = [[10, 12, 20, 8], [30, 6, 20, 14], [30, 0, 20, 6], [10, 0, 20, 12]].map(([x = 0, y = 0, width = 0, height = 0], index) => {
+      const tab = new ViewTab("files.tree", String(index));
+      return new GroupFrame(new TabGroup(index + 1, [tab], tab), new Bounds(x, y, width, height), null);
+    });
+
+    expect(TabListPart.of(frames, area).map(t => [t.group.id, t.title])).toEqual([[4, "Top left"], [3, "Top right"], [1, "Bottom left"], [2, "Bottom right"]]);
+  });
+
   it("numbers the parts of any other arrangement in reading order", () => {
     expect([titles([10, 0, 20, 20], [30, 0, 20, 10], [30, 10, 20, 10]), titles([10, 0, 10, 20], [20, 0, 10, 20], [30, 0, 10, 20], [40, 0, 10, 20])])
       .toEqual([["Pane 1", "Pane 2", "Pane 3"], ["Pane 1", "Pane 2", "Pane 3", "Pane 4"]]);

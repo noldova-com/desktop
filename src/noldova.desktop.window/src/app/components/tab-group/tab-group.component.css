@@ -542,6 +542,10 @@
 }
 
 .nol-tab-group-list-across,
-.nol-tab-group-list-across .nol-tab-group-strip {
+.nol-tab-group-list-across :is(.nol-tab-group-strip, .nol-tab-group-list-actions) {
   flex-direction: row;
+}
+
+:host([hidden]) {
+  display: none;
 }

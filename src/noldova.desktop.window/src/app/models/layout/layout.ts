@@ -156,9 +156,13 @@ export class Layout {
     return groupId === this.documents.id || !this.documentGroups.some(t => t.id === groupId) ? this : new Layout(this.docks, this.middle, this.bottomSpan, this.toolbars, groupId, this.middleSize, this.viewToolbars);
   }
 
+  public takes(tab: Tab, group: TabGroup): boolean {
+    return group.accepts(tab) && !this.keepsToDocks(tab, group);
+  }
+
   public canSplit(tab: Tab, groupId: number): boolean {
     const target = this.group(groupId);
-    if (Object.isNull(target) || (!tab.isMovable && !target.isDocuments))
+    if (Object.isNull(target) || (!tab.isMovable && !target.isDocuments) || this.keepsToDocks(tab, target))
       return false;
     return !this.isOnlyTabOf(tab, target) || this.keepsEmptyDocuments(tab, target);
   }
@@ -188,7 +192,7 @@ export class Layout {
 
   public moveTab(tab: Tab, groupId: number, index: number, isRevealing: boolean = true): Layout {
     const target = this.group(groupId);
-    if (Object.isNull(target) || !target.accepts(tab))
+    if (Object.isNull(target) || !this.takes(tab, target))
       return this;
     const layout = target.has(tab) ? this : this.close(tab);
     const moved = layout.withGroup(target.insert(tab, index));
@@ -305,6 +309,10 @@ export class Layout {
 
   private withGroup(group: TabGroup): Layout {
     return this.withRegions(t => t.withGroup(group));
+  }
+
+  private keepsToDocks(tab: Tab, group: TabGroup): boolean {
+    return tab.staysInDock && Object.isNull(this.sideOf(group.id));
   }
 
   private isOnlyTabOf(tab: Tab, group: TabGroup): boolean {

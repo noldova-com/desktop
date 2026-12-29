@@ -21,6 +21,10 @@ describe("ShellViews", () => {
     expect(await tabs.loadComponent()).toBe(TabListComponent);
   });
 
+  it("offers the tabs only where the tabs of the documents stand in the title bar in a browser's style", () => {
+    expect([{ documentTabs: true, tabStyle: "browser" as const }, { documentTabs: true }, { documentTabs: false, tabStyle: "browser" as const }].map(t => ShellViews.isTabsOffered({ name: null, icon: null, ...t }))).toEqual([true, false, false]);
+  });
+
   it("finds its own view and no other", () => {
     expect([ShellViews.find(ShellViews.tabsTab), ShellViews.find(new ViewTab("files.tree"))]).toEqual([ShellViews.tabs, null]);
   });

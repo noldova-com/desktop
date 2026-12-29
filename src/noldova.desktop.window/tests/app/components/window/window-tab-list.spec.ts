@@ -23,6 +23,7 @@ import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { CommandRow } from "../../../../src/app/models/command-row";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
+import { DocumentGroup } from "../../../../src/app/models/layout/document-group";
 import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../../src/app/models/layout/layout";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
@@ -54,7 +55,8 @@ class TestPageComponent {
 describe("The document tabs in a panel", () => {
   const { tabsSide } = SettingsFixture;
   const files = new ViewTab("files.tree");
-  const registry = new ViewRegistry([new ViewType("desktop.tabs", DockSide.Left, false), new ViewType("files.tree", DockSide.Left, false)],
+  const search = new ViewTab("files.search");
+  const registry = new ViewRegistry([new ViewType("desktop.tabs", DockSide.Left, false), new ViewType("files.tree", DockSide.Left, false), new ViewType("files.search", DockSide.Right, false)],
     ["notes.note", "browser.page"], new Map([["notes.note", "notes.tabRow"]]), new Set(["notes.note"]), new Map(), new Set(), new Set(), [], new Set(), new Set(["browser.page"]));
   let bridge: PreloadBridgeFixture;
   let fixture: ComponentFixture<WindowComponent>;
@@ -100,7 +102,7 @@ describe("The document tabs in a panel", () => {
     return initial.openView(ShellViews.tabsTab, registry, true, side).resizeDock(side, size);
   }
 
-  async function renderAsync(initial: Layout, platform: string = "win32", choice: string = "Panel", mode: ThemeMode = ThemeMode.Light): Promise<void> {
+  async function renderAsync(initial: Layout, platform: string = "win32", choice: string = "Panel", mode: ThemeMode = ThemeMode.Light, size: number = 700): Promise<void> {
     bridge = PreloadBridgeFixture.install(platform);
     bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([tabsSide], [new SettingEntry(tabsSide.name, choice, choice !== "Top")]).toJson() });
     const parts = new WindowPartHostFixture();
@@ -120,7 +122,7 @@ describe("The document tabs in a panel", () => {
     fixture = TestBed.createComponent(WindowComponent);
     root = DomFixture.host(fixture);
     root.style.width = "1200px";
-    root.style.height = "700px";
+    root.style.height = `${size}px`;
     await settleAsync();
   }
 
@@ -356,5 +358,176 @@ describe("The document tabs in a panel", () => {
       await renderAsync(inPanel(notes(2), side));
 
       expect(DomFixture.one(root, "nol-window-row").style.getPropertyValue("--nol-window-row-ground")).toBe(ground);
+    });
+
+  function beside(tabs: readonly ViewTab[]): Layout {
+    const opened = notes(2);
+    const [first, ...rest] = tabs;
+    if (Object.isUndefined(first))
+      return opened;
+    const split = opened.openView(first, registry).splitGroup(first, opened.documents.id, PanelEdge.Right);
+    const groupId = split.groupOf(first)?.id ?? -1;
+    return rest.reduce((current, t) => current.openView(t, registry).moveTab(t, groupId, 1), split);
+  }
+
+  for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
+    it(`keeps every tab in the panel while it is maximized at ${side}, as after a restart, and shows the page of the one that is pressed`, async () => {
+      await renderAsync(inPanel(notes(3), side).toggleMaximized(side));
+      const maximized = [listed(), layout.layout().maximizedSide, root.querySelectorAll("nol-window-row nol-tab").length];
+      const hidden = DomFixture.all(root, "nol-tab-group[hidden]").map(t => t.checkVisibility());
+      DomFixture.tabOf(root, note("note 0")).click();
+      await settleAsync();
+
+      expect(maximized).toEqual([["note 0", "note 1", "note 2"].map(t => note(t).key), side, 0]);
+      expect(hidden).toEqual([false]);
+      expect([layout.layout().maximizedSide, layout.layout().documents.active, listed().length]).toEqual([null, note("note 0"), 3]);
+      expect(root.querySelectorAll("nol-tab-group[hidden]")).toHaveLength(0);
+    });
+
+  it("keeps the folded panel's tabs in its strip while another dock is maximized", async () => {
+    await renderAsync(inPanel(notes(3)).openView(search, registry).toggleMaximized(DockSide.Right));
+    const strip = [listed().length, DomFixture.one(root, ".nol-dock-strip nol-tab-list").checkVisibility(), layout.layout().maximizedSide];
+    layout.toggleMaximized(DockSide.Right);
+    await settleAsync();
+
+    expect(strip).toEqual([3, true, DockSide.Right]);
+    expect(listed()).toHaveLength(3);
+  });
+
+  for (const isFolded of [false, true])
+    it(`lists the views split beside the pages too, which switch and close there, in the ${isFolded ? "folded" : "open"} panel`, async () => {
+      const initial = inPanel(beside([files, search]));
+      await renderAsync(isFolded ? initial.toggleDock(DockSide.Left) : initial);
+      const all = listed();
+      DomFixture.tabOf(root, files).click();
+      await settleAsync();
+      const shown = layout.layout().groupOf(files)?.active;
+      layout.close(files);
+      await settleAsync();
+      const rest = listed();
+      layout.close(search);
+      await settleAsync();
+
+      expect(all).toEqual([note("note 0").key, note("note 1").key, files.key, search.key]);
+      expect(shown).toEqual(files);
+      expect([rest, listed()]).toEqual([[note("note 0").key, note("note 1").key, search.key], [note("note 0").key, note("note 1").key]]);
+    });
+
+  for (const isFolded of [false, true])
+    it(`keeps the selected tab of the side with the focus in sight when the other side's stands far below, in the ${isFolded ? "folded" : "open"} panel`, async () => {
+      const opened = notes(40);
+      const right = Array.from({ length: 20 }, (_, index) => note(`note ${index + 20}`));
+      const split = opened.splitGroup(note("note 20"), opened.documents.id, PanelEdge.Right);
+      const groupId = split.groupOf(note("note 20"))?.id ?? -1;
+      const both = right.reduce((current, t, index) => current.moveTab(t, groupId, index), split);
+      const initial = inPanel(both);
+      await renderAsync(isFolded ? initial.toggleDock(DockSide.Left) : initial, "win32", "Panel", ThemeMode.Light, 400);
+      const list = DomFixture.one(root, "nol-tab-list");
+      const isInSight = (name: string): boolean => {
+        const [tab, frame] = [DomFixture.tabOf(root, note(name)).getBoundingClientRect(), list.getBoundingClientRect()];
+        return tab.top >= frame.top - 0.5 && tab.bottom <= frame.bottom + 0.5;
+      };
+      const start = isInSight("note 39");
+      DomFixture.tabOf(root, note("note 1")).focus();
+      const strip = DomFixture.all(root, "nol-tab-list [role=tablist]")[0];
+      strip?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+      await settleAsync();
+      const home = [isInSight("note 0"), isInSight("note 39")];
+      strip?.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
+      await settleAsync();
+      const end = [isInSight("note 19"), isInSight("note 0")];
+      DomFixture.tabOf(root, note("note 39")).focus();
+      await settleAsync();
+
+      expect([start, home, end, isInSight("note 39")]).toEqual([true, [true, false], [true, false], true]);
+    });
+
+  it("keeps the panel at a side: it offers no place among the pages, and one kept there opens at the left", async () => {
+    await renderAsync(inPanel(notes(2)));
+    const { documents } = layout.layout();
+    layout.moveTab(ShellViews.tabsTab, documents.id, 0, true);
+    await settleAsync();
+    const moved = layout.layout().sideOf(layout.layout().groupOf(ShellViews.tabsTab)?.id ?? -1);
+
+    expect([moved, listed().length]).toEqual([DockSide.Left, 2]);
+    expect([layout.layout().takes(ShellViews.tabsTab, documents), layout.layout().canSplit(ShellViews.tabsTab, documents.id), layout.layout().takes(files, documents)]).toEqual([false, false, true]);
+  });
+
+  it("opens the panel at the left when a saved layout has it among the pages", async () => {
+    const saved = notes(2);
+    const pages = new DocumentGroup([...saved.documents.tabs, ShellViews.tabsTab], ShellViews.tabsTab);
+    await renderAsync(new Layout(saved.docks, pages, saved.bottomSpan));
+
+    expect([layout.layout().sideOf(layout.layout().groupOf(ShellViews.tabsTab)?.id ?? -1), layout.layout().documents.tabs, listed().length]).toEqual([DockSide.Left, [note("note 0"), note("note 1")], 2]);
+  });
+
+  for (const [width, isAtRow] of [[34, true], [14, false]] as const)
+    it(`keeps the panel's header clear of the app's name and icon and of what stands after them, in a panel ${width} rem wide`, async () => {
+      const icon = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>";
+      TestBed.overrideProvider(BuildTokens.titleBar, { useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle: "browser", panelActions: false, leftDock: false, navigation: false, name: "Notes", icon } });
+      await renderAsync(inPanel(notes(2), DockSide.Left, width));
+      const header = DomFixture.one(root, "nol-tab-group[data-side=Left] .nol-tab-group-bar nol-tab").getBoundingClientRect();
+      const row = DomFixture.one(root, "nol-window-row").getBoundingClientRect();
+      const parts = [...rowParts(), DomFixture.one(root, ".nol-window-row-identity").getBoundingClientRect()].filter(t => t.left < header.right);
+
+      expect(parts.length).toBeGreaterThan(0);
+      expect(header.top < row.bottom).toBe(isAtRow);
+      for (const part of parts)
+        expect(part.right <= header.left + 0.5 || part.bottom <= header.top + 0.5).toBe(true);
+    });
+
+  for (const choice of ["Panel", "Top"])
+    it(`tells the system the row's new height when the text size changes with the tabs ${choice === "Top" ? "on top" : "in a panel"}`, async () => {
+      await renderAsync(choice === "Top" ? notes(2) : inPanel(notes(2)), "darwin", choice);
+      const before = box("nol-window-row").height;
+      const told = bridge.changes.length;
+      TestBed.inject(AppearanceService).setTypography(new Typography(16));
+      await settleAsync();
+      const after = box("nol-window-row").height;
+
+      expect(after).toBeGreaterThan(before);
+      expect(bridge.changes.length).toBeGreaterThan(told);
+      expect(bridge.changes.at(-1)?.["titleBarHeight"]).toBeCloseTo(after, 0);
+    });
+
+  it("lays the commands of a folded bottom panel out beside its tabs, wholly inside the strip", async () => {
+    await renderAsync(inPanel(notes(3), DockSide.Bottom, 16).toggleDock(DockSide.Bottom));
+    const strip = DomFixture.one(root, "nol-tab-list").getBoundingClientRect();
+    const actions = DomFixture.all(root, "nol-tab-list .nol-tab-group-list-action");
+    const run = vi.spyOn(TestBed.inject(CommandService), "runAsync").mockResolvedValue(null);
+
+    expect(actions).toHaveLength(2);
+    for (const action of actions) {
+      const place = action.getBoundingClientRect();
+      expect([place.top >= strip.top - 0.5, place.bottom <= strip.bottom + 0.5, place.right <= strip.right + 0.5]).toEqual([true, true, true]);
+      expect(action.contains(document.elementFromPoint(place.left + place.width / 2, place.top + place.height / 2))).toBe(true);
+    }
+    expect(actions[1]?.getBoundingClientRect().left).toBeGreaterThanOrEqual(actions[0]?.getBoundingClientRect().right ?? Number.NaN);
+    actions[0]?.click();
+    expect(run.mock.calls.map(t => t[0])).toEqual(["notes.new"]);
+  });
+
+  for (const isFolded of [false, true])
+    it(`starts the ${isFolded ? "folded strip" : "panel's header"} at the window's edge in macOS full screen, and beside or below the traffic lights again after it`, async () => {
+      TestBed.overrideProvider(BuildTokens.hideMacLayoutButton, { useValue: true });
+      const initial = inPanel(notes(3));
+      await renderAsync(isFolded ? initial.toggleDock(DockSide.Left) : initial, "darwin");
+      const placeOf = (): readonly [number, number] => {
+        const part = isFolded ? box(".nol-dock-strip") : box("nol-tab-group[data-side=Left] .nol-tab-group-bar nol-tab");
+        return [part.left, part.top];
+      };
+      const before = placeOf();
+      bridge.changeFullScreen(true);
+      await settleAsync();
+      const full = placeOf();
+      bridge.changeFullScreen(false);
+      await settleAsync();
+
+      expect(placeOf()).toEqual(before);
+      if (isFolded)
+        expect(full[1]).toBeLessThan(before[1]);
+      else
+        expect(full[0]).toBeLessThan(before[0]);
+      expect(full[isFolded ? 1 : 0]).toBeLessThanOrEqual(pixels(0.75));
     });
 });

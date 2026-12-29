@@ -119,7 +119,6 @@ import { ViewInstancesService } from "./view-instances.service.js";
 import { WaitingCommandService } from "./waiting-command.service.js";
 import { WebViewService } from "./web-view.service.js";
 import { WindowRowOverlayService } from "./window-row-overlay.service.js";
-import { WindowRowTabsService } from "./window-row-tabs.service.js";
 import { WindowTranslucencyService } from "./window-translucency.service.js";
 
 @Injectable({ providedIn: "root" })
@@ -161,6 +160,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly sources: readonly WindowPartSource[] = inject(BuildTokens.sources);
   private readonly hostLayout: HostLayout = new HostLayout(inject(BuildTokens.layout));
+  private readonly shellViews: readonly ViewContribution[] = ShellViews.isTabsOffered(inject(BuildTokens.titleBar)) ? [ShellViews.tabs] : [];
   private readonly activations: WindowPartActivation[] = [];
   private readonly posting: Set<Promise<JsonValue>> = new Set();
   private startOpens: PendingDocument[] = [];
@@ -693,9 +693,8 @@ export class WindowPartHostService implements IWindowPartHost {
     for (const contribution of [...views, ...this.activations.flatMap(t => t.context.documents)])
       if (!Object.isNull(contribution.preferredWidth))
         widths.set(contribution.name, contribution.preferredWidth);
-    const shellViews = this.injector.get(WindowRowTabsService).isBrowserStyle ? [ShellViews.tabs] : [];
     this.layout.setRegistry(new ViewRegistry(
-      [...[...shellViews, ...views].map(t => this.hostLayout.place(new ViewType(t.name, t.defaultSide, t.isShownByDefault, t.hasInstances, t.tabRowPlace, t.isRenamable, t.defaultGroup, t.defaultOrder))),
+      [...[...this.shellViews, ...views].map(t => this.hostLayout.place(new ViewType(t.name, t.defaultSide, t.isShownByDefault, t.hasInstances, t.tabRowPlace, t.isRenamable, t.defaultGroup, t.defaultOrder))),
         ...failed.map(t => new ViewType(t.name, DockSide.Left, false))],
       [...ShellDocuments.all.map(t => t.name), ...this.activations.flatMap(t => t.context.documents.map(u => u.name))],
       new Map(this.activations.flatMap(t => t.context.documents.flatMap((u): [string, string][] => Object.isNull(u.tabRowPlace) ? [] : [[u.name, u.tabRowPlace]]))),

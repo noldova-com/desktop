@@ -11,6 +11,7 @@ import { Component, ElementRef, type Signal, afterRenderEffect, computed, inject
 
 import { Resources } from "../../../resources.js";
 import { DockSide } from "../../enums/dock-side.js";
+import type { ISelectedTab } from "../../interfaces/i-selected-tab.js";
 import type { TabListPart } from "../../models/layout/tab-list-part.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 
@@ -32,12 +33,18 @@ export class TabListComponent {
   protected readonly parts: Signal<readonly TabListPart[]> = computed(() => this.isFolded() === this.documentTabs.isListFolded() ? this.documentTabs.parts() : []);
   protected readonly isAcross: Signal<boolean> = computed(() => this.isFolded() && this.documentTabs.foldedSide() === DockSide.Bottom);
 
+  private readonly shown: Signal<ISelectedTab | null> = computed(() => {
+    const part = this.documentTabs.shownPart();
+    return Object.isNull(part) || this.parts().length === 0 || Object.isNull(this.documentTabs.barOf(part.group.id)) ? null : { groupId: part.group.id, tab: part.group.active?.key };
+  }, { equal: (a, b) => a?.groupId === b?.groupId && a?.tab === b?.tab });
+
   public readonly isFolded = input<boolean>(false);
 
   public constructor() {
     afterRenderEffect(() => {
-      for (const part of this.parts())
-        this.host.querySelector(Resources.formatSelectedTab(part.group.id))?.scrollIntoView(Resources.nearestPlace);
+      const groupId = this.shown()?.groupId;
+      if (!Object.isUndefined(groupId))
+        this.host.querySelector(Resources.formatSelectedTab(groupId))?.scrollIntoView(Resources.nearestPlace);
     });
   }
 }

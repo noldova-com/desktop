@@ -97,6 +97,19 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
+  public async leavesTheTrafficLightsToTheSystemInAWindowThatCannotPlaceThem(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("darwin");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    Reflect.set(window, "setWindowButtonPosition", undefined);
+
+    electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent("darwin"),
+      { background: "#FFFFFF", titleBar: "#FFFFFF", titleBarText: "#111111", titleBarHeight: 40 });
+
+    Assert.areEqual("#FFFFFF", window.backgroundColor);
+    Assert.areEqual(String.empty, window.buttonPositions.join(","));
+  }
+
+  @TestMethod
   public async keepsTheWindowOnItsOwnPage(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const contents = MainProcessStartFixture.firstWindow(electron).webContents;

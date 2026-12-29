@@ -214,7 +214,7 @@ export class LayoutService {
 
   public openInCurrentGroup(tab: Tab): void {
     const current = this.currentGroup();
-    const group = current.accepts(tab) ? current : this.available().documents;
+    const group = this.available().takes(tab, current) ? current : this.available().documents;
     this.place(tab, new TabDropTarget(group.id, group.tabs.length));
     this.activate(tab);
   }

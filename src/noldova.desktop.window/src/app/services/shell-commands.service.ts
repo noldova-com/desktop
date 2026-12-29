@@ -328,7 +328,7 @@ export class ShellCommandsService {
       return null;
     const reader = JsonReader.fromValue(commandArguments);
     const group = reader.hasField(Resources.groupArgument) ? this.layout.available().group(reader.readInteger(Resources.groupArgument)) : null;
-    return Object.isNull(group) || !group.accepts(target.tab) || group.has(target.tab) ? null : new TabMove(target, group);
+    return Object.isNull(group) || !this.layout.available().takes(target.tab, group) || group.has(target.tab) ? null : new TabMove(target, group);
   }
 
   private targetOf(commandArguments: JsonValue): TabTarget | null {
@@ -428,7 +428,7 @@ export class ShellCommandsService {
   }
 
   private neighborOf(target: TabTarget, step: number): readonly TabGroup[] {
-    const groups = this.layout.available().groups.filter(t => t.accepts(target.tab));
+    const groups = this.layout.available().groups.filter(t => this.layout.available().takes(target.tab, t));
     const next = (groups.findIndex(t => t.id === target.group.id) + step + groups.length) % groups.length;
     return groups.length < 2 ? [] : groups.slice(next, next + 1);
   }
