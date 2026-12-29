@@ -14,8 +14,8 @@ import type { PanelEdge } from "../enums/panel-edge.js";
 import type { IProductTitleBar } from "../interfaces/i-product-title-bar.js";
 import { DockSide } from "../enums/dock-side.js";
 import { BuildTokens } from "../models/build-tokens.js";
-import type { Bounds } from "../models/layout/bounds.js";
-import type { GroupFrame } from "../models/layout/group-frame.js";
+import { Bounds } from "../models/layout/bounds.js";
+import { GroupFrame } from "../models/layout/group-frame.js";
 import { SideDropTarget } from "../models/layout/side-drop-target.js";
 import { TabListPart } from "../models/layout/tab-list-part.js";
 import { ShellViews } from "../models/shell-views.js";
@@ -71,8 +71,8 @@ export class WindowRowTabsService {
     if (Object.isNull(first))
       return [];
     const geometry = this.layout.geometry();
-    const pages = geometry.isMaximized ? this.hiddenPages() : geometry.pages;
-    const frames = this.isBrowserStyle ? pages.filter(t => t.bounds.y === 0).sort((a, b) => a.bounds.x - b.bounds.x) : [];
+    const rows = geometry.isMaximized ? this.hiddenRows() : geometry.pages.filter(t => t.bounds.y === 0).sort((a, b) => a.bounds.x - b.bounds.x);
+    const frames = this.isBrowserStyle ? rows : [];
     return frames.length < 2 ? [new WindowRowSegment(first, null, null)]
       : frames.map((t, index) => new WindowRowSegment(t.group.id, index === 0 ? null : t.bounds.x, index === frames.length - 1 ? null : t.bounds.right));
   });
@@ -80,7 +80,12 @@ export class WindowRowTabsService {
 
   public constructor() {
     this.layout.onClosed(tabs => {
-      if (this.isPanel() && tabs.some(t => t.equals(ShellViews.tabsTab)))
+      if (!tabs.some(t => t.equals(ShellViews.tabsTab)))
+        return;
+      const side = this.layout.layout().maximizedSide;
+      if (!Object.isNull(side))
+        this.layout.toggleMaximized(side);
+      if (this.isPanel())
         this.leavePanelAsync().catch((error: unknown) => this.errors.handleError(error));
     });
     effect(() => {
@@ -154,6 +159,13 @@ export class WindowRowTabsService {
     const { area, middle } = this.layout.geometry();
     const windowEdges = bounds.sharedEdges(area);
     return bounds.sharedEdges(middle).filter(t => Resources.windowEdges.includes(t) && !windowEdges.includes(t));
+  }
+
+  private hiddenRows(): readonly GroupFrame[] {
+    const { area } = this.layout.geometry();
+    const parts = TabListPart.of(this.hiddenPages(), area);
+    const width = area.width / parts.length;
+    return parts.map((t, index) => new GroupFrame(t.group, new Bounds(area.x + width * index, 0, width, 0), null));
   }
 
   private async leavePanelAsync(): Promise<void> {
