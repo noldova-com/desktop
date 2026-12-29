@@ -157,12 +157,13 @@ export class HeldTerminalLinkTests {
   @TestMethod
   public async endsItsHandlesWhenTheTerminalHostIsLost(): Promise<void> {
     await using fixture = await HeldTerminalLinkFixture.createAsync();
-    const link = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const connector = new CapturingConnector(fixture.connector);
+    const link = new HeldTerminalLink(connector, new PassThrough());
     const name = new HeldTerminalName("notes", "shell-1");
 
     const started = await link.startAsync(fixture.createStart(name));
     const exiting = HeldTerminalLinkTests.waitForExitAsync(started);
-    fixture.host.requestStop();
+    connector.latest?.close();
     const exit = await exiting;
     const isOpen = started.isOpen;
     started.write("lost");

@@ -143,6 +143,29 @@ export class TerminalHostConnectorTests {
   }
 
   @TestMethod
+  public async logsAPublishedHostThatRunsButCannotBeReachedAndNotOneThatHasEnded(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const lines: string[] = [];
+    const connector = new TerminalHostConnector(dataDirectory, "win32", {}, new InProcessStarter(), RuntimeBuild.identity, new ClientSettings(), t => void lines.push(t));
+    const ended = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
+    await once(ended, "exit");
+
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, ended.pid ?? 0);
+    const whenEnded = await connector.findAsync(new ClientListenerFixture());
+    const linesWhenEnded = lines.length;
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, process.pid);
+    const whenRunning = await connector.findAsync(new ClientListenerFixture());
+
+    Assert.isNull(whenEnded);
+    Assert.areEqual(0, linesWhenEnded);
+    Assert.isNull(whenRunning);
+    Assert.areEqual(1, lines.length);
+    Assert.isTrue(lines[0]?.startsWith(`The terminal host, process ${process.pid}, can't be reached though a process with its ID runs, so terminals it may still hold `
+      + "don't come back: RuntimeUnreachableException: ") === true, lines[0]);
+  }
+
+  @TestMethod
   public async leavesAHostThatStillRunsButFailsTheHandshakeAndStartsNoOther(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);

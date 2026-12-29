@@ -1236,6 +1236,7 @@ export class Resources {
   public static readonly launchLimit: number = 60_000;
   public static readonly stopTimeoutMargin: number = 10_000;
   public static readonly exitLimit: number = 3_000;
+  public static readonly heldTerminalStartLimit: number = 1_000;
   public static readonly moduleStopNoticeLimit: number = 5_000;
   public static readonly launchCheckInterval: number = 100;
   public static readonly folderCheckInterval: number = 100;
@@ -1265,6 +1266,7 @@ export class Resources {
   public static readonly ownedExitCode: number = 3;
   public static readonly updatingExitCode: number = 4;
   public static readonly programRole: string = "program";
+  public static readonly runtimeRole: string = "runtime";
   public static readonly terminalHostRole: string = "terminal host";
   public static readonly copyLauncherRole: string = "runtime launcher";
   public static readonly copyRuntimeRole: string = "runtime";
@@ -1352,6 +1354,7 @@ export class Resources {
   public static readonly runtimeRefused: string = "Only the runtime of the same person and app may connect to the terminal host.";
   public static readonly terminalHostUnauthorized: string = "The capability token is not valid for this terminal host.";
   public static readonly terminalHostBuildMismatch: string = "The terminal host belongs to another build of the app.";
+  public static readonly terminalHostStopping: string = "The terminal host is stopping, so it starts no pseudo-terminal.";
   public static readonly terminalHostInternalFailure: string = "The terminal host failed to handle the request.";
   public static readonly maximumWindowFileGrants: number = 256;
   public static readonly fileGrantsNotFromApp: string = "Only the app's main process grants files and ends a page's grants.";
@@ -2126,9 +2129,9 @@ export class Resources {
     return `No client reached the runtime within its launch timeout of ${launchTimeout} ms, so it stopped.${Resources.lineEnd}`;
   }
 
-  public static formatExitForced(limit: number, exitCode: string, resources: readonly string[]): string {
+  public static formatExitForced(role: string, limit: number, exitCode: string, resources: readonly string[]): string {
     const open = resources.length > 0 ? resources.join(", ") : "nothing that Node.js lists";
-    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Its exit code would have been ${exitCode}. Still open: ${open}.${Resources.lineEnd}`;
+    return `The ${role} stopped, but its process still ran ${limit} ms later, so it was ended. Its exit code would have been ${exitCode}. Still open: ${open}.${Resources.lineEnd}`;
   }
 
   public static formatStopStepsFailed(count: number): string {
@@ -2205,6 +2208,10 @@ export class Resources {
 
   public static formatLibraryLinkRefused(link: string): string {
     return `The library holds a symbolic link, ${link}, which the terminal host does not copy; a lasting pseudo-terminal needs a library of plain files and folders.`;
+  }
+
+  public static formatTerminalHostUnreachable(processId: number, reason: string): string {
+    return `The terminal host, process ${processId}, can't be reached though a process with its ID runs, so terminals it may still hold don't come back: ${reason}`;
   }
 
   public static formatTerminalHostUsageFailure(failure: string): string {

@@ -73,8 +73,9 @@ export class TerminalHost implements IIdleParticipant {
     ender: HeldTerminalEnder = HeldTerminalEnder.create(platform, new ProcessSettings(), diagnostics)): Promise<TerminalHost> {
     const host = new TerminalHost(options, platform, peers, diagnostics, identity, ender);
     try {
-      await host.publishAsync(await host.listenAsync());
+      const endpoint = await host.listenAsync();
       await host.copies.clearAsync();
+      await host.publishAsync(endpoint);
     }
     catch (error) {
       await host.stopAsync();
@@ -93,7 +94,7 @@ export class TerminalHost implements IIdleParticipant {
       return;
     this.isStopping = true;
     this.idle[Symbol.dispose]();
-    void this.stopAsync().finally(() => this.stopped.resolve());
+    void this.terminals.endAllAsync().then(() => this.stopAsync()).finally(() => this.stopped.resolve());
   }
 
   public waitForStopAsync(): Promise<void> {
