@@ -23,6 +23,7 @@
   --nol-window-row-held-drag: 2rem;
   --nol-window-row-search-width: 27.5rem;
   --nol-window-row-search-minimum: 12rem;
+  --nol-window-row-search-compact: calc(var(--nol-quick-input-glyph) + 2 * var(--nol-space-2) + 2 * var(--nol-border-width));
   --nol-window-row-tabs-minimum: 10rem;
   --nol-window-row-segment-minimum: 3rem;
   --nol-window-row-traffic-lights: 78px;
@@ -60,7 +61,7 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  min-width: 0;
+  min-width: calc(var(--nol-window-row-drag) + var(--nol-window-row-search-compact) - 2 * var(--nol-space-2));
   padding-inline: var(--nol-space-2);
 }
 
@@ -71,7 +72,8 @@
   align-items: center;
   box-sizing: border-box;
   width: var(--nol-window-row-search-width);
-  min-width: 0;
+  min-width: var(--nol-window-row-search-compact);
+  max-width: calc(100% + 2 * var(--nol-space-2) - var(--nol-window-row-drag));
   height: var(--nol-icon-button-target);
   padding: 0 var(--nol-space-2);
   border: var(--nol-border-width) solid var(--nol-menu-border);
@@ -82,6 +84,7 @@
   font-size: var(--nol-text-small);
   text-align: start;
   cursor: text;
+  container: nol-window-row-search / inline-size;
 }
 
 .nol-window-row-search-covered {
@@ -111,6 +114,18 @@
   flex: none;
   padding: calc(0.0625rem + var(--nol-border-width)) calc(0.3125rem + var(--nol-border-width));
   font-size: var(--nol-quick-input-key-text);
+}
+
+@container nol-window-row-search (width < 9rem) {
+  .nol-window-row-search-key {
+    display: none;
+  }
+}
+
+@container nol-window-row-search (width < 4rem) {
+  .nol-window-row-search-text {
+    opacity: 0;
+  }
 }
 
 @media (forced-colors: active) {
@@ -225,6 +240,7 @@
 }
 
 :host(.nol-window-row-with-tabs) .nol-window-row-search {
+  max-width: none;
   min-width: var(--nol-window-row-search-minimum);
 }
 
@@ -265,6 +281,15 @@
   min-width: 0;
 }
 
+:host(:not(.nol-window-row-with-tabs)) .nol-window-row-actions {
+  min-width: 0;
+}
+
+:host(:not(.nol-window-row-with-tabs)) .nol-window-row-action {
+  flex: none;
+}
+
+:host(:not(.nol-window-row-with-tabs)) .nol-window-row-elevated,
 :host(.nol-window-row-split-tabs) .nol-window-row-elevated {
   flex: 0 1 auto;
   min-width: 0;

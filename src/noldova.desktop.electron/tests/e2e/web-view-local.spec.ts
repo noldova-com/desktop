@@ -102,9 +102,11 @@ test("a file handed to the browser reopens in its tab after an editor replaces i
   expect(refused.hasField("payload")).toBe(false);
   expect(await local.openFromLaunchAsync(address, true)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText(canReplace ? "Restored" : "Edited");
-  const restored = await local.readAddressAsync();
-  expect(restored).toMatch(/^local-page:\/\//u);
-  expect([original, edited]).not.toContain(restored);
+  const addresses: (string | null)[] = [original, edited];
+  await expect.poll(async () => {
+    const restored = await local.readAddressAsync();
+    return restored?.startsWith("local-page://") === true && !addresses.includes(restored);
+  }, { message: "The file should open at a new local address." }).toBe(true);
   await expect(local.view).toHaveAttribute("data-address", address + "#section");
   await checkSectionHistoryAsync(local, canReplace ? "Restored" : "Edited");
 });
