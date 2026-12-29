@@ -572,6 +572,8 @@ export class WebViewHostTests {
   @TestData(true, true, "")
   @TestData(true, true, "Changed")
   @TestData(true, true, "ChangedForward")
+  @TestData(true, true, "ChangedBackTwice")
+  @TestData(true, true, "ChangedForwardTwice")
   @TestData(true, true, "Back")
   @TestData(true, true, "Forward")
   @TestData(true, true, "Stop")
@@ -613,11 +615,21 @@ export class WebViewHostTests {
       const response = { id: 22, url: site, resourceType: "mainFrame", webContentsId: copy.contents.id, method: "GET", statusCode: 200 };
       Assert.isTrue(await session.requestAsync(response));
       Assert.isTrue(await session.receiveAsync(response));
-      const forward = during === "Forward" || during === "ChangedForward";
+      const forward = during.includes("Forward");
       if (forward) {
         copy.contents.history = [site, url];
         copy.contents.index = 0;
       }
+      const back = copy.contents.goBack.bind(copy.contents);
+      const ahead = copy.contents.goForward.bind(copy.contents);
+      copy.contents.goBack = () => {
+        back();
+        copy.contents.index -= 1;
+      };
+      copy.contents.goForward = () => {
+        ahead();
+        copy.contents.index += 1;
+      };
       const action = forward ? WebViewAction.Forward : WebViewAction.Back;
       const move = (): Promise<JsonObject | null> => harness.host.actAsync(1, "browser", "2", action);
       const pending = move();
@@ -625,7 +637,7 @@ export class WebViewHostTests {
       const calls = (): number => copy.contents.calls.filter(t => t === "back" || t === "forward").length;
       Assert.areEqual(0, calls());
       const next = "https://example.com/next";
-      const twice = during === "Back" || during === "Forward";
+      const twice = during === "Back" || during === "Forward" || during.endsWith("Twice");
       const second = twice ? move() : null;
       if (twice)
         await setImmediate();
@@ -646,9 +658,9 @@ export class WebViewHostTests {
       }
       if (during === "Revoke")
         await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "2", ["https://example.com"]));
-      if (during === "ChangedForward")
-        copy.contents.history = [site, next];
-      if (during === "Changed")
+      if (during === "ChangedForward" || during === "ChangedForwardTwice")
+        copy.contents.history = [site, next, url];
+      if (during === "Changed" || during === "ChangedBackTwice")
         copy.contents.show(next);
       else
         copy.contents.showEntry(0);

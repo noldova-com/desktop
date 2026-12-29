@@ -3815,6 +3815,72 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(WebViewAction.Back, "nothing", "back")
+  @TestData(WebViewAction.Back, "the page's answer", "back")
+  @TestData(WebViewAction.Back, "no page", "back")
+  @TestData(WebViewAction.Back, "a second press", "back")
+  @TestData(WebViewAction.Back, "Stop", "")
+  @TestData(WebViewAction.Back, "a newer address", "load https://fourth.example/")
+  @TestData(WebViewAction.Forward, "nothing", "forward")
+  @TestData(WebViewAction.Forward, "the page's answer", "forward")
+  @TestData(WebViewAction.Forward, "no page", "forward")
+  @TestData(WebViewAction.Forward, "a second press", "forward")
+  @TestData(WebViewAction.Forward, "Stop", "")
+  @TestData(WebViewAction.Forward, "a newer address", "load https://fourth.example/")
+  public async movesOnceThePageThatAnsweredHasTakenThePlaceOfTheOneBeforeIt(action: WebViewAction, meanwhile: string, calls: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const lookup = Promise.withResolvers<string[]>();
+    const isEarly = meanwhile === "the page's answer";
+    const page = { id: 22, url: "https://third.example/", webContentsId: 7, resourceType: "mainFrame", method: "GET", statusCode: 200 };
+    const answerAsync = async (): Promise<void> => {
+      Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, page));
+      Assert.isTrue(await harness.open.allowsResponseAsync(page));
+    };
+    harness.open.setAllowedOrigins([], true);
+    for (const [index, name] of ["third.example", "fourth.example"].entries())
+      harness.session.addresses.set(name, [`93.184.216.${35 + index}`]);
+    harness.session.lookups.set("slow.example", lookup.promise);
+    for (const url of ["https://first.example/", "https://slow.example/one", page.url, "https://slow.example/two"])
+      harness.contents.show(url);
+    harness.contents.showEntry(-1);
+    const { goBack, goForward } = harness.contents;
+    harness.contents.goBack = () => {
+      goBack.call(harness.contents);
+      harness.contents.index -= 1;
+    };
+    harness.contents.goForward = () => {
+      goForward.call(harness.contents);
+      harness.contents.index += 1;
+    };
+    harness.contents.loading = true;
+    harness.contents.calls.length = 0;
+    const listMoves = (): string => harness.contents.calls.filter(t => ["back", "forward"].includes(t) || t.startsWith("load ")).join(",");
+
+    if (!isEarly)
+      await answerAsync();
+    const moving = [harness.open.actAsync(action)];
+    if (isEarly)
+      await answerAsync();
+    lookup.resolve(["93.184.216.34"]);
+    await OpenWebViewTests.drainAsync();
+    Assert.areEqual(String.empty, listMoves());
+    if (meanwhile === "a second press")
+      moving.push(harness.open.actAsync(action));
+    if (meanwhile === "Stop")
+      await harness.open.actAsync(WebViewAction.Stop);
+    if (meanwhile === "a newer address")
+      await harness.open.navigateAsync("https://fourth.example/");
+    if (meanwhile === "no page")
+      harness.waits.elapse(1_000);
+    else
+      harness.contents.showEntry(0);
+    const answers = await Promise.all(moving);
+
+    Assert.areEqual(answers.map(() => "Started").join(","), answers.map(t => String(t?.["kind"])).join(","));
+    Assert.areEqual(calls, listMoves());
+  }
+
+  @TestMethod
   @TestData(WebViewAction.Back, "nothing", "load https://slow.example/two,back")
   @TestData(WebViewAction.Back, "Stop", "")
   @TestData(WebViewAction.Back, "a newer address", "load https://third.example/")
