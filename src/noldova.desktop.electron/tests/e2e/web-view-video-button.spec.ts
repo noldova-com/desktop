@@ -111,15 +111,18 @@ mouseTest.describe("over the whole window", () => {
     }
     await videos.playLargeAsync(`(() => { ${player} return player; })()`);
     for (const [by, left] of [[0, icon], [1, null]] as const) {
+      let seen: unknown = null;
       await expect(async () => {
         await videos.leaveFullScreenAsync();
         await videos.openByRestingMouseAsync(systemMouse);
-        await videos.expectButtonAfterLeaveAsync(by, left);
+        seen = await videos.readButtonAroundLeaveAsync(by);
+        expect(seen).toContain(icon);
       }).toPass({ timeout: 30_000 });
+      expect(seen).toEqual([icon, left]);
       await videos.expectButtonAsync(null);
     }
     await videos.expectButtonAtAsync(60, 150, icon);
-    await videos.expectButtonAfterLeaveAsync(0, null);
+    expect(await videos.readButtonAroundLeaveAsync(0)).toEqual([icon, null]);
     await videos.leaveFullScreenAsync();
     await videos.playLargeAsync();
     await videos.runAsync("globalThis.enter = () => video.requestFullscreen()");

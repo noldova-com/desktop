@@ -194,9 +194,12 @@ export class WebViewVideoFixture {
     await expect.poll(() => this.pages.readAsync(isInside), { timeout: WebViewVideoFixture.RESTING }).toBe(true);
   }
 
-  public async expectButtonAfterLeaveAsync(by: number, expected: string | null): Promise<void> {
-    await this.expectButtonAfterAsync(`document.body.dispatchEvent(new PointerEvent("pointerout",
-      { bubbles: true, screenX: globalThis.movedTo[0] + ${by}, screenY: globalThis.movedTo[1] }))`, expected);
+  public readButtonAroundLeaveAsync(by: number): Promise<unknown> {
+    return this.pages.readAsync(`(() => {
+      const before = ${WebViewVideoFixture.BUTTON};
+      document.body.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, screenX: globalThis.movedTo[0] + ${by}, screenY: globalThis.movedTo[1] }));
+      return [before, ${WebViewVideoFixture.BUTTON}];
+    })()`);
   }
 
   public async pressEscapeAsync(): Promise<void> {
