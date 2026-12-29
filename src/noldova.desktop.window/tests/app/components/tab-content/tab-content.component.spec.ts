@@ -795,6 +795,26 @@ describe("TabContentComponent", () => {
     expect([DomFixture.host(fixture).querySelector(".view")?.textContent, DomFixture.host(fixture).querySelector("nol-module-failure-card")]).toEqual(["notes", null]);
   });
 
+  it("shows a page that failed to load once its revision changes after another tab has loaded its component", async () => {
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+    const [failing, other] = [new DocumentTab("notes.note", "1"), new DocumentTab("notes.note", "2")];
+    let isOffline = true;
+    const match = new ContributionMatch(() => isOffline ? Promise.reject(new Error("offline")) : Promise.resolve(TestDocumentComponent), context, ContentPadding.Default);
+    for (const tab of [failing, other]) {
+      host.contributions.set(tab.key, match);
+      TestBed.inject(TabLabelService).setTitle(tab, `Note ${tab.instance}`);
+    }
+    const element = await renderAsync(failing);
+    const failed = Object.isNull(element.querySelector("nol-module-failure-card"));
+    isOffline = false;
+    await renderAsync(other);
+
+    host.revisions.set(new Map([[failing.key, 1]]));
+    TestBed.tick();
+
+    expect([failed, element.querySelector(".document")?.textContent, element.querySelector("nol-module-failure-card")]).toEqual([false, "1: Note 1", null]);
+  });
+
   it("shows nothing for a shell page that fails to load and reports its failure once", async () => {
     const errors: unknown[] = [];
     TestBed.overrideProvider(ErrorHandler, { useValue: { handleError: (error: unknown) => errors.push(error) } });

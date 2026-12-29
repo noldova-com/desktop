@@ -297,6 +297,19 @@ describe("LiveViewService", () => {
     expect([...stateOf(planned, plan), loading.isLoaded(), textOf(loading)]).toEqual([false, false, true, "first"]);
   });
 
+  it("shows a view whose component an earlier one has loaded in the render that shows it, and hides the one it replaces with it", async () => {
+    const loadAsync = (): Promise<typeof TestPageComponent> => Promise.resolve(TestPageComponent);
+    for (const tab of [plan, firstNote])
+      host.contributions.set(tab.key, new ContributionMatch(loadAsync, null, ContentPadding.Default));
+    const planned = await showAsync(plan, 0);
+
+    views.hide(plan, slot(0));
+    const shown = views.show(firstNote, slot(0), false);
+    application.tick();
+
+    expect([...stateOf(planned, plan), shown.isLoaded(), textOf(shown), shown.element.classList.contains("nol-tab-content-padded")]).toEqual([false, false, true, "first", true]);
+  });
+
   it("hides a kept view at once when a loaded view shows in its slot, and never keeps a view hidden before the last render", async () => {
     gateOf(firstNote);
     const planned = await showAsync(plan, 0);
