@@ -77,13 +77,33 @@ export class WebViewReopenedFixture implements AsyncDisposable {
 
   public async goBackAsItAnswersAsync(): Promise<unknown> {
     const { application } = this.mainProcess;
-    await application.evaluate((_electron, url) => Reflect.set(globalThis, "answer of", url), this.shown);
+    await application.evaluate(({ webContents }, [shown, host]) => {
+      const steps: (readonly [number | null, string])[] = [];
+      Reflect.set(globalThis, "steps", steps);
+      Reflect.set(globalThis, "held", { shown, host });
+      for (const contents of webContents.getAllWebContents()) {
+        contents.on("did-navigate", (_event, url) => steps.push([contents.id, `shown ${url}`]));
+        const goBack = contents.navigationHistory.goBack.bind(contents.navigationHistory);
+        contents.navigationHistory.goBack = () => {
+          steps.push([contents.id, "back"]);
+          goBack();
+        };
+      }
+    }, [this.shown, new URL(this.before).hostname] as const);
     const going = this.actAsync("Back");
-    await expect.poll(() => application.evaluate(() => Reflect.get(globalThis, "held lookups") as unknown)).toBe(1);
+    await expect.poll(() => this.readStepsAsync()).toEqual(["asked"]);
     this.isHolding = false;
     for (const answer of this.held.splice(0))
       answer();
     return await going;
+  }
+
+  public readStepsAsync(): Promise<unknown> {
+    return this.mainProcess.application.evaluate(() => {
+      const steps: readonly (readonly [number | null, string])[] = Reflect.get(globalThis, "steps");
+      const view: unknown = Reflect.get(globalThis, "answered view");
+      return steps.filter(([id]) => id === null || id === view).map(([, step]) => step);
+    });
   }
 
   public async actAsync(action: "Back" | "Forward"): Promise<unknown> {
@@ -95,6 +115,12 @@ export class WebViewReopenedFixture implements AsyncDisposable {
       const openSession = session.fromPartition.bind(session);
       const known = new WeakSet<object>();
       const answered = Promise.withResolvers<void>();
+      const readHeld = (): { readonly shown: string; readonly host: string } | undefined => Reflect.get(globalThis, "held");
+      const note = (step: string): void => {
+        const steps: (readonly [number | null, string])[] = Reflect.get(globalThis, "steps");
+        steps.push([null, step]);
+      };
+      let isAsked = false;
       session.fromPartition = (partition, options) => {
         const profile = openSession(partition, options);
         if (known.has(profile))
@@ -102,19 +128,24 @@ export class WebViewReopenedFixture implements AsyncDisposable {
         known.add(profile);
         const lookUpAsync = profile.resolveHost.bind(profile);
         profile.resolveHost = async (host, how) => {
-          if (Reflect.has(globalThis, "answer of")) {
-            Reflect.set(globalThis, "held lookups", Number(Reflect.get(globalThis, "held lookups") ?? 0) + 1);
-            await answered.promise;
-          }
-          return lookUpAsync(host, how);
+          const addresses = await lookUpAsync(host, how);
+          if (host !== readHeld()?.host || isAsked)
+            return addresses;
+          isAsked = true;
+          note("asked");
+          await answered.promise;
+          note("answered");
+          return addresses;
         };
         const requests = profile.webRequest;
         const onCompleted = requests.onCompleted.bind(requests);
         Reflect.set(requests, "onCompleted", (listener: (details: OnCompletedListenerDetails) => void) =>
           onCompleted(details => {
             listener(details);
-            if (details.url === Reflect.get(globalThis, "answer of"))
-              answered.resolve();
+            if (details.resourceType !== "mainFrame" || details.url !== readHeld()?.shown)
+              return;
+            Reflect.set(globalThis, "answered view", details.webContentsId);
+            answered.resolve();
           }));
         return profile;
       };

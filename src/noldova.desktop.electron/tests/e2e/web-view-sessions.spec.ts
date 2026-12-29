@@ -294,6 +294,7 @@ test("Back as the site of a reopened tab answers shows the site before it, and F
   expect(await reopened.goBackAsItAnswersAsync()).toMatchObject({ kind: "Started" });
   await expect(reopened.view).toHaveAttribute("data-address", reopened.before);
   await expect(reopened.view).toHaveText("First");
+  expect(await reopened.readStepsAsync()).toEqual(["asked", "answered", `shown ${reopened.shown}`, "back", `shown ${reopened.before}`]);
   expect(await reopened.actAsync("Forward")).toMatchObject({ kind: "Started" });
   await expect(reopened.view).toHaveAttribute("data-address", reopened.shown);
   await expect(reopened.view).toHaveText("Second");

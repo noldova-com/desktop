@@ -689,6 +689,69 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("a page answers", "Started", 1)
+  @TestData("a page answers and the file may no longer open", "Refused", 0)
+  @TestData("a site takes the file's place", "Started", 1)
+  @TestData("the file takes a site's place", "Started", 1)
+  @TestData("Stop", "Started", 0)
+  @TestData("the tab closes", null, 0)
+  public async checksAgainWhereAMoveGoesWhenItsEntryChangesAsThePageIsLeft(meanwhile: string, kind: string | null, moves: number): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
+    const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
+    const link = harness.host.deliverLink(1, { address, isStartup: true });
+    const { contents } = await harness.openAsync(null, undefined, undefined, true, null, false, true, { name: "browser.pane", instance: link.instance ?? null });
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
+    await harness.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
+    const file = contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
+    if (Object.isUndefined(file))
+      throw new Error("Expected a file navigation.");
+    contents.show(file);
+    const [site, next] = ["https://example.com/", "https://example.com/next"];
+    await harness.host.navigateAsync(1, "browser", "1", site, false, true, false, true);
+    contents.show(site);
+    const isFileLater = meanwhile.startsWith("the file");
+    if (isFileLater)
+      contents.history[0] = next;
+    const left = Promise.withResolvers<void>();
+    let asked = 0;
+    contents.sharesProcess = () => true;
+    contents.executeJavaScriptInMainFrame = async () => {
+      asked += 1;
+      await left.promise;
+    };
+    const listMoves = (): readonly string[] => contents.calls.filter(t => t === "back");
+
+    const moving = harness.host.actAsync(1, "browser", "1", WebViewAction.Back);
+    await Condition.waitAsync(() => asked === 1);
+    if (meanwhile.startsWith("a page")) {
+      contents.loading = true;
+      const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+      const response = { id: 22, url: site, resourceType: "mainFrame", webContentsId: contents.id, method: "GET", statusCode: 200 };
+      Assert.isTrue(await session.requestAsync(response));
+      Assert.isTrue(await session.receiveAsync(response));
+    }
+    if (meanwhile.includes("place"))
+      contents.history[0] = isFileLater ? file : next;
+    if (meanwhile === "Stop")
+      await harness.host.actAsync(1, "browser", "1", WebViewAction.Stop);
+    if (meanwhile === "the tab closes")
+      harness.host.close(1, "browser", "1");
+    if (meanwhile.endsWith("no longer open"))
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]));
+    left.resolve();
+    if (meanwhile.startsWith("a page")) {
+      await setImmediate();
+      Assert.areEqual(0, listMoves().length);
+      contents.showEntry(0);
+    }
+
+    const answer = await moving;
+    Assert.areEqual(kind, Object.isNull(answer) ? null : JsonReader.fromValue(answer).readString("kind"));
+    Assert.areEqual(moves, listMoves().length);
+  }
+
+  @TestMethod
   public async showsTheFileNameWhileLoadingUntilThePageSuppliesItsTitle(): Promise<void> {
     const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1" });
     await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
