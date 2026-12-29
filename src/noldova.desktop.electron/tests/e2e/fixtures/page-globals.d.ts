@@ -86,6 +86,7 @@ declare global {
   var liveMarks: Map<string, Element> | undefined;
   var titlesReconnecting: IInertRecord | undefined;
   var desktopFailureCalls: string[] | undefined;
+  var desktopOutputFailures: string[] | undefined;
   var desktopSecondInstance: boolean | undefined;
   var desktopClosedLoading: boolean | undefined;
   var openedLinks: string[] | undefined;

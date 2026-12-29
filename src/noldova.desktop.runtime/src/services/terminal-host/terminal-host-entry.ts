@@ -14,9 +14,9 @@ import { inspect } from "node:util";
 import "@noldova/context.core";
 
 import type { IRuntimePeerCheck } from "../../interfaces/i-runtime-peer-check.js";
-import { SystemErrorCode } from "../../models/system-error-code.js";
 import { TerminalHostOptions } from "../../models/terminal-host-options.js";
 import { Resources } from "../../resources.js";
+import { OutputGuard } from "../diagnostics/output-guard.js";
 import { RuntimePeerCheck } from "./runtime-peer-check.js";
 import { TerminalHost } from "./terminal-host.js";
 
@@ -27,7 +27,7 @@ export class TerminalHostEntry {
 
   public static async runAsync(entryArguments: readonly string[], platform: string, environment: NodeJS.ProcessEnv, signals: EventEmitter, error: Writable,
     peers: IRuntimePeerCheck = RuntimePeerCheck.create(platform, process.execPath, environment)): Promise<number> {
-    TerminalHostEntry.guard(error);
+    OutputGuard.protect(error);
     let options: TerminalHostOptions;
     try {
       options = TerminalHostOptions.parse(entryArguments);
@@ -72,13 +72,6 @@ export class TerminalHostEntry {
       error.write(Resources.formatFailureLine(inspect(failure)));
       exit.exitCode = Resources.failureExitCode;
     }
-  }
-
-  private static guard(error: Writable): void {
-    error.on(Resources.errorEvent, (failure: Error) => {
-      if (!SystemErrorCode.isAny(failure, Resources.unwritableStreamCodes))
-        throw failure;
-    });
   }
 }
 
