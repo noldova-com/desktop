@@ -115,6 +115,10 @@ export class WebViewPopUp {
     return this.window.contents;
   }
 
+  public get isFocused(): boolean {
+    return this.window.isFocused();
+  }
+
   public chooseKeyAccount(accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void): void {
     this.securityKey.choose(this.window.contents.id, accounts, choose, this.window);
   }

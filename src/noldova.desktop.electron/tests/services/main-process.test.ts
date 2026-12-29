@@ -109,6 +109,41 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async writesWhyItLoadedABlankWindowAgainBeforeItsLogStartedIntoTheLog(): Promise<void> {
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const file = join(data, "logs", "main.log");
+      const connecting = Promise.withResolvers<FakeRuntimeConnection>();
+      const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
+      const electron = new FakeElectron();
+      let wasStarted = true;
+      mock.timers.enable({ apis: ["setTimeout"] });
+      try {
+        await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connecting.promise), electron, new FakeDeviceIdentity(), process);
+        const { webContents } = MainProcessStartFixture.firstWindow(electron);
+        webContents.script = () => Promise.resolve(true);
+        await electron.windowSession.protocol.serveAsync("desktop-window://app/missing.js");
+        mock.timers.tick(10_000);
+        await Condition.waitAsync(() => webContents.calls.includes("reload"));
+        wasStarted = existsSync(file);
+      }
+      finally {
+        mock.timers.reset();
+      }
+
+      connecting.resolve(new FakeRuntimeConnection());
+      const expected = ["A window page file was not served, ", "The window was shown before it was painted, 10 s ", "so the window loads it again, "];
+      await Condition.waitAsync(() => existsSync(file) && expected.every(t => readFileSync(file, "utf8").includes(t)));
+
+      Assert.isFalse(wasStarted);
+      await MainProcessTests.exitAsync(electron, process);
+    }
+    finally {
+      await rm(data, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
   public async writesTheLinesStillWaitingForItsLogBeforeItQuits(): Promise<void> {
     await MainProcessTests.withDataAsync(async (data, launcher, electron) => {
       const file = join(data, "logs", "main.log");

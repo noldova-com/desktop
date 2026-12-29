@@ -21,6 +21,7 @@ export class FakePopUpWindow implements IPopUpWindow {
   public shownOrigins: number = 0;
   public closes: number = 0;
   public destroyed: boolean = false;
+  public focused: boolean = false;
   public readonly questions: MessageBoxOptions[] = [];
   public answerAsync: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue> = () => Promise.withResolvers<MessageBoxReturnValue>().promise;
 
@@ -48,6 +49,15 @@ export class FakePopUpWindow implements IPopUpWindow {
 
   public isDestroyed(): boolean {
     return this.destroyed;
+  }
+
+  public isFocused(): boolean {
+    return this.focused;
+  }
+
+  public gainFocus(): void {
+    this.focused = true;
+    this.listeners.emit("focus");
   }
 
   public on(event: string, listener: (...values: never[]) => void): this {

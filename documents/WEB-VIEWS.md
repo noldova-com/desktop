@@ -24,8 +24,8 @@ The window part reaches its views through `context.webViews`.
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.anchorName` | The CSS anchor name of the view's own box, for `position-anchor`: it places the part's own element, such as a popover, at the page's edge, below a line Desktop shows above the page. |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable` and `isProxied`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). `pageOrigin` and `form`, optional too, say that [a page chose it](#a-local-address-the-person-opens). |
-| `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. Once the view's page is bound, a stop also ends an address, a move and a reload whose name is still looked up or that wait for a page that takes the view over, but not the [kept session](#a-kept-session) a view gets back; a newer address that loads, or a link the person pressed, ends a move and a reload too. Each of them then loads nothing, reports no refusal and returns `Started`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. |
+| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable` and `isProxied`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person opened this very address, which may then be [on this computer or its network](#a-local-address-the-person-opens). `pageOrigin` and `form`, optional too, say that [a page chose it](#a-local-address-the-person-opens). A `Started` answer names [the load it started](#which-load-a-page-belongs-to). |
+| `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. Once the view's page is bound, a stop also ends an address, a move and a reload whose name is still looked up or that wait for a page that takes the view over, but not the [kept session](#a-kept-session) a view gets back; a newer address that loads, or a link the person pressed, ends a move and a reload too. Each of them then loads nothing, reports no refusal and returns `Started`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. A `Started` answer names [the load it started](#which-load-a-page-belongs-to). |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
@@ -314,13 +314,13 @@ A view opened with `keepsClosedHistory` leaves its history behind when it closes
 
 ### Layers over a view
 
-A **layer** draws the part's component over the live page: an element of the window's page laid over the view's element.
+A **layer** draws the part's component over the live page: an element of the window's page laid over the page.
 
 - The component is the part's own window markup: it is created with the part's `WindowPartTokens`, in the window's own JavaScript, so it takes the window's style sheets, theme, mode and forced colours.
   Nothing goes into the page, and the page can't read, style or reach the layer, which is outside it.
 - The layer takes no pointer, so the page under it keeps every click, key and scroll; the component's own elements may take it back.
-- The component's host fills the view's element, and its coordinates are CSS pixels from the view's top-left corner; a box read from the page through the relay is multiplied by the view's zoom.
-  The layer clips at the view's edges, and shows and hides with the view.
+- The component's host lies exactly over the page, below a line Desktop shows above it, and its coordinates are CSS pixels from the page's top-left corner; a box read from the page through the relay is multiplied by the view's zoom.
+  The layer clips at the page's edges, and shows and hides with the view.
 - A view has one layer at a time: opening another closes the first.
   The layer closes with `close()`, the view, its pane, the part's deactivation and a reload of the window, and `closed` resolves then.
 - `openLayerAsync` rejects with what `load` rejects with, with what the component throws as it is created, or with the closed error when the view closes while the component loads, and leaves no layer open.
@@ -365,7 +365,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
   On macOS the system puts the window back itself, on the same display and in the same space, and the app does so until the system reports that it has.
   The system can leave it where it was created, or push one that hangs over the display's edge wholly onto it; the app then moves it to its earlier size and place, unless no display shows that place any more; a place whose window row is out of reach, as after a display was disconnected, moves into the display that shows most of it.
-  If macOS refuses the full screen, it reports nothing, so the app takes a move that has no answer after 3 seconds for refused, and saves the window's own size and place again then, or sooner once the person resizes, moves or maximizes it; the system raises the same event for a resize itself as it leaves full screen, which it does only after it has reported the entry, so that one doesn't count.
+  If macOS refuses the full screen, it reports nothing, so the app takes an entry for refused that has no answer after 3 seconds while the window isn't full screen, and saves the window's own size and place again then, or sooner once the person resizes, moves or maximizes it; the system raises the same event for a resize itself as it leaves full screen, which it does only after it has reported the entry, so that one doesn't count.
 
 ### Zoom and find
 
@@ -640,7 +640,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PictureInPicture` | `isOpen`, as a video of the page moves into the [small window](#picture-in-picture) or leaves it, and `isAskedBack`, true when the person asked for the page back. |
 | `SecurityKeyRequested` | A page waits for the person's [security key](#security-keys-and-passkeys): the request's `id`, the page's `origin`, `frameOrigin`, the site that asks when it is another one, or null, and `accounts`, each with its `id` and `name`, empty until the key holds several for the site; only the window part gets it. |
 | `SecurityKeySettled` | The request with this `id` is over, so its notice goes; only the window part gets it. |
-| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, and `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent; sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
+| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent, and `load`, [the load the page belongs to](#which-load-a-page-belongs-to); sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
 | `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
@@ -660,6 +660,25 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
 | `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress`, `fromLink` and `form`. |
+
+### Which load a page belongs to
+
+A module that has to know whether the person or a page chose the address a view shows compares two numbers, never addresses or times.
+
+- `load` of a `Started` answer is the number of the load that call started, from 1 and growing within the view; numbers can be skipped.
+  Both parts' calls share the numbers, so one that a part never got belongs to the other part's call.
+- `load` of a `State` event names the load the shown page came from: the call's number, redirects included, or `null` when anything else started it: the page, with a link, a script, a form or its own `history.back()`, or an engine command the module sends, such as `Page.navigate`.
+  While a load is under way, `State` keeps the address and the load of the page that still shows, and both change together.
+- An older page that shows after a newer call started has the older number, and a page that leads on or back by itself is followed by one with `null`.
+- A load that shows no page, such as a stopped or replaced one, a download or an answer without content, never appears in `State`; the module learns of its end from a newer number or from `isLoading`.
+- An address that can't be opened shows an error page, which has the number of its load.
+- A move within one page, such as `history.pushState`, a fragment or Back between them, keeps the page's `load`, whoever made it.
+- `load` of an answer is `null` when the call started none: a stop, an address overtaken by a later one, a move within the page or of one of its frames, or an opening navigation of a view that already started.
+  That `null` says nothing about the page that shows, unlike the `null` of a `State` event, so a module compares the two only when the answer has a number.
+  A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) answers with the number its page gets once the person agreed; without their yes, no page has it.
+- A page the view shows again by itself, as when it moves to another window, keeps the load it had, also when that was `null`.
+- `State` has no `load` while the host doesn't know it: for a page it never heard the engine start, such as the empty one a view starts at, and for a short time for a brand-new view's first page when it shows before the host hears the engine's events; the host then asks for its load and tells it in a second `State`.
+  A missing `load` means unknown, `null` that no call started the page; a module that finds it missing has to do without it.
 
 ### A link the person pressed
 
@@ -778,7 +797,8 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
 - A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
-- The app's shortcuts pressed in it run as in the app's window.
+- The app's shortcuts pressed in it run as in the app's window, but the key that closes a tab, `Mod+W` or the person's own, which closes the pop-up and leaves its view.
+  On macOS the menu bar holds the menus of the pop-up's window while the person types in the pop-up, and its row for that command does the same.
 - The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
 - The main process logs that a view opened a pop-up, and never its address.
 

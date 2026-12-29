@@ -60,6 +60,8 @@ export interface IMainProcessWindow {
   on(event: "responsive", listener: () => void): unknown;
   on(event: "show", listener: () => void): unknown;
   on(event: "hide", listener: () => void): unknown;
+  on(event: "minimize", listener: () => void): unknown;
+  on(event: "restore", listener: () => void): unknown;
   on(event: "focus", listener: () => void): unknown;
   on(event: "blur", listener: () => void): unknown;
   on(event: "page-title-updated", listener: (event: IPreventableEvent, title: string) => void): unknown;

@@ -70,3 +70,39 @@ for (const isOwn of [true, false])
       await rm(root, { recursive: true, force: true, maxRetries: 10 });
     }
   });
+
+test("Ctrl+W, or Cmd+W on macOS, in a pop-up closes the pop-up alone, so its page stays and opens another", async () => {
+  test.setTimeout(150_000);
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "pop-ups-")));
+  const said: string[] = [];
+  const server = createServer((request, response) => {
+    const texts = new Map([
+      ["/page", `<!doctype html><title>Opener</title><body style="margin:0"><div style="height:100vh">Open</div><script>
+        document.querySelector("div").addEventListener("click", () => { globalThis.popUp = open("/pop-up", "sign-in", "popup,width=480,height=600"); });
+      </script>`],
+      ["/pop-up", "<!doctype html><title>Pop-up</title>Sign in"]
+    ]);
+    said.push(String(request.url));
+    response.writeHead(200, { "Content-Type": "text/html" }).end(texts.get(String(request.url)) ?? String.empty);
+  });
+  server.listen(0);
+  await once(server, "listening");
+  try {
+    await new UnattendedApp(root, `http://127.0.0.1:${readPort(server)}`, `http://localhost:${readPort(server)}`).runAsync(`${press}
+      const popUps = () => BrowserWindow.getAllWindows().filter(t => t.getParentWindow() === window && t.webContents.getURL() === address + "/pop-up");
+      const popUp = await untilAsync("pop-up", () => popUps().find(t => !t.webContents.isLoading()));
+      popUp.webContents.sendInputEvent({ type: "keyDown", keyCode: "W", modifiers: [process.platform === "darwin" ? "meta" : "control"] });
+      await untilAsync("closed", () => popUp.isDestroyed());
+      await untilAsync("known to its page", () => view.executeJavaScript("popUp.closed"));
+      for (const type of ["mouseDown", "mouseUp"])
+        view.sendInputEvent({ type, x: 50, y: 50, button: "left", clickCount: 1 });
+      await untilAsync("another", () => popUps().length === 1);
+    `, () => Promise.resolve());
+    expect(said.filter(t => t === "/pop-up")).toHaveLength(2);
+  }
+  finally {
+    server.closeAllConnections();
+    server.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 10 });
+  }
+});

@@ -32,7 +32,7 @@ const test = base.extend<{ local: WebViewLocalFixture; browserModule: string | n
 
 async function checkSectionHistoryAsync(local: WebViewLocalFixture, title: string): Promise<void> {
   for (const action of ["Back", "Forward"] as const) {
-    expect(await local.actForPersonAsync(action)).toEqual({ kind: "Started" });
+    expect(await local.actForPersonAsync(action)).toMatchObject({ kind: "Started" });
     const target = action === "Back" ? "file:///Resume.html" : "file:///Resume.html#section";
     await expect(local.view).toHaveAttribute("data-address", target);
     await expect.poll(() => local.readAddressAsync()).toMatch(/^local-page:\/\//u);
@@ -56,7 +56,7 @@ test("a file handed to the browser returns to a section after the renderer crash
     await mainProcess.prepareStartsAsync(WebViewSessionsFixture.protectAsync);
   await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
   await saveMapAsync(mainProcess.dataDirectory);
-  expect(await local.openFromLaunchAsync("file:///Resume.html")).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync("file:///Resume.html")).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
   await local.runAsync("location.hash = 'section'");
   await expect(local.view).toHaveAttribute("data-address", "file:///Resume.html#section");
@@ -76,7 +76,7 @@ test("a file handed to the browser reopens in its tab after an editor replaces i
   await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
   await saveMapAsync(mainProcess.dataDirectory);
   const address = "file:///Resume.html";
-  expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(address)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
   await local.runAsync("location.hash = 'section'");
   await expect(local.view).toHaveAttribute("data-address", address + "#section");
@@ -84,7 +84,7 @@ test("a file handed to the browser reopens in its tab after an editor replaces i
   const file = join(mainProcess.dataDirectory, "Resume.html");
   await rename(file, join(mainProcess.dataDirectory, "original.html"));
   await writeFile(file, "<title>Edited</title><script>document.title = 'Wrong'</script>");
-  expect(await local.actForPersonAsync("Reload")).toEqual({ kind: "Started" });
+  expect(await local.actForPersonAsync("Reload")).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Edited");
   const edited = await local.readAddressAsync();
   expect(edited).not.toBe(original);
@@ -100,7 +100,7 @@ test("a file handed to the browser reopens in its tab after an editor replaces i
   await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [local.siteOrigin] });
   const refused = await PageBridgeFixture.answerAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
   expect(refused.hasField("payload")).toBe(false);
-  expect(await local.openFromLaunchAsync(address, true)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(address, true)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText(canReplace ? "Restored" : "Edited");
   const restored = await local.readAddressAsync();
   expect(restored).toMatch(/^local-page:\/\//u);
@@ -115,7 +115,7 @@ test("a file handed to the browser checks the file again when the tab wakes", as
   await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
   await saveMapAsync(mainProcess.dataDirectory);
   const address = "file:///Resume.html";
-  expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(address)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
   await local.runAsync("location.hash = 'section'");
   await expect(local.view).toHaveAttribute("data-address", address + "#section");
@@ -131,7 +131,7 @@ test("a file handed to the browser checks the file again when the tab wakes", as
   await mainProcess.window.reload();
   await expect(local.view).toHaveAttribute("data-view", /./);
   await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [local.siteOrigin] });
-  expect(await local.openFromLaunchAsync(address, true)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(address, true)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Awake");
   await expect(local.view).toHaveAttribute("data-address", address + "#section");
   expect(await local.readAddressAsync()).not.toBe(previous);
@@ -145,7 +145,7 @@ test("a file handed to the browser cannot reopen from its display address withou
   }));
   await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
   const address = "file:///Resume.html";
-  expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(address)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
   const previous = await local.readAddressAsync();
   await mainProcess.reopenAsync();
@@ -163,7 +163,7 @@ for (const clear of ["one entry", "the history", "the profile"]) {
       await mainProcess.prepareStartsAsync(WebViewSessionsFixture.protectAsync);
     await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
     const address = "file:///Resume.html";
-    expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
+    expect(await local.openFromLaunchAsync(address)).toMatchObject({ kind: "Started" });
     await expect(local.view).toHaveText("Original");
     const sessions = () => WebViewSessionsFixture.listAsync(mainProcess);
     await expect.poll(sessions).toHaveLength(1);
@@ -188,7 +188,7 @@ test("a file handed to the browser cannot be claimed twice or restored with a cl
   await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
   const { window } = mainProcess;
   const address = "file:///Resume.html";
-  expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(address)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Original");
   const marker = await window.locator("h1[data-fixture-content^=pages-page-]").getAttribute("data-fixture-content");
   const instance = marker?.slice("pages-page-".length);
@@ -212,12 +212,12 @@ for (const { closed, first } of [{ closed: false, first: false }, { closed: true
       await mainProcess.prepareStartsAsync(WebViewSessionsFixture.protectAsync);
     await using local = await WebViewLocalFixture.openAsync(mainProcess, false, true);
     const address = "file:///Resume.html";
-    expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
+    expect(await local.openFromLaunchAsync(address)).toMatchObject({ kind: "Started" });
     await expect(local.view).toHaveText("Original");
-    expect(await local.openForPersonAsync(local.siteOrigin)).toEqual({ kind: "Started" });
+    expect(await local.openForPersonAsync(local.siteOrigin)).toMatchObject({ kind: "Started" });
     await expect(local.view).toHaveText("Site");
     if (first) {
-      expect(await local.actForPersonAsync("Back")).toEqual({ kind: "Started" });
+      expect(await local.actForPersonAsync("Back")).toMatchObject({ kind: "Started" });
       await expect(local.view).toHaveText("Original");
     }
     const { window } = mainProcess;
@@ -236,12 +236,12 @@ for (const { closed, first } of [{ closed: false, first: false }, { closed: true
       [id, first ? address : local.siteOrigin] as const);
     if (!first) {
       await expect(page).toHaveText("Site");
-      expect(await PageBridgeFixture.evaluateAsync(window, (bridge, view) => bridge.actOnWebView("pages", view, "Back"), id)).toEqual({ kind: "Started" });
+      expect(await PageBridgeFixture.evaluateAsync(window, (bridge, view) => bridge.actOnWebView("pages", view, "Back"), id)).toMatchObject({ kind: "Started" });
     }
     await expect(page).toHaveAttribute("data-address", address);
     await expect.poll(() => PageBridgeFixture.payloadAsync(window, "pages.events", null)).toContain(`${id} LoadFailed`);
     await expect(page).not.toHaveText("Original");
-    expect(await PageBridgeFixture.evaluateAsync(window, (bridge, view) => bridge.actOnWebView("pages", view, "Forward"), id)).toEqual({ kind: "Started" });
+    expect(await PageBridgeFixture.evaluateAsync(window, (bridge, view) => bridge.actOnWebView("pages", view, "Forward"), id)).toMatchObject({ kind: "Started" });
     await expect(page).toHaveText("Site");
   });
 }
@@ -255,13 +255,13 @@ const saved = test.extend<{ savedUrl: string }>({
 });
 
 saved("a file handed to the browser keeps its section and lazy pictures across history moves", async ({ local, savedUrl }) => {
-  expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(savedUrl)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Saved");
   await local.runAsync("const a = document.createElement('a'); a.href = '#section'; document.body.append(a); a.click()");
   await expect(local.view).toHaveAttribute("data-address", savedUrl + "#section");
   for (const [index, action] of (["Back", "Forward", "Reload", "Back", "Forward"] as const).entries()) {
     const previous = await local.readAddressAsync();
-    expect(await local.actForPersonAsync(action)).toEqual({ kind: "Started" });
+    expect(await local.actForPersonAsync(action)).toMatchObject({ kind: "Started" });
     await expect.poll(async () => {
       const current = await local.readAddressAsync();
       return current?.startsWith("local-page://") && current !== previous;
@@ -279,9 +279,9 @@ saved("a file handed to the browser opens with its saved pictures and styles onl
   const other = await mainProcess.window.locator("[data-fixture-content=pages-view-1]").getAttribute("data-view");
   expect(await PageBridgeFixture.evaluateAsync(mainProcess.window, (bridge, [id, address]) =>
     bridge.navigateWebView("pages", id, address, false, false, true, true), [String(other), url] as const)).toMatchObject({ kind: "Refused" });
-  expect(await local.openForPersonAsync(local.siteOrigin)).toEqual({ kind: "Started" });
+  expect(await local.openForPersonAsync(local.siteOrigin)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Site");
-  expect(await local.openFromLaunchAsync(url)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(url)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Saved");
   await expect(local.view).toHaveAttribute("data-address", url);
   await expect.poll(() => local.runAsync("[self.origin, isSecureContext, document.images[0]?.naturalWidth, getComputedStyle(document.body).color]"))
@@ -293,14 +293,14 @@ saved("a file handed to the browser opens with its saved pictures and styles onl
   const length = (await local.readHistoryAsync()).length;
   for (const action of ["Reload", "Forward", "Back"] as const) {
     if (action === "Forward") {
-      expect(await local.actForPersonAsync("Back")).toEqual({ kind: "Started" });
+      expect(await local.actForPersonAsync("Back")).toMatchObject({ kind: "Started" });
       await expect(local.view).toHaveText("Site");
     }
     if (action === "Back") {
-      expect(await local.openForPersonAsync(local.siteOrigin)).toEqual({ kind: "Started" });
+      expect(await local.openForPersonAsync(local.siteOrigin)).toMatchObject({ kind: "Started" });
       await expect(local.view).toHaveText("Site");
     }
-    expect(await local.actForPersonAsync(action)).toEqual({ kind: "Started" });
+    expect(await local.actForPersonAsync(action)).toMatchObject({ kind: "Started" });
     await expect.poll(async () => {
       const current = await local.readAddressAsync();
       return current?.startsWith("local-page://") && !addresses.has(current);
@@ -318,7 +318,7 @@ for (const name of ["My page.html", "טיול.html", "رحلة.html"]) {
     await using local = await WebViewLocalFixture.openAsync(mainProcess, name);
     await writeFile(join(mainProcess.dataDirectory, name), "<!doctype html><p>Trip</p>");
     const address = `file:///${encodeURIComponent(name)}`;
-    expect(await local.openFromLaunchAsync(address)).toEqual({ kind: "Started" });
+    expect(await local.openFromLaunchAsync(address)).toMatchObject({ kind: "Started" });
     await expect(local.view).toHaveAttribute("data-address", address);
     await expect.poll(() => local.runAsync("document.body.innerText")).toBe("Trip");
     await expect(local.view).toHaveText(name);
@@ -328,7 +328,7 @@ for (const name of ["My page.html", "טיול.html", "رحلة.html"]) {
 saved("a missing file handed to the browser reports a failed load at its original address", async ({ local, savedUrl, mainProcess }) => {
   await rename(join(mainProcess.dataDirectory, "My page.html"), join(mainProcess.dataDirectory, "moved.html"));
   const view = await local.view.getAttribute("data-view");
-  expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(savedUrl)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveAttribute("data-address", savedUrl);
   await expect.poll(() => PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null)).toContain(`${view} LoadFailed`);
   await expect(local.view).toHaveText("My page.html");
@@ -336,7 +336,7 @@ saved("a missing file handed to the browser reports a failed load at its origina
 
 saved("a site immediately following a file handed to the browser cannot use its pictures", async ({ local, savedUrl }) => {
   for (let round = 0; round < 20; round++) {
-    expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+    expect(await local.openFromLaunchAsync(savedUrl)).toMatchObject({ kind: "Started" });
     await expect(local.view).toHaveText("Saved");
     await expect.poll(() => local.runAsync("document.images[0]?.naturalWidth")).toBe(23);
     const picture = await local.runAsync("document.images[0].src");
@@ -351,7 +351,7 @@ for (const action of ["a page reload", "a pop-up taking its opener to about:blan
     const rounds = 20;
     for (let round = 0; round < rounds; round++) {
       const previous = await local.readAddressAsync();
-      expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+      expect(await local.openFromLaunchAsync(savedUrl)).toMatchObject({ kind: "Started" });
       await expect.poll(async () => {
         const current = await local.readAddressAsync();
         return current !== previous && current?.startsWith("local-page://");
@@ -371,7 +371,7 @@ for (const action of ["a page reload", "a pop-up taking its opener to about:blan
 
 saved("a file handed to the browser cannot follow a linked folder or open special files", async ({ local, savedUrl }) => {
   await local.prepareSpecialFilesAsync();
-  expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+  expect(await local.openFromLaunchAsync(savedUrl)).toMatchObject({ kind: "Started" });
   await expect(local.view).toHaveText("Saved");
   await expect.poll(() => local.runAsync("document.readyState")).toBe("complete");
   expect(await local.runAsync("document.images[0].naturalWidth")).toBe(23);
@@ -388,7 +388,7 @@ saved("a file handed to the browser cannot follow a linked folder or open specia
 
 for (const path of ["/unchanged", "/attachment"]) {
   saved(`a file handed to the browser stays visible after ${path} without further folder access`, async ({ local, savedUrl }) => {
-    expect(await local.openFromLaunchAsync(savedUrl)).toEqual({ kind: "Started" });
+    expect(await local.openFromLaunchAsync(savedUrl)).toMatchObject({ kind: "Started" });
     await expect(local.view).toHaveText("Saved");
     await expect.poll(() => local.runAsync("document.readyState")).toBe("complete");
     const address = await local.readAddressAsync();
@@ -405,11 +405,11 @@ const parts = ["/data.txt", "/frame", "/from-worker.txt", "/home", "/icon.svg", 
 test.describe("a local address in a browser app", () => {
   test("opens with all its parts each time the person opens it, and moves within itself", async ({ local, mainProcess }) => {
     for (let round = 0; round < 10; round++) {
-      expect(await local.openForPersonAsync(`${local.routerOrigin}/`)).toEqual({ kind: "Started" });
+      expect(await local.openForPersonAsync(`${local.routerOrigin}/`)).toMatchObject({ kind: "Started" });
       await expect(local.view).toHaveText("Router");
       await expect.poll(() => parts.filter(t => !local.readAsked().includes(t)), `The parts missing in round ${round}.`).toEqual([]);
       local.takeAsked();
-      expect(await local.openForPersonAsync(`${local.siteOrigin}/`)).toEqual({ kind: "Started" });
+      expect(await local.openForPersonAsync(`${local.siteOrigin}/`)).toMatchObject({ kind: "Started" });
       await expect(local.view).toHaveText("Site");
     }
     await local.openForPersonAsync(`${local.routerOrigin}/home`);
@@ -486,11 +486,11 @@ test.describe("a local address in a browser app", () => {
     await expect.poll(() => local.readAddressAsync()).toBe(back);
     local.takeAsked();
 
-    expect(await local.actForPersonAsync("Reload")).toEqual({ kind: "Started" });
+    expect(await local.actForPersonAsync("Reload")).toMatchObject({ kind: "Started" });
     await expect.poll(() => local.readAsked()).toContain("/from-redirect");
     await local.openForPersonAsync(page);
     await expect.poll(() => local.readAddressAsync()).toBe(page);
-    expect(await local.actForPersonAsync("Back")).toEqual({ kind: "Started" });
+    expect(await local.actForPersonAsync("Back")).toMatchObject({ kind: "Started" });
     await expect.poll(() => local.readAddressAsync()).toBe(back);
     await local.openForPersonAsync(page);
     await expect.poll(() => local.readAddressAsync()).toBe(page);
@@ -540,7 +540,7 @@ test.describe("a new tab in a browser app", () => {
       await local.askForNewTabAsync(script);
       await expect(local.newTab, script).toHaveText("Told");
       expect(local.takeSenders(), script).toEqual([sender]);
-      expect(await local.leadNewTabAsync(`${local.siteOrigin}/`)).toEqual({ kind: "Started" });
+      expect(await local.leadNewTabAsync(`${local.siteOrigin}/`)).toMatchObject({ kind: "Started" });
       await expect(local.newTab).toHaveText("Site");
     }
     await local.askForNewTabAsync(`window.open("${told}")`);
@@ -589,7 +589,7 @@ test.describe("a name of the local network in a browser app", () => {
     const ownParts = parts.filter(t => t !== "/icon.svg");
     const fetchAsync = (path: string): Promise<unknown> => local.runAsync(`fetch("${path}").then(t => t.status, () => "refused")`);
 
-    expect(await local.openForPersonAsync(`${local.namedOrigin}/`)).toEqual({ kind: "Started" });
+    expect(await local.openForPersonAsync(`${local.namedOrigin}/`)).toMatchObject({ kind: "Started" });
     await expect(local.view).toHaveText("Router");
     await expect.poll(() => ownParts.filter(t => !local.readAsked().includes(t)), "The parts missing.").toEqual([]);
     expect(await fetchAsync("/first.txt")).toBe(200);
@@ -598,7 +598,7 @@ test.describe("a name of the local network in a browser app", () => {
     await local.moveNameAsync("192.168.1.30");
     expect(await fetchAsync("/moved.txt")).toBe("refused");
     expect(local.takeAsked()).not.toContain("/moved.txt");
-    expect(await local.openForPersonAsync(`${local.namedOrigin}/next`)).toEqual({ kind: "Started" });
+    expect(await local.openForPersonAsync(`${local.namedOrigin}/next`)).toMatchObject({ kind: "Started" });
     await expect(local.view).toHaveText("Next");
     expect(await fetchAsync("/moved.txt")).toBe(200);
 

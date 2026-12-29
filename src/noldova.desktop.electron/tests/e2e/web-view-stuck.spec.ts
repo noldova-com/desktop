@@ -27,17 +27,17 @@ test("the person reloads or leaves a page that stopped responding, and its histo
   await stuck.showAsync(0, stuck.format("site", "/again"), "again");
   await stuck.hangAsync(0);
 
-  expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
+  expect(await stuck.actAsync(0, "Reload")).toMatchObject({ kind: "Started" });
   await stuck.expectShownAsync(0, "again");
   expect(await stuck.readHistoryAsync(0)).toEqual(["/calm", "/again"]);
 
   await stuck.hangAsync(0);
-  expect(await stuck.loadAsync(0, stuck.format("site", "/leave"))).toEqual({ kind: "Started" });
+  expect(await stuck.loadAsync(0, stuck.format("site", "/leave"))).toMatchObject({ kind: "Started" });
   await stuck.expectShownAsync(0, "leave");
   await stuck.hangAsync(0);
   await stuck.showAsync(0, stuck.format("site", "/loop"), "loop");
   await stuck.hangAsync(0);
-  expect(await stuck.actAsync(0, "Back")).toEqual({ kind: "Started" });
+  expect(await stuck.actAsync(0, "Back")).toMatchObject({ kind: "Started" });
   await stuck.expectShownAsync(0, "leave");
 
   expect(await stuck.readHistoryAsync(0)).toEqual(["/calm", "/again", "/leave", "/loop"]);
@@ -73,7 +73,7 @@ test("a busy page stays while the person only goes back within it", async ({ stu
   const busy = await stuck.readProcessAsync(0);
   await stuck.hangAsync(0);
 
-  expect(await stuck.actAsync(0, "Back")).toEqual({ kind: "Started" });
+  expect(await stuck.actAsync(0, "Back")).toMatchObject({ kind: "Started" });
   await expect.poll(() => stuck.answersAsync(0)).toBe(true);
 
   expect(await stuck.runAsync(0, `[document.title, location.search, ${readNote}].join("|")`)).toBe("done||typed");
@@ -87,7 +87,7 @@ test("a stuck page that shares its process with another tab is reloaded, and wha
   await stuck.runAsync(1, writeNote, true);
   await stuck.hangAsync(0);
 
-  expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
+  expect(await stuck.actAsync(0, "Reload")).toMatchObject({ kind: "Started" });
   await stuck.expectShownAsync(0, "loop");
 
   expect(await stuck.runAsync(1, readNote, true)).toBe("typed");
@@ -101,7 +101,7 @@ test("the page of a sent form that stopped responding is sent again after the pe
   await stuck.expectShownAsync(0, "loop");
   await stuck.hangAsync(0);
 
-  expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
+  expect(await stuck.actAsync(0, "Reload")).toMatchObject({ kind: "Started" });
   await stuck.expectQuestionAsync();
   expect(stuck.formCount).toBe(1);
   await stuck.sendAgainAsync();
@@ -117,7 +117,7 @@ test("the page of a sent form that stops responding while it still loads is sent
   await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");
   await stuck.sendFormAsync(0, "/spin");
 
-  expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
+  expect(await stuck.actAsync(0, "Reload")).toMatchObject({ kind: "Started" });
   await stuck.expectQuestionAsync();
   await stuck.sendAgainAsync();
   await expect.poll(() => stuck.formCount).toBe(2);
@@ -131,7 +131,7 @@ test("the page of a sent form that stops responding while it still loads is sent
 test("the form of a page that is stuck while it loads isn't sent again when the person presses Stop after their yes", async ({ mainProcess, stuck }) => {
   await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");
   await stuck.sendFormAsync(0, "/spin");
-  expect(await stuck.actAsync(0, "Reload")).toEqual({ kind: "Started" });
+  expect(await stuck.actAsync(0, "Reload")).toMatchObject({ kind: "Started" });
   await stuck.expectQuestionAsync();
 
   await stuck.sendAgainAndStopAsync(0);

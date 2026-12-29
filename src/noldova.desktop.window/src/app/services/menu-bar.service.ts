@@ -92,6 +92,7 @@ export class MenuBarService {
           : {
             [Resources.typeField]: Resources.commandRowType,
             [Resources.idField]: rowPath.join(Resources.menuRowPathSeparator),
+            [Resources.commandField]: row.command,
             [Resources.labelField]: row.title,
             [Resources.keyField]: this.commands.shortcuts().keyOf(row.command)?.text ?? null,
             [Resources.enabledField]: row.isEnabled,

@@ -82,6 +82,22 @@ export class AppSurfaceFeedTests {
   }
 
   @TestMethod
+  @TestData("linux", true, false)
+  @TestData("win32", true, false)
+  @TestData("darwin", false, true)
+  public findsTheCommandAWindowsKeyRunsInThatWindowAlone(platform: string, ctrlKey: boolean, metaKey: boolean): void {
+    const [feed] = AppSurfaceFeedTests.create(platform);
+    const stroke = { key: "w", code: "KeyW", ctrlKey, metaKey, altKey: false, shiftKey: false };
+    feed.openWindow(1, "window:5:0");
+    feed.openWindow(2, "window:6:0");
+    feed.receiveShortcuts(1, { shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }, { key: "Mod+W", command: "desktop.closeTab", isGlobal: false }] });
+
+    const found = [feed.findCommand(1, stroke), feed.findCommand(1, { ...stroke, shiftKey: true }), feed.findCommand(2, stroke)];
+
+    Assert.areEqual(JSON.stringify(["desktop.closeTab", null, null]), JSON.stringify(found));
+  }
+
+  @TestMethod
   public sendsOnlyAListThatChanged(): void {
     const [feed, sent] = AppSurfaceFeedTests.create("linux");
     const shortcuts = { shortcuts: [{ key: "Mod+B", command: "desktop.toggleLeftDock", isGlobal: false }] };

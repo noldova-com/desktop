@@ -95,7 +95,8 @@ export class WebViewService {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(this.bridge.onWebViewEvent(t => this.receive(t)));
     const menuBar = inject(MenuBarService);
-    destroyRef.onDestroy(this.bridge.onWebViewShortcut(t => commands.dispatch(t) || menuBar.openByKey(t)));
+    destroyRef.onDestroy(this.bridge.onWebViewShortcut((t, isInPopUp) =>
+      isInPopUp && commands.findWindowCommand(t) === Resources.closeTabCommand || commands.dispatch(t) || menuBar.openByKey(t)));
     destroyRef.onDestroy(this.layout.onChange((from, to) => this.keep(t => WebViewService.moves(t.tab, from, to) && !this.liveViews.isMoving(t.tab))));
     destroyRef.onDestroy(this.liveViews.onLeave(tab => this.keep(t => t.tab.key === tab.key)));
     destroyRef.onDestroy(this.liveViews.onEnter((tab, element) => this.expect(tab, element)));
@@ -232,7 +233,7 @@ export class WebViewService {
     handle.layer?.close();
     if (handle.isClosed)
       throw new WebViewClosedException();
-    const layer: WebViewLayer<T> = new WebViewLayer(handle.frame, component, handle.injector, this.application, () => {
+    const layer: WebViewLayer<T> = new WebViewLayer(handle, component, this.application, () => {
       handle.layer = null;
     });
     handle.layer = layer;
@@ -532,7 +533,7 @@ export class WebViewService {
   private showSitesNotice(handle: WebViewHandle, offersDebianPackage: boolean): void {
     if (!Object.isNull(handle.sitesNotice))
       return;
-    const notice = new WebViewLayer(handle.frame, SitesNoticeComponent, handle.injector, this.application, () => {
+    const notice = new WebViewLayer(handle, SitesNoticeComponent, this.application, () => {
       handle.sitesNotice = null;
     });
     notice.componentRef.setInput(nameof<SitesNoticeComponent>(t => t.offersDebianPackage), offersDebianPackage);
@@ -543,7 +544,7 @@ export class WebViewService {
   private showKeyringNotice(handle: WebViewHandle, text: string): void {
     if (!Object.isNull(handle.keyringNotice))
       return;
-    const notice = new WebViewLayer(handle.frame, KeyringNoticeComponent, handle.injector, this.application, () => {
+    const notice = new WebViewLayer(handle, KeyringNoticeComponent, this.application, () => {
       handle.keyringNotice = null;
       WebViewService.style(handle.frame, Resources.webViewFrameStyle);
       WebViewService.style(handle.guest, Resources.webViewSizedGuestStyle);
@@ -559,7 +560,7 @@ export class WebViewService {
     handle.swipeArrow?.close();
     if (Object.isNull(action) || !handle.isShown)
       return;
-    const arrow = new WebViewLayer(handle.frame, SwipeArrowComponent, handle.injector, this.application, () => {
+    const arrow = new WebViewLayer(handle, SwipeArrowComponent, this.application, () => {
       handle.swipeArrow = null;
     });
     arrow.componentRef.setInput(nameof<SwipeArrowComponent>(t => t.action), action);
@@ -572,7 +573,7 @@ export class WebViewService {
       this.answerPageBox(handle, box.id, new PageBoxAnswer(PageBoxOutcome.Hidden));
       return;
     }
-    const layer = new WebViewLayer(handle.frame, PageBoxComponent, handle.injector, this.application, () => {
+    const layer = new WebViewLayer(handle, PageBoxComponent, this.application, () => {
       handle.pageBox = null;
     });
     handle.pageBox = new ShownPageBox(box.id, layer);

@@ -1503,10 +1503,10 @@ export interface IWebViewHandle {
    * {@link WindowPartTokens} and lies in the window's page, above the view's element, so it takes the window's style sheets, theme,
    * mode and forced colours.
    *
-   * The component's host fills the view's element, and its coordinates are CSS pixels from the view's top-left corner, so a box read
-   * from the page through the runtime part's relay is multiplied by the view's zoom. The layer takes no pointer, so clicks reach the
-   * page; it is clipped at the view's edges, and shows and hides with the view. A view has one layer at a time: opening another closes
-   * the first. The layer closes with the view, its pane and the part.
+   * The component's host lies exactly over the page, below a line Desktop shows above it, and its coordinates are CSS pixels from the
+   * page's top-left corner, so a box read from the page through the runtime part's relay is multiplied by the view's zoom. The layer
+   * takes no pointer, so clicks reach the page; it is clipped at the page's edges, and shows and hides with the view. A view has one
+   * layer at a time: opening another closes the first. The layer closes with the view, its pane and the part.
    *
    * @param load Loads the layer's component.
    * @returns The layer.
@@ -3495,6 +3495,35 @@ export interface IWindowPartContext {
    * ```
    */
   postNotificationAsync(post: NotificationPost): Promise<NotificationHandle>;
+
+  /**
+   * Shows a notification of one of the module's kinds only for the moment,
+   * such as an offer to undo what the person just did: in this window alone,
+   * closing by itself after a few seconds whatever its severity, and never in
+   * the list of notifications, its unread count or the operating system. One
+   * of the same kind and key takes the place of the one on screen. While Do
+   * not disturb is on or the module is muted, it isn't shown, then or later.
+   *
+   * @param post The notification; its commands belong to the module or a
+   * dependency.
+   * @returns A function that closes it; nothing happens once it is gone or
+   * another took its place.
+   * @throws Error synchronously when the kind belongs to another module or
+   * the module does not declare it, or a command belongs to neither the
+   * module nor a dependency.
+   * @example
+   * ```ts
+   * import { CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function offerUndo(context: IWindowPartContext): () => void {
+   *   const undo = new NotificationAction("Undo", new CommandRun(QualifiedName.parse("notes.undoArchive"), null));
+   *   return context.showMomentaryNotification(
+   *     new NotificationPost(QualifiedName.parse("notes.archived"), "archived", "Note archived", null, NotificationSeverity.Info, null, [undo], null));
+   * }
+   * ```
+   */
+  showMomentaryNotification(post: NotificationPost): () => void;
 
   /**
    * Opens one of the module's documents at the end of the active document

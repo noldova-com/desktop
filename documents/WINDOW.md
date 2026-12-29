@@ -136,11 +136,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On macOS and Windows a switch stands beside it, Blur, `desktop.windowBlur`, a device setting that is on by default and shows only below 100: with it, the system's material blurs what is behind the window, and without it, what is behind shows clear.
   On macOS, where only a window created transparent can show clear and such a window costs graphics work at any opacity, a window is created transparent only while the device keeps an opacity below 100; one that opened at 100 stays blurred below it, also with the switch off, until it is closed and opened again, and with the switch off a line under it says so.
   Otherwise the setting applies to every open window at once, and to a window's first frame; in a Wayland session on Linux there is no blur, so what is behind always shows clear and there is no switch.
+  While a see-through macOS window is minimized, and until 0.3 seconds after it comes back, it has the solid window color behind its page, as the system draws neither the blur nor any ground behind a window it brings back from the Dock.
   A macOS window that shows clear has no shadow: the system draws a transparent window's shadow under it too, from all it shows, and on some computers keeps a trace of what it showed before.
   Below 100, where the system can draw it, every window of the app is translucent and Desktop draws its own surfaces at that opacity over the system's material, one layer each: the window row, from its title bar color, the toolbar band, the status bar, the workspace's ground, now cut behind every card, and each group's card, whose `--nol-view-surface` then carries the opacity, and, while the app starts, the area around the startup card; the tab rows, their actions, the actions of the tab row in the window row, a view's toolbar band and a closed dock's strip are cleared over what they sit on, and text keeps its full color.
   The cover a group's shown tab draws over a hidden view that an agent controls stays opaque, so the hidden page never shows through.
   The tabs of a row that is full end at its actions there, rather than pass beneath them, and nothing is painted under the actions.
-  The title bar color the window reports for the system's caption buttons is the row's faded color, with its alpha, and the window draws its first frame at the opacity the device kept with its appearance, before the settings load.
+  The title bar color the window reports for the system's caption buttons is clear, since the row already paints its faded color beneath them, and the window draws its first frame at the opacity the device kept with its appearance, before the settings load.
   The page's root then carries `nol-window-faded`, the opacity as `--nol-window-opacity`, such as `60%`, and the faded window color as `--nol-window-faded`, so a part sees the slider move as a change of the root's style; `isWindowTranslucent` is true, and a part reads the faded colors, not the number.
   A part's own request keeps clearing its module's cards as above, and a view that paints nothing behind itself shows the card's single faded layer; under forced colors the window stays opaque, at 100, and `isWindowTranslucent` stays false, whatever the setting or a part asks.
 - Closing a group's active tab makes active the tab of that group that was active most recently and is still open, as the usual editors do, so closing a page opened from another page returns to that page; only when no tab of the group was active before, it makes the next tab active, or the last.
@@ -669,6 +670,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - The window has no system title bar, and the window row stands in its place.
   On macOS the system draws its traffic lights over the row's start; on Windows it draws Minimize, Maximize and Close over the row's end, in the row's colors and height.
   While a modal dialog is open, Windows draws them in the row's colors as they show under the dialog's backdrop, so they dim with the rest of the window, and in the row's own colors again once it closes.
+  Below 100 their ground is clear, so the row and the backdrop over it show through, and only their signs take a color of their own.
   They change when the overlay shows or hides the backdrop, and again when a fade of its opacity ends.
   Each color is read as the page composites it, alpha included, whatever form the theme writes it in.
   On Linux the row draws those three buttons itself, because the system's overlay loads the desktop theme's images in the main process, and a loader that runs there can crash it.
@@ -695,6 +697,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Once those loads have settled, at the page's next idle, it lays out one hidden line of emoji, Japanese, Greek and Arabic text off screen and removes it, so the system loads its fallback fonts then rather than in the first layout of a document that holds such text.
   On Windows those fonts took 28 to 47 ms of the first layout of a long document full of such text, and both steps together took that document's layouts as it opened from 82 to 113 ms down to 32 to 45 ms (#702).
   A face that fails to load is skipped; closing the window cancels whichever idle wait is pending, and a key press, pointer press or wheel turn before the line's idle wait cancels the line, since that layout would then stall the person's work.
+- A window whose page hasn't reported its first paint 10 seconds after it opened shows anyway, and the log says whether the page still loads, crashed or loaded without painting.
+  When it has loaded, or once a load still going then ends, but its app never started, so its `nol-window` element is still empty, as when one of its files wasn't served, the window loads the page again, once, and the log says so; a page whose app started is left as it is, however slowly it paints.
 - When the page stops or stops responding, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.
 - When the main process meets an error it doesn't catch, it logs it and asks once, with the operating system's message box, whether to restart or quit.
 - A packaged app started from a terminal starts itself again apart from that terminal, so closing the terminal leaves the app running.
@@ -702,7 +706,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The app passes the requested web page files to the new process in its arguments and leaves web links in the profile queue so each opens once.
 - Each window loads its page from the main process's own scheme, `desktop-window`, at `desktop-window://app/index.html`, never from `file://`, so the page has a real, secure origin, `desktop-window://app`, that no other page shares.
   The main process registers the scheme as standard and secure, with the Fetch API and the code cache, and never as CORS-enabled or past the content security policy, and serves it only on the session the window gets; a web view's partition never has it.
-  It serves only a `GET` of a path on the `app` host, with no query, whose real path is a file inside the folder that holds the window app's `index.html`: a path with an encoded separator or NUL, an empty, `.` or `..` segment, a link out of the folder or a missing file or folder gets a plain 404 and a log line with the reason, never the path.
+  It serves only a `GET` of a path on the `app` host, with no query, whose real path is a file inside the folder that holds the window app's `index.html`: a path with an encoded separator or NUL, an empty, `.` or `..` segment, a link out of the folder or a missing file or folder gets a plain 404 and a log line that says which check failed.
+  The line names a file or a folder only when it is one inside that folder, by its path there; of any other address it says only that it names none of the app's files.
+  What a window logs before the log's file starts goes into it once it does.
   Each file is served with its media type by its extension, `application/octet-stream` for any other, `X-Content-Type-Options: nosniff` and `Cache-Control: no-cache`; the page's content security policy stays in its HTML.
   Electron gives the handler no `Origin`, referrer or initiator, so it can't tell which page asks, and any page in the window's session, a `data:` page or a sandboxed frame included, loads the window app's files as images, styles, scripts, fonts or frames.
   None of them can read a file with `fetch`, since the scheme isn't CORS-enabled and so refuses every cross-origin read, and those files are the app's own published bundle, which holds nothing of the person's.
@@ -760,12 +766,16 @@ A web view needs no layer: it is a part of the page.
 - While the window is focused and Do not disturb, the device setting `desktop.doNotDisturb`, is off, the window shows toasts for notifications from modules that the shared setting `desktop.mutedModules` doesn't list, at most one of a kind every 5 seconds.
   At most three stand at once; one that waits is left out when it was read or silenced before there is room.
   Information and success close after 8 seconds, counted again when a new notification with the same key takes the place, and not while the pointer or the keyboard is on them.
+- A notification a window part shows only for the moment stands among the toasts of its own window, whether the window is focused or not, and is announced like them.
+  It closes after 8 seconds whatever its severity, not while the pointer or the keyboard is on it, and one of the same kind and key takes its place and starts the time again.
+  The 5 seconds between two of a kind don't hold it back, and it never waits for room: with three toasts standing it takes the place of the oldest that has neither the pointer nor the keyboard on it.
+  While Do not disturb is on or its module is muted, it is dropped.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
   Clicking it brings the window focused last forward and runs the notification's command in that window, or in a new window once its modules are ready when none is open.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.
 - While no window is open, the main process reads the notifications once the runtime connects, again each second while that read fails, and shows those posted after it; those it already holds only stand in the list.
   When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.
-- Every notification stays in the list, which marks them read when the person opens it.
+- Every notification but one shown only for the moment stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
 
 ## Tray

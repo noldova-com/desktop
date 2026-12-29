@@ -16,7 +16,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules, WebViewHistoryRules,
+  Event, Failure, FailureCode, type IKeyStroke, Response, ShellEvents, WebViewAction, type WebViewAnswered, WebViewCommand, WebViewDeclaration, WebViewDownloadPermit, WebViewDownloadRules, WebViewHistoryRules,
   WebViewDownloads, WebViewFailureKind, WebViewKeyAccount, WebViewPermission, WebViewPrivacy, WebViewPrivacyDeclaration, WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
@@ -75,6 +75,7 @@ class SessionHostHarness implements AsyncDisposable {
   public readonly storage: FakeSecretStorageHost = new FakeSecretStorageHost();
   public readonly logs: string[] = [];
   public readonly presses: string[] = [];
+  public readonly focuses: number[] = [];
   public readonly filterCaller: FakeWebViewFilterCaller = new FakeWebViewFilterCaller();
   public readonly profile: string;
   public readonly host: WebViewHost;
@@ -84,7 +85,8 @@ class SessionHostHarness implements AsyncDisposable {
   public readonly temporaryNotes: boolean[] = [];
   public isConnected: boolean = false;
 
-  public constructor(kept: string | null, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration(), localModule: string | null = null) {
+  public constructor(kept: string | null, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration(), localModule: string | null = null,
+    findCommand: (windowId: number, stroke: IKeyStroke) => string | null = () => null) {
     const folder = kept ?? "missing";
     this.profile = join(folder, "browser.workspace-1");
     this.downloads = downloads;
@@ -93,11 +95,11 @@ class SessionHostHarness implements AsyncDisposable {
     session.folder = Object.isNull(kept) ? null : this.profile;
     session.addresses.set("example.com", ["93.184.216.34"]);
     this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", declaration]])), "linux",
-      (_window, t) => this.shown.push(`${t.view} ${t.kind} ${JSON.stringify(t.details)}`), (t, u, v) => this.presses.push(`${t} ${u.key} ${v}`), () => undefined, () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
+      (_window, t) => this.shown.push(`${t.view} ${t.kind} ${JSON.stringify(t.details)}`), (t, u, v, w) => this.presses.push(`${t} ${u.key} ${v}${w ? " in a pop-up" : String.empty}`), () => undefined, () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined, () => Promise.resolve([]), new SiteGate(),
       new WebViewProfiles(() => folder, new ProtectedStorage(this.storage, "linux"), "linux", t => this.logs.push(t)), t => this.temporaryNotes.push(t),
-      new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule);
+      new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule, findCommand, t => this.focuses.push(t));
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
@@ -249,7 +251,7 @@ export class WebViewHostTests {
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
-      WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
+      WebViewHostTests.createToolsPlace(), new FakeDisplayHost(), null, () => null, () => undefined);
     await host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const inOther = engine.createGuest(2, WebViewHostTests.PARTITION);
     const inOwn = engine.createGuest(1, WebViewHostTests.PARTITION);
@@ -270,7 +272,7 @@ export class WebViewHostTests {
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => declarations.promise, "linux", (windowId, event) => sent.push(`${windowId}:${event.kind}`),
       () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
-      WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
+      WebViewHostTests.createToolsPlace(), new FakeDisplayHost(), null, () => null, () => undefined);
     const closing = host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const other = host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1");
     host.closeWindow(1);
@@ -290,7 +292,7 @@ export class WebViewHostTests {
     const host = new WebViewHost(new FakeWebViewEngine(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
-      WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
+      WebViewHostTests.createToolsPlace(), new FakeDisplayHost(), null, () => null, () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.openAsync(1, "browser", new Proxy({}, new UnlistableKeysFixture()), "workspace-1"), TypeError);
 
@@ -1039,7 +1041,7 @@ export class WebViewHostTests {
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, (_window, t) => inputs.push(t), () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), (_isTemporary, t) => shows.push(t),
-      WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
+      WebViewHostTests.createToolsPlace(), new FakeDisplayHost(), null, () => null, () => undefined);
     await host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const guest = engine.createGuest(1, WebViewHostTests.PARTITION);
     await host.attachAsync(1, "browser", "1", guest.contents.id);
@@ -4096,7 +4098,7 @@ export class WebViewHostTests {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
-      WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
+      WebViewHostTests.createToolsPlace(), new FakeDisplayHost(), null, () => null, () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "a")), RangeError);
 
@@ -4110,7 +4112,7 @@ export class WebViewHostTests {
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
       new FakeWebViewFilterCaller(), () => undefined, WebViewHostTests.createSessions(), () => "main", () => Promise.resolve([]), new SiteGate(), WebViewHostTests.createProfiles(), () => undefined,
-      WebViewHostTests.createToolsPlace(), new FakeDisplayHost());
+      WebViewHostTests.createToolsPlace(), new FakeDisplayHost(), null, () => null, () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1")), RangeError);
 
@@ -5644,8 +5646,72 @@ export class WebViewHostTests {
     const isAnswered = harness.host.answerShortcut(1, 1, false);
 
     Assert.areEqual("false,true,true,false,true", [before, isSet, ...taken, isAnswered].join(","));
-    Assert.areEqual("1 F6 1", harness.presses.join(","));
+    Assert.areEqual("1 F6 1 in a pop-up", harness.presses.join(","));
     Assert.areEqual("keyDown F6", popUp.contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+  }
+
+  @TestMethod
+  public async closesOnlyThePopUpItIsPressedInOnTheKeyThatClosesATab(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS, null, (window, t) => window === 1 && t.key === "w" ? "desktop.closeTab" : "desktop.find");
+    const popUps = [new FakePopUpWindow(805), new FakePopUpWindow(806)];
+    for (const popUp of popUps) {
+      const guest = await harness.openAsync(null);
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    }
+    const press = (key: string): boolean | undefined => popUps[1]?.contents.prevent("before-input-event",
+      { type: "keyDown", key, code: `Key${key.toUpperCase()}`, isAutoRepeat: false, control: true, alt: false, shift: false, meta: false });
+    harness.host.setShortcuts(1, ["Mod+W", "Mod+F"]);
+
+    const isFound = press("f");
+    const before = popUps.map(t => t.closes);
+    const isTaken = press("w");
+
+    Assert.areEqual("true 0,0 true 0,1", [isFound, before.join(","), isTaken, popUps.map(t => t.closes).join(",")].join(" "));
+    Assert.areEqual("1 f 1 in a pop-up", harness.presses.join(","));
+  }
+
+  @TestMethod
+  public async closesThePopUpThePersonTypesInByCmdWAndByTheMacMenusRowAndElseLeavesTheRowToTheWindow(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.POP_UPS }, "darwin");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("darwin", window.id);
+    const info = await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", "darwin");
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, String(info?.["id"]), ["https://example.com"]);
+    electron.ipcMain.send("desktop:webViewShortcuts", trusted, ["Mod+W", "Mod+F"]);
+    electron.ipcMain.send("desktop:appShortcuts", trusted, { shortcuts: [{ key: "Mod+W", command: "desktop.closeTab", isGlobal: false }] });
+    window.gainFocus();
+    const rowOf = (id: string, command: string): JsonObject => ({ type: "Command", id, command, label: id, key: null, enabled: true, check: "None", checked: false });
+    electron.ipcMain.send("desktop:menuBar", trusted, { menus: [{ place: "desktop.file", title: "File", rows: [rowOf("close", "desktop.closeTab"), rowOf("new", "notes.newNote")] }], undo: null });
+    const file = electron.menu.templates.at(-1)?.[1]?.submenu;
+    Assert.isTrue(Array.isArray(file));
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.show("https://example.com/");
+    const open = (id: number): FakePopUpWindow => {
+      const popUp = new FakePopUpWindow(id);
+      contents.inputInPage("mouseDown");
+      contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+      return popUp;
+    };
+
+    const byKey = open(808);
+    byKey.contents.prevent("before-input-event", WebViewHostTests.input("f", "KeyF", true, "darwin"));
+    byKey.contents.prevent("before-input-event", WebViewHostTests.input("w", "KeyW", true, "darwin"));
+    const byMenu = open(809);
+    MainProcessStartFixture.click(file[0]);
+    const whileElsewhere = byMenu.closes;
+    byMenu.focused = true;
+    MainProcessStartFixture.click(file[1]);
+    const byOtherRow = byMenu.closes;
+    electron.menu.templates.push([]);
+    byMenu.gainFocus();
+    const own = electron.menu.templates.at(-1)?.[1]?.submenu;
+    Assert.isTrue(Array.isArray(own));
+    MainProcessStartFixture.click(own[0]);
+
+    Assert.areEqual("1,0,0,1", [byKey.closes, whileElsewhere, byOtherRow, byMenu.closes].join(","));
+    Assert.areEqual(JSON.stringify([{ key: "f", code: "KeyF", ctrlKey: false, altKey: false, shiftKey: false, metaKey: true, press: 1, isInPopUp: true }]), JSON.stringify(WebViewHostTests.shortcuts(window)));
+    Assert.areEqual("close,new", window.webContents.sent.filter(t => t[0] === "desktop:menuCommand").map(t => t[1]).join(","));
   }
 
   @TestMethod

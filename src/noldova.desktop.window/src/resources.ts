@@ -86,6 +86,7 @@ export class Resources {
   public static readonly searchRowSelector: string = "[role=option]";
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly webViewPressField: string = "press";
+  public static readonly webViewInPopUpField: string = "isInPopUp";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
   public static readonly partOwnerAttribute: string = "data-part-owner";
   public static readonly inertAttribute: string = "inert";
@@ -1491,7 +1492,6 @@ export class Resources {
   public static readonly webViewLineStyle: Readonly<Record<string, string>> = { order: "-1", flex: "none" };
   public static readonly opacityStyle: string = "opacity";
   public static readonly unseenOpacity: string = "0";
-  public static readonly webViewLayerStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", overflow: "hidden", "pointer-events": "none" };
   public static readonly marginBottomProperty: string = "margin-bottom";
   public static readonly resizeStep: string = "1px";
   public static readonly visibilityProperty: string = "visibility";
@@ -1600,6 +1600,10 @@ export class Resources {
 
   public static formatPathOpenerWithdrawn(path: string): string {
     return `Its window part withdrew its opener while the window took the path the app was launched with, so ${path} didn't open.`;
+  }
+
+  public static formatWebViewLayerStyle(anchor: string): Readonly<Record<string, string>> {
+    return { position: "absolute", inset: `anchor(${anchor} inside, 0px)`, overflow: "hidden", "pointer-events": "none" };
   }
 
   public static formatWeekdayTimePattern(time: string): string {
@@ -1817,6 +1821,10 @@ export class Resources {
 
   public static formatNotedTab(title: string, note: string): string {
     return `${title}, ${note}`;
+  }
+
+  public static formatMomentaryNotificationId(sequence: number): string {
+    return `momentary-${sequence}`;
   }
 
   public static formatAnnouncement(title: string, text: string): string {

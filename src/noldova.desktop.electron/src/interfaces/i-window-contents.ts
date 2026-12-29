@@ -27,6 +27,7 @@ export interface IWindowContents {
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
   on(event: "render-process-gone", listener: (event: unknown, details: RenderProcessGoneDetails) => void): unknown;
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
+  on(event: "did-stop-loading", listener: () => void): unknown;
   on(event: "did-navigate", listener: (event: unknown, url: string) => void): unknown;
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
   on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;

@@ -38,8 +38,8 @@ import { RuntimeOwnerUnknownException } from "../exceptions/runtime-owner-unknow
 import { CleanupSteps } from "./cleanup-steps.ts";
 import { ErrorCodeFixture } from "./error-code.fixture.ts";
 import { ErrorOutputClassifier, type IClassifiedLine } from "./error-output.classifier.ts";
+import { FrameReadFixture } from "./frame-read.fixture.ts";
 import { HeldLock } from "./held-lock.ts";
-import type { IFrameQuery } from "./i-frame-query.ts";
 import type { IFrameRead } from "./i-frame-read.ts";
 import { MachineState } from "./machine-state.ts";
 import { MainProcessAnswer, type IMainProcessAnswerRecord } from "./main-process-answer.ts";
@@ -487,11 +487,7 @@ export class MainProcessFixture {
   }
 
   public readFrameInViewAtAsync(viewAddress: string, script: string): Promise<IFrameRead | null> {
-    const query: IFrameQuery = { viewAddress, script };
-    return this.application.evaluate(async ({ webContents }, asked): Promise<IFrameRead | null> => {
-      const frame = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === asked.viewAddress)?.mainFrame.frames[0] ?? null;
-      return frame === null ? null : { address: frame.url, value: await frame.executeJavaScript(asked.script).catch(() => null) };
-    }, query);
+    return FrameReadFixture.readAsync(this.application, { view: viewAddress, frame: 0, script, allowsFailure: true });
   }
 
   public readFrameAddressInViewAtAsync(viewAddress: string): Promise<string | null> {

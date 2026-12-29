@@ -7,6 +7,8 @@
  */
 
 export interface IFrameQuery {
-  readonly viewAddress: string;
+  readonly view: number | string;
+  readonly frame: number | string | null;
   readonly script: string;
+  readonly allowsFailure: boolean;
 }

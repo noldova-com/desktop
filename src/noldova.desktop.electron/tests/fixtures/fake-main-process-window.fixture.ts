@@ -26,6 +26,7 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
   public loadedUrl: string | null = null;
   public servedAtLoad: readonly string[] = [];
   public backgroundColor: string | null = null;
+  public readonly backgroundColors: string[] = [];
   public overlay: TitleBarOverlayOptions | null = null;
   public readonly materials: string[] = [];
   public readonly vibrancies: (string | null)[] = [];
@@ -62,6 +63,7 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
 
   public setBackgroundColor(color: string): void {
     this.backgroundColor = color;
+    this.backgroundColors.push(color);
   }
 
   public setAppDetails(options: AppDetailsOptions): void {

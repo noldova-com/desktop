@@ -15,26 +15,30 @@ import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class WebViewNavigation {
-  private static readonly FIELDS: readonly string[] = [Resources.kindField, Resources.originField, Resources.isUnreachableField, Resources.isProxiedField];
+  private static readonly FIELDS: readonly string[] = [Resources.kindField, Resources.originField, Resources.isUnreachableField, Resources.isProxiedField, Resources.loadField];
   private static readonly KINDS: readonly WebViewNavigationKind[] = Object.values(WebViewNavigationKind);
 
   public readonly kind: WebViewNavigationKind;
   public readonly origin: string | null;
   public readonly isUnreachable: boolean;
   public readonly isProxied: boolean;
+  public readonly load: number | null;
 
-  public constructor(kind: WebViewNavigationKind, origin: string | null = null, isUnreachable: boolean = false, isProxied: boolean = false) {
+  public constructor(kind: WebViewNavigationKind, origin: string | null = null, isUnreachable: boolean = false, isProxied: boolean = false, load: number | null = null) {
     if ((kind === WebViewNavigationKind.Refused) !== !Object.isNull(origin))
       throw new ArgumentException(Resources.webViewNavigationInvalid, Resources.originField);
     if (isUnreachable && kind !== WebViewNavigationKind.Refused)
       throw new ArgumentException(Resources.webViewNavigationUnreachableInvalid, Resources.isUnreachableField);
     if (isProxied && !isUnreachable)
       throw new ArgumentException(Resources.webViewNavigationProxiedInvalid, Resources.isProxiedField);
+    if (!Object.isNull(load) && (kind !== WebViewNavigationKind.Started || !Number.isSafeInteger(load) || load < 1))
+      throw new ArgumentException(Resources.webViewNavigationLoadInvalid, Resources.loadField);
 
     this.kind = kind;
     this.origin = origin;
     this.isUnreachable = isUnreachable;
     this.isProxied = isProxied;
+    this.load = load;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewNavigation {
@@ -44,7 +48,8 @@ export class WebViewNavigation {
       reader.readOneOf(Resources.kindField, WebViewNavigation.KINDS),
       reader.hasField(Resources.originField) ? reader.readString(Resources.originField) : null,
       reader.hasField(Resources.isUnreachableField) && reader.readBoolean(Resources.isUnreachableField),
-      reader.hasField(Resources.isProxiedField) && reader.readBoolean(Resources.isProxiedField)));
+      reader.hasField(Resources.isProxiedField) && reader.readBoolean(Resources.isProxiedField),
+      reader.hasField(Resources.loadField) ? reader.readInteger(Resources.loadField) : null));
   }
 
   public toJson(): JsonObject {
@@ -52,7 +57,8 @@ export class WebViewNavigation {
       [Resources.kindField]: this.kind,
       ...Object.isNull(this.origin) ? {} : { [Resources.originField]: this.origin },
       ...this.isUnreachable ? { [Resources.isUnreachableField]: true } : {},
-      ...this.isProxied ? { [Resources.isProxiedField]: true } : {}
+      ...this.isProxied ? { [Resources.isProxiedField]: true } : {},
+      ...Object.isNull(this.load) ? {} : { [Resources.loadField]: this.load }
     };
   }
 }

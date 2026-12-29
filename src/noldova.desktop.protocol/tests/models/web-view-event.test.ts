@@ -143,7 +143,9 @@ export class WebViewEventTests {
       ]],
       [WebViewEventKind.State, [
         { address: "x", title: "t", isLoading: false, canGoBack: true },
-        { address: "x", title: "t", isLoading: "no", canGoBack: true, canGoForward: false }
+        { address: "x", title: "t", isLoading: "no", canGoBack: true, canGoForward: false },
+        { address: "x", title: "t", isLoading: false, canGoBack: true, canGoForward: false, load: 0 },
+        { address: "x", title: "t", isLoading: false, canGoBack: true, canGoForward: false, load: "1" }
       ]],
       [WebViewEventKind.LoadFailed, [
         { address: "x", code: 1.5, description: "d" }

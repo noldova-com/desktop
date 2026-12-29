@@ -101,6 +101,7 @@ import { LinkService } from "./link.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuService } from "./menu.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
+import { MomentaryNotificationService } from "./momentary-notification.service.js";
 import { OpenPathService } from "./open-path.service.js";
 import { SettingCheckService } from "./setting-check.service.js";
 import { SettingNoteService } from "./setting-note.service.js";
@@ -151,6 +152,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly momentary: MomentaryNotificationService = inject(MomentaryNotificationService);
   private readonly unsavedTexts: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
@@ -623,6 +625,10 @@ export class WindowPartHostService implements IWindowPartHost {
     finally {
       this.posting.delete(request);
     }
+  }
+
+  public showMomentaryNotification(post: NotificationPost): () => void {
+    return this.momentary.show(post);
   }
 
   public dismissNotification(id: string): void {

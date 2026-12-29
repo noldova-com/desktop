@@ -5591,12 +5591,17 @@ export interface IPopUpWindow {
   isDestroyed(): boolean;
 
   /**
-   * Listens for the pop-up to close.
-   *
-   * @param event `closed`.
-   * @param listener Runs once the pop-up is closed.
+   * Whether the pop-up is the window the person types in.
    */
-  on(event: "closed", listener: () => void): unknown;
+  isFocused(): boolean;
+
+  /**
+   * Listens for the pop-up to close or to gain focus.
+   *
+   * @param event `closed`, or `focus`.
+   * @param listener Runs once when the pop-up closes, or each time it gains focus.
+   */
+  on(event: "closed" | "focus", listener: () => void): unknown;
 }
 
 /**
@@ -7641,6 +7646,15 @@ export interface IWindowContents {
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
 
   /**
+   * Listens for the end of a load, of the page or of a frame in it, whether it succeeded or failed.
+   *
+   * @param event The event's name.
+   * @param listener Runs each time nothing loads any more.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-stop-loading", listener: () => void): unknown;
+
+  /**
    * Listens for the page itself committing a new document, after which the old document no longer runs.
    *
    * @param event The event's name.
@@ -9158,6 +9172,24 @@ export interface IMainProcessWindow {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "hide", listener: () => void): unknown;
+
+  /**
+   * Listens for the window being minimized.
+   *
+   * @param event The event's name.
+   * @param listener Called each time the window has been minimized.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "minimize", listener: () => void): unknown;
+
+  /**
+   * Listens for the window coming back from being minimized.
+   *
+   * @param event The event's name.
+   * @param listener Called each time the window has come back.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "restore", listener: () => void): unknown;
 
   /**
    * Listens for the window gaining the focus.
@@ -11183,8 +11215,8 @@ export declare class PageFullScreen {
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
    * didn't fill the display. On macOS the system puts it back, with an animation: the earlier bounds are saved until that
    * has ended, or the person resizes, moves or maximizes the window. The window is then moved to them if the system left it
-   * elsewhere, and a page that goes full screen meanwhile fills the display. A move the system doesn't answer within
-   * 3 seconds counts as refused, and nothing more is waited for.
+   * elsewhere, and a page that goes full screen meanwhile fills the display. An entry the system doesn't
+   * answer within 3 seconds, with the window not full screen, counts as refused.
    *
    * @example
    * ```ts
@@ -11597,7 +11629,9 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Shows the window after a limit even when its page has not painted by then, settling its startup, and records why:
-   * the page is still loading, has crashed, or loaded without reporting its paint.
+   * the page is still loading, has crashed, or loaded without reporting its paint. A page that loads but whose app
+   * never starts, so the window would stay blank, is loaded again, once, and the log says so; a page still loading at the
+   * limit is judged when its load ends.
    *
    * @param milliseconds The limit.
    * @example
@@ -14360,9 +14394,9 @@ export declare class SharedFileServer {
  * opaque origin of a `file:` page. It answers only a `GET` of a path on the host `app`, with no query, that names a file
  * inside the window app's folder once links are resolved: a `.` or `..` segment, an encoded slash, backslash or NUL, a
  * link that leads out of the folder, a folder or a file that can't be read gets a plain 404 and a log line with the
- * reason, never the path. A file is served with its media type by its extension, `application/octet-stream` for an
- * extension it doesn't know, and with `X-Content-Type-Options: nosniff`; the page's own content security policy stays in
- * its HTML.
+ * reason, which names the file or the folder only when it is one inside the window app's folder. A file is served with its
+ * media type by its extension, `application/octet-stream` for an extension it doesn't know, and with
+ * `X-Content-Type-Options: nosniff`; the page's own content security policy stays in its HTML.
  */
 export declare class WindowPageServer {
   /**

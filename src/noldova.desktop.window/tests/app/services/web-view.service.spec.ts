@@ -1440,6 +1440,22 @@ describe("WebViewService", () => {
     expect(dispatch.mock.calls.map(([t]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey}`)).toEqual(["keydown b KeyB true false"]);
   });
 
+  it("never closes a tab on a key pressed in a pop-up that the main process forwarded before it knew the key closes tabs, and runs the pop-up's other keys", () => {
+    const commands = TestBed.inject(CommandService);
+    const found = vi.spyOn(commands, "findWindowCommand").mockReturnValue("desktop.closeTab");
+    const dispatch = vi.spyOn(commands, "dispatch").mockReturnValue(true);
+    const stroke = { key: "b", code: "KeyB", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false };
+
+    bridge.publishWebViewShortcut({ ...stroke, press: 1, isInPopUp: true });
+    const inPopUp = dispatch.mock.calls.length;
+    bridge.publishWebViewShortcut({ ...stroke, press: 2 });
+    found.mockReturnValue("desktop.toggleLeftDock");
+    bridge.publishWebViewShortcut({ ...stroke, press: 3, isInPopUp: true });
+
+    expect([inPopUp, dispatch.mock.calls.length]).toEqual([0, 2]);
+    expect(bridge.shortcutAnswers).toEqual([[1, true], [2, true], [3, true]]);
+  });
+
   it("keeps a withdrawn page hidden and a shortcut waiting until the document has left full screen, even when neither request to leave settles", async () => {
     const handle = await openAsync();
     handle.mount(host);
@@ -1790,6 +1806,36 @@ describe("WebViewService", () => {
     expect(before).toEqual([corner(host), corner(host)]);
     expect(height).toBeGreaterThan(0);
     expect(lined).toEqual(Array.from({ length: 2 }, () => [(before[0]?.[0] ?? 0) + height, before[0]?.[1]]));
+    expect(after).toEqual(before);
+  });
+
+  it("lays a part's layer, the notice of a held site, the page's dialog and a swipe's arrow exactly over the page, below a line above it and over the whole view again once the line goes", async () => {
+    const handle = await openAsync(layerInjector());
+    handle.mount(host);
+    handle.show();
+    const publish = (input: Readonly<Record<string, unknown>>): void => bridge.publishWebViewInput({ module: "notes", view: handle.id, ...input });
+    publish({ kind: WebViewInputKind.SitesHeld, offersDebianPackage: true });
+    publish({ kind: WebViewInputKind.Box, box: { id: 1, kind: PageBoxKind.Confirm, host: "example.com", text: "Go on?", preset: "", offersStop: false } });
+    publish({ kind: WebViewInputKind.Swipe, action: WebViewAction.Back });
+    await handle.openLayerAsync(() => Promise.resolve(TestMarkComponent));
+    TestBed.tick();
+    const layers = (): readonly (readonly number[])[] => [".nol-test-mark", ".nol-sites-notice", ".nol-page-box-cover", ".nol-swipe-arrow"]
+      .map(t => handle.frame.querySelector(t)?.closest(".nol-web-view-layer") ?? null)
+      .map(t => Object.isNull(t) ? [] : boxOf(t));
+    const everywhere = (box: readonly number[]): readonly (readonly number[])[] => Array.from({ length: 4 }, () => box);
+    const before = [layers(), boxOf(handle.guest)];
+
+    publish({ kind: WebViewInputKind.KeyringLocked });
+    TestBed.tick();
+    const lined = layers();
+    const page = boxOf(handle.guest);
+    handle.frame.querySelector<HTMLButtonElement>(".nol-keyring-notice button")?.click();
+    TestBed.tick();
+    const after = [layers(), boxOf(handle.guest)];
+
+    expect(before).toEqual([everywhere(boxOf(host)), boxOf(host)]);
+    expect(page).not.toEqual(boxOf(host));
+    expect(lined).toEqual(everywhere(page));
     expect(after).toEqual(before);
   });
 
@@ -2479,6 +2525,24 @@ describe("WebViewService", () => {
         await answerAsync();
 
         expect([whileOpen, document.activeElement]).toEqual([person, person]);
+      });
+
+      it("leaves the page its late focus when what took it is gone, not taking the focus an agent's input in another view is about to give back for the person's place", async () => {
+        const first = await focusableAsync();
+        const second = await focusableAsync();
+        first.frame.style.setProperty("visibility", "visible");
+        const field = document.body.appendChild(document.createElement("input"));
+        first.guest.focus();
+        field.focus();
+
+        input(second, WebViewInputKind.Start);
+        field.remove();
+        takeFocus(second);
+        input(second, WebViewInputKind.End);
+        takeFocus(first);
+        await answerAsync();
+
+        expect(document.activeElement).toBe(first.guest);
       });
 
       describe.each([["the same view", [0]], ["another view", [1]], ["both views", [0, 1]]] as const)("with an agent's input in %s", (_, inputs) => {

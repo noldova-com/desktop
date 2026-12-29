@@ -491,6 +491,20 @@ describe("TabGroupComponent", () => {
         const scroller = find(group(0), ".nol-tab-group-scroller");
         const strip = find(scroller, ".nol-tab-group-strip");
         const actions = find(scroller, ".nol-tab-group-actions");
+        const restAsync = async (): Promise<void> => {
+          const positions: number[] = [];
+          const watch = (): number => requestAnimationFrame(() => {
+            positions.push(scroller.scrollLeft);
+            frame = watch();
+          });
+          let frame = watch();
+          try {
+            await vi.waitFor(() => expect(positions.slice(-2), "the tab row's scroll positions in the last two frames").toEqual([scroller.scrollLeft, scroller.scrollLeft]), { timeout: 10_000 });
+          }
+          finally {
+            cancelAnimationFrame(frame);
+          }
+        };
         const tabPixelsAsync = async (): Promise<readonly string[]> => {
           const shown = await PaintedPixelsFixture.captureAsync(actions);
           strip.style.opacity = "0";
@@ -510,7 +524,8 @@ describe("TabGroupComponent", () => {
         expect(beneath()).toBe(true);
 
         await fadeAsync(60);
-        await vi.waitFor(async () => expect(await tabPixelsAsync()).toEqual([]));
+        await restAsync();
+        expect(await tabPixelsAsync()).toEqual([]);
         expect([beneath(), getComputedStyle(actions).backgroundColor]).toEqual([true, "rgba(0, 0, 0, 0)"]);
         strip.style.visibility = "hidden";
         const row = await PaintedPixelsFixture.captureAsync(scroller);
@@ -526,20 +541,20 @@ describe("TabGroupComponent", () => {
           await vi.waitFor(() => {
             update();
             expect(document.activeElement).toBe(tab(0, index));
+            expect(isCut(tab(0, index))).toBe(false);
           });
           const pill = find(tab(0, index), ".nol-tab-pill");
           pill.style.setProperty("outline-color", "rgb(0, 255, 0)", "important");
-          await vi.waitFor(async () => {
-            const pixels = await PaintedPixelsFixture.captureAsync(scroller);
-            const [box, edge] = [tab(0, index).getBoundingClientRect(), pill.getBoundingClientRect()];
-            const [view, end] = [scroller.getBoundingClientRect(), actions.getBoundingClientRect()];
-            const unpainted = Array.from({ length: Math.floor(box.width) - 2 }, (_, x) => Math.floor(box.left - view.left) + x + 1)
-              .filter(x => direction === "ltr" ? x + 1 <= end.left - view.left : x >= end.right - view.left)
-              .filter(x => PaintedPixelsFixture.distance(pixels.at(x, box.top - view.top + 2), new PaintedColor(255, 0, 255)) > 8);
-            const outline = [0.5, 1.5].map(t => direction === "ltr" ? edge.right - view.left - t : edge.left - view.left + t)
-              .map(x => pixels.at(x, edge.top + edge.height / 2 - view.top)).filter(t => t.green - Math.max(t.red, t.blue) > 60);
-            expect([unpainted, outline.length > 0, isCut(tab(0, index))]).toEqual([[], true, false]);
-          });
+          await restAsync();
+          const pixels = await PaintedPixelsFixture.captureAsync(scroller);
+          const [box, edge] = [tab(0, index).getBoundingClientRect(), pill.getBoundingClientRect()];
+          const [view, end] = [scroller.getBoundingClientRect(), actions.getBoundingClientRect()];
+          const unpainted = Array.from({ length: Math.floor(box.width) - 2 }, (_, x) => Math.floor(box.left - view.left) + x + 1)
+            .filter(x => direction === "ltr" ? x + 1 <= end.left - view.left : x >= end.right - view.left)
+            .filter(x => PaintedPixelsFixture.distance(pixels.at(x, box.top - view.top + 2), new PaintedColor(255, 0, 255)) > 8);
+          const outline = [0.5, 1.5].map(t => direction === "ltr" ? edge.right - view.left - t : edge.left - view.left + t)
+            .map(x => pixels.at(x, edge.top + edge.height / 2 - view.top)).filter(t => t.green - Math.max(t.red, t.blue) > 60);
+          expect([unpainted, outline.length > 0, isCut(tab(0, index))]).toEqual([[], true, false]);
           expect(await tabPixelsAsync()).toEqual([]);
         };
         tab(0, 5).focus();
