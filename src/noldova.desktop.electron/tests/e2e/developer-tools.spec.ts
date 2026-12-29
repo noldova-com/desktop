@@ -90,7 +90,7 @@ test.describe("developer tools", () => {
     const server = createServer((request, response) => {
       requests.push(`${request.headers.host?.split(":")[0]} ${request.url}`);
       response.writeHead(200, { "Content-Type": "text/html", "Access-Control-Allow-Origin": "*" })
-        .end(!request.url?.startsWith("/mapped") ? "{}" : `<!doctype html><title>Mapped</title>
+        .end(request.url === "/linked" ? "<!doctype html><title>Linked</title>" : !request.url?.startsWith("/mapped") ? "{}" : `<!doctype html><title>Mapped</title>
           <script>globalThis.first = 1;\n//# sourceMappingURL=/own.map</script>
           <script>globalThis.second = 2;\n//# sourceMappingURL=http://localhost:${port()}/other.map</script>`);
     });
@@ -116,6 +116,7 @@ test.describe("developer tools", () => {
       await expect.poll(() => menus.readDetailsAsync("NewWindowRequested")).toHaveLength(1);
       await tools.readAsync(`InspectorFrontendHost.openInNewTab("${origin}/linked"); true`);
       await expect.poll(async () => (await menus.readDetailsAsync("NewWindowRequested")).join()).toContain("/linked");
+      await expect(mainProcess.window.locator("[data-fixture-content=pages-view-1]")).toHaveText("Linked");
       expect(await tools.readAsync(`new Promise(t => InspectorFrontendHost.loadNetworkResource("${origin}/host.map", "", 1, t)).then(t => t.statusCode)`)).toBe(403);
       await tools.keepRefusalsAsync();
       await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url: `${origin}/mapped?again` });
