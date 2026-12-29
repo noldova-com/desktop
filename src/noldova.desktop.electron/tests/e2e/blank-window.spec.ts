@@ -49,38 +49,47 @@ test("a window whose page loaded without its app, since one of its files wasn't 
   await mainProcess.checkpointAsync("blank-window-loaded-again");
 });
 
-test("a window whose style sheet wasn't served loads its page again by itself at once, so it doesn't stay unstyled", async ({ mainProcess }) => {
+test("of two windows that load together, only the one whose style sheet wasn't served loads its page again, by itself and at once", async ({ mainProcess }) => {
   const window = mainProcess.window;
   await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
   await mainProcess.application.evaluate(({ BrowserWindow, net }, root) => {
     const protocol = BrowserWindow.getAllWindows()[0]?.webContents.session.protocol;
     if (protocol === undefined)
       throw new Error("No window is open, so its page's files can't be refused.");
-    let isRefused = false;
+    const both = Promise.withResolvers<void>();
+    let sheets = 0;
     protocol.unhandle("desktop-window");
-    protocol.handle("desktop-window", request => {
+    protocol.handle("desktop-window", async request => {
       const { pathname } = new URL(request.url);
-      if (pathname.endsWith(".css") && !isRefused) {
-        isRefused = true;
-        return new Response(null, { status: 404 });
+      if (pathname.endsWith(".css")) {
+        sheets += 1;
+        if (sheets === 1) {
+          await both.promise;
+          return new Response(null, { status: 404 });
+        }
+        both.resolve();
       }
       return net.fetch(`${root}${pathname}`, { bypassCustomProtocolHandlers: true });
     });
   }, pathToFileURL(path.resolve("_build", "window", "browser")).href);
 
-  const opened = mainProcess.application.waitForEvent("window");
   await window.keyboard.press("ControlOrMeta+Shift+N");
-  const second = await opened;
+  await window.keyboard.press("ControlOrMeta+Shift+N");
+  await expect.poll(() => mainProcess.application.windows().length).toBe(3);
+  const listLoads = async (): Promise<readonly string[]> => await Promise.all(mainProcess.application.windows().map(t => t.evaluate(() =>
+    performance.getEntriesByType("navigation").map(u => u instanceof PerformanceNavigationTiming ? u.type : "").join()).catch(() => "")));
 
-  await expect.poll(() => second.evaluate(() => performance.getEntriesByType("navigation").map(t => t instanceof PerformanceNavigationTiming ? t.type : "")).catch(() => [])).toEqual(["reload"]);
-  await expect(second.locator("nol-window nol-status-bar")).toBeVisible();
-  expect(await second.evaluate(() => [...document.querySelectorAll<HTMLLinkElement>("link[rel~=stylesheet]")].map(t => (t.sheet?.cssRules.length ?? 0) > 0))).toEqual([true]);
+  await expect.poll(async () => (await listLoads()).toSorted()).toEqual(["navigate", "navigate", "reload"]);
+  for (const page of mainProcess.application.windows()) {
+    await expect(page.locator("nol-window nol-status-bar")).toBeVisible();
+    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLLinkElement>("link[rel~=stylesheet]")].map(t => (t.sheet?.cssRules.length ?? 0) > 0))).toEqual([true]);
+  }
+  expect((await listLoads()).toSorted()).toEqual(["navigate", "navigate", "reload"]);
   const lines: string[] = [];
   await expect.poll(() => {
     lines.push(...mainProcess.acceptFailures(/The window's page loaded without one of its files, so the window loads it again/));
     return lines.length;
   }).toBe(1);
-  expect(await window.evaluate(() => performance.getEntriesByType("navigation").map(t => t instanceof PerformanceNavigationTiming ? t.type : ""))).toEqual(["navigate"]);
   expect(mainProcess.acceptFailures(/Failed to load resource/).length).toBeLessThanOrEqual(1);
   await mainProcess.checkpointAsync("unstyled-window-loaded-again");
 });

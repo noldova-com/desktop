@@ -698,7 +698,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On Windows those fonts took 28 to 47 ms of the first layout of a long document full of such text, and both steps together took that document's layouts as it opened from 82 to 113 ms down to 32 to 45 ms (#702).
   A face that fails to load is skipped; closing the window cancels whichever idle wait is pending, and a key press, pointer press or wheel turn before the line's idle wait cancels the line, since that layout would then stall the person's work.
 - A window whose page hasn't reported its first paint 10 seconds after it opened shows anyway, and the log says whether the page still loads, crashed or loaded without painting.
-  When the page's first load ends without one of the files it needs, because the main process refused one meanwhile or a style sheet didn't load, the window loads the page again at once, and the log says so.
+  When the page's first load ends without one of the files it needs, because one of the page's own files was refused or a style sheet didn't load, the window loads the page again at once, and the log says so.
   When it has loaded, or once a load still going then ends, but its app never started, so its `nol-window` element is still empty, as when one of its files wasn't served, the window loads the page again too, and the log says so; a page whose app started is left as it is, however slowly it paints.
   A window loads its page again by itself only once, for either reason.
 - When the page stops or stops responding, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.

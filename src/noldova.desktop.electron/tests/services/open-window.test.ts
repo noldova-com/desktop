@@ -456,20 +456,15 @@ export class OpenWindowTests {
   }
 
   @TestMethod
-  @TestData("one of its files was refused")
-  @TestData("its style sheet didn't load")
-  public async loadsAPageAgainOnceAsItsLoadEndsWhen(state: string): Promise<void> {
+  public async loadsAPageThatLostAFileAgainOnceAsItsLoadEnds(): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
-    window.webContents.script = () => Promise.resolve(state === "its style sheet didn't load");
+    window.webContents.script = () => Promise.resolve(true);
     const log = new FakeMainProcessLog();
-    let refused = 3;
     mock.timers.enable({ apis: ["Date", "setTimeout"] });
     try {
       const open = new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32");
-      open.watchPageFiles(() => refused);
+      open.watchPageFiles();
       open.showUnpaintedWithin(10_000);
-      if (state === "one of its files was refused")
-        refused += 1;
 
       mock.timers.tick(500);
       for (let ended = 0; ended < 2; ended += 1) {
@@ -479,7 +474,6 @@ export class OpenWindowTests {
         await Promise.resolve();
       }
       const atEnd = window.webContents.calls.join(",");
-      window.webContents.script = () => Promise.resolve(true);
       mock.timers.tick(20_000);
       await Promise.resolve();
       await Promise.resolve();
@@ -489,6 +483,45 @@ export class OpenWindowTests {
         "The window's page loaded without one of its files, so the window loads it again, 0.5 s after it opened.",
         "The window was shown before it was painted, 10 s after it opened, because its page loaded but did not report its first paint."
       ].join("\n"), log.lines.join("\n"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("its load ended after the limit", false)
+  @TestData("its load ended after the limit", true)
+  @TestData("it was still asked at the limit", false)
+  @TestData("it was still asked at the limit", true)
+  public async loadsAPageThatLostAFileAgainOnceAlsoWhenItsAppIsCheckedToo(state: string, isBlank: boolean): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const { webContents } = window;
+    const asked = Promise.withResolvers<boolean>();
+    webContents.loading = true;
+    webContents.script = t => t.includes("nol-window") ? Promise.resolve(isBlank) : asked.promise;
+    const log = new FakeMainProcessLog();
+    const settleAsync = async (): Promise<void> => {
+      for (let turn = 0; turn < 4; turn += 1)
+        await Promise.resolve();
+    };
+    mock.timers.enable({ apis: ["Date", "setTimeout"] });
+    try {
+      const open = new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32");
+      open.watchPageFiles();
+      open.showUnpaintedWithin(10_000);
+
+      mock.timers.tick(state === "it was still asked at the limit" ? 9_000 : 11_000);
+      webContents.stopLoading();
+      await settleAsync();
+      mock.timers.tick(2_000);
+      await settleAsync();
+      asked.resolve(true);
+      await settleAsync();
+
+      Assert.areEqual("reload", webContents.calls.join(","));
+      Assert.areEqual(isBlank ? "its app did not start" : "without one of its files",
+        log.lines.filter(t => t.includes("loads it again")).map(t => t.includes("its app did not start") ? "its app did not start" : "without one of its files").join(","));
     }
     finally {
       mock.timers.reset();
@@ -512,7 +545,7 @@ export class OpenWindowTests {
         window.destroy();
       return state === "it can't be asked" ? Promise.reject(new Error("The page is gone.")) : Promise.resolve(state === "its window closed while asked");
     };
-    new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32").watchPageFiles(() => 0);
+    new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32").watchPageFiles();
     if (state === "its window closed")
       window.destroy();
 

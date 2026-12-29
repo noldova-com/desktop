@@ -144,11 +144,11 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async loadsAWindowAgainAsItsLoadEndsWhenOneOfItsPageFilesWasRefused(): Promise<void> {
+  public async loadsAWindowAgainAsItsLoadEndsWithoutOneOfItsPageFiles(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()));
     const { webContents } = MainProcessStartFixture.firstWindow(electron);
 
-    await electron.windowSession.protocol.serveAsync("desktop-window://app/missing.css");
+    webContents.script = () => Promise.resolve(true);
     webContents.stopLoading();
     await Condition.waitAsync(() => webContents.calls.includes("reload"));
 

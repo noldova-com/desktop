@@ -24,15 +24,10 @@ export class WindowPageServer {
 
   private readonly folder: string;
   private readonly log: (line: string) => void;
-  private refusedCount: number = 0;
 
   public constructor(folder: string, log: (line: string) => void) {
     this.folder = folder;
     this.log = log;
-  }
-
-  public get refused(): number {
-    return this.refusedCount;
   }
 
   public serveOn(session: IWindowSession): void {
@@ -82,7 +77,6 @@ export class WindowPageServer {
   }
 
   private refuse(name: string | null, reason: string): Response {
-    this.refusedCount += 1;
     this.log(Resources.formatWindowPageRefused(name, reason));
     return new Response(null, { status: Resources.notFoundStatus, headers: Resources.windowPageHeaders });
   }

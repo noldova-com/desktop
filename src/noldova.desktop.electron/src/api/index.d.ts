@@ -11629,20 +11629,18 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Loads the window's page again, once, when its first load ends without one of the files it needs, such as its style
-   * sheet, and the log says so.
+   * sheet, and the log says so. The page itself is asked, so a file another window lost doesn't count.
    *
-   * @param countRefused Counts the page files refused so far, such as `WindowPageServer.refused`; a count that grew while
-   * the page loaded says a file is missing, whichever window asked for it.
    * @example
    * ```ts
-   * import type { OpenWindow, WindowPageServer } from "@noldova/desktop.electron";
+   * import type { OpenWindow } from "@noldova/desktop.electron";
    *
-   * export function watch(open: OpenWindow, server: WindowPageServer): void {
-   *   open.watchPageFiles(() => server.refused);
+   * export function watch(open: OpenWindow): void {
+   *   open.watchPageFiles();
    * }
    * ```
    */
-  public watchPageFiles(countRefused: () => number): void;
+  public watchPageFiles(): void;
 
   /**
    * Shows the window after a limit even when its page has not painted by then, settling its startup, and records why:
@@ -14437,11 +14435,6 @@ export declare class WindowPageServer {
    * ```
    */
   public constructor(folder: string, log: (line: string) => void);
-
-  /**
-   * How many requests were refused so far.
-   */
-  public get refused(): number;
 
   /**
    * Serves the scheme on a window's session, once however many windows share it.
