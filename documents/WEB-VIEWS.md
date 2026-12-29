@@ -364,7 +364,8 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
   On macOS the system puts the window back itself, on the same display and in the same space, and the app does so until the system reports that it has.
-  The system can leave it where it was created, or push one that hangs over the display's edge wholly onto it; the app then moves it to its earlier size and place, unless no display shows that place any more.
+  The system can leave it where it was created, or push one that hangs over the display's edge wholly onto it; the app then moves it to its earlier size and place, unless no display shows that place any more; a place whose window row is out of reach, as after a display was disconnected, moves into the display that shows most of it.
+  If macOS refuses the full screen, it reports nothing, so the app saves the window's own size and place again once the person resizes, moves or maximizes it.
 
 ### Zoom and find
 

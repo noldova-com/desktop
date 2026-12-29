@@ -31,6 +31,7 @@ export class PageFullScreen {
     window.on(Resources.enterFullScreenEvent, () => this.noteEntered());
     window.on(Resources.maximizeEvent, () => this.settle());
     window.on(Resources.willMoveEvent, () => this.settle());
+    window.on(Resources.willResizeEvent, () => this.settle());
   }
 
   public enter(endPage: () => void): void {

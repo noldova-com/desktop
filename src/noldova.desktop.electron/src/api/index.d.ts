@@ -8805,6 +8805,21 @@ export interface IMainProcessWindow {
   setFullScreen(isFullScreen: boolean): void;
 
   /**
+   * Fills the display with the window on macOS without a space of its own, or puts it back; does nothing elsewhere.
+   *
+   * @param isFullScreen Whether the window fills the display.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function fillInSpace(window: IMainProcessWindow): void {
+   *   window.setSimpleFullScreen(true);
+   * }
+   * ```
+   */
+  setSimpleFullScreen(isFullScreen: boolean): void;
+
+  /**
    * Maximizes the window.
    *
    * @example
@@ -9025,6 +9040,15 @@ export interface IMainProcessWindow {
   on(event: "resize", listener: () => void): unknown;
 
   /**
+   * Listens for the end of a resize, which Electron reports on macOS and Windows.
+   *
+   * @param event The event's name.
+   * @param listener Called once the window has been resized.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "resized", listener: () => void): unknown;
+
+  /**
    * Listens for the window having been moved.
    *
    * @param event The event's name.
@@ -9032,6 +9056,15 @@ export interface IMainProcessWindow {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "move", listener: () => void): unknown;
+
+  /**
+   * Listens for the end of a move, which Electron reports on macOS and Windows.
+   *
+   * @param event The event's name.
+   * @param listener Called once the window has been moved.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "moved", listener: () => void): unknown;
 
   /**
    * Listens for the window being about to move.
@@ -10611,6 +10644,21 @@ export declare class WindowState {
   public placeOn(workAreas: readonly ScreenArea[], primary: ScreenArea): ScreenArea;
 
   /**
+   * Returns whether at least 160 pixels of the bounds' top row lie on one work area, so the person can reach the window's
+   * title row; `false` for a state without a position.
+   *
+   * @param workAreas The work areas of the connected displays.
+   * @returns Whether the title row is in reach.
+   * @example
+   * ```ts
+   * import { ScreenArea, WindowState } from "@noldova/desktop.electron";
+   *
+   * export const isInReach: boolean = new WindowState(1910, 100, 900, 700, false).isInReach([new ScreenArea(0, 0, 1920, 1040)]);
+   * ```
+   */
+  public isInReach(workAreas: readonly ScreenArea[]): boolean;
+
+  /**
    * Writes the state for saving.
    *
    * @returns The state as JSON.
@@ -11131,7 +11179,7 @@ export declare class PageFullScreen {
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
    * didn't fill the display. On macOS the system puts it back, with an animation: the earlier bounds are saved until that
-   * has ended, the window is moved to them if the system left it elsewhere, and a page that goes full screen meanwhile fills the display once it has.
+   * has ended or the person resizes, moves or maximizes the window, the window is moved to them if the system left it elsewhere, and a page that goes full screen meanwhile fills the display once it has.
    *
    * @example
    * ```ts
@@ -16904,7 +16952,8 @@ export declare class WindowBoundsKeeper {
    * Moves the window back to the size and place {@link WindowBoundsKeeper.keep} kept, since macOS puts a window that leaves
    * full screen where it was created, or wholly onto the display. Does nothing when the window is there already, was
    * maximized, is gone or wasn't kept, when its place isn't known, as under Wayland, or when no display shows that place
-   * any more.
+   * any more. A place whose title row is out of reach, such as after a display was disconnected, is moved into the display
+   * that shows most of it, as {@link WindowState.placeOn} does.
    *
    * @example
    * ```ts

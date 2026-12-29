@@ -558,6 +558,9 @@ export class WindowBoundsKeeperTests {
   @TestMethod
   @TestData("moved", "setBounds {\"x\":100,\"y\":80,\"width\":1280,\"height\":800}")
   @TestData("hanging over the edge", "setBounds {\"x\":100,\"y\":900,\"width\":1280,\"height\":800}")
+  @TestData("wider than the display", "setBounds {\"x\":100,\"y\":80,\"width\":2400,\"height\":800}")
+  @TestData("a sliver left", "setBounds {\"x\":1020,\"y\":80,\"width\":900,\"height\":600}")
+  @TestData("row above the display", "setBounds {\"x\":100,\"y\":0,\"width\":900,\"height\":600}")
   @TestData("in place", "")
   @TestData("maximized", "")
   @TestData("not kept", "")
@@ -570,6 +573,12 @@ export class WindowBoundsKeeperTests {
     const keeper = new WindowBoundsKeeper(window, displays, 60_000, new FakeMainProcessLog(), false, state === "without a known place");
     if (state === "hanging over the edge")
       window.bounds = { ...window.bounds, y: 900 };
+    if (state === "wider than the display")
+      window.bounds = { ...window.bounds, width: 2400 };
+    if (state === "a sliver left")
+      window.bounds = { x: 1910, y: 80, width: 900, height: 600 };
+    if (state === "row above the display")
+      window.bounds = { x: 100, y: -200, width: 900, height: 600 };
     window.isMaximizedNow = state === "maximized";
     if (state !== "not kept")
       keeper.keep();

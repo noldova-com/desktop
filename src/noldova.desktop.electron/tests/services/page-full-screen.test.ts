@@ -69,6 +69,9 @@ export class PageFullScreenTests {
   @TestData("darwin", "enter,left,entered,leave,left", "800,800,800,800,1920")
   @TestData("darwin", "enter,entered,left", "800,800,1920")
   @TestData("darwin", "enter,maximize,will-move,leave,will-move", "800,800,800,800,1920")
+  @TestData("darwin", "enter,leave,will-resize,enter,entered,leave,left", "800,800,1920,1920,1920,1920,1920")
+  @TestData("darwin", "enter,leave,enter,entered,leave,left,will-resize", "800,800,800,800,800,800,1920")
+  @TestData("darwin", "enter,will-resize,leave,will-resize", "800,800,800,1920")
   @TestData("darwin", "enter,leave,maximize,enter,entered,leave,left", "800,800,1920,1920,1920,1920,1920")
   public async savesAWindowAsItWasUntilTheSystemHasPutItBackHoweverSoonItsPagesComeAndGoAsync(platform: string, steps: string, expected: string): Promise<void> {
     mock.timers.enable({ apis: ["setTimeout"] });
