@@ -155,6 +155,10 @@ describe("The document tabs of a window with browser-style tabs", () => {
     return DomFixture.all(root, "nol-tab-list nol-tab").map(t => t.dataset["tabKey"]);
   }
 
+  function shownInList(): number {
+    return DomFixture.all(root, "nol-tab-list nol-tab").filter(t => t.checkVisibility({ visibilityProperty: true })).length;
+  }
+
   function pixels(rem: number): number {
     return AppearanceFixture.toPixels(rem);
   }
@@ -354,7 +358,7 @@ describe("The document tabs of a window with browser-style tabs", () => {
       await settleAsync();
       const tabs = DomFixture.all(root, "nol-window-row nol-tab");
       const [row, first] = [DomFixture.one(root, "nol-window-row").getBoundingClientRect(), tabs[0]?.getBoundingClientRect()];
-      const maximized = [before, listed().length, layout.layout().maximizedSide, tabs.map(t => t.dataset["tabKey"])];
+      const maximized = [before, shownInList(), layout.layout().maximizedSide, tabs.map(t => t.dataset["tabKey"])];
       DomFixture.tabOf(root, note("note 0")).click();
       await settleAsync();
 
@@ -370,6 +374,25 @@ describe("The document tabs of a window with browser-style tabs", () => {
 
     expect(DomFixture.all(root, "nol-window-row .nol-window-row-segment").map(t => DomFixture.all(t, "nol-tab").map(u => u.dataset["tabKey"])))
       .toEqual([[note("note 0").key, note("note 1").key], [note("note 2").key]]);
+  });
+
+  it("moves the focus along the tabs of a lower page, which keep their own row, once another view covered the panel that listed them", async () => {
+    const opened = notes(3);
+    const split = opened.splitGroup(note("note 2"), opened.documents.id, PanelEdge.Bottom);
+    await renderAsync(inPanel(split.moveTab(note("note 1"), split.groupOf(note("note 2"))?.id ?? -1, 0)).openView(files, registry).activate(ShellViews.tabsTab));
+    const before = shownInList();
+    layout.activate(files);
+    await settleAsync();
+    const strip = DomFixture.one(root, `nol-tab-group[data-group="${layout.layout().groupOf(note("note 1"))?.id ?? -1}"] [role=tablist]`);
+    const focused: (string | undefined)[] = [];
+    for (const key of ["End", "Home"]) {
+      strip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      await settleAsync();
+      focused.push(document.activeElement?.closest<HTMLElement>("nol-tab")?.dataset["tabKey"]);
+    }
+
+    expect([before, shownInList()]).toEqual([3, 0]);
+    expect(focused).toEqual([note("note 2").key, note("note 1").key]);
   });
 
   it("lists the tabs once, in the strip or in the panel, as the person folds the panel and opens it again", async () => {
