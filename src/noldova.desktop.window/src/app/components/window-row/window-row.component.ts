@@ -228,6 +228,7 @@ export class WindowRowComponent {
     afterRenderEffect(() => {
       this.search.placeholder();
       this.documentTabs.firstEnd();
+      this.tabsMinimum();
       this.documentTabs.isRowShared();
       this.documentTabs.documentsStart();
       this.documentTabs.documentsEnd();
@@ -447,7 +448,8 @@ export class WindowRowComponent {
     const tabs = this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0;
     const before = parseFloat(style.paddingLeft) + start.getBoundingClientRect().width + tabs;
     const after = parseFloat(style.paddingRight) + WindowRowComponent.uncutWidth(end) + controlsWidth + Resources.windowRowMinimumDragRem * rem;
-    const whole = inner - before - after;
+    const split = Math.max(0, Resources.splitTabsMinimumRem(this.documentTabs.segments().length) - Resources.windowRowTabsMinimumRem - Resources.windowRowMinimumDragRem) * rem;
+    const whole = inner - before - after - split;
     const firstEnd = this.documentTabs.firstEnd();
     const room = Object.isNull(firstEnd) ? whole : Math.min(whole, firstEnd * rem - before);
     const bar = this.bar()?.nativeElement;

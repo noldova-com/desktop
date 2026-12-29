@@ -401,21 +401,50 @@ describe("The document tabs in a panel", () => {
       expect(DomFixture.all(root, `${group} [role=tablist] nol-tab`).map(t => t.dataset["tabKey"])).toEqual([note("note 3").key]);
     });
 
-  it("keeps a tab or the list of the tabs of each of nine groups in reach beside the traffic lights of a narrow window while another view covers the panel in a maximized dock", async () => {
+  function inNine(): Layout {
     const idOf = (from: Layout, index: number): number => from.groupOf(note(`note ${index}`))?.id ?? -1;
     const rows = [[3, 0], [6, 3]].reduce((from, [tab = 0, over = 0]) => from.splitGroup(note(`note ${tab}`), idOf(from, over), PanelEdge.Bottom), notes(9));
-    const split = [1, 2, 4, 5, 7, 8].reduce((from, tab) => from.splitGroup(note(`note ${tab}`), idOf(from, tab - 1), PanelEdge.Right), rows);
-    await renderAsync(inPanel(split).openView(files, registry).activate(files).toggleMaximized(DockSide.Left), "darwin");
+    return [1, 2, 4, 5, 7, 8].reduce((from, tab) => from.splitGroup(note(`note ${tab}`), idOf(from, tab - 1), PanelEdge.Right), rows);
+  }
+
+  function pressableGroups(end: number = Number.POSITIVE_INFINITY): boolean[] {
+    return DomFixture.all(root, "nol-window-row .nol-window-row-segment").map(t => DomFixture.all(t, "nol-tab, .nol-tab-group-overflow").some(u => {
+      const place = u.getBoundingClientRect();
+      const x = place.left + place.width / 2;
+      return x < end && u.contains(document.elementFromPoint(x, place.top + place.height / 2));
+    }));
+  }
+
+  for (const platform of ["win32", "linux"])
+    it(`folds the menus before they take the room of nine groups' tabs or of the window's buttons while another view covers the panel in a maximized dock, and unfolds them in a wide window, on ${platform}`, async () => {
+      await renderAsync(inPanel(inNine()).openView(files, registry).activate(files).toggleMaximized(DockSide.Left), platform);
+      const row = DomFixture.one(root, "nol-window-row");
+      const buttons = platform === "linux" ? DomFixture.one(row, "nol-window-controls").getBoundingClientRect().width : 138;
+      if (platform === "win32")
+        row.style.paddingRight = `${buttons}px`;
+      const folded: boolean[] = [];
+      for (const width of [90, 80, 70, 60, 50, 45, 90]) {
+        root.style.width = `${pixels(width)}px`;
+        await settleAsync();
+        const end = row.getBoundingClientRect().right - buttons;
+        folded.push(!Object.isNull(row.querySelector(".nol-window-row-menu-bar-folded")));
+
+        expect(pressableGroups(end)).toEqual(Array.from({ length: 9 }, () => true));
+        expect(DomFixture.one(row, ".nol-window-row-tabs").getBoundingClientRect().right).toBeLessThanOrEqual(end + 0.5);
+        if (platform === "linux")
+          expect(DomFixture.one(row, "nol-window-controls").getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right + 0.5);
+      }
+
+      expect([folded[0], folded[5], folded[6]]).toEqual([false, true, false]);
+    });
+
+  it("keeps a tab or the list of the tabs of each of nine groups in reach beside the traffic lights of a narrow window while another view covers the panel in a maximized dock", async () => {
+    await renderAsync(inPanel(inNine()).openView(files, registry).activate(files).toggleMaximized(DockSide.Left), "darwin");
     root.style.width = "640px";
     await settleAsync();
-    const segments = DomFixture.all(root, "nol-window-row .nol-window-row-segment");
-    const widths = segments.map(t => t.getBoundingClientRect().width);
-    const isPressable = segments.map(t => DomFixture.all(t, "nol-tab, .nol-tab-group-overflow").some(u => {
-      const place = u.getBoundingClientRect();
-      return u.contains(document.elementFromPoint(place.left + place.width / 2, place.top + place.height / 2));
-    }));
+    const widths = DomFixture.all(root, "nol-window-row .nol-window-row-segment").map(t => t.getBoundingClientRect().width);
 
-    expect(isPressable).toEqual(Array.from({ length: 9 }, () => true));
+    expect(pressableGroups()).toEqual(Array.from({ length: 9 }, () => true));
     expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(pixels(1));
   });
 
