@@ -243,7 +243,8 @@ test.describe("the browser-style document tabs in the window row", () => {
     const forward = visited["ControlOrMeta+F6"]?.slice(1) ?? [];
 
     await TabDragFixture.startAsync(window, FIRST_NOTE);
-    await TabDragFixture.moveOverAsync(window, TabDragFixture.tab(window, SECOND_NOTE), -20);
+    const second = TabDragFixture.tab(window, SECOND_NOTE);
+    await TabDragFixture.moveOverAsync(window, second, -0.4 * await second.evaluate(t => t.getBoundingClientRect().width));
     await window.mouse.up();
     await expect.poll(() => TabDragFixture.tabKeysOf(tabRow(window, SECOND_NOTE))).toEqual([FIRST_NOTE, SECOND_NOTE]);
     await splitAsync(window);
