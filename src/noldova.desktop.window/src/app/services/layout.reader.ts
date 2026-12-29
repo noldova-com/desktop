@@ -24,6 +24,8 @@ import { SplitPart } from "../models/layout/split-part.js";
 import { SplitNode } from "../models/layout/split.node.js";
 import type { Tab } from "../models/layout/tab.js";
 import { TabGroup } from "../models/layout/tab-group.js";
+import { TabSet } from "../models/layout/tab-set.js";
+import { TabSets } from "../models/layout/tab-sets.js";
 import { ToolbarLayout } from "../models/layout/toolbar-layout.js";
 import { ViewTab } from "../models/layout/view-tab.js";
 
@@ -47,6 +49,14 @@ export class LayoutReader {
     const moves = LayoutReader.readMoves(value, formerNames);
     const titles = json.readObject(Resources.titlesField);
     return new Map(Object.keys(titles.toJson()).map(t => [moves.get(t)?.key ?? t, titles.readString(t)]));
+  }
+
+  public static readTabSets(value: unknown, formerNames: ReadonlyMap<string, string> = new Map()): TabSets {
+    const json = JsonReader.fromValue(value);
+    if (!json.hasField(Resources.tabSetsField))
+      return TabSets.empty;
+    const moves = LayoutReader.readMoves(value, formerNames);
+    return new TabSets(json.readObjectArray(Resources.tabSetsField).map(t => TabSet.fromJson(t)).map(t => t.withKeys(t.keys.map(u => moves.get(u)?.key ?? u))));
   }
 
   private static readMoves(value: unknown, formerNames: ReadonlyMap<string, string>): ReadonlyMap<string, DocumentTab> {

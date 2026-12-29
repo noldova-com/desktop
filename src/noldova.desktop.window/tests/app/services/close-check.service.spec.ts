@@ -13,6 +13,7 @@ import { TestBed } from "@angular/core/testing";
 
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
+import type { Tab } from "../../../src/app/models/layout/tab";
 import { CloseNotice } from "../../../src/app/models/close-notice";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import type { LayoutService } from "../../../src/app/services/layout.service";
@@ -419,5 +420,95 @@ describe("CloseCheckService", () => {
     expect([whileAsking, beforeTen, atTen?.title]).toEqual([null, null, "Plan is taking a while to close"]);
     expect(await canClose).toBe(true);
     expect(service.notice()).toBeNull();
+  });
+
+  it("closes tabs together once every close check allows it, telling so just before, and closes none when one refuses", async () => {
+    const asked: string[] = [];
+    const told: (readonly string[])[] = [];
+    let canClose = false;
+    service.register("notes.note", t => {
+      asked.push(t);
+      return Promise.resolve(t === "plan" || canClose);
+    });
+    const closing = (tabs: readonly Tab[]): void => {
+      told.push(tabs.map(t => t.key));
+      expect(openTabs()).toEqual([plan.key, todo.key, settings.key]);
+    };
+
+    await service.closeTogetherAsync([plan, todo, settings], closing);
+    const refused = [openTabs(), [...told], [...asked]];
+    canClose = true;
+    await service.closeTogetherAsync([plan, todo, settings], closing);
+
+    expect(refused).toEqual([[plan.key, todo.key, settings.key], [], ["plan", "todo"]]);
+    expect([openTabs(), told]).toEqual([[], [[plan.key, todo.key, settings.key]]]);
+  });
+
+  it("leaves a tab that closed while the others were asked out of the ones it closes together", async () => {
+    service.register("notes.note", () => {
+      layout.close(plan);
+      return Promise.resolve(true);
+    });
+    const told: (readonly string[])[] = [];
+    await service.closeTogetherAsync([plan, todo], t => told.push(t.map(u => u.key)));
+
+    expect([openTabs(), told]).toEqual([[settings.key], [[todo.key]]]);
+  });
+
+  it("tells of tabs closed together once when two closings overlap, and of none when they all closed meanwhile", async () => {
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+    const told: (readonly string[])[] = [];
+    const tell = (tabs: readonly Tab[]): void => {
+      told.push(tabs.map(t => t.key));
+    };
+
+    const both = [service.closeTogetherAsync([plan, settings], tell), service.closeTogetherAsync([plan, settings], tell)];
+    questions.answer("plan", true);
+    await Promise.all(both);
+    const third = service.closeTogetherAsync([todo], tell);
+    layout.closeTabs([todo]);
+    questions.answer("todo", true);
+    await third;
+
+    expect([openTabs(), told, questions.asked]).toEqual([[], [[plan.key, settings.key]], ["plan", "todo"]]);
+  });
+
+  it.each([true, false])("waits for a tab's running question before it closes tabs together, and goes by its answer: %s", async canClose => {
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+    let told = 0;
+
+    service.close([plan], done);
+    const closing = service.closeTogetherAsync([plan, settings], () => told++);
+    questions.answer("plan", canClose);
+    await closing;
+
+    expect([openTabs(), told, questions.asked]).toEqual(canClose ? [[todo.key], 1, ["plan"]] : [[plan.key, todo.key, settings.key], 0, ["plan"]]);
+  });
+
+  it("closes no tab together when one that agreed refuses when it is asked again, or closed and opened again, while the others are asked", async () => {
+    for (const isReopened of [false, true]) {
+      const questions = new CloseQuestionsFixture();
+      const withdraw = service.register("notes.note", t => questions.askAsync(t));
+      let told = 0;
+
+      const closing = service.closeTogetherAsync([plan, todo], () => told++);
+      questions.answer("plan", true);
+      await vi.waitFor(() => expect(questions.asked).toEqual(["plan", "todo"]));
+      if (isReopened) {
+        layout.closeTabs([plan]);
+        layout.openDocument(new DocumentTab("notes.note", "plan"));
+      }
+      else {
+        service.close([plan], done);
+        questions.answer("plan", false);
+      }
+      questions.answer("todo", true);
+      await closing;
+      withdraw();
+
+      expect([openTabs().toSorted(), told]).toEqual([[plan.key, todo.key, settings.key].toSorted(), 0]);
+    }
   });
 });

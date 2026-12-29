@@ -1,0 +1,49 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="nol-tab-set-head" tabindex="-1" [attr.data-tab-set]="set().id" [class.nol-tab-set-head-icon]="isIconsOnly()" [style.--nol-tab-set-color]="resources.tabSetColors[set().color]"
+  #card="nolPopoverTrigger" [nolPopoverTrigger]="cardTemplate" [nolPopoverSide]="side()" [nolPopoverAlignment]="start" (opened)="focusName()" (focus)="button.focus()"
+  (contextmenu)="showCard($event, card)">
+  <button #button type="button" class="nol-tab-set-button" tabindex="-1" [attr.aria-expanded]="!set().isFolded" [attr.aria-label]="set().spokenTitle"
+    [nolTooltip]="set().title" [nolTooltipSide]="tooltipSide()" [nolTooltipTruncated]="!isIconsOnly()" (click)="toggle($event)" (keydown.f2)="showCard($event, card)">
+    <span class="nol-tab-set-fold material-symbols-rounded" aria-hidden="true">{{ set().isFolded ? resources.foldedTabSetGlyph : resources.openTabSetGlyph }}</span>
+    <span class="nol-tab-set-dot" aria-hidden="true"></span>
+    <span class="nol-tab-set-name" data-truncates>{{ set().title }}</span>
+    @if (set().isFolded && set().isNamed) {
+      <span class="nol-tab-set-count" aria-hidden="true">{{ set().keys.length }}</span>
+    }
+  </button>
+</div>
+<ng-template #cardTemplate>
+  <div nolPopover class="nol-tab-set-card" [label]="resources.tabSetCardLabel">
+    <input nol-text-field #name type="text" class="nol-tab-set-field" spellcheck="false" [attr.aria-label]="resources.tabSetNameLabel" [placeholder]="resources.tabSetNameLabel" [value]="set().name"
+      (input)="rename($event)" (keydown.enter)="$event.preventDefault(); card.close()" />
+    <div class="nol-tab-set-colors" role="radiogroup" [attr.aria-label]="resources.tabSetColorLabel" (keydown)="stepColor($event)">
+      @for (color of colors; track color) {
+        <button type="button" role="radio" class="nol-tab-set-color" [style.--nol-tab-set-color]="resources.tabSetColors[color]" [attr.aria-checked]="set().color === color" [attr.data-color]="color"
+          [attr.aria-label]="resources.tabSetColorNames[color]" [nolTooltip]="resources.tabSetColorNames[color]" [attr.tabindex]="set().color === color ? 0 : -1" (click)="sets.recolor(set(), color)"></button>
+      }
+    </div>
+    <div class="nol-tab-set-rows">
+      @for (row of rows(); track row.command) {
+        <button type="button" class="nol-tab-set-row" [attr.data-command]="row.command" [attr.aria-disabled]="row.isEnabled ? null : resources.trueValue"
+          (click)="run(row, card)">
+          <span class="material-symbols-rounded" aria-hidden="true">{{ row.icon ?? resources.tabRowCommandGlyph }}</span>{{ row.title }}</button>
+      }
+      <button type="button" class="nol-tab-set-row" data-action="ungroup" (click)="card.close(); sets.ungroup(set())">
+        <span class="material-symbols-rounded" aria-hidden="true">{{ resources.ungroupGlyph }}</span>{{ resources.ungroupLabel }}</button>
+      @let kept = sets.countKept(set());
+      <button type="button" class="nol-tab-set-row" data-action="close" (click)="card.close(); sets.close(set(), true)">
+        <span class="material-symbols-rounded" aria-hidden="true">{{ resources.closeGlyph }}</span>{{ resources.formatCloseTabSet(set().keys.length, kept) }}</button>
+      @if (kept > 0) {
+        <button type="button" class="nol-tab-set-row" data-action="delete" (click)="card.close(); sets.close(set(), false)">
+          <span class="material-symbols-rounded" aria-hidden="true">{{ resources.deleteTabSetGlyph }}</span>{{ resources.deleteTabSetLabel }}</button>
+      }
+    </div>
+  </div>
+</ng-template>

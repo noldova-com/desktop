@@ -1082,6 +1082,19 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async letsAModulePlaceItsGroupInTheCardOfAGroupOfTabs(): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes"] } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { commands: ["notes.add"] } }),
+      "src/modules/notes/menus.json": JSON.stringify({ places: [], groups: [{ name: "notes.g", place: "desktop.tabSet", items: [{ command: "notes.add" }] }] })
+    });
+
+    const [notes] = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual("desktop.tabSet", notes?.menus.groups.map(t => t.place).join(", "));
+  }
+
+  @TestMethod
   public async letsAModulePlaceItsGroupNextToOneOfNoldovaDesktopsInTheSamePlaceOnly(): Promise<void> {
     const createAsync = (place: string): Promise<SourceTreeFixture> => SourceTreeFixture.createAsync({
       "package.json": JSON.stringify({ desktop: { modules: ["notes"] } }),
