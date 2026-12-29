@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Dirent } from "node:fs";
 import { cp, mkdir, readdir, readFile, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -111,6 +112,7 @@ export class BundleTests {
       }
       await mkdir(path.join(app.path, "node_modules/round"));
       await symlink(path.join(app.path, "node_modules"), path.join(app.path, "node_modules/round/node_modules"), "junction");
+      Assert.areEqual(2, [...(await BundleTests.readFolderAsync(app.path)).matchAll(/round/gu)].length);
       const bundled = "Bundled @noldova/up: 2 code files are now 1.\n";
 
       if (unbundledPackages.length > 0) {
@@ -290,9 +292,15 @@ export class BundleTests {
   }
 
   private static async readFolderAsync(folder: string): Promise<string> {
-    const entries = (await readdir(folder, { recursive: true, withFileTypes: true })).map(t => ({ entry: t, place: path.join(t.parentPath, t.name) }));
+    const entries = (await BundleTests.listEntriesAsync(folder)).map(t => ({ entry: t, place: path.join(t.parentPath, t.name) }));
     return JSON.stringify((await Promise.all(entries.map(async ({ entry, place }) => [path.relative(folder, place),
       entry.isFile() ? await readFile(place, "utf8") : entry.isSymbolicLink() ? await readlink(place) : "folder"].join(": ")))).sort());
+  }
+
+  private static async listEntriesAsync(folder: string): Promise<readonly Dirent[]> {
+    const entries = await readdir(folder, { withFileTypes: true });
+    const inner = await Promise.all(entries.filter(t => t.isDirectory()).map(t => BundleTests.listEntriesAsync(path.join(folder, t.name))));
+    return [...entries, ...inner.flat()];
   }
 
   private static async runAsync(folder: string, commandArguments: readonly string[] = [], platform: string = "linux"): Promise<string> {
