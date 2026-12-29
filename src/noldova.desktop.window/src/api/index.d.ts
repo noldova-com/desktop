@@ -1743,7 +1743,8 @@ export interface IWebViewHandle {
 
   /**
    * Sets the view's zoom, held between 0.25 and 5, and reports it in a `Zoom`
-   * event when it changes; `setZoomAsync(1)` resets it.
+   * event when it changes; `setZoomAsync(1)` resets it. Setting it to 1, or to the usual
+   * zoom given with `setZoomsAsync`, also takes a page that two fingers magnified back to its normal size.
    *
    * @param factor The zoom as a factor above 0, 1 for 100%.
    *

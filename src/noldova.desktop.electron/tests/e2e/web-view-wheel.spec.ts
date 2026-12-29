@@ -107,11 +107,11 @@ function scrollAsync(mainProcess: MainProcessFixture, sizes: readonly number[], 
   }, [sizes, modifiers, x, isWheel] as const);
 }
 
-function resetByKeyAsync(mainProcess: MainProcessFixture): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }) => {
+function resetByKeyAsync(mainProcess: MainProcessFixture, key: string = "0"): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, keyCode) => {
     const [shown] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    shown?.sendInputEvent({ type: "keyDown", keyCode: "0", modifiers: ["meta"] });
-  });
+    shown?.sendInputEvent({ type: "keyDown", keyCode, modifiers: ["meta"] });
+  }, key);
 }
 
 function runByPersonAsync(mainProcess: MainProcessFixture, script: string): Promise<void> {
@@ -313,6 +313,18 @@ test.describe("a page that zooms by the wheel", () => {
     await resetByKeyAsync(mainProcess);
     await expectZoomAsync(mainProcess, "1");
     await expect.poll(async () => (await readViewAsync(mainProcess)).scale).toBe(1);
+  });
+
+  test("takes a magnified page back to its normal size with a key of the module's own that sets the zoom to 100%", async ({ mainProcess, server }) => {
+    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+    await openAsync(mainProcess, server);
+    await pinchAsync(mainProcess, 2);
+    await expectScaleAsync(mainProcess, 2, "the page is magnified");
+    await endScrollAsync(mainProcess);
+
+    await resetByKeyAsync(mainProcess, "F8");
+
+    await expectScaleAsync(mainProcess, 1, "the module's key brings it back");
   });
 
   for (const { way, script, before, after, kept } of [

@@ -1550,12 +1550,18 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   public stepZoom(direction: number): number {
     const steps = Resources.webViewZoomSteps;
-    return this.setZoom(direction > 0
+    return this.changeZoom(direction > 0
       ? steps.find(t => t > this.zoomFactor) ?? Resources.webViewZoomMaximum
       : steps.findLast(t => t < this.zoomFactor) ?? Resources.webViewZoomMinimum);
   }
 
   public setZoom(factor: number): number {
+    if (this.magnify.scale !== 1 && (factor === 1 || factor === this.zooms.usual))
+      this.magnify.reset(this.guest);
+    return this.changeZoom(factor);
+  }
+
+  private changeZoom(factor: number): number {
     const target = Math.min(Math.max(factor, Resources.webViewZoomMinimum), Resources.webViewZoomMaximum);
     if (this.isCrashed || target === this.zoomFactor)
       return this.zoomFactor;
@@ -2409,7 +2415,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return;
     event.preventDefault();
     if (step === 0) {
-      this.setZoom(this.zooms.usual);
+      this.changeZoom(this.zooms.usual);
       this.magnify.reset(this.guest);
     }
     else

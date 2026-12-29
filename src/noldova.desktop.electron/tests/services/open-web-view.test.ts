@@ -5214,6 +5214,37 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(1, true, "2,1", 1)
+  @TestData(1.25, true, "2,1", 1.25)
+  @TestData(1.5, true, "2", 1.5)
+  @TestData(1, false, "", 1)
+  public async takesAMagnifiedPageBackToItsNormalSizeWhenItsModuleSetsTheZoomToNormal(factor: number, isMagnified: boolean, scales: string, zoom: number): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    const { contents, open } = harness;
+    open.useZooms(new WebViewZooms(1.25));
+    open.setZoom(2);
+    if (isMagnified)
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -50 * Math.LN2, scale: 1, x: 60, y: 40, isNew: true, isInner: false }) });
+
+    open.setZoom(factor);
+
+    const sent = contents.debugger.sent.filter(t => t.method === "Emulation.setPageScaleFactor").map(t => String(Reflect.get(t.params, "pageScaleFactor")));
+    Assert.areEqual(`${scales}|${zoom}`, `${sent.join(",")}|${open.zoom}`);
+  }
+
+  @TestMethod
+  public async keepsAPageMagnifiedWhenItsZoomStepsToNormal(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    const { contents, open } = harness;
+    open.setZoom(1.1);
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2 / 1.1, scale: 1, x: 60, y: 40, isNew: true, isInner: false }) });
+
+    const zoom = open.stepZoom(-1);
+
+    Assert.areEqual("1|1", `${zoom}|${contents.debugger.sent.filter(t => t.method === "Emulation.setPageScaleFactor").length}`);
+  }
+
+  @TestMethod
   public async magnifiesAroundThePlaceOfAPinchInAFrameWhereThePageShowsIt(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
     await OpenWebViewTests.showFramesAsync(harness);
