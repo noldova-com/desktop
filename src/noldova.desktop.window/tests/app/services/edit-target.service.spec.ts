@@ -428,6 +428,27 @@ describe("EditTargetService", () => {
     expect([...targets, edits.pasteTarget()]).toEqual([null, field, field, null, null, page.find(".guest", HTMLElement), null, null]);
   });
 
+  it("sends a paste to the focused field as it can be written to now, though that changed while it had the focus", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    const text = page.host.appendChild(document.createElement("div"));
+    text.tabIndex = 0;
+    const targets: (HTMLElement | null)[] = [];
+    for (const [element, set] of [
+      [field, (t: boolean) => field.readOnly = !t],
+      [text, (t: boolean) => text.contentEditable = String(t)]
+    ] as const) {
+      set(false);
+      element.focus();
+      for (const isWritable of [false, true, false, true]) {
+        set(isWritable);
+        targets.push(edits.pasteTarget());
+      }
+    }
+
+    expect(targets).toEqual([null, field, null, field, null, text, null, text]);
+  });
+
   it("holds the field with its selection as it is now, or as it was when a menu took the focus, and nothing without a field", async () => {
     const edits = TestBed.inject(EditTargetService);
     const field = page.find(".field", HTMLInputElement);
@@ -439,9 +460,9 @@ describe("EditTargetService", () => {
       field.setSelectionRange(0, end);
       if (isInMenu)
         overlay.focus();
-      const held = edits.holdTarget();
+      const held = DomFixture.present(edits.holdTarget());
       field.setSelectionRange(1, 1);
-      places.push([await edits.restoreAsync(held), field.selectionStart, field.selectionEnd]);
+      places.push([await edits.runInFieldAsync(held, () => Promise.resolve(true)), field.selectionStart, field.selectionEnd]);
     }
 
     expect([none, places]).toEqual([null, [[true, 0, 3], [true, 0, 7]]]);

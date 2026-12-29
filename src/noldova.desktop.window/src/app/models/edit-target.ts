@@ -16,7 +16,6 @@ export class EditTarget {
 
   public readonly element: HTMLElement;
   public readonly hasSelection: boolean;
-  public readonly isWritable: boolean;
 
   private constructor(element: HTMLElement, start: number | null, end: number | null, direction: "forward" | "backward" | "none", range: Range | null) {
     this.element = element;
@@ -25,7 +24,10 @@ export class EditTarget {
     this.direction = direction;
     this.range = range;
     this.hasSelection = EditTarget.isTextField(element) ? Object.isNull(start) || start !== end : !Object.isNull(range) && !range.collapsed;
-    this.isWritable = EditTarget.isTextField(element) ? !element.readOnly && !element.disabled : true;
+  }
+
+  public get isWritable(): boolean {
+    return EditTarget.isTextField(this.element) ? !this.element.readOnly && !this.element.disabled : this.element.isContentEditable;
   }
 
   public static isEditable(element: HTMLElement): boolean {

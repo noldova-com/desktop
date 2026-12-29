@@ -2944,6 +2944,35 @@ describe("WindowPartHostService", () => {
       expect(answers).toEqual([[null, ["Paste"]], true, [paste, []], false]);
     });
 
+    it("reaches the bridge only with its own field focused and writable, though a change of either was queued as it asked", async () => {
+      const other = DomFixture.present(field.parentElement).appendChild(document.createElement("input"));
+      const seen: (Element | null)[] = [];
+      vi.spyOn(bridge, "edit").mockImplementation(() => {
+        seen.push(document.activeElement);
+        return Promise.resolve(true);
+      });
+      const answers: unknown[] = [];
+      for (const change of [() => other.focus(), () => field.readOnly = true]) {
+        await userEvent.click(buttonOf("notes"));
+        field.focus();
+        const pasted = pasteAsync();
+        queueMicrotask(change);
+        answers.push(await pasted, document.activeElement === field);
+      }
+
+      expect([answers, seen]).toEqual([[[null, []], true, [paste, []], true], [field]]);
+    });
+
+    it("is refused while its focused field is locked, and the press stays for the moment the field can be written to", async () => {
+      await userEvent.click(buttonOf("notes"));
+      field.focus();
+      field.readOnly = true;
+      const locked = await pasteAsync();
+      field.readOnly = false;
+
+      expect([locked, await pasteAsync()]).toEqual([[paste, []], [null, ["Paste"]]]);
+    });
+
     it("goes where the caret or the selection is as it asks, moved since the field got the focus, in a field and in editable rich text", async () => {
       const rich = DomFixture.present(buttonOf("notes").parentElement).appendChild(document.createElement("div"));
       rich.contentEditable = "true";

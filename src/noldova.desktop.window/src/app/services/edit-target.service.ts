@@ -52,6 +52,8 @@ export class EditTargetService {
     if (!this.document.hasFocus() && this.document.activeElement !== this.focusedElement())
       this.follow(this.document.activeElement);
     const element = this.focusedElement();
+    if (!Object.isNull(element) && EditTarget.isEditable(element) && element !== this.targetValue()?.element)
+      this.follow(element);
     if (Object.isNull(element) || !element.isConnected)
       return null;
     return element.localName === Resources.webViewElement || element === this.targetValue()?.element && this.canRun(EditAction.Paste) ? element : null;
@@ -112,12 +114,15 @@ export class EditTargetService {
     }
   }
 
-  public async restoreAsync(held: EditTarget | null = null): Promise<boolean> {
+  public async restoreAsync(): Promise<boolean> {
     await Promise.resolve();
-    const target = held ?? this.targetValue();
-    if (Object.isNull(target) || !target.element.isConnected || !target.restore(this.document))
-      return false;
-    return Object.isNull(held) || EditTarget.isEditable(held.element) && EditTarget.capture(held.element, this.document).isWritable;
+    const target = this.targetValue();
+    return !Object.isNull(target) && target.element.isConnected && target.restore(this.document);
+  }
+
+  public async runInFieldAsync(field: EditTarget, runAsync: () => Promise<boolean>): Promise<boolean> {
+    await new Promise(resolve => setTimeout(resolve));
+    return field.element.isConnected && field.restore(this.document) && field.isWritable && await runAsync();
   }
 
   private follow(element: EventTarget | null): void {
