@@ -87,7 +87,18 @@ describe("WindowPartContext", () => {
     second.dismiss();
 
     expect([first.id, second.id]).toEqual(["1", "2"]);
-    expect(host.calls).toEqual(["post Saved", "post Saved again", "dismiss 1", "dismiss 2", "refresh"]);
+    expect(host.calls).toEqual(["post Saved", "post Saved again", "dismiss 1 1", "dismiss 2 2", "refresh"]);
+  });
+
+  it("dismisses the post each handle came from, also once a later one of the same kind and key has its id", async () => {
+    const draft = (title: string): NotificationPost => new NotificationPost(QualifiedName.parse("notes.saved"), "draft", title, null, NotificationSeverity.Info, null, [], null);
+    const first = await context.postNotificationAsync(draft("Saved"));
+    const second = await context.postNotificationAsync(draft("Saved again"));
+    first.dismiss();
+    context.withdraw();
+
+    expect([first.id, second.id]).toEqual(["draft", "draft"]);
+    expect(host.calls).toEqual(["post Saved", "post Saved again", "dismiss draft 1", "dismiss draft 2", "refresh"]);
   });
 
   it("keeps its save steps in order until it removes one or is withdrawn, and removing a step twice changes nothing", () => {
@@ -1931,7 +1942,7 @@ describe("WindowPartContext", () => {
     const handle = await posting;
     handle.dismiss();
 
-    expect([handle.id, host.calls]).toEqual(["1", ["post Saved", "refresh", "dismiss 1"]]);
+    expect([handle.id, host.calls]).toEqual(["1", ["post Saved", "refresh", "dismiss 1 1"]]);
   });
 
   it("shows its declared notifications for the moment, and closes each once: by its function or when withdrawn", () => {

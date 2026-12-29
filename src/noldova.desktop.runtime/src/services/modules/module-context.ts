@@ -331,7 +331,8 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
         return false;
       }, () => undefined);
     const id = this.notifications.post(post);
-    return new NotificationHandle(id, t => this.updateNotification(id, t), () => this.notifications.dismiss(id));
+    const sequence = this.notifications.sequence;
+    return new NotificationHandle(id, t => this.updateNotification(id, t, sequence), () => this.notifications.dismiss(id, sequence));
   }
 
   public publishService(name: string, service: object): void {
@@ -418,9 +419,9 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     }, () => undefined);
   }
 
-  private updateNotification(id: string, post: NotificationPost): boolean {
+  private updateNotification(id: string, post: NotificationPost, sequence: number): boolean {
     this.notificationPolicy.requireDeclared(this.declaration, post);
-    return this.notifications.update(id, post);
+    return this.notifications.update(id, post, sequence);
   }
 
   private requireContributed(kind: string, name: string): QualifiedName {

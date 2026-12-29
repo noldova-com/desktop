@@ -24,7 +24,8 @@ export class ShownNotificationsFixture {
   public readonly postNotification: IRuntimePartContext["postNotification"] = post => {
     this.policy.requireDeclared(this.declaration, post);
     const id = this.center.post(post);
-    return new NotificationHandle(id, t => this.update(id, t), () => this.center.dismiss(id));
+    const sequence = this.center.sequence;
+    return new NotificationHandle(id, t => this.update(id, t, sequence), () => this.center.dismiss(id, sequence));
   };
 
   public constructor(declaration: ModuleDeclaration) {
@@ -36,8 +37,8 @@ export class ShownNotificationsFixture {
     return this.center.list.notifications.map(t => t.post);
   }
 
-  private update(id: string, post: NotificationPost): boolean {
+  private update(id: string, post: NotificationPost, sequence: number): boolean {
     this.policy.requireDeclared(this.declaration, post);
-    return this.center.update(id, post);
+    return this.center.update(id, post, sequence);
   }
 }

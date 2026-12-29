@@ -83,6 +83,7 @@ export class Resources {
   public static readonly secondaryButton: number = 2;
   public static readonly escapeKey: string = "Escape";
   public static readonly enterKey: string = "Enter";
+  public static readonly spaceKey: string = " ";
   public static readonly searchRowSelector: string = "[role=option]";
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly webViewPressField: string = "press";

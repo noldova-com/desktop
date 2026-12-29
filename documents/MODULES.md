@@ -622,6 +622,8 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
 - A part posts a notification of one of its kinds through its context and gets a handle that dismisses it; a runtime part's handle also updates it.
   A notification has a title, optional text, a severity, an optional command that opening it runs, up to two actions and optional progress; its commands are its module's own or a dependency's.
 - Posting the same kind and key again replaces the earlier notification, which returns to the top unread; an update through a runtime part's handle keeps its place, its time and whether it was read.
+  The earlier post's handle then changes and dismisses nothing: the notification belongs to the later post's handle, in whichever window or part that was posted.
+  When a notification changes while the person holds one of its buttons, letting go runs nothing unless the button still means the same.
 - A window part can also show a notification only for the moment, such as an offer to undo, with `showMomentaryNotification`: its window alone shows it, for a few seconds, and it never reaches the runtime, so the list, the unread count, the tray and the operating system don't know it.
   It must not be the only way to what it offers, since the person can miss it.
 - When a module's runtime part deactivates, its notifications are dismissed, and so are those a window part posted or shows when it is withdrawn.
