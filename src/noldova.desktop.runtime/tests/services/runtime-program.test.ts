@@ -189,6 +189,54 @@ export class RuntimeProgramTests {
     });
   }
 
+  @TestMethod
+  public async goesOnWhenNobodyReadsItsOutputAnyMore(): Promise<void> {
+    await using copy = await RuntimeCopyFixture.createAsync();
+    await copy.addModuleAsync("notes", [
+      "import { mkdirSync, writeFileSync } from \"node:fs\";",
+      "import { setImmediate as turn } from \"node:timers/promises\";",
+      "const writeAsync = output => new Promise(resolve => output.write(\"A line nobody reads.\\n\", error => resolve(error ? \"failed\" : \"done\")));",
+      "const laterAsync = async output => {",
+      "  const alone = await writeAsync(output);",
+      "  output.cork();",
+      "  const together = [writeAsync(output), writeAsync(output)];",
+      "  output.uncork();",
+      "  return [alone, ...await Promise.all(together)].join();",
+      "};",
+      "const failAsync = async output => { while (await writeAsync(output) === \"done\") await turn(); await turn(); return await laterAsync(output); };",
+      "export class RuntimePart {",
+      "  async activateAsync(context) {",
+      "    const outcomes = [await failAsync(process.stdout), await failAsync(process.stderr)];",
+      "    mkdirSync(context.moduleFolder, { recursive: true });",
+      "    writeFileSync(`${context.moduleFolder}/outcomes`, outcomes.join(\",\"));",
+      "  }",
+      "  async deactivateAsync() {}",
+      "}"
+    ].join("\n"));
+
+    await RuntimeProgramTests.runAsync(async fixture => {
+      const child = spawn(process.execPath, [copy.entryPath, ...RuntimeProgramTests.argumentsOf(fixture)], {
+        env: CoverageEnvironmentFixture.forChild(process.env),
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true
+      });
+      const closed = once(child, "close");
+      child.stdout.destroy();
+      child.stderr.destroy();
+      try {
+        await RuntimeProgramTests.withinAsync(closed, RuntimeProgramTests.STOP_LIMIT, "The runtime did not stop");
+        const outcomes = await readFile(path.join(fixture.dataDirectory.root, "modules", "notes", "outcomes"), "utf8");
+
+        Assert.areEqual("done,done,done,done,done,done", outcomes);
+        Assert.isFalse((await RuntimeProgramTests.readLogAsync(fixture)).includes("EPIPE"));
+      }
+      finally {
+        child.kill("SIGKILL");
+        await closed;
+      }
+    });
+  }
+
   private static async verifyStillStoppingAsync(fixture: RuntimeHostFixture): Promise<void> {
     const log = await RuntimeProgramTests.readLogAsync(fixture);
     Assert.isTrue(/The module notes \S+ is still stopping after 5000 ms, and the runtime waits for it\.\r?\n$/u.test(log), log);
@@ -222,8 +270,12 @@ export class RuntimeProgramTests {
     Assert.areEqual(process.platform === "win32" ? 1 : null, code);
   }
 
+  private static argumentsOf(fixture: RuntimeHostFixture): readonly string[] {
+    return ["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"];
+  }
+
   private static start(program: readonly string[], fixture: RuntimeHostFixture): ChildProcessByStdio<null, null, Readable> {
-    return spawn(process.execPath, [...program, "--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"], {
+    return spawn(process.execPath, [...program, ...RuntimeProgramTests.argumentsOf(fixture)], {
       env: CoverageEnvironmentFixture.forChild(process.env),
       stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true

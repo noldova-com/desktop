@@ -232,7 +232,6 @@ export class RuntimeEntryTests {
       Assert.isNull(endedWith, `the runtime ended before it started: ${RuntimeEntryTests.read(error)}`);
 
       error.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
-      Assert.throws(() => error.emit("error", new TypeError("A bug in a write.")), TypeError);
       signals.emit("SIGTERM");
 
       Assert.areEqual(0, await running);

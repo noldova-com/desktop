@@ -23,7 +23,7 @@ import { AppImageUpdater, DebUpdater, MacUpdater, NsisUpdater } from "electron-u
 
 import "@noldova/context.core";
 import {
-  AppImageSource, ChildProcessStarter, FolderProtectorFactory, type Installation, ModuleDeclarationReader, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeLauncher,
+  AppImageSource, ChildProcessStarter, FolderProtectorFactory, type Installation, ModuleDeclarationReader, OutputGuard, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeLauncher,
   SystemCommand, WindowsElevation, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
@@ -64,6 +64,9 @@ import { SquirrelHandoff } from "./services/squirrel-handoff.js";
 import { TerminalRelaunch } from "./services/terminal-relaunch.js";
 import { UpdateCheckLock } from "./services/update-check-lock.js";
 import { UtilityProcessStarter } from "./services/utility-process-starter.js";
+
+OutputGuard.protect(process.stdout);
+OutputGuard.protect(process.stderr);
 
 if (process.platform === Resources.macPlatform)
   systemPreferences.registerDefaults(Resources.macWindowRestorationDefaults);

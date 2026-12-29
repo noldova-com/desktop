@@ -2933,6 +2933,27 @@ export declare class LogText {
 }
 
 /**
+ * Keeps a process going when nobody reads its standard output or standard error any more, as when the terminal or the
+ * script that started it has ended.
+ */
+export declare class OutputGuard {
+  /**
+   * Protects an output from its first failed write on: a failed write is no uncaught error, and after the first one
+   * nothing more is written to the output, while each later write succeeds and its text is dropped.
+   *
+   * @param output The output, such as `process.stderr`.
+   * @example
+   * ```ts
+   * import { OutputGuard } from "@noldova/desktop.runtime";
+   *
+   * OutputGuard.protect(process.stdout);
+   * OutputGuard.protect(process.stderr);
+   * ```
+   */
+  public static protect(output: Writable): void;
+}
+
+/**
  * Bounds a process's standard error when it is one of the given files: once the file passes its size limit, its last limit's worth of bytes
  * becomes the previous file, redacted and replacing it, and the file is emptied, so later writes start it again. It is checked on a timer
  * that keeps no process running, so between checks the file can pass its limit by what is written in one interval, and what is

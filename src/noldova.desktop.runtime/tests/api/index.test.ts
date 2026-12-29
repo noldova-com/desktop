@@ -115,6 +115,7 @@ export class RuntimeApiTests {
       "LogFile",
       "LogFileClosedException",
       "LogText",
+      "OutputGuard",
       "MethodFailureException",
       "MethodRegistry",
       "Migration",
