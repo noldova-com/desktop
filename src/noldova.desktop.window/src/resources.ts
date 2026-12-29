@@ -74,7 +74,6 @@ export class Resources {
   public static readonly edgeSeparator: string = " ";
   public static readonly sharedEdgeTolerance: number = 0.01;
   public static readonly holeExtension: number = 1;
-  public static readonly zeroPixels: string = "0px";
   public static readonly layoutSaveDelay: number = 500;
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly changeEvent: string = "change";
@@ -1825,6 +1824,10 @@ export class Resources {
 
   public static formatSegmentEnd(end: number, tabsStart: number, following: number): string {
     return `max(100% - ${end}rem + ${tabsStart}px, ${following} * var(--nol-window-row-segment-minimum))`;
+  }
+
+  public static formatShare(part: number, count: number): string {
+    return `${100 * part / count}%`;
   }
 
   public static formatTabsMinimum(count: number): string {
