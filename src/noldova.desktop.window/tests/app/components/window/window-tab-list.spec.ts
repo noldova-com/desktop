@@ -376,6 +376,54 @@ describe("The document tabs of a window with browser-style tabs", () => {
       .toEqual([[note("note 0").key, note("note 1").key], [note("note 2").key]]);
   });
 
+  for (const isMixed of [false, true])
+    it(`shows the tabs of every group of a page split ${isMixed ? "both ways" : "in two, one below the other"}, side by side in the row, while another view covers them in a maximized panel, and shows the lower page once its tab is pressed`, async () => {
+      const opened = notes(4);
+      const stacked = opened.splitGroup(note("note 3"), opened.documents.id, PanelEdge.Bottom);
+      const split = isMixed ? stacked.splitGroup(note("note 2"), stacked.groupOf(note("note 0"))?.id ?? -1, PanelEdge.Right) : stacked;
+      await renderAsync(inPanel(split).openView(files, registry).activate(files).toggleMaximized(DockSide.Left));
+      const row = DomFixture.one(root, "nol-window-row").getBoundingClientRect();
+      const tabs = DomFixture.all(root, "nol-window-row nol-tab").filter(t => t.checkVisibility({ visibilityProperty: true }));
+      const places = tabs.map(t => t.getBoundingClientRect());
+      const lower = DomFixture.one(root, `nol-window-row nol-tab[data-tab-key="${note("note 3").key}"]`);
+      const place = lower.getBoundingClientRect();
+      const isPressable = lower.contains(document.elementFromPoint(place.left + place.width / 2, place.top + place.height / 2));
+      const segments = DomFixture.all(root, "nol-window-row .nol-window-row-segment").length;
+      lower.click();
+      await settleAsync();
+      const group = `nol-tab-group[data-group="${layout.layout().groupOf(note("note 3"))?.id ?? -1}"]`;
+
+      expect([segments, isPressable]).toEqual([isMixed ? 3 : 2, true]);
+      expect(tabs.map(t => t.dataset["tabKey"])).toEqual(["note 0", "note 1", "note 2", "note 3"].map(t => note(t).key));
+      for (const [index, t] of places.entries()) {
+        expect(t.width).toBeGreaterThan(0);
+        expect(t.left).toBeGreaterThanOrEqual((places[index - 1]?.right ?? row.left) - 0.5);
+        expect(t.right).toBeLessThanOrEqual(row.right + 0.5);
+      }
+      expect([layout.layout().maximizedSide, layout.layout().documents.active]).toEqual([null, note("note 3")]);
+      expect(DomFixture.all(root, `${group} [role=tablist] nol-tab`).map(t => t.dataset["tabKey"])).toEqual([note("note 3").key]);
+    });
+
+  for (const isClosed of [true, false])
+    it(`shows the pages and their tabs again when the person ${isClosed ? "closes the panel" : "chooses the top"} while its dock, which keeps another view, is maximized`, async () => {
+      const opened = notes(3);
+      await renderAsync(inPanel(opened.splitGroup(note("note 2"), opened.documents.id, PanelEdge.Bottom)).openView(files, registry).toggleMaximized(DockSide.Left));
+      vi.spyOn(TestBed.inject(SettingsService), "setAsync").mockImplementation((_, value) => {
+        choose(String(value));
+        return Promise.resolve();
+      });
+      const before = layout.layout().maximizedSide;
+      if (isClosed)
+        layout.close(ShellViews.tabsTab);
+      else
+        choose("Top");
+      await settleAsync();
+      const shown = DomFixture.all(root, "nol-tab").filter(t => t.checkVisibility({ visibilityProperty: true })).map(t => t.dataset["tabKey"]);
+
+      expect([before, layout.layout().maximizedSide, layout.layout().isOpen(files), layout.layout().isOpen(ShellViews.tabsTab)]).toEqual([DockSide.Left, null, true, false]);
+      expect(shown).toEqual(expect.arrayContaining(["note 0", "note 1", "note 2"].map(t => note(t).key)));
+    });
+
   it("moves the focus along the tabs of a lower page, which keep their own row, once another view covered the panel that listed them", async () => {
     const opened = notes(3);
     const split = opened.splitGroup(note("note 2"), opened.documents.id, PanelEdge.Bottom);

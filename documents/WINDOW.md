@@ -335,6 +335,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A folded panel shows the tabs as their images in the dock's strip, each with its title as its tooltip, below each other at a side and beside each other at the bottom.
   Closing the panel sets the setting back to `Top`; while the choice can't be kept, the panel opens again and the failure is logged.
   The tabs show in the window row again whenever the panel doesn't show them, such as while another view covers it in its dock, also in a maximized one, so they are never out of sight.
+  While that dock is maximized the row shows every group of a split page, a lower one too, each in an equal part of the row, and closing the panel or choosing `Top` ends the maximize.
 - While the panel shows the tabs and no toolbar stands below the window row, the window row is 2.5rem high and the panels and pages at the window's top reach into it, up to the window's edge.
   The header of a dock at the top stands in the row, beside the traffic lights, the app's name and icon, the menus and the window's controls, or below them where it would keep less than 11rem; its free part drags the window as the row does, and its tabs and buttons don't.
   A dock's icon strip at the top starts below those buttons, with its own ground above it.
