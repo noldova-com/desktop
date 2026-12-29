@@ -6,21 +6,34 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, type Signal, type TemplateRef, type WritableSignal, computed, inject, signal } from "@angular/core";
+import { ErrorHandler, Injectable, type Signal, type TemplateRef, type WritableSignal, computed, effect, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 
 import type { PanelEdge } from "../enums/panel-edge.js";
 import type { IProductTitleBar } from "../interfaces/i-product-title-bar.js";
+import type { DockSide } from "../enums/dock-side.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import type { Bounds } from "../models/layout/bounds.js";
+import { TabListPart } from "../models/layout/tab-list-part.js";
+import { ShellViews } from "../models/shell-views.js";
 import { WindowRowSegment } from "../models/window-row-segment.js";
 import { LayoutService } from "./layout.service.js";
+import { SettingsService } from "./settings.service.js";
+import { ToolbarService } from "./toolbar.service.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
 export class WindowRowTabsService {
   private readonly layout: LayoutService = inject(LayoutService);
+  private readonly settings: SettingsService = inject(SettingsService);
+  private readonly toolbars: ToolbarService = inject(ToolbarService);
+  private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly rowStartValue: WritableSignal<number> = signal(0);
+  private readonly rowEndValue: WritableSignal<number> = signal(0);
+  private readonly leadRem: WritableSignal<number> = signal(0);
+  private readonly trailRem: WritableSignal<number> = signal(0);
+  private readonly isLeaving: WritableSignal<boolean> = signal(false);
   private readonly bars: WritableSignal<ReadonlyMap<number, TemplateRef<unknown>>> = signal<ReadonlyMap<number, TemplateRef<unknown>>>(new Map());
 
   private readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
@@ -28,7 +41,24 @@ export class WindowRowTabsService {
   public readonly isEnabled: boolean = this.titleBar.documentTabs;
   public readonly isBrowserStyle: boolean = this.isEnabled && this.titleBar.tabStyle === Resources.browserTabStyle;
   public readonly hasPanelActions: boolean = this.titleBar.panelActions ?? true;
-  public readonly groupId: Signal<number | null> = computed(() => this.isEnabled ? this.layout.layout().firstDocuments.id : null);
+  public readonly rowStart: Signal<number> = this.rowStartValue.asReadonly();
+  public readonly rowEnd: Signal<number> = this.rowEndValue.asReadonly();
+  public readonly isPanel: Signal<boolean> = computed(() => this.isBrowserStyle && this.settings.values().get(Resources.tabsSideSetting) === Resources.tabsInPanel);
+  public readonly foldedSide: Signal<DockSide | null> = computed(() => {
+    const geometry = this.layout.geometry();
+    return this.isPanel() ? this.layout.layout().docks.find(t => t.root?.groups.some(u => u.has(ShellViews.tabsTab)) === true && geometry.isShown(t.side) && geometry.isCollapsed(t.side))?.side ?? null : null;
+  });
+  public readonly listSide: Signal<DockSide | null> = computed(() => this.foldedSide()
+    ?? (this.isPanel() ? this.layout.geometry().frames.find(t => !Object.isNull(t.side) && ShellViews.tabsTab.equals(t.group.active))?.side ?? null : null));
+  public readonly isListFolded: Signal<boolean> = computed(() => !Object.isNull(this.foldedSide()));
+  public readonly isRowShared: Signal<boolean> = computed(() => !Object.isNull(this.listSide()) && !this.toolbars.hasContent());
+  public readonly documentsStart: Signal<number> = computed(() => this.layout.geometry().middle.x);
+  public readonly documentsEnd: Signal<number> = computed(() => this.layout.geometry().width - this.layout.geometry().middle.right);
+  public readonly parts: Signal<readonly TabListPart[]> = computed(() => {
+    const geometry = this.layout.geometry();
+    return Object.isNull(this.listSide()) ? [] : TabListPart.of(geometry.frames.filter(t => Object.isNull(t.side) && t.group.isDocuments), geometry.area);
+  });
+  public readonly groupId: Signal<number | null> = computed(() => this.isEnabled && Object.isNull(this.listSide()) ? this.layout.layout().firstDocuments.id : null);
   public readonly segments: Signal<readonly WindowRowSegment[]> = computed(() => {
     const first = this.groupId();
     if (Object.isNull(first))
@@ -40,6 +70,51 @@ export class WindowRowTabsService {
       : frames.map((t, index) => new WindowRowSegment(t.group.id, index === 0 ? null : t.bounds.x, index === frames.length - 1 ? null : t.bounds.right));
   });
   public readonly firstEnd: Signal<number | null> = computed(() => this.segments().at(0)?.end ?? null);
+
+  public constructor() {
+    this.layout.onClosed(tabs => {
+      if (this.isPanel() && tabs.some(t => t.equals(ShellViews.tabsTab)))
+        this.leavePanelAsync().catch((error: unknown) => this.errors.handleError(error));
+    });
+    effect(() => {
+      if (!this.isBrowserStyle || !this.layout.isReady() || !this.layout.registry().hasView(ShellViews.tabs.name) || !this.settings.values().has(Resources.tabsSideSetting) || this.isLeaving())
+        return;
+      const isPanel = this.isPanel();
+      if (isPanel === this.layout.layout().isOpen(ShellViews.tabsTab))
+        return;
+      untracked(() => isPanel ? this.layout.openView(ShellViews.tabsTab) : this.layout.close(ShellViews.tabsTab));
+    });
+  }
+
+  public reserveRow(start: number, end: number, lead: number, trail: number): void {
+    this.rowStartValue.set(start);
+    this.rowEndValue.set(end);
+    this.leadRem.set(lead);
+    this.trailRem.set(trail);
+  }
+
+  public isAtWindowTop(bounds: Bounds): boolean {
+    return this.isRowShared() && bounds.y === 0;
+  }
+
+  public insetsOf(bounds: Bounds): { readonly left: number; readonly right: number } {
+    const inset = (length: number): number => length <= Resources.windowRowClearRem ? 0 : length;
+    return this.isAtWindowTop(bounds) ? { left: inset(this.leadRem() - bounds.x), right: inset(this.trailRem() - (this.layout.geometry().width - bounds.right)) } : { left: 0, right: 0 };
+  }
+
+  public hasHeaderRoom(bounds: Bounds): boolean {
+    const { left, right } = this.insetsOf(bounds);
+    return this.isAtWindowTop(bounds) && bounds.width - left - right >= Resources.dockHeaderMinimumRem;
+  }
+
+  public isTopTaken(bounds: Bounds): boolean {
+    const { left, right } = this.insetsOf(bounds);
+    return left > 0 || right > 0;
+  }
+
+  public titleOf(groupId: number): string | null {
+    return this.parts().find(t => t.group.id === groupId)?.title ?? null;
+  }
 
   public holds(groupId: number): boolean {
     return this.segments().some(t => t.groupId === groupId);
@@ -58,6 +133,24 @@ export class WindowRowTabsService {
   }
 
   public edgesOf(bounds: Bounds): readonly PanelEdge[] {
-    return this.isBrowserStyle ? bounds.sharedEdges(this.layout.geometry().area).filter(t => Resources.windowEdges.includes(t)) : [];
+    return this.isBrowserStyle ? bounds.sharedEdges(this.layout.geometry().area).filter(t => Resources.windowEdges.includes(t) || this.isAtWindowTop(bounds)) : [];
+  }
+
+  public dockEdgesOf(bounds: Bounds, side: DockSide | null): readonly PanelEdge[] {
+    if (!this.isBrowserStyle || !Object.isNull(side))
+      return [];
+    const { area, middle } = this.layout.geometry();
+    const windowEdges = bounds.sharedEdges(area);
+    return bounds.sharedEdges(middle).filter(t => Resources.windowEdges.includes(t) && !windowEdges.includes(t));
+  }
+
+  private async leavePanelAsync(): Promise<void> {
+    this.isLeaving.set(true);
+    try {
+      await this.settings.setAsync(Resources.tabsSideSetting, Resources.tabsOnTop);
+    }
+    finally {
+      this.isLeaving.set(false);
+    }
   }
 }

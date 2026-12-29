@@ -2163,6 +2163,7 @@ export class Resources {
   public static readonly popUpMaximumHeight: number = 900;
   public static readonly popUpUnknownOrigin: string = "Unknown site";
   public static readonly trafficLightPosition: Readonly<{ x: number; y: number }> = { x: 12, y: 9 };
+  public static readonly trafficLightHeight: number = 14;
   public static readonly willNavigateEvent: "will-navigate" = "will-navigate";
   public static readonly willRedirectEvent: "will-redirect" = "will-redirect";
   public static readonly willAttachWebviewEvent: "will-attach-webview" = "will-attach-webview";

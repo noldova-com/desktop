@@ -62,6 +62,7 @@ import { ViewType } from "../../../src/app/models/layout/view-type";
 import type { MenuItem } from "../../../src/app/models/menu-item";
 import type { NotificationHandle } from "../../../src/app/models/notification-handle";
 import { ShellDocuments } from "../../../src/app/models/shell-documents";
+import { ShellViews } from "../../../src/app/models/shell-views";
 import { StatusBarItemContribution } from "../../../src/app/models/status-bar-item-contribution";
 import { StatusBarItemState } from "../../../src/app/models/status-bar-item-state";
 import type { TopBarAction } from "../../../src/app/models/top-bar-action";
@@ -3962,5 +3963,27 @@ describe("WindowPartHostService", () => {
     expect(host.findFailure(new ViewTab("broken.list"))?.state).toBe(ModuleState.Failed);
     expect(TestBed.inject(ModuleStatusService).modules().map(t => `${t.id} ${t.state}`)).toEqual(["broken Failed", "clock Off", "radio Off"]);
     expect(host.failures().map(t => t.moduleId)).toEqual(["broken"]);
+  });
+
+  for (const [tabStyle, names] of [["browser", ["desktop.tabs", "notes.list"]], ["panel", ["notes.list"]]] as const)
+    it(`registers ${names.length > 1 ? "the shell's tabs as a view before the parts' views" : "only the parts' views"} in an app with tabs in the ${tabStyle} style`, async () => {
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle } }] });
+      const { host, layout } = start([source("notes", notesPart(log))], [status("notes")]);
+      await vi.waitFor(() => expect(host.generation()).toBe(1));
+
+      expect(layout.registry().views.map(t => t.name)).toEqual(names);
+      expect(host.findContribution(ShellViews.tabsTab)?.context).toBeNull();
+      expect(TestBed.inject(TabLabelService).of(ShellViews.tabsTab).title).toBe("Tabs");
+    });
+
+  it("marks the documents that draw the window's row in the registry", async () => {
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load, undefined, { drawsWindowRow: true }));
+      t.registerDocument(new DocumentContribution("notes.page", load));
+    });
+    const { layout } = start([source("notes", part, [], [], [], [], [], [], ["notes.note", "notes.page"])], [status("notes")]);
+    await vi.waitFor(() => expect(layout.registry().hasDocument("notes.page")).toBe(true));
+
+    expect([layout.registry().drawsWindowRow("notes.note"), layout.registry().drawsWindowRow("notes.page")]).toEqual([true, false]);
   });
 });

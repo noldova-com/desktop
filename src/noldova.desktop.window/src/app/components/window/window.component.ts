@@ -52,7 +52,8 @@ import { Resources } from "../../../resources.js";
   host: {
     "[class.nol-window-see-through]": "translucency.isTranslucent()",
     "[class.nol-window-faded]": "translucency.isFaded()",
-    "[class.nol-window-without-status-bar]": "!hasStatusBar"
+    "[class.nol-window-without-status-bar]": "!hasStatusBar",
+    "[class.nol-window-sharing-row]": "documentTabs.isRowShared()"
   }
 })
 export class WindowComponent {

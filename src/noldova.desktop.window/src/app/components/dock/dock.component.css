@@ -40,6 +40,31 @@
   border-bottom-right-radius: 0;
 }
 
+.nol-dock-strip[data-edges~="Top"] {
+  border-top-width: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.nol-dock-strip-below-row {
+  border-radius: 0;
+}
+
+.nol-dock-corner {
+  position: absolute;
+  top: calc(var(--nol-window-row-height) * -1);
+  height: var(--nol-window-row-height);
+  background-color: var(--nol-panel);
+}
+
+.nol-dock-corner-shell {
+  background-color: var(--nol-window);
+}
+
+:host-context(.nol-window-faded) .nol-dock-corner {
+  background-color: var(--nol-view-surface);
+}
+
 .nol-dock-strip-dragged {
   opacity: 0.5;
 }
@@ -68,4 +93,13 @@
 
 .nol-dock-sash {
   position: absolute;
+}
+
+.nol-dock-at-row {
+  margin-top: calc(var(--nol-window-row-height) * -1);
+}
+
+.nol-dock-at-row :is(button, nol-sash),
+.nol-dock-sash {
+  app-region: no-drag;
 }

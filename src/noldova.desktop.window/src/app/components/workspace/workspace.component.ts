@@ -14,6 +14,7 @@ import { AppearanceService } from "@noldova/ui.components.angular";
 import { DockSide } from "../../enums/dock-side.js";
 import type { ContributionMatch } from "../../models/contribution-match.js";
 import type { Bounds } from "../../models/layout/bounds.js";
+import { ShellViews } from "../../models/shell-views.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import { LayoutMetrics } from "../../models/layout/layout-metrics.js";
 import { LayoutService } from "../../services/layout.service.js";
@@ -132,7 +133,7 @@ export class WorkspaceComponent {
   }
 
   protected isEmptyDocuments(frame: GroupFrame): boolean {
-    return frame.group.isDocuments && this.generation() > 0 && this.layout.registry().views.length === 0;
+    return frame.group.isDocuments && this.generation() > 0 && this.layout.registry().views.every(t => t.name === ShellViews.tabs.name);
   }
 
   private measure(rootSize: number): LayoutMetrics {

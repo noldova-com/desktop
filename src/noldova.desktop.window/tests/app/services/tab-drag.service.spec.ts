@@ -87,7 +87,9 @@ describe("TabDragService", () => {
       "<span class=\"outside\"></span>",
       "<div data-drop-group=\"1\" data-drop-tabs><span class=\"vertical\" data-drop-before=\"1:0\" data-drop-after=\"1:1\" data-drop-axis=\"vertical\"></span>",
       "<span class=\"horizontal\" data-drop-before=\"2:0\" data-drop-after=\"2:1\" data-drop-axis=\"horizontal\"></span>",
-      "<span class=\"gone\" data-drop-before=\"9:0\" data-drop-after=\"9:1\" data-drop-axis=\"vertical\"></span></div>"
+      "<span class=\"gone\" data-drop-before=\"9:0\" data-drop-after=\"9:1\" data-drop-axis=\"vertical\"></span></div>",
+      "<div data-drop-group=\"0\" data-drop-tabs data-drop-axis=\"vertical\"><span class=\"listed-plan\" data-tab-index=\"0\"></span>",
+      "<span class=\"listed-todo\" data-tab-index=\"1\"></span><span class=\"below\"></span></div>"
     ].join(String.empty);
     document.body.append(root);
     for (const marker of root.querySelectorAll<HTMLElement>("[data-tab-index], [data-drop-before]")) {
@@ -200,6 +202,17 @@ describe("TabDragService", () => {
     }
 
     expect(targets).toEqual([new TabDropTarget(1, 1), new TabDropTarget(1, 0), new TabDropTarget(1, 2), new TabDropTarget(1, 1), new TabDropTarget(2, 1), new TabDropTarget(2, 0)]);
+  });
+
+  it("targets the place above or below a tab of a list, by the half of its height the pointer is in, and the end of the list below the tabs", () => {
+    start(LayoutFixture.plan, element("plan"));
+    const targets: unknown[] = [];
+    for (const point of [new PointerCase("listed-todo", 90, 5), new PointerCase("listed-todo", 10, 15), new PointerCase("listed-plan", 90, 5), new PointerCase("below", 1, 1)]) {
+      moveWithin(point.name, point.x, point.y);
+      targets.push(drag.target());
+    }
+
+    expect(targets).toEqual([new TabDropTarget(0, 1), new TabDropTarget(0, 2), new TabDropTarget(0, 0), new TabDropTarget(0, 2)]);
   });
 
   it("targets the place before or after a strip icon along the strip's axis, for a group that takes the tab", () => {

@@ -16,7 +16,7 @@ LICENSE file in the root directory of this source tree.
         <ng-container [ngTemplateOutlet]="groupActions" />
       </div>
     </div>
-  } @else if (!isInWindowRow()) {
+  } @else if (!isInWindowRow() && listSide() === null) {
     <ng-container [ngTemplateOutlet]="bar" />
   }
   <ng-template #bar>
@@ -47,17 +47,35 @@ LICENSE file in the root directory of this source tree.
       <div #thumb class="nol-tab-group-thumb" hidden aria-hidden="true" (pointerdown)="scroller()?.grab($event)" (pointermove)="scroller()?.drag($event)" (lostpointercapture)="scroller()?.release()"></div>
     </div>
   </ng-template>
+  <ng-template #list>
+    <div #barElement class="nol-tab-group-list" [class.nol-tab-group-list-folded]="windowRowTabs.isListFolded()" [class.nol-tab-group-list-across]="isAcross()" [class.nol-tab-group-list-quiet]="isQuiet()" data-drop-tabs [attr.data-drop-axis]="isVertical() ? resources.verticalOrientation : null" [attr.data-drop-group]="group().id"
+      (focusin)="layout.focusGroup(group().id)">
+      <ng-container [ngTemplateOutlet]="strip" />
+      <div class="nol-tab-group-list-actions" [class.nol-drop-line-before]="isDropAtEnd()" [class.nol-drop-line-vertical]="isVertical() && isDropAtEnd()">
+        @for (row of rowActions(); track $index) {
+          @if (row.isSubmenu) {
+            <nol-place-menu #listed [place]="row.place" [context]="row.context" />
+            <button type="button" class="nol-tab-group-list-action" [attr.data-submenu]="row.place" [attr.aria-label]="row.title" [nolTooltip]="row.title" [nolTooltipSide]="tabTooltipSide()" [nolTooltipTruncated]="!windowRowTabs.isListFolded()"
+              [nolMenuTriggerFor]="listed.menu()"><span class="nol-tab-group-list-glyph material-symbols-rounded" aria-hidden="true">{{ row.icon ?? resources.tabRowSubmenuGlyph }}</span><span class="nol-tab-group-list-text">{{ row.title }}</span></button>
+          } @else {
+            <button type="button" class="nol-tab-group-list-action" [attr.data-command]="row.command" [attr.aria-label]="row.title" [attr.aria-disabled]="row.isEnabled ? null : 'true'" [nolTooltip]="row.title" [nolTooltipSide]="tabTooltipSide()"
+              [nolTooltipTruncated]="!windowRowTabs.isListFolded()" (click)="tabRows.run(row)"><span class="nol-tab-group-list-glyph material-symbols-rounded" aria-hidden="true">{{ row.icon ?? resources.tabRowCommandGlyph }}</span><span class="nol-tab-group-list-text">{{ row.title }}</span></button>
+          }
+        }
+      </div>
+    </div>
+  </ng-template>
   <ng-template #strip>
-    <div class="nol-tab-group-strip" [class.nol-tab-group-strip-cut]="isStripCut()" role="tablist" (keydown)="onStripKey($event)">
+    <div class="nol-tab-group-strip" [class.nol-tab-group-strip-cut]="isStripCut()" role="tablist" [attr.aria-orientation]="isVertical() ? resources.verticalOrientation : null" [attr.aria-label]="windowRowTabs.titleOf(group().id)" (keydown)="onStripKey($event)">
       @for (tab of group().tabs; track tab.key; let index = $index) {
         @let label = labels.of(tab);
         <nol-place-menu #menu [place]="resources.tabMenu" [context]="{ tab: tab.key }" />
         @let badge = labels.badgeOf(tab);
         @let look = labels.lookOf(tab);
         <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index"
-          [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [dimmed]="look.dimmed" [closeShown]="isBrowserStyle()" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
-          [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging())"
-          [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="below" [nolTooltipTruncated]="look.tooltip === null"
+          [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [dimmed]="look.dimmed" [closeShown]="isBrowserStyle() && listSide() === null" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
+          [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-drop-line-vertical]="isVertical() && drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging())"
+          [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="tabTooltipSide()" [nolTooltipTruncated]="look.tooltip === null && !windowRowTabs.isListFolded()"
           [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
           (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
       }
@@ -130,7 +148,7 @@ LICENSE file in the root directory of this source tree.
         [nolTooltip]="resources.hideDockLabels[side]" [nolTooltipSide]="below" (click)="layout.toggleDock(side)"></button>
     }
   </ng-template>
-  <div #bodyElement class="nol-tab-group-body" [attr.role]="header() ? resources.regionRole : resources.tabPanelRole" [attr.id]="panelId()" [attr.aria-labelledby]="activeTabId()">
+  <div #bodyElement class="nol-tab-group-body" [class.nol-tab-group-below-row]="isBelowWindowRow()" [attr.role]="header() ? resources.regionRole : resources.tabPanelRole" [attr.id]="panelId()" [attr.aria-labelledby]="activeTabId()">
     <ng-content />
   </div>
 </nol-panel-card>

@@ -304,6 +304,9 @@ export class Resources {
   public static readonly dialogAlreadyOpen: string = "A dialog is already open.";
   public static readonly dialogWhileReconnecting: string = "A dialog can't open while the window reconnects to the runtime.";
   public static readonly settingsDocument: string = "desktop.settings";
+  public static readonly tabsView: string = "desktop.tabs";
+  public static readonly tabsViewTitle: string = "Tabs";
+  public static readonly tabsViewGlyph: IconName = "tab";
   public static readonly settingsTitle: string = "Settings";
   public static readonly settingsReason: string = "Settings opens once the window has started";
   public static readonly settingsGlyph: IconName = "settings";
@@ -561,7 +564,8 @@ export class Resources {
   public static readonly windowRowSelector: string = "nol-window-row";
   public static readonly windowCoverPaneClass: string = "nol-window-cover-pane";
   public static readonly standingPaneClasses: readonly string[] = ["nol-tooltip-pane", "nol-link-reference-card-pane", Resources.windowCoverPaneClass];
-  public static readonly windowRowTabsSelector: string = "nol-window-row [data-drop-tabs]";
+  public static readonly windowRowTabsSelector: string = ":is(nol-window-row, nol-tab-list) [data-drop-tabs]";
+  public static readonly tabListSelector: string = ".nol-tab-group-list";
   public static readonly detailSeparator: string = " ";
   public static readonly keyboardFocusOrigin: FocusOrigin = "keyboard";
   public static readonly mouseFocusOrigin: FocusOrigin = "mouse";
@@ -836,8 +840,21 @@ export class Resources {
   public static readonly elevatedMark: string = "Administrator";
   public static readonly menuBarLabel: string = "Menus";
   public static readonly menuBarSetting: string = "desktop.menuBar";
+  public static readonly tabsSideSetting: string = "desktop.tabsSide";
+  public static readonly tabsOnTop: string = "Top";
+  public static readonly tabsInPanel: string = "Panel";
+  public static readonly panePlaces: readonly string[] = ["Top left", "Top right", "Bottom left", "Bottom right"];
+  public static readonly panesBeside: readonly string[] = ["Left", "Right"];
+  public static readonly panesStacked: readonly string[] = ["Top", "Bottom"];
+  public static readonly panelGround: string = "var(--nol-panel)";
+  public static readonly windowGround: string = "var(--nol-window)";
+  public static readonly nearestPlace: ScrollIntoViewOptions = { block: "nearest", inline: "nearest" };
+  public static readonly windowRowGroundProperty: string = "--nol-window-row-ground";
+  public static readonly listKeys: ReadonlyMap<string, string> = new Map([["ArrowUp", "ArrowLeft"], ["ArrowDown", "ArrowRight"], ["Home", "Home"], ["End", "End"]]);
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
   public static readonly truncatingSelector: string = "[data-truncates]";
+  public static readonly windowRowClearRem: number = 1;
+  public static readonly dockHeaderMinimumRem: number = 11;
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
   public static readonly windowRowTabsMinimumRem: number = 10;
@@ -1777,6 +1794,18 @@ export class Resources {
 
   public static formatLayerNotOpened(name: string): string {
     return `The layer "${name}" above the page couldn't be opened, so menus and lists stay in the page.`;
+  }
+
+  public static formatGroupHeight(height: number, isAtWindowRow: boolean): string {
+    return isAtWindowRow ? `calc(${height}rem + var(--nol-window-row-height))` : `${height}rem`;
+  }
+
+  public static formatSelectedTab(groupId: number): string {
+    return `[data-drop-group="${groupId}"] [role=tab][aria-selected=true]`;
+  }
+
+  public static formatPane(index: number): string {
+    return `Pane ${index}`;
   }
 
   public static formatPixels(value: number): string {

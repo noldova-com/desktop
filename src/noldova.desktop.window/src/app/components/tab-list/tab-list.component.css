@@ -1,0 +1,51 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nol-space-3);
+  box-sizing: border-box;
+  min-height: 0;
+  padding: var(--nol-view-padding-block) var(--nol-content-padding-inline);
+  overflow: hidden auto;
+  color: var(--nol-text);
+  font-size: var(--nol-text-panel);
+  scrollbar-gutter: stable;
+}
+
+.nol-tab-list-part {
+  flex: none;
+  min-width: 0;
+}
+
+.nol-tab-list-title {
+  margin: 0;
+  padding: 0 var(--nol-space-2) var(--nol-space-1);
+  overflow: hidden;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+  font-weight: var(--nol-weight-normal, 400);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:host(.nol-tab-list-folded) {
+  align-self: stretch;
+  gap: var(--nol-space-2);
+  min-width: 0;
+  padding: 0;
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+
+:host(.nol-tab-list-across) {
+  flex-direction: row;
+  overflow: auto hidden;
+}

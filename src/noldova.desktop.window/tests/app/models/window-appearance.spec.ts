@@ -30,6 +30,17 @@ describe("WindowAppearance", () => {
     expect(appearance.isTranslucent).toBe(false);
   });
 
+  it("reads the ground the window row names as the title bar's color, for a row that shows what is under it", () => {
+    const row = document.createElement("div");
+    document.body.style.cssText = "--nol-panel: #f8f8f8; background-color: #181818";
+    row.style.cssText = "--nol-window-row-ground: var(--nol-panel); background-color: transparent; color: #1e1e1e; height: 40px";
+    document.body.append(row);
+
+    const appearance = WindowAppearance.read(row);
+
+    expect([appearance.titleBar, appearance.titleBarHeight]).toEqual(["rgb(248, 248, 248)", 40]);
+  });
+
   it("carries whether a part asks for a translucent window into the appearance it sends, with the window's color as the background once the page is cleared", () => {
     const row = document.createElement("div");
     document.body.style.cssText = "--nol-window: #181818; background-color: transparent";

@@ -21,6 +21,7 @@ export class ShellSettings {
   public static readonly codeSize: QualifiedName = ShellSettings.named(Resources.codeSizeSetting);
   public static readonly leftDockStyle: QualifiedName = ShellSettings.named(Resources.leftDockStyleSetting);
   public static readonly rightDockStyle: QualifiedName = ShellSettings.named(Resources.rightDockStyleSetting);
+  public static readonly tabsSide: QualifiedName = ShellSettings.named(Resources.tabsSideSetting);
   public static readonly menuBar: QualifiedName = ShellSettings.named(Resources.menuBarSetting);
   public static readonly viewPanels: QualifiedName = ShellSettings.named(Resources.viewPanelsSetting);
   public static readonly previewTabs: QualifiedName = ShellSettings.named(Resources.previewTabsSetting);
@@ -59,6 +60,8 @@ export class ShellSettings {
       ShellSettings.textSize(), Resources.defaultMessageSize, SettingLocality.Device, Resources.textGroup),
     ShellSettings.appearance(ShellSettings.codeSize, Resources.codeSizeTitle, Resources.codeSizeDescription,
       ShellSettings.textSize(), Resources.defaultCodeSize, SettingLocality.Device, Resources.textGroup),
+    ShellSettings.appearance(ShellSettings.tabsSide, Resources.tabsSideTitle, Resources.tabsSideDescription,
+      SettingType.choice(Resources.tabsSideOptions), Resources.defaultTabsSide, SettingLocality.Shared, Resources.layoutGroup),
     ShellSettings.appearance(ShellSettings.leftDockStyle, Resources.leftDockStyleTitle, Resources.leftDockStyleDescription,
       SettingType.choice(Resources.dockStyleOptions), Resources.defaultDockStyle, SettingLocality.Shared, Resources.layoutGroup),
     ShellSettings.appearance(ShellSettings.rightDockStyle, Resources.rightDockStyleTitle, Resources.rightDockStyleDescription,

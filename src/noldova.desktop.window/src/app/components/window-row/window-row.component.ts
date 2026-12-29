@@ -64,6 +64,8 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-browser-tabs]": "documentTabs.isBrowserStyle",
     "[class.nol-window-row-split-tabs]": "documentTabs.segments().length > 1",
     "[class.nol-window-row-holding-tabs]": "isHoldingTabs()",
+    "[class.nol-window-row-over-list]": "documentTabs.isRowShared()",
+    "[style.--nol-window-row-ground]": "ground()",
     "[class.nol-window-row-under-pane]": "panes.isOpen()",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
@@ -123,6 +125,8 @@ export class WindowRowComponent {
   };
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly ground: Signal<string | null> = computed(() =>
+    !this.documentTabs.isRowShared() ? null : this.documentTabs.documentsEnd() > 0 ? Resources.windowGround : Resources.panelGround);
   protected readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
   protected readonly hasLeftDock: boolean = this.titleBar.leftDock ?? true;
   protected readonly hasNavigation: boolean = this.titleBar.navigation ?? true;
@@ -199,6 +203,7 @@ export class WindowRowComponent {
       appearance.theme();
       appearance.mode();
       this.translucency.isBlurred();
+      this.ground();
       const shown = this.backdrops();
       this.markPage();
       if (isReported)
@@ -217,6 +222,10 @@ export class WindowRowComponent {
     afterRenderEffect(() => {
       this.search.placeholder();
       this.documentTabs.firstEnd();
+      this.documentTabs.isRowShared();
+      this.documentTabs.documentsStart();
+      this.documentTabs.documentsEnd();
+      this.isFullScreen();
       appearance.typography();
       this.fontLoads();
       observer.disconnect();
@@ -393,7 +402,27 @@ export class WindowRowComponent {
       target.focus();
   }
 
+  private measureOverList(): void {
+    const style = getComputedStyle(this.host);
+    const rem = parseFloat(getComputedStyle(this.host.ownerDocument.documentElement).fontSize);
+    const widthOf = (element: HTMLElement | undefined): number => Object.isUndefined(element) ? 0 : WindowRowComponent.outerWidth(element);
+    const documentsStart = this.documentTabs.documentsStart() * rem;
+    const start = parseFloat(style.paddingLeft) + widthOf(this.start().nativeElement);
+    const bar = this.bar()?.nativeElement;
+    this.foldedValue.set(!Object.isUndefined(bar) && start + WindowRowComponent.outerWidth(bar) > documentsStart);
+    const menu = widthOf(this.isFolded() ? this.menuButton()?.nativeElement : bar ?? this.menuButton()?.nativeElement);
+    this.placeIdentity(documentsStart - start - menu, rem);
+    const tail = parseFloat(style.paddingRight) + WindowRowComponent.uncutWidth(this.end().nativeElement) + widthOf(this.controls()?.nativeElement);
+    this.documentTabs.reserveRow(Math.max(0, start + menu - documentsStart), Math.max(0, tail - this.documentTabs.documentsEnd() * rem),
+      (start + menu) / rem, tail / rem);
+    this.shiftValue.set(0);
+  }
+
   private measure(): void {
+    if (this.documentTabs.isRowShared()) {
+      this.measureOverList();
+      return;
+    }
     if (this.isHoldingTabs()) {
       if (this.host.getBoundingClientRect().width === this.heldRowWidth) {
         this.measureTabsStart();

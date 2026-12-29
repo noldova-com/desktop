@@ -65,6 +65,7 @@ import { ViewTab } from "../models/layout/view-tab.js";
 import { ViewType } from "../models/layout/view-type.js";
 import type { MenuItem } from "../models/menu-item.js";
 import { ShellDocuments } from "../models/shell-documents.js";
+import { ShellViews } from "../models/shell-views.js";
 import { ModuleFailure } from "../models/module-failure.js";
 import { PendingDocument } from "../models/pending-document.js";
 import { PendingViewChange } from "../models/pending-view-change.js";
@@ -118,6 +119,7 @@ import { ViewInstancesService } from "./view-instances.service.js";
 import { WaitingCommandService } from "./waiting-command.service.js";
 import { WebViewService } from "./web-view.service.js";
 import { WindowRowOverlayService } from "./window-row-overlay.service.js";
+import { WindowRowTabsService } from "./window-row-tabs.service.js";
 import { WindowTranslucencyService } from "./window-translucency.service.js";
 
 @Injectable({ providedIn: "root" })
@@ -207,6 +209,7 @@ export class WindowPartHostService implements IWindowPartHost {
   public constructor() {
     this.labels.register(ShellDocuments.settings.name, ShellDocuments.settingsLabel);
     this.labels.register(ShellDocuments.modules.name, ShellDocuments.modulesLabel);
+    this.labels.register(ShellViews.tabs.name, ShellViews.tabsLabel);
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(this.bridge.onBrowserLinksWaiting(() => {
       this.reloading = this.reloading.then(() => this.openBrowserLinksAsync()).catch((error: unknown) => this.errors.handleError(error));
@@ -230,9 +233,9 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public findContribution(tab: Tab): ContributionMatch | null {
-    const shellDocument = ShellDocuments.find(tab);
-    if (!Object.isNull(shellDocument))
-      return WindowPartHostService.match(shellDocument, null);
+    const shellPart = ShellDocuments.find(tab) ?? ShellViews.find(tab);
+    if (!Object.isNull(shellPart))
+      return WindowPartHostService.match(shellPart, null);
     for (const activation of this.activations) {
       const contributions = tab instanceof DocumentTab ? activation.context.documents : activation.context.views;
       const contribution = contributions.find(t => t.name === tab.name);
@@ -690,8 +693,9 @@ export class WindowPartHostService implements IWindowPartHost {
     for (const contribution of [...views, ...this.activations.flatMap(t => t.context.documents)])
       if (!Object.isNull(contribution.preferredWidth))
         widths.set(contribution.name, contribution.preferredWidth);
+    const shellViews = this.injector.get(WindowRowTabsService).isBrowserStyle ? [ShellViews.tabs] : [];
     this.layout.setRegistry(new ViewRegistry(
-      [...views.map(t => this.hostLayout.place(new ViewType(t.name, t.defaultSide, t.isShownByDefault, t.hasInstances, t.tabRowPlace, t.isRenamable, t.defaultGroup, t.defaultOrder))),
+      [...[...shellViews, ...views].map(t => this.hostLayout.place(new ViewType(t.name, t.defaultSide, t.isShownByDefault, t.hasInstances, t.tabRowPlace, t.isRenamable, t.defaultGroup, t.defaultOrder))),
         ...failed.map(t => new ViewType(t.name, DockSide.Left, false))],
       [...ShellDocuments.all.map(t => t.name), ...this.activations.flatMap(t => t.context.documents.map(u => u.name))],
       new Map(this.activations.flatMap(t => t.context.documents.flatMap((u): [string, string][] => Object.isNull(u.tabRowPlace) ? [] : [[u.name, u.tabRowPlace]]))),
@@ -700,7 +704,8 @@ export class WindowPartHostService implements IWindowPartHost {
       this.hostLayout.collapsedDocks,
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.showsWorkDot).map(u => u.name))),
       declared.flatMap(t => t.tabRowPlace ?? []),
-      new Set(failures.flatMap(t => t.documentNames))));
+      new Set(failures.flatMap(t => t.documentNames)),
+      new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.drawsWindowRow).map(u => u.name)))));
   }
 
   private createPartInjector(context: IWindowPartContext, isActiveDocument: Signal<boolean>): Injector {

@@ -14,6 +14,7 @@ import { Resources } from "../../../resources.js";
 import { SplitAxis } from "../../enums/split-axis.js";
 import type { SplitHandle } from "../../models/layout/split-handle.js";
 import { LayoutService } from "../../services/layout.service.js";
+import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 
 @Component({
   selector: "nol-split-sash",
@@ -26,16 +27,21 @@ import { LayoutService } from "../../services/layout.service.js";
     "[style.left.rem]": "handle().bounds.x",
     "[style.top.rem]": "handle().bounds.y",
     "[style.width.rem]": "handle().bounds.width",
-    "[style.height.rem]": "handle().bounds.height"
+    "[class.nol-split-sash-at-row]": "isAtWindowRow()",
+    "[style.height]": "resources.formatGroupHeight(handle().bounds.height, isAtWindowRow())"
   }
 })
 export class SplitSashComponent {
   private readonly appearance: AppearanceService = inject(AppearanceService);
   private readonly layout: LayoutService = inject(LayoutService);
+  private readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly orientation: Signal<SashOrientation> = computed(() => this.handle().split.axis === SplitAxis.Horizontal ? SashOrientation.Vertical : SashOrientation.Horizontal);
   protected readonly value: Signal<number> = computed(() => this.pixels(this.handle().leadingLength));
+
+  protected readonly isAtWindowRow: Signal<boolean> = computed(() => this.documentTabs.isRowShared() && this.orientation() === SashOrientation.Vertical
+    && this.handle().bounds.y === 0 && this.layout.geometry().middle.x <= this.handle().bounds.x && this.handle().bounds.right <= this.layout.geometry().middle.right);
 
   public readonly handle = input.required<SplitHandle>();
 
