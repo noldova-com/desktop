@@ -511,7 +511,8 @@ export class HeldTerminalsTests {
   @TestMethod
   public async endsWhatItHoldsAtOnceAndWaitsNoLongerThanItsLimitForAStartThatNeverEnds(): Promise<void> {
     const copies = new FakeCopies();
-    using timers = new MockedTimersFixture();
+    copies.handle.killsToEnd = 1;
+    using timers = new MockedTimersFixture(true);
     const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
     copies.isStalled = true;
@@ -519,8 +520,19 @@ export class HeldTerminalsTests {
 
     const ending = terminals.endAllAsync();
     const callsAtOnce = copies.handle.calls.join(",");
-    await timers.tickUntilAsync(ending, 100);
+    let isEnded = false;
+    void ending.then(() => {
+      isEnded = true;
+    });
+    await HeldTerminalsTests.settleAsync();
+    timers.tick(999);
+    await HeldTerminalsTests.settleAsync();
+    const isEndedBefore = isEnded;
+    timers.tick(1);
+    await HeldTerminalsTests.settleAsync();
 
+    Assert.isFalse(isEndedBefore);
+    Assert.isTrue(isEnded);
     Assert.areEqual("kill default", callsAtOnce);
     Assert.areEqual(1, copies.spawned.length);
     Assert.areEqual(0, terminals.list("notes").length);
@@ -529,6 +541,11 @@ export class HeldTerminalsTests {
   private static start(commandArguments: readonly string[], commandLine: string | null = null, key: string = "shell-1"): HeldTerminalStart {
     return new HeldTerminalStart(new HeldTerminalName("notes", key), "file:///modules/notes/node-pty/lib/index.js", "/bin/bash", commandArguments, commandLine,
       80, 24, "/home", { TERM: "xterm" }, false);
+  }
+
+  private static async settleAsync(): Promise<void> {
+    for (let turn = 0; turn < 5; turn++)
+      await new Promise<void>(resolve => setImmediate(resolve));
   }
 
   private static async untilWaitingAsync(handle: FakeHandle): Promise<void> {

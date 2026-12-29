@@ -6,11 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { syncBuiltinESMExports } from "node:module";
 import { mock } from "node:test";
 
 export class MockedTimersFixture implements Disposable {
-  public constructor() {
+  private readonly mocksImportedDelays: boolean;
+
+  public constructor(mocksImportedDelays: boolean = false) {
+    this.mocksImportedDelays = mocksImportedDelays;
     mock.timers.enable({ apis: ["setTimeout"] });
+    if (mocksImportedDelays)
+      syncBuiltinESMExports();
   }
 
   public tick(milliseconds: number): void {
@@ -33,5 +39,7 @@ export class MockedTimersFixture implements Disposable {
 
   public [Symbol.dispose](): void {
     mock.timers.reset();
+    if (this.mocksImportedDelays)
+      syncBuiltinESMExports();
   }
 }

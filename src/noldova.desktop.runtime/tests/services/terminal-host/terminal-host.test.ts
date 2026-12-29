@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { existsSync, readFileSync, watch } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -24,6 +24,7 @@ import { ConnectionRefusedException } from "../../../src/exceptions/connection-r
 import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import { DiscoveryReader } from "../../../src/services/discovery/discovery.reader.js";
 import { Endpoint } from "../../../src/models/endpoint.js";
+import { EndpointUnavailableException } from "../../../src/exceptions/endpoint-unavailable.exception.js";
 import { RuntimeBuild } from "../../../src/models/runtime-build.js";
 import { RuntimeClient } from "../../../src/services/client/runtime-client.js";
 import type { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js";
@@ -49,6 +50,7 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 export class TerminalHostTests {
   private static readonly ANY_RUNTIME: IRuntimePeerCheck = new AnsweringPeerCheckFixture(true);
   private static readonly END_LIMIT: number = 12_000;
+  private static readonly START_LIMIT: number = 20_000;
   private static readonly REQUEST_CLIENT: string = `
     let input = "";
     process.stdin.setEncoding("utf8").on("data", t => input += t).on("end", () => {
@@ -233,8 +235,9 @@ export class TerminalHostTests {
     });
     const closed = once(child, "close");
     const reported = TerminalHostTests.waitForOutputAsync(child.stderr.setEncoding("utf8"), "is not from the same person's runtime of this app, so it was refused.");
+    void reported.catch(() => undefined);
     try {
-      const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, Number(child.pid));
+      const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, child);
       const refused = await Assert.throwsAsync(() => RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime",
         new ClientListenerFixture(), new ClientSettings()), ConnectionRefusedException);
       await reported;
@@ -279,6 +282,52 @@ export class TerminalHostTests {
   }
 
   @TestMethod
+  public async leavesTheLibraryCopiesOfAHostThatStillAnswersWhenASecondOneIsRefused(): Promise<void> {
+    if (process.platform === "win32")
+      return;
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const copy = path.join(dataDirectory.terminalHostFolder, "libraries", "notes", "0123456789abcdef");
+    const start = (): Promise<TerminalHost> => TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000), process.platform, TerminalHostTests.ANY_RUNTIME,
+      new TextOutputFixture());
+    const host = await start();
+    try {
+      await mkdir(copy, { recursive: true });
+      await rm(dataDirectory.terminalHostFile);
+
+      await Assert.throwsAsync(start, EndpointUnavailableException);
+
+      Assert.isTrue(existsSync(copy));
+      Assert.isTrue(existsSync(dataDirectory.terminalHostSocket));
+    }
+    finally {
+      host.requestStop();
+      await host.waitForStopAsync();
+    }
+  }
+
+  @TestMethod
+  public async stopsWaitingForAHostThatEndsOrStaysSilentBeforeItPublishes(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const run = (script: string): ChildProcess => spawn(process.execPath, ["-e", script], { stdio: "ignore", windowsHide: true });
+    const ending = run("process.exitCode = 3;");
+    const silent = run("setTimeout(() => undefined, 60_000);");
+    const closed = once(silent, "close");
+    try {
+      const ended = await Assert.throwsAsync(() => TerminalHostTests.waitForDiscoveryAsync(dataDirectory, ending), Error);
+      const late = await Assert.throwsAsync(() => TerminalHostTests.waitForDiscoveryAsync(dataDirectory, silent, 100), Error);
+
+      Assert.areEqual("The terminal host ended with 3 before it published its discovery file.", ended.message);
+      Assert.areEqual("The terminal host published no discovery file within 100 ms.", late.message);
+    }
+    finally {
+      silent.kill("SIGKILL");
+      await closed;
+    }
+  }
+
+  @TestMethod
   public async leavesNoShellAndNoProgramRunningWhenItsOwnProcessIsAskedToEnd(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-th-");
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
@@ -300,7 +349,7 @@ export class TerminalHostTests {
       return existsSync(file) ? readFileSync(file, "utf8") : String.empty;
     };
     try {
-      const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, Number(child.pid));
+      const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, child);
       const shellEnvironment = Object.fromEntries(["PATH", "SystemRoot"].map(t => [t, process.env[t] ?? String.empty]));
       await TerminalHostTests.requestInNodeModeAsync(discovery, environment, HeldTerminalMethods.start, new HeldTerminalStart(new HeldTerminalName("notes", "shell-1"),
         import.meta.resolve("node-pty"), process.execPath, ["launcher.cjs"], null, 80, 24, folder.path, shellEnvironment, false).toJson());
@@ -371,15 +420,24 @@ export class TerminalHostTests {
     Assert.isTrue(answer instanceof Response && !answer.hasFailed, `the node-mode client is admitted: ${text}`);
   }
 
-  private static waitForDiscoveryAsync(dataDirectory: DataDirectory, processId: number): Promise<RuntimeDiscovery> {
-    const { promise, resolve } = Promise.withResolvers<RuntimeDiscovery>();
+  private static waitForDiscoveryAsync(dataDirectory: DataDirectory, child: ChildProcess, limitMilliseconds: number = TerminalHostTests.START_LIMIT): Promise<RuntimeDiscovery> {
+    const { promise, resolve, reject } = Promise.withResolvers<RuntimeDiscovery>();
+    const exited = (code: number | null): void => reject(new Error(`The terminal host ended with ${code} before it published its discovery file.`));
+    const deadline = setTimeout(() => reject(new Error(`The terminal host published no discovery file within ${limitMilliseconds} ms.`)), limitMilliseconds);
     const check = (): void => void DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile).then(t => {
-      if (!Object.isNull(t) && t.processId === processId)
+      if (!Object.isNull(t) && t.processId === child.pid)
         resolve(t);
     }, () => undefined);
     const watcher = watch(dataDirectory.discoveryFolder, check);
+    child.once("exit", exited);
+    if (!Object.isNull(child.exitCode) || !Object.isNull(child.signalCode))
+      exited(child.exitCode);
     check();
-    return promise.finally(() => watcher.close());
+    return promise.finally(() => {
+      clearTimeout(deadline);
+      child.off("exit", exited);
+      watcher.close();
+    });
   }
 
   private static read(stream: PassThrough): string {
