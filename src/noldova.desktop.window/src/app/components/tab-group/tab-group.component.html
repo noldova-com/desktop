@@ -81,7 +81,7 @@ LICENSE file in the root directory of this source tree.
           <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index" [attr.data-pairs]="isBrowserStyle() ? resources.trueValue : null"
             [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [dimmed]="look.dimmed" [closeShown]="isBrowserStyle() && listSide() === null" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
             [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-drop-line-vertical]="isVertical() && drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging()) || (item.set !== null && item.set.id === drag.draggedSet())" [class.nol-tab-partner]="tab.equals(drag.partner())"
-            [class.nol-tab-in-set]="item.set !== null" [style.--nol-tab-set-color]="item.set === null ? null : resources.tabSetColors[item.set.color]" [style.anchor-name]="item.anchors" [attr.aria-description]="item.set === null ? null : resources.formatInTabSet(item.set.title)"
+            [class.nol-tab-in-set]="item.set !== null" [style.--nol-tab-set-color]="item.set === null ? null : resources.tabSetColors[item.set.color]" [style.anchor-name]="item.anchors" [attr.aria-description]="item.set === null ? null : item.set.spokenMembership"
             [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="tabTooltipSide()" [nolTooltipTruncated]="look.tooltip === null && !windowRowTabs.isListFolded()"
             [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
             (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
@@ -133,7 +133,7 @@ LICENSE file in the root directory of this source tree.
             @let note = isWaiting ? null : labels.noteOf(tab);
             @let hasDot = note !== null || showsWorkDot && (isWaiting || isWorking);
             @let state = showsWorkDot && isWaiting ? resources.waitingTabText : note;
-            <button nol-menu-item class="nol-tab-group-overflow-tab" [class.nol-tab-group-overflow-in-set]="listedSet !== null" [attr.aria-description]="listedSet === null ? null : resources.formatInTabSet(listedSet.title)" [attr.data-tab]="tab.key" [attr.aria-current]="tab.equals(group().active) ? 'true' : null"
+            <button nol-menu-item class="nol-tab-group-overflow-tab" [class.nol-tab-group-overflow-in-set]="listedSet !== null" [attr.aria-description]="listedSet === null ? null : listedSet.spokenMembership" [attr.data-tab]="tab.key" [attr.aria-current]="tab.equals(group().active) ? 'true' : null"
               [attr.aria-label]="state === null ? null : resources.formatNotedTab(label.title, state)" [attr.aria-busy]="hasDot && isWorking ? 'true' : null"
               [icon]="hasDot ? null : label.icon" [label]="label.title" [nolTooltip]="tooltip ?? label.title" [nolTooltipSide]="besides" [nolTooltipTruncated]="tooltip === null"
               (triggered)="choose(tab)">
