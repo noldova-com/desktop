@@ -135,7 +135,6 @@ export class Resources {
   public static readonly quotePattern: RegExp = /["']/g;
   public static readonly fontFaceDefaults: Readonly<Record<string, string>> = { "font-weight": "normal", "font-style": "normal", "unicode-range": "U+0-10FFFF" };
   public static readonly styleSheetFile: string = "a style sheet";
-  public static readonly fontFile: string = "a font";
   public static readonly titleBarIconFile: string = "the title-bar icon";
   public static readonly pageSheetSelector: string = "link[rel=stylesheet]:not([disabled])";
   public static readonly fileEndEvents: readonly string[] = ["load", "error"];
@@ -2221,6 +2220,10 @@ export class Resources {
   }
 
   public static readonly keyListSeparator: string = ", ";
+
+  public static formatFontFile(family: string): string {
+    return `the font ${family}`;
+  }
 
   public static formatLostFileAskedAgain(file: string): string {
     return `The window's page lost ${file}, so it asks for it once more.`;

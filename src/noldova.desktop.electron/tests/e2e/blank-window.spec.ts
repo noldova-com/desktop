@@ -49,7 +49,7 @@ test("a window whose page loaded without its app, since one of its files wasn't 
   await mainProcess.checkpointAsync("blank-window-loaded-again");
 });
 
-for (const [name, pattern, kind] of [["style sheet", "\\.css$", "a style sheet"], ["font", "material-symbols-rounded[^/]*\\.woff2$", "a font"], ["title-bar icon", "^/title-bar/", "the title-bar icon"]] as const)
+for (const [name, pattern, kind] of [["style sheet", "\\.css$", "a style sheet"], ["font", "material-symbols-rounded[^/]*\\.woff2$", "the font Material Symbols Rounded"], ["title-bar icon", "^/title-bar/", "the title-bar icon"]] as const)
   test(`a window whose ${name} wasn't served asks for it once more and is whole, without loading its page again`, async ({ mainProcess }) => {
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();

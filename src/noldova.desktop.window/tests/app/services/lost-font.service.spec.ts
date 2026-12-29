@@ -59,13 +59,14 @@ describe("LostFontService", () => {
 
       expect(state).toEqual([false, "unloaded", "700", ["lost-font", "Lost Face", "Kept Face"]]);
       expect([faceOf("Lost Face") === again, again.status]).toEqual([true, "error"]);
-      expect(bridge.errorsLogged).toEqual([[null, "The window's page lost a font, so it asks for it once more."]]);
+      expect(bridge.errorsLogged).toEqual([[null, "The window's page lost the font Lost Face, so it asks for it once more."]]);
     });
 
-  it("asks once more for each face of a family that fails, also later than another, and logs that once", async () => {
+  it("asks once more for each face of a family that fails, also later than another, and logs each family once", async () => {
     style.textContent = `@font-face { font-family: "Lost Face"; src: url("data:font/woff2;base64,AAAA"); }
       @font-face { font-family: "Lost Face"; font-style: italic; src: url("data:font/woff2;base64,AAAA"); }
-      @font-face { font-family: "Lost Face"; font-weight: 700; unicode-range: U+41-5A; src: url("data:font/woff2;base64,AAAA"); }`;
+      @font-face { font-family: "Lost Face"; font-weight: 700; unicode-range: U+41-5A; src: url("data:font/woff2;base64,AAAA"); }
+      @font-face { font-family: "Other Face"; src: url("data:font/woff2;base64,AAAA"); }`;
     const faces = (): FontFace[] => [...document.fonts].filter(t => t.family.includes("Lost Face"));
     const at = (index: number): FontFace => {
       const face = faces().at(index);
@@ -84,8 +85,10 @@ describe("LostFontService", () => {
       answers.push([second !== first, at(index) === second]);
     }
 
+    await failAsync(faceOf("Other Face"));
+
     expect(answers).toEqual([[true, true], [true, true], [true, true]]);
-    expect(bridge.errorsLogged).toHaveLength(1);
+    expect(bridge.errorsLogged).toEqual(["Lost Face", "Other Face"].map(t => [null, `The window's page lost the font ${t}, so it asks for it once more.`]));
   });
 
   it("logs nothing and leaves the rules while no font fails", () => {
