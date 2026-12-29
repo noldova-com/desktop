@@ -136,6 +136,33 @@ test.describe("developer tools", () => {
     await tools.waitUntilClosedAsync();
   });
 
+  test.describe("on a display with two pixels to a point", () => {
+    test.use({ mainProcessArguments: ["--force-device-scale-factor=2"] });
+
+    test("a picture of the docked tools, as sharp as they are, takes their place under a dialog", async ({ mainProcess }) => {
+      const tools = new DeveloperToolsFixture(mainProcess);
+      const window = mainProcess.window;
+      await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+      expect(await menus.readAsync("document.title")).toBe("Menus");
+      const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+      const picture = window.locator(".nol-web-view-tools img");
+      expect(await tools.dockAsync(id, "Bottom")).toBe(true);
+      await tools.waitUntilOpenAsync();
+      await expect.poll(async () => (await tools.readBoxAsync())?.isShown).toBe(true);
+
+      await window.evaluate(() => {
+        const backdrop = document.createElement("div");
+        backdrop.className = "cdk-overlay-backdrop";
+        backdrop.style.cssText = "position: fixed; inset: 0; pointer-events: none;";
+        document.body.append(backdrop);
+      });
+      await expect(picture).toBeVisible();
+      const [across, down] = await picture.evaluate(t => t instanceof HTMLImageElement ? [t.naturalWidth / t.clientWidth, t.naturalHeight / t.clientHeight] : [0, 0]);
+      expect(across).toBeCloseTo(2, 1);
+      expect(down).toBeCloseTo(2, 1);
+    });
+  });
+
   test("the tools load only themselves and nothing the page may not reach, and a link opened in them is asked for as a page's", async ({ mainProcess }) => {
     const tools = new DeveloperToolsFixture(mainProcess);
     const requests: string[] = [];

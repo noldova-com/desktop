@@ -10,7 +10,7 @@ import { EventEmitter } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { BaseWindow, BrowserWindow, type Rectangle, type Session, type WebContents, WebContentsView, session } from "electron";
+import { BaseWindow, BrowserWindow, type Rectangle, type Session, type WebContents, WebContentsView, screen, session } from "electron";
 
 import "@noldova/context.core";
 import { WebViewToolsDock } from "@noldova/desktop.protocol";
@@ -149,9 +149,11 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
     for (let turn = 0; turn < Resources.developerToolsPictureTurns && !this.isEnded; turn++) {
       const { width, height } = this.view.getBounds();
       const picture = await this.view.webContents.capturePage();
-      const size = picture.getSize();
-      if (!picture.isEmpty() && Math.abs(size.width - width) <= 1 && Math.abs(size.height - height) <= 1)
-        return picture.toDataURL({ scaleFactor: Math.max(...picture.getScaleFactors()) });
+      const pictureScale = Math.max(...picture.getScaleFactors());
+      const size = picture.getSize(pictureScale);
+      const scale = this.readScale() / pictureScale;
+      if (!picture.isEmpty() && Math.abs(size.width - width * scale) <= scale + 1 && Math.abs(size.height - height * scale) <= scale + 1)
+        return picture.toDataURL({ scaleFactor: pictureScale });
       await delay(Resources.developerToolsPictureWait);
     }
     return String.empty;
@@ -182,6 +184,11 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   public on<TValues extends unknown[]>(event: string, listener: (...values: TValues) => void): unknown {
     const emitter: NodeJS.EventEmitter = event === Resources.beforeInputEvent ? this.view.webContents : this.events;
     return emitter.on(event, listener);
+  }
+
+  private readScale(): number {
+    const bounds = (this.window ?? this.app)?.getBounds();
+    return Object.isUndefined(bounds) ? 1 : screen.getDisplayMatching(bounds).scaleFactor;
   }
 
   private createWindow(bounds: Rectangle, isMaximized: boolean): BaseWindow {
