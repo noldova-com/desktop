@@ -73,8 +73,8 @@ export class TerminalHost implements IIdleParticipant {
     ender: HeldTerminalEnder = HeldTerminalEnder.create(platform, new ProcessSettings(), diagnostics)): Promise<TerminalHost> {
     const host = new TerminalHost(options, platform, peers, diagnostics, identity, ender);
     try {
-      await host.publishAsync(await host.listenAsync());
       await host.copies.clearAsync();
+      await host.publishAsync(await host.listenAsync());
     }
     catch (error) {
       await host.stopAsync();

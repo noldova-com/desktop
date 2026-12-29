@@ -1236,6 +1236,7 @@ export class Resources {
   public static readonly launchLimit: number = 60_000;
   public static readonly stopTimeoutMargin: number = 10_000;
   public static readonly exitLimit: number = 3_000;
+  public static readonly heldTerminalStartLimit: number = 1_000;
   public static readonly moduleStopNoticeLimit: number = 5_000;
   public static readonly launchCheckInterval: number = 100;
   public static readonly folderCheckInterval: number = 100;

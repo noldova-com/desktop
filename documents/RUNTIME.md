@@ -384,7 +384,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
   When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
   When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
-  Asked to end from outside, with SIGTERM, SIGINT or SIGHUP, as when the computer shuts down, it does the same: it takes no new start, ends the programs it holds and then itself, since whoever sends that expects an end, and a program left without it could never be reached again.
+  Asked to end from outside, with SIGTERM, SIGINT or SIGHUP, as when the computer shuts down, it does the same, also while it still starts: it takes no new start, ends the programs it holds at once, waits up to a second for a start already under way, and then ends itself, since whoever sends that expects an end, and a program left without it could never be reached again.
   Windows has no such signals: ending the terminal host's process there closes its consoles, and Windows ends the programs in them.
   When a start finds a terminal host published whose process runs but can't be reached, the runtime's log says so, and another is started when one is needed.
   The terminal host answers how the end went, so `stopOutcome` tells a forced end for a lasting pseudo-terminal too; it is `MayStillRun` when the call was rejected or the terminal host no longer held the terminal.

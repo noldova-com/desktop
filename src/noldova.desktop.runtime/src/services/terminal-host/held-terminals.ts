@@ -26,6 +26,7 @@ import { HeldTerminalStart } from "../../models/held-terminal-start.js";
 import { HeldTerminalText } from "../../models/held-terminal-text.js";
 import type { RequestContext } from "../../models/request-context.js";
 import { Resources } from "../../resources.js";
+import { ProcessSignals } from "../process/process-signals.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
 import { HeldTerminal } from "./held-terminal.js";
 import type { HeldTerminalEnder } from "./held-terminal-ender.js";
@@ -108,6 +109,9 @@ export class HeldTerminals {
       this.hold(terminal);
       await HeldTerminals.waitForProcessAsync(handle, terminal);
       this.ender.follow(terminal, requested);
+      if (this.isEnded)
+        await this.endAsync([terminal]);
+      this.requireNotEnded();
       return terminal.processId;
     }
     finally {
@@ -119,10 +123,10 @@ export class HeldTerminals {
 
   public async endAllAsync(): Promise<void> {
     this.isEnded = true;
-    await Promise.all([...this.starting.values()].map(t => t.promise));
     const terminals = [...this.terminals.values()].flatMap(t => [...t.values()]);
     this.terminals.clear();
     void this.endAsync(terminals);
+    await ProcessSignals.waitForAsync(Promise.all([...this.starting.values()].map(t => t.promise)), Resources.heldTerminalStartLimit);
     await Promise.all(this.ends);
   }
 

@@ -38,16 +38,8 @@ export class TerminalHostEntry {
       return Resources.usageExitCode;
     }
 
-    let host: TerminalHost;
-    try {
-      host = await TerminalHost.startAsync(options, platform, peers, error);
-    }
-    catch (failure) {
-      error.write(Resources.formatFailureLine(String(failure)));
-      return Resources.failureExitCode;
-    }
-
-    const stop = (): void => host.requestStop();
+    const asked = Promise.withResolvers<void>();
+    const stop = (): void => asked.resolve();
     const report = (failure: unknown): void => {
       error.write(Resources.formatFailureLine(inspect(failure)));
     };
@@ -55,8 +47,14 @@ export class TerminalHostEntry {
       signals.on(signal, stop);
     signals.on(Resources.uncaughtExceptionEvent, report);
     try {
+      const host = await TerminalHost.startAsync(options, platform, peers, error);
+      void asked.promise.then(() => host.requestStop());
       await host.waitForStopAsync();
       return 0;
+    }
+    catch (failure) {
+      error.write(Resources.formatFailureLine(String(failure)));
+      return Resources.failureExitCode;
     }
     finally {
       for (const signal of Resources.stopSignals)

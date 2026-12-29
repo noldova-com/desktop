@@ -48,21 +48,31 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 @TestClass
 export class TerminalHostTests {
   private static readonly ANY_RUNTIME: IRuntimePeerCheck = new AnsweringPeerCheckFixture(true);
-  private static readonly REQUEST_CLIENT: string = [
-    "const socket = require(\"node:net\").connect(JSON.parse(process.argv[1]));",
-    "let isSent = false;",
-    "socket.setEncoding(\"utf8\");",
-    "socket.on(\"connect\", () => socket.write(process.argv[2]));",
-    "let text = \"\";",
-    "socket.on(\"data\", chunk => { process.stdout.write(chunk); text += chunk; if (!isSent) { isSent = true; socket.write(process.argv[3]); }",
-    "  if (text.split(\"\\n\").length > 2) socket.end(); });",
-    "socket.on(\"error\", () => undefined);"
-  ].join(" ");
+  private static readonly END_LIMIT: number = 12_000;
+  private static readonly REQUEST_CLIENT: string = `
+    let input = "";
+    process.stdin.setEncoding("utf8").on("data", t => input += t).on("end", () => {
+      const [address, handshake, request] = JSON.parse(input);
+      const socket = require("node:net").connect(address);
+      let text = "";
+      socket.setEncoding("utf8");
+      socket.on("connect", () => socket.write(handshake));
+      socket.on("data", chunk => {
+        process.stdout.write(chunk);
+        if (text === "")
+          socket.write(request);
+        text += chunk;
+        if (text.split("\\n").length > 2)
+          socket.end();
+      });
+      socket.on("error", () => undefined);
+    });`;
   private static readonly OUTLIVE: string = `
     process.on("SIGHUP", () => undefined);
-    require("node:fs").writeFileSync("started.txt", "launched=" + process.ppid + " " + process.pid + "; started=" + process.pid + ".");
+    require("node:fs").writeFileSync("program.txt", "launched=" + process.ppid + " " + process.pid + "; started=" + process.pid + ".");
     setInterval(() => process.uptime() > 60 && process.exit(), 1000);`;
   private static readonly LAUNCHER: string = `
+    require("node:fs").writeFileSync("shell.txt", "started=" + process.pid + ".");
     require("node:child_process").spawn(process.execPath, ["outlive.cjs"], { stdio: "inherit" });
     setInterval(() => process.uptime() > 60 && process.exit(), 1000);`;
   private static readonly FAKE_LIBRARY: string = [
@@ -177,6 +187,26 @@ export class TerminalHostTests {
   }
 
   @TestMethod
+  public async stopsOnASignalThatComesWhileItStillStartsAndRemovesItsListenersAfterAFailedStart(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const signals = new EventEmitter();
+    const run = (root: string): Promise<number> => TerminalHostEntry.runAsync(["--data-dir", root, "--idle-grace", "60000"], process.platform, process.env, signals,
+      new PassThrough(), TerminalHostTests.ANY_RUNTIME);
+
+    const running = run(dataDirectory.root);
+    const isHeard = signals.emit("SIGTERM");
+    const code = await running;
+    const failed = await run(path.join(folder.path, "missing"));
+
+    Assert.isTrue(isHeard);
+    Assert.areEqual(0, code);
+    Assert.isFalse(existsSync(dataDirectory.terminalHostFile));
+    Assert.areEqual(1, failed);
+    Assert.areEqual(0, signals.listenerCount("SIGTERM"));
+  }
+
+  @TestMethod
   public async settlesTheExitCodeARunEndsWith(): Promise<void> {
     const error = new PassThrough({ encoding: "utf8" });
     const ended: Pick<NodeJS.Process, "exitCode"> = { exitCode: undefined };
@@ -265,28 +295,31 @@ export class TerminalHostTests {
     child.stderr.setEncoding("utf8").on("data", (t: string) => {
       log += t;
     });
-    const started = path.join(folder.path, "started.txt");
-    const read = (): string => existsSync(started) ? readFileSync(started, "utf8") : String.empty;
+    const read = (name: string): string => {
+      const file = path.join(folder.path, name);
+      return existsSync(file) ? readFileSync(file, "utf8") : String.empty;
+    };
     try {
       const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, Number(child.pid));
-      const shellEnvironment = Object.fromEntries(Object.entries(process.env).flatMap(([t, u]) => Object.isUndefined(u) ? [] : [[t, u]]));
+      const shellEnvironment = Object.fromEntries(["PATH", "SystemRoot"].map(t => [t, process.env[t] ?? String.empty]));
       await TerminalHostTests.requestInNodeModeAsync(discovery, environment, HeldTerminalMethods.start, new HeldTerminalStart(new HeldTerminalName("notes", "shell-1"),
         import.meta.resolve("node-pty"), process.execPath, ["launcher.cjs"], null, 80, 24, folder.path, shellEnvironment, false).toJson());
-      await ProcessSupervisorFixture.waitForAsync(() => /started=\d+\./u.test(read()), () => log, 10_000);
-      const [shell, program] = ProgramFixture.readLaunched(read());
+      await ProcessSupervisorFixture.waitForAsync(() => /started=\d+\./u.test(read("program.txt")), () => log, 10_000);
+      const [shell, program] = ProgramFixture.readLaunched(read("program.txt"));
 
       child.kill("SIGTERM");
+      Assert.isTrue(await ProgramFixture.waitForEndAsync(Number(child.pid), TerminalHostTests.END_LIMIT), `The terminal host still runs. ${log}`);
       const [code] = await closed;
 
       Assert.areEqual(process.platform === "win32" ? null : 0, code, log);
-      Assert.isTrue(await ProgramFixture.waitForEndAsync(shell, Number.POSITIVE_INFINITY), `The shell still runs. ${log}`);
-      Assert.isTrue(await ProgramFixture.waitForEndAsync(program, Number.POSITIVE_INFINITY), `The program outlived its terminal. ${log}`);
+      Assert.isTrue(await ProgramFixture.waitForEndAsync(shell, TerminalHostTests.END_LIMIT), `The shell still runs. ${log}`);
+      Assert.isTrue(await ProgramFixture.waitForEndAsync(program, TerminalHostTests.END_LIMIT), `The program outlived its terminal. ${log}`);
       Assert.areEqual(process.platform === "win32", existsSync(dataDirectory.terminalHostFile));
     }
     finally {
-      if (Object.isNull(child.exitCode))
-        child.kill();
-      await ProgramFixture.endLaunchedAsync(read());
+      child.kill("SIGKILL");
+      await closed;
+      await ProgramFixture.endLaunchedAsync(`${read("shell.txt")} ${read("program.txt")}`);
     }
   }
 
@@ -322,11 +355,12 @@ export class TerminalHostTests {
     const address = Object.isNull(endpoint.path) ? { port: endpoint.port, host: "127.0.0.1" } : { path: endpoint.path };
     const handshake = `${new Handshake("runtime:0", RuntimeBuild.identity, discovery.token, "runtime").toText()}\n`;
     const request = `${new Request("runtime:1", method, payload).toText()}\n`;
-    const client = spawn(process.execPath, ["-e", TerminalHostTests.REQUEST_CLIENT, JSON.stringify(address), handshake, request], {
+    const client = spawn(process.execPath, ["-e", TerminalHostTests.REQUEST_CLIENT], {
       env: { ...environment, ELECTRON_RUN_AS_NODE: "1" },
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["pipe", "pipe", "ignore"],
       windowsHide: true
     });
+    client.stdin.end(JSON.stringify([address, handshake, request]));
     let text = String.empty;
     client.stdout.setEncoding("utf8").on("data", (t: string) => {
       text += t;
