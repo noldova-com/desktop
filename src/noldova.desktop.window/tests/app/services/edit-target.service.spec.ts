@@ -428,6 +428,25 @@ describe("EditTargetService", () => {
     expect([...targets, edits.pasteTarget()]).toEqual([null, field, field, null, null, page.find(".guest", HTMLElement), null, null]);
   });
 
+  it("holds the field with its selection as it is now, or as it was when a menu took the focus, and nothing without a field", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    const places: (readonly [boolean, number | null, number | null])[] = [];
+    const none = edits.holdTarget();
+    field.focus();
+    for (const [end, isInMenu] of [[3, false], [7, true]] as const) {
+      field.focus();
+      field.setSelectionRange(0, end);
+      if (isInMenu)
+        overlay.focus();
+      const held = edits.holdTarget();
+      field.setSelectionRange(1, 1);
+      places.push([await edits.restoreAsync(held), field.selectionStart, field.selectionEnd]);
+    }
+
+    expect([none, places]).toEqual([null, [[true, 0, 3], [true, 0, 7]]]);
+  });
+
   it("follows a focus change made inside a template update without writing a signal inside it", () => {
     const edits = TestBed.inject(EditTargetService);
     page.find(".field", HTMLInputElement).focus();

@@ -102,6 +102,15 @@ describe("PersonPressService", () => {
     expect(written).toHaveBeenCalled();
   });
 
+  it("gives a press that lands on no element to no module, and ends the press before it", async () => {
+    presses.note("notes");
+    vi.spyOn(MouseEvent.prototype, "composedPath").mockReturnValue([document, window]);
+
+    await userEvent.click(one(".tasks"));
+
+    expect(taken()).toEqual([]);
+  });
+
   it("knows no module for a menu that no open trigger names", () => {
     const menu = host.appendChild(document.createElement("nol-menu"));
     menu.id = "stray";

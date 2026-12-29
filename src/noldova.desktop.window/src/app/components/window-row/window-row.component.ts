@@ -14,10 +14,10 @@ import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, PendingTasks
 
 import { AppearanceService, DialogService, IconButtonComponent, type IconName, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, OverlaySide, TooltipDirective } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
-import { QualifiedName } from "@noldova/desktop.protocol";
 
 import { BuildTokens } from "../../models/build-tokens.js";
 import { KnownIcon } from "../../models/known-icon.js";
+import { PersonPress } from "../../models/person-press.js";
 import type { TopBarActionState } from "../../models/top-bar-action-state.js";
 import { ProductName } from "../../models/product-name.js";
 import { Resources } from "../../../resources.js";
@@ -304,7 +304,7 @@ export class WindowRowComponent {
   }
 
   protected ownerOf(name: string): string | null {
-    return QualifiedName.find(name)?.owner ?? null;
+    return PersonPress.ownerOf(name);
   }
 
   protected runAvailable(command: string, commandArguments: JsonValue): void {

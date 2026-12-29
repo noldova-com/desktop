@@ -10,7 +10,6 @@ import { DOCUMENT } from "@angular/common";
 import { ApplicationRef, DestroyRef, Injectable, inject } from "@angular/core";
 
 import "@noldova/context.core";
-import { QualifiedName } from "@noldova/desktop.protocol";
 
 import { EditTarget } from "../models/edit-target.js";
 import { PersonPress } from "../models/person-press.js";
@@ -52,7 +51,7 @@ export class PersonPressService {
   }
 
   public noteCommand(name: string): void {
-    this.note(QualifiedName.find(name)?.owner ?? null);
+    this.note(PersonPress.ownerOf(name));
   }
 
   public take(owner: string): boolean {
