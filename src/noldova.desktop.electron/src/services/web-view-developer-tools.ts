@@ -6,8 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Rectangle } from "electron";
+
 import "@noldova/context.core";
-import { KeyChord } from "@noldova/desktop.protocol";
+import { KeyChord, type WebViewToolsDock } from "@noldova/desktop.protocol";
 
 import type { IDeveloperToolsWindow } from "../interfaces/i-developer-tools-window.js";
 import type { IDisplayHost } from "../interfaces/i-display-host.js";
@@ -18,28 +20,31 @@ import type { DeveloperToolsLook } from "../models/developer-tools-look.js";
 import { ScreenArea } from "../models/screen-area.js";
 import { WindowState } from "../models/window-state.js";
 import { Resources } from "../resources.js";
-import type { LocalWindowStateStore } from "./local-window-state-store.js";
+import type { DeveloperToolsPlaceStore } from "./developer-tools-place-store.js";
 
 export class WebViewDeveloperTools {
   private static readonly KEYS: readonly KeyChord[] = Resources.developerToolsKeys.map(t => KeyChord.parse(t));
 
   private readonly contents: IWebViewContents;
   private readonly engine: IWebViewEngine;
-  private readonly store: LocalWindowStateStore;
+  private readonly store: DeveloperToolsPlaceStore;
   private readonly displays: IDisplayHost;
   private readonly platform: string;
   private readonly readTitle: () => string;
   private readonly readLook: () => DeveloperToolsLook | null;
   private readonly openLink: (address: string) => void;
-  private readonly report: (isOpen: boolean) => void;
+  private readonly report: (dock: WebViewToolsDock | null, share: number) => void;
+  private readonly notePress: () => void;
   private readonly log: (text: string) => void;
   private window: IDeveloperToolsWindow | null = null;
   private opening: Promise<IDeveloperToolsWindow | null> | null = null;
   private stop: AbortController = new AbortController();
   private isEnded: boolean = false;
+  private dock: WebViewToolsDock | null = null;
 
-  public constructor(contents: IWebViewContents, engine: IWebViewEngine, store: LocalWindowStateStore, displays: IDisplayHost, platform: string,
-    readTitle: () => string, readLook: () => DeveloperToolsLook | null, openLink: (address: string) => void, report: (isOpen: boolean) => void, log: (text: string) => void) {
+  public constructor(contents: IWebViewContents, engine: IWebViewEngine, store: DeveloperToolsPlaceStore, displays: IDisplayHost, platform: string,
+    readTitle: () => string, readLook: () => DeveloperToolsLook | null, openLink: (address: string) => void, report: (dock: WebViewToolsDock | null, share: number) => void,
+    notePress: () => void, log: (text: string) => void) {
     this.contents = contents;
     this.engine = engine;
     this.store = store;
@@ -49,6 +54,7 @@ export class WebViewDeveloperTools {
     this.readLook = readLook;
     this.openLink = openLink;
     this.report = report;
+    this.notePress = notePress;
     this.log = log;
     contents.on(Resources.destroyedEvent, () => this.end());
     contents.on(Resources.renderProcessGoneEvent, () => this.close());
@@ -58,7 +64,9 @@ export class WebViewDeveloperTools {
     return this.contents.id === contents.id;
   }
 
-  public async openAsync(): Promise<boolean> {
+  public async openAsync(dock: WebViewToolsDock | null = null): Promise<boolean> {
+    if (!Object.isNull(dock))
+      await this.moveAsync(dock);
     const window = await this.showAsync();
     window?.show();
     return !Object.isNull(window);
@@ -81,6 +89,14 @@ export class WebViewDeveloperTools {
   public end(): void {
     this.isEnded = true;
     this.close();
+  }
+
+  public place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void {
+    this.window?.place(bounds, isAway, hasKeyboard);
+  }
+
+  public async captureAsync(): Promise<string | null> {
+    return await this.window?.captureAsync().catch(() => null) ?? null;
   }
 
   public setTitle(title: string): void {
@@ -113,15 +129,15 @@ export class WebViewDeveloperTools {
 
   private async createAsync(signal: AbortSignal): Promise<IDeveloperToolsWindow | null> {
     const look = this.readLook();
-    const primary = ScreenArea.of(this.displays.getPrimaryDisplay().workArea);
-    const state = await this.store.readStateAsync() ?? new WindowState(null, null, Resources.developerToolsWidth, Resources.developerToolsHeight, false);
+    const place = await this.store.readAsync();
     if (signal.aborted)
       return null;
-    const { x, y, width, height } = state.placeOn(this.displays.getAllDisplays().map(t => ScreenArea.of(t.workArea)), primary);
+    this.dock = place.dock;
     try {
       return await this.engine.openDeveloperToolsAsync?.(this.contents.id, {
-        bounds: { x, y, width, height },
-        isMaximized: state.isMaximized,
+        dock: place.dock,
+        bounds: this.boundsOf(place.window),
+        isMaximized: place.window.isMaximized,
         title: Resources.formatDeveloperToolsTitle(this.readTitle()),
         background: look?.background ?? null,
         faces: look?.faces ?? [],
@@ -145,16 +161,42 @@ export class WebViewDeveloperTools {
       event.preventDefault();
       setImmediate(() => window.close());
     });
-    window.on(Resources.closingEvent, () => void this.keepPlaceAsync(WebViewDeveloperTools.readState(window)));
+    window.on(Resources.pressedEvent, () => this.notePress());
+    window.on(Resources.dockChosenEvent, dock => void this.moveAsync(dock));
+    window.on(Resources.closingEvent, () => {
+      const state = WebViewDeveloperTools.readState(window);
+      void this.store.changeAsync(t => t.withWindow(state));
+    });
     window.on(Resources.closedEvent, () => {
       this.window = null;
-      this.report(false);
+      this.report(null, 0);
     });
-    this.report(true);
+    void this.reportPlaceAsync();
   }
 
-  private async keepPlaceAsync(state: WindowState): Promise<void> {
-    await this.store.writeAsync(state.toJson()).catch((error: unknown) => this.log(Resources.formatDeveloperToolsPlaceNotKept(String(error))));
+  private async moveAsync(dock: WebViewToolsDock): Promise<void> {
+    const before = await this.store.readAsync();
+    const kept = this.store.changeAsync(t => t.withDock(dock));
+    if (this.dock === dock || Object.isNull(this.window)) {
+      await kept;
+      return;
+    }
+    this.dock = dock;
+    this.window.moveTo(dock, this.boundsOf(before.window), before.window.isMaximized);
+    await this.reportPlaceAsync();
+    this.window?.show();
+    await kept;
+  }
+
+  private async reportPlaceAsync(): Promise<void> {
+    const place = await this.store.readAsync();
+    if (!Object.isNull(this.window) && !Object.isNull(this.dock))
+      this.report(this.dock, place.shareAt(this.dock));
+  }
+
+  private boundsOf(state: WindowState): Rectangle {
+    const { x, y, width, height } = state.placeOn(this.displays.getAllDisplays().map(t => ScreenArea.of(t.workArea)), ScreenArea.of(this.displays.getPrimaryDisplay().workArea));
+    return { x, y, width, height };
   }
 
   private isKey(input: IWebViewInput): boolean {

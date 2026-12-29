@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { EventEmitter } from "node:events";
 import { fileURLToPath } from "node:url";
 
-import { BrowserWindow, type Rectangle, type Session, type WebContents, session } from "electron";
+import { BaseWindow, BrowserWindow, type Rectangle, type Session, type WebContents, WebContentsView, session } from "electron";
 
 import "@noldova/context.core";
+import { WebViewToolsDock } from "@noldova/desktop.protocol";
 
 import type { IDeveloperToolsFont } from "../interfaces/i-developer-tools-font.js";
 import type { IDeveloperToolsOptions } from "../interfaces/i-developer-tools-options.js";
@@ -20,34 +22,49 @@ import { Resources } from "../resources.js";
 
 export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   private static readonly GUARDED: WeakSet<Session> = new WeakSet();
+  private static readonly COVERED: WeakMap<BrowserWindow, Map<ElectronDeveloperToolsWindow, Rectangle>> = new WeakMap();
 
-  private readonly window: BrowserWindow;
+  private readonly view: WebContentsView;
   private readonly guest: WebContents;
+  private readonly app: BrowserWindow | null;
+  private readonly background: string | null;
+  private readonly events: EventEmitter = new EventEmitter();
+  private readonly openLink: (event: unknown, url: string) => void;
+  private readonly closedWithApp: () => void = () => this.end();
+  private window: BaseWindow | null = null;
+  private title: string;
+  private size: Rectangle | null = null;
   private styles: string = String.empty;
   private stylesKey: string | null = null;
+  private isEnded: boolean = false;
+  private dock: WebViewToolsDock = WebViewToolsDock.Window;
 
   public constructor(guest: WebContents, options: IDeveloperToolsOptions, fonts: readonly IDeveloperToolsFont[]) {
     this.guest = guest;
+    this.app = Object.isNull(guest.hostWebContents) ? null : BrowserWindow.fromWebContents(guest.hostWebContents);
+    this.background = options.background;
+    this.title = options.title;
+    this.openLink = (_event, url) => options.openLink(url);
     const profile = session.fromPartition(`${Resources.developerToolsPartition}-${guest.id}`, { cache: false });
     ElectronDeveloperToolsWindow.guard(profile);
-    this.window = new BrowserWindow({
-      ...options.bounds,
-      minWidth: Resources.windowMinimumWidth,
-      minHeight: Resources.windowMinimumHeight,
-      show: false,
-      title: options.title,
-      autoHideMenuBar: true,
-      ...Object.isNull(options.background) ? {} : { backgroundColor: options.background },
+    this.view = new WebContentsView({
       webPreferences: { ...Resources.popUpPreferences, session: profile, preload: fileURLToPath(new URL(Resources.developerToolsPreloadFile, import.meta.url)) }
     });
-    this.window.removeMenu();
-    if (options.isMaximized)
-      this.window.maximize();
-    const page = this.window.webContents;
+    if (!Object.isNull(options.background))
+      this.view.setBackgroundColor(options.background);
+    const page = this.view.webContents;
     page.ipc.on(Resources.developerToolsFontsChannel, event => {
       event.returnValue = fonts;
     });
-    this.window.on(Resources.pageTitleUpdatedEvent, event => event.preventDefault());
+    page.ipc.on(Resources.developerToolsDockChannel, (_event, side: unknown) => {
+      if (side === Resources.closedEvent) {
+        setImmediate(() => this.close());
+        return;
+      }
+      const dock = Object.isString(side) ? Resources.developerToolsSides.get(side) : undefined;
+      if (!Object.isUndefined(dock))
+        this.events.emit(Resources.dockChosenEvent, dock);
+    });
     page.on(Resources.willFrameNavigateEvent, navigation => {
       if (!navigation.url.startsWith(Resources.developerToolsScheme))
         navigation.preventDefault();
@@ -60,14 +77,16 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
       this.stylesKey = null;
       void this.styleAsync();
     });
-    const openLink = (_event: unknown, url: string): void => options.openLink(url);
-    guest.on(Resources.developerToolsOpenUrlEvent, openLink);
-    this.window.on(Resources.closedEvent, () => {
-      if (!guest.isDestroyed())
-        guest.off(Resources.developerToolsOpenUrlEvent, openLink);
+    page.on(Resources.didFinishLoadEvent, () => this.tellAgain());
+    page.on(Resources.inputEvent, (_event, input) => {
+      if (Object.isNull(this.window) && Resources.personPressTypes.includes(input.type))
+        this.events.emit(Resources.pressedEvent);
     });
+    guest.on(Resources.developerToolsOpenUrlEvent, this.openLink);
+    this.app?.on(Resources.closedEvent, this.closedWithApp);
+    this.moveTo(options.dock, options.bounds, options.isMaximized);
     guest.setDevToolsWebContents(page);
-    guest.openDevTools({ mode: "detach", activate: false });
+    guest.openDevTools({ mode: Resources.detachMode, activate: false });
   }
 
   public static async openAsync(guest: WebContents, options: IDeveloperToolsOptions): Promise<ElectronDeveloperToolsWindow | null> {
@@ -77,18 +96,64 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   }
 
   public show(): void {
-    this.window.show();
+    if (this.isEnded)
+      return;
+    this.window?.show();
+    this.view.webContents.focus();
   }
 
   public close(): void {
-    if (this.window.isDestroyed())
+    if (this.isEnded)
       return;
-    this.window.emit(Resources.closeEvent);
-    this.window.destroy();
+    if (!Object.isNull(this.window))
+      this.events.emit(Resources.closingEvent);
+    this.end();
+  }
+
+  public moveTo(dock: WebViewToolsDock, bounds: Rectangle, isMaximized: boolean): void {
+    if (this.isEnded)
+      return;
+    const isOwn = dock === WebViewToolsDock.Window || Object.isNull(this.app);
+    if (isOwn && Object.isNull(this.window)) {
+      this.leaveApp();
+      this.window = this.createWindow(bounds, isMaximized);
+    }
+    else if (!isOwn) {
+      this.leaveWindow();
+      if (this.app?.contentView.children.includes(this.view) === false) {
+        this.putAway();
+        this.app.contentView.addChildView(this.view, 0);
+      }
+    }
+    this.dock = isOwn ? WebViewToolsDock.Window : dock;
+    this.tellDock(this.dock);
+  }
+
+  public place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void {
+    if (this.isEnded || !Object.isNull(this.window))
+      return;
+    if (Object.isNull(bounds) || isAway) {
+      if (!hasKeyboard && this.view.webContents.isFocused())
+        this.app?.webContents.focus();
+      this.putAway(bounds);
+    }
+    else {
+      this.size = bounds;
+      this.view.setBounds(bounds);
+    }
+    this.cover(bounds);
+  }
+
+  public async captureAsync(): Promise<string> {
+    if (this.isEnded)
+      return String.empty;
+    const picture = await this.view.webContents.capturePage();
+    return picture.isEmpty() ? String.empty : picture.toDataURL({ scaleFactor: Math.max(...picture.getScaleFactors()) });
   }
 
   public setTitle(title: string): void {
-    this.window.setTitle(title);
+    this.title = title;
+    this.window?.setTitle(title);
   }
 
   public setStyles(styles: string): void {
@@ -101,20 +166,110 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   }
 
   public getNormalBounds(): Rectangle {
-    return this.window.getNormalBounds();
+    return this.window?.getNormalBounds() ?? this.view.getBounds();
   }
 
   public isMaximized(): boolean {
-    return this.window.isMaximized();
+    return this.window?.isMaximized() ?? false;
   }
 
   public on<TValues extends unknown[]>(event: string, listener: (...values: TValues) => void): unknown {
-    const emitter: NodeJS.EventEmitter = event === Resources.beforeInputEvent ? this.window.webContents : this.window;
-    return emitter.on(event === Resources.closingEvent ? Resources.closeEvent : event, listener);
+    const emitter: NodeJS.EventEmitter = event === Resources.beforeInputEvent ? this.view.webContents : this.events;
+    return emitter.on(event, listener);
+  }
+
+  private createWindow(bounds: Rectangle, isMaximized: boolean): BaseWindow {
+    const window = new BaseWindow({
+      ...bounds,
+      minWidth: Resources.windowMinimumWidth,
+      minHeight: Resources.windowMinimumHeight,
+      show: false,
+      title: this.title,
+      autoHideMenuBar: true,
+      ...Object.isNull(this.background) ? {} : { backgroundColor: this.background }
+    });
+    window.removeMenu();
+    if (isMaximized)
+      window.maximize();
+    const fill = (): void => {
+      const { width, height } = window.getContentBounds();
+      this.view.setBounds({ x: 0, y: 0, width, height });
+    };
+    window.contentView.addChildView(this.view);
+    fill();
+    window.on(Resources.resizeEvent, fill);
+    window.on(Resources.closeEvent, () => this.events.emit(Resources.closingEvent));
+    window.on(Resources.closedEvent, () => {
+      if (this.window !== window)
+        return;
+      this.window = null;
+      this.end();
+    });
+    return window;
+  }
+
+  private leaveWindow(): void {
+    const window = this.window;
+    if (Object.isNull(window))
+      return;
+    this.events.emit(Resources.closingEvent);
+    this.window = null;
+    window.contentView.removeChildView(this.view);
+    window.destroy();
+  }
+
+  private tellAgain(): void {
+    this.tellDock(this.dock);
+  }
+
+  private leaveApp(): void {
+    this.cover(null);
+    if (this.app?.isDestroyed() === false)
+      this.app.contentView.removeChildView(this.view);
+  }
+
+  private putAway(bounds: Rectangle | null = null): void {
+    const { width, height } = bounds ?? this.size ?? { width: Resources.developerToolsWidth, height: Resources.developerToolsHeight };
+    this.view.setBounds({ x: Resources.developerToolsAway, y: 0, width, height });
+  }
+
+  private cover(area: Rectangle | null): void {
+    const app = this.app;
+    if (Object.isNull(app) || app.isDestroyed())
+      return;
+    const covered = ElectronDeveloperToolsWindow.COVERED.get(app) ?? new Map<ElectronDeveloperToolsWindow, Rectangle>();
+    ElectronDeveloperToolsWindow.COVERED.set(app, covered);
+    if (Object.isNull(area) ? !covered.delete(this) : false)
+      return;
+    if (!Object.isNull(area))
+      covered.set(this, area);
+    app.webContents.send(Resources.coveredAreasChannel, { [Resources.areasField]: [...covered.values()] });
+  }
+
+  private tellDock(dock: WebViewToolsDock): void {
+    this.view.webContents.send(Resources.developerToolsDockShownChannel, Resources.developerToolsSideNames[dock]);
+  }
+
+  private end(): void {
+    if (this.isEnded)
+      return;
+    this.isEnded = true;
+    const window = this.window;
+    this.window = null;
+    this.leaveApp();
+    this.app?.off(Resources.closedEvent, this.closedWithApp);
+    if (!this.guest.isDestroyed())
+      this.guest.off(Resources.developerToolsOpenUrlEvent, this.openLink);
+    const page = this.view.webContents;
+    if (!page.isDestroyed())
+      page.close();
+    if (window?.isDestroyed() === false)
+      window.destroy();
+    this.events.emit(Resources.closedEvent);
   }
 
   private async styleAsync(): Promise<void> {
-    const page = this.window.webContents;
+    const page = this.view.webContents;
     if (!page.getURL().startsWith(Resources.developerToolsScheme))
       return;
     const previous = this.stylesKey;

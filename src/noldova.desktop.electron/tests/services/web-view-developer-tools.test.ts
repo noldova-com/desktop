@@ -10,9 +10,10 @@ import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { WebViewToolsDock } from "@noldova/desktop.protocol";
 
 import type { DeveloperToolsLook } from "../../src/models/developer-tools-look.js";
-import { LocalWindowStateStore } from "../../src/services/local-window-state-store.js";
+import { DeveloperToolsPlaceStore } from "../../src/services/developer-tools-place-store.js";
 import { WebViewDeveloperTools } from "../../src/services/web-view-developer-tools.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { DeveloperToolsLookFixture } from "../fixtures/developer-tools-look.fixture.js";
@@ -31,11 +32,12 @@ class DeveloperToolsHarness {
   public readonly logs: string[] = [];
   public readonly tools: WebViewDeveloperTools;
   public look: DeveloperToolsLook | null = null;
+  public presses: number = 0;
 
   public constructor(platform: string = "linux") {
     this.contents.title = "Plans";
-    this.tools = new WebViewDeveloperTools(this.contents, this.engine, new LocalWindowStateStore(this.file, t => this.logs.push(t)), new FakeDisplayHost(), platform,
-      () => this.contents.getTitle(), () => this.look, t => this.links.push(t), t => this.reports.push(t), t => this.logs.push(t));
+    this.tools = new WebViewDeveloperTools(this.contents, this.engine, new DeveloperToolsPlaceStore(this.file, t => this.logs.push(t)), new FakeDisplayHost(), platform,
+      () => this.contents.getTitle(), () => this.look, t => this.links.push(t), t => this.reports.push(t !== null), () => this.presses += 1, t => this.logs.push(t));
   }
 
   public window(index: number = 0): FakeDeveloperToolsWindow {
@@ -79,12 +81,66 @@ export class WebViewDeveloperToolsTests {
 
     Assert.areEqual("300,150,900,600", Object.values(harness.engine.toolsOptions[0]?.bounds ?? {}).join(","));
     Assert.areEqual("true,false", harness.engine.toolsOptions.map(t => t.isMaximized).join(","));
-    Assert.areEqual(JSON.stringify([{ x: 20, y: 30, width: 640, height: 480, maximized: false }]), JSON.stringify(harness.file.writes));
+    Assert.areEqual(JSON.stringify([{ x: 20, y: 30, width: 640, height: 480, maximized: false, dock: "Bottom", bottomShare: 0.4, sideShare: 0.4 }]), JSON.stringify(harness.file.writes));
     Assert.areEqual("true,false,true", harness.reports.join(","));
   }
 
   @TestMethod
-  public async logsAPlaceItCantKeepAndOpensWhereItWasBefore(): Promise<void> {
+  public async movesWhereThePersonChoosesAndOpensThereTheNextTime(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    await harness.tools.openAsync(WebViewToolsDock.Window);
+    harness.window().hasOwnWindow = true;
+    harness.window().bounds = { x: 20, y: 30, width: 700, height: 500 };
+
+    harness.window().choose(WebViewToolsDock.Right);
+    await Condition.waitAsync(() => harness.window().calls.length === 3);
+    harness.window().close();
+    await harness.tools.openAsync();
+
+    Assert.areEqual("Window,Right", harness.engine.toolsOptions.map(t => t.dock).join(","));
+    Assert.areEqual("show,move Right 460 170 1000 700 false,show,close", harness.window().calls.join(","));
+    Assert.areEqual("20,30,700,500", Object.values(harness.engine.toolsOptions[1]?.bounds ?? {}).join(","));
+  }
+
+  @TestMethod
+  public async staysWhereItIsWhenThatPlaceIsChosenAgain(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    await harness.tools.openAsync();
+
+    const opened = await harness.tools.openAsync(WebViewToolsDock.Bottom);
+
+    Assert.areEqual("true show,show", `${opened} ${harness.window().calls.join(",")}`);
+  }
+
+  @TestMethod
+  public async placesAndPicturesTheToolsOnlyWhileTheyAreOpen(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    harness.tools.place({ x: 1, y: 2, width: 3, height: 4 }, false, false);
+    const before = await harness.tools.captureAsync();
+    await harness.tools.openAsync();
+
+    harness.tools.place({ x: 1, y: 2, width: 3, height: 4 }, true, false);
+    const picture = await harness.tools.captureAsync();
+    harness.window().captureAsync = () => Promise.reject(new Error("gone"));
+    const failed = await harness.tools.captureAsync();
+
+    Assert.areEqual(JSON.stringify([null, "data:image/png;base64,", null]), JSON.stringify([before, picture, failed]));
+    Assert.areEqual("show,place 1 2 3 4 true false", harness.window().calls.join(","));
+  }
+
+  @TestMethod
+  public async tellsOfEachPressInTheTools(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    await harness.tools.openAsync();
+
+    harness.window().pressInside();
+    harness.window().pressInside();
+
+    Assert.areEqual(2, harness.presses);
+  }
+
+  @TestMethod
+  public async logsAPlaceItCantKeepAndKeepsItUntilTheAppEnds(): Promise<void> {
     const harness = new DeveloperToolsHarness();
     harness.file.kept = { x: 300, y: 150, width: 900, height: 600, maximized: false };
     harness.file.writeFailure = new Error("no space");
@@ -94,8 +150,8 @@ export class WebViewDeveloperToolsTests {
     harness.window().close();
     await harness.tools.openAsync();
 
-    Assert.areEqual("300,150,900,600", Object.values(harness.engine.toolsOptions[1]?.bounds ?? {}).join(","));
-    Assert.areEqual("The place of the developer tools' window couldn't be kept, so they open where they were before: Error: no space", harness.logs.join("|"));
+    Assert.areEqual("20,30,700,500", Object.values(harness.engine.toolsOptions[1]?.bounds ?? {}).join(","));
+    Assert.areEqual("The place of the developer tools' window couldn't be kept, so the app's next start opens them where they were before: Error: no space", harness.logs.join("|"));
   }
 
   @TestMethod

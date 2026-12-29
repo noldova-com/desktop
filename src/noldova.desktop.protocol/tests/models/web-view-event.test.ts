@@ -43,6 +43,7 @@ export class WebViewEventTests {
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
     [WebViewEventKind.Controlled, { isControlled: true }],
     [WebViewEventKind.DeveloperTools, { isOpen: true }],
+    [WebViewEventKind.DeveloperTools, { isOpen: true, dock: "Bottom", share: 0.4 }],
     [WebViewEventKind.PictureInPicture, { isOpen: false, isAskedBack: true }],
     [WebViewEventKind.SecurityKeyRequested, { id: "3", origin: "https://example.com", frameOrigin: null, accounts: [] }],
     [WebViewEventKind.SecurityKeyRequested, { id: "3", origin: "https://example.com", frameOrigin: "https://example.net", accounts: [{ id: "AQID", name: "ada" }] }],
@@ -225,7 +226,11 @@ export class WebViewEventTests {
       ]],
       [WebViewEventKind.DeveloperTools, [
         {},
-        { isOpen: "true" }
+        { isOpen: "true" },
+        { isOpen: true, dock: "Top" },
+        { isOpen: true, dock: "Left", share: 0 },
+        { isOpen: true, dock: "Left", share: 1 },
+        { isOpen: true, dock: "Left", share: "0.4" }
       ]],
       [WebViewEventKind.PictureInPicture, [
         {},

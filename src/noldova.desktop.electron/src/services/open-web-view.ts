@@ -1237,6 +1237,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.pause.watch(this.guest, isWatched);
   }
 
+  public noteOutsidePress(): void {
+    this.dismissal.notePress();
+    this.input(Resources.inputPressKind);
+  }
+
   public watchDismissal(watch: number | null): void {
     this.dismissal.follow(watch);
   }

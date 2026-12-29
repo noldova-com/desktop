@@ -10,13 +10,14 @@ import "@noldova/context.core";
 import { Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
-import { DialogService } from "@noldova/ui.components.angular";
+import { DialogService, type IOverlayLayerHold } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
 import { CommandRun, Notification, NotificationAction, NotificationPost, NotificationSeverity, NotificationState, QualifiedName } from "@noldova/desktop.protocol";
 
 import { ToastsComponent } from "../../../../src/app/components/toasts/toasts.component";
 import { MomentaryNotificationService } from "../../../../src/app/services/momentary-notification.service";
 import { NotificationService } from "../../../../src/app/services/notification.service";
+import { OverlayLayerService } from "../../../../src/app/services/overlay-layer.service";
 import { ToastService } from "../../../../src/app/services/toast.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { ModuleStatusFixture } from "../../../fixtures/module-status.fixture";
@@ -41,6 +42,25 @@ class FakeNotificationService {
   }
 }
 
+class FakeOverlayLayerService {
+  public readonly areas: WritableSignal<readonly DOMRectReadOnly[]> = signal<readonly DOMRectReadOnly[]>([]);
+  public readonly places: (readonly number[])[] = [];
+  public readonly root: HTMLElement = document.createElement("div");
+  public isReady: boolean = true;
+
+  public show(place: DOMRectReadOnly): IOverlayLayerHold | null {
+    if (!this.isReady)
+      return null;
+    this.places.push([place.width, place.height]);
+    document.body.append(this.root);
+    return {
+      root: this.root,
+      move: moved => this.places.push([moved.width, moved.height]),
+      close: () => this.root.remove()
+    };
+  }
+}
+
 @Component({
   template: `<button type="button" class="inside">Keep working</button>`
 })
@@ -56,6 +76,7 @@ describe("ToastsComponent", () => {
   let notifications: FakeNotificationService;
   let errors: unknown[];
   let formats: TimeFormatsFixture;
+  let layer: FakeOverlayLayerService;
 
   const toast = (id: number, options: Partial<{ severity: NotificationSeverity; open: string; actions: readonly string[]; progress: number | typeof NotificationPost.indeterminate; text: string }> = {}): Notification =>
     new Notification(String(id), id, new NotificationPost(
@@ -78,11 +99,13 @@ describe("ToastsComponent", () => {
   beforeEach(() => {
     notifications = new FakeNotificationService();
     formats = new TimeFormatsFixture();
+    layer = new FakeOverlayLayerService();
     errors = [];
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     TestBed.configureTestingModule({
       providers: [
         { provide: NotificationService, useValue: notifications },
+        { provide: OverlayLayerService, useValue: layer },
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         formats.provider
       ]
@@ -111,6 +134,44 @@ describe("ToastsComponent", () => {
     expect(second?.querySelector(".nol-toast-close")?.getAttribute("aria-label")).toBe("Close");
     await TooltipFixture.expectTooltipAsync(DomFixture.one(DomFixture.present(second), ".nol-toast-close"), "Close");
     await vi.waitFor(() => expect([announced()?.getAttribute("aria-live"), announced()?.textContent]).toEqual(["assertive", "Title 1. Title 2. The disk is full."]));
+  });
+
+  it("shows its toasts in the layer above a native view while one covers the page, follows their size there, and brings them back after it", async () => {
+    const fixture = await renderAsync(toast(1));
+    const host = DomFixture.host(fixture);
+    const home = host.parentElement;
+    const size = (): readonly number[] => [host.getBoundingClientRect().width, host.getBoundingClientRect().height];
+    layer.areas.set([new DOMRectReadOnly(0, 0, 100, 100)]);
+    await fixture.whenStable();
+    const inLayer = host.parentElement === layer.root;
+    notifications.stateValue.set(new NotificationState([toast(1), toast(2, { text: "The disk is full." })], false, [], 2));
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(layer.places.at(-1)).toEqual(size()));
+    const places = layer.places.length;
+    layer.areas.set([]);
+    await fixture.whenStable();
+
+    expect([inLayer, places > 1]).toEqual([true, true]);
+    expect([host.parentElement === home, host.style.position, layer.root.isConnected]).toEqual([true, "", false]);
+  });
+
+  it("stays in the page while there is no toast or the layer isn't ready, tries again when a toast changes its size, and leaves the layer when it ends", async () => {
+    const fixture = await renderAsync();
+    const host = DomFixture.host(fixture);
+    layer.isReady = false;
+    layer.areas.set([new DOMRectReadOnly(0, 0, 100, 100)]);
+    await fixture.whenStable();
+    notifications.stateValue.set(new NotificationState([toast(1)], false, [], 1));
+    await fixture.whenStable();
+    const before = [host.parentElement === layer.root, layer.places.length];
+    layer.isReady = true;
+    notifications.stateValue.set(new NotificationState([toast(1), toast(2)], false, [], 2));
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(host.parentElement).toBe(layer.root));
+    fixture.destroy();
+
+    expect(before).toEqual([false, 0]);
+    expect(layer.root.isConnected).toBe(false);
   });
 
   it("announces a toast from outside the window, so a screen reader still hears it while a dialog holds the window inert", async () => {

@@ -768,6 +768,7 @@ A web view needs no layer: it is a part of the page.
   The main process lets the page open only this layer, and only once; it gets no preload and no Node.js, never navigates and opens nothing.
 - The page copies its style sheets, attributes and loaded fonts there, and keeps them the same as they change.
   Until the layer has them, and when it can't be opened, which is logged, a menu opens in the page as anywhere else.
+- Notifications on screen move into the layer too while any part is covered, and back into the page after it.
 - While something that takes the keyboard is open in it, such as a menu, the layer is as large as the window, so a menu stays still wherever its submenu opens.
   A press beside the menu only closes it, and doesn't reach what lies below.
 - While only lists under a field are open, the layer is as large as they are, with room for the shadow, so the rest of the window stays usable.

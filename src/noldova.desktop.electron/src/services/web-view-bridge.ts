@@ -34,7 +34,7 @@ import { Resources } from "../resources.js";
 import type { FileDialogs } from "./file-dialogs.js";
 import type { MainProcessLog } from "./main-process-log.js";
 import type { KeyringNotice } from "./keyring-notice.js";
-import type { LocalWindowStateStore } from "./local-window-state-store.js";
+import type { DeveloperToolsPlaceStore } from "./developer-tools-place-store.js";
 import { PageFolderReader } from "./page-folder.reader.js";
 import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
@@ -67,7 +67,7 @@ export class WebViewBridge {
   private connection: object | null = null;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
-    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice, toolsPlace: LocalWindowStateStore,
+    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice, toolsPlace: DeveloperToolsPlaceStore,
     findCommand: (windowId: number, stroke: IKeyStroke) => string | null, noteFocus: (windowId: number) => void) {
     this.process = options.process;
     this.isMac = options.settings.isMac;

@@ -29,7 +29,7 @@ import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { ShellOpener } from "../../src/services/shell-opener.js";
 import { SiteGate } from "../../src/services/site-gate.js";
 import { WebViewDownloadMark } from "../../src/services/web-view-download-mark.js";
-import { LocalWindowStateStore } from "../../src/services/local-window-state-store.js";
+import { DeveloperToolsPlaceStore } from "../../src/services/developer-tools-place-store.js";
 import { WebViewDownloadRegistry } from "../../src/services/web-view-download-registry.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
@@ -99,7 +99,7 @@ class SessionHostHarness implements AsyncDisposable {
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined, () => Promise.resolve([]), new SiteGate(),
       new WebViewProfiles(() => folder, new ProtectedStorage(this.storage, "linux"), "linux", t => this.logs.push(t)), t => this.temporaryNotes.push(t),
-      new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule, findCommand, t => this.focuses.push(t));
+      new DeveloperToolsPlaceStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule, findCommand, t => this.focuses.push(t));
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
@@ -5956,8 +5956,8 @@ export class WebViewHostTests {
     Assert.isTrue(start(popUp.contents.debugger.methods()).length > 0);
   }
 
-  private static createToolsPlace(): LocalWindowStateStore {
-    return new LocalWindowStateStore(new FakeDeviceFileStore(), () => undefined);
+  private static createToolsPlace(): DeveloperToolsPlaceStore {
+    return new DeveloperToolsPlaceStore(new FakeDeviceFileStore(), () => undefined);
   }
 
   private static createProfiles(): WebViewProfiles {
@@ -6068,10 +6068,41 @@ export class WebViewHostTests {
 
     Assert.areEqual("false false,false,false,false,false true true true", `${unattached} ${refused.join(",")} ${isShown} ${isClosed} ${isClosedAgain}`);
     Assert.areEqual("1 show,show,close Developer tools - Plans", `${electron.webViews.toolsWindows.length} ${tools?.calls.join(",")} ${tools?.title}`);
-    Assert.areEqual(JSON.stringify([[opened, { isOpen: true }], [opened, { isOpen: false }]]),
+    Assert.areEqual(JSON.stringify([[opened, { isOpen: true, dock: "Bottom", share: 0.4 }], [opened, { isOpen: false }]]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "DeveloperTools").map(t => [t["view"], t["details"]])));
     Assert.areEqual("https://example.com/next", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => t["address"]).join(","));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "DeveloperTools"));
+  }
+
+  @TestMethod
+  public async placesAndPicturesOnlyTheToolsOfTheModulesOwnViewAndOpensThemWhereAndAsLargeAsThePersonLeftThem(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const ask = (channel: string, ...values: readonly unknown[]): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke(channel, event, ...values));
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents.id);
+    const place = { x: 10, y: 20, width: 300, height: 200, hasKeyboard: true };
+
+    const early = [await ask("desktop:developerToolsPlace", "browser", opened, place, false), await ask("desktop:developerToolsPicture", "browser", opened)];
+    await ask("desktop:developerToolsOpen", "browser", opened, "Right");
+    const refused = [await ask("desktop:developerToolsPlace", "notes", opened, place, false), await ask("desktop:developerToolsPlace", "browser", "9", place, false),
+      await ask("desktop:developerToolsPlace", "browser", opened, "place", false), await ask("desktop:developerToolsPicture", "notes", opened), await ask("desktop:developerToolsPicture", "browser", "9")];
+    const placed = [await ask("desktop:developerToolsPlace", "browser", opened, place, true), await ask("desktop:developerToolsPlace", "browser", opened, null, false)];
+    const picture = await ask("desktop:developerToolsPicture", "browser", opened);
+    for (const [dock, share] of [["Right", 0.6], ["Top", 0.2], ["Right", "0.3"], ["Right", Number.NaN]])
+      electron.ipcMain.send("desktop:developerToolsShare", event, dock, share);
+    await ask("desktop:developerToolsClose", "browser", opened);
+    await ask("desktop:developerToolsOpen", "browser", opened, "Top");
+    await setImmediate();
+
+    Assert.areEqual("[false,null]", JSON.stringify(early));
+    Assert.areEqual("[false,false,false,null,null]", JSON.stringify(refused));
+    Assert.areEqual("[true,true]", JSON.stringify(placed));
+    Assert.areEqual("data:image/png;base64,", picture);
+    Assert.areEqual("show,place 10 20 300 200 true true,place  false false,close", electron.webViews.toolsWindows[0]?.calls.join(","));
+    Assert.areEqual(JSON.stringify([{ isOpen: true, dock: "Right", share: 0.4 }, { isOpen: false }, { isOpen: true, dock: "Right", share: 0.6 }]),
+      JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "DeveloperTools").map(t => t["details"])));
   }
 
   @TestMethod

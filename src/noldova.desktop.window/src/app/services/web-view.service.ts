@@ -13,7 +13,7 @@ import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
   WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewHistoryKeys, type WebViewHistoryRules,
-  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer
+  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer, WebViewToolsDock
 } from "@noldova/desktop.protocol";
 
 import { PageBoxKind } from "../enums/page-box-kind.js";
@@ -41,6 +41,7 @@ import type { PageBox } from "../models/page-box.js";
 import { PageBoxAnswer } from "../models/page-box-answer.js";
 import { ProductName } from "../models/product-name.js";
 import { ShownPageBox } from "../models/shown-page-box.js";
+import { DockedTools } from "../models/docked-tools.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
 import type { WebViewPageCheck } from "../models/web-view-page-check.js";
@@ -54,6 +55,7 @@ import { OpenPanesService } from "./open-panes.service.js";
 import { PageMenuService } from "./page-menu.service.js";
 import { PaneKeysService } from "./pane-keys.service.js";
 import { PersonPressService } from "./person-press.service.js";
+import { PageCoverService } from "./page-cover.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
@@ -81,6 +83,7 @@ export class WebViewService {
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
   private readonly panes: OpenPanesService = inject(OpenPanesService);
+  private readonly pageCover: PageCoverService = inject(PageCoverService);
   private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
@@ -214,6 +217,7 @@ export class WebViewService {
     if (handle.frame.parentElement === host)
       return;
     host.append(handle.frame);
+    handle.dockedTools?.mount();
     handle.pageWait.start();
     this.offerFocus(handle);
   }
@@ -285,8 +289,8 @@ export class WebViewService {
     void this.bridge.findInWebViewAsync(handle.moduleId, handle.id, request).catch((error: unknown) => this.errors.handleError(error));
   }
 
-  public async openDeveloperToolsAsync(handle: WebViewHandle): Promise<boolean> {
-    return !handle.isClosed && await this.bridge.openDeveloperToolsAsync(handle.moduleId, handle.id);
+  public async openDeveloperToolsAsync(handle: WebViewHandle, dock?: WebViewToolsDock): Promise<boolean> {
+    return !handle.isClosed && await this.bridge.openDeveloperToolsAsync(handle.moduleId, handle.id, dock);
   }
 
   public async closeDeveloperToolsAsync(handle: WebViewHandle): Promise<void> {
@@ -432,7 +436,7 @@ export class WebViewService {
     if (event.kind === WebViewEventKind.PictureInPicture && event.details[Resources.isAskedBackField] === true && !handle.isShown)
       this.layout.activate(handle.tab);
     if (event.kind === WebViewEventKind.DeveloperTools)
-      handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
+      this.followTools(handle, event);
     if (event.kind === WebViewEventKind.Key)
       this.presses.note(handle.moduleId);
     try {
@@ -447,6 +451,24 @@ export class WebViewService {
       this.control(handle, event.details[Resources.isControlledField] === true);
     if (event.kind === WebViewEventKind.Closed)
       this.forget(handle);
+  }
+
+  private followTools(handle: WebViewHandle, event: WebViewEvent): void {
+    handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
+    const dock = Object.values(WebViewToolsDock).find(t => t === event.details[Resources.dockField]) ?? null;
+    const share = event.details[Resources.shareField];
+    handle.developerToolsDock = handle.hasDeveloperTools ? dock : null;
+    if (!handle.hasDeveloperTools || Object.isNull(dock) || dock === WebViewToolsDock.Window || !Object.isNumber(share)) {
+      handle.dockedTools?.end();
+      handle.dockedTools = null;
+      return;
+    }
+    if (!Object.isNull(handle.dockedTools)) {
+      handle.dockedTools.move(dock, share);
+      return;
+    }
+    handle.dockedTools = new DockedTools(handle, dock, share, this.application, this.bridge, this.pageCover, t => this.errors.handleError(t));
+    handle.dockedTools.setDragging(this.isDragging);
   }
 
   private receiveDownload(event: WebViewEvent): void {
@@ -867,6 +889,7 @@ export class WebViewService {
     }
     else
       this.clearFullScreen(handle);
+    handle.dockedTools?.update();
     if (!handle.isShown)
       this.leaveFullScreen(handle);
   }
@@ -931,6 +954,7 @@ export class WebViewService {
     }
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
+    handle.dockedTools?.update();
     this.offerFocus(handle);
   }
 
@@ -961,8 +985,10 @@ export class WebViewService {
 
   private passThrough(isDragging: boolean): void {
     this.isDragging = isDragging;
-    for (const handle of [...this.handles.values()])
+    for (const handle of [...this.handles.values()]) {
       this.applyPointerEvents(handle);
+      handle.dockedTools?.setDragging(isDragging);
+    }
   }
 
   private applyPointerEvents(handle: WebViewHandle): void {
@@ -981,6 +1007,7 @@ export class WebViewService {
     this.handles.delete(handle.id);
     this.paneKeys.remove(handle.id);
     this.pageMenus.end(handle);
+    handle.dockedTools?.end();
     handle.layer?.close();
     handle.sitesNotice?.close();
     handle.keyringNotice?.close();

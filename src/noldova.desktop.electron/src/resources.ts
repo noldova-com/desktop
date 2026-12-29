@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
+import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -136,6 +136,9 @@ export class Resources {
   public static readonly developerToolsCloseChannel: string = "desktop:developerToolsClose";
   public static readonly webViewPasteChannel: string = "desktop:webViewPaste";
   public static readonly developerToolsLookChannel: string = "desktop:developerToolsLook";
+  public static readonly developerToolsPlaceChannel: string = "desktop:developerToolsPlace";
+  public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
+  public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
   public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
   public static readonly webViewZoomMode: string = "isolated";
@@ -2060,6 +2063,9 @@ export class Resources {
     developerToolsClose: Resources.developerToolsCloseChannel,
     webViewPaste: Resources.webViewPasteChannel,
     developerToolsLook: Resources.developerToolsLookChannel,
+    developerToolsPlace: Resources.developerToolsPlaceChannel,
+    developerToolsPicture: Resources.developerToolsPictureChannel,
+    developerToolsShare: Resources.developerToolsShareChannel,
     layerPlace: Resources.layerPlaceChannel,
     coveredAreas: Resources.coveredAreasChannel,
     developerToolsOpen: Resources.developerToolsOpenChannel,
@@ -2185,6 +2191,26 @@ export class Resources {
   public static readonly developerToolsSchemes: readonly string[] = [Resources.developerToolsScheme, "data:", "blob:"];
   public static readonly developerToolsKeys: readonly string[] = ["F12", "Mod+Shift+I", "Mod+Alt+I"];
   public static readonly developerToolsPlace: string = "developer-tools";
+  public static readonly developerToolsShare: number = 0.4;
+  public static readonly developerToolsLeastShare: number = 0.1;
+  public static readonly developerToolsAway: number = -20000;
+  public static readonly dockField: string = "dock";
+  public static readonly shareField: string = "share";
+  public static readonly bottomShareField: string = "bottomShare";
+  public static readonly sideShareField: string = "sideShare";
+  public static readonly areasField: string = "areas";
+  public static readonly didFinishLoadEvent: "did-finish-load" = "did-finish-load";
+  public static readonly detachMode: "detach" = "detach";
+  public static readonly developerToolsSides: ReadonlyMap<string, WebViewToolsDock> = new Map([
+    ["bottom", WebViewToolsDock.Bottom], ["left", WebViewToolsDock.Left], ["right", WebViewToolsDock.Right], ["undocked", WebViewToolsDock.Window]
+  ]);
+  public static readonly developerToolsSideNames: Readonly<Record<WebViewToolsDock, string>> = {
+    [WebViewToolsDock.Bottom]: "bottom", [WebViewToolsDock.Left]: "left", [WebViewToolsDock.Right]: "right", [WebViewToolsDock.Window]: "undocked"
+  };
+  public static readonly dockChosenEvent: "dock-chosen" = "dock-chosen";
+  public static readonly pressedEvent: "pressed" = "pressed";
+  public static readonly developerToolsDockChannel: string = "desktop:developerToolsDock";
+  public static readonly developerToolsDockShownChannel: string = "desktop:developerToolsDockShown";
   public static readonly developerToolsWidth: number = 1000;
   public static readonly developerToolsHeight: number = 700;
   public static readonly developerToolsLabel: string = "Developer tools";
@@ -3781,8 +3807,12 @@ export class Resources {
     return String.isNullOrWhitespace(page) ? Resources.developerToolsLabel : `${Resources.developerToolsLabel} - ${page}`;
   }
 
+  public static formatDeveloperToolsPlaceUnreadable(failure: string): string {
+    return `The kept place of the developer tools couldn't be read, so they open at the bottom: ${failure}`;
+  }
+
   public static formatDeveloperToolsPlaceNotKept(failure: string): string {
-    return `The place of the developer tools' window couldn't be kept, so they open where they were before: ${failure}`;
+    return `The place of the developer tools' window couldn't be kept, so the app's next start opens them where they were before: ${failure}`;
   }
 
   public static formatDeveloperToolsNotOpened(failure: string): string {

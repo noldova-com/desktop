@@ -11,7 +11,7 @@ import { Component, ErrorHandler, Injector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { QualifiedName, WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewInfo, WebViewPane, WebViewZooms } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewInfo, WebViewPane, WebViewToolsDock, WebViewZooms } from "@noldova/desktop.protocol";
 
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
@@ -111,6 +111,7 @@ describe("WebViewHandle", () => {
     bridge.developerToolsAnswer = true;
 
     const opened = await view.openDeveloperToolsAsync();
+    await view.openDeveloperToolsAsync(WebViewToolsDock.Right);
     await view.closeDeveloperToolsAsync();
     bridge.developerToolsAnswer = false;
     const refused = await view.openDeveloperToolsAsync();
@@ -122,7 +123,7 @@ describe("WebViewHandle", () => {
     await view.closeDeveloperToolsAsync();
 
     expect([opened, refused, late]).toEqual([true, false, false]);
-    expect(asked).toEqual(["open-developer-tools notes 1", "close-developer-tools notes 1", "open-developer-tools notes 1"]);
+    expect(asked).toEqual(["open-developer-tools notes 1", "open-developer-tools notes 1 Right", "close-developer-tools notes 1", "open-developer-tools notes 1"]);
     expect(bridge.webViewCalls).toEqual([]);
   });
 

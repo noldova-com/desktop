@@ -34,7 +34,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
 | `handle.findNextAsync()`, `handle.findPreviousAsync()` | Move the running search to its next or previous match, wrapping at the ends; without one they return `{ matches: 0, active: 0, isTimedOut: false, isEnded: false }`. |
 | `handle.endFind()` | Ends the running search and clears its highlights. |
-| `handle.openDeveloperToolsAsync()`, `handle.closeDeveloperToolsAsync()`, `handle.hasDeveloperTools` | Open and close the view's [developer tools](#developer-tools), and tell whether they are open; opening returns whether their window shows. |
+| `handle.openDeveloperToolsAsync(dock)`, `handle.closeDeveloperToolsAsync()`, `handle.hasDeveloperTools`, `handle.developerToolsDock` | Open and close the view's [developer tools](#developer-tools), and tell whether they are open and where; `dock` moves them to `Bottom`, `Left`, `Right` or `Window`, and without it they open where the person had them last; opening returns whether they show. |
 | `handle.subscribe(listener)` | Reports the view's events, below, and returns a release. |
 | `handle.watchDismissal(listener)` | Waits for the person's next [click or Escape in the page](#closing-something-open-over-a-page), once, and returns a release. |
 | `handle.watchLink(listener)` | Tells [the link the person points at](#the-link-the-person-points-at), and `null` once there is none, and returns a release. |
@@ -637,7 +637,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
-| `DeveloperTools` | `isOpen`, as the window of the view's [developer tools](#developer-tools) opens and closes; only the window part gets it. |
+| `DeveloperTools` | `isOpen`, as the view's [developer tools](#developer-tools) open and close, with `dock` while they are open, one of `Bottom`, `Left`, `Right` and `Window`, and with `share`, the part of the view they take, while they are docked; it comes again when they move, and only the window part gets it. |
 | `PictureInPicture` | `isOpen`, as a video of the page moves into the [small window](#picture-in-picture) or leaves it, and `isAskedBack`, true when the person asked for the page back. |
 | `SecurityKeyRequested` | A page waits for the person's [security key](#security-keys-and-passkeys): the request's `id`, the page's `origin`, `frameOrigin`, the site that asks when it is another one, or null, and `accounts`, each with its `id` and `name`, empty until the key holds several for the site; only the window part gets it. |
 | `SecurityKeySettled` | The request with this `id` is over, so its notice goes; only the window part gets it. |
@@ -953,24 +953,34 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
 
 ## Developer tools
 
-A view opened with `developerTools: true` lets the person open Chromium's developer tools on its page, in a window of their own.
+A view opened with `developerTools: true` lets the person open Chromium's developer tools on its page, beside the page or in a window of their own.
 
 - `Inspect` in the page's menu opens them and selects the element under the menu, in a zoomed page and in a frame of the page's origin too.
   In a frame of another site it selects the frame, and the tools' own element picker selects inside it.
   A module that wants a key for them declares it in its [webViews.json](#webviewsjson), such as `{ "name": "tools", "keys": ["F12"] }`, and calls `openDeveloperToolsAsync` or `closeDeveloperToolsAsync` when it gets that key.
   F12, Ctrl+Shift+I or Ctrl+Alt+I, on macOS F12, Command+Shift+I or Command+Option+I, pressed in the tools closes them.
-- A view has one such window; opening it again brings it to the front.
-  Its title names the page, it opens where it was last and at that size, and it stays as the page reloads and navigates.
-  It closes with the view, with the app's window, when the page crashes, and when the view takes another page's contents, such as when its tab moves into a dialog.
-  It stays while the app's window is hidden in the tray.
+- They stand at the bottom, the left or the right of the page, which keeps the rest of the view's room, or in a window of their own.
+  The person chooses that in the tools' own menu, and a module can offer the same with `openDeveloperToolsAsync(dock)`.
+  They open at the bottom the first time.
+- The edge between the page and the tools can be dragged, or moved with the arrow keys, and either keeps at least a tenth of the view.
+- The app remembers the place and the size, for all its views and after a restart, and an own window's place and size too.
+  When they can't be kept, which is logged, the app's next start opens the tools where they were before.
+- A view has its tools once; opening them again gives them the focus and brings their window to the front.
+  The window's title names the page, and the tools stay as the page reloads and navigates.
+  They close with the view, with the app's window, when the page crashes, and when the view takes another page's contents, such as when its tab moves into a dialog.
+  Docked tools hide with their page, such as behind another tab, and an own window stays while the app's window is hidden in the tray.
+- Docked tools are a native view above what the window's page draws, so the window makes room for what must show over them.
+  Menus, lists and notifications show [in a layer above them](WINDOW.md#menus-above-a-native-view).
+  For everything else that covers a part of them, such as a dialog, a tooltip or a dragged tab, the window puts a still picture of the tools in their place and moves the tools away until it's gone; while a dialog is open, they take no keyboard.
+  A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
-- The window loads nothing but the tools: its session refuses every address outside them and every permission.
+- The tools load nothing but themselves: their session refuses every address outside them and every permission.
   Each page's tools have a session of their own in memory, so what the person typed in the console is offered again only in the same page's tools, until the app ends.
   The engine keeps the tools' settings and the snippets the person saves in the profile of the inspected view, on the disk if that profile is.
   The files the tools would fetch with the page's cookies, past the host's checks, are refused too: a source map in a file of its own isn't read, and one written into the script or style itself is.
   A link the person opens from the tools becomes a [new-window request](#new-windows) of the view, with `hadRecentInput`, `fromPress` and `fromLink`; the host refuses one that is neither `http` nor `https`, and every one of a module that doesn't declare `newWindows`.
-- No agent can open them: the runtime part has no call for it, `Inspect` is only in a menu the person asked for, a key an agent sends is never a declared key, and the calls are refused for a view of another module and one opened without `developerTools`.
+- No agent can open, move or read them: the runtime part has no call for it, `Inspect` is only in a menu the person asked for, a key an agent sends is never a declared key, and the calls are refused for a view of another module and one opened without `developerTools`.
   What an agent does in the page while they are open works as before, and leaves the focus in the tools.
 - While the person has paused the page in them, at a breakpoint or a `debugger` statement of the page or of a frame of another site, the page gets no input from an agent.
   Every call of the `Input` domain fails at once as `PagePaused`, and the ones still running when the page stops end the same way.

@@ -22,7 +22,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, Notification, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewKeyAccount, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, Notification, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewKeyAccount, WebViewPermission, WebViewToolsDock, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
@@ -3440,7 +3440,12 @@ export interface IDeveloperToolsFace {
  */
 export interface IDeveloperToolsOptions {
   /**
-   * Where the window opens.
+   * Where the tools stand: in the app's window or in one of their own.
+   */
+  readonly dock: WebViewToolsDock;
+
+  /**
+   * Where their own window opens.
    */
   readonly bounds: Rectangle;
 
@@ -3480,7 +3485,7 @@ export interface IDeveloperToolsOptions {
  */
 export interface IDeveloperToolsWindow {
   /**
-   * Shows the window and gives it the focus.
+   * Gives the tools the focus, and shows their window when they stand in one.
    */
   show(): void;
 
@@ -3488,6 +3493,31 @@ export interface IDeveloperToolsWindow {
    * Closes the window and ends the tools; nothing happens once it is closed.
    */
   close(): void;
+
+  /**
+   * Moves the tools to another place, with everything they show.
+   *
+   * @param dock Where they stand from now on.
+   * @param bounds The place and size of their own window, used only for one.
+   * @param isMaximized Whether that window is maximized.
+   */
+  moveTo(dock: WebViewToolsDock, bounds: Rectangle, isMaximized: boolean): void;
+
+  /**
+   * Places the tools that stand in the app's window; nothing happens while they have a window of their own.
+   *
+   * @param bounds Their place in the window, or null while the view doesn't show.
+   * @param isAway Whether they leave that place for now, as while a dialog of the app lies over it.
+   * @param hasKeyboard Whether they keep the keyboard while they are away.
+   */
+  place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void;
+
+  /**
+   * Takes a picture of the tools, which stands in for them while they are away.
+   *
+   * @returns The picture as a data address, or an empty text once they are closed.
+   */
+  captureAsync(): Promise<string>;
 
   /**
    * Changes the window's title.
@@ -3535,13 +3565,22 @@ export interface IDeveloperToolsWindow {
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
-   * Listens to the window's closing, while its place can still be read, or to its end.
+   * Listens to the person's choice of another place in the tools' own menu.
    *
    * @param event The event's name.
-   * @param listener Runs once.
+   * @param listener Gets the chosen place; the tools stay where they are until {@link moveTo}.
    * @returns The emitter, which nothing reads.
    */
-  on(event: "closing" | "closed", listener: () => void): unknown;
+  on(event: "dock-chosen", listener: (dock: WebViewToolsDock) => void): unknown;
+
+  /**
+   * Listens to the window's closing, while its place can still be read, to its end, or to a press in the tools while they stand in the app's window.
+   *
+   * @param event The event's name.
+   * @param listener Runs once for a closing and an end, and for each press.
+   * @returns The emitter, which nothing reads.
+   */
+  on(event: "closing" | "closed" | "pressed", listener: () => void): unknown;
 }
 
 /**

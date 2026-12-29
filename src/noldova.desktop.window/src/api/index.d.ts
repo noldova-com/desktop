@@ -11,7 +11,7 @@ import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AgentControlState, KeptText, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
-  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer, WebViewZooms
+  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer, WebViewToolsDock, WebViewZooms
 } from "@noldova/desktop.protocol";
 import type { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -1451,6 +1451,13 @@ export interface IWebViewHandle {
   readonly hasDeveloperTools: boolean;
 
   /**
+   * Where the view's developer tools stand, or null while they are closed. A
+   * `DeveloperTools` event says when that changes, also when the person chose
+   * another place in the tools' own menu.
+   */
+  readonly developerToolsDock?: WebViewToolsDock | null;
+
+  /**
    * Puts the view in the part's element, which it fills: the window's element
    * for the view takes the host's whole padding box and follows its size,
    * since the page lays it out, so the host is positioned, such as with
@@ -1900,12 +1907,17 @@ export interface IWebViewHandle {
   endFind(): void;
 
   /**
-   * Opens the developer tools of the view's page in a window of their own, or
-   * brings that window to the front. The person sees them, never the runtime
-   * part or an agent, and a view opened without
+   * Opens the developer tools of the view's page, or gives them the focus:
+   * in the view at the bottom, left or right of the page, or in a window of
+   * their own. They open where the person had them last, at the bottom the
+   * first time. In the view they take room from the page, inside the element
+   * the view is mounted in, and the person drags their edge. The person sees
+   * them, never the runtime part or an agent, and a view opened without
    * {@link IWebViewOpenOptions.developerTools} has none.
    *
-   * @returns A promise of whether the window shows: false for a view without
+   * @param dock Where they open, or move to when they are open, which is
+   * remembered for every view; the last place when left out.
+   * @returns A promise of whether the tools show: false for a view without
    * them, one with no page yet or a closed one.
    * @example
    * ```ts
@@ -1919,13 +1931,13 @@ export interface IWebViewHandle {
    * }
    * ```
    */
-  openDeveloperToolsAsync(): Promise<boolean>;
+  openDeveloperToolsAsync(dock?: WebViewToolsDock): Promise<boolean>;
 
   /**
-   * Closes the window of the view's developer tools; nothing happens without
-   * one, or once the view is closed.
+   * Closes the view's developer tools; nothing happens without them, or once
+   * the view is closed.
    *
-   * @returns A promise that settles once the window is closed.
+   * @returns A promise that settles once they are closed.
    * @example
    * ```ts
    * import type { IWebViewHandle } from "@noldova/desktop.window";

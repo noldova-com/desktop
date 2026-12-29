@@ -1,0 +1,273 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Component, ErrorHandler, Injector } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+
+import { QualifiedName, WebViewDownloadRules, WebViewHistoryRules, WebViewPane, WebViewToolsDock } from "@noldova/desktop.protocol";
+
+import { ContentPadding } from "../../../src/app/enums/content-padding";
+import { ContributionMatch } from "../../../src/app/models/contribution-match";
+import { Layout } from "../../../src/app/models/layout/layout";
+import type { WebViewHandle } from "../../../src/app/models/web-view-handle";
+import { LiveViewService } from "../../../src/app/services/live-view.service";
+import { WebViewService } from "../../../src/app/services/web-view.service";
+import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { DomFixture } from "../../fixtures/dom.fixture";
+import { LayoutFixture } from "../../fixtures/layout.fixture";
+import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
+import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
+import { WindowPartHostFixture } from "../../fixtures/window-part-host.fixture";
+
+@Component({
+  selector: "nol-test-page",
+  template: "<p></p>"
+})
+class TestPageComponent {
+}
+
+describe("DockedTools", () => {
+  const { plan } = LayoutFixture;
+  const width = 400;
+  const height = 300;
+  let bridge: PreloadBridgeFixture;
+  let host: HTMLElement;
+  let slot: HTMLElement;
+  let handle: WebViewHandle;
+  let errors: unknown[];
+  let added: HTMLElement[];
+
+  beforeEach(async () => {
+    bridge = PreloadBridgeFixture.install();
+    const parts = new WindowPartHostFixture();
+    parts.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default));
+    errors = [];
+    added = [];
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WindowPartHostService, useValue: parts },
+        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
+      ]
+    });
+    const registry = LayoutFixture.createRegistry();
+    await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const liveViews = TestBed.inject(LiveViewService);
+    slot = add({});
+    host = add({ left: "20px", top: "30px", width: `${width}px`, height: `${height}px` });
+    const plans = liveViews.show(plan, slot, false);
+    await vi.waitFor(() => expect(plans.isLoaded()).toBe(true));
+    TestBed.tick();
+    handle = await TestBed.inject(WebViewService).openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"), plan, "workspace-1", null,
+      new WebViewDownloadRules(), new WebViewHistoryRules(), TestBed.inject(Injector), true);
+    handle.mount(host);
+    handle.show();
+    TestBed.tick();
+    bridge.webViewCalls.length = 0;
+  });
+
+  afterEach(() => {
+    handle.close();
+    vi.restoreAllMocks();
+    for (const element of added)
+      element.remove();
+    PreloadBridgeFixture.remove();
+  });
+
+  function add(box: Readonly<Record<string, string>>, className: string = String.empty): HTMLElement {
+    const element = document.createElement("div");
+    element.className = className;
+    Object.assign(element.style, { position: "fixed", ...box });
+    document.body.append(element);
+    added.push(element);
+    return element;
+  }
+
+  function open(dock: WebViewToolsDock, share: number = 0.5): void {
+    bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "DeveloperTools", details: { isOpen: true, dock, share } });
+    TestBed.tick();
+  }
+
+  function area(): HTMLElement {
+    return DomFixture.one(host, ".nol-web-view-tools");
+  }
+
+  function boxOf(element: Element): readonly number[] {
+    const box = element.getBoundingClientRect();
+    return [box.left - 20, box.top - 30, box.width, box.height].map(t => Math.round(t));
+  }
+
+  function placed(): string | undefined {
+    return bridge.webViewCalls.filter(t => t.startsWith("place-developer-tools")).at(-1);
+  }
+
+  function sash(): HTMLElement {
+    return DomFixture.one(area(), "[role=separator]");
+  }
+
+  it.each([
+    [WebViewToolsDock.Bottom, [0, 0, 400, 180], [0, 180, 400, 120]],
+    [WebViewToolsDock.Right, [0, 0, 240, 300], [240, 0, 160, 300]],
+    [WebViewToolsDock.Left, [160, 0, 240, 300], [0, 0, 160, 300]]
+  ])("puts the tools beside the page at %s, without a gap or an overlap, and tells the main process their place", async (dock, page, tools) => {
+    open(dock, 0.4);
+
+    expect([boxOf(handle.frame), boxOf(area()), handle.developerToolsDock]).toEqual([page, tools, dock]);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    const place: unknown = JSON.parse(placed()?.replace(/^\S+ \S+ \S+ (.*) false$/u, "$1") ?? "null");
+    const box = DomFixture.one(area(), ":scope > :last-child").getBoundingClientRect();
+    expect(place).toEqual({ x: Math.ceil(box.left), y: Math.ceil(box.top), width: Math.floor(box.right) - Math.ceil(box.left),
+      height: Math.floor(box.bottom) - Math.ceil(box.top), hasKeyboard: true });
+  });
+
+  it("moves the tools to another side, and gives the page its room back in an own window and once they close", () => {
+    open(WebViewToolsDock.Bottom);
+    const atBottom = area();
+    open(WebViewToolsDock.Right, 0.25);
+    const atRight = [area() === atBottom, boxOf(handle.frame), boxOf(area())];
+    open(WebViewToolsDock.Window);
+    const inWindow = [host.querySelector(".nol-web-view-tools"), boxOf(handle.frame), handle.developerToolsDock, handle.hasDeveloperTools];
+    open(WebViewToolsDock.Left);
+    bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "DeveloperTools", details: { isOpen: false } });
+
+    expect(atRight).toEqual([true, [0, 0, 300, 300], [300, 0, 100, 300]]);
+    expect(inWindow).toEqual([null, [0, 0, 400, 300], WebViewToolsDock.Window, true]);
+    expect([host.querySelector(".nol-web-view-tools"), boxOf(handle.frame), handle.developerToolsDock, handle.hasDeveloperTools]).toEqual([null, [0, 0, 400, 300], null, false]);
+  });
+
+  it.each([
+    [WebViewToolsDock.Bottom, "ArrowUp", "ArrowDown"],
+    [WebViewToolsDock.Right, "ArrowLeft", "ArrowRight"],
+    [WebViewToolsDock.Left, "ArrowRight", "ArrowLeft"]
+  ])("grows and shrinks the tools at %s with their edge, keeps the share and stops at a tenth", (dock, grow, shrink) => {
+    open(dock);
+    const press = (key: string): void => {
+      sash().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      TestBed.tick();
+    };
+    const sizeOf = (): number => dock === WebViewToolsDock.Bottom ? boxOf(area())[3] ?? 0 : boxOf(area())[2] ?? 0;
+    const whole = dock === WebViewToolsDock.Bottom ? height : width;
+    const before = sizeOf();
+    press(grow);
+    const grown = sizeOf();
+    const kept = bridge.webViewCalls.filter(t => t.startsWith("keep-developer-tools")).at(-1)?.split(" ");
+    for (let presses = 0; presses < whole; presses++)
+      press(shrink);
+
+    expect(before).toBe(whole / 2);
+    expect(grown).toBeGreaterThan(before);
+    expect([kept?.[1], Math.round(Number(kept?.[2]) * whole)]).toEqual([dock, grown]);
+    expect(sizeOf()).toBe(whole / 10);
+    expect([sash().getAttribute("aria-label"), sash().getAttribute("aria-valuenow")]).toEqual(["Resize the developer tools", dock === WebViewToolsDock.Left ? "10" : "90"]);
+  });
+
+  it("shows a picture of the tools before they go away for something drawn over them, and brings them back before the picture goes", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    bridge.webViewCalls.length = 0;
+    const panel = add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+    const picture = DomFixture.one(area(), "img");
+    const place = DomFixture.one(area(), ":scope > :last-child");
+    const covered = [bridge.webViewCalls.map(t => t.split(" ")[0]), picture.hidden, boxOf(picture), picture.getAttribute("alt")];
+    panel.remove();
+    await vi.waitFor(() => expect(picture.hidden).toBe(true));
+
+    expect(covered).toEqual([["capture-developer-tools", "place-developer-tools"], false, boxOf(place), ""]);
+    expect(placed()).toMatch(/ false$/u);
+  });
+
+  it("takes a new picture when the tools' size changes while they are away, and only then", async () => {
+    open(WebViewToolsDock.Bottom);
+    add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+    const captures = (): number => bridge.webViewCalls.filter(t => t.startsWith("capture-developer-tools")).length;
+    const first = captures();
+    window.dispatchEvent(new Event("resize"));
+    host.style.width = "360px";
+    await vi.waitFor(() => expect(captures()).toBe(2));
+    await vi.waitFor(() => expect(boxOf(DomFixture.one(area(), "img"))[2]).toBe(360));
+
+    expect(first).toBe(1);
+  });
+
+  it("goes away without a picture when there is none", async () => {
+    bridge.developerToolsPicture = String.empty;
+    open(WebViewToolsDock.Bottom);
+    add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+
+    expect(DomFixture.one(area(), "img").hidden).toBe(true);
+  });
+
+  it("keeps the keyboard from the tools while a dialog is open", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toContain("\"hasKeyboard\":true"));
+    const dialog = add({ left: "0", top: "0", width: "10px", height: "10px" }, "cdk-dialog-container");
+    await vi.waitFor(() => expect(placed()).toContain("\"hasKeyboard\":false"));
+    dialog.remove();
+
+    await vi.waitFor(() => expect(placed()).toContain("\"hasKeyboard\":true"));
+  });
+
+  it("lets a dragged tab be seen over the tools", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    handle.dockedTools?.setDragging(true);
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+    handle.dockedTools?.setDragging(false);
+
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+  });
+
+  it("hides the tools with their page and shows them with it again", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    handle.hide();
+    await vi.waitFor(() => expect(placed()).toBe(`place-developer-tools notes ${handle.id} null false`));
+    const hidden = area().style.visibility;
+    handle.show();
+
+    await vi.waitFor(() => expect(placed()).toContain("\"width\""));
+    expect([hidden, area().style.visibility]).toEqual(["hidden", "visible"]);
+  });
+
+  it("goes with the page to another host", async () => {
+    open(WebViewToolsDock.Bottom);
+    const other = add({ left: "30px", top: "40px", width: "200px", height: "100px" });
+    handle.mount(other);
+
+    expect(other.querySelector(".nol-web-view-tools")).not.toBeNull();
+    await vi.waitFor(() => expect(placed()).toContain("\"width\":200"));
+  });
+
+  it("reports a refused picture and places the tools again at the next change", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    const failure = new Error("The tools are gone.");
+    vi.spyOn(bridge, "captureDeveloperTools").mockRejectedValueOnce(failure);
+    add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    window.dispatchEvent(new Event("resize"));
+
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+  });
+
+  it("ends once with the view, and tells nothing after it", async () => {
+    open(WebViewToolsDock.Bottom);
+    const tools = handle.dockedTools;
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    handle.close();
+    bridge.webViewCalls.length = 0;
+    tools?.end();
+    tools?.update();
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+    expect([bridge.webViewCalls, handle.dockedTools, handle.developerToolsDock, host.querySelector(".nol-web-view-tools")]).toEqual([[], null, null, null]);
+  });
+});

@@ -1,0 +1,61 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+
+import type { IDeviceFileStore } from "../interfaces/i-device-file-store.js";
+import { DeveloperToolsPlace } from "../models/developer-tools-place.js";
+import { Resources } from "../resources.js";
+
+export class DeveloperToolsPlaceStore {
+  private readonly file: IDeviceFileStore;
+  private readonly log: (text: string) => void;
+  private place: DeveloperToolsPlace | null = null;
+  private writing: Promise<void> | null = null;
+  private isChanged: boolean = false;
+
+  public constructor(file: IDeviceFileStore, log: (text: string) => void) {
+    this.file = file;
+    this.log = log;
+  }
+
+  public async readAsync(): Promise<DeveloperToolsPlace> {
+    if (!Object.isNull(this.place))
+      return this.place;
+    const read = await this.loadAsync();
+    this.place ??= read;
+    return this.place;
+  }
+
+  public async changeAsync(change: (place: DeveloperToolsPlace) => DeveloperToolsPlace): Promise<void> {
+    const read = this.place ?? await this.readAsync();
+    this.place = change(this.place ?? read);
+    this.isChanged = true;
+    this.writing ??= this.writeAsync();
+    await this.writing;
+  }
+
+  private async loadAsync(): Promise<DeveloperToolsPlace> {
+    try {
+      const saved = await this.file.readAsync();
+      return Object.isNull(saved) ? DeveloperToolsPlace.createDefault() : DeveloperToolsPlace.fromJson(saved);
+    }
+    catch (error) {
+      this.log(Resources.formatDeveloperToolsPlaceUnreadable(String(error)));
+      return DeveloperToolsPlace.createDefault();
+    }
+  }
+
+  private async writeAsync(): Promise<void> {
+    while (this.isChanged && !Object.isNull(this.place)) {
+      this.isChanged = false;
+      await this.file.writeAsync(this.place.toJson()).catch((error: unknown) => this.log(Resources.formatDeveloperToolsPlaceNotKept(String(error))));
+    }
+    this.writing = null;
+  }
+}

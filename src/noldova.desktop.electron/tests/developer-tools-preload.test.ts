@@ -6,13 +6,30 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Resources } from "../src/resources.js";
 import { DeveloperToolsPreloadFixture } from "./fixtures/developer-tools-preload.fixture.js";
 
+interface IDockDouble {
+  readonly closeButton: { readonly isVisible: boolean };
+  canDock(): boolean;
+  dockSide(): string;
+  setDockSide(side: string): void;
+}
+
 @TestClass
 export class DeveloperToolsPreloadTests {
+  private static readonly LOADED: string = JSON.stringify({ id: 1, method: "loadCompleted" });
+  private static readonly KIT: string = `const dock = { closeButton: { isVisible: false, setVisible(isVisible) { this.isVisible = isVisible; } }, canDock: () => false,
+    dockSide: () => "undocked", setDockSide: () => { throw new Error("the page docked itself"); } };
+    exports.DockController = { DockController: { instance: () => dock } };`;
+
   @TestMethod
   public addsTheAppsFontsToTheToolsBeforeTheyDraw(): void {
     const preload = new DeveloperToolsPreloadFixture();
@@ -56,5 +73,73 @@ export class DeveloperToolsPreloadTests {
     });
 
     Assert.areEqual("0,0,0,0", added.join(","));
+  }
+
+  @TestMethod
+  public async offersThePlacesInTheToolsOwnMenuAndTellsTheChoice(): Promise<void> {
+    await DeveloperToolsPreloadTests.withKitAsync(DeveloperToolsPreloadTests.KIT, async (preload, readAsync) => {
+      preload.send(DeveloperToolsPreloadTests.LOADED);
+      const dock = await readAsync();
+      preload.tell(Resources.developerToolsDockShownChannel, "bottom");
+      const shown = `${dock?.canDock()} ${dock?.dockSide()} ${dock?.closeButton.isVisible}`;
+
+      dock?.setDockSide("right");
+      preload.tell(Resources.developerToolsDockShownChannel, "undocked");
+
+      Assert.areEqual("true bottom true", shown);
+      Assert.areEqual(`${Resources.developerToolsDockChannel} right`, preload.told.join(","));
+      Assert.areEqual("undocked false", `${dock?.dockSide()} ${dock?.closeButton.isVisible}`);
+      Assert.areEqual(DeveloperToolsPreloadTests.LOADED, preload.sent.join(","));
+    });
+  }
+
+  @TestMethod
+  public asksToCloseInsteadOfClosingItsOwnPage(): void {
+    const preload = new DeveloperToolsPreloadFixture();
+    preload.open([]);
+    try {
+      preload.send(JSON.stringify({ id: 1, method: "closeWindow" }));
+      preload.send(JSON.stringify({ id: 2, method: "setPreference", params: ["closeWindow", "true"] }));
+    }
+    finally {
+      preload.close();
+    }
+
+    Assert.areEqual(`${Resources.developerToolsDockChannel} ${Resources.closedEvent}`, preload.told.join(","));
+    Assert.areEqual(1, preload.sent.length);
+  }
+
+  @TestMethod
+  public async leavesToolsWithoutAKnownDockAsTheyAre(): Promise<void> {
+    for (const kit of ["exports.Other = {};", "exports.DockController = {};", "throw new Error(\"changed\");"])
+      await DeveloperToolsPreloadTests.withKitAsync(kit, async (preload, readAsync) => {
+        preload.send(DeveloperToolsPreloadTests.LOADED);
+        const dock = await readAsync();
+        preload.tell(Resources.developerToolsDockShownChannel, "bottom");
+
+        Assert.isNull(dock);
+        Assert.areEqual(DeveloperToolsPreloadTests.LOADED, preload.sent.join(","));
+      });
+  }
+
+  private static async withKitAsync(kit: string, run: (preload: DeveloperToolsPreloadFixture, readAsync: () => Promise<IDockDouble | null>) => Promise<void>): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-developer-tools-");
+    const preload = new DeveloperToolsPreloadFixture();
+    try {
+      const file = join(folder, "ui", "legacy", "legacy.js");
+      await mkdir(join(folder, "ui", "legacy"), { recursive: true });
+      await writeFile(file, kit);
+      preload.address = pathToFileURL(join(folder, "devtools_app.html")).href;
+      preload.open([]);
+      await run(preload, async () => {
+        await (Reflect.get(globalThis, "desktopOfferDocks") as () => Promise<void>)();
+        const loaded = await import(pathToFileURL(file).href).catch(() => null) as { readonly DockController?: { readonly DockController?: { instance(): IDockDouble } } } | null;
+        return loaded?.DockController?.DockController?.instance() ?? null;
+      });
+    }
+    finally {
+      preload.close();
+      await rm(folder, { recursive: true, force: true });
+    }
   }
 }
