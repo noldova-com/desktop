@@ -6094,7 +6094,8 @@ export declare class NotificationHandle {
   public constructor(id: string, remove: () => void);
 
   /**
-   * Removes the notification; nothing happens once it is gone.
+   * Removes the notification; nothing happens once it is gone, or once a later
+   * post of the same kind and key replaced it.
    *
    * @example
    * ```ts

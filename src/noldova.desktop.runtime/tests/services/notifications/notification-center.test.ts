@@ -58,6 +58,25 @@ export class NotificationCenterTests {
   }
 
   @TestMethod
+  public changesAndRemovesOnlyThePostItIsAskedForOnceALaterOneReplacedIt(): void {
+    const { center, published } = NotificationCenterTests.create();
+    const alarm = center.post(NotificationCenterTests.post("clock.alarm", "morning", "Wake up"));
+    const first = center.sequence;
+    center.post(NotificationCenterTests.post("clock.alarm", "morning", "Wake up now"));
+    const second = center.sequence;
+    const reports = published.length;
+
+    const isLate = center.update(alarm, NotificationCenterTests.post("clock.alarm", "morning", "Too late"), first);
+    center.dismiss(alarm, first);
+    const afterLate = [center.list.notifications.map(t => t.post.title).join(","), published.length - reports];
+    const isCurrent = center.update(alarm, NotificationCenterTests.post("clock.alarm", "morning", "Awake"), second);
+    const updated = center.list.notifications.map(t => t.post.title).join(",");
+    center.dismiss(alarm, second);
+
+    Assert.areEqual("false|Wake up now,0|true|Awake|0", [isLate, afterLate.join(","), isCurrent, updated, center.list.notifications.length].join("|"));
+  }
+
+  @TestMethod
   public namesTheWindowOfTheLatestPostThroughAnUpdateAndARead(): void {
     const { center } = NotificationCenterTests.create();
     const windows: string[] = [];

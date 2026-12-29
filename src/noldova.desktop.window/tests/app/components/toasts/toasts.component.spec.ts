@@ -167,6 +167,23 @@ describe("ToastsComponent", () => {
     expect(notifications.calls).toEqual(["run notes.retry", "run notes.open"]);
   });
 
+  it("runs nothing when the notification changes under a held action or title, keeps the toast, and runs what the button means now at the next press", async () => {
+    const show = (command: string): Notification => new Notification("1", 1, toast(1, { open: command, actions: [command] }).post, "2026-10-03T08:00:00.000Z", false);
+    const fixture = await renderAsync(show("notes.retry"));
+    const buttons = ["button.nol-toast-open", ".nol-toast-action"].map(t => DomFixture.oneOf(DomFixture.present(toasts(fixture)[0]), t, HTMLButtonElement));
+
+    for (const button of buttons)
+      button.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    notifications.stateValue.set(new NotificationState([show("notes.discard")], false, [], 1));
+    await fixture.whenStable();
+    for (const button of buttons)
+      button.click();
+    const afterHeld = [...notifications.calls];
+    buttons.forEach(t => t.click());
+
+    expect([buttons.every(t => t.isConnected), afterHeld, notifications.calls]).toEqual([true, [], ["run notes.discard", "run notes.discard"]]);
+  });
+
   it("runs the button of a notification shown only for the moment and closes it, in the look of the others", async () => {
     const fixture = await renderAsync(toast(1, { actions: ["notes.retry"] }));
     const momentary = TestBed.inject(MomentaryNotificationService);

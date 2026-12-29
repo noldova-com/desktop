@@ -10,7 +10,7 @@ import { Component, ErrorHandler, type InputSignal, type Signal, type Type, type
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
-import { ModuleState } from "@noldova/desktop.protocol";
+import { ModuleState, NotificationReference } from "@noldova/desktop.protocol";
 
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { TabContentComponent } from "../../../../src/app/components/tab-content/tab-content.component";
@@ -256,7 +256,7 @@ describe("TabContentComponent", () => {
     runCommandAsync: () => Promise.resolve(null),
     findWindowCommand: () => null,
     keyOf: () => signal(null),
-    postNotificationAsync: () => Promise.resolve("1"),
+    postNotificationAsync: () => Promise.resolve(new NotificationReference("1")),
     dismissNotification: () => undefined,
     showMomentaryNotification: () => () => undefined,
     readSetting: () => undefined,

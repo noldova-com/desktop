@@ -863,6 +863,26 @@ export class ModuleContextTests {
   }
 
   @TestMethod
+  public async leavesALaterNotificationOfTheSameKindAndKeyToItsOwnHandle(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const notifications = new NotificationCenter(() => undefined, () => new Date(), randomUUID);
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), new CommandRegistry(), notifications);
+    const keyed = (title: string): NotificationPost => new NotificationPost(QualifiedName.parse("notes.saved"), "plan", title, null, NotificationSeverity.Info, null, [], null);
+    const titles = (): string => notifications.list.notifications.map(t => t.post.title).join(",");
+
+    const first = context.postNotification(keyed("Saving"));
+    const second = context.postNotification(keyed("Saving again"));
+    const isLate = first.update(keyed("Saved"));
+    first.dismiss();
+    const afterFirst = titles();
+    const isCurrent = second.update(keyed("Saved again"));
+    const afterSecond = titles();
+    second.dismiss();
+
+    Assert.areEqual("false|Saving again|true|Saved again|", [isLate, afterFirst, isCurrent, afterSecond, titles()].join("|"));
+  }
+
+  @TestMethod
   public async postsNoNotificationBeginsNoWorkAndStartsNoProgramOnceDisposed(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

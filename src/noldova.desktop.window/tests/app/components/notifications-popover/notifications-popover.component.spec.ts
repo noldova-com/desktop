@@ -113,6 +113,29 @@ describe("NotificationsPopoverComponent", () => {
     expect(service.calls).toEqual(["run notes.undo", "run notes.open", "dismiss 2", "clear", "quiet true"]);
   });
 
+  it("runs and dismisses nothing when the notification changes under a held button, and what the button means now at the next press", async () => {
+    const show = (id: number, command: string): void => service.stateValue.set(new NotificationState([
+      new Notification("1", id, NotificationsFixture.createNotification(1, "notes.saved", "Saved", { open: command, actions: [command] }).post, "2026-10-03T08:05:00.000Z", true)
+    ], false, [], id));
+    show(1, "notes.open");
+    const fixture = await NotificationsFixture.renderAsync();
+    const popover = await NotificationsFixture.openAsync(fixture);
+    const buttons = ["button.nol-notifications-open", ".nol-notifications-action", ".nol-notifications-dismiss"].map(t => DomFixture.oneOf(popover, t, HTMLButtonElement));
+
+    for (const button of buttons)
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    show(2, "notes.undo");
+    await fixture.whenStable();
+    const areSame = buttons.every(t => t.isConnected);
+    for (const button of buttons)
+      button.click();
+    const afterHeld = [...service.calls];
+    buttons[2]?.click();
+    buttons[1]?.click();
+
+    expect([areSame, afterHeld.filter(t => t !== "read"), service.calls.filter(t => t !== "read")]).toEqual([true, [], ["dismiss 1", "run notes.undo"]]);
+  });
+
   it("moves the focus from a dismissed row to the next row's Dismiss, else the previous row's, else the popover", async () => {
     const all = [3, 2, 1].map(t => NotificationsFixture.createNotification(t, "clock.sync", `Tick ${t}`, { isRead: true }));
     service.stateValue.set(new NotificationState(all, false, [], 0));

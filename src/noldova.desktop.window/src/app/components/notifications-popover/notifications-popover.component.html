@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
         <span class="material-symbols-rounded nol-notifications-severity" role="img" [attr.aria-label]="severityName(notification.post.severity)">{{ glyph(notification.post.severity) }}</span>
         <div class="nol-notifications-body">
           @if (notification.post.open !== null) {
-            <button type="button" class="nol-notifications-row-title nol-notifications-open" [disabled]="!isAvailable(notification.post.open)" (click)="run(notification.post.open)">{{ notification.post.title }}</button>
+            <button type="button" class="nol-notifications-row-title nol-notifications-open" [disabled]="!isAvailable(notification.post.open)" [nolWholePress]="meaningOf(notification.post.open)" (pressed)="run(notification.post.open)">{{ notification.post.title }}</button>
           }
           @else {
             <span class="nol-notifications-row-title">{{ notification.post.title }}</span>
@@ -36,12 +36,12 @@ LICENSE file in the root directory of this source tree.
           @if (notification.post.actions.length > 0) {
             <div class="nol-notifications-actions">
               @for (action of notification.post.actions; track $index) {
-                <button type="button" nol-button class="nol-notifications-action" [variant]="secondary" [disabled]="!isAvailable(action.command)" (click)="run(action.command)">{{ action.title }}</button>
+                <button type="button" nol-button class="nol-notifications-action" [variant]="secondary" [disabled]="!isAvailable(action.command)" [nolWholePress]="meaningOf(action.command)" (pressed)="run(action.command)">{{ action.title }}</button>
               }
             </div>
           }
         </div>
-        <button type="button" nol-icon-button class="nol-notifications-dismiss" [icon]="resources.closeGlyph" [label]="resources.dismissLabel" [nolTooltip]="resources.dismissLabel" (click)="dismiss(notification)"></button>
+        <button type="button" nol-icon-button class="nol-notifications-dismiss" [icon]="resources.closeGlyph" [label]="resources.dismissLabel" [nolTooltip]="resources.dismissLabel" [nolWholePress]="postOf(notification)" (pressed)="dismiss(notification)"></button>
       </li>
     }
   </ul>

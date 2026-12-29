@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, IconButtonComponent, PopoverDirective, ProgressComponent, TooltipDirective } from "@noldova/ui.components.angular";
 import { type CommandRun, type Notification, NotificationPost, NotificationSeverity } from "@noldova/desktop.protocol";
 
+import { WholePressDirective } from "../../directives/whole-press.directive.js";
 import { ModuleStatusService } from "../../services/module-status.service.js";
 import { NotificationService } from "../../services/notification.service.js";
 import { TimeFormatService } from "../../services/time-format.service.js";
@@ -21,7 +22,7 @@ import { Resources } from "../../../resources.js";
 
 @Component({
   selector: "nol-notifications-popover",
-  imports: [ButtonComponent, CheckboxComponent, IconButtonComponent, ProgressComponent, TooltipDirective],
+  imports: [ButtonComponent, CheckboxComponent, IconButtonComponent, ProgressComponent, TooltipDirective, WholePressDirective],
   templateUrl: "./notifications-popover.component.html",
   styleUrl: "./notifications-popover.component.css",
   hostDirectives: [{ directive: PopoverDirective, inputs: ["label"] }],
@@ -70,6 +71,14 @@ export class NotificationsPopoverComponent {
 
   protected isAvailable(command: CommandRun): boolean {
     return this.service.isAvailable(command);
+  }
+
+  protected meaningOf(command: CommandRun): string {
+    return JSON.stringify(command.toJson());
+  }
+
+  protected postOf(notification: Notification): string {
+    return String(notification.sequence);
   }
 
   protected run(command: CommandRun): void {

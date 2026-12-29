@@ -54,9 +54,9 @@ export class NotificationCenter {
     return id;
   }
 
-  public update(id: string, post: NotificationPost): boolean {
+  public update(id: string, post: NotificationPost, sequence: number | null = null): boolean {
     const current = this.find(id);
-    if (Object.isUndefined(current))
+    if (Object.isUndefined(current) || !NotificationCenter.isPost(current, sequence))
       return false;
     if (current.post.kind.text !== post.kind.text)
       throw new NotificationKindChangedException(id, current.post.kind.text);
@@ -83,8 +83,8 @@ export class NotificationCenter {
     this.tellSeen(this.remove(t => !NotificationCenter.isInProgress(t)));
   }
 
-  public dismiss(id: string): void {
-    this.tellSeen(this.remove(t => t.id === id));
+  public dismiss(id: string, sequence: number | null = null): void {
+    this.tellSeen(this.remove(t => t.id === id && NotificationCenter.isPost(t, sequence)));
   }
 
   public dismissOwnedBy(moduleId: string): void {
@@ -112,6 +112,10 @@ export class NotificationCenter {
       return entries;
     const dropped = new Set(entries.filter(t => !NotificationCenter.isInProgress(t)).slice(-excess).map(t => t.id));
     return entries.filter(t => !dropped.has(t.id));
+  }
+
+  private static isPost(notification: Notification, sequence: number | null): boolean {
+    return Object.isNull(sequence) || notification.sequence === sequence;
   }
 
   private static isInProgress(notification: Notification): boolean {
