@@ -80,6 +80,7 @@ test("a window whose style sheet wasn't served loads its page again by itself at
     lines.push(...mainProcess.acceptFailures(/The window's page loaded without one of its files, so the window loads it again/));
     return lines.length;
   }).toBe(1);
+  expect(await window.evaluate(() => performance.getEntriesByType("navigation").map(t => t instanceof PerformanceNavigationTiming ? t.type : ""))).toEqual(["navigate"]);
   expect(mainProcess.acceptFailures(/Failed to load resource/).length).toBeLessThanOrEqual(1);
   await mainProcess.checkpointAsync("unstyled-window-loaded-again");
 });
