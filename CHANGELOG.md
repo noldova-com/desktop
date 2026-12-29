@@ -43,6 +43,13 @@ Each version's section is written by the pull request that changes the version, 
 - A window whose style sheet, font or title-bar icon wasn't served asks for it once more by itself, without loading the page again, so nothing typed is lost (#1771).
   The log names the file.
 - On macOS, the window's buttons stand in the middle of the title bar at every text size (#1757).
+- A small window always keeps a part of its title bar free to drag it by, 6rem in the middle, down to the least width and at every interface size (#1781).
+  The search field gives way: it leaves out its key, then its placeholder, down to its magnifier alone.
+  A title bar with document tabs is as before.
+
+**The UI kit**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.141 <0.1.0` (#1791).
 
 **Building an app**
 
