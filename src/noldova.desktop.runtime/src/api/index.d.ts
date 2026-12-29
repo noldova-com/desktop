@@ -2940,8 +2940,7 @@ export declare class OutputGuard {
   /**
    * Protects one of the process's own outputs from its first failed write on: a failed write is no uncaught error, and
    * after the first one nothing more is written to the output, while each later write succeeds and its text is dropped.
-   * That holds for `process.stdout` and `process.stderr`, which Node keeps open after a failed write; it destroys any other
-   * stream then, whose later writes fail.
+   * That holds for `process.stdout` and `process.stderr`, which Node keeps open after a failed write.
    *
    * @param output The process's own output, `process.stdout` or `process.stderr`.
    * @example
