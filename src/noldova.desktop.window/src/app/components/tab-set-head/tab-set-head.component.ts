@@ -72,8 +72,8 @@ export class TabSetHeadComponent {
   }
 
   protected rename(event: Event): void {
-    if (event.target instanceof HTMLInputElement)
-      this.sets.rename(this.set(), event.target.value);
+    for (const field of [event.target].filter(t => t instanceof HTMLInputElement))
+      this.sets.rename(this.set(), field.value);
   }
 
   protected stepColor(event: KeyboardEvent): void {
@@ -82,10 +82,8 @@ export class TabSetHeadComponent {
       return;
     event.preventDefault();
     const index = (this.colors.indexOf(this.set().color) + step + this.colors.length) % this.colors.length;
-    const color = this.colors[index];
-    if (Object.isUndefined(color))
-      return;
-    this.sets.recolor(this.set(), color);
+    for (const color of this.colors.slice(index, index + 1))
+      this.sets.recolor(this.set(), color);
     event.currentTarget.querySelectorAll<HTMLElement>(Resources.tabSetColorSelector)[index]?.focus();
   }
 }

@@ -270,12 +270,12 @@ export class WindowRowComponent {
     this.heldTabsWidth.set(tabs.getBoundingClientRect().width);
   }
 
-  protected startOf(segment: WindowRowSegment, following: number): string {
-    return Object.isNull(segment.start) ? Resources.zeroPixels : Resources.formatSegmentStart(segment.start, this.tabsStart(), following + 1);
+  protected startOf(segment: WindowRowSegment, following: number, count: number): string {
+    return Object.isNull(segment.start) ? Resources.formatShare(count - following - 1, count) : Resources.formatSegmentStart(segment.start, this.tabsStart(), following + 1);
   }
 
-  protected endOf(segment: WindowRowSegment, following: number): string {
-    return Object.isNull(segment.end) ? Resources.zeroPixels : Resources.formatSegmentEnd(segment.end, this.tabsStart(), following);
+  protected endOf(segment: WindowRowSegment, following: number, count: number): string {
+    return Object.isNull(segment.end) ? Resources.formatShare(following, count) : Resources.formatSegmentEnd(segment.end, this.tabsStart(), following);
   }
 
   protected releaseTabs(): void {

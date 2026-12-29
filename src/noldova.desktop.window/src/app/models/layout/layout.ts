@@ -200,8 +200,7 @@ export class Layout {
   }
 
   public withOrder(groupId: number, tabs: readonly Tab[]): Layout {
-    const group = this.group(groupId);
-    return Object.isNull(group) ? this : this.withGroup(group.ordered(tabs));
+    return this.groups.filter(t => t.id === groupId).reduce<Layout>((layout, t) => layout.withGroup(t.ordered(tabs)), this);
   }
 
   public splitGroup(tab: Tab, groupId: number, edge: PanelEdge): Layout {

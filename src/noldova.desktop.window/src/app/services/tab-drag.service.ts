@@ -173,9 +173,9 @@ export class TabDragService {
       return new TabDropTarget(group.id, group.tabs.length, null);
     const share = this.shareOf(marker, x, y);
     const index = Number(marker.dataset[Resources.tabIndexData]);
-    const partner = group.tabs[index] ?? null;
+    const partner = group.tabs[index];
     const set = this.layout.tabSets().of(partner);
-    if (Object.isNull(set) && !Object.isNull(partner) && !partner.equals(tab) && marker.matches(Resources.pairableTabSelector)
+    if (Object.isNull(set) && !Object.isUndefined(partner) && !partner.equals(tab) && marker.matches(Resources.pairableTabSelector)
       && share > Resources.tabSetEdgeShare && share < 1 - Resources.tabSetEdgeShare)
       return new TabPairDropTarget(group.id, index + 1, partner);
     return new TabDropTarget(group.id, index + (share > 0.5 ? 1 : 0), set?.id ?? null);
@@ -194,7 +194,7 @@ export class TabDragService {
     const marker = element.closest<HTMLElement>(Resources.tabIndexSelector) ?? element.closest<HTMLElement>(Resources.tabSetSelector);
     if (Object.isNull(marker))
       return new TabDropTarget(group.id, group.tabs.length, null);
-    const over = this.layout.tabSets().find(marker.dataset[Resources.tabSetData] ?? String.empty) ?? this.layout.tabSets().of(group.tabs[Number(marker.dataset[Resources.tabIndexData])] ?? null);
+    const over = this.layout.tabSets().find(String(marker.dataset[Resources.tabSetData])) ?? this.layout.tabSets().of(group.tabs[Number(marker.dataset[Resources.tabIndexData])]);
     const isAfter = this.shareOf(marker, x, y) > 0.5;
     const own = Object.isNull(over) ? [Number(marker.dataset[Resources.tabIndexData])] : group.tabs.flatMap((t, index) => over.has(t) ? [index] : []);
     return over?.id === this.draggedSetState() ? null : new TabDropTarget(group.id, isAfter ? Math.max(...own) + 1 : Math.min(...own), null);

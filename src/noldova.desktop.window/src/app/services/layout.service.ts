@@ -292,16 +292,15 @@ export class LayoutService {
     const layout = this.layoutState();
     const tabs = this.tabsOf(id);
     const group = layout.group(groupId);
-    if (Object.isNull(group) || tabs.length === 0 || !tabs.every(t => layout.takes(t, group)))
+    const [first] = tabs;
+    if (Object.isNull(group) || Object.isUndefined(first) || !tabs.every(t => layout.takes(t, group)))
       return;
-    const active = tabs.find(t => t.equals(layout.groupOf(t)?.active ?? null)) ?? tabs[0];
-    const next = group.tabs.slice(index).find(t => !tabs.some(u => u.equals(t))) ?? null;
-    const moved = tabs.reduce((from, t) => {
-      const target = from.group(groupId)?.tabs ?? [];
-      const at = target.findIndex(u => u.equals(next));
-      return from.moveTab(t, groupId, at < 0 ? target.length : at, false);
-    }, layout);
-    this.update(Object.isUndefined(active) ? moved : moved.activate(active));
+    const active = tabs.find(t => layout.groupOf(t)?.active?.equals(t) === true) ?? first;
+    const isOther = (tab: Tab): boolean => !tabs.some(t => t.equals(tab));
+    const others = group.tabs.filter(isOther);
+    const start = group.tabs.slice(0, index).filter(isOther).length;
+    const moved = tabs.reduce((from, t) => from.moveTab(t, groupId, group.tabs.length, false), layout);
+    this.update(moved.withOrder(groupId, [...others.slice(0, start), ...tabs, ...others.slice(start)]).activate(active));
   }
 
   public tabsOf(id: string): readonly Tab[] {

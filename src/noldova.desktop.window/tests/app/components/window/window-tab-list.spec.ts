@@ -404,6 +404,24 @@ describe("The document tabs of a window with browser-style tabs", () => {
       expect(DomFixture.all(root, `${group} [role=tablist] nol-tab`).map(t => t.dataset["tabKey"])).toEqual([note("note 3").key]);
     });
 
+  it("keeps a tab or the list of the tabs of each of nine groups in reach beside the traffic lights of a narrow window while another view covers the panel in a maximized dock", async () => {
+    const idOf = (from: Layout, index: number): number => from.groupOf(note(`note ${index}`))?.id ?? -1;
+    const rows = [[3, 0], [6, 3]].reduce((from, [tab = 0, over = 0]) => from.splitGroup(note(`note ${tab}`), idOf(from, over), PanelEdge.Bottom), notes(9));
+    const split = [1, 2, 4, 5, 7, 8].reduce((from, tab) => from.splitGroup(note(`note ${tab}`), idOf(from, tab - 1), PanelEdge.Right), rows);
+    await renderAsync(inPanel(split).openView(files, registry).activate(files).toggleMaximized(DockSide.Left), "darwin");
+    root.style.width = "640px";
+    await settleAsync();
+    const segments = DomFixture.all(root, "nol-window-row .nol-window-row-segment");
+    const widths = segments.map(t => t.getBoundingClientRect().width);
+    const isPressable = segments.map(t => DomFixture.all(t, "nol-tab, .nol-tab-group-overflow").some(u => {
+      const place = u.getBoundingClientRect();
+      return u.contains(document.elementFromPoint(place.left + place.width / 2, place.top + place.height / 2));
+    }));
+
+    expect(isPressable).toEqual(Array.from({ length: 9 }, () => true));
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(pixels(1));
+  });
+
   for (const isClosed of [true, false])
     it(`shows the pages and their tabs again when the person ${isClosed ? "closes the panel" : "chooses the top"} while its dock, which keeps another view, is maximized`, async () => {
       const opened = notes(3);

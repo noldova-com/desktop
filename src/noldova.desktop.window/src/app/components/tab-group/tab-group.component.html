@@ -66,7 +66,7 @@ LICENSE file in the root directory of this source tree.
     </div>
   </ng-template>
   <ng-template #strip>
-    <div class="nol-tab-group-strip" [class.nol-tab-group-strip-cut]="isStripCut()" role="tablist" [attr.aria-orientation]="isVertical() ? resources.verticalOrientation : null" [attr.aria-label]="windowRowTabs.titleOf(group().id)" (keydown)="onStripKey($event)">
+    <div #stripRow class="nol-tab-group-strip" [class.nol-tab-group-strip-cut]="isStripCut()" role="tablist" [attr.aria-orientation]="isVertical() ? resources.verticalOrientation : null" [attr.aria-label]="windowRowTabs.titleOf(group().id)" (keydown)="onStripKey($event, stripRow)">
       @for (set of setsShown(); track set.id) {
         <span class="nol-tab-set-tint" aria-hidden="true" [class.nol-tab-set-tint-target]="set.id === drag.targetSet()" [style.--nol-tab-set-color]="resources.tabSetColors[set.color]"
           [style.inset]="resources.formatTabSetInset(set.id, isVertical())"></span>

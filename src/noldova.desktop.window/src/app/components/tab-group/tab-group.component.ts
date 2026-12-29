@@ -236,8 +236,7 @@ export class TabGroupComponent {
   }
 
   protected onSetPointerDown(set: TabSet, event: PointerEvent): void {
-    const first = this.group().tabs.find(t => set.has(t));
-    if (!Object.isUndefined(first))
+    for (const first of this.group().tabs.filter(t => set.has(t)).slice(0, 1))
       this.drag.begin(first, event, set.id);
   }
 
@@ -286,9 +285,10 @@ export class TabGroupComponent {
     this.layout.toggleMaximized(side);
   }
 
-  protected onStripKey(event: KeyboardEvent): void {
+  protected onStripKey(event: KeyboardEvent, strip: HTMLElement): void {
     const stops = this.items();
-    const target = event.target instanceof Element ? event.target.closest<HTMLElement>(Resources.tabSetSelector) : null;
+    const heads = [...strip.querySelectorAll<HTMLElement>(Resources.tabSetHeadSelector)];
+    const target = heads.find(t => event.composedPath().includes(t)) ?? null;
     const current = stops.findIndex(t => Object.isNull(target) ? t.tab?.equals(this.group().active) : Object.isNull(t.tab) && t.key === target.dataset[Resources.tabSetData]);
     const key = event.ctrlKey || event.metaKey || event.altKey ? String.empty : event.key;
     const active = this.group().active;
@@ -302,7 +302,7 @@ export class TabGroupComponent {
       return;
     event.preventDefault();
     if (Object.isNull(stop.tab))
-      [...this.barElement()?.nativeElement.querySelectorAll<HTMLElement>(Resources.tabSetHeadSelector) ?? []].find(t => t.dataset[Resources.tabSetData] === stop.key)?.focus();
+      heads.find(t => t.dataset[Resources.tabSetData] === stop.key)?.focus();
     else
       this.choose(stop.tab);
   }

@@ -28,8 +28,8 @@ export class TabSets {
     return this.sets.find(t => t.id === id) ?? null;
   }
 
-  public of(tab: Tab | null): TabSet | null {
-    return this.sets.find(t => t.has(tab)) ?? null;
+  public of(tab: Tab | null | undefined): TabSet | null {
+    return this.sets.find(t => !Object.isUndefined(tab) && t.has(tab)) ?? null;
   }
 
   public nextColor(): TabSetColor {
