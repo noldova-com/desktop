@@ -16,7 +16,7 @@ import { Resources } from "../../resources.js";
   selector: "button[nolWholePress]",
   host: {
     "(pointerdown)": "onPointerDown($event)",
-    "(pointercancel)": "forgetPointer()",
+    "(pointercancel)": "forgetPointer($event)",
     "(document:pointerup)": "onPointerUp($event)",
     "(keydown)": "onKeyDown($event)",
     "(keyup)": "onKeyUp($event)",
@@ -26,7 +26,7 @@ import { Resources } from "../../resources.js";
 })
 export class WholePressDirective {
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private pointed: string | null = null;
+  private readonly pointed: Map<number, string> = new Map<number, string>();
   private spaced: string | null = null;
   private keyed: string | null = null;
 
@@ -34,17 +34,16 @@ export class WholePressDirective {
   public readonly pressed: OutputEmitterRef<void> = output<void>();
 
   protected onPointerDown(event: PointerEvent): void {
-    if (event.isPrimary)
-      this.pointed = this.meaning();
+    this.pointed.set(event.pointerId, this.meaning());
   }
 
   protected onPointerUp(event: PointerEvent): void {
-    if (event.isPrimary && !event.composedPath().includes(this.element))
-      this.forgetPointer();
+    if (!event.composedPath().includes(this.element))
+      this.forgetPointer(event);
   }
 
-  protected forgetPointer(): void {
-    this.pointed = null;
+  protected forgetPointer(event: PointerEvent): void {
+    this.pointed.delete(event.pointerId);
   }
 
   protected onKeyDown(event: KeyboardEvent): void {
@@ -70,12 +69,12 @@ export class WholePressDirective {
     this.spaced = null;
   }
 
-  protected onClick(event: MouseEvent): void {
-    const held = event.detail === 0 ? this.keyed : this.pointed;
+  protected onClick(event: PointerEvent): void {
+    const held = event.detail === 0 ? this.keyed : this.pointed.get(event.pointerId) ?? null;
     if (event.detail === 0)
       this.keyed = null;
     else
-      this.pointed = null;
+      this.forgetPointer(event);
     if (Object.isNull(held) || held === this.meaning())
       this.pressed.emit();
   }

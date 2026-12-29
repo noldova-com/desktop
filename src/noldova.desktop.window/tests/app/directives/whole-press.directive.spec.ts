@@ -37,8 +37,10 @@ describe("WholePressDirective", () => {
 
   const key = (type: "keydown" | "keyup", name: string, repeat: boolean = false) => (button: HTMLButtonElement): boolean =>
     button.dispatchEvent(new KeyboardEvent(type, { key: name, repeat, bubbles: true, cancelable: true }));
-  const point = (type: string, isPrimary: boolean = true) => (target: EventTarget): boolean => target.dispatchEvent(new PointerEvent(type, { isPrimary, bubbles: true }));
-  const click = (detail: number) => (button: HTMLButtonElement): boolean => button.dispatchEvent(new MouseEvent("click", { detail, bubbles: true }));
+  const mouse = 1;
+  const finger = 7;
+  const point = (type: string, pointerId: number = mouse) => (target: EventTarget): boolean => target.dispatchEvent(new PointerEvent(type, { pointerId, isPrimary: true, bubbles: true }));
+  const click = (detail: number, pointerId: number = detail === 0 ? -1 : mouse) => (button: HTMLButtonElement): boolean => button.dispatchEvent(new PointerEvent("click", { detail, pointerId, bubbles: true }));
   const ways = [
     ["a pointer", [point("pointerdown")], [point("pointerup"), click(1)]],
     ["Space", [key("keydown", " ")], [key("keyup", " "), click(0)]],
@@ -49,7 +51,9 @@ describe("WholePressDirective", () => {
     ["nothing", []],
     ["Shift", [key("keydown", "Shift"), key("keyup", "Shift")]],
     ["a letter", [key("keydown", "a"), key("keyup", "a")]],
-    ["a second finger", [point("pointerdown", false), point("pointerup", false)]]
+    ["a finger that taps elsewhere", [() => point("pointerdown", finger)(document.body), () => point("pointerup", finger)(document.body)]],
+    ["a finger that is let go elsewhere", [point("pointerdown", finger), () => point("pointerup", finger)(document.body)]],
+    ["a finger that is cancelled", [point("pointerdown", finger), point("pointercancel", finger)]]
   ] as const;
 
   for (const [way, begin, end] of ways)
@@ -79,6 +83,18 @@ describe("WholePressDirective", () => {
     [key("keyup", " "), click(0), point("pointerup"), click(1)].forEach(t => t(button));
 
     expect([byEnter, host.runs]).toEqual([["discard"], ["discard"]]);
+  });
+
+  it.each([[mouse, finger], [finger, mouse]])("tells each of two pointers on the button by what it began with (%i, then %i)", (first, second) => {
+    const { button, host, change } = show();
+
+    point("pointerdown", first)(button);
+    change("discard");
+    [point("pointerdown", second), point("pointerup", second), click(1, second)].forEach(t => t(button));
+    const bySecond = [...host.runs];
+    [point("pointerup", first), click(1, first)].forEach(t => t(button));
+
+    expect([bySecond, host.runs]).toEqual([["discard"], ["discard"]]);
   });
 
   const left: readonly (readonly [string, readonly ((button: HTMLButtonElement) => boolean)[]])[] = [

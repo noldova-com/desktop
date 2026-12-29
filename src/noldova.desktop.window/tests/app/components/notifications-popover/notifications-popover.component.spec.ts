@@ -123,12 +123,12 @@ describe("NotificationsPopoverComponent", () => {
     const buttons = ["button.nol-notifications-open", ".nol-notifications-action", ".nol-notifications-dismiss"].map(t => DomFixture.oneOf(popover, t, HTMLButtonElement));
 
     for (const button of buttons)
-      button.dispatchEvent(new PointerEvent("pointerdown", { isPrimary: true, bubbles: true }));
+      button.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true }));
     show(2, "notes.undo");
     await fixture.whenStable();
     const areSame = buttons.every(t => t.isConnected);
     for (const button of buttons)
-      button.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true }));
+      button.dispatchEvent(new PointerEvent("click", { pointerId: 1, detail: 1, bubbles: true }));
     const afterHeld = [...service.calls];
     buttons[2]?.click();
     buttons[1]?.click();

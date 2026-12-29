@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { NotificationBroadcast, NotificationPost, NotificationReference, NotificationSeverity, QualifiedName, Request, ShellMethods } from "@noldova/desktop.protocol";
+import { NotificationBroadcast, NotificationPost, NotificationReference, NotificationSeverity, NotificationState, NotificationsQuery, QualifiedName, Request, ShellMethods } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
@@ -48,13 +48,15 @@ export class DismissNotificationMethodTests {
       const first = await postAsync("main:1", "Wake up");
       const second = await postAsync("main:2", "Wake up now");
       const late = await RuntimeHostFixture.callAsync(connection, "main:3", ShellMethods.dismissNotification, first.toJson());
-      connection.sendMessages(new Request("main:4", ShellMethods.dismissNotification, second.toJson()));
+      const kept = await RuntimeHostFixture.callAsync(connection, "main:4", ShellMethods.notifications, new NotificationsQuery("laptop").toJson());
+      connection.sendMessages(new Request("main:5", ShellMethods.dismissNotification, second.toJson()));
       const dismissed = await EventAndResponseFixture.readAsync(connection);
       host.requestStop("test");
       await host.waitForStopAsync();
 
+      const sequences = NotificationState.fromJson(kept.payload).notifications.filter(t => t.id === second.id).map(t => t.sequence);
       const left = NotificationBroadcast.fromJson(dismissed.event.payload).notifications.filter(t => t.id === second.id);
-      Assert.areEqual("true|true|null|null|0", [first.id === second.id, Number(first.sequence) < Number(second.sequence), String(late.payload), String(dismissed.response.payload), left.length].join("|"));
+      Assert.areEqual(`true|true|null|${String(second.sequence)}|null|0`, [first.id === second.id, Number(first.sequence) < Number(second.sequence), String(late.payload), sequences.join(), String(dismissed.response.payload), left.length].join("|"));
     });
   }
 }

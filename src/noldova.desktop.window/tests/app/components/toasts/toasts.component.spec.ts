@@ -173,11 +173,11 @@ describe("ToastsComponent", () => {
     const buttons = ["button.nol-toast-open", ".nol-toast-action", ".nol-toast-close"].map(t => DomFixture.oneOf(DomFixture.present(toasts(fixture)[0]), t, HTMLButtonElement));
 
     for (const button of buttons)
-      button.dispatchEvent(new PointerEvent("pointerdown", { isPrimary: true, bubbles: true }));
+      button.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true }));
     notifications.stateValue.set(new NotificationState([show(2, "notes.discard")], false, [], 2));
     await fixture.whenStable();
     for (const button of buttons)
-      button.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true }));
+      button.dispatchEvent(new PointerEvent("click", { pointerId: 1, detail: 1, bubbles: true }));
     await fixture.whenStable();
     const afterHeld = [buttons.every(t => t.isConnected), toasts(fixture).length, notifications.calls.length];
     buttons.slice(0, 2).forEach(t => t.click());
@@ -195,9 +195,9 @@ describe("ToastsComponent", () => {
     };
     const button = await show("Archived");
 
-    button.dispatchEvent(new PointerEvent("pointerdown", { isPrimary: true, bubbles: true }));
+    button.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true }));
     const later = await show("Restored");
-    button.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true }));
+    button.dispatchEvent(new PointerEvent("click", { pointerId: 1, detail: 1, bubbles: true }));
     await fixture.whenStable();
     const afterHeld = toasts(fixture).map(t => t.querySelector(".nol-toast-title")?.textContent);
     button.click();
