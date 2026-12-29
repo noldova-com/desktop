@@ -31,7 +31,7 @@ export class PageFullScreen {
     window.on(Resources.enterFullScreenEvent, () => this.noteEntered());
     window.on(Resources.maximizeEvent, () => this.settle());
     window.on(Resources.willMoveEvent, () => this.settle());
-    window.on(Resources.willResizeEvent, () => this.settle());
+    window.on(Resources.willResizeEvent, () => this.noteResizing());
   }
 
   public enter(endPage: () => void): void {
@@ -107,6 +107,11 @@ export class PageFullScreen {
   private finish(): void {
     this.bounds.putBack();
     this.bounds.release();
+  }
+
+  private noteResizing(): void {
+    if (this.moves[0] === true)
+      this.settle();
   }
 
   private settle(): void {

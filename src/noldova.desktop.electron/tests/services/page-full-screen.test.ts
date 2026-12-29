@@ -69,6 +69,7 @@ export class PageFullScreenTests {
   @TestData("darwin", "enter,left,entered,leave,left", "800,800,800,800,1920")
   @TestData("darwin", "enter,entered,left", "800,800,1920")
   @TestData("darwin", "enter,maximize,will-move,leave,will-move", "800,800,800,800,1920")
+  @TestData("darwin", "enter,entered,leave,will-resize,left", "800,800,800,800,1920")
   @TestData("darwin", "enter,leave,will-resize,enter,entered,leave,left", "800,800,1920,1920,1920,1920,1920")
   @TestData("darwin", "enter,leave,enter,entered,leave,left,will-resize", "800,800,800,800,800,800,1920")
   @TestData("darwin", "enter,will-resize,leave,will-resize", "800,800,800,1920")
@@ -117,6 +118,7 @@ export class PageFullScreenTests {
       full.enter(() => full.leave());
     window.calls.length = 0;
 
+    window.change("will-resize");
     window.change("leave-full-screen");
 
     Assert.areEqual(isEnteredAgain ? String.empty : "setBounds {\"x\":100,\"y\":80,\"width\":1280,\"height\":800}", window.calls.join("|"));
