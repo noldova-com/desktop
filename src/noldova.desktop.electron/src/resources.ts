@@ -1106,6 +1106,7 @@ export class Resources {
   public static readonly dismissalReasonField: string = "reason";
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
+  public static readonly fullScreenAnswerTimeout: number = 3000;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";

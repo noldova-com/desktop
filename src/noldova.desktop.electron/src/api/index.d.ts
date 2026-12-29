@@ -11182,7 +11182,9 @@ export declare class PageFullScreen {
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
    * didn't fill the display. On macOS the system puts it back, with an animation: the earlier bounds are saved until that
-   * has ended or the person resizes, moves or maximizes the window, the window is moved to them if the system left it elsewhere, and a page that goes full screen meanwhile fills the display once it has.
+   * has ended, or the person resizes, moves or maximizes the window. The window is then moved to them if the system left it
+   * elsewhere, and a page that goes full screen meanwhile fills the display. A move the system doesn't answer within
+   * 3 seconds counts as refused, and nothing more is waited for.
    *
    * @example
    * ```ts
