@@ -122,7 +122,15 @@ export class EditTargetService {
 
   public async runInFieldAsync(field: EditTarget, runAsync: () => Promise<boolean>): Promise<boolean> {
     await new Promise(resolve => setTimeout(resolve));
-    return field.element.isConnected && field.isWritable && field.restore(this.document) && field.isWritable && await runAsync();
+    const focused = this.document.activeElement;
+    const previous = focused instanceof HTMLElement ? EditTarget.capture(focused, this.document) : null;
+    if (!field.element.isConnected || !field.isWritable || !field.restore(this.document))
+      return false;
+    if (field.isWritable)
+      return await runAsync();
+    if (previous?.restore(this.document) !== true)
+      field.element.blur();
+    return false;
   }
 
   private follow(element: EventTarget | null): void {
