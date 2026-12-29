@@ -92,6 +92,7 @@ export class Resources {
   public static readonly partOwnerAttribute: string = "data-part-owner";
   public static readonly pressOwnerAttribute: string = "data-press-owner";
   public static readonly pressOwnerSelector: string = "[data-press-owner], [data-part-owner], nol-menu";
+  public static readonly openMenuSelector: string = "nol-menu";
   public static readonly personPressTimeout: number = 5000;
   public static readonly activatingKeys: readonly string[] = ["Enter", " "];
   public static readonly spaceKey: string = " ";

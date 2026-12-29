@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { DestroyRef, Injectable, inject } from "@angular/core";
+import { ApplicationRef, DestroyRef, Injectable, inject } from "@angular/core";
 
 import "@noldova/context.core";
 import { QualifiedName } from "@noldova/desktop.protocol";
@@ -19,6 +19,7 @@ import { Resources } from "../../resources.js";
 @Injectable({ providedIn: "root" })
 export class PersonPressService {
   private readonly document: Document = inject(DOCUMENT);
+  private readonly application: ApplicationRef = inject(ApplicationRef);
   private readonly listening: AbortController = new AbortController();
   private press: PersonPress | null = null;
   private clickingKey: string | null = null;
@@ -42,8 +43,7 @@ export class PersonPressService {
     const owner = near.getAttribute(Resources.pressOwnerAttribute) ?? near.getAttribute(Resources.partOwnerAttribute);
     if (!Object.isNull(owner))
       return owner;
-    const selector = Resources.formatMenuTrigger(near.id);
-    const trigger = near.ownerDocument.querySelector(selector) ?? this.document.querySelector(selector);
+    const trigger = this.triggerOf(near);
     return Object.isNull(trigger) || near.contains(trigger) ? null : this.ownerOf(trigger);
   }
 
@@ -88,8 +88,16 @@ export class PersonPressService {
       this.clickingKey = null;
   }
 
+  private triggerOf(menu: Element): Element | null {
+    const selector = Resources.formatMenuTrigger(menu.id);
+    return menu.ownerDocument.querySelector(selector) ?? this.document.querySelector(selector);
+  }
+
   private noteOn(event: Event): void {
     const element = PersonPressService.elementOf(event);
+    const menu = element?.closest(Resources.openMenuSelector) ?? null;
+    if (!Object.isNull(menu) && Object.isNull(this.triggerOf(menu)))
+      this.application.tick();
     this.note(Object.isNull(element) ? null : this.ownerOf(element));
   }
 

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component } from "@angular/core";
+import { ApplicationRef, Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { MenuComponent, MenuItemComponent, MenuTriggerDirective } from "@noldova/ui.components.angular";
 import { userEvent } from "vitest/browser";
@@ -84,6 +84,22 @@ describe("PersonPressService", () => {
     };
 
     expect([await press(".row", t => userEvent.click(t)), await press(".row", enter), await press(".inner-row", t => userEvent.click(t))]).toEqual([["notes"], ["notes"], ["notes"]]);
+  });
+
+  it("gives a row to its module when the press comes before the page has written which button opened the menu", async () => {
+    const menu = host.appendChild(document.createElement("nol-menu"));
+    menu.id = "early";
+    menu.innerHTML = `<button type="button" class="early-row">Paste</button>`;
+    const written = vi.spyOn(TestBed.inject(ApplicationRef), "tick").mockImplementation(() => one(".opener").setAttribute("aria-controls", "early"));
+
+    await userEvent.click(one(".early-row"));
+    const byClick = taken();
+    one(".opener").removeAttribute("aria-controls");
+    one(".early-row").focus();
+    await userEvent.keyboard("{Enter}");
+
+    expect([byClick, taken()]).toEqual([["notes"], ["notes"]]);
+    expect(written).toHaveBeenCalled();
   });
 
   it("knows no module for a menu that no open trigger names", () => {
