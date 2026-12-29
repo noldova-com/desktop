@@ -4547,6 +4547,7 @@ test.describe("web views", () => {
 
   test("the keyboard stays in the page as it goes into full screen and as it leaves", async ({ mainProcess }) => {
     const window = mainProcess.window;
+    const isMac = process.platform === "darwin";
     const server = await startServerAsync();
     try {
       const origin = `http://${host}:${portOf(server)}`;
@@ -4555,13 +4556,18 @@ test.describe("web views", () => {
       await readFirstViewAsync(mainProcess, "globalThis.typed = ''; addEventListener('keydown', event => { globalThis.typed += event.key; }); true");
       await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
 
+      await noteWindowEventsAsync(mainProcess);
       await fillFromFirstViewAsync(mainProcess);
+      if (isMac)
+        await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("entered");
       await expect.poll(() => mainProcess.readKeyboardFrameAsync()).toBe(`${origin}/full`);
       await window.keyboard.type("in");
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.typed")).toBe("in");
 
       await readFirstViewAsync(mainProcess, "document.exitFullscreen().then(() => true)");
       await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      if (isMac)
+        await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("entered,left");
       await expect.poll(() => mainProcess.readKeyboardFrameAsync()).toBe(`${origin}/full`);
       await window.keyboard.type("out");
       await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.typed")).toBe("inout");
@@ -4750,19 +4756,27 @@ test.describe("web views", () => {
       await mainProcess.application.evaluate(({ webContents }, [first, second]) => {
         const guests = webContents.getAllWebContents().filter(t => t.getType() === "webview");
         const asker = guests.find(t => t.getURL() === second);
-        guests.find(t => t.getURL() === first)?.once("enter-html-full-screen", () => void asker?.executeJavaScript("globalThis.hasAsked = true; void document.getElementById('v').requestFullscreen().catch(() => undefined); true", true));
+        const notes: unknown = Reflect.get(globalThis, "windowNotes");
+        const note = (outcome: unknown): void => {
+          if (Array.isArray(notes))
+            notes.push(`second ${String(outcome)}`);
+        };
+        const askAsync = async (): Promise<void> => {
+          note(await asker?.executeJavaScript("globalThis.hasLeft = new Promise(resolve => document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement === null) resolve('out'); })); document.getElementById('v').requestFullscreen().then(() => 'in')", true));
+          note(await asker?.executeJavaScript("globalThis.hasLeft"));
+        };
+        guests.find(t => t.getURL() === first)?.once("enter-html-full-screen", () => void askAsync().catch(note));
       }, [firstUrl, sideUrl] as const);
 
       expect(await clickInViewAtAsync(mainProcess, sideUrl, 20, 300)).toBe(true);
       expect(await clickInViewAtAsync(mainProcess, firstUrl, 50, 50)).toBe(true);
-      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("entered");
-      expect(await runInViewAtAsync(mainProcess, sideUrl, "globalThis.hasAsked === true")).toBe(true);
-      await expect.poll(() => runInViewAtAsync(mainProcess, sideUrl, "document.fullscreenElement === null")).toBe(true);
+      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("second in,entered,second out");
+      expect(await runInViewAtAsync(mainProcess, sideUrl, "document.fullscreenElement === null")).toBe(true);
       expect(await runInViewAtAsync(mainProcess, firstUrl, "document.fullscreenElement?.id ?? null")).toBe("v");
       await expect.poll(() => readFillingViewsAsync(window)).toEqual([firstId]);
 
       await pressEscapeInWindowAsync(mainProcess);
-      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("entered,left");
+      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("second in,entered,second out,left");
       await expect.poll(() => readWindowFillAsync(mainProcess)).toEqual(before);
       await expect.poll(() => runInViewAtAsync(mainProcess, firstUrl, "document.fullscreenElement === null")).toBe(true);
       await expect.poll(() => readPlacesAsync(window)).toEqual(places);

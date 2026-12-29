@@ -43,6 +43,8 @@ class FullScreenWindow {
 
 @TestClass
 export class PageFullScreenTests {
+  private static readonly ANSWER_LIMIT: number = 3_000;
+
   @TestMethod
   @TestData("linux")
   @TestData("win32")
@@ -69,6 +71,13 @@ export class PageFullScreenTests {
   @TestData("darwin", "enter,left,entered,leave,left", "800,800,800,800,1920")
   @TestData("darwin", "enter,entered,left", "800,800,1920")
   @TestData("darwin", "enter,maximize,will-move,leave,will-move", "800,800,800,800,1920")
+  @TestData("darwin", "enter,entered,leave,will-resize,left", "800,800,800,800,1920")
+  @TestData("darwin", "enter,leave,will-resize,enter,entered,leave,left", "800,800,1920,1920,1920,1920,1920")
+  @TestData("darwin", "enter,leave,enter,entered,leave,left,will-resize", "800,800,800,800,800,800,1920")
+  @TestData("darwin", "enter,will-resize,leave,will-resize", "800,800,800,1920")
+  @TestData("darwin", "enter,leave,wait", "800,800,1920")
+  @TestData("darwin", "enter,wait,leave,left", "800,800,800,1920")
+  @TestData("darwin", "enter,entered,wait,leave,left", "800,800,800,800,1920")
   @TestData("darwin", "enter,leave,maximize,enter,entered,leave,left", "800,800,1920,1920,1920,1920,1920")
   public async savesAWindowAsItWasUntilTheSystemHasPutItBackHoweverSoonItsPagesComeAndGoAsync(platform: string, steps: string, expected: string): Promise<void> {
     mock.timers.enable({ apis: ["setTimeout"] });
@@ -84,6 +93,8 @@ export class PageFullScreenTests {
           full.enter(() => full.leave());
         else if (step === "leave")
           full.leave();
+        else if (step === "wait")
+          mock.timers.tick(PageFullScreenTests.ANSWER_LIMIT);
         else
           window.change(step === "entered" ? "enter-full-screen" : step === "left" ? "leave-full-screen" : step);
         window.bounds = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -114,9 +125,84 @@ export class PageFullScreenTests {
       full.enter(() => full.leave());
     window.calls.length = 0;
 
+    window.change("will-resize");
     window.change("leave-full-screen");
 
     Assert.areEqual(isEnteredAgain ? String.empty : "setBounds {\"x\":100,\"y\":80,\"width\":1280,\"height\":800}", window.calls.join("|"));
+  }
+
+  @TestMethod
+  public movesTheWindowBackAfterAPageThatTriedAgainOnceMacosHadRefusedTheFullScreen(): void {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow("darwin");
+      window.reportsFullScreen = false;
+      full.enter(() => undefined);
+      full.leave();
+      full.enter(() => undefined);
+      window.change("enter-full-screen");
+      window.bounds = { x: 320, y: 76, width: 900, height: 600 };
+      full.leave();
+      window.change("will-resize");
+      window.change("leave-full-screen");
+      window.calls.length = 0;
+
+      mock.timers.tick(PageFullScreenTests.ANSWER_LIMIT);
+
+      Assert.areEqual("setBounds {\"x\":100,\"y\":80,\"width\":1280,\"height\":800}", window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public leavesThePersonsOwnFullScreenAloneAfterMacosRefusedAPages(): void {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow("darwin");
+      window.reportsFullScreen = false;
+      full.enter(() => undefined);
+      full.leave();
+      mock.timers.tick(PageFullScreenTests.ANSWER_LIMIT);
+      window.calls.length = 0;
+
+      window.isFullScreenNow = true;
+      window.change("enter-full-screen");
+      full.enter(() => undefined);
+      full.leave();
+
+      Assert.areEqual(String.empty, window.calls.join("|"));
+      Assert.isTrue(window.isFullScreenNow);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public leavesAWindowWhereThePersonPutItWhileMacosRefusedThePageInIt(isGone: boolean): void {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow("darwin");
+      window.reportsFullScreen = false;
+      full.enter(() => undefined);
+      window.isFullScreenNow = false;
+      window.bounds = { x: 320, y: 76, width: 900, height: 600 };
+      if (isGone)
+        window.destroy();
+      window.calls.length = 0;
+
+      mock.timers.tick(PageFullScreenTests.ANSWER_LIMIT);
+      full.leave();
+
+      Assert.areEqual(String.empty, window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod

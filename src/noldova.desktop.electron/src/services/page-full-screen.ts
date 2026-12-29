@@ -20,17 +20,20 @@ export class PageFullScreen {
   private endPage: (() => void) | null = null;
   private isFilled: boolean = false;
   private wasMaximized: boolean = false;
+  private timer: NodeJS.Timeout | undefined;
 
   public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string) {
     this.window = window;
     this.bounds = bounds;
     this.isMac = platform === Resources.macPlatform;
+    this.timer = undefined;
     window.on(Resources.leaveFullScreenEvent, () => this.noteLeft());
     if (!this.isMac)
       return;
     window.on(Resources.enterFullScreenEvent, () => this.noteEntered());
     window.on(Resources.maximizeEvent, () => this.settle());
     window.on(Resources.willMoveEvent, () => this.settle());
+    window.on(Resources.willResizeEvent, () => this.noteResizing());
   }
 
   public enter(endPage: () => void): void {
@@ -74,14 +77,18 @@ export class PageFullScreen {
   }
 
   private fill(isFilled: boolean): void {
-    if (this.isMac)
+    if (this.isMac) {
       this.moves.push(isFilled);
+      this.awaitAnswer();
+    }
     this.window.setFullScreen(isFilled);
   }
 
   private noteEntered(): void {
-    if (this.moves[0] === true)
+    if (this.moves[0] === true) {
       this.moves.shift();
+      this.awaitAnswer();
+    }
     this.refreshLater();
   }
 
@@ -90,6 +97,7 @@ export class PageFullScreen {
       this.refreshLater();
     if (this.moves[0] === false) {
       this.moves.shift();
+      this.awaitAnswer();
       if (this.moves.length === 0)
         this.finish();
       return;
@@ -108,11 +116,34 @@ export class PageFullScreen {
     this.bounds.release();
   }
 
+  private noteResizing(): void {
+    if (this.moves[0] === true)
+      this.settle();
+  }
+
   private settle(): void {
     if (this.isFilled || this.moves.length === 0)
       return;
     this.moves.length = 0;
+    this.awaitAnswer();
     this.bounds.release();
+  }
+
+  private awaitAnswer(): void {
+    clearTimeout(this.timer);
+    this.timer = this.moves.length === 0 ? undefined : setTimeout(() => this.giveUp(), Resources.fullScreenAnswerTimeout);
+  }
+
+  private giveUp(): void {
+    this.moves.length = 0;
+    if (this.window.isDestroyed())
+      return;
+    if (!this.isFilled)
+      this.finish();
+    else if (!this.window.isFullScreen()) {
+      this.isFilled = false;
+      this.bounds.release();
+    }
   }
 
   private refreshLater(): void {
