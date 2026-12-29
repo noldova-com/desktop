@@ -13,6 +13,7 @@ import { TestBed } from "@angular/core/testing";
 
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
+import type { Tab } from "../../../src/app/models/layout/tab";
 import { CloseNotice } from "../../../src/app/models/close-notice";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import type { LayoutService } from "../../../src/app/services/layout.service";
@@ -429,8 +430,9 @@ describe("CloseCheckService", () => {
       asked.push(t);
       return Promise.resolve(t === "plan" || canClose);
     });
-    const closing = (): void => {
-      told.push(openTabs());
+    const closing = (tabs: readonly Tab[]): void => {
+      told.push(tabs.map(t => t.key));
+      expect(openTabs()).toEqual([plan.key, todo.key, settings.key]);
     };
 
     await service.closeTogetherAsync([plan, todo, settings], closing);
@@ -447,9 +449,29 @@ describe("CloseCheckService", () => {
       layout.close(plan);
       return Promise.resolve(true);
     });
-    await service.closeTogetherAsync([plan, todo], () => undefined);
+    const told: (readonly string[])[] = [];
+    await service.closeTogetherAsync([plan, todo], t => told.push(t.map(u => u.key)));
 
-    expect(openTabs()).toEqual([settings.key]);
+    expect([openTabs(), told]).toEqual([[settings.key], [[todo.key]]]);
+  });
+
+  it("tells of tabs closed together once when two closings overlap, and of none when they all closed meanwhile", async () => {
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+    const told: (readonly string[])[] = [];
+    const tell = (tabs: readonly Tab[]): void => {
+      told.push(tabs.map(t => t.key));
+    };
+
+    const both = [service.closeTogetherAsync([plan, settings], tell), service.closeTogetherAsync([plan, settings], tell)];
+    questions.answer("plan", true);
+    await Promise.all(both);
+    const third = service.closeTogetherAsync([todo], tell);
+    layout.closeTabs([todo]);
+    questions.answer("todo", true);
+    await third;
+
+    expect([openTabs(), told, questions.asked]).toEqual([[], [[plan.key, settings.key]], ["plan", "todo"]]);
   });
 
   it.each([true, false])("waits for a tab's running question before it closes tabs together, and goes by its answer: %s", async canClose => {

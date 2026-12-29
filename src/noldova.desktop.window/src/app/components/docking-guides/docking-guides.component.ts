@@ -39,7 +39,7 @@ export class DockingGuidesComponent {
   protected readonly labels: TabLabelService = inject(TabLabelService);
   protected readonly draggedSet: Signal<TabSet | null> = computed(() => {
     const id = this.drag.draggedSet();
-    return Object.isNull(id) ? null : this.layout.tabSets().find(id);
+    return Object.isNull(id) ? null : this.layout.shownTabSets().find(id);
   });
   protected readonly sides: readonly DockSide[] = Object.values(DockSide);
   protected readonly overlay: Signal<DockingOverlay> = computed(() => new DockingOverlay(this.layout.geometry()));

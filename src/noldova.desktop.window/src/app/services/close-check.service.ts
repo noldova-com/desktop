@@ -65,13 +65,15 @@ export class CloseCheckService {
     });
   }
 
-  public async closeTogetherAsync(tabs: readonly Tab[], closing: () => void): Promise<void> {
-    const open = this.openTabs().filter(t => tabs.some(u => u.equals(t)));
-    const agreed = this.asksFor(open) ? await this.agreeAsync(open) : open;
-    if (this.openTabs().some(t => tabs.some(u => u.equals(t)) && !agreed.includes(t)))
+  public async closeTogetherAsync(tabs: readonly Tab[], closing: (closed: readonly Tab[]) => void): Promise<void> {
+    const listOpen = (): readonly Tab[] => this.layout.available().groups.flatMap(t => t.tabs).filter(t => tabs.some(u => u.equals(t)));
+    const asked = listOpen();
+    const agreed = this.asksFor(asked) ? await this.agreeAsync(asked) : asked;
+    const open = listOpen();
+    if (open.length === 0 || !open.every(t => agreed.includes(t)))
       return;
-    closing();
-    this.layout.closeTabs(agreed);
+    closing(open);
+    this.layout.closeTabs(open);
   }
 
   public async confirmWindowCloseAsync(requestId: string, isQuitting: boolean): Promise<boolean> {

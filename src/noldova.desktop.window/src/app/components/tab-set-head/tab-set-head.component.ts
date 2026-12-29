@@ -27,6 +27,7 @@ import { TabSetService } from "../../services/tab-set.service.js";
 })
 export class TabSetHeadComponent {
   private readonly injector: Injector = inject(Injector);
+  private readonly tabRows: TabRowService = inject(TabRowService);
   private readonly trigger: Signal<PopoverTriggerDirective> = viewChild.required(PopoverTriggerDirective);
   private readonly nameField: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild("name", { read: ElementRef });
 
@@ -35,7 +36,6 @@ export class TabSetHeadComponent {
   protected readonly colors: readonly TabSetColor[] = Object.values(TabSetColor);
   protected readonly sets: TabSetService = inject(TabSetService);
   protected readonly menus: TabSetMenuService = inject(TabSetMenuService);
-  protected readonly tabRows: TabRowService = inject(TabRowService);
   protected readonly rows: Signal<readonly CommandRow[]> = computed(() => this.menus.rowsOf(this.set()));
   protected readonly side: Signal<OverlaySide> = computed(() => this.tooltipSide());
 
@@ -69,6 +69,13 @@ export class TabSetHeadComponent {
       field?.focus();
       field?.select();
     }, { injector: this.injector });
+  }
+
+  protected run(row: CommandRow, card: PopoverTriggerDirective): void {
+    if (!row.isEnabled)
+      return;
+    card.close();
+    this.tabRows.run(row);
   }
 
   protected rename(event: Event): void {

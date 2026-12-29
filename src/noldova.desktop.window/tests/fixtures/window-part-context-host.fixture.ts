@@ -164,8 +164,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return () => this.groupListeners.delete(entry);
   }
 
-  public openTabGroup(name: string, group: IKeptTabGroup): void {
-    this.calls.push(`open group ${name} ${group.name} ${group.color} ${group.instances.join(" ")}`);
+  public openTabGroup(moduleId: string, name: string, group: IKeptTabGroup): void {
+    this.calls.push(`open group ${moduleId} ${name} ${group.name} ${group.color} ${group.instances.join(" ")}`);
   }
 
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {

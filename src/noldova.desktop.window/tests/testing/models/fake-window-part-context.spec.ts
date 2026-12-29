@@ -202,6 +202,23 @@ describe("FakeWindowPartContext", () => {
       expect([thrown, context.errors]).toEqual(raiser.expected.endsWith("fourth") ? [null, [failure]] : [failure, []]);
     });
 
+  it("tells one listener of two documents of each, until each is withdrawn", () => {
+    const context = new FakeWindowPartContext();
+    const heard: string[] = [];
+    const hear = (group: IKeptTabGroup): void => {
+      heard.push(group.name);
+    };
+    const [stopNotes, stopSheets] = [context.onTabGroupClosing("notes.note", hear), context.onTabGroupClosing("notes.sheet", hear)];
+    const raise = (step: string): void => ["notes.note", "notes.sheet"].forEach(t => context.raiseTabGroupClosing(t, { name: `${step} ${t}`, color: "Blue", instances: ["1"] }));
+    raise("both");
+    stopNotes();
+    raise("one");
+    stopSheets();
+    raise("none");
+
+    expect(heard).toEqual(["both notes.note", "both notes.sheet", "one notes.sheet"]);
+  });
+
   it("raises to no listener of another name", () => {
     const context = new FakeWindowPartContext();
     const heard: string[] = [];

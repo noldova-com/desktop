@@ -13,6 +13,7 @@ import type { JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../../resources.js";
 import type { CommandRow } from "../models/command-row.js";
+import { DocumentTab } from "../models/layout/document-tab.js";
 import type { TabSet } from "../models/layout/tab-set.js";
 import { MenuItem } from "../models/menu-item.js";
 import { LayoutService } from "./layout.service.js";
@@ -30,11 +31,11 @@ export class TabSetMenuService {
   }
 
   public rowsOf(set: TabSet): readonly CommandRow[] {
-    const last = this.layout.tabsOf(set.id).at(-1);
+    const last = this.layout.shownTabsOf(set.id).at(-1);
     if (Object.isUndefined(last))
       return [];
     const context: JsonObject = {
-      [Resources.tabArgument]: last.key, [Resources.documentArgument]: last.name,
+      [Resources.tabArgument]: last.key, [last instanceof DocumentTab ? Resources.documentArgument : Resources.viewArgument]: last.name,
       ...Object.isUndefined(last.instance) ? {} : { [Resources.instanceArgument]: last.instance }
     };
     return this.menus.resolve(Resources.tabSetMenu, context).flatMap(t => t.rows).filter(t => !t.isSubmenu);

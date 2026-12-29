@@ -3731,7 +3731,8 @@ export interface IWindowPartContext {
    * Listens for the person closing a group of tabs to keep it, just before its
    * tabs close, so the part can open it again later with {@link openTabGroup}.
    * A group whose close a tab's close check refuses is not told of, and an
-   * error a listener throws is reported while the group still closes.
+   * error a listener throws is reported while the group still closes. Only the
+   * tabs that close are told of, not one that closed before.
    *
    * @param document The name of the module's document whose tabs the group holds.
    * @param listener Called with the group's name, color and instances in order.
@@ -3750,7 +3751,10 @@ export interface IWindowPartContext {
   onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void;
 
   /**
-   * Puts open documents of the module into a new group of tabs.
+   * Puts open documents of the module into a new group of tabs, all in the side
+   * of a split page that holds most of them. A call while the part activates
+   * waits with the documents it opens, and does nothing when the window's
+   * layout already holds one of the instances.
    *
    * @param document The document's name.
    * @param group The group's name, color and instances, of which those not open are left out.

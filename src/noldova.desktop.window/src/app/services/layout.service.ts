@@ -119,6 +119,7 @@ export class LayoutService {
       new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.closedSides ?? new Set(), source.kept))
   });
   public readonly available: Signal<Layout> = computed(() => this.layoutState().withVisibleTabs(this.registryState()));
+  public readonly shownTabSets: Signal<TabSets> = computed(() => this.tabSetsState().shownIn(this.available()));
   public readonly currentGroup: Signal<TabGroup> = computed(() => {
     const id = this.currentGroupId();
     return (Object.isNull(id) ? null : this.available().group(id)) ?? this.available().documents;
@@ -259,6 +260,8 @@ export class LayoutService {
     const sets = this.tabSetsState();
     if (target instanceof TabPairDropTarget)
       this.update(layout, sets.assign([tab], null).with(new TabSet(crypto.randomUUID(), String.empty, sets.nextColor(), false, [target.partner.key, tab.key])));
+    else if (target instanceof TabDropTarget && Object.isNull(target.setId))
+      this.placeOutside(layout, tab, sets.assign([tab], null));
     else
       this.update(layout, target instanceof TabDropTarget && !Object.isUndefined(target.setId) ? sets.assign([tab], target.setId) : sets.assignByPlace(tab, layout));
     this.keepShown(tab);
@@ -288,17 +291,31 @@ export class LayoutService {
     this.update(this.layoutState(), change(this.tabSetsState()));
   }
 
+  public makeSet(tabs: readonly Tab[], set: TabSet): void {
+    const layout = this.layoutState();
+    const pane = TabSets.paneOf(set, layout);
+    if (Object.isNull(pane))
+      return;
+    const others = tabs.filter(t => !pane.has(t));
+    const gathered = others.reduce((from, t, index) => from.moveTab(t, pane.id, pane.tabs.length + index, false), layout);
+    const active = others.length === 0 ? [] : layout.documents.tabs.filter(t => t.equals(layout.documents.active));
+    this.update(active.reduce((from, t) => from.activate(t), gathered), this.tabSetsState().assign(tabs, null).with(set));
+  }
+
   public placeSet(id: string, groupId: number, index: number): void {
     const layout = this.layoutState();
     const tabs = this.tabsOf(id);
+    const shown = this.shownTabsOf(id);
     const group = layout.group(groupId);
-    const [first] = tabs;
+    const [first] = shown;
     if (Object.isNull(group) || Object.isUndefined(first) || !tabs.every(t => layout.takes(t, group)))
       return;
-    const active = tabs.find(t => layout.groupOf(t)?.active?.equals(t) === true) ?? first;
+    const available = this.available();
+    const active = shown.find(t => available.groupOf(t)?.active?.equals(t) === true) ?? first;
     const isOther = (tab: Tab): boolean => !tabs.some(t => t.equals(tab));
     const others = group.tabs.filter(isOther);
-    const start = group.tabs.slice(0, index).filter(isOther).length;
+    const next = available.group(groupId)?.tabs.slice(index).find(isOther) ?? null;
+    const start = this.tabSetsState().outsideOf(others, Object.isNull(next) ? others.length : others.findIndex(t => t.equals(next)));
     const moved = tabs.reduce((from, t) => from.moveTab(t, groupId, group.tabs.length, false), layout);
     this.update(moved.withOrder(groupId, [...others.slice(0, start), ...tabs, ...others.slice(start)]).activate(active));
   }
@@ -306,6 +323,11 @@ export class LayoutService {
   public tabsOf(id: string): readonly Tab[] {
     const set = this.tabSetsState().find(id);
     return Object.isNull(set) ? [] : this.layoutState().groups.flatMap(t => t.tabs).filter(t => set.has(t));
+  }
+
+  public shownTabsOf(id: string): readonly Tab[] {
+    const set = this.shownTabSets().find(id);
+    return Object.isNull(set) ? [] : this.available().groups.flatMap(t => t.tabs).filter(t => set.has(t));
   }
 
   public activate(tab: Tab): void {
@@ -505,6 +527,14 @@ export class LayoutService {
       this.bridge.logError(null, Resources.formatTabSetsDropped(error.message));
       return TabSets.empty;
     }
+  }
+
+  private placeOutside(layout: Layout, tab: Tab, sets: TabSets): void {
+    this.update(layout.documentGroups.filter(t => t.has(tab)).reduce((from, pane) => {
+      const others = pane.tabs.filter(t => !t.equals(tab));
+      const start = sets.outsideOf(others, pane.tabs.findIndex(t => t.equals(tab)));
+      return from.withOrder(pane.id, [...others.slice(0, start), tab, ...others.slice(start)]);
+    }, layout), sets);
   }
 
   private update(changed: Layout, changedSets: TabSets = this.tabSetsState()): void {

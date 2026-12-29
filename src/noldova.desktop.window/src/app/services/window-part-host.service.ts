@@ -70,6 +70,7 @@ import { ShellDocuments } from "../models/shell-documents.js";
 import { ShellViews } from "../models/shell-views.js";
 import { ModuleFailure } from "../models/module-failure.js";
 import { PendingDocument } from "../models/pending-document.js";
+import { PendingTabGroup } from "../models/pending-tab-group.js";
 import { PendingViewChange } from "../models/pending-view-change.js";
 import type { PlaceholderContribution } from "../models/placeholder-contribution.js";
 import { ProductName } from "../models/product-name.js";
@@ -173,6 +174,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly posting: Set<Promise<JsonValue>> = new Set();
   private startOpens: PendingDocument[] = [];
   private pendingOpens: PendingDocument[] = [];
+  private pendingGroups: PendingTabGroup[] = [];
   private pendingCloses: (readonly [string, string, string, boolean])[] = [];
   private pendingUpdates: (readonly [string, string, string, string | null, readonly string[] | null, string | null])[] = [];
   private viewChanges: PendingViewChange[] = [];
@@ -424,8 +426,11 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.tabSets.onClosing(document, listener);
   }
 
-  public openTabGroup(document: string, group: IKeptTabGroup): void {
-    this.tabSets.open(document, group);
+  public openTabGroup(moduleId: string, document: string, group: IKeptTabGroup): void {
+    if (this.isActivating)
+      this.pendingGroups.push(new PendingTabGroup(moduleId, document, group, this.activatingModules.has(moduleId), this.layout.nextRequest()));
+    else
+      this.tabSets.open(document, group);
   }
 
   public registerUnsavedText(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void {
@@ -1016,7 +1021,9 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private replayPending(openAtStart: (pending: PendingDocument) => void): void {
     this.isActivating = false;
+    const known = this.layout.layout();
     this.layout.reopenEarlyDocuments([
+      ...this.pendingGroups.splice(0).filter(t => !t.isKnownTo(known)).map((t): IHeldOpen => ({ order: t.order, open: () => this.later(() => this.tabSets.open(t.document, t.group)) })),
       ...this.startOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, openAtStart) })),
       ...this.pendingOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, u => this.openPending(u)) }))
     ]);
@@ -1056,6 +1063,7 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private dropPending(moduleId: string): void {
     this.pendingOpens = this.pendingOpens.filter(t => t.moduleId !== moduleId);
+    this.pendingGroups = this.pendingGroups.filter(t => t.moduleId !== moduleId);
     this.pendingUpdates = this.pendingUpdates.filter(([owner]) => owner !== moduleId);
     this.pendingCloses = this.pendingCloses.filter(([owner]) => owner !== moduleId);
     this.viewChanges = this.viewChanges.filter(t => t.moduleId !== moduleId);

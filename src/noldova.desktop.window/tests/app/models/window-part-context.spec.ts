@@ -1061,7 +1061,7 @@ describe("WindowPartContext", () => {
     context.openTabGroup("notes.note", trip);
 
     expect(heard).toEqual(["notes.note", "Trip"]);
-    expect([host.groupListeners.size, host.calls.filter(t => t.startsWith("open group "))]).toEqual([0, ["open group notes.note Trip Blue 1 2"]]);
+    expect([host.groupListeners.size, host.calls.filter(t => t.startsWith("open group "))]).toEqual([0, ["open group notes notes.note Trip Blue 1 2"]]);
   });
 
   it("registers one close check for each of its own documents, logs one that throws as keeping the tab open, and withdraws it when it stops or is withdrawn", async () => {

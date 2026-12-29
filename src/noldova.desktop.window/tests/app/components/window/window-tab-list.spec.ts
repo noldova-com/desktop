@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler } from "@angular/core";
+import { Component, ErrorHandler, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { QualifiedName, SettingChange, SettingEntry, SettingKey, SettingsSnapshot } from "@noldova/desktop.protocol";
@@ -933,6 +933,56 @@ describe("The document tabs of a window with browser-style tabs", () => {
       expect([plain, keeping]).toEqual([["New note", "Ungroup", "Close these 2 tabs"], ["New note", "Ungroup", "Close the group and keep it", "Delete the group"]]);
       expect(run.mock.calls.map(t => t[0])).toEqual(["notes.new"]);
       expect([ungrouped, kept, layout.layout().documents.tabs]).toEqual([[0, 4], ["Trip"], [note("note 0")]]);
+    });
+
+    it("offers to keep only what a module keeps of a group, and plain Close where it keeps nothing", async () => {
+      const page = new DocumentTab("browser.page", "1");
+      await renderAsync(notes(3).openDocument(page).activate(note("note 0")), "win32", "Top");
+      const groups = TestBed.inject(TabSetService);
+      groups.create([note("note 1"), note("note 2"), page], "Trip");
+      await settleAsync();
+      const rowsAsync = async (): Promise<string[]> => {
+        await settleAsync();
+        return DomFixture.all(openCard(), "[data-action=close], [data-action=delete]").map(t => String(t.lastChild?.textContent).trim());
+      };
+      await press(button(), "F2");
+      groups.onClosing("notes.sheet", () => undefined);
+      const unrelated = await rowsAsync();
+      groups.onClosing("browser.page", () => undefined);
+      const mixed = await rowsAsync();
+      groups.onClosing("notes.note", () => undefined);
+
+      expect([unrelated, mixed, await rowsAsync()]).toEqual([
+        ["Close these 3 tabs"], ["Close the group and keep 1 of its 3 tabs", "Delete the group"], ["Close the group and keep it", "Delete the group"]]);
+    });
+
+    it.each([["the pointer", 1], ["the keyboard", 0]] as const)("shows a module's row as disabled while its command is, and keeps the card open when it is chosen with %s", async (_, detail) => {
+      await renderGroupAsync("Top");
+      const isEnabled = signal(false);
+      const ran: string[] = [];
+      TestBed.inject(CommandService).setCommands([new CommandContribution("notes.new", "New note", "add", null, () => {
+        ran.push("new");
+        return Promise.resolve(null);
+      }, () => isEnabled())]);
+      await press(button(), "F2");
+      const row = (): HTMLElement => DomFixture.one(openCard(), "[data-command]");
+      const look = (): readonly (string | null)[] => [row().getAttribute("aria-disabled"), getComputedStyle(row()).opacity];
+      const chooseAsync = async (): Promise<void> => {
+        row().focus();
+        row().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+        await settleAsync();
+      };
+      const disabled = look();
+      await chooseAsync();
+      const kept = [document.activeElement === row(), ran.length];
+      isEnabled.set(true);
+      await settleAsync();
+      const enabled = look();
+      await chooseAsync();
+
+      expect([disabled, kept, enabled]).toEqual([["true", "0.5"], [true, 0], [null, "1"]]);
+      await vi.waitFor(() => expect(card()).toBeNull());
+      expect(ran).toEqual(["new"]);
     });
 
     it("walks through a group's name with the arrow keys, and leaves F2 on it to the group", async () => {

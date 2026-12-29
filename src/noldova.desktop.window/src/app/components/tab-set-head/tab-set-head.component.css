@@ -180,3 +180,8 @@
   outline: none;
   background-color: var(--nol-hover);
 }
+
+.nol-tab-set-row[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}

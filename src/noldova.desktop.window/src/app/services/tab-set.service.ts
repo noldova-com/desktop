@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ErrorHandler, Injectable, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
+import { ErrorHandler, Injectable, type Signal, type WritableSignal, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
@@ -33,12 +33,10 @@ export class TabSetService {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
   private readonly namedState: WritableSignal<string | null> = signal(null);
-  private readonly listenerCount: WritableSignal<number> = signal(0);
-  private readonly closingListeners: Map<(group: IKeptTabGroup) => void, string> = new Map();
+  private readonly closingListeners: WritableSignal<readonly (readonly [string, (group: IKeptTabGroup) => void])[]> = signal([]);
 
-  public readonly sets: Signal<TabSets> = this.layout.tabSets;
+  public readonly sets: Signal<TabSets> = this.layout.shownTabSets;
   public readonly named: Signal<string | null> = this.namedState.asReadonly();
-  public readonly keepsClosed: Signal<boolean> = computed(() => this.listenerCount() > 0);
 
   public readonly commands: readonly CommandContribution[] = [
     new CommandContribution(Resources.addTabToSetCommand, Resources.addTabToSetTitle, Resources.tabSetGlyph, null, commandArguments => this.addAsync(commandArguments),
@@ -53,7 +51,7 @@ export class TabSetService {
 
   public create(tabs: readonly Tab[], name: string = String.empty, color: TabSetColor | null = null): string {
     const id = crypto.randomUUID();
-    this.layout.changeSets(t => t.assign(tabs, null).with(new TabSet(id, name, color ?? t.nextColor(), false, tabs.map(u => u.key))));
+    this.layout.makeSet(tabs, new TabSet(id, name, color ?? this.layout.tabSets().nextColor(), false, tabs.map(t => t.key)));
     return id;
   }
 
@@ -62,21 +60,20 @@ export class TabSetService {
   }
 
   public open(document: string, group: IKeptTabGroup): void {
-    const tabs = group.instances.map(t => new DocumentTab(document, t)).filter(t => this.layout.layout().isOpen(t));
-    if (tabs.length > 0)
-      this.create(tabs, group.name, Object.values(TabSetColor).find(t => t === group.color) ?? null);
+    this.create(group.instances.map(t => new DocumentTab(document, t)).filter(t => this.layout.layout().isOpen(t)), group.name,
+      Object.values(TabSetColor).find(t => t === group.color) ?? null);
   }
 
   public toggle(set: TabSet): void {
-    this.change(set.folded(!set.isFolded));
+    this.change(set, t => t.folded(!set.isFolded));
   }
 
   public rename(set: TabSet, name: string): void {
-    this.change(set.renamed(name));
+    this.change(set, t => t.renamed(name));
   }
 
   public recolor(set: TabSet, color: TabSetColor): void {
-    this.change(set.colored(color));
+    this.change(set, t => t.colored(color));
   }
 
   public ungroup(set: TabSet): void {
@@ -84,20 +81,21 @@ export class TabSetService {
   }
 
   public close(set: TabSet, isKept: boolean): void {
-    const tabs = this.layout.tabsOf(set.id);
-    void this.checks.closeTogetherAsync(tabs, () => {
+    void this.checks.closeTogetherAsync(this.layout.shownTabsOf(set.id), t => {
       if (isKept)
-        this.tellClosing(set, tabs);
+        this.tellClosing(set, t);
     });
   }
 
+  public countKept(set: TabSet): number {
+    const documents = new Set(this.closingListeners().map(([document]) => document));
+    return this.layout.shownTabsOf(set.id).filter(t => t instanceof DocumentTab && !Object.isUndefined(t.instance) && documents.has(t.name)).length;
+  }
+
   public onClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void {
-    this.closingListeners.set(listener, document);
-    this.listenerCount.set(this.closingListeners.size);
-    return () => {
-      this.closingListeners.delete(listener);
-      this.listenerCount.set(this.closingListeners.size);
-    };
+    const registration = [document, listener] as const;
+    this.closingListeners.update(t => [...t, registration]);
+    return () => this.closingListeners.update(t => t.filter(u => u !== registration));
   }
 
   public tabOf(commandArguments: JsonValue): Tab | null {
@@ -105,13 +103,12 @@ export class TabSetService {
       return null;
     const key = JsonReader.fromValue(commandArguments ?? {}).readOptionalString(Resources.tabArgument);
     const documents = this.layout.available().documentGroups;
-    const tab = Object.isUndefined(key) ? this.layout.available().documents.active : documents.flatMap(t => t.tabs).find(t => t.key === key);
-    return tab instanceof DocumentTab ? tab : null;
+    return Object.isUndefined(key) ? this.layout.available().documents.active : documents.flatMap(t => t.tabs).find(t => t.key === key) ?? null;
   }
 
   private tellClosing(set: TabSet, tabs: readonly Tab[]): void {
-    for (const [listener, document] of [...this.closingListeners]) {
-      const instances = tabs.flatMap(t => t.name === document && !Object.isUndefined(t.instance) ? [t.instance] : []);
+    for (const [document, listener] of this.closingListeners()) {
+      const instances = tabs.flatMap(t => t instanceof DocumentTab && t.name === document && !Object.isUndefined(t.instance) ? [t.instance] : []);
       if (instances.length === 0)
         continue;
       try {
@@ -123,8 +120,8 @@ export class TabSetService {
     }
   }
 
-  private change(set: TabSet): void {
-    this.layout.changeSets(t => t.with(set));
+  private change(set: TabSet, change: (set: TabSet) => TabSet): void {
+    this.layout.changeSets(t => t.changed(set.id, change));
   }
 
   private async addAsync(commandArguments: JsonValue): Promise<JsonValue> {

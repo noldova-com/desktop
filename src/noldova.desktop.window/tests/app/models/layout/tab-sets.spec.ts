@@ -52,6 +52,20 @@ describe("TabSets", () => {
     expect(members(sets.without("trip"))).toEqual([["home", [b.key]]]);
   });
 
+  it("changes the group with an id and leaves the others", () => {
+    const sets = new TabSets([set("trip", [a]), set("home", [b])]);
+
+    expect(sets.changed("home", t => t.renamed("Work")).sets.map(t => t.name)).toEqual(["trip", "Work"]);
+    expect(sets.changed("gone", t => t.renamed("Work")).sets.map(t => t.name)).toEqual(["trip", "home"]);
+  });
+
+  it("shows a group with the tabs a layout holds, and none that holds no tab there", () => {
+    const sets = new TabSets([set("trip", [a, b]), set("home", [c])]);
+
+    expect(members(sets.shownIn(layout.close(a).close(c)))).toEqual([["trip", [b.key]]]);
+    expect(sets.shownIn(layout)).toBe(sets);
+  });
+
   it("takes a tab out of its group as it joins another one or none", () => {
     const sets = new TabSets([set("trip", [a, b]), set("home", [c])]);
 
