@@ -449,7 +449,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It is as tall as the row's buttons and level with them, drawn as an input edged in the menu border color, or with forced colours in the button text colour, its text and key cap too, and gives way to the window row's drag region on both sides; when the buttons before it are wider than those after it, it moves off the window's centre only as far as the row's middle needs.
 - Clicking the field or pressing its key opens the search palette in the field's place, 40rem wide, its top at the field's top, with its field focused; the key of `desktop.showCommands`, Ctrl+Shift+P by default, opens it with `>` typed.
   The field keeps its place, hidden, while the palette covers it.
-  `desktop.search` with `{ "source": name }`, the name of a source, opens the palette under that source's filter; it, `desktop.openSettings`, `desktop.maximizeDock` and, for the module's own database, `desktop.restoreDatabase` are the four Noldova Desktop commands a window part may run with its context's `runCommandAsync`; the View menu runs `desktop.search` and `desktop.showCommands` as Search and Show all commands.
+  `desktop.search` with `{ "source": name }`, the name of a source, opens the palette under that source's filter; it is one of the Noldova Desktop commands a window part may run, which [MODULES.md](MODULES.md#commands-and-keys) lists; the View menu runs `desktop.search` and `desktop.showCommands` as Search and Show all commands.
 - The search palette accepts up to 256 characters, counting Unicode code points including spaces and the commands prefix.
   A longer query stays editable and shows “Search takes up to 256 characters.” The palette cancels the previous search and sends no query to sources until the text fits again.
 - Escape, a pointer outside the palette and opening a result close it, and focus goes back where it was when that is still there.
@@ -630,7 +630,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
   When the person opens a new window instead, one that closed without a document, as its layout was last read or written, leaves the list and is forgotten, so the next start doesn't open it beside the new one; one that closed with documents stays, and so does one whose layout the main process hasn't seen.
 - A module sees which window a request comes from and keeps each window's state under the window's key, as [MODULES.md](MODULES.md#several-windows) says.
-- Whatever acts on one window, such as the tray's Open, a notification the person clicks and the question asked before quitting, uses the window focused last.
+- Whatever acts on one window, such as the tray's Open and the question asked before quitting, uses the window focused last; a notification the person clicks uses the window that posted it, as [Notifications on screen](#notifications-on-screen) says.
 - Launching the app again on Windows or Linux opens a new window, 32 pixels down and right of the window focused last, or at the default place while none is open.
   On macOS, launching it again, or clicking its Dock icon, brings the window focused last forward, or opens the listed windows while none is open, as before.
 - The app's launcher entries offer New window too: on Windows, the taskbar's jump list has a New window task, which runs the app's program, with the switches it started with, and `--new-window`; on macOS, the Dock icon's menu has New Window; on Linux, the `.desktop` file has a New Window action, which runs the program with `--new-window`, from its install folder in the Debian package and through `AppRun` in the AppImage.
@@ -720,6 +720,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Once those loads have settled, at the page's next idle, it lays out one hidden line of emoji, Japanese, Greek and Arabic text off screen and removes it, so the system loads its fallback fonts then rather than in the first layout of a document that holds such text.
   On Windows those fonts took 28 to 47 ms of the first layout of a long document full of such text, and both steps together took that document's layouts as it opened from 82 to 113 ms down to 32 to 45 ms (#702).
   A face that fails to load is skipped; closing the window cancels whichever idle wait is pending, and a key press, pointer press or wheel turn before the line's idle wait cancels the line, since that layout would then stall the person's work.
+- A style sheet, font or title-bar icon of the window's own page that wasn't served is asked for once more, in place, so the page isn't loaded again and nothing the person typed is lost, and the log says which one it was, a font by its family.
+  The style sheets are checked before the app starts, a font whenever it fails, and the icon when it fails.
 - A window whose page hasn't reported its first paint 10 seconds after it opened shows anyway, and the log says whether the page still loads, crashed or loaded without painting.
   When it has loaded, or once a load still going then ends, but its app never started, so its `nol-window` element is still empty, as when one of its files wasn't served, the window loads the page again, once, and the log says so; a page whose app started is left as it is, however slowly it paints.
 - When the page stops or stops responding, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.
@@ -794,7 +796,8 @@ A web view needs no layer: it is a part of the page.
   The 5 seconds between two of a kind don't hold it back, and it never waits for room: with three toasts standing it takes the place of the oldest that has neither the pointer nor the keyboard on it.
   While Do not disturb is on or its module is muted, it is dropped.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
-  Clicking it brings the window focused last forward and runs the notification's command in that window, or in a new window once its modules are ready when none is open.
+  Clicking it, or its row in the tray, brings the window that posted it forward, also from minimized, and runs the notification's command there; when that window is closed, or the runtime posted it, the window focused last does so, or a new window once its modules are ready when none is open.
+  A notification names its window by its key, which a restart keeps; one posted again under the same key names the window of the later post, or none.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.
 - While no window is open, the main process reads the notifications once the runtime connects, again each second while that read fails, and shows those posted after it; those it already holds only stand in the list.
   When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.

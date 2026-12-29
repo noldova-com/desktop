@@ -134,6 +134,7 @@ export class Resources {
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly developerToolsOpenChannel: string = "desktop:developerToolsOpen";
   public static readonly developerToolsCloseChannel: string = "desktop:developerToolsClose";
+  public static readonly webViewPasteChannel: string = "desktop:webViewPaste";
   public static readonly developerToolsLookChannel: string = "desktop:developerToolsLook";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
   public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
@@ -1116,7 +1117,7 @@ export class Resources {
   public static readonly dismissalReasonField: string = "reason";
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
-  public static readonly windowReturnMilliseconds: number = 2000;
+  public static readonly fullScreenAnswerTimeout: number = 3000;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
@@ -2057,6 +2058,7 @@ export class Resources {
     updateState: Resources.updateStateChannel,
     webViewAct: Resources.webViewActChannel,
     developerToolsClose: Resources.developerToolsCloseChannel,
+    webViewPaste: Resources.webViewPasteChannel,
     developerToolsLook: Resources.developerToolsLookChannel,
     layerPlace: Resources.layerPlaceChannel,
     coveredAreas: Resources.coveredAreasChannel,
@@ -2279,9 +2281,7 @@ export class Resources {
   public static readonly graphicsRuntimeStopTimeout: number = 1000;
   public static readonly graphicsLostRecord: string = "Chromium's GPU process can't start any more, as when the system stops every process of the app at once, so the app quits.";
   public static readonly resizeEvent: "resize" = "resize";
-  public static readonly resizedEvent: "resized" = "resized";
   public static readonly moveEvent: "move" = "move";
-  public static readonly movedEvent: "moved" = "moved";
   public static readonly willMoveEvent: "will-move" = "will-move";
   public static readonly willResizeEvent: "will-resize" = "will-resize";
   public static readonly maximizeEvent: "maximize" = "maximize";
@@ -4678,6 +4678,7 @@ export class Resources {
   let shown = null;
   let button = null;
   let pointed = "";
+  let hasMoved = true;
   let at = [0, 0];
   let waiting = 0;
   let resting = 0;
@@ -4791,17 +4792,19 @@ export class Resources {
     if (shown !== null && (findVideo(document, ...at) !== shown || !place(shown)))
       hideButton();
   };
+  const readSpot = event => event.screenX + " " + event.screenY;
   const point = event => {
-    const spot = event.screenX + " " + event.screenY;
+    const spot = readSpot(event);
     if (!event.isTrusted || event.pointerType === "touch" || spot === pointed)
       return;
     pointed = spot;
+    hasMoved = true;
     at = [event.clientX, event.clientY];
     if (waiting === 0)
       waiting = setTimeout(showButton, ${Resources.videoButtonWait});
   };
   const leaveView = event => {
-    if (event.relatedTarget === null)
+    if (event.relatedTarget === null && (hasMoved || readSpot(event) !== pointed))
       hideButton();
   };
   const pressButton = event => {
@@ -4818,6 +4821,7 @@ export class Resources {
   const watchPointer = () => {
     globalThis.addEventListener("pointermove", point, true);
     globalThis.addEventListener("pointerout", leaveView, true);
+    globalThis.addEventListener("fullscreenchange", () => { hasMoved = false; }, true);
     for (const name of ["scroll", "resize"])
       globalThis.addEventListener(name, followVideo, true);
     for (const name of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "auxclick", "dblclick", "contextmenu"])

@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <ng-template #placeMenu>
-  <nol-menu class="nol-place-menu" [attr.data-place]="place()">
+  <nol-menu class="nol-place-menu" [attr.data-place]="place()" data-press-owner="">
     @for (section of sections(); track section.group; let first = $first) {
       @if (!first) {
         <nol-menu-separator />
@@ -18,7 +18,7 @@ LICENSE file in the root directory of this source tree.
           <button nol-menu-item class="nol-place-menu-submenu" [attr.data-submenu]="row.place" [label]="row.title" [icon]="row.icon" [value]="row.count"
             [nolMenuTriggerFor]="nested.menu()"></button>
         } @else {
-          <button nol-menu-item class="nol-place-menu-item" [attr.data-command]="row.command" [label]="row.title" [icon]="row.icon" [value]="row.count"
+          <button nol-menu-item class="nol-place-menu-item" [attr.data-command]="row.command" [attr.data-press-owner]="row.owner" [label]="row.title" [icon]="row.icon" [value]="row.count"
             [shortcut]="row.key" [checked]="row.check === menuCheck.None ? null : row.isChecked" [checkbox]="row.check === menuCheck.Checkbox"
             [disabled]="!row.isEnabled" (triggered)="run(row)"></button>
         }

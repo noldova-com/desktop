@@ -27,6 +27,7 @@ export class TabFocusService {
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private isContentForModule: boolean = false;
   private placed: PlacedFocus | null = null;
+  private presses: number = 0;
 
   public readonly content: Signal<string | null> = this.contentValue.asReadonly();
 
@@ -92,6 +93,38 @@ export class TabFocusService {
     }, { injector: this.environment });
   }
 
+  public watchPlace(): (move: () => void) => void {
+    let start = this.document.activeElement;
+    const presses = this.presses;
+    const isUnmoved = (): boolean => {
+      const active = this.document.activeElement;
+      if (Object.isNull(active) || active === this.document.body || active === start)
+        return true;
+      return presses === this.presses && !TabFocusService.isInOverlay(active) && !active.matches(Resources.webViewGuestSelector);
+    };
+    if (TabFocusService.isInOverlay(start)) {
+      const adopt = (): void => {
+        if (presses === this.presses && TabFocusService.isInOverlay(start))
+          start = this.document.activeElement;
+      };
+      this.document.addEventListener(Resources.focusInEvent, adopt, true);
+      afterNextRender(() => {
+        this.document.removeEventListener(Resources.focusInEvent, adopt, true);
+        adopt();
+      }, { injector: this.environment });
+    }
+    return move => {
+      if (isUnmoved()) {
+        move();
+        return;
+      }
+      afterNextRender(() => {
+        if (isUnmoved())
+          move();
+      }, { injector: this.environment });
+    };
+  }
+
   public notePage(tab: Tab, page: HTMLElement, element: HTMLElement): void {
     this.pages.set(tab.key, new PageFocus(page, element));
   }
@@ -144,7 +177,13 @@ export class TabFocusService {
     this.notePlaced(tab);
   }
 
+  private static isInOverlay(target: EventTarget | null): boolean {
+    return target instanceof Element && !Object.isNull(target.closest(Resources.overlaySelector));
+  }
+
   private notice(event: Event): void {
+    if (event.type !== Resources.focusInEvent && !TabFocusService.isInOverlay(event.target))
+      this.presses += 1;
     if (event.type !== Resources.focusInEvent || event.target !== this.placed?.element)
       this.placed = null;
     const key = this.contentValue();

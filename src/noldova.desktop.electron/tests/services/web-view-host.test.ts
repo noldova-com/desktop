@@ -572,6 +572,8 @@ export class WebViewHostTests {
   @TestData(true, true, "")
   @TestData(true, true, "Changed")
   @TestData(true, true, "ChangedForward")
+  @TestData(true, true, "ChangedBackTwice")
+  @TestData(true, true, "ChangedForwardTwice")
   @TestData(true, true, "Back")
   @TestData(true, true, "Forward")
   @TestData(true, true, "Stop")
@@ -613,11 +615,21 @@ export class WebViewHostTests {
       const response = { id: 22, url: site, resourceType: "mainFrame", webContentsId: copy.contents.id, method: "GET", statusCode: 200 };
       Assert.isTrue(await session.requestAsync(response));
       Assert.isTrue(await session.receiveAsync(response));
-      const forward = during === "Forward" || during === "ChangedForward";
+      const forward = during.includes("Forward");
       if (forward) {
         copy.contents.history = [site, url];
         copy.contents.index = 0;
       }
+      const back = copy.contents.goBack.bind(copy.contents);
+      const ahead = copy.contents.goForward.bind(copy.contents);
+      copy.contents.goBack = () => {
+        back();
+        copy.contents.index -= 1;
+      };
+      copy.contents.goForward = () => {
+        ahead();
+        copy.contents.index += 1;
+      };
       const action = forward ? WebViewAction.Forward : WebViewAction.Back;
       const move = (): Promise<JsonObject | null> => harness.host.actAsync(1, "browser", "2", action);
       const pending = move();
@@ -625,7 +637,7 @@ export class WebViewHostTests {
       const calls = (): number => copy.contents.calls.filter(t => t === "back" || t === "forward").length;
       Assert.areEqual(0, calls());
       const next = "https://example.com/next";
-      const twice = during === "Back" || during === "Forward";
+      const twice = during === "Back" || during === "Forward" || during.endsWith("Twice");
       const second = twice ? move() : null;
       if (twice)
         await setImmediate();
@@ -646,9 +658,9 @@ export class WebViewHostTests {
       }
       if (during === "Revoke")
         await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "2", ["https://example.com"]));
-      if (during === "ChangedForward")
-        copy.contents.history = [site, next];
-      if (during === "Changed")
+      if (during === "ChangedForward" || during === "ChangedForwardTwice")
+        copy.contents.history = [site, next, url];
+      if (during === "Changed" || during === "ChangedBackTwice")
         copy.contents.show(next);
       else
         copy.contents.showEntry(0);
@@ -674,6 +686,87 @@ export class WebViewHostTests {
     copy.contents.loading = false;
     copy.contents.emit("did-stop-loading");
     Assert.isTrue(harness.shown.some(t => t.startsWith("2 LoadFailed") && t.includes(Resources.closedPageFailure)));
+  }
+
+  @TestMethod
+  @TestData("a page answers", "Started", 1)
+  @TestData("a page answers and the file may no longer open", "Refused", 0)
+  @TestData("a site takes the file's place", "Started", 1)
+  @TestData("the file takes a site's place", "Started", 1)
+  @TestData("Stop", "Started", 0)
+  @TestData("Stop of a reload", "Started", 0)
+  @TestData("Stop in a copy", "Started", 0)
+  @TestData("the tab closes", null, 0)
+  public async checksAgainWhereAMoveGoesWhenItsEntryChangesAsThePageIsLeft(meanwhile: string, kind: string | null, moves: number): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ savedPageProfile: "workspace-1", methods: [{ name: "Page.captureScreenshot" }] });
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser");
+    const address = pathToFileURL(join(tmpdir(), "Trip.html")).href;
+    const link = harness.host.deliverLink(1, { address, isStartup: true });
+    const source = await harness.openAsync(null, undefined, undefined, true, null, false, true, { name: "browser.pane", instance: link.instance ?? null });
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", []));
+    await harness.host.navigateAsync(1, "browser", "1", link.address, true, true, false, true);
+    const original = source.contents.calls.find(t => t.startsWith(`load ${Resources.savedPageScheme}:`))?.slice(5);
+    if (Object.isUndefined(original))
+      throw new Error("Expected a file navigation.");
+    source.contents.show(original);
+    const [site, next] = ["https://example.com/", "https://example.com/next"];
+    const action = meanwhile.endsWith("reload") ? WebViewAction.Reload : WebViewAction.Back;
+    if (action === WebViewAction.Back) {
+      await harness.host.navigateAsync(1, "browser", "1", site, false, true, false, true);
+      source.contents.show(site);
+    }
+    const isCopy = meanwhile.endsWith("copy");
+    const view = isCopy ? "2" : "1";
+    const { contents } = isCopy ? await harness.openAsync(null, undefined, undefined, false, "1") : source;
+    if (isCopy) {
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, view, []));
+      await harness.host.navigateAsync(1, "browser", view, site, true, true, false, true);
+    }
+    const isFileLater = meanwhile.startsWith("the file");
+    if (isFileLater)
+      contents.history[0] = next;
+    const left = Promise.withResolvers<void>();
+    let asked = 0;
+    contents.sharesProcess = () => true;
+    contents.executeJavaScriptInMainFrame = async () => {
+      asked += 1;
+      await left.promise;
+    };
+    const listMoves = (): readonly string[] => contents.calls.filter(t => t === "back" || t === "reload");
+
+    const moving = harness.host.actAsync(1, "browser", view, action);
+    await Condition.waitAsync(() => asked === 1);
+    if (meanwhile.startsWith("a page")) {
+      contents.loading = true;
+      const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+      const response = { id: 22, url: site, resourceType: "mainFrame", webContentsId: contents.id, method: "GET", statusCode: 200 };
+      Assert.isTrue(await session.requestAsync(response));
+      Assert.isTrue(await session.receiveAsync(response));
+    }
+    if (meanwhile.includes("place"))
+      contents.history[0] = isFileLater ? original : next;
+    if (meanwhile.startsWith("Stop"))
+      await harness.host.actAsync(1, "browser", view, WebViewAction.Stop);
+    if (meanwhile === "the tab closes")
+      harness.host.close(1, "browser", view);
+    if (meanwhile.endsWith("no longer open"))
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
+    left.resolve();
+    if (meanwhile.startsWith("a page")) {
+      await setImmediate();
+      Assert.areEqual(0, listMoves().length);
+      contents.showEntry(0);
+    }
+
+    const answer = await moving;
+    Assert.areEqual(kind, Object.isNull(answer) ? null : JsonReader.fromValue(answer).readString("kind"));
+    Assert.areEqual(moves, listMoves().length);
+    if (!isCopy)
+      return;
+    const listHolds = (): readonly string[] => contents.debugger.methods().filter(t => t === "Emulation.setFocusEmulationEnabled");
+    Assert.areEqual(0, listHolds().length);
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.Send, view, { method: "Page.captureScreenshot", params: {}, timeoutMilliseconds: 1000 }));
+    Assert.areEqual(1, listHolds().length);
   }
 
   @TestMethod
@@ -5903,6 +5996,31 @@ export class WebViewHostTests {
       suggestions: [], actions: ["Copy"] } } }]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "ContextMenu")));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "ContextMenu"));
+  }
+
+  @TestMethod
+  public async pastesOnlyForTheWindowAndModuleThatHoldTheViewAndNeverWhileAnAgentControlsItOrFor5SecondsAfterItsInput(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const paste = (module: string = "browser", view: unknown = "1", sender: IIpcEvent = event): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewPaste", sender, module, view));
+    const pastes = (): number => contents.calls.filter(t => t === "paste").length;
+
+    const strangers = [await paste("notes"), await paste("browser", "9"), await paste("browser", "1", { ...event, senderFrame: null }), pastes()];
+    const own = [await paste(), pastes()];
+    await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+    const controlled = [await paste(), pastes()];
+    await this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+      { method: "Input.dispatchKeyEvent", params: { type: "keyDown", key: "k", code: "KeyK", modifiers: 0 }, timeoutMilliseconds: 1000 });
+    await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", false);
+    electron.webViews.time += 5000;
+    const after = [await paste(), pastes()];
+    electron.webViews.time += 1;
+    const later = [await paste(), pastes()];
+
+    Assert.areEqual("false,false,false,0|true,1|false,1|false,1|true,2", [strangers, own, controlled, after, later].map(t => t.join(",")).join("|"));
   }
 
   @TestMethod

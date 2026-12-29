@@ -9,9 +9,9 @@
 import { DestroyRef, ErrorHandler, Injectable, Injector, type Signal, type Type, type WritableSignal, computed, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, type CommandInfo, CommandList, CommandRun, type KeptText, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
+  type AgentControlState, type CommandInfo, CommandList, CommandRun, EditAction, type KeptText, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
   type WebViewDownloadAction, type WebViewDownloadRules, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
@@ -22,6 +22,7 @@ import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import { ContentPadding } from "../enums/content-padding.js";
 import { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
+import { CommandNotEnabledException } from "../exceptions/command-not-enabled.exception.js";
 import { DependencyNotFollowedException } from "../exceptions/dependency-not-followed.exception.js";
 import { FileNotOpenedException } from "../exceptions/file-not-opened.exception.js";
 import { FileNotShownException } from "../exceptions/file-not-shown.exception.js";
@@ -92,6 +93,7 @@ import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { CommandService } from "./command.service.js";
 import { ConfirmationService } from "./confirmation.service.js";
+import { PersonPressService } from "./person-press.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { DockGrowthService } from "./dock-growth.service.js";
 import { DocumentHistoryService } from "./document-history.service.js";
@@ -109,9 +111,10 @@ import { SettingCheckService } from "./setting-check.service.js";
 import { SettingNoteService } from "./setting-note.service.js";
 import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
-import { TabSetService } from "./tab-set.service.js";
+import { TabFocusService } from "./tab-focus.service.js";
 import { TabLabelService } from "./tab-label.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
+import { TabSetService } from "./tab-set.service.js";
 import { TimeFormatService } from "./time-format.service.js";
 import { UndoService } from "./undo.service.js";
 import { ViewDialogService } from "./view-dialog.service.js";
@@ -135,6 +138,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly documentInstances: DocumentInstancesService = inject(DocumentInstancesService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
+  private readonly presses: PersonPressService = inject(PersonPressService);
   private readonly undo: UndoService = inject(UndoService);
   private readonly openPaths: OpenPathService = inject(OpenPathService);
   private readonly waitingCommands: WaitingCommandService = inject(WaitingCommandService);
@@ -150,6 +154,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly settingNotes: SettingNoteService = inject(SettingNoteService);
   private readonly viewDialogs: ViewDialogService = inject(ViewDialogService);
   private readonly webViews: WebViewService = inject(WebViewService);
+  private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
   private readonly growth: DockGrowthService = inject(DockGrowthService);
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
@@ -618,8 +623,30 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.runtimeCommands.some(t => t.name === name) || this.activations.some(t => t.context.commands.some(u => u.name === name));
   }
 
-  public runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
-    return this.commands.runEnabledAsync(name, commandArguments);
+  public async runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
+    const result = await this.commands.runEnabledAsync(name, commandArguments);
+    if (Resources.moduleSplitCommands.includes(name))
+      this.enterTab(commandArguments);
+    return result;
+  }
+
+  public async pasteAsync(moduleId: string): Promise<JsonValue> {
+    const name = Resources.editCommands[EditAction.Paste];
+    const element = this.edits.pasteTarget();
+    if (Object.isNull(element) || this.presses.ownerOf(element) !== moduleId || !this.presses.take(moduleId))
+      throw new CommandNotEnabledException(name);
+    const field = this.edits.holdTarget();
+    const isPasted = Object.isNull(field) ? await this.webViews.pasteAsync(element)
+      : await this.edits.runInFieldAsync(field, () => this.bridge.editAsync(EditAction.Paste));
+    if (!isPasted)
+      throw new CommandNotEnabledException(name);
+    return null;
+  }
+
+  private enterTab(commandArguments: JsonValue): void {
+    const key = JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
+    for (const tab of this.layout.layout().groups.flatMap(t => t.tabs).filter(t => t.key === key))
+      this.tabFocus.focusContentForModule(tab);
   }
 
   public findWindowCommand(event: KeyboardEvent): string | null {
@@ -630,11 +657,11 @@ export class WindowPartHostService implements IWindowPartHost {
     return computed(() => this.commands.keyOf(name), { equal: (first, second) => first?.label === second?.label && first?.ariaKeyShortcuts === second?.ariaKeyShortcuts });
   }
 
-  public async postNotificationAsync(post: NotificationPost): Promise<string> {
+  public async postNotificationAsync(post: NotificationPost): Promise<NotificationReference> {
     const request = this.bridge.requestAsync(ShellMethods.postNotification.text, post.toJson());
     this.posting.add(request);
     try {
-      return NotificationReference.fromJson(await request).id;
+      return NotificationReference.fromJson(await request);
     }
     finally {
       this.posting.delete(request);
@@ -645,8 +672,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.momentary.show(post);
   }
 
-  public dismissNotification(id: string): void {
-    this.bridge.requestAsync(ShellMethods.dismissNotification.text, new NotificationReference(id).toJson()).catch((error: unknown) => this.errors.handleError(error));
+  public dismissNotification(notification: NotificationReference): void {
+    this.bridge.requestAsync(ShellMethods.dismissNotification.text, notification.toJson()).catch((error: unknown) => this.errors.handleError(error));
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {

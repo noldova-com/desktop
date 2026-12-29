@@ -13,10 +13,12 @@ export class NpmInstallRunFixture {
   public readonly runner: ScriptedNpmRunnerFixture;
   public readonly output: string;
   public readonly result: ProcessResult;
+  public readonly keptLogs: readonly boolean[];
 
-  public constructor(runner: ScriptedNpmRunnerFixture, output: string, result: ProcessResult) {
+  public constructor(runner: ScriptedNpmRunnerFixture, output: string, result: ProcessResult, keptLogs: readonly boolean[] = []) {
     this.runner = runner;
     this.output = output;
     this.result = result;
+    this.keptLogs = keptLogs;
   }
 }

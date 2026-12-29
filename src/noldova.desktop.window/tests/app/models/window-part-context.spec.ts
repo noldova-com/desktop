@@ -88,7 +88,18 @@ describe("WindowPartContext", () => {
     second.dismiss();
 
     expect([first.id, second.id]).toEqual(["1", "2"]);
-    expect(host.calls).toEqual(["post Saved", "post Saved again", "dismiss 1", "dismiss 2", "refresh"]);
+    expect(host.calls).toEqual(["post Saved", "post Saved again", "dismiss 1 1", "dismiss 2 2", "refresh"]);
+  });
+
+  it("dismisses the post each handle came from, also once a later one of the same kind and key has its id", async () => {
+    const draft = (title: string): NotificationPost => new NotificationPost(QualifiedName.parse("notes.saved"), "draft", title, null, NotificationSeverity.Info, null, [], null);
+    const first = await context.postNotificationAsync(draft("Saved"));
+    const second = await context.postNotificationAsync(draft("Saved again"));
+    first.dismiss();
+    context.withdraw();
+
+    expect([first.id, second.id]).toEqual(["draft", "draft"]);
+    expect(host.calls).toEqual(["post Saved", "post Saved again", "dismiss draft 1", "dismiss draft 2", "refresh"]);
   });
 
   it("keeps its save steps in order until it removes one or is withdrawn, and removing a step twice changes nothing", () => {
@@ -426,6 +437,28 @@ describe("WindowPartContext", () => {
     expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "document/clock.alarm/2" })).toThrowError(WindowPartAccessException);
     expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "notes.list" })).toThrowError(WindowPartAccessException);
     expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => "run desktop.maximizeDock"));
+  });
+
+  for (const command of ["desktop.splitTabRight", "desktop.splitTabDown"])
+    it(`runs ${command} for a named tab of its own module or a dependency's, and refuses another module's tab, a key that names no tab and a call that names none`, async () => {
+      const allowed = [{ tab: "view/notes.list" }, { tab: "document/notes.note/1" }, { tab: "document/tasks.task/1" }];
+      for (const commandArguments of allowed)
+        expect(await context.runCommandAsync(command, commandArguments)).toEqual({ name: command, commandArguments });
+
+      for (const commandArguments of [{ tab: "view/clock.face" }, { tab: "document/clock.alarm/2" }, { tab: "notes.list" }, {}, null])
+        expect(() => context.runCommandAsync(command, commandArguments)).toThrowError(WindowPartAccessException);
+      expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => `run ${command}`));
+    });
+
+  it("asks the window to paste for its own module, whatever arguments it gives", async () => {
+    expect(await context.runCommandAsync("desktop.paste", { module: "clock" })).toBeNull();
+
+    expect(host.calls.filter(t => t.startsWith("run ") || t.startsWith("paste "))).toEqual(["paste notes"]);
+  });
+
+  it("refuses the shell's other splits", () => {
+    for (const command of ["desktop.splitTabLeft", "desktop.splitTabUp"])
+      expect(() => context.runCommandAsync(command, { tab: "view/notes.list" })).toThrowError(WindowPartAccessException);
   });
 
   it("runs desktop.restoreDatabase for its own module's database only", async () => {
@@ -1940,7 +1973,7 @@ describe("WindowPartContext", () => {
     const handle = await posting;
     handle.dismiss();
 
-    expect([handle.id, host.calls]).toEqual(["1", ["post Saved", "refresh", "dismiss 1"]]);
+    expect([handle.id, host.calls]).toEqual(["1", ["post Saved", "refresh", "dismiss 1 1"]]);
   });
 
   it("shows its declared notifications for the moment, and closes each once: by its function or when withdrawn", () => {

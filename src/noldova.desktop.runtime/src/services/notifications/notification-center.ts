@@ -45,23 +45,23 @@ export class NotificationCenter {
     return this.entries.find(t => t.id === id);
   }
 
-  public post(post: NotificationPost): string {
+  public post(post: NotificationPost, windowKey: string | null = null): string {
     const replaced = Object.isNull(post.key) ? undefined : this.entries.find(t => t.post.kind.text === post.kind.text && t.post.key === post.key);
     const id = replaced?.id ?? this.createId();
-    const posted = new Notification(id, ++this.lastSequence, post, this.now().toISOString(), false);
+    const posted = new Notification(id, ++this.lastSequence, post, this.now().toISOString(), false, windowKey);
     this.entries = NotificationCenter.trim([posted, ...this.entries.filter(t => t.id !== id)]);
     this.publish(this.list);
     return id;
   }
 
-  public update(id: string, post: NotificationPost): boolean {
+  public update(id: string, post: NotificationPost, sequence: number | null = null): boolean {
     const current = this.find(id);
-    if (Object.isUndefined(current))
+    if (Object.isUndefined(current) || !NotificationCenter.isPost(current, sequence))
       return false;
     if (current.post.kind.text !== post.kind.text)
       throw new NotificationKindChangedException(id, current.post.kind.text);
 
-    this.entries = this.entries.map(t => t.id === id ? new Notification(id, t.sequence, post, t.postedAt, t.isRead) : t);
+    this.entries = this.entries.map(t => t.id === id ? new Notification(id, t.sequence, post, t.postedAt, t.isRead, t.windowKey) : t);
     this.publish(this.list);
     return true;
   }
@@ -74,7 +74,7 @@ export class NotificationCenter {
     const unread = this.entries.filter(t => !t.isRead);
     if (unread.length === 0)
       return;
-    this.entries = this.entries.map(t => t.isRead ? t : new Notification(t.id, t.sequence, t.post, t.postedAt, true));
+    this.entries = this.entries.map(t => t.isRead ? t : new Notification(t.id, t.sequence, t.post, t.postedAt, true, t.windowKey));
     this.publish(this.list);
     this.tellSeen(unread);
   }
@@ -83,8 +83,8 @@ export class NotificationCenter {
     this.tellSeen(this.remove(t => !NotificationCenter.isInProgress(t)));
   }
 
-  public dismiss(id: string): void {
-    this.tellSeen(this.remove(t => t.id === id));
+  public dismiss(id: string, sequence: number | null = null): void {
+    this.tellSeen(this.remove(t => t.id === id && NotificationCenter.isPost(t, sequence)));
   }
 
   public dismissOwnedBy(moduleId: string): void {
@@ -112,6 +112,10 @@ export class NotificationCenter {
       return entries;
     const dropped = new Set(entries.filter(t => !NotificationCenter.isInProgress(t)).slice(-excess).map(t => t.id));
     return entries.filter(t => !dropped.has(t.id));
+  }
+
+  private static isPost(notification: Notification, sequence: number | null): boolean {
+    return Object.isNull(sequence) || notification.sequence === sequence;
   }
 
   private static isInProgress(notification: Notification): boolean {

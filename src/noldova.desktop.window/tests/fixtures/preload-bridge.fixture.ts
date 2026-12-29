@@ -146,6 +146,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public webViewWithoutPage: Promise<unknown> = Promise.resolve(true);
   public webViewSleep: Promise<unknown> = Promise.resolve("Asleep");
   public webViewAnswer: unknown = { kind: "Started" };
+  public webViewPasteAnswer: boolean = true;
   public developerToolsAnswer: boolean = true;
   public readonly developerToolsLooks: JsonObject[] = [];
   public readonly layerPlaces: (readonly [string, JsonObject | null])[] = [];
@@ -662,6 +663,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public closeDeveloperTools(moduleId: string, view: string): Promise<boolean> {
     this.webViewCalls.push(`close-developer-tools ${moduleId} ${view}`);
     return Promise.resolve(this.developerToolsAnswer);
+  }
+
+  public pasteIntoWebView(moduleId: string, view: string): Promise<boolean> {
+    this.webViewCalls.push(`paste ${moduleId} ${view}`);
+    return Promise.resolve(this.webViewPasteAnswer);
   }
 
   public setDeveloperToolsLook(look: JsonObject): void {

@@ -9,6 +9,8 @@
 import { Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
+import { userEvent } from "vitest/browser";
+
 import { ToolbarComponent } from "../../../../src/app/components/toolbar/toolbar.component";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
@@ -19,9 +21,11 @@ import { MenuSection } from "../../../../src/app/models/menu-section";
 import { SubmenuRow } from "../../../../src/app/models/submenu-row";
 import { Toolbar } from "../../../../src/app/models/toolbar";
 import { CommandService } from "../../../../src/app/services/command.service";
+import { EditTargetService } from "../../../../src/app/services/edit-target.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
 import { ToolbarDragService } from "../../../../src/app/services/toolbar-drag.service";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
+import { EditTargetFixture } from "../../../fixtures/edit-target.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 
@@ -38,7 +42,7 @@ class HostComponent {
 
 describe("ToolbarComponent", () => {
   const row = (command: string, title: string, key: string | null = null, isEnabled: boolean = true, check: MenuCheck = MenuCheck.None, isChecked: boolean = false): CommandRow =>
-    new CommandRow(command, { by: "title" }, title, "sticky_note_2", key, isEnabled, check, isChecked);
+    new CommandRow(command, { by: "title" }, title, "sticky_note_2", key, isEnabled, check, isChecked, null, "notes");
   const sections = [
     new MenuSection("notes.create", [row("notes.newNote", "New note", "Ctrl+N"), row("notes.locked", "Locked", null, false)]),
     new MenuSection("notes.display", [row("notes.wrap", "Wrap", null, true, MenuCheck.Checkbox, true)]),
@@ -120,6 +124,31 @@ describe("ToolbarComponent", () => {
     expect(items().map(t => [t.getAttribute("aria-pressed"), t.getAttribute("aria-disabled")])).toEqual([[null, null], [null, "true"], ["true", null], [null, null]]);
     expect(element.querySelector(".nol-toolbar-content")?.getAttribute("aria-label")).toBe("Main");
     expect(element.querySelector("nol-toolbar")?.getAttribute("data-toolbar")).toBe("notes.main");
+  });
+
+  it("marks each command's button with the module whose group added it, and the rest of the toolbar as no module's", async () => {
+    await showAsync(1000);
+    const toolbar = DomFixture.one(element, "nol-toolbar");
+
+    expect([toolbar.getAttribute("data-press-owner"), DomFixture.all(toolbar, "button[data-command]").map(t => t.getAttribute("data-press-owner"))]).toEqual(["", ["notes", "notes", "notes"]]);
+  });
+
+  it("leaves a paste to the field or web view that had the focus when one of its buttons is clicked", async () => {
+    await showAsync(1000);
+    const edits = TestBed.inject(EditTargetService);
+    const page = EditTargetFixture.create();
+    const targets: (HTMLElement | null)[] = [];
+    try {
+      for (const selector of [".field", ".guest"]) {
+        page.find(selector, HTMLElement).focus();
+        await userEvent.click(DomFixture.one(element, "[data-command='notes.newNote']"));
+        targets.push(edits.pasteTarget());
+      }
+      expect(targets).toEqual([page.find(".field", HTMLElement), page.find(".guest", HTMLElement)]);
+    }
+    finally {
+      page.remove();
+    }
   });
 
   it("runs the command of an available item with its arguments, not an unavailable one, and reports a failure", async () => {

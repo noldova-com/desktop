@@ -48,6 +48,22 @@ export class EditTargetService {
       (EditTarget.isEditable(element) || element.localName === Resources.webViewElement || !Object.isNull(this.sourceOf(element)));
   }
 
+  public pasteTarget(): HTMLElement | null {
+    if (!this.document.hasFocus() && this.document.activeElement !== this.focusedElement())
+      this.follow(this.document.activeElement);
+    const element = this.focusedElement();
+    if (!Object.isNull(element) && EditTarget.isEditable(element) && element !== this.targetValue()?.element)
+      this.follow(element);
+    if (Object.isNull(element) || !element.isConnected)
+      return null;
+    return element.localName === Resources.webViewElement || element === this.targetValue()?.element && this.canRun(EditAction.Paste) ? element : null;
+  }
+
+  public holdTarget(): EditTarget | null {
+    const target = this.targetValue();
+    return !Object.isNull(target) && this.document.activeElement === target.element ? EditTarget.capture(target.element, this.document) : target;
+  }
+
   public registerSource(element: HTMLElement, source: ISelectionSource): () => void {
     this.sources.set(element, source);
     if (element.contains(this.document.activeElement))
@@ -101,16 +117,18 @@ export class EditTargetService {
   public async restoreAsync(): Promise<boolean> {
     await Promise.resolve();
     const target = this.targetValue();
-    if (Object.isNull(target) || !target.element.isConnected)
-      return false;
-    target.restore(this.document);
-    return true;
+    return !Object.isNull(target) && target.element.isConnected && target.restore(this.document);
+  }
+
+  public async runInFieldAsync(field: EditTarget, runAsync: () => Promise<boolean>): Promise<boolean> {
+    await new Promise(resolve => setTimeout(resolve));
+    return field.element.isConnected && field.restore(this.document) && field.isWritable && await runAsync();
   }
 
   private follow(element: EventTarget | null): void {
     if (!(element instanceof HTMLElement))
       return;
-    if (!Object.isNull(element.closest(Resources.transientFocusSelector))) {
+    if (this.isTransient(element)) {
       if (EditTarget.isEditable(element))
         this.focusedElement.set(element);
       return;
@@ -128,9 +146,12 @@ export class EditTargetService {
   }
 
   private leaveWebView(pressed: EventTarget | null): void {
-    if (this.focusedElement()?.localName === Resources.webViewElement && pressed instanceof Element
-      && Object.isNull(pressed.closest(Resources.transientFocusSelector)))
+    if (this.focusedElement()?.localName === Resources.webViewElement && pressed instanceof Element && !this.isTransient(pressed))
       this.focusedElement.set(null);
+  }
+
+  private isTransient(element: Element): boolean {
+    return element.ownerDocument !== this.document || !Object.isNull(element.closest(Resources.transientFocusSelector));
   }
 
   private keep(element: EventTarget | null, next: EventTarget | null): void {

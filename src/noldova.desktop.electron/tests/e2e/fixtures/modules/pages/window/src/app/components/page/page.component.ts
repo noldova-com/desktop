@@ -198,6 +198,8 @@ export class PageComponent {
       this.moveAsync(id, String(event.details["action"])).catch((error: unknown) => this.failure.set(`The move failed: ${String(error)}`));
     if (key === "zooms")
       Promise.all(this.handles.map(t => t.setZoomsAsync(PageComponent.ZOOMS))).then(() => this.layer.set("zooms"), (error: unknown) => this.failure.set(`The zooms failed: ${String(error)}`));
+    if (key === "actualSize")
+      Promise.all(this.handles.map(t => t.setZoomAsync(1))).catch((error: unknown) => this.failure.set(`The zoom failed: ${String(error)}`));
     if (key === "tools")
       this.toggleToolsAsync(id).catch((error: unknown) => this.failure.set(`The developer tools failed: ${String(error)}`));
     if (key === "mark")

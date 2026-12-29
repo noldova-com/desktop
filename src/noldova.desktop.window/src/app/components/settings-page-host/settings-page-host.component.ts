@@ -27,7 +27,10 @@ import { ModuleFailureCardComponent } from "../module-failure-card/module-failur
   imports: [ModuleFailureCardComponent, NgComponentOutlet, SpinnerComponent],
   templateUrl: "./settings-page-host.component.html",
   styleUrl: "./settings-page-host.component.css",
-  encapsulation: ViewEncapsulation.None
+  encapsulation: ViewEncapsulation.None,
+  host: {
+    "[attr.data-press-owner]": "entry().moduleId"
+  }
 })
 export class SettingsPageHostComponent {
   private readonly injector: Injector = inject(Injector);

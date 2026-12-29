@@ -24,6 +24,10 @@ export class WebViewCommit {
     this.hasRequestEnds = hasRequestEnds;
   }
 
+  public get isPending(): boolean {
+    return !Object.isNull(this.shown);
+  }
+
   public start(load: IWebViewRequest): void {
     this.clock.abort();
     this.load = load;

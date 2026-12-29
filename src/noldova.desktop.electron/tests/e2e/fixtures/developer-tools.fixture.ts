@@ -161,11 +161,14 @@ export class DeveloperToolsFixture {
     return this.readAsync("stops.map(t => t.name).join()");
   }
 
-  public async pressAsync(key: string): Promise<void> {
-    await this.mainProcess.application.evaluate(({ webContents }, [keyCode, scheme]) => {
-      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
-      tools?.sendInputEvent({ type: "keyDown", keyCode });
-      tools?.sendInputEvent({ type: "keyUp", keyCode });
+  public pressAsync(key: string): Promise<boolean> {
+    return this.mainProcess.application.evaluate(({ BrowserWindow }, [keyCode, scheme]) => {
+      const window = BrowserWindow.getAllWindows().find(t => t.webContents.getURL().startsWith(scheme));
+      window?.webContents.sendInputEvent({ type: "keyDown", keyCode });
+      const hasWindow = window?.isDestroyed() === false;
+      if (hasWindow)
+        window.webContents.sendInputEvent({ type: "keyUp", keyCode });
+      return hasWindow;
     }, [key, DeveloperToolsFixture.SCHEME] as const);
   }
 

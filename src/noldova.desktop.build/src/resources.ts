@@ -1362,6 +1362,10 @@ export class Resources {
   public static readonly npmExecPathVariable: string = "npm_execpath";
   public static readonly npmUnavailable: string = `${Resources.npmExecPathVariable} is not set; run this through npm, such as npm run build or npm test.`;
   public static readonly npmCommandTimeout: number = 600_000;
+  public static readonly npmCiRetryPauses: readonly number[] = [5_000, 30_000, 60_000];
+  public static readonly npmCiRetryLimit: number = 600_000;
+  public static readonly npmCiOutOfTime: string =
+    `npm ci stopped on a network failure npm doesn't retry, and another run would start more than ${Resources.npmCiRetryLimit / 60_000} minutes after the first, so the install fails.\n`;
   public static readonly npmInstallAttemptTimeout: number = 240_000;
   public static readonly npmInstallAttempts: number = 2;
   public static readonly npmInstallRetryPause: number = 5_000;
@@ -5687,6 +5691,10 @@ export class Resources {
 
   public static formatStepStarted(operation: string): string {
     return `${operation}...\n`;
+  }
+
+  public static formatNpmCiRetried(pause: number): string {
+    return `npm ci stopped on a network failure npm doesn't retry, so it runs again in ${pause / 1000} seconds.\n`;
   }
 
   public static formatNpmInstallRetried(operation: string, isTimedOut: boolean, pause: number): string {

@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
@@ -27,6 +29,12 @@ const endedRuntime = /RuntimeRequestException: The runtime did not answer deskto
 
 async function quitAsync(mainProcess: MainProcessFixture): Promise<void> {
   await mainProcess.application.evaluate(({ app }) => app.quit());
+}
+
+async function quitFromDockAsync(mainProcess: MainProcessFixture): Promise<void> {
+  const script = "function run(argv) { ObjC.import(\"AppKit\"); return $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0])).terminate; }";
+  const { stdout } = await promisify(execFile)("/usr/bin/osascript", ["-l", "JavaScript", "-e", script, String(mainProcess.application.process().pid)], { timeout: 10_000 });
+  expect(stdout.trim()).toBe("true");
 }
 
 async function waitForExitAsync(mainProcess: MainProcessFixture): Promise<number | null> {
@@ -315,17 +323,16 @@ test.describe("quitting while the runtime doesn't answer", () => {
     await mainProcess.window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.file\"] button[nol-menu-item]").last().click();
   };
 
-  for (const way of ["system", "menu"] as const)
-    test(`says so for a quit from the ${way}, stays open on Cancel, and Quit now ends the app and its runtime`, async ({ mainProcess }) => {
+  for (const [way, quitFromAsync] of [["system", quitAsync], ["menu", clickMenuQuitAsync], ["Dock", quitFromDockAsync]] as const)
+    (way === "Dock" && process.platform !== "darwin" ? test.skip : test)(`says so for a quit from the ${way}, stays open on Cancel, and Quit now ends the app and its runtime`, async ({ mainProcess }) => {
       const window = mainProcess.window;
       const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
       expect(MainProcessFixture.isAlive(runtime)).toBe(true);
       await freezeAsync(mainProcess);
       const notice = window.getByRole("dialog", { name: "Noldova Desktop Sample can't quit yet" });
-      const quitFromAsync = (): Promise<void> => way === "menu" ? clickMenuQuitAsync(mainProcess) : quitAsync(mainProcess);
 
       const started = Date.now();
-      await quitFromAsync();
+      await quitFromAsync(mainProcess);
       await expect(notice).toBeVisible();
       expect(Date.now() - started, limit).toBeGreaterThanOrEqual(2_000);
       await expect(notice.locator(".nol-quit-text")).toHaveText(["It's very busy and hasn't saved everything.", "You can wait, or quit now. Work that is still running stops."]);
@@ -338,7 +345,7 @@ test.describe("quitting while the runtime doesn't answer", () => {
       expect(MainProcessFixture.isAlive(runtime)).toBe(true);
 
       const exited = waitForExitAsync(mainProcess);
-      await quitFromAsync();
+      await quitFromAsync(mainProcess);
       await expect(notice).toBeVisible();
       await notice.getByRole("button", { name: "Quit now" }).click();
 

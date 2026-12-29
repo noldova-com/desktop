@@ -17334,8 +17334,9 @@ export declare class NotificationHandle {
    * Replaces the notification's post, keeping its place, time and whether it was read; the kind stays the same.
    *
    * @param post The new post.
-   * @returns Whether the notification was still there. False means it is gone: the person dismissed it, it was cleared, or
-   * it was dropped from a full list; the part posts it again when it still matters.
+   * @returns Whether the notification was still there. False means it is gone: the person dismissed it, it was cleared,
+   * it was dropped from a full list, or a later post of the same kind and key replaced it; the part posts it again when it
+   * still matters.
    * @throws {RegistrationException} When the post's kind or commands are not allowed, or its kind differs.
    * @example
    * ```ts
@@ -17350,7 +17351,7 @@ export declare class NotificationHandle {
   public update(post: NotificationPost): boolean;
 
   /**
-   * Dismisses the notification; dismissing it again does nothing.
+   * Dismisses the notification; dismissing it again, or once a later post of the same kind and key replaced it, does nothing.
    *
    * @example
    * ```ts
@@ -17431,9 +17432,10 @@ export declare class NotificationCenter {
 
   /**
    * Adds a notification at the top, unread, with a new id and the next sequence. One with the same kind and key is replaced
-   * and keeps its id.
+   * and keeps its id, but not the window that posted it.
    *
    * @param post What was posted, already allowed.
+   * @param windowKey The key of the window that posted it; `null` by default, for a post of the runtime.
    * @returns The notification's id.
    * @example
    * ```ts
@@ -17445,14 +17447,15 @@ export declare class NotificationCenter {
    * }
    * ```
    */
-  public post(post: NotificationPost): string;
+  public post(post: NotificationPost, windowKey?: string | null): string;
 
   /**
    * Replaces a notification's post, keeping its place, sequence, time and whether it was read.
    *
    * @param id The notification's id.
    * @param post The new post, already allowed.
-   * @returns Whether the notification was there.
+   * @param sequence The sequence of the post to change; `null` by default, for whichever post the notification shows.
+   * @returns Whether the notification was there, still with that post.
    * @throws {RegistrationException} When the post's kind differs from the notification's.
    * @example
    * ```ts
@@ -17464,7 +17467,7 @@ export declare class NotificationCenter {
    * }
    * ```
    */
-  public update(id: string, post: NotificationPost): boolean;
+  public update(id: string, post: NotificationPost, sequence?: number | null): boolean;
 
   /**
    * Reports the list again unchanged, for a change the list does not hold, such as a device's Do not disturb.
@@ -17510,9 +17513,10 @@ export declare class NotificationCenter {
   public clearFinished(): void;
 
   /**
-   * Removes a notification; one that is gone is ignored.
+   * Removes a notification; one that is gone, or whose post a later one replaced, is ignored.
    *
    * @param id The notification's id.
+   * @param sequence The sequence of the post to remove; `null` by default, for whichever post the notification shows.
    * @example
    * ```ts
    * import type { NotificationCenter } from "@noldova/desktop.runtime";
@@ -17522,7 +17526,7 @@ export declare class NotificationCenter {
    * }
    * ```
    */
-  public dismiss(id: string): void;
+  public dismiss(id: string, sequence?: number | null): void;
 
   /**
    * Removes every notification of a module's kinds.

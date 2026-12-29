@@ -1781,7 +1781,8 @@ export interface IWebViewHandle {
 
   /**
    * Sets the view's zoom, held between 0.25 and 5, and reports it in a `Zoom`
-   * event when it changes; `setZoomAsync(1)` resets it.
+   * event when it changes; `setZoomAsync(1)` resets it. Setting it to 1, or to the usual
+   * zoom given with `setZoomsAsync`, also takes a page that two fingers magnified back to its normal size.
    *
    * @param factor The zoom as a factor above 0, 1 for 100%.
    *
@@ -3438,10 +3439,26 @@ export interface IWindowPartContext {
    * finds, or at the page's start without it, `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
    * argument names, the dock of the tab its `tab` argument names, which must
    * be a tab of the module or a dependency, or the dock of the current group,
-   * or `desktop.restoreDatabase`, which asks the person whether to restore the
+   * `desktop.splitTabRight` and `desktop.splitTabDown`, which move the tab
+   * their `tab` argument names, a tab of the module or a dependency, into a
+   * group of its own to the right of the one it is in or below it, and the
+   * keyboard into the tab's page, `desktop.paste`, which pastes into the
+   * module's own focused field or web view after the person's press on the
+   * module's part, and answers null, or `desktop.restoreDatabase`, which asks the person whether to restore the
    * module's own database, whose id its `module` argument names, from the
    * backup made at its `backupMadeAt` argument, as the database's
    * `findRestorableAsync` gives it in the runtime.
+   *
+   * A `tab` argument is `view/` or `document/`, the contribution's name and,
+   * for a tab with an instance, `/` and the instance, such as
+   * `document/notes.note/12`. A split isn't enabled for a tab that can't leave
+   * its group, such as a document alone in it, or that closed.
+   *
+   * A paste needs the person's own click or key within the last 5 seconds: on
+   * the module's part, on a row of a menu the module opened or filled, or its
+   * own shortcut. Typing doesn't count, and each press allows one paste. The
+   * field gets the same `paste` event as from the paste key, and the call
+   * answers null. Otherwise it rejects, and nothing reads the clipboard.
    *
    * @param name The command's name.
    * @param commandArguments The arguments; null when left out.
@@ -3449,9 +3466,10 @@ export interface IWindowPartContext {
    * is not registered, not enabled or fails.
    * @throws Error synchronously when the command belongs to neither the
    * module nor a dependency, and is none of `desktop.search`,
-   * `desktop.openSettings`, `desktop.maximizeDock` and
-   * `desktop.restoreDatabase`, when `desktop.maximizeDock`'s `tab` argument
-   * names no tab of the module or a dependency, or when
+   * `desktop.openSettings`, `desktop.maximizeDock`, `desktop.splitTabRight`,
+   * `desktop.splitTabDown` and `desktop.restoreDatabase`, when a `tab`
+   * argument names no tab of the module or a dependency, when a split has no
+   * `tab` argument, or when
    * `desktop.restoreDatabase`'s `module` argument isn't the module's id.
    * @example
    * ```ts
@@ -6170,7 +6188,8 @@ export declare class NotificationHandle {
   public constructor(id: string, remove: () => void);
 
   /**
-   * Removes the notification; nothing happens once it is gone.
+   * Removes the notification; nothing happens once it is gone, or once a later
+   * post of the same kind and key replaced it.
    *
    * @example
    * ```ts

@@ -25,7 +25,7 @@ LICENSE file in the root directory of this source tree.
           <button nol-toolbar-button nolToolbarItem class="nol-toolbar-item" [attr.data-submenu]="row.place" [label]="row.title" [icon]="row.icon" [isShowingLabel]="true"
             [hasMenu]="true" [nolMenuTriggerFor]="nested.menu()" [nolTooltip]="row.title" [nolTooltipTruncated]="true" [nolTooltipSide]="below"></button>
         } @else {
-          <button nol-toolbar-button nolToolbarItem class="nol-toolbar-item" [attr.data-command]="row.command" [label]="row.title" [icon]="row.icon"
+          <button nol-toolbar-button nolToolbarItem class="nol-toolbar-item" [attr.data-command]="row.command" [attr.data-press-owner]="row.owner" [label]="row.title" [icon]="row.icon"
             [pressed]="row.check === menuCheck.None ? undefined : row.isChecked" [isUnavailable]="!row.isEnabled" [nolTooltip]="tooltipOf(row)"
             [nolTooltipSide]="below" (click)="run(row)"></button>
         }

@@ -12,7 +12,7 @@ import { TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, KeptText, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
+  type AgentControlState, KeptText, type NotificationPost, NotificationReference, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
   type WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, WebViewDownloads, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission
 } from "@noldova/desktop.protocol";
 
@@ -487,6 +487,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return Promise.resolve({ name, commandArguments });
   }
 
+  public pasteAsync(moduleId: string): Promise<JsonValue> {
+    this.calls.push(`paste ${moduleId}`);
+    return Promise.resolve(null);
+  }
+
   public findWindowCommand(event: KeyboardEvent): string | null {
     this.calls.push(`findWindowCommand ${event.key}`);
     return event.key === "k" ? "notes.find" : null;
@@ -497,9 +502,9 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return this.keys;
   }
 
-  public postNotificationAsync(post: NotificationPost): Promise<string> {
+  public postNotificationAsync(post: NotificationPost): Promise<NotificationReference> {
     this.calls.push(`post ${post.title}`);
-    return Promise.resolve(String(this.calls.length));
+    return Promise.resolve(new NotificationReference(post.key ?? String(this.calls.length), this.calls.length));
   }
 
   public showMomentaryNotification(post: NotificationPost): () => void {
@@ -507,8 +512,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return () => this.calls.push(`close ${post.title}`);
   }
 
-  public dismissNotification(id: string): void {
-    this.calls.push(`dismiss ${id}`);
+  public dismissNotification(notification: NotificationReference): void {
+    this.calls.push(`dismiss ${notification.id} ${String(notification.sequence)}`);
   }
 
   public readSetting(name: string): JsonValue | undefined {

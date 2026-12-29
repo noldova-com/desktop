@@ -417,7 +417,9 @@ Only the window part of the module named by `browserModule` receives these optio
 - A window part asks before the person closes one of its own documents, such as "Save changes?", with the context's `registerCloseCheck(document, instance => Promise<boolean>)`, which returns a function that withdraws it; deactivation withdraws it too.
   The document is one its module declares, with one check each; `false` keeps the tab open.
 - The tab's close button, Close tab, Close other tabs, Close tabs to the right and a group's Close all ask the checks of the tabs they close one at a time, in tab order, and stop at the first `false`: that tab and the ones after it stay open, and the ones before it close.
-  A check that throws or rejects keeps its tab open and is logged under its module; a check still running keeps its tab open until it answers, and closing that tab again meanwhile doesn't ask again.
+  A check that throws or rejects keeps its tab open and is logged under its module; a check still running keeps its tab open until it answers, and closing that tab again meanwhile, alone or with others, waits for that answer instead of asking again.
+  The tabs that agreed close together once the last one has answered, and until then a tab asked again goes by its newest answer, and an answer given before the tab's turn came counts for every closing that waited, without asking twice; a document that closed and opened again meanwhile stays open.
+- After a check that took time, the focus moves as after any close only when the person hasn't moved it meanwhile, or when it was lost; otherwise it stays where they put it.
 - The part's own `closeDocument` and `forgetDocument`, and its deactivation, close its tabs without asking.
 - Closing a window and quitting ask each open document that has a check, in turn, before the parts' saves, and the first `false` keeps the window open or the app running, as [WINDOW.md](WINDOW.md#closing-and-quitting) says.
 - A module can keep a group of tabs the person closes, as [WINDOW.md](WINDOW.md#keys-and-menus) describes groups: `onTabGroupClosing(document, listener)` tells it the group's name, its color and the instances of the module's documents in it just before they close, and `openTabGroup(document, group)` puts those of them that are open into a new group with that name and color.
@@ -482,6 +484,14 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A window part's command runs in the window, and a runtime part's in the runtime.
 - A runtime command has one state for all arguments, enabled or not, and checked or not when it was created with a checked state; a command that isn't enabled is refused.
   A command whose state depends on its arguments is a window command.
+- With its context's `runCommandAsync`, a window part runs its module's commands, those of the modules it depends on, and these of Noldova Desktop; any other is refused:
+  - `desktop.search`, `desktop.openSettings` and `desktop.maximizeDock`, the last for a dock, or for the dock of a tab of its module or of one it depends on;
+  - `desktop.splitTabRight` and `desktop.splitTabDown`, each with `{ "tab": "<key>" }`, which must name a tab of its module or of one it depends on: the tab moves into a group of its own to the right of the one it is in, or below it, and the keyboard goes into the tab's page.
+    For a tab that can't leave its group, such as a document alone in it, or one that closed meanwhile, the call rejects and nothing moves;
+  - `desktop.paste`, as [Pasting for the person](#pasting-for-the-person) says;
+  - `desktop.restoreDatabase`, for its module's own database.
+
+  A tab's key is `view/<name>` or `document/<name>`, with `/<instance>` after it for a tab that has an instance, such as `document/notes.note/12`.
 - A key is any of `Mod`, `Ctrl`, `Alt` and `Shift` joined by `+` to one key, such as `Mod+Shift+K`; `Mod` is Ctrl on Windows and Linux and Cmd on macOS.
 - A default key needs `Mod`, `Ctrl` or `Alt`, or is a function key, so typing is never taken.
   It is never a key that editing or the operating system owns on any platform: `Mod+A`, `C`, `V`, `X`, `Z` and `Y`, and `Mod+Shift+Z`; on macOS `Mod+Q`, `W`, `H`, `M`, `Comma`, `Tab` and `Space`, and `Mod+Alt+Escape`; on Windows and Linux `Alt+F4`, `Alt+Tab` and `Mod+Escape`.
@@ -494,6 +504,24 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A window part marks an element that keeps the Ctrl keys, such as a terminal, with `nolKeepsCtrlKeys`, and asks its context's `findWindowCommand` which command the window would run for a key; what the window does with such keys is in [WINDOW.md](WINDOW.md#keys-and-menus).
 - A window part reads the key that runs a command with its context's `keyOf`, a signal of the key's platform label, such as `⌥⌘N` on macOS and `Ctrl+Alt+N` elsewhere, and its `aria-keyshortcuts` form, such as `Alt+Meta+N` and `Control+Alt+N`, or of `null` while the command has none; it follows the person's bindings as they change.
 - The person's bindings are the shared setting `desktop.keyBindings`, from a command's name to its key or to `null`; a binding for an absent command is kept until it returns, and one for a renamed command's former name moves to it, as [Former names](#former-names) says.
+
+### Pasting for the person
+
+A window part may run `desktop.paste` from its own button, menu row or shortcut, so its Paste does what the paste key does.
+
+- The person must have pressed something of that module in the last 5 seconds, and each press allows one paste:
+  - a click, or Enter or Space, on the module's own part: its page in a tab, its settings page, its placeholder, its status bar item, or its button in a toolbar, a tab row or the window's row;
+  - the same on a row of a menu that the part opened with the kit's menu, or that the module added to one of Noldova Desktop's menus;
+  - the module's own shortcut: a key that runs its command, a key its pane takes from its web view, or a key with Ctrl or Cmd, or a function key, pressed inside its part.
+- Typing in a field doesn't count, nor does a held key's repeat, a key or click that a script raises, or a press inside a page in a web view.
+  A click anywhere else in the window ends the module's own press, and so does a shortcut, a function key, or Enter or Space outside a field; what the person types in a field, Enter and Space included, and a press inside a page in a web view don't.
+- The paste goes into the module's own field or web view that has the focus, at the caret or over the selection it has as the part asks.
+  A menu, a toolbar, a tab row's buttons, the window's row and the status bar don't take that focus away; a button in the module's page does, so the part first gives the focus back to its field.
+  A field in a dialog or palette the part opened can't be pasted into this way.
+- The field gets the same `paste` event as from Ctrl+V or Cmd+V, and a page in a web view its own; the call itself answers `null`, never what the person copied.
+- Otherwise the call rejects, and nothing reads the clipboard; so it does when the field can no longer take the focus or the text, such as one hidden or locked right after.
+  In a web view it also rejects while an agent controls the view, and for 5 seconds after an agent sent it input.
+- The rule prevents accidents; it isn't a security wall, since a window part runs with the app's rights.
 
 ### Former names
 
@@ -617,6 +645,8 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
 - A part posts a notification of one of its kinds through its context and gets a handle that dismisses it; a runtime part's handle also updates it.
   A notification has a title, optional text, a severity, an optional command that opening it runs, up to two actions and optional progress; its commands are its module's own or a dependency's.
 - Posting the same kind and key again replaces the earlier notification, which returns to the top unread; an update through a runtime part's handle keeps its place, its time and whether it was read.
+  The earlier post's handle then changes and dismisses nothing: the notification belongs to the later post's handle, in whichever window or part that was posted.
+  When a notification changes while the person holds one of its buttons, letting go runs nothing unless the button still means the same.
 - A window part can also show a notification only for the moment, such as an offer to undo, with `showMomentaryNotification`: its window alone shows it, for a few seconds, and it never reaches the runtime, so the list, the unread count, the tray and the operating system don't know it.
   It must not be the only way to what it offers, since the person can miss it.
 - When a module's runtime part deactivates, its notifications are dismissed, and so are those a window part posted or shows when it is withdrawn.

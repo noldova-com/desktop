@@ -11,6 +11,8 @@ import { Component, ErrorHandler, type Signal, computed, inject, signal } from "
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
+import { userEvent } from "vitest/browser";
+
 import { TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -27,13 +29,16 @@ import { ViewType } from "../../../../src/app/models/layout/view-type";
 import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
 import { MenuItem } from "../../../../src/app/models/menu-item";
 import { CommandService } from "../../../../src/app/services/command.service";
+import { EditTargetService } from "../../../../src/app/services/edit-target.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
+import { PersonPressService } from "../../../../src/app/services/person-press.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabStripService } from "../../../../src/app/services/tab-strip.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
+import { EditTargetFixture } from "../../../fixtures/edit-target.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { ButtonLook } from "../../../fixtures/button-look";
 import { ButtonLookFixture } from "../../../fixtures/button-look.fixture";
@@ -217,6 +222,60 @@ describe("TabRowActionsComponent", () => {
     expect(listed).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Maximize the left dock", "Close all"]);
     expect(commands.runs).toEqual([`terminal.new {"tabGroup":"${id}"}`]);
     expect(tabRow.actions(first).map(t => t.getAttribute("aria-label"))).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Maximize the left dock", "Hide the left dock"]);
+  });
+
+  it("marks each command's button with the module whose group added it", () => {
+    TestBed.inject(MenuService).setActiveModules(["terminal", "ssh"]);
+    fixture.detectChanges();
+    const owners = DomFixture.all(DomFixture.host(fixture), ".nol-tab-row-command").map(t => `${t.getAttribute("data-command") ?? String.empty} ${t.getAttribute("data-press-owner") ?? String.empty}`);
+
+    expect([...new Set(owners)].sort()).toEqual(["ssh.connect ssh", "terminal.new terminal", "terminal.split terminal"]);
+  });
+
+  it("leaves a paste to the field or web view that had the focus when one of its buttons is clicked", async () => {
+    const edits = TestBed.inject(EditTargetService);
+    const page = EditTargetFixture.create();
+    const targets: (HTMLElement | null)[] = [];
+    try {
+      for (const selector of [".field", ".guest"]) {
+        page.find(selector, HTMLElement).focus();
+        await userEvent.click(tabRow.button(first, "New terminal"));
+        targets.push(edits.pasteTarget());
+      }
+      expect(targets).toEqual([page.find(".field", HTMLElement), page.find(".guest", HTMLElement)]);
+    }
+    finally {
+      page.remove();
+    }
+  });
+
+  it("gives a folded command's row, by click and by key, to the module whose group added it, as its button, and the list's own rows to none", async () => {
+    TestBed.inject(MenuService).setActiveModules(["terminal", "ssh"]);
+    const presses = TestBed.inject(PersonPressService);
+    await tabRow.settleAsync();
+    await userEvent.click(tabRow.button(first, "New terminal"));
+    const taken = [presses.take("terminal")];
+    TestBed.inject(TabLabelService).setTitle(first, "Terminal of a project with a long name");
+    layout.resizeDock(DockSide.Left, 10);
+    layout.activate(first);
+    await tabRow.settleAsync();
+    await vi.waitFor(() => expect(tabRow.group(first).querySelector(".nol-tab-group-overflow")).not.toBeNull());
+    for (const act of [(row: HTMLElement) => userEvent.click(row), async (row: HTMLElement) => {
+      row.focus();
+      await userEvent.keyboard("{Enter}");
+    }]) {
+      tabRow.part(first, ".nol-tab-group-overflow").click();
+      await tabRow.settleAsync();
+      const menu = DomFixture.one(document, ".cdk-overlay-container .nol-tab-group-overflow-menu");
+      const row = DomFixture.one(menu, "[data-command='terminal.new']");
+      expect([presses.ownerOf(row), presses.ownerOf(DomFixture.one(menu, "[data-command='ssh.connect']")), presses.ownerOf(DomFixture.one(menu, ".nol-tab-group-overflow-close-all"))]).toEqual(["terminal", "ssh", ""]);
+      presses.note(null);
+      await act(row);
+      await tabRow.settleAsync();
+      taken.push(presses.take("terminal"));
+    }
+
+    expect(taken).toEqual([true, true, true]);
   });
 
   it("walks the folded rows in the overflow list by keyboard, with the arrows, Home, End and typeahead, a disabled one included", async () => {

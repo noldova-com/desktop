@@ -30,6 +30,7 @@ export class PostNotificationMethod implements IMethodHandler {
     const refusal = this.policy.findRefusal(post);
     if (!Object.isNull(refusal))
       throw new MethodFailureException(new Failure(FailureCode.InvalidParams, refusal));
-    return new NotificationReference(this.notifications.post(post)).toJson();
+    const id = this.notifications.post(post, context.windowKey);
+    return new NotificationReference(id, this.notifications.sequence).toJson();
   }
 }

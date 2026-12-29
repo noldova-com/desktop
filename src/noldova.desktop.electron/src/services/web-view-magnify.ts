@@ -62,6 +62,13 @@ export class WebViewMagnify {
     return true;
   }
 
+  public end(guest: IWebViewContents | null): void {
+    if (this.scaleValue === 1)
+      this.leave();
+    else
+      this.reset(guest);
+  }
+
   public reset(guest: IWebViewContents | null): void {
     if (!this.isOffered || Object.isNull(guest) || guest.isDestroyed())
       return;

@@ -12,7 +12,7 @@ import { type Signal, type Type, type WritableSignal, signal, untracked } from "
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, FileGrant, type KeptText, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloadRules,
+  type AgentControlState, EditAction, FileGrant, type KeptText, type NotificationPost, type NotificationReference, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloadRules,
   type WebViewHistoryRules, type WebViewPane
 } from "@noldova/desktop.protocol";
 
@@ -87,12 +87,12 @@ export class WindowPartContext implements IWindowPartContext {
   private static readonly noDock: Signal<DockSide | null> = signal<DockSide | null>(null).asReadonly();
   private static readonly noGroup: Signal<string | null> = signal<string | null>(null).asReadonly();
   private static readonly runnableShellCommands: readonly string[] = [Resources.searchCommand, Resources.openSettingsCommand, Resources.maximizeDockCommand,
-    Resources.restoreDatabaseCommand];
+    Resources.restoreDatabaseCommand, ...Resources.moduleSplitCommands];
 
   private readonly host: IWindowPartHost;
   private readonly owners: readonly string[];
   private readonly source: WindowPartSource;
-  private readonly notifications: Set<NotificationHandle> = new Set();
+  private readonly notifications: Map<NotificationHandle, NotificationReference> = new Map();
   private readonly commandList: CommandContribution[] = [];
   private readonly statusBarItemList: StatusBarItem[] = [];
   private readonly topBarActionList: TopBarAction[] = [];
@@ -496,10 +496,14 @@ export class WindowPartContext implements IWindowPartContext {
 
   public runCommandAsync(name: string, commandArguments: JsonValue = null): Promise<JsonValue> {
     return untracked(() => {
+      if (name === Resources.editCommands[EditAction.Paste])
+        return this.host.pasteAsync(this.moduleId);
       if (!WindowPartContext.runnableShellCommands.includes(name))
         this.requireAllowed(name);
       else if (name === Resources.maximizeDockCommand)
-        this.requireOwnTab(commandArguments);
+        this.requireOwnTab(WindowPartContext.tabKeyOf(commandArguments));
+      else if (Resources.moduleSplitCommands.includes(name))
+        return this.host.runCommandAsync(name, { [Resources.tabArgument]: this.readOwnTab(name, commandArguments) });
       else if (name === Resources.restoreDatabaseCommand)
         this.requireOwnDatabase(name, commandArguments);
       return this.host.runCommandAsync(name, commandArguments);
@@ -519,13 +523,13 @@ export class WindowPartContext implements IWindowPartContext {
       this.requireNotification(post);
       if (this.isWithdrawn)
         return WindowPartContext.unposted(String.empty);
-      const id = await this.host.postNotificationAsync(post);
+      const posted = await this.host.postNotificationAsync(post);
       if (this.isWithdrawn) {
-        this.host.dismissNotification(id);
-        return WindowPartContext.unposted(id);
+        this.host.dismissNotification(posted);
+        return WindowPartContext.unposted(posted.id);
       }
-      const handle: NotificationHandle = new NotificationHandle(id, () => untracked(() => this.dismissNotification(handle)));
-      this.notifications.add(handle);
+      const handle: NotificationHandle = new NotificationHandle(posted.id, () => untracked(() => this.dismissNotification(handle)));
+      this.notifications.set(handle, posted);
       return handle;
     });
   }
@@ -1102,7 +1106,7 @@ export class WindowPartContext implements IWindowPartContext {
       this.searchSourceList.length = 0;
       this.saveList.length = 0;
       this.commandList.length = 0;
-      for (const handle of [...this.notifications])
+      for (const handle of [...this.notifications.keys()])
         this.dismissNotification(handle);
       for (const overlay of [...this.overlays])
         overlay.close();
@@ -1195,8 +1199,11 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   private dismissNotification(handle: NotificationHandle): void {
-    if (this.notifications.delete(handle))
-      this.host.dismissNotification(handle.id);
+    const posted = this.notifications.get(handle);
+    if (Object.isUndefined(posted))
+      return;
+    this.notifications.delete(handle);
+    this.host.dismissNotification(posted);
   }
 
   private requireNotification(post: NotificationPost): void {
@@ -1347,8 +1354,19 @@ export class WindowPartContext implements IWindowPartContext {
       this.requireAllowed(name);
   }
 
-  private requireOwnTab(commandArguments: JsonValue): void {
-    const key = Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
+  private readOwnTab(name: string, commandArguments: JsonValue): string {
+    const key = WindowPartContext.tabKeyOf(commandArguments);
+    if (Object.isUndefined(key))
+      throw new ForeignNameException(this.moduleId, name);
+    this.requireOwnTab(key);
+    return key;
+  }
+
+  private static tabKeyOf(commandArguments: JsonValue): string | undefined {
+    return Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
+  }
+
+  private requireOwnTab(key: string | undefined): void {
     if (Object.isUndefined(key))
       return;
     const tab = TabKey.parse(key);

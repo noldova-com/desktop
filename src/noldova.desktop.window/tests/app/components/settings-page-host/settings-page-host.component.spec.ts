@@ -79,6 +79,7 @@ describe("SettingsPageHostComponent", () => {
     isShown.set(false);
 
     expect([texts(host, ".nol-spec-account"), host.querySelectorAll("nol-spinner").length, host.querySelectorAll("nol-module-failure-card").length]).toEqual([["Signed in"], 0, 0]);
+    expect(host.getAttribute("data-press-owner")).toBe("clock");
     expect(injected).toHaveLength(1);
     expect(injected[0]?.context).toBe(context);
     expect([shownBefore, injected[0]?.shown()]).toEqual([true, false]);

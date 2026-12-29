@@ -8251,8 +8251,8 @@ export declare class ShellMethods {
   public static readonly postNotification: QualifiedName;
 
   /**
-   * `desktop.dismissNotification`: removes a notification; its payload is a `NotificationReference`. One that is already gone
-   * is ignored.
+   * `desktop.dismissNotification`: removes a notification; its payload is a `NotificationReference`. One that is already gone,
+   * or whose sequence a later post replaced, is ignored.
    */
   public static readonly dismissNotification: QualifiedName;
 
@@ -10719,6 +10719,12 @@ export declare class Notification {
   public readonly isRead: boolean;
 
   /**
+   * The key of the window that posted it last, which stays the same across restarts, such as `main`; `null` when no window
+   * did, as for one a runtime part posted.
+   */
+  public readonly windowKey: string | null;
+
+  /**
    * Creates the notification.
    *
    * @param id The id.
@@ -10726,8 +10732,9 @@ export declare class Notification {
    * @param post What was posted.
    * @param postedAt When it was posted.
    * @param isRead Whether it was read.
-   * @throws ArgumentException synchronously when the id is blank, the sequence is not a whole number from 1 or the time is not a date
-   * and time.
+   * @param windowKey The key of the window that posted it, not blank and at most 64 characters; `null` by default.
+   * @throws ArgumentException synchronously when the id or the window's key is blank, that key is over 64 characters, the sequence is not a
+   * whole number from 1 or the time is not a date and time.
    *
    * @example
    * ```ts
@@ -10738,7 +10745,7 @@ export declare class Notification {
    * }
    * ```
    */
-  public constructor(id: string, sequence: number, post: NotificationPost, postedAt: string, isRead: boolean);
+  public constructor(id: string, sequence: number, post: NotificationPost, postedAt: string, isRead: boolean, windowKey?: string | null);
 
   /**
    * Reads the notification from its wire form, which accepts no unknown fields.
@@ -10762,7 +10769,7 @@ export declare class Notification {
   /**
    * Returns the wire form.
    *
-   * @returns The `id`, `sequence`, `post`, `postedAt` and `isRead` fields.
+   * @returns The `id`, `sequence`, `post`, `postedAt` and `isRead` fields, and `windowKey` when a window posted it.
    *
    * @example
    * ```ts
@@ -10835,7 +10842,8 @@ export declare class NotificationList {
 }
 
 /**
- * A notification named by its id: the answer of `desktop.postNotification` and the payload of `desktop.dismissNotification`.
+ * A notification named by its id, and which post of it: the answer of `desktop.postNotification` and the payload of
+ * `desktop.dismissNotification`.
  */
 export declare class NotificationReference {
   /**
@@ -10844,19 +10852,26 @@ export declare class NotificationReference {
   public readonly id: string;
 
   /**
+   * The sequence of the post it means, which a later post of the same kind and key doesn't have; `null` for whichever post
+   * the notification shows.
+   */
+  public readonly sequence: number | null;
+
+  /**
    * Creates the reference.
    *
    * @param id The notification's id.
-   * @throws ArgumentException synchronously when the id is blank.
+   * @param sequence The sequence of the post it means; `null` by default, for whichever post the notification shows.
+   * @throws ArgumentException synchronously when the id is blank or the sequence isn't a whole number from 1.
    *
    * @example
    * ```ts
    * import { NotificationReference } from "@noldova/desktop.protocol";
    *
-   * export const reference: NotificationReference = new NotificationReference("5f0c3a1e-2b7d-4c9e-8a61-0d4f2e7b9c13");
+   * export const reference: NotificationReference = new NotificationReference("5f0c3a1e-2b7d-4c9e-8a61-0d4f2e7b9c13", 4);
    * ```
    */
-  public constructor(id: string);
+  public constructor(id: string, sequence?: number | null);
 
   /**
    * Reads the reference from its wire form, which accepts no unknown fields.

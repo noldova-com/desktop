@@ -17,6 +17,7 @@ import type { JsonValue } from "@noldova/context.json";
 
 import { BuildTokens } from "../../models/build-tokens.js";
 import { KnownIcon } from "../../models/known-icon.js";
+import { PersonPress } from "../../models/person-press.js";
 import type { TopBarActionState } from "../../models/top-bar-action-state.js";
 import { ProductName } from "../../models/product-name.js";
 import { Resources } from "../../../resources.js";
@@ -119,6 +120,7 @@ export class WindowRowComponent {
   private closing: readonly HTMLElement[] = [];
   private returnFocus: HTMLElement | null = null;
   private isAltAlone: boolean = false;
+  private isIconAskedAgain: boolean = false;
   private heldRowWidth: number = 0;
   private wasMenuOpen: boolean = false;
   private readonly keyArriving: () => void = () => {
@@ -310,12 +312,25 @@ export class WindowRowComponent {
     return Resources.formatWithKey(label, this.commands.keyLabel(command));
   }
 
+  protected askForIconAgain(icon: HTMLImageElement): void {
+    if (this.isIconAskedAgain)
+      return;
+    this.isIconAskedAgain = true;
+    this.bridge.logError(null, Resources.formatLostFileAskedAgain(Resources.titleBarIconFile));
+    const address = icon.src;
+    icon.src = address;
+  }
+
   protected openSearch(): void {
     this.run(Resources.searchCommand, null);
   }
 
   protected run(command: string, commandArguments: JsonValue): void {
     this.commands.runAsync(command, commandArguments).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  protected ownerOf(name: string): string | null {
+    return PersonPress.ownerOf(name);
   }
 
   protected runAvailable(command: string, commandArguments: JsonValue): void {

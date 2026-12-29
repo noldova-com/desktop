@@ -26,6 +26,7 @@ import { KeyBindings } from "../models/key-bindings.js";
 import { ShellMenus } from "../models/shell-menus.js";
 import { ShortcutMap } from "../models/shortcut-map.js";
 import { Resources } from "../../resources.js";
+import { PersonPressService } from "./person-press.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { SettingsService } from "./settings.service.js";
@@ -40,6 +41,7 @@ export class CommandService {
 
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly presses: PersonPressService = inject(PersonPressService);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly viewDialogs: ViewDialogService = inject(ViewDialogService);
   private readonly shell: ShellCommandsService = inject(ShellCommandsService);
@@ -153,7 +155,7 @@ export class CommandService {
     return this.dialogs.isOpen && !Resources.modalCommands.includes(name) && !this.viewDialogs.ownsCommand(name);
   }
 
-  public dispatch(event: KeyboardEvent): boolean {
+  public dispatch(event: KeyboardEvent, isPersons: boolean = event.isTrusted): boolean {
     if (event.defaultPrevented || event.repeat)
       return false;
     const command = this.commandOf(event);
@@ -161,6 +163,8 @@ export class CommandService {
       return false;
 
     event.preventDefault();
+    if (isPersons)
+      this.presses.noteCommand(command.name);
     this.report(CommandService.runCommandAsync(command, null));
     return true;
   }

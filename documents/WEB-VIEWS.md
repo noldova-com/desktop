@@ -28,7 +28,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. Once the view's page is bound, a stop also ends an address, a move and a reload whose name is still looked up or that wait for a page that takes the view over, but not the [kept session](#a-kept-session) a view gets back; a newer address that loads, or a link the person pressed, ends a move and a reload too. Each of them then loads nothing, reports no refusal and returns `Started`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. A `Started` answer names [the load it started](#which-load-a-page-belongs-to). |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
-| `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
+| `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. Setting it to 1 or the usual zoom also ends [magnifying](#two-fingers-that-magnify-the-page). |
 | `handle.setZoomsAsync(zooms)` | Gives the view the zoom its pages open at and that of each host that has its own, a [`WebViewZooms`](#zoom-and-find); the page it shows keeps its zoom. |
 | `handle.zoomInAsync()`, `handle.zoomOutAsync()` | Step the zoom to the next or previous of 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 and 500%; returns the zoom. |
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
@@ -340,7 +340,8 @@ A page that asks for full screen, such as from a video's button, fills the displ
   The view shows again when the document leaves full screen or the host grants a new entry.
   The page then sees itself enter and leave, and can ask again on the person's next press.
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
-  On macOS it does so in its current space, without one of its own; a window already in full screen stays as it is.
+  On macOS too this is the system's own full screen, in a space of its own on the window's display, so every other display keeps its menu bar and its Dock.
+  A window already in full screen stays as it is.
 - When another view's page is let in meanwhile, it takes the window over from the first view's, whose place in the window is empty until the full screen ends; once either page leaves, the engine ends the other's too, and both views are back in their places.
 - As the page enters, Desktop shows a notice over it with the site's name, such as "example.com", and "Press Esc to exit full screen"; a page without an origin is called "This page".
   It goes after 5 seconds and shows again when the pointer reaches the top 4 pixels of the window, which the host sees even while the page hangs, so a page that draws itself as the desktop still can't hide whose it is.
@@ -355,15 +356,16 @@ A page that asks for full screen, such as from a video's button, fills the displ
   A quit that has already begun and only saves the window isn't held.
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
   Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
-  On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
-  The two can be told apart by the window's events: the system's own raises `will-resize` and then `resized`, with no `moved` between them and no `maximize`, while the person's, from the title bar or a command, raises `maximize` and no `will-resize`, and the Window menu's Fill raises `moved` right after `will-resize`.
-  So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.
-  The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window.
-  In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
+  On macOS the window goes in and back with the system's animation, about half a second each way.
+  What a page asks for meanwhile follows once that has ended, in the order it came, so the window ends as the last page left it; a close or a quit waits for the animation too.
+  Another view's page that asks meanwhile isn't let in: the engine shows its document full screen inside its own view, and takes it out again once the window is still.
+  The window's document can take that page as its full-screen element meanwhile, so the window lays the first page over everything; the engine then keeps the mouse from the first page until the full screen ends.
 - While macOS moves a window into or out of full screen of its own, the engine goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
-  On macOS it does so until the window has settled, so a maximize by the system is never saved.
+  On macOS the system puts the window back itself, on the same display and in the same space, and the app does so until the system reports that it has.
+  The system can leave it where it was created, or push one that hangs over the display's edge wholly onto it; the app then moves it to its earlier size and place, unless no display shows that place any more; a place whose window row is out of reach, as after a display was disconnected, moves into the display that shows most of it.
+  If macOS refuses the full screen, it reports nothing, so the app takes an entry for refused that has no answer after 3 seconds while the window isn't full screen, and saves the window's own size and place again then, or sooner once the person resizes, moves or maximizes it; the system raises the same event for a resize itself as it leaves full screen, which it does only after it has reported the entry, so that one doesn't count.
 
 ### Zoom and find
 
@@ -414,6 +416,7 @@ Where the fingers are, the page stays in its place.
   The page keeps its layout: it isn't told a new size, and its own scripts see it only in `visualViewport`.
 - It has nothing to do with the view's zoom: it raises no `Zoom` event, no module is told of it, and it isn't kept for the site.
   Both work at once, and the key that resets the zoom, Cmd with 0, also takes the page back to its normal size.
+  So does a module that sets the zoom to 1, or to the `usual` zoom it gave the view, with `setZoomAsync`: a module that takes Cmd with 0 as a key of its own, or has a menu row for it, calls that also when the zoom is already there.
   A new page starts at its normal size.
   A page that is loaded again keeps the size it had, and going back or forward within a site brings back the size the page had, as the engine does it.
 - The size is always the page's own: the engine changes it by itself too, such as for a page's full screen, so the page's top frame tells the host each time, and the fingers and Cmd with 0 go on from there.
@@ -1379,9 +1382,9 @@ HTTP and HTTPS links still use the first two arguments.
 
 The same tab can reopen a saved page after a restart when its session has protected storage.
 The host checks the file again when the tab opens, wakes, reloads or returns to the entry in its history.
-When a site has answered and its document is about to replace the previous one, Back and Forward to a saved page wait up to one second for that change.
-If the entry changes during that wait, the host checks the new destination and moves there if allowed.
-A second press in the same direction during the wait makes one move and both calls return `Started`.
+When a site has answered and its document is about to replace the previous one, Back and Forward wait up to one second for that change, to a saved page and to any other.
+After the wait the host checks the destination the history then has, and moves there if it is still allowed.
+A second press in the same direction during the wait and that check makes no move of its own, and its call returns the answer of the first.
 On Windows, restoring a file outside the person's home folder after a restart requires the same file number and creation time as when the tab last loaded it.
 If an editor replaced it since then, the person must choose it again.
 Links to sections keep the section in the displayed address and in the tab's history.
@@ -1850,6 +1853,8 @@ In the views of a module with `"videoButton": true` in its [webViews.json](#webv
   Something fixed in front of the video, such as a dialog, keeps it away; a player's own layer over its video doesn't.
 - For a video in a page's full screen or in a modal dialog, the host puts the button inside that element, since the engine lets a press reach nothing outside it.
   Where a press can't reach the button, none shows, as on a video that is in full screen by itself.
+  As the page enters or leaves full screen, the engine can say that a resting pointer left the view, so that doesn't hide the button while the pointer is still where it last moved.
+  On Windows the engine doesn't say it again when that pointer then leaves without a move in the view, so there the button goes after its 3 seconds.
 - It follows the app's Light or Dark, and a frame of the page has it for its own videos.
 - The host draws it in a closed shadow root from its world of its own, and keeps its presses from the page.
   The page can see that an element was added, and can remove it.

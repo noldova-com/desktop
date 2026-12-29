@@ -199,6 +199,7 @@ describe("WindowRowComponent", () => {
     buttons[2]?.click();
     await fixture.whenStable();
 
+    expect(buttons.map(t => t.getAttribute("data-press-owner"))).toEqual(buttons.map(t => t.getAttribute("data-nol-item")?.split(".")[0]));
     expect(buttons.map(t => [t.getAttribute("data-nol-item"), t.getAttribute("aria-label"), t.getAttribute("aria-disabled"), t.disabled])).toEqual([
       ["notes.compose", "New note", null, false], ["notes.print", "Print", "true", false], ["notes.broken", "Broken", null, false]
     ]);
@@ -549,6 +550,28 @@ describe("WindowRowComponent", () => {
     expect(document.documentElement.classList.contains("nol-window-translucent")).toBe(false);
     expect(document.body.style.backgroundColor).toBe("");
     release();
+  });
+
+  it("asks once more for a title-bar icon that wasn't served, and not again when it fails again", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, icon: "data:image/png;base64,AAAA" } }] });
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    const icon = DomFixture.one(DomFixture.host(fixture), ".nol-window-row-identity-icon");
+    const asked: MutationRecord[] = [];
+    const observer = new MutationObserver(t => asked.push(...t));
+    observer.observe(icon, { attributeFilter: ["src"] });
+    const failed = vi.fn();
+    icon.addEventListener("error", failed);
+
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(2));
+    await settle(fixture);
+
+    observer.disconnect();
+
+    expect(asked).toHaveLength(1);
+    expect(bridge.errorsLogged).toEqual([[null, "The window's page lost the title-bar icon, so it asks for it once more."]]);
+    expect(failed).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the window opaque when the system can't draw it translucent, though a part asks", async () => {

@@ -3815,6 +3815,35 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("nothing", "Started", 1)
+  @TestData("no page", "Started", 1)
+  @TestData("another entry", "Started", 1)
+  @TestData("another entry and no page", "Started", 1)
+  @TestData("another entry than the refused one", "Started", 1)
+  @TestData("another view and no page", "Started", 1)
+  @TestData("a refused entry", "Refused", 0)
+  @TestData("a refused entry and no page", "Refused", 0)
+  @TestData("a site no longer allowed", "Refused", 0)
+  @TestData("two presses at once", "Started,Started", 1)
+  @TestData("two presses at once and a refused entry", "Refused,Refused", 0)
+  @TestData("a second press", "Started,Started", 1)
+  @TestData("a second press and no page", "Started,Started", 1)
+  @TestData("Stop", "Started", 0)
+  @TestData("Stop and a second press", "Started,Started", 1)
+  @TestData("Reload", "Started", 0)
+  @TestData("a newer address", "Started", 0)
+  public async movesOnceThePageThatAnsweredHasTakenThePlaceOfTheOneBeforeIt(meanwhile: string, kinds: string, moves: number): Promise<void> {
+    for (const action of [WebViewAction.Back, WebViewAction.Forward]) {
+      for (const isEarly of [false, true]) {
+        const answer = await OpenWebViewTests.moveAsAPageAppearsAsync(action, isEarly, meanwhile);
+        const move = action === WebViewAction.Back ? "back" : "forward";
+        const name = `${action}, ${isEarly ? "pressed before the answer" : "pressed after the answer"}`;
+        Assert.areEqual(`${name}: ${kinds}; ${moves === 1 ? move : String.empty}`, `${name}: ${answer}`);
+      }
+    }
+  }
+
+  @TestMethod
   @TestData(WebViewAction.Back, "nothing", "load https://slow.example/two,back")
   @TestData(WebViewAction.Back, "Stop", "")
   @TestData(WebViewAction.Back, "a newer address", "load https://third.example/")
@@ -5214,6 +5243,37 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(1, true, "2,1", 1)
+  @TestData(1.25, true, "2,1", 1.25)
+  @TestData(1.5, true, "2", 1.5)
+  @TestData(1, false, "", 1)
+  public async takesAMagnifiedPageBackToItsNormalSizeWhenItsModuleSetsTheZoomToNormal(factor: number, isMagnified: boolean, scales: string, zoom: number): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    const { contents, open } = harness;
+    open.useZooms(new WebViewZooms(1.25));
+    open.setZoom(2);
+    if (isMagnified)
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -50 * Math.LN2, scale: 1, x: 60, y: 40, isNew: true, isInner: false }) });
+
+    open.setZoom(factor);
+
+    const sent = contents.debugger.sent.filter(t => t.method === "Emulation.setPageScaleFactor").map(t => String(Reflect.get(t.params, "pageScaleFactor")));
+    Assert.areEqual(`${scales}|${zoom}`, `${sent.join(",")}|${open.zoom}`);
+  }
+
+  @TestMethod
+  public async keepsAPageMagnifiedWhenItsZoomStepsToNormal(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    const { contents, open } = harness;
+    open.setZoom(1.1);
+    contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2 / 1.1, scale: 1, x: 60, y: 40, isNew: true, isInner: false }) });
+
+    const zoom = open.stepZoom(-1);
+
+    Assert.areEqual("1|1", `${zoom}|${contents.debugger.sent.filter(t => t.method === "Emulation.setPageScaleFactor").length}`);
+  }
+
+  @TestMethod
   public async magnifiesAroundThePlaceOfAPinchInAFrameWhereThePageShowsIt(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
     await OpenWebViewTests.showFramesAsync(harness);
@@ -5229,6 +5289,30 @@ export class OpenWebViewTests {
     Assert.areEqual("function() { return globalThis.noldovaFindPlace(this, 60, 40); }", read("Runtime.callFunctionOn", "functionDeclaration"));
     Assert.areEqual("noldovaHoldView(160, 240)|noldovaPlaceView(2)", read("Runtime.evaluate", "expression"));
     Assert.areEqual("2", read("Emulation.setPageScaleFactor", "pageScaleFactor"));
+  }
+
+  @TestMethod
+  @TestData(1, 0)
+  @TestData(1.25, 0)
+  @TestData(1.5, 1)
+  public async forgetsAPinchInAFrameWhosePlaceIsStillLookedForWhenItsModuleSetsTheZoomToNormal(factor: number, count: number): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    await OpenWebViewTests.showFramesAsync(harness);
+    harness.open.useZooms(new WebViewZooms(1.25));
+    harness.open.setZoom(factor);
+    const page = harness.contents.debugger;
+    const place = Promise.withResolvers<object>();
+    page.replies.set("Runtime.callFunctionOn", () => place.promise);
+    page.sent.splice(0);
+    page.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2, x: 60, y: 40, isNew: true, isInner: true }) }, "other");
+    await OpenWebViewTests.drainAsync();
+    const isLookedFor = page.sent.some(t => t.method === "Runtime.callFunctionOn");
+
+    harness.open.setZoom(factor);
+    place.resolve({ result: { value: { x: 160, y: 240 } } });
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(`true|${count}`, `${isLookedFor}|${page.sent.filter(t => t.method === "Emulation.setPageScaleFactor").length}`);
   }
 
   @TestMethod
@@ -10129,6 +10213,82 @@ export class OpenWebViewTests {
 
   private static createLocalHarness(saved: WebViewSavedSession | null = null): OpenWebViewHarness {
     return new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved, true, !Object.isNull(saved), new SiteGate(), true);
+  }
+
+  private static async moveAsAPageAppearsAsync(action: WebViewAction, isEarly: boolean, meanwhile: string): Promise<string> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents } = harness;
+    const next = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+    const [first, second] = [Promise.withResolvers<string[]>(), Promise.withResolvers<string[]>()];
+    const page = { id: 22, url: "https://third.example/", webContentsId: 7, resourceType: "mainFrame", method: "GET", statusCode: 200 };
+    const answerAsync = async (): Promise<void> => {
+      Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, page));
+      Assert.isTrue(await harness.open.allowsResponseAsync(page));
+    };
+    harness.open.setAllowedOrigins([], true);
+    for (const [index, name] of ["third.example", "fourth.example"].entries())
+      harness.session.addresses.set(name, [`93.184.216.${35 + index}`]);
+    harness.session.lookups.set("slow.example", first.promise);
+    for (const url of ["https://first.example/", "https://slow.example/one", page.url, "https://slow.example/two"])
+      contents.show(url);
+    contents.showEntry(-1);
+    const { goBack, goForward } = contents;
+    contents.goBack = () => {
+      goBack.call(contents);
+      contents.index -= 1;
+    };
+    contents.goForward = () => {
+      goForward.call(contents);
+      contents.index += 1;
+    };
+    contents.loading = true;
+    contents.calls.length = 0;
+    const listMoves = (): string => [...contents.calls, ...next.calls].filter(t => t === "back" || t === "forward").join(",");
+    const addresses = [meanwhile.includes("refused") ? "127.0.0.1" : "93.184.216.34"];
+
+    if (!isEarly)
+      await answerAsync();
+    const moving = [harness.open.actAsync(action)];
+    await OpenWebViewTests.drainAsync();
+    if (meanwhile.startsWith("two presses")) {
+      harness.session.lookups.set("slow.example", second.promise);
+      moving.push(harness.open.actAsync(action));
+      await OpenWebViewTests.drainAsync();
+    }
+    if (isEarly)
+      await answerAsync();
+    harness.session.lookups.set("slow.example", Promise.resolve(addresses));
+    first.resolve(addresses);
+    await OpenWebViewTests.drainAsync();
+    Assert.areEqual(String.empty, listMoves());
+
+    if (meanwhile.startsWith("Stop"))
+      await harness.open.actAsync(WebViewAction.Stop);
+    if (meanwhile === "Reload")
+      await harness.open.actAsync(WebViewAction.Reload);
+    if (meanwhile.includes("a second press"))
+      moving.push(harness.open.actAsync(action));
+    if (meanwhile === "a newer address")
+      await harness.open.navigateAsync("https://fourth.example/");
+    if (meanwhile === "a site no longer allowed")
+      harness.open.setAllowedOrigins(["https://third.example"], false);
+    if (meanwhile.startsWith("another view")) {
+      [next.history, next.index] = [[...contents.history], contents.index];
+      next.showEntry(0);
+      void harness.open.bindAsync(next);
+      await OpenWebViewTests.drainAsync();
+    }
+    if (meanwhile.startsWith("another entry"))
+      contents.history[contents.index + (action === WebViewAction.Back ? -1 : 1)] = "https://fourth.example/";
+    if (meanwhile.endsWith("no page"))
+      harness.waits.elapse(1_000);
+    else
+      contents.showEntry(0);
+    await OpenWebViewTests.drainAsync();
+    Assert.areEqual(0, harness.waits.count(1_000));
+    second.resolve(addresses);
+    const answers = await Promise.all(moving);
+    return `${answers.map(t => String(t?.["kind"])).join(",")}; ${listMoves()}`;
   }
 
   private static async allowsAsync(open: OpenWebView, request: IWebViewRequest): Promise<boolean> {

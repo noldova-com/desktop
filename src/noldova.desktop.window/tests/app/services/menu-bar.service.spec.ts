@@ -18,6 +18,7 @@ import { MenuDeclarations } from "../../../src/app/models/menu-declarations";
 import { CommandService } from "../../../src/app/services/command.service";
 import { MenuBarService } from "../../../src/app/services/menu-bar.service";
 import { MenuService } from "../../../src/app/services/menu.service";
+import { PersonPressService } from "../../../src/app/services/person-press.service";
 import { UndoService } from "../../../src/app/services/undo.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { ViewDialogFixture } from "../../fixtures/view-dialog.fixture";
@@ -194,6 +195,16 @@ describe("MenuBarService", () => {
     await Promise.resolve();
 
     expect(runs).toEqual([]);
+  });
+
+  it("counts a row the person chose in the system's menu bar as a press for the module that added it", async () => {
+    const bar = start();
+    const presses = TestBed.inject(PersonPressService);
+
+    bar.run("notes.tools/notes.sorting/0");
+    await Promise.resolve();
+
+    expect([presses.take("notes"), presses.take("notes")]).toEqual([true, false]);
   });
 
   it("ignores an id for a disabled row or a row that no longer exists", async () => {

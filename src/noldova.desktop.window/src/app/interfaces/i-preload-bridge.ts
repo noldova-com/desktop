@@ -106,6 +106,7 @@ export interface IPreloadBridge {
   leaveWebViewMenu(moduleId: string, view: string, number: number): Promise<boolean>;
   openDeveloperTools(moduleId: string, view: string): Promise<boolean>;
   closeDeveloperTools(moduleId: string, view: string): Promise<boolean>;
+  pasteIntoWebView(moduleId: string, view: string): Promise<boolean>;
   setDeveloperToolsLook(look: JsonObject): void;
   placeLayer(name: string, place: JsonObject | null): void;
   onCoveredAreas(listener: (areas: unknown) => void): () => void;

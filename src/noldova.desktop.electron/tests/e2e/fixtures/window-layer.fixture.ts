@@ -94,6 +94,8 @@ export class WindowLayerFixture {
     await this.mainProcess.application.evaluate(({ webContents }, keyCode) => {
       const focused = webContents.getFocusedWebContents();
       focused?.sendInputEvent({ type: "keyDown", keyCode });
+      if (keyCode === "Enter")
+        focused?.sendInputEvent({ type: "char", keyCode: "\r" });
       focused?.sendInputEvent({ type: "keyUp", keyCode });
     }, key);
   }

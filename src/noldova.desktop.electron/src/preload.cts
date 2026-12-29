@@ -209,6 +209,7 @@ class Preload {
       leaveWebViewMenu: (moduleId: string, view: string, number: number): Promise<boolean> => this.askAsync("webViewMenuLeave", moduleId, view, number),
       openDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsOpen", moduleId, view),
       closeDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsClose", moduleId, view),
+      pasteIntoWebView: (moduleId: string, view: string): Promise<boolean> => this.askAsync("webViewPaste", moduleId, view),
       setDeveloperToolsLook: (look: unknown): void => this.send("developerToolsLook", look),
       placeLayer: (name: string, place: unknown): void => this.send("layerPlace", name, place),
       onCoveredAreas: (listener: (areas: unknown) => void): (() => void) => this.listen("coveredAreas", listener),

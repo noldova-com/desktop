@@ -9,6 +9,7 @@
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { WebViewReopenedFixture } from "./fixtures/web-view-reopened.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
 const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
@@ -284,4 +285,18 @@ test.describe("web view sessions in a browser app", () => {
       await sessions.stopAsync();
     }
   });
+});
+
+test("Back as the site of a reopened tab answers shows the site before it, and Forward returns", async ({ mainProcess }) => {
+  await using reopened = await WebViewReopenedFixture.openAsync(mainProcess);
+  await reopened.reopenAsync();
+
+  expect(await reopened.goBackAsItAnswersAsync()).toMatchObject({ kind: "Started" });
+  await expect(reopened.view).toHaveAttribute("data-address", reopened.before);
+  await expect(reopened.view).toHaveText("First");
+  expect(await reopened.readStepsAsync()).toEqual(["asked", "answered", `shown ${reopened.shown}`, "back", `shown ${reopened.before}`]);
+  expect(await reopened.actAsync("Forward")).toMatchObject({ kind: "Started" });
+  await expect(reopened.view).toHaveAttribute("data-address", reopened.shown);
+  await expect(reopened.view).toHaveText("Second");
+  mainProcess.acceptFailures(unprotected);
 });

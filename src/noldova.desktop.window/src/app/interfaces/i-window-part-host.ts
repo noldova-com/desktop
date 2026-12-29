@@ -10,7 +10,7 @@ import type { Signal, Type } from "@angular/core";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
-  AgentControlState, KeptText, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewDownloadRules, WebViewHistoryRules, WebViewPane
+  AgentControlState, KeptText, NotificationPost, NotificationReference, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewDownloadRules, WebViewHistoryRules, WebViewPane
 } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
@@ -184,13 +184,15 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue>;
 
+  pasteAsync(moduleId: string): Promise<JsonValue>;
+
   findWindowCommand(event: KeyboardEvent): string | null;
 
   keyOf(name: string): Signal<ICommandKey | null>;
 
-  postNotificationAsync(post: NotificationPost): Promise<string>;
+  postNotificationAsync(post: NotificationPost): Promise<NotificationReference>;
 
-  dismissNotification(id: string): void;
+  dismissNotification(notification: NotificationReference): void;
   showMomentaryNotification(post: NotificationPost): () => void;
 
   readSetting(name: string): JsonValue | undefined;

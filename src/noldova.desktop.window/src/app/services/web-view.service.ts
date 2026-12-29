@@ -53,6 +53,7 @@ import { MenuBarService } from "./menu-bar.service.js";
 import { OpenPanesService } from "./open-panes.service.js";
 import { PageMenuService } from "./page-menu.service.js";
 import { PaneKeysService } from "./pane-keys.service.js";
+import { PersonPressService } from "./person-press.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
@@ -76,6 +77,7 @@ export class WebViewService {
   private readonly downloadListeners: Map<string, Set<(download: WebViewDownload) => void>> = new Map();
   private readonly automaticFocus: AutomaticFocusService = inject(AutomaticFocusService);
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
+  private readonly presses: PersonPressService = inject(PersonPressService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
   private readonly panes: OpenPanesService = inject(OpenPanesService);
@@ -96,7 +98,7 @@ export class WebViewService {
     destroyRef.onDestroy(this.bridge.onWebViewEvent(t => this.receive(t)));
     const menuBar = inject(MenuBarService);
     destroyRef.onDestroy(this.bridge.onWebViewShortcut((t, isInPopUp) =>
-      isInPopUp && commands.findWindowCommand(t) === Resources.closeTabCommand || commands.dispatch(t) || menuBar.openByKey(t)));
+      isInPopUp && commands.findWindowCommand(t) === Resources.closeTabCommand || commands.dispatch(t, true) || menuBar.openByKey(t)));
     destroyRef.onDestroy(this.layout.onChange((from, to) => this.keep(t => WebViewService.moves(t.tab, from, to) && !this.liveViews.isMoving(t.tab))));
     destroyRef.onDestroy(this.liveViews.onLeave(tab => this.keep(t => t.tab.key === tab.key)));
     destroyRef.onDestroy(this.liveViews.onEnter((tab, element) => this.expect(tab, element)));
@@ -117,6 +119,7 @@ export class WebViewService {
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
     const change = (): void => {
       this.applyFullScreen();
+      this.keepCovering();
       for (const handle of this.handles.values())
         this.resizeHeld(handle);
     };
@@ -291,6 +294,11 @@ export class WebViewService {
       await this.bridge.closeDeveloperToolsAsync(handle.moduleId, handle.id);
   }
 
+  public async pasteAsync(element: Element): Promise<boolean> {
+    const handle = [...this.handles.values()].find(t => t.guest === element);
+    return !Object.isUndefined(handle) && !handle.isClosed && await this.bridge.pasteIntoWebViewAsync(handle.moduleId, handle.id);
+  }
+
   public watchDismissal(handle: WebViewHandle, watch: number | null): void {
     this.bridge.watchWebViewDismissal(handle.moduleId, handle.id, watch);
   }
@@ -425,6 +433,8 @@ export class WebViewService {
       this.layout.activate(handle.tab);
     if (event.kind === WebViewEventKind.DeveloperTools)
       handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
+    if (event.kind === WebViewEventKind.Key)
+      this.presses.note(handle.moduleId);
     try {
       handle.receive(event);
     }
@@ -867,6 +877,15 @@ export class WebViewService {
         handle.guest.style.setProperty(Resources.visibilityProperty, Resources.hiddenVisibility);
       else
         handle.guest.style.removeProperty(Resources.visibilityProperty);
+  }
+
+  private keepCovering(): void {
+    const page = this.fullScreenPageValue();
+    const handle = [...this.handles.values()].find(t => t.id === page?.view);
+    if (Object.isUndefined(handle) || Object.isNull(this.document.fullscreenElement) || handle.frame.contains(this.document.fullscreenElement))
+      return;
+    WebViewService.uncover(handle);
+    WebViewService.cover(handle);
   }
 
   private clearFullScreen(handle: WebViewHandle): void {

@@ -99,6 +99,7 @@ export interface IPreloadChannels {
   readonly webViewEvent: string;
   readonly webViewFind: string;
   readonly developerToolsClose: string;
+  readonly webViewPaste: string;
   readonly developerToolsLook: string;
   readonly layerPlace: string;
   readonly coveredAreas: string;

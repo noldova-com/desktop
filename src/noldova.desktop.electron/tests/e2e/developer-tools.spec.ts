@@ -58,7 +58,7 @@ test.describe("developer tools", () => {
     }
     await menus.readAsync("document.getElementById(\"added\").remove(); true");
 
-    await tools.pressAsync("F12");
+    expect(await tools.pressAsync("F12")).toBe(true);
     await tools.waitUntilClosedAsync();
     await menus.zoomAsync(1.5);
     await inspectAsync(300, 18);

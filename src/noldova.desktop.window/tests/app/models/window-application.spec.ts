@@ -62,6 +62,36 @@ describe("WindowApplication", () => {
     expect([bridge.appearances.length, document.title, ProductName.current]).toEqual([1, "Example Product", "Example Product"]);
   });
 
+  it("asks for a lost style sheet before it starts the window, and logs that once, but nothing for a whole page", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    const startAsync = async (css: string): Promise<void> => {
+      const host = document.createElement("nol-window");
+      const address = URL.createObjectURL(new Blob([css], { type: "text/css" }));
+      try {
+        link.href = address;
+        const loaded = new Promise<void>(resolve => link.addEventListener("load", () => resolve(), { once: true }));
+        document.head.append(link);
+        await loaded;
+        document.body.append(host);
+        const application = await WindowApplication.startAsync({ productName, windowParts: [], menus: {}, gallery: null });
+        application.destroy();
+      }
+      finally {
+        host.remove();
+        document.head.querySelectorAll(`link[href="${address}"]`).forEach(t => t.remove());
+        URL.revokeObjectURL(address);
+      }
+    };
+
+    await startAsync(".window-application { color: red; }");
+    const whole = [...bridge.errorsLogged];
+    await startAsync("");
+
+    expect([whole, bridge.errorsLogged]).toEqual([[], [[null, "The window's page lost a style sheet, so it asks for it once more."]]]);
+  });
+
   it("refuses to start without the app's product name, and starts no window and names no page", async () => {
     PreloadBridgeFixture.install();
     const host = document.body.appendChild(document.createElement("nol-window"));

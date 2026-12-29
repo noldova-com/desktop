@@ -30,6 +30,7 @@ import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { WebViewHandle } from "../../../src/app/models/web-view-handle";
+import { PersonPressService } from "../../../src/app/services/person-press.service";
 import { AutomaticFocusService } from "../../../src/app/services/automatic-focus.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
@@ -907,6 +908,36 @@ describe("WebViewService", () => {
     expect(service.fullScreenPage()).toBeNull();
   });
 
+  it("lays the page in full screen over the window when the document takes another view's page, which isn't let in, as its full-screen element", async () => {
+    const first = await openAsync();
+    const second = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "other"), plan, "workspace-1", null, new WebViewDownloadRules(), new WebViewHistoryRules(), TestBed.inject(Injector));
+    for (const handle of [first, second]) {
+      handle.mount(host);
+      handle.show();
+    }
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(null);
+    vi.spyOn(document, "exitFullscreen").mockResolvedValue();
+    const change = (full: Element | null): void => {
+      element.mockReturnValue(full);
+      document.dispatchEvent(new Event("fullscreenchange"));
+    };
+    const read = (): readonly unknown[] => [first.frame.popover, second.frame.popover, boxOf(first.frame), getComputedStyle(first.guest).visibility];
+    const before = read();
+    const covers = (): boolean => document.elementFromPoint(innerWidth - 2, innerHeight - 2) === first.guest;
+    change(first.guest);
+    bridge.publishWebViewEvent({ module: "notes", view: first.id, kind: "FullScreen", details: { isFullScreen: true, origin: null } });
+    const own = first.frame.popover;
+
+    change(second.guest);
+    const covering = [first.frame.popover, second.frame.popover, covers(), getComputedStyle(second.guest).visibility];
+    change(null);
+    bridge.publishWebViewEvent({ module: "notes", view: first.id, kind: "FullScreen", details: { isFullScreen: false, origin: null } });
+
+    expect(own).toBeNull();
+    expect(covering).toEqual(["manual", null, true, "hidden"]);
+    expect(read()).toEqual(before);
+  });
+
   it("keeps a page in full screen unseen until the main process lets it in, whichever comes first, and shows its view again however it ends", async () => {
     const handle = await openAsync();
     handle.mount(host);
@@ -1407,7 +1438,32 @@ describe("WebViewService", () => {
 
     bridge.publishWebViewShortcut({ key: "b", code: "KeyB", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false });
 
-    expect(dispatch.mock.calls.map(([t]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey}`)).toEqual(["keydown b KeyB true false"]);
+    expect(dispatch.mock.calls.map(([t, isPersons]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey} ${isPersons}`)).toEqual(["keydown b KeyB true false true"]);
+  });
+
+  it("counts one of a pane's own keys pressed in its view as a press for its module, before the module hears of it", async () => {
+    const handle = await openAsync();
+    const presses = TestBed.inject(PersonPressService);
+    const taken: boolean[] = [];
+    handle.subscribe(() => taken.push(presses.take("notes")));
+
+    bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "Key", details: { name: "paste" } });
+    bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "WatchedKey", details: { name: "paste", isDown: true } });
+
+    expect(taken).toEqual([true, false]);
+  });
+
+  it("asks the main process to paste into the view an element shows, and answers no for another element, a closed view and a refusal", async () => {
+    const handle = await openAsync();
+    const pasted = await service.pasteAsync(handle.guest);
+    const other = await service.pasteAsync(host);
+    bridge.webViewPasteAnswer = false;
+    const refused = await service.pasteAsync(handle.guest);
+    const asked = bridge.webViewCalls.filter(t => t.startsWith("paste "));
+    handle.close();
+
+    expect([pasted, other, refused, await service.pasteAsync(handle.guest)]).toEqual([true, false, false, false]);
+    expect([asked, bridge.webViewCalls.filter(t => t.startsWith("paste "))]).toEqual([["paste notes 1", "paste notes 1"], ["paste notes 1", "paste notes 1"]]);
   });
 
   it("never closes a tab on a key pressed in a pop-up that the main process forwarded before it knew the key closes tabs, and runs the pop-up's other keys", () => {
