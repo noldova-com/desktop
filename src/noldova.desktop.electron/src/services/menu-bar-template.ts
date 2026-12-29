@@ -34,7 +34,7 @@ export class MenuBarTemplate {
     MenuBarTemplate.SEPARATOR, { role: Resources.frontRole }
   ];
 
-  public static build(bar: MenuBar, run: (id: string) => void, openAbout: () => void): MenuItemConstructorOptions[] {
+  public static build(bar: MenuBar, run: (id: string, command: string | null) => void, openAbout: () => void): MenuItemConstructorOptions[] {
     const app = bar.menus.find(t => t.place === Resources.appMenu)?.rows.map(t => MenuBarTemplate.itemOf(t, run)) ?? [];
     const undo = Object.isNull(bar.undo) ? MenuBarTemplate.NATIVE_UNDO : MenuBarTemplate.undoOf(bar.undo, run);
     const others = bar.menus.filter(t => t.place !== Resources.appMenu);
@@ -55,15 +55,15 @@ export class MenuBarTemplate {
     return { label: title, submenu: MenuBarTemplate.after([undo, ...MenuBarTemplate.EDIT_ITEMS], rows) };
   }
 
-  private static undoOf(undo: MenuBarUndo, run: (id: string) => void): MenuItemConstructorOptions {
-    return { id: undo.id, label: Resources.undoLabel, enabled: undo.isEnabled, accelerator: Resources.undoAccelerator, click: () => run(undo.id) };
+  private static undoOf(undo: MenuBarUndo, run: (id: string, command: string | null) => void): MenuItemConstructorOptions {
+    return { id: undo.id, label: Resources.undoLabel, enabled: undo.isEnabled, accelerator: Resources.undoAccelerator, click: () => run(undo.id, null) };
   }
 
   private static windowMenu(title: string, rows: readonly MenuItemConstructorOptions[]): MenuItemConstructorOptions {
     return { label: title, role: Resources.windowRole, submenu: MenuBarTemplate.after(MenuBarTemplate.WINDOW_ITEMS, rows) };
   }
 
-  private static menuOf(menu: MenuBarMenu, run: (id: string) => void, undo: MenuItemConstructorOptions): MenuItemConstructorOptions[] {
+  private static menuOf(menu: MenuBarMenu, run: (id: string, command: string | null) => void, undo: MenuItemConstructorOptions): MenuItemConstructorOptions[] {
     const rows = menu.rows.map(t => MenuBarTemplate.itemOf(t, run));
     if (menu.place === Resources.editMenu)
       return [MenuBarTemplate.editMenu(menu.title, rows, undo)];
@@ -82,7 +82,7 @@ export class MenuBarTemplate {
     return rows.length === 0 ? [...native] : [...native, MenuBarTemplate.SEPARATOR, ...rows];
   }
 
-  private static itemOf(row: MenuBarRow, run: (id: string) => void): MenuItemConstructorOptions {
+  private static itemOf(row: MenuBarRow, run: (id: string, command: string | null) => void): MenuItemConstructorOptions {
     if (row.type === MenuBarRowType.Separator)
       return MenuBarTemplate.SEPARATOR;
     if (row.type === MenuBarRowType.Submenu)
@@ -95,7 +95,7 @@ export class MenuBarTemplate {
       type: row.check === MenuCheck.Checkbox ? Resources.checkboxMenuType : row.check === MenuCheck.Radio ? Resources.radioMenuType : Resources.normalMenuType,
       checked: row.isChecked,
       ...Object.isNull(row.key) ? {} : { accelerator: MenuBarTemplate.acceleratorOf(row.key), registerAccelerator: false },
-      click: () => run(id)
+      click: () => run(id, row.command)
     };
   }
 

@@ -1044,16 +1044,17 @@ describe("PreloadBridgeService", () => {
     const presses: string[] = [];
     const stroke = { key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: true, metaKey: false, press: 1 };
 
-    const stop = service.onWebViewShortcut(t => presses.push(`${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.altKey} ${t.shiftKey} ${t.metaKey} ${t.cancelable}`) > 0);
+    const stop = service.onWebViewShortcut((t, isInPopUp) => presses.push(`${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.altKey} ${t.shiftKey} ${t.metaKey} ${t.cancelable} ${isInPopUp}`) > 0);
     bridge.publishWebViewShortcut(stroke);
+    bridge.publishWebViewShortcut({ ...stroke, press: 8, isInPopUp: true });
     for (const value of [null, "k", { ...stroke, key: 1, press: 2 }, { ...stroke, code: null, press: 3 }, { ...stroke, ctrlKey: 1, press: 4 }, { ...stroke, altKey: null, press: 5 },
       { ...stroke, shiftKey: "yes", press: 6 }, { ...stroke, metaKey: "no", press: 7 }])
       bridge.publishWebViewShortcut(value);
     stop();
     bridge.publishWebViewShortcut(stroke);
 
-    expect(presses).toEqual(["keydown k KeyK true false true false true"]);
-    expect(bridge.shortcutAnswers).toEqual([[1, true], [null, false], [null, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false]]);
+    expect(presses).toEqual(["keydown k KeyK true false true false true false", "keydown k KeyK true false true false true true"]);
+    expect(bridge.shortcutAnswers).toEqual([[1, true], [8, true], [null, false], [null, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false]]);
   });
 
   it("delivers shortcuts, close requests, quit questions and failed updates in order once the document has left full screen", async () => {

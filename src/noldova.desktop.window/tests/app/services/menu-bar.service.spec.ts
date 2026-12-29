@@ -99,25 +99,25 @@ describe("MenuBarService", () => {
     expect(menus.map(t => t["place"])).toEqual(["desktop.app", "desktop.file", "desktop.edit", "desktop.view", "notes.tools", "desktop.window", "desktop.help"]);
     expect(menus[0]).toEqual({
       place: "desktop.app", title: "Noldova Desktop Sample", rows: [
-        { type: "Command", id: "desktop.app/desktop.settings/0", label: "Settings…", key: "Mod+Comma", enabled: false, check: "None", checked: false }
+        { type: "Command", id: "desktop.app/desktop.settings/0", command: "desktop.openSettings", label: "Settings…", key: "Mod+Comma", enabled: false, check: "None", checked: false }
       ]
     });
     expect(menus[4]).toEqual({
       place: "notes.tools", title: "Notes", rows: [
-        { type: "Command", id: "notes.tools/notes.sorting/0", label: "Sort by", key: null, enabled: true, check: "Radio", checked: false },
-        { type: "Command", id: "notes.tools/notes.sorting/1", label: "Sort by", key: null, enabled: true, check: "Radio", checked: true },
+        { type: "Command", id: "notes.tools/notes.sorting/0", command: "notes.sortBy", label: "Sort by", key: null, enabled: true, check: "Radio", checked: false },
+        { type: "Command", id: "notes.tools/notes.sorting/1", command: "notes.sortBy", label: "Sort by", key: null, enabled: true, check: "Radio", checked: true },
         { type: "Separator" },
         {
           type: "Submenu", label: "New from template", rows: [
-            { type: "Command", id: "notes.tools/notes.more/0/notes.templates/notes.fromTemplate/0", label: "New note", key: "Mod+Alt+N", enabled: true, check: "None", checked: false }
+            { type: "Command", id: "notes.tools/notes.more/0/notes.templates/notes.fromTemplate/0", command: "notes.newNote", label: "New note", key: "Mod+Alt+N", enabled: true, check: "None", checked: false }
           ]
         },
-        { type: "Command", id: "notes.tools/notes.more/1", label: "Locked", key: null, enabled: false, check: "None", checked: false }
+        { type: "Command", id: "notes.tools/notes.more/1", command: "notes.locked", label: "Locked", key: null, enabled: false, check: "None", checked: false }
       ]
     });
     expect(menus[2]).toEqual({
-      place: "desktop.edit", title: "Edit", rows: ["Undo", "Redo", "Cut", "Copy", "Paste", "Select all"]
-        .map((t, i) => ({ type: "Command", id: `desktop.edit/desktop.editing/${i}`, label: t, key: null, enabled: false, check: "None", checked: false }))
+      place: "desktop.edit", title: "Edit", rows: [["undo", "Undo"], ["redo", "Redo"], ["cut", "Cut"], ["copy", "Copy"], ["paste", "Paste"], ["selectAll", "Select all"]]
+        .map(([command, label], i) => ({ type: "Command", id: `desktop.edit/desktop.editing/${i}`, command: `desktop.${command}`, label, key: null, enabled: false, check: "None", checked: false }))
     });
   });
 

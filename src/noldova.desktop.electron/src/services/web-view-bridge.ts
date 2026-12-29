@@ -67,7 +67,8 @@ export class WebViewBridge {
   private connection: object | null = null;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
-    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice, toolsPlace: LocalWindowStateStore) {
+    isReady: () => boolean, fileDialogs: FileDialogs, keyring: KeyringNotice, toolsPlace: LocalWindowStateStore,
+    findCommand: (windowId: number, stroke: IKeyStroke) => string | null, noteFocus: (windowId: number) => void) {
     this.process = options.process;
     this.isMac = options.settings.isMac;
     this.showApp = () => options.electron.app.show();
@@ -89,7 +90,7 @@ export class WebViewBridge {
     this.sessions = new WebViewSessionStore(locateProfiles, storage, log);
     const { sites } = options;
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, sites.isOpen), () => this.readDeclarationsAsync(), options.settings.platform,
-      (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
+      (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press, isInPopUp) => this.sendShortcut(windowId, stroke, press, isInPopUp),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
       (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => WebViewPoint.cornerOf(windows.find(t)?.window.getContentBounds()), this.downloads,
@@ -97,7 +98,7 @@ export class WebViewBridge {
       this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
       new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),
       toolsPlace, options.electron.screen,
-      options.process.readLocalAddressModule());
+      options.process.readLocalAddressModule(), findCommand, noteFocus);
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {
@@ -177,9 +178,9 @@ export class WebViewBridge {
       full?.leave();
   }
 
-  private sendShortcut(windowId: number, stroke: IKeyStroke, press: number): void {
+  private sendShortcut(windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean): void {
     this.windows.find(windowId)?.pageFullScreen.end();
-    this.windows.sendTo(windowId, Resources.webViewShortcutChannel, { ...stroke, [Resources.pressField]: press });
+    this.windows.sendTo(windowId, Resources.webViewShortcutChannel, { ...stroke, [Resources.pressField]: press, ...isInPopUp ? { [Resources.isInPopUpField]: true } : {} });
   }
 
   private readDeclarationsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>> {

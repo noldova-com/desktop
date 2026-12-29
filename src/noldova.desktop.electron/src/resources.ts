@@ -769,6 +769,7 @@ export class Resources {
   ];
   public static readonly autoRepeatModifier: NonNullable<KeyboardInputEvent["modifiers"]>[number] = "isautorepeat";
   public static readonly pressField: string = "press";
+  public static readonly isInPopUpField: string = "isInPopUp";
   public static readonly webViewKeyTexts: ReadonlyMap<string, string> = new Map([["Enter", "\r"]]);
   public static readonly webViewKeyNames: ReadonlyMap<string, string> = new Map([["ArrowUp", "Up"], ["ArrowDown", "Down"], ["ArrowLeft", "Left"], ["ArrowRight", "Right"], [" ", "Space"], ["+", "Plus"]]);
   public static readonly clipboardKeys: ReadonlyMap<string, readonly NonNullable<KeyboardInputEvent["modifiers"]>[number][]> = new Map([
@@ -2581,6 +2582,8 @@ export class Resources {
   public static readonly enabledField: string = "enabled";
   public static readonly checkField: string = "check";
   public static readonly checkedField: string = "checked";
+  public static readonly commandField: string = "command";
+  public static readonly closeTabCommand: string = "desktop.closeTab";
   public static readonly appMenu: string = "desktop.app";
   public static readonly editMenu: string = "desktop.edit";
   public static readonly windowMenu: string = "desktop.window";

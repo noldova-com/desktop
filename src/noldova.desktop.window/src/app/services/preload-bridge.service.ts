@@ -637,12 +637,12 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
-  public onWebViewShortcut(dispatch: (event: KeyboardEvent) => boolean): () => void {
+  public onWebViewShortcut(dispatch: (event: KeyboardEvent, isInPopUp: boolean) => boolean): () => void {
     return this.bridge.onWebViewShortcut(t => this.fullScreen.runOutside(() => {
       const event = PreloadBridgeService.readKeyStroke(t);
       let hasRun = false;
       try {
-        hasRun = !Object.isNull(event) && dispatch(event);
+        hasRun = !Object.isNull(event) && dispatch(event, PreloadBridgeService.isInPopUp(t));
       }
       finally {
         this.bridge.answerWebViewShortcut(PreloadBridgeService.readPress(t), hasRun);
@@ -742,6 +742,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     catch {
       return null;
     }
+  }
+
+  private static isInPopUp(value: unknown): boolean {
+    return JsonReader.fromValue(value).hasField(Resources.webViewInPopUpField);
   }
 
   private static readKeyStroke(value: unknown): KeyboardEvent | null {

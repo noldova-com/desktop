@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { EventEmitter } from "node:events";
+
 import { BrowserWindow, type BrowserWindowConstructorOptions, type MessageBoxOptions, type MessageBoxReturnValue, type WebContents, dialog } from "electron";
 
 import "@noldova/context.core";
@@ -71,8 +73,13 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     return this.window.isDestroyed();
   }
 
-  public on(event: "closed", listener: () => void): unknown {
-    return this.window.on(event, listener);
+  public isFocused(): boolean {
+    return !this.window.isDestroyed() && this.window.isFocused();
+  }
+
+  public on(event: "closed" | "focus", listener: () => void): unknown {
+    const events: EventEmitter = this.window;
+    return events.on(event, listener);
   }
 
   private static fit(asked: number | undefined, usual: number, most: number): number {
