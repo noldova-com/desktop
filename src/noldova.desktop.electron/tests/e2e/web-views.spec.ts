@@ -22,6 +22,7 @@ import { FramedPage } from "./fixtures/framed-page.ts";
 import { FullScreenCommand } from "./fixtures/full-screen-command.ts";
 import { FullScreenExitFixture } from "./fixtures/full-screen-exit.fixture.ts";
 import { HeldLoadFixture } from "./fixtures/held-load.fixture.ts";
+import { KeyOrderFixture } from "./fixtures/key-order.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MarkedServerFixture } from "./fixtures/marked-server.fixture.ts";
@@ -1176,10 +1177,12 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/keys` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("Keys");
+      const order = await KeyOrderFixture.startAsync(mainProcess);
 
       await pressInFirstViewAsync(mainProcess, "L", [mod, "shift"]);
       await pressInFirstViewAsync(mainProcess, "5");
-      await expect(view(window, 0)).toHaveText(/^Keys [Ll] 5$/);
+      await expect(view(window, 0)).toHaveText(/^Keys \S+ \S+$/);
+      expect(await view(window, 0).textContent(), await order.readAsync()).toMatch(/^Keys [Ll] 5$/);
       await expect(window.getByRole("tab", { name: /Marked page/ })).toHaveCount(0);
 
       await CommandSearchFixture.searchAsync(window, "Allow the mark");
