@@ -391,6 +391,22 @@ describe("EditTargetService", () => {
     expect(targets).toEqual([page.find(".field", HTMLElement), page.find(".guest", HTMLElement)]);
   });
 
+  it("sends a paste to the field a module gives the focus to while the page isn't focused, which tells no focus", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    elsewhere.focus();
+    const quiet = new AbortController();
+    window.addEventListener("focusin", event => event.stopImmediatePropagation(), { capture: true, signal: quiet.signal });
+    field.focus();
+    const whileFocused = edits.pasteTarget();
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const targets = [edits.pasteTarget(), edits.pasteTarget()];
+    quiet.abort();
+    vi.restoreAllMocks();
+
+    expect([whileFocused, ...targets, edits.canRun(EditAction.Paste)]).toEqual([null, field, field, true]);
+  });
+
   it("names the focused editable field or web view as where a paste goes, kept while a menu has the focus, and nothing else", () => {
     const edits = TestBed.inject(EditTargetService);
     const field = page.find(".field", HTMLInputElement);

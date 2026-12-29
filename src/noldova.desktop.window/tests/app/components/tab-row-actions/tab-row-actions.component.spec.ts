@@ -252,11 +252,10 @@ describe("TabRowActionsComponent", () => {
   it("gives a folded command's row, by click and by key, to the module whose group added it, as its button, and the list's own rows to none", async () => {
     TestBed.inject(MenuService).setActiveModules(["terminal", "ssh"]);
     const presses = TestBed.inject(PersonPressService);
-    TestBed.inject(TabLabelService).setTitle(first, "Terminal of a project with a long name");
     await tabRow.settleAsync();
-    const wide = tabRow.button(first, "New terminal");
-    await userEvent.click(wide);
+    await userEvent.click(tabRow.button(first, "New terminal"));
     const taken = [presses.take("terminal")];
+    TestBed.inject(TabLabelService).setTitle(first, "Terminal of a project with a long name");
     layout.resizeDock(DockSide.Left, 10);
     layout.activate(first);
     await tabRow.settleAsync();

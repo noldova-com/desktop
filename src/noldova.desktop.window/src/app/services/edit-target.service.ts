@@ -49,6 +49,8 @@ export class EditTargetService {
   }
 
   public pasteTarget(): HTMLElement | null {
+    if (!this.document.hasFocus() && this.document.activeElement !== this.focusedElement())
+      this.follow(this.document.activeElement);
     const element = this.focusedElement();
     if (Object.isNull(element) || !element.isConnected)
       return null;
