@@ -557,6 +557,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.closeDeveloperTools(moduleId, view);
   }
 
+  public pasteIntoWebViewAsync(moduleId: string, view: string): Promise<boolean> {
+    return this.bridge.pasteIntoWebView(moduleId, view);
+  }
+
   public setDeveloperToolsLook(look: DeveloperToolsLook): void {
     this.bridge.setDeveloperToolsLook(look.toJson());
   }
@@ -953,6 +957,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.leaveWebViewMenu))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openDeveloperTools))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeDeveloperTools))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pasteIntoWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setDeveloperToolsLook))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.placeLayer))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCoveredAreas))) &&

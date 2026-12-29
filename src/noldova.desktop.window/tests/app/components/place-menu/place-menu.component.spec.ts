@@ -114,6 +114,13 @@ describe("PlaceMenuComponent", () => {
     expect(runs).toEqual([JSON.stringify({ week: 3 })]);
   });
 
+  it("marks each command's row with the module whose group added it, and the menu itself as no module's", () => {
+    const menu = open();
+    const owners = DomFixture.all(menu, "button[data-command]").map(t => t.getAttribute("data-press-owner"));
+
+    expect([menu.getAttribute("data-press-owner"), [...new Set(owners)]]).toEqual(["", ["notes"]]);
+  });
+
   it("shows a checked command as a radio row in an exclusive group and as a checkbox row elsewhere", () => {
     const rows = [...open().querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")];
 

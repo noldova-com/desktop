@@ -89,6 +89,12 @@ export class Resources {
   public static readonly webViewInPopUpField: string = "isInPopUp";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
   public static readonly partOwnerAttribute: string = "data-part-owner";
+  public static readonly pressOwnerAttribute: string = "data-press-owner";
+  public static readonly pressOwnerSelector: string = "[data-press-owner], [data-part-owner], nol-menu";
+  public static readonly personPressTimeout: number = 5000;
+  public static readonly activatingKeys: readonly string[] = ["Enter", " "];
+  public static readonly functionKeyPattern: RegExp = /^F\d{1,2}$/;
+  public static readonly altGraphKey: string = "AltGraph";
   public static readonly inertAttribute: string = "inert";
   public static readonly dialogContainerSelector: string = ".cdk-dialog-container";
   public static readonly reconnectingButtonSelector: string = ".nol-window-reconnecting button";
@@ -2071,6 +2077,10 @@ export class Resources {
 
   public static formatDocumentsGroup(position: number): string {
     return `${Resources.documentsGroupLabel} ${position}`;
+  }
+
+  public static formatMenuTrigger(menu: string): string {
+    return `[aria-controls="${CSS.escape(menu)}"]`;
   }
 
   public static formatTabFocusArea(key: string): string {

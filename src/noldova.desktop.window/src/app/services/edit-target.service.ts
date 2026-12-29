@@ -48,6 +48,13 @@ export class EditTargetService {
       (EditTarget.isEditable(element) || element.localName === Resources.webViewElement || !Object.isNull(this.sourceOf(element)));
   }
 
+  public pasteTarget(): HTMLElement | null {
+    const element = this.focusedElement();
+    if (Object.isNull(element) || !element.isConnected)
+      return null;
+    return element.localName === Resources.webViewElement || element === this.targetValue()?.element && this.canRun(EditAction.Paste) ? element : null;
+  }
+
   public registerSource(element: HTMLElement, source: ISelectionSource): () => void {
     this.sources.set(element, source);
     if (element.contains(this.document.activeElement))

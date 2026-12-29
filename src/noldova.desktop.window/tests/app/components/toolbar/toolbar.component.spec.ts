@@ -38,7 +38,7 @@ class HostComponent {
 
 describe("ToolbarComponent", () => {
   const row = (command: string, title: string, key: string | null = null, isEnabled: boolean = true, check: MenuCheck = MenuCheck.None, isChecked: boolean = false): CommandRow =>
-    new CommandRow(command, { by: "title" }, title, "sticky_note_2", key, isEnabled, check, isChecked);
+    new CommandRow(command, { by: "title" }, title, "sticky_note_2", key, isEnabled, check, isChecked, null, "notes");
   const sections = [
     new MenuSection("notes.create", [row("notes.newNote", "New note", "Ctrl+N"), row("notes.locked", "Locked", null, false)]),
     new MenuSection("notes.display", [row("notes.wrap", "Wrap", null, true, MenuCheck.Checkbox, true)]),
@@ -120,6 +120,13 @@ describe("ToolbarComponent", () => {
     expect(items().map(t => [t.getAttribute("aria-pressed"), t.getAttribute("aria-disabled")])).toEqual([[null, null], [null, "true"], ["true", null], [null, null]]);
     expect(element.querySelector(".nol-toolbar-content")?.getAttribute("aria-label")).toBe("Main");
     expect(element.querySelector("nol-toolbar")?.getAttribute("data-toolbar")).toBe("notes.main");
+  });
+
+  it("marks each command's button with the module whose group added it, and the rest of the toolbar as no module's", async () => {
+    await showAsync(1000);
+    const toolbar = DomFixture.one(element, "nol-toolbar");
+
+    expect([toolbar.getAttribute("data-press-owner"), DomFixture.all(toolbar, "button[data-command]").map(t => t.getAttribute("data-press-owner"))]).toEqual(["", ["notes", "notes", "notes"]]);
   });
 
   it("runs the command of an available item with its arguments, not an unavailable one, and reports a failure", async () => {

@@ -199,6 +199,7 @@ describe("WindowRowComponent", () => {
     buttons[2]?.click();
     await fixture.whenStable();
 
+    expect(buttons.map(t => t.getAttribute("data-press-owner"))).toEqual(buttons.map(t => t.getAttribute("data-nol-item")?.split(".")[0]));
     expect(buttons.map(t => [t.getAttribute("data-nol-item"), t.getAttribute("aria-label"), t.getAttribute("aria-disabled"), t.disabled])).toEqual([
       ["notes.compose", "New note", null, false], ["notes.print", "Print", "true", false], ["notes.broken", "Broken", null, false]
     ]);

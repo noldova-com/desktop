@@ -10,6 +10,7 @@ import { Component, ErrorHandler, type Signal, computed, inject, input } from "@
 
 import { TooltipDirective } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
+import { QualifiedName } from "@noldova/desktop.protocol";
 
 import { StatusBarItemTone } from "../../enums/status-bar-item-tone.js";
 import type { StatusBarItem } from "../../models/status-bar-item.js";
@@ -32,6 +33,7 @@ export class StatusBarItemComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
 
   protected readonly state: Signal<StatusBarItemState> = computed(() => this.item().state());
+  protected readonly owner: Signal<string | null> = computed(() => QualifiedName.find(this.item().name)?.owner ?? null);
   protected readonly isMuted: Signal<boolean> = computed(() => this.state().tone === StatusBarItemTone.Muted);
 
   public readonly item = input.required<StatusBarItem>();

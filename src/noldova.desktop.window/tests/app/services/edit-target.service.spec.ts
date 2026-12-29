@@ -374,6 +374,23 @@ describe("EditTargetService", () => {
     return errors;
   }
 
+  it("names the focused editable field or web view as where a paste goes, kept while a menu has the focus, and nothing else", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    const targets = [edits.pasteTarget()];
+    for (const selector of [".field", ".row", ".locked", ".elsewhere", ".guest"]) {
+      page.find(selector, HTMLElement).focus();
+      targets.push(edits.pasteTarget());
+    }
+    field.focus();
+    field.blur();
+    targets.push(edits.pasteTarget());
+    field.focus();
+    field.remove();
+
+    expect([...targets, edits.pasteTarget()]).toEqual([null, field, field, null, null, page.find(".guest", HTMLElement), null, null]);
+  });
+
   it("follows a focus change made inside a template update without writing a signal inside it", () => {
     const edits = TestBed.inject(EditTargetService);
     page.find(".field", HTMLInputElement).focus();

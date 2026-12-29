@@ -62,6 +62,13 @@ describe("StatusBarItemComponent", () => {
     return [fixture, item];
   }
 
+  it("marks its button with the module that added the item", () => {
+    register("clock.tick");
+    const [fixture] = render(new StatusBarItemState("No ticks", { command: "clock.tick" }));
+
+    expect(DomFixture.one(DomFixture.host(fixture), "button").getAttribute("data-press-owner")).toBe("clock");
+  });
+
   it("shows an item without a command as a pill that is not a button, named by its text", () => {
     const [fixture] = render(new StatusBarItemState("2 notes"));
     const host: HTMLElement = DomFixture.host(fixture);

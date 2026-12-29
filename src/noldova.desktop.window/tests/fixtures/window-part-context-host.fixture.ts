@@ -475,6 +475,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return Promise.resolve({ name, commandArguments });
   }
 
+  public pasteAsync(moduleId: string): Promise<JsonValue> {
+    this.calls.push(`paste ${moduleId}`);
+    return Promise.resolve(null);
+  }
+
   public findWindowCommand(event: KeyboardEvent): string | null {
     this.calls.push(`findWindowCommand ${event.key}`);
     return event.key === "k" ? "notes.find" : null;

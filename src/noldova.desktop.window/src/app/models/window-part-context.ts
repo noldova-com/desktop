@@ -12,7 +12,7 @@ import { type Signal, type Type, type WritableSignal, signal, untracked } from "
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import {
-  type AgentControlState, FileGrant, type KeptText, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloadRules,
+  type AgentControlState, EditAction, FileGrant, type KeptText, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloadRules,
   type WebViewHistoryRules, type WebViewPane
 } from "@noldova/desktop.protocol";
 
@@ -495,6 +495,8 @@ export class WindowPartContext implements IWindowPartContext {
 
   public runCommandAsync(name: string, commandArguments: JsonValue = null): Promise<JsonValue> {
     return untracked(() => {
+      if (name === Resources.editCommands[EditAction.Paste])
+        return this.host.pasteAsync(this.moduleId);
       if (!WindowPartContext.runnableShellCommands.includes(name))
         this.requireAllowed(name);
       else if (name === Resources.maximizeDockCommand)

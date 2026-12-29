@@ -219,6 +219,14 @@ describe("TabRowActionsComponent", () => {
     expect(tabRow.actions(first).map(t => t.getAttribute("aria-label"))).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Maximize the left dock", "Hide the left dock"]);
   });
 
+  it("marks each command's button with the module whose group added it", () => {
+    TestBed.inject(MenuService).setActiveModules(["terminal", "ssh"]);
+    fixture.detectChanges();
+    const owners = DomFixture.all(DomFixture.host(fixture), ".nol-tab-row-command").map(t => `${t.getAttribute("data-command") ?? String.empty} ${t.getAttribute("data-press-owner") ?? String.empty}`);
+
+    expect([...new Set(owners)].sort()).toEqual(["ssh.connect ssh", "terminal.new terminal", "terminal.split terminal"]);
+  });
+
   it("walks the folded rows in the overflow list by keyboard, with the arrows, Home, End and typeahead, a disabled one included", async () => {
     TestBed.inject(TabLabelService).setTitle(first, "Terminal of a project with a long name");
     layout.resizeDock(DockSide.Left, 10);

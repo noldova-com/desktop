@@ -18,6 +18,7 @@ import {
 } from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
+import { userEvent } from "vitest/browser";
 
 import { ModulesComponent } from "../../../src/app/components/modules/modules.component";
 import { SettingsComponent } from "../../../src/app/components/settings/settings.component";
@@ -2858,6 +2859,89 @@ describe("WindowPartHostService", () => {
     expect(bridge.openedFiles).toEqual(["/home/ada/notes.md", "/home/ada/run.sh"]);
     expect([refusal instanceof FileNotOpenedException, refusal instanceof ExportedFileNotOpenedException && refusal.reason, FailureFixture.of(refusal, Error).message])
       .toEqual([true, bridge.openRefusal, "Noldova Desktop Sample didn't open the file: only documents and text files open, such as .pdf, .docx, .txt or .md; any other file, a program or a script included, never opens."]);
+  });
+
+  describe("a part's paste", () => {
+    const paste = "desktop.paste";
+    const buttonOf = (owner: string): HTMLButtonElement => DomFixture.oneOf(document.body, `[data-part-owner="${owner}"] button`, HTMLButtonElement);
+    let context: WindowPartContext;
+    let field: HTMLInputElement;
+
+    beforeEach(async () => {
+      context = await startContextAsync();
+      for (const owner of ["notes", "tasks"]) {
+        const element = document.body.appendChild(document.createElement("div"));
+        element.dataset["partOwner"] = owner;
+        element.append(document.createElement("button"), document.createElement("input"));
+      }
+      field = DomFixture.oneOf(document.body, "[data-part-owner=\"notes\"] input", HTMLInputElement);
+    });
+
+    afterEach(() => document.querySelectorAll("body > [data-part-owner]").forEach(t => t.remove()));
+
+    async function pasteAsync(): Promise<unknown> {
+      const answer = await context.runCommandAsync(paste).catch((error: unknown) => error instanceof CommandNotEnabledException ? error.commandName : error);
+      return [answer, bridge.edits.splice(0)];
+    }
+
+    it("goes into its focused field once after a click on it", async () => {
+      await userEvent.click(buttonOf("notes"));
+      field.focus();
+
+      expect([await pasteAsync(), await pasteAsync()]).toEqual([[null, ["Paste"]], [paste, []]]);
+    });
+
+    it("goes into its focused field once after a key on its button, and after its shortcut", async () => {
+      buttonOf("notes").focus();
+      await userEvent.keyboard("{Enter}");
+      field.focus();
+      const byKey = [await pasteAsync(), await pasteAsync()];
+      await userEvent.keyboard("{Control>}{Shift>}y{/Shift}{/Control}");
+
+      expect([byKey, await pasteAsync(), await pasteAsync()]).toEqual([[[null, ["Paste"]], [paste, []]], [null, ["Paste"]], [paste, []]]);
+    });
+
+    it("is refused without a press, after a typed letter, after a press in another module and more than 5 seconds after its own", async () => {
+      field.focus();
+      const unpressed = await pasteAsync();
+      await userEvent.keyboard("a");
+      const typed = await pasteAsync();
+      await userEvent.click(buttonOf("tasks"));
+      field.focus();
+      const elsewhere = await pasteAsync();
+      await userEvent.click(buttonOf("notes"));
+      field.focus();
+      const now = performance.now();
+      vi.spyOn(performance, "now").mockReturnValue(now + 5001);
+      const late = await pasteAsync();
+      vi.restoreAllMocks();
+
+      expect([unpressed, typed, elsewhere, late]).toEqual([[paste, []], [paste, []], [paste, []], [paste, []]]);
+    });
+
+    it("is refused while no field of its own has the focus, and the press stays for its field", async () => {
+      await userEvent.click(buttonOf("notes"));
+      const onButton = await pasteAsync();
+      DomFixture.oneOf(document.body, "[data-part-owner=\"tasks\"] input", HTMLInputElement).focus();
+      const inOther = await pasteAsync();
+      field.focus();
+
+      expect([onButton, inOther, await pasteAsync()]).toEqual([[paste, []], [paste, []], [null, ["Paste"]]]);
+    });
+
+    it("goes into its focused web view through the main process, and is refused when that refuses, as while an agent controls the view", async () => {
+      const guest = buttonOf("notes").parentElement?.appendChild(document.createElement("webview"));
+      guest?.setAttribute("tabindex", "0");
+      const into = vi.spyOn(TestBed.inject(WebViewService), "pasteAsync").mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      const answers: unknown[] = [];
+      for (let turn = 0; turn < 2; turn++) {
+        await userEvent.click(buttonOf("notes"));
+        guest?.focus();
+        answers.push(await pasteAsync());
+      }
+
+      expect([answers, into.mock.calls]).toEqual([[[null, []], [paste, []]], [[guest], [guest]]]);
+    });
   });
 
   it("opens a window part's web view through the window's web views, which refuse a pane that isn't open", async () => {

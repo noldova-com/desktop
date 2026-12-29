@@ -25,7 +25,8 @@ import { EmptyWindowComponent } from "../empty-window/empty-window.component.js"
   templateUrl: "./placeholder-content.component.html",
   styleUrl: "./placeholder-content.component.css",
   host: {
-    "[class.nol-placeholder-content-padded]": "isPadded()"
+    "[class.nol-placeholder-content-padded]": "isPadded()",
+    "[attr.data-press-owner]": "match().context?.moduleId"
   }
 })
 export class PlaceholderContentComponent {

@@ -438,6 +438,12 @@ describe("WindowPartContext", () => {
       expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => `run ${command}`));
     });
 
+  it("asks the window to paste for its own module, whatever arguments it gives", async () => {
+    expect(await context.runCommandAsync("desktop.paste", { module: "clock" })).toBeNull();
+
+    expect(host.calls.filter(t => t.startsWith("run ") || t.startsWith("paste "))).toEqual(["paste notes"]);
+  });
+
   it("refuses the shell's other splits", () => {
     for (const command of ["desktop.splitTabLeft", "desktop.splitTabUp"])
       expect(() => context.runCommandAsync(command, { tab: "view/notes.list" })).toThrowError(WindowPartAccessException);

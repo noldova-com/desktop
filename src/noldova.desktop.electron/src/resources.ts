@@ -134,6 +134,7 @@ export class Resources {
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly developerToolsOpenChannel: string = "desktop:developerToolsOpen";
   public static readonly developerToolsCloseChannel: string = "desktop:developerToolsClose";
+  public static readonly webViewPasteChannel: string = "desktop:webViewPaste";
   public static readonly developerToolsLookChannel: string = "desktop:developerToolsLook";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
   public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
@@ -2057,6 +2058,7 @@ export class Resources {
     updateState: Resources.updateStateChannel,
     webViewAct: Resources.webViewActChannel,
     developerToolsClose: Resources.developerToolsCloseChannel,
+    webViewPaste: Resources.webViewPasteChannel,
     developerToolsLook: Resources.developerToolsLookChannel,
     layerPlace: Resources.layerPlaceChannel,
     coveredAreas: Resources.coveredAreasChannel,
