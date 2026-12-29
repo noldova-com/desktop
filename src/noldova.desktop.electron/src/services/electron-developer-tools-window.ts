@@ -7,6 +7,7 @@
  */
 
 import { EventEmitter } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { BaseWindow, BrowserWindow, type Rectangle, type Session, type WebContents, WebContentsView, session } from "electron";
@@ -145,10 +146,15 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   }
 
   public async captureAsync(): Promise<string> {
-    if (this.isEnded)
-      return String.empty;
-    const picture = await this.view.webContents.capturePage();
-    return picture.isEmpty() ? String.empty : picture.toDataURL({ scaleFactor: Math.max(...picture.getScaleFactors()) });
+    for (let turn = 0; turn < Resources.developerToolsPictureTurns && !this.isEnded; turn++) {
+      const { width, height } = this.view.getBounds();
+      const picture = await this.view.webContents.capturePage();
+      const size = picture.getSize();
+      if (!picture.isEmpty() && Math.abs(size.width - width) <= 1 && Math.abs(size.height - height) <= 1)
+        return picture.toDataURL({ scaleFactor: Math.max(...picture.getScaleFactors()) });
+      await delay(Resources.developerToolsPictureWait);
+    }
+    return String.empty;
   }
 
   public setTitle(title: string): void {

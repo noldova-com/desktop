@@ -196,6 +196,15 @@ describe("DockedTools", () => {
     expect(first).toBe(1);
   });
 
+  it("takes the first picture only once the tools have their size there, when something is drawn over them as they come", async () => {
+    add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(false));
+
+    expect(bridge.webViewCalls.map(t => t.split(" ")[0])).toEqual(["place-developer-tools", "capture-developer-tools"]);
+    expect(placed()).toMatch(/ true$/u);
+  });
+
   it("goes away without a picture when there is none", async () => {
     bridge.developerToolsPicture = String.empty;
     open(WebViewToolsDock.Bottom);

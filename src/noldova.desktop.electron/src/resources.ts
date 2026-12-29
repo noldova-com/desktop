@@ -137,6 +137,8 @@ export class Resources {
   public static readonly webViewPasteChannel: string = "desktop:webViewPaste";
   public static readonly developerToolsLookChannel: string = "desktop:developerToolsLook";
   public static readonly developerToolsPlaceChannel: string = "desktop:developerToolsPlace";
+  public static readonly developerToolsPictureTurns: number = 10;
+  public static readonly developerToolsPictureWait: number = 30;
   public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
   public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";

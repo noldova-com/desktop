@@ -35,6 +35,7 @@ export class DockedTools {
   private wanted: DOMRectReadOnly | null = null;
   private isAway: boolean = false;
   private pictured: string | null = null;
+  private placed: string | null = null;
   private hasEnded: boolean = false;
   private turn: Promise<void> = Promise.resolve();
   private isWaiting: boolean = false;
@@ -123,7 +124,7 @@ export class DockedTools {
     this.isWaiting = false;
     const place = this.wanted;
     const isCovered = !Object.isNull(place) && (this.isDragging || this.cover.isCovered(this.area, place));
-    if (isCovered && this.isAway && DockedTools.sizeOf(place) !== this.pictured)
+    if (isCovered && DockedTools.sizeOf(place) !== this.placed)
       await this.tellAsync(place, true);
     if (isCovered && (!this.isAway || DockedTools.sizeOf(place) !== this.pictured))
       await this.showPictureAsync(place);
@@ -159,6 +160,7 @@ export class DockedTools {
     if (text === this.told || this.hasEnded)
       return;
     this.told = text;
+    this.placed = Object.isNull(place) ? null : DockedTools.sizeOf(place);
     await this.bridge.placeDeveloperToolsAsync(this.handle.moduleId, this.handle.id, place, isAway, hasKeyboard);
   }
 
