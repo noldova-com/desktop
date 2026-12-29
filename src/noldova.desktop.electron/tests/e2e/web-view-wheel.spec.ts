@@ -168,8 +168,10 @@ async function expectZoomAsync(mainProcess: MainProcessFixture, zoom: string | R
 }
 
 test.describe("a page that zooms by the wheel", () => {
-  test("zooms in and out with Cmd and a mouse wheel or two fingers on a Mac, over the page and another site's frame, and doesn't scroll meanwhile", async ({ mainProcess, server }) => {
-    test.skip(!ShellKeysFixture.isMac, "Other systems zoom with Ctrl.");
+  const testOnMac = ShellKeysFixture.isMac ? test : test.skip;
+  const testElsewhere = ShellKeysFixture.isMac ? test.skip : test;
+
+  testOnMac("zooms in and out with Cmd and a mouse wheel or two fingers on a Mac, over the page and another site's frame, and doesn't scroll meanwhile", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
     for (const x of [inPage, inFrame]) {
@@ -192,8 +194,7 @@ test.describe("a page that zooms by the wheel", () => {
     await mainProcess.checkpointAsync("web-view-wheel-zoom");
   });
 
-  test("zooms one step for each notch with Cmd and a mouse wheel that turns smoothly and slowly", async ({ mainProcess, server }) => {
-    test.skip(!ShellKeysFixture.isMac, "Other systems zoom with Ctrl.");
+  testOnMac("zooms one step for each notch with Cmd and a mouse wheel that turns smoothly and slowly", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
     await holdAsync(mainProcess, true);
@@ -208,8 +209,7 @@ test.describe("a page that zooms by the wheel", () => {
     await mainProcess.checkpointAsync("web-view-wheel-slow");
   });
 
-  test("leaves a scroll to the page without Cmd, one that began before Cmd, and one the page takes itself", async ({ mainProcess, server }) => {
-    test.skip(!ShellKeysFixture.isMac, "Other systems zoom with Ctrl.");
+  testOnMac("leaves a scroll to the page without Cmd, one that began before Cmd, and one the page takes itself", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
     await scrollAsync(mainProcess, drag, []);
@@ -239,8 +239,7 @@ test.describe("a page that zooms by the wheel", () => {
     await mainProcess.checkpointAsync("web-view-wheel-scroll");
   });
 
-  test("magnifies the page under two fingers that move apart on a Mac, over the page and another site's frame, and back to its normal size", async ({ mainProcess, server }) => {
-    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+  testOnMac("magnifies the page under two fingers that move apart on a Mac, over the page and another site's frame, and back to its normal size", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
     for (const x of [inPage, inFrame]) {
@@ -259,8 +258,7 @@ test.describe("a page that zooms by the wheel", () => {
     expect(await readFramesAsync(mainProcess, "document.documentElement.getAttributeNames().length + document.getAnimations().length"), "the page sees no change").toEqual([0, 0]);
   });
 
-  test("leaves two fingers to a page that takes them and to an agent, and starts each page at its normal size", async ({ mainProcess, server }) => {
-    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+  testOnMac("leaves two fingers to a page that takes them and to an agent, and starts each page at its normal size", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
     await readFramesAsync(mainProcess, "globalThis.isMap = true; globalThis.turns = 0; addEventListener('wheel', () => globalThis.turns += 1)");
@@ -286,8 +284,7 @@ test.describe("a page that zooms by the wheel", () => {
     expect((await readViewAsync(mainProcess)).scale, "an agent's wheel with Ctrl magnifies nothing").toBe(1);
   });
 
-  test("zooms with Cmd, resets with Cmd and 0 and takes a click where an element shows while two fingers have magnified the page", async ({ mainProcess, server }) => {
-    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+  testOnMac("zooms with Cmd, resets with Cmd and 0 and takes a click where an element shows while two fingers have magnified the page", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
     await readFramesAsync(mainProcess, "if (self === top) document.body.insertAdjacentHTML('beforeend', '<button style=\"position:absolute;left:70px;top:1020px;width:40px;height:20px\" onclick=\"globalThis.isPressed = true\">Go</button>')");
 
@@ -315,8 +312,7 @@ test.describe("a page that zooms by the wheel", () => {
     await expect.poll(async () => (await readViewAsync(mainProcess)).scale).toBe(1);
   });
 
-  test("takes a magnified page back to its normal size with a key of the module's own that sets the zoom to 100%", async ({ mainProcess, server }) => {
-    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+  testOnMac("takes a magnified page back to its normal size with a key of the module's own that sets the zoom to 100%", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
     await pinchAsync(mainProcess, 2);
     await expectScaleAsync(mainProcess, 2, "the page is magnified");
@@ -333,8 +329,7 @@ test.describe("a page that zooms by the wheel", () => {
     { way: "going back within the site", script: "history.back()", before: "location.href = '/other'", after: "location.pathname === '/long'", kept: 2 },
     { way: "going back within the page", script: "history.back()", before: "history.pushState(null, '', '/route')", after: "location.pathname === '/long'", kept: 2 }
   ])
-    test(`goes on from the size the engine gives a page after ${way}, for the fingers and for Cmd and 0`, async ({ mainProcess, server }) => {
-      test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+    testOnMac(`goes on from the size the engine gives a page after ${way}, for the fingers and for Cmd and 0`, async ({ mainProcess, server }) => {
       await openAsync(mainProcess, server);
       await pinchAsync(mainProcess, 2);
       await expectScaleAsync(mainProcess, 2, "the page is magnified");
@@ -358,8 +353,7 @@ test.describe("a page that zooms by the wheel", () => {
       await expectScaleAsync(mainProcess, 1, "Cmd and 0 bring it back");
     });
 
-  test("goes on from the size a page has in full screen and after it, for the fingers and for Cmd and 0", async ({ mainProcess, server }) => {
-    test.skip(!ShellKeysFixture.isMac, "Only macOS magnifies.");
+  testOnMac("goes on from the size a page has in full screen and after it, for the fingers and for Cmd and 0", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
     await pinchAsync(mainProcess, 2);
     await expectScaleAsync(mainProcess, 2, "the page is magnified");
@@ -382,8 +376,7 @@ test.describe("a page that zooms by the wheel", () => {
     await expectScaleAsync(mainProcess, 1, "Cmd and 0 bring it back");
   });
 
-  test("zooms with Ctrl and the person's wheel as the engine tells it on Windows and Linux, and not with an agent's", async ({ mainProcess, server }) => {
-    test.skip(ShellKeysFixture.isMac, "A Mac zooms with Cmd.");
+  testElsewhere("zooms with Ctrl and the person's wheel as the engine tells it on Windows and Linux, and not with an agent's", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
     await scrollAsync(mainProcess, [40], ["control"], inPage, true);

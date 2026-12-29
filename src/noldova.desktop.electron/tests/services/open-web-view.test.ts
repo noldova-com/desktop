@@ -5263,6 +5263,30 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(1, 0)
+  @TestData(1.25, 0)
+  @TestData(1.5, 1)
+  public async forgetsAPinchInAFrameWhosePlaceIsStillLookedForWhenItsModuleSetsTheZoomToNormal(factor: number, count: number): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.HISTORY, "darwin").startAsync();
+    await OpenWebViewTests.showFramesAsync(harness);
+    harness.open.useZooms(new WebViewZooms(1.25));
+    harness.open.setZoom(factor);
+    const page = harness.contents.debugger;
+    const place = Promise.withResolvers<object>();
+    page.replies.set("Runtime.callFunctionOn", () => place.promise);
+    page.sent.splice(0);
+    page.receive("Runtime.bindingCalled", { name: "noldovaNoteHistory", executionContextId: 1, payload: JSON.stringify({ turn: -100 * Math.LN2, x: 60, y: 40, isNew: true, isInner: true }) }, "other");
+    await OpenWebViewTests.drainAsync();
+    const isLookedFor = page.sent.some(t => t.method === "Runtime.callFunctionOn");
+
+    harness.open.setZoom(factor);
+    place.resolve({ result: { value: { x: 160, y: 240 } } });
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(`true|${count}`, `${isLookedFor}|${page.sent.filter(t => t.method === "Emulation.setPageScaleFactor").length}`);
+  }
+
+  @TestMethod
   public async opensAPageOfAnotherHostAtItsHostsZoomAndResetsToTheUsual(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const zooms: number[] = [];

@@ -1556,8 +1556,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   public setZoom(factor: number): number {
-    if (this.magnify.scale !== 1 && (factor === 1 || factor === this.zooms.usual))
-      this.magnify.reset(this.guest);
+    if (factor === 1 || factor === this.zooms.usual)
+      this.magnify.end(this.guest);
     return this.changeZoom(factor);
   }
 
