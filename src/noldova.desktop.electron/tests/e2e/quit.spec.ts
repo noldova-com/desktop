@@ -324,8 +324,7 @@ test.describe("quitting while the runtime doesn't answer", () => {
   };
 
   for (const [way, quitFromAsync] of [["system", quitAsync], ["menu", clickMenuQuitAsync], ["Dock", quitFromDockAsync]] as const)
-    test(`says so for a quit from the ${way}, stays open on Cancel, and Quit now ends the app and its runtime`, async ({ mainProcess }) => {
-      test.skip(way === "Dock" && process.platform !== "darwin", "Only macOS has a Dock.");
+    (way === "Dock" && process.platform !== "darwin" ? test.skip : test)(`says so for a quit from the ${way}, stays open on Cancel, and Quit now ends the app and its runtime`, async ({ mainProcess }) => {
       const window = mainProcess.window;
       const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
       expect(MainProcessFixture.isAlive(runtime)).toBe(true);
