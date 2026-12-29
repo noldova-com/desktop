@@ -34,8 +34,20 @@ export class TabSet {
       json.readBoolean(Resources.foldedField), json.readStringArray(Resources.tabsField));
   }
 
+  public get isNamed(): boolean {
+    return !String.isNullOrWhitespace(this.name);
+  }
+
   public get title(): string {
-    return String.isNullOrWhitespace(this.name) ? Resources.formatUnnamedTabSet(this.keys.length) : this.name;
+    return this.isNamed ? this.name : Resources.formatUnnamedTabSet(this.keys.length);
+  }
+
+  public get spokenTitle(): string {
+    return this.isNamed ? Resources.formatTabSet(this.name, this.keys.length) : Resources.formatSpokenUnnamedTabSet(this.keys.length);
+  }
+
+  public get spokenMembership(): string {
+    return this.isNamed ? Resources.formatInTabSet(this.name) : Resources.formatInUnnamedTabSet(this.keys.length);
   }
 
   public has(tab: Tab | null): boolean {

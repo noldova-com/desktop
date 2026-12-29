@@ -827,6 +827,22 @@ describe("The document tabs of a window with browser-style tabs", () => {
     });
 
     for (const choice of ["Top", "Panel"] as const)
+      for (const name of ["", " "])
+        it(`says how many tabs a group named "${name}" holds once, folded and open, on it, on its tabs and to a screen reader, with the tabs ${choice === "Top" ? "on top" : "in the panel"}`, async () => {
+          const groups = await renderGroupAsync(choice);
+          groups.sets().sets.forEach(t => groups.rename(t, name));
+          await settleAsync();
+          const texts = (): readonly unknown[] => [DomFixture.one(head(), ".nol-tab-set-name").textContent, head().querySelector(".nol-tab-set-count"), button().getAttribute("aria-label")];
+          const open = texts();
+          const inside = DomFixture.all(root, `${strip} nol-tab`).map(t => t.getAttribute("aria-description"));
+          button().click();
+          await settleAsync();
+
+          expect([open, texts()]).toEqual(Array.from({ length: 2 }, () => ["2 tabs", null, "Group of 2 tabs"]));
+          expect(inside).toEqual([null, "In a group of 2 tabs", "In a group of 2 tabs", null]);
+        });
+
+    for (const choice of ["Top", "Panel"] as const)
       it(`folds a group with a click on its name, showing how many tabs it holds, and opens it with another, with the tabs ${choice === "Top" ? "on top" : "in the panel"}`, async () => {
         await renderGroupAsync(choice);
         button().click();
@@ -997,16 +1013,18 @@ describe("The document tabs of a window with browser-style tabs", () => {
       expect([onName, after, document.activeElement === button()]).toEqual([true, note("note 1"), true]);
     });
 
-    it("lists the tabs under their groups in Show all tabs", async () => {
-      await renderGroupAsync("Top", 40);
+    it.each([["Trip", "Trip", "In the group Trip"], ["", "2 tabs", "In a group of 2 tabs"]])("lists the tabs under their groups in Show all tabs, with a group named \"%s\"", async (name, title, membership) => {
+      const groups = await renderGroupAsync("Top", 40);
+      groups.sets().sets.forEach(t => groups.rename(t, name));
+      await settleAsync();
       DomFixture.one(root, ".nol-tab-group-overflow").click();
       await settleAsync();
       const menu = DomFixture.present(document.querySelector<HTMLElement>(".nol-tab-group-overflow-menu"));
       const titles = DomFixture.all(menu, ".nol-tab-group-overflow-set");
       const inside = DomFixture.all(menu, ".nol-tab-group-overflow-in-set");
 
-      expect(titles.map(t => t.textContent.trim())).toEqual(["Trip"]);
-      expect(inside.map(t => [t.dataset["tab"], t.getAttribute("aria-description")])).toEqual(["note 1", "note 2"].map(t => [note(t).key, "In the group Trip"]));
+      expect(titles.map(t => t.textContent.trim())).toEqual([title]);
+      expect(inside.map(t => [t.dataset["tab"], t.getAttribute("aria-description")])).toEqual(["note 1", "note 2"].map(t => [note(t).key, membership]));
       expect(titles[0]?.nextElementSibling).toBe(inside[0]);
     });
 

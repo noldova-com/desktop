@@ -27,6 +27,14 @@ describe("TabSet", () => {
     expect([set.title, set.renamed(" ").title, set.renamed("").withKeys([plan.key, todo.key]).title]).toEqual(["Trip", "1 tab", "2 tabs"]);
   });
 
+  it("says to a screen reader its name and how many tabs it holds, or that number once without a name", () => {
+    const [unnamed, blank] = [set.renamed(""), set.renamed(" ").withKeys([plan.key, todo.key])];
+
+    expect([set, unnamed, blank].map(t => [t.isNamed, t.spokenTitle, t.spokenMembership])).toEqual([
+      [true, "Group Trip, 1 tab", "In the group Trip"], [false, "Group of 1 tab", "In a group of 1 tab"], [false, "Group of 2 tabs", "In a group of 2 tabs"]
+    ]);
+  });
+
   it("changes one thing at a time and stays itself while its tabs are the same", () => {
     expect([set.renamed("Home").name, set.colored(TabSetColor.Red).color, set.folded(true).isFolded]).toEqual(["Home", TabSetColor.Red, true]);
     expect(set.withKeys([plan.key])).toBe(set);

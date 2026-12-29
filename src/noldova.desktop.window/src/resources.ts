@@ -1910,8 +1910,16 @@ export class Resources {
     return `Group ${title}, ${Resources.formatUnnamedTabSet(count)}`;
   }
 
+  public static formatSpokenUnnamedTabSet(count: number): string {
+    return `Group of ${Resources.formatUnnamedTabSet(count)}`;
+  }
+
   public static formatInTabSet(title: string): string {
     return `In the group ${title}`;
+  }
+
+  public static formatInUnnamedTabSet(count: number): string {
+    return `In a group of ${Resources.formatUnnamedTabSet(count)}`;
   }
 
   public static formatCloseTabSet(count: number, kept: number): string {
