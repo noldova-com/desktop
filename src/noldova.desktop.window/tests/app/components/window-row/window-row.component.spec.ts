@@ -551,6 +551,27 @@ describe("WindowRowComponent", () => {
     release();
   });
 
+  it("asks once more for a title-bar icon that wasn't served, and not again when it fails again", async () => {
+    PreloadBridgeFixture.install();
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, icon: "data:image/png;base64,AAAA" } }] });
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    const icon = DomFixture.one(DomFixture.host(fixture), ".nol-window-row-identity-icon");
+    const asked: MutationRecord[] = [];
+    const observer = new MutationObserver(t => asked.push(...t));
+    observer.observe(icon, { attributeFilter: ["src"] });
+    const failed = vi.fn();
+    icon.addEventListener("error", failed);
+
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(2));
+    await settle(fixture);
+
+    observer.disconnect();
+
+    expect(asked).toHaveLength(1);
+    expect(failed).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps the window opaque when the system can't draw it translucent, though a part asks", async () => {
     const bridge = PreloadBridgeFixture.install();
     bridge.canBeTranslucent = false;

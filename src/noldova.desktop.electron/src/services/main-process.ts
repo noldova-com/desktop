@@ -838,7 +838,6 @@ export class MainProcess {
       open.settleWithin(Resources.connectingShowLimit);
     else
       open.settle();
-    open.watchPageFiles();
     open.showUnpaintedWithin(Resources.paintShowLimit);
     void this.placement.prepareAsync(open);
     return open;

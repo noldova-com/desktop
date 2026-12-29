@@ -49,47 +49,59 @@ test("a window whose page loaded without its app, since one of its files wasn't 
   await mainProcess.checkpointAsync("blank-window-loaded-again");
 });
 
-for (const [name, end] of [["style sheet", ".css"], ["font", ".woff2"]] as const)
-  test(`of two windows that load together, only the one whose ${name} wasn't served loads its page again, by itself and at once`, async ({ mainProcess }) => {
+for (const [name, pattern] of [["style sheet", "\\.css$"], ["font", "\\.woff2$"], ["title-bar icon", "^/title-bar/"]] as const)
+  test(`a window whose ${name} wasn't served asks for it once more and is whole, without loading its page again`, async ({ mainProcess }) => {
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-    await mainProcess.application.evaluate(({ BrowserWindow, net }, [root, suffix]) => {
+    await mainProcess.application.evaluate(({ BrowserWindow, net }, [root, source]) => {
       const protocol = BrowserWindow.getAllWindows()[0]?.webContents.session.protocol;
       if (protocol === undefined)
         throw new Error("No window is open, so its page's files can't be refused.");
-      const both = Promise.withResolvers<void>();
-      let lost: string | null = null;
+      const lost = new RegExp(source, "u");
+      const failing = Promise.withResolvers<void>();
+      const asked: string[] = [];
+      Object.assign(globalThis, { askedPageFiles: asked, failPageFile: failing.resolve });
       protocol.unhandle("desktop-window");
       protocol.handle("desktop-window", async request => {
         const { pathname } = new URL(request.url);
-        if (lost === null && pathname.endsWith(suffix)) {
-          lost = pathname;
-          await both.promise;
+        if (lost.test(pathname))
+          asked.push(pathname);
+        if (asked.length === 1 && asked[0] === pathname) {
+          if (!pathname.endsWith(".css"))
+            await failing.promise;
           return new Response(null, { status: 404 });
         }
-        if (pathname === lost)
-          both.resolve();
         return net.fetch(`${root}${pathname}`, { bypassCustomProtocolHandlers: true });
       });
-    }, [pathToFileURL(path.resolve("_build", "window", "browser")).href, end] as const);
+    }, [pathToFileURL(path.resolve("_build", "window", "browser")).href, pattern] as const);
 
+    const opened = mainProcess.application.waitForEvent("window");
     await window.keyboard.press("ControlOrMeta+Shift+N");
-    await window.keyboard.press("ControlOrMeta+Shift+N");
-    await expect.poll(() => mainProcess.application.windows().length).toBe(3);
-    const listLoads = async (): Promise<readonly string[]> => await Promise.all(mainProcess.application.windows().map(t => t.evaluate(() =>
-      performance.getEntriesByType("navigation").map(u => u instanceof PerformanceNavigationTiming ? u.type : "").join()).catch(() => "")));
+    const second = await opened;
+    await expect(second.locator("nol-window nol-status-bar")).toBeVisible();
+    await second.evaluate(() => {
+      const draft = document.body.appendChild(document.createElement("input"));
+      draft.id = "typed-draft";
+      draft.value = "A draft nobody stored";
+    });
+    const listAskedAsync = async (): Promise<readonly string[]> => await mainProcess.application.evaluate(() => Reflect.get(globalThis, "askedPageFiles") as string[]);
+    await expect.poll(async () => (await listAskedAsync()).length).toBeGreaterThan(0);
+    await mainProcess.application.evaluate(() => void Reflect.get(globalThis, "failPageFile")());
 
-    await expect.poll(async () => (await listLoads()).toSorted()).toEqual(["navigate", "navigate", "reload"]);
-    for (const page of mainProcess.application.windows()) {
-      await expect(page.locator("nol-window nol-status-bar")).toBeVisible();
-      expect(await page.evaluate(() => [[...document.querySelectorAll<HTMLLinkElement>("link[rel~=stylesheet]")].map(t => (t.sheet?.cssRules.length ?? 0) > 0), [...document.fonts].some(t => t.status === "error")])).toEqual([[true], false]);
-    }
-    expect((await listLoads()).toSorted()).toEqual(["navigate", "navigate", "reload"]);
-    const lines: string[] = [];
-    await expect.poll(() => {
-      lines.push(...mainProcess.acceptFailures(/The window's page loaded without one of its files, so the window loads it again/));
-      return lines.length;
-    }).toBe(1);
+    await expect.poll(async () => (await listAskedAsync()).filter((t, _, all) => t === all[0]).length).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => second.evaluate(() => {
+      const icon = document.querySelector<HTMLImageElement>(".nol-window-row-identity-icon");
+      return [
+        [...document.querySelectorAll<HTMLLinkElement>("link[rel~=stylesheet]")].map(t => (t.sheet?.cssRules.length ?? 0) > 0),
+        [...document.fonts].some(t => t.status === "error"),
+        document.fonts.check("16px 'Material Symbols Rounded'"),
+        icon?.complete === true && icon.naturalWidth > 0
+      ];
+    })).toEqual([[true], false, true, true]);
+    expect(await second.evaluate(() => [
+      document.querySelector<HTMLInputElement>("#typed-draft")?.value,
+      performance.getEntriesByType("navigation").map(t => t instanceof PerformanceNavigationTiming ? t.type : "").join()
+    ])).toEqual(["A draft nobody stored", "navigate"]);
     expect(mainProcess.acceptFailures(/Failed to load resource/).length).toBeLessThanOrEqual(1);
-    await mainProcess.checkpointAsync(`${name.replace(" ", "-")}-lost-window-loaded-again`);
+    await mainProcess.checkpointAsync(`${name.replaceAll(" ", "-")}-lost-window-whole`);
   });

@@ -11628,21 +11628,6 @@ export declare class OpenWindow implements IQuitPrompt {
   public settle(): void;
 
   /**
-   * Loads the window's page again, once, when its first load ends without the page itself, a style sheet or a font, and
-   * the log says so. The page itself is asked, so a file another window lost doesn't count.
-   *
-   * @example
-   * ```ts
-   * import type { OpenWindow } from "@noldova/desktop.electron";
-   *
-   * export function watch(open: OpenWindow): void {
-   *   open.watchPageFiles();
-   * }
-   * ```
-   */
-  public watchPageFiles(): void;
-
-  /**
    * Shows the window after a limit even when its page has not painted by then, settling its startup, and records why:
    * the page is still loading, has crashed, or loaded without reporting its paint. A page that loads but whose app
    * never starts, so the window would stay blank, is loaded again, once, and the log says so; a page still loading at the

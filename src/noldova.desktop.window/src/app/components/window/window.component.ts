@@ -21,6 +21,7 @@ import { BuildTokens } from "../../models/build-tokens.js";
 import { ClosingService } from "../../services/closing.service.js";
 import { DialogCoverService } from "../../services/dialog-cover.service.js";
 import { FontWarmUpService } from "../../services/font-warm-up.service.js";
+import { LostFontService } from "../../services/lost-font.service.js";
 import { OverlayLayerService } from "../../services/overlay-layer.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { LinkService } from "../../services/link.service.js";
@@ -87,6 +88,7 @@ export class WindowComponent {
     destroyed.onDestroy(inject(QuitService).listen());
     destroyed.onDestroy(inject(UpdateFailureService).listen());
     destroyed.onDestroy(inject(LinkService).listen());
+    destroyed.onDestroy(inject(LostFontService).listen());
     destroyed.onDestroy(inject(FontWarmUpService).listen());
     const opened = inject(Dialog).afterOpened.subscribe(() => {
       this.openedFocus = this.reconnectingButtons.find(t => t === document.activeElement) ?? null;

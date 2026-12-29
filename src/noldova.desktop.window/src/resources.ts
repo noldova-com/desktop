@@ -130,6 +130,11 @@ export class Resources {
   public static readonly transitionEndEvent: "transitionend" = "transitionend";
   public static readonly fontsLoadedEvent: "loadingdone" = "loadingdone";
   public static readonly loadedFontStatus: FontFaceLoadStatus = "loaded";
+  public static readonly fontsFailedEvent: "loadingerror" = "loadingerror";
+  public static readonly failedFontStatus: FontFaceLoadStatus = "error";
+  public static readonly quotePattern: RegExp = /["']/g;
+  public static readonly pageSheetSelector: string = "link[rel=stylesheet]:not([disabled])";
+  public static readonly fileEndEvents: readonly string[] = ["load", "error"];
   public static readonly fontFieldSeparator: string = "|";
   public static readonly layerAddress: string = "about:blank";
   public static readonly menuLayer: string = "desktop-menus";

@@ -116,6 +116,7 @@ export class WindowRowComponent {
   private closing: readonly HTMLElement[] = [];
   private returnFocus: HTMLElement | null = null;
   private isAltAlone: boolean = false;
+  private isIconAskedAgain: boolean = false;
   private heldRowWidth: number = 0;
   private wasMenuOpen: boolean = false;
   private readonly keyArriving: () => void = () => {
@@ -292,6 +293,14 @@ export class WindowRowComponent {
 
   protected withKey(command: string, label: string): string {
     return Resources.formatWithKey(label, this.commands.keyLabel(command));
+  }
+
+  protected askForIconAgain(icon: HTMLImageElement): void {
+    if (this.isIconAskedAgain)
+      return;
+    this.isIconAskedAgain = true;
+    const address = icon.src;
+    icon.src = address;
   }
 
   protected openSearch(): void {
