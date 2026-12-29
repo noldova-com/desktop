@@ -113,6 +113,7 @@ import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
 import { TabLabelService } from "./tab-label.service.js";
+import { TabMoveService } from "./tab-move.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
 import { TabSetService } from "./tab-set.service.js";
 import { TimeFormatService } from "./time-format.service.js";
@@ -135,6 +136,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly liveViews: LiveViewService = inject(LiveViewService);
   private readonly opener: DocumentOpenerService = inject(DocumentOpenerService);
   private readonly tabSets: TabSetService = inject(TabSetService);
+  private readonly tabMoves: TabMoveService = inject(TabMoveService);
   private readonly documentInstances: DocumentInstancesService = inject(DocumentInstancesService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
@@ -418,6 +420,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
     return this.documentInstances.onClosed(name, listener);
+  }
+
+  public onDocumentLeaving(document: string, listener: (instance: string) => Promise<void>): () => void {
+    return this.tabMoves.onLeaving(document, listener);
   }
 
   public onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void {

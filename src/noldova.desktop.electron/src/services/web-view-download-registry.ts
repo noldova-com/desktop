@@ -164,6 +164,10 @@ export class WebViewDownloadRegistry {
     }
   }
 
+  public hasActive(windowId: number): boolean {
+    return [...this.entries.values()].some(t => t.windowId === windowId && t.download.isActive);
+  }
+
   public isWaiting(view: string): boolean {
     return this.waitingOf(view).length > 0;
   }

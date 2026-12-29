@@ -86,6 +86,14 @@ export interface IPreloadBridge {
   readInFront(): Promise<unknown>;
   onInFront(listener: (isInFront: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
+  readOtherWindows(): Promise<unknown>;
+  onOtherWindows(listener: (windows: unknown) => void): () => void;
+  moveWindow(x: number, y: number): Promise<boolean>;
+  dragTabs(point: unknown): Promise<boolean>;
+  moveTabs(move: unknown): Promise<boolean>;
+  onTabsOver(listener: (point: unknown) => void): () => void;
+  onTabsArrived(listener: (arrival: unknown) => void): () => void;
+  answerTabsArrived(id: string, isTaken: boolean): Promise<boolean>;
   takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
   openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, history: JsonObject,
@@ -115,6 +123,8 @@ export interface IPreloadBridge {
   closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
   checkWebViewPage(moduleId: string, view: string, isLast: boolean): Promise<unknown>;
   sleepWebView(moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown>;
+  readWebViewMoveRisk(moduleId: string, view: string): Promise<unknown>;
+  hasActiveDownloads(): Promise<boolean>;
   keepWebViewPanes(panes: readonly JsonObject[]): void;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;

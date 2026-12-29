@@ -136,6 +136,26 @@ export class WebViewSessionStore {
     this.dropWhere(t => t.startsWith(prefix) && !kept.has(WebViewSessionKey.paneOf(t)));
   }
 
+  public movePanesAsync(from: string, to: string, panes: readonly WebViewPane[]): Promise<boolean> {
+    const window = WebViewSessionKey.formatWindow(to);
+    const open = this.open.get(window);
+    if (!Object.isUndefined(open) && !Object.isNull(open))
+      this.open.set(window, new Set([...open, ...panes.map(t => WebViewSessionKey.formatPane(to, t))]));
+    return this.run(Resources.webViewSessionsFolder, async () => {
+      for (const pane of panes) {
+        const left = WebViewSessionKey.formatPane(from, pane);
+        const taken = WebViewSessionKey.formatPane(to, pane);
+        const placeOf = (file: string): string => join(dirname(file), `${taken}${basename(file).slice(left.length)}`);
+        for (const [file, session] of [...this.asleep].filter(([t]) => basename(t).startsWith(left))) {
+          this.asleep.delete(file);
+          this.asleep.set(placeOf(file), session);
+        }
+        for (const file of await this.listAsync(t => t.startsWith(left)))
+          await rename(file, placeOf(file));
+      }
+    });
+  }
+
   public settle(then: () => void): void {
     if (this.pending === 0)
       then();

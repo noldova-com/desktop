@@ -71,6 +71,14 @@ export interface IPreloadChannels {
   readonly browserDefaults: string;
   readonly chooseBrowserFile: string;
   readonly takeBrowserLinks: string;
+  readonly readOtherWindows: string;
+  readonly otherWindows: string;
+  readonly moveWindow: string;
+  readonly dragTabs: string;
+  readonly moveTabs: string;
+  readonly tabsOver: string;
+  readonly tabsArrived: string;
+  readonly tabsArrivedAnswer: string;
   readonly takeCommand: string;
   readonly takeOpenPath: string;
   readonly trayAvailable: string;
@@ -118,6 +126,8 @@ export interface IPreloadChannels {
   readonly webViewShortcutAnswer: string;
   readonly webViewShortcuts: string;
   readonly webViewSleep: string;
+  readonly webViewMoveRisk: string;
+  readonly activeDownloads: string;
   readonly webViewZoom: string;
   readonly windowAction: string;
   readonly windowError: string;

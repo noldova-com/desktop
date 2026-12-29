@@ -67,7 +67,14 @@ export class LayoutKeeper {
     const value = LayoutKeeper.readLayout(layout);
     if (Object.isUndefined(value))
       return Promise.resolve(RuntimeRequests.fail(FailureCode.InvalidMessage, Resources.layoutNotObject));
-    const window = open.key;
+    return this.write(open.key, value);
+  }
+
+  public async seedAsync(window: string, layout: JsonObject): Promise<boolean> {
+    return Object.hasOwn(await this.write(window, layout), Resources.payloadField);
+  }
+
+  private write(window: string, value: JsonObject): Promise<JsonObject> {
     this.noteDocuments(window, value);
     const write = this.afterWrites(window).then(() => this.keepAsync(window, value));
     this.written.set(window, write.then(() => undefined, (error: unknown) => {

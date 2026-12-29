@@ -43,8 +43,8 @@ export class PreloadTests {
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "canShowClear", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
-      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
-      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveRisk", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -330,6 +330,11 @@ export class PreloadTests {
       PreloadTests.invoke(api["browserDefaults"], "browser", false),
       PreloadTests.invoke(api["chooseBrowserFile"], "browser", "3"),
       PreloadTests.invoke(api["takeBrowserLinks"], "browser"),
+      PreloadTests.invoke(api["readOtherWindows"]),
+      PreloadTests.invoke(api["moveWindow"], 1, 2),
+      PreloadTests.invoke(api["dragTabs"], null),
+      PreloadTests.invoke(api["moveTabs"], { x: 1 }),
+      PreloadTests.invoke(api["answerTabsArrived"], "1", true),
       PreloadTests.invoke(api["takeCommand"]),
       PreloadTests.invoke(api["takeOpenPath"], true),
       PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "rules", "tab-1", true),
@@ -344,6 +349,8 @@ export class PreloadTests {
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
       PreloadTests.invoke(api["checkWebViewPage"], "browser", "1", true),
       PreloadTests.invoke(api["sleepWebView"], "browser", "1", true),
+      PreloadTests.invoke(api["readWebViewMoveRisk"], "browser", "1"),
+      PreloadTests.invoke(api["hasActiveDownloads"]),
       PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true, true, true, true, null, "1"),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
       PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", 3, "ReplaceMisspelling", "world"),
@@ -398,6 +405,11 @@ export class PreloadTests {
       ["desktop:browserDefaults", "browser", false],
       ["desktop:chooseBrowserFile", "browser", "3"],
       ["desktop:takeBrowserLinks", "browser"],
+      ["desktop:readOtherWindows"],
+      ["desktop:moveWindow", 1, 2],
+      ["desktop:dragTabs", null],
+      ["desktop:moveTabs", { x: 1 }],
+      ["desktop:tabsArrivedAnswer", "1", true],
       ["desktop:takeCommand"],
       ["desktop:takeOpenPath", true],
       ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "rules", "tab-1", true],
@@ -412,6 +424,8 @@ export class PreloadTests {
       ["desktop:webViewAttach", "browser", "1", 7],
       ["desktop:webViewPageCheck", "browser", "1", true],
       ["desktop:webViewSleep", "browser", "1", true],
+      ["desktop:webViewMoveRisk", "browser", "1"],
+      ["desktop:activeDownloads"],
       ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true, true, true, true, null, "1"],
       ["desktop:webViewAct", "browser", "1", "back"],
       ["desktop:webViewMenuAct", "browser", "1", 3, "ReplaceMisspelling", "world"],
@@ -499,6 +513,9 @@ export class PreloadTests {
   @TestData("onWebViewInput", "desktop:webViewInput", 1)
   @TestData("onCoveredAreas", "desktop:coveredAreas", 1)
   @TestData("onHistoryPress", "desktop:historyPress", 1)
+  @TestData("onOtherWindows", "desktop:otherWindows", 1)
+  @TestData("onTabsOver", "desktop:tabsOver", 1)
+  @TestData("onTabsArrived", "desktop:tabsArrived", 1)
   public passesEachEventToItsListenerUntilTheListenerIsRemoved(member: string, channel: string, valueCount: number): void {
     const electron = FakePreloadElectron.load();
     const heard: unknown[][] = [];

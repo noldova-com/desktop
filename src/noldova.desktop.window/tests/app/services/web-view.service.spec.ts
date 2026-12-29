@@ -1232,6 +1232,23 @@ describe("WebViewService", () => {
     expect(heard).toHaveLength(4);
   });
 
+  it("finds what a tab's views would lose in a move, and keeps their sessions while the tab leaves the window", async () => {
+    const [first, second] = [await openAsync(), await openAsync()];
+    const safe = await service.findMoveRiskAsync(plan);
+    bridge.moveRisk = "TypedText";
+    const risks = [safe, await service.findMoveRiskAsync(plan), await service.findMoveRiskAsync(todo)];
+    bridge.webViewCalls.length = 0;
+    service.setLeaving(plan, true);
+    first.close();
+    service.setLeaving(plan, false);
+    service.withdrawOf(todo);
+    service.withdrawOf(plan);
+    (await openAsync()).close();
+
+    expect(risks).toEqual([null, "TypedText", null]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("close"))).toEqual([`close notes ${first.id} keeping its session`, `close notes ${second.id} keeping its session`, expect.stringMatching(/^close notes \S+$/)]);
+  });
+
   it("keeps a view's session when its part lets go of it", async () => {
     const handle = await openAsync();
 

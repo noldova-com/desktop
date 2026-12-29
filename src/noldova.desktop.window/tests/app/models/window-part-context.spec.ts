@@ -1064,6 +1064,24 @@ describe("WindowPartContext", () => {
     expect([host.groupListeners.size, host.calls.filter(t => t.startsWith("open group "))]).toEqual([0, ["open group notes.note Trip Blue 1 2"]]);
   });
 
+  it("lets go of its own document's tabs for another window until it stops or is withdrawn, and refuses another module's or an undeclared document", async () => {
+    const left: string[] = [];
+    const leaveAsync = (instance: string): Promise<void> => {
+      left.push(instance);
+      return Promise.resolve();
+    };
+    const stop = context.onDocumentLeaving("notes.note", leaveAsync);
+    await host.leavingListeners.get("notes.note")?.("1");
+    stop();
+    const stopped = host.leavingListeners.size;
+    context.onDocumentLeaving("notes.note", leaveAsync);
+    ["clock.alarm", "notes.draft"].forEach(t => expect(() => context.onDocumentLeaving(t, leaveAsync)).toThrowError(WindowPartAccessException));
+    context.withdraw();
+    context.onDocumentLeaving("notes.note", leaveAsync)();
+
+    expect([left, stopped, host.leavingListeners.size]).toEqual([["1"], 0, 0]);
+  });
+
   it("registers one close check for each of its own documents, logs one that throws as keeping the tab open, and withdraws it when it stops or is withdrawn", async () => {
     const asked: string[] = [];
     const withdraw = context.registerCloseCheck("notes.note", t => {

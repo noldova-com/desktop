@@ -23,7 +23,7 @@ export class FakeFormPage {
       const frame = this.frames[Number(Reflect.get(params, "contextId"))];
       this.onRead();
       await frame?.answer;
-      return frame === undefined || frame.state === null ? { exceptionDetails: {}, result: { type: "object" } } : { result: { value: { script: frame.script, state: frame.state, isUnsent: frame.isUnsent } } };
+      return frame === undefined || frame.state === null ? { exceptionDetails: {}, result: { type: "object" } } : { result: { value: { script: frame.script, state: frame.state, isUnsent: frame.isUnsent, isLost: frame.isLost } } };
     });
     this.count();
   }

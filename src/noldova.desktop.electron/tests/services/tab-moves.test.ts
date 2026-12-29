@@ -1,0 +1,286 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { mock } from "node:test";
+
+import "@noldova/context.core";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+
+import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
+import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
+import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
+import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
+import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
+import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
+import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
+import { PreloadArgumentFixture } from "../fixtures/preload-argument.fixture.js";
+
+class MovesHarness {
+  public readonly connection: FakeRuntimeConnection = new FakeRuntimeConnection();
+  public readonly process: FakeMainProcessEnvironment = new FakeMainProcessEnvironment("linux");
+  public readonly electron: FakeElectron = new FakeElectron();
+
+  public get source(): FakeMainProcessWindow {
+    return MainProcessStartFixture.firstWindow(this.electron);
+  }
+
+  public get target(): FakeMainProcessWindow {
+    const target = this.electron.windows[1];
+    Assert.isDefined(target);
+    return target;
+  }
+
+  public async startAsync(isManyWindows: boolean = true): Promise<this> {
+    await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(this.connection), this.electron, new FakeDeviceIdentity(), this.process, undefined, undefined, null, isManyWindows);
+    this.source.bounds = { x: 0, y: 0, width: 800, height: 600 };
+    await MainProcessStartFixture.showAsync(this.electron, "linux", this.source);
+    return this;
+  }
+
+  public async startTwoAsync(): Promise<this> {
+    await this.startAsync();
+    await this.invokeAsync(this.source, "windowAction", "NewWindow");
+    await Condition.waitAsync(() => this.electron.windows.length === 2);
+    this.target.bounds = { x: 1000, y: 100, width: 800, height: 600 };
+    await MainProcessStartFixture.showAsync(this.electron, "linux", this.target);
+    return this;
+  }
+
+  public async invokeAsync(window: FakeMainProcessWindow, channel: string, ...values: unknown[]): Promise<unknown> {
+    return await this.electron.ipcMain.invoke(`desktop:${channel}`, MainProcessStartFixture.trustedEvent("linux", window.webContents.id), ...values);
+  }
+
+  public async answerAsync(isTaken: boolean): Promise<JsonObject> {
+    await Condition.waitAsync(() => MovesHarness.sent(this.target, "tabsArrived").length > 0);
+    const arrival = JsonReader.fromValue(MovesHarness.sent(this.target, "tabsArrived").at(-1));
+    const id = arrival.readString("id");
+    Assert.isFalse(await this.invokeAsync(this.source, "tabsArrivedAnswer", id, isTaken) === true);
+    Assert.isTrue(await this.invokeAsync(this.target, "tabsArrivedAnswer", id, isTaken) === true);
+    return JsonReader.fromValue(Object.fromEntries(Object.entries(arrival.toJson()).filter(([name]) => name !== "id"))).toJson();
+  }
+
+  public static keyOf(window: FakeMainProcessWindow): string {
+    return PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments).readString("windowKey");
+  }
+
+  public static sent(window: FakeMainProcessWindow, channel: string): unknown[] {
+    return window.webContents.sent.filter(t => t[0] === `desktop:${channel}`).map(t => t[1]);
+  }
+
+  public static move(x: number, y: number, values: JsonObject = {}): JsonObject {
+    return { x, y, tabs: [{ name: "browser.page", instance: "4" }], set: null, isNewWindow: false, window: null, layout: { version: 3 }, ...values };
+  }
+}
+
+@TestClass
+export class TabMovesTests {
+  @TestMethod
+  public async tellsEachWindowWhichOthersAreOpenAndWhenTheirTitlesChangeOrOneCloses(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const { source, target } = harness;
+    const [first, second] = [MovesHarness.keyOf(source), MovesHarness.keyOf(target)];
+
+    target.setPageTitle("Trains");
+    await Condition.waitAsync(() => JSON.stringify(MovesHarness.sent(source, "otherWindows").at(-1)) === JSON.stringify([{ key: second, title: "Trains" }]));
+    const read = [await harness.invokeAsync(source, "readOtherWindows"), await harness.invokeAsync(target, "readOtherWindows")];
+    target.destroy();
+
+    Assert.areEqual(JSON.stringify([[{ key: second, title: "Trains" }], [{ key: first, title: source.title }]]), JSON.stringify(read));
+    Assert.areEqual("[]", JSON.stringify(MovesHarness.sent(source, "otherWindows").at(-1)));
+  }
+
+  @TestMethod
+  public async tellsTheWindowUnderThePointerWhereTheTabsAreAndThatTheyLeftIt(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const { source, target } = harness;
+    const answers: unknown[] = [];
+    const dragAsync = async (point: unknown): Promise<void> => void answers.push(await harness.invokeAsync(source, "dragTabs", point));
+
+    await dragAsync({ x: 1100, y: 130 });
+    await dragAsync({ x: 1200, y: 140 });
+    await dragAsync({ x: 900, y: 140 });
+    await dragAsync({ x: 1100, y: 130 });
+    await dragAsync({ x: 200, y: 140 });
+    await dragAsync({ x: 1100, y: 130 });
+    await dragAsync(null);
+
+    Assert.areEqual("true,true,false,true,false,true,false", answers.join(","));
+    Assert.areEqual(JSON.stringify([{ x: 100, y: 30 }, { x: 200, y: 40 }, null, { x: 100, y: 30 }, null, { x: 100, y: 30 }, null]), JSON.stringify(MovesHarness.sent(target, "tabsOver")));
+    Assert.areEqual(0, MovesHarness.sent(source, "tabsOver").length);
+  }
+
+  @TestMethod
+  @TestData("minimized")
+  @TestData("hidden")
+  @TestData("covered by its own window")
+  @TestData("under Wayland")
+  public async findsNoWindowThatThePersonCannotDropOn(way: string): Promise<void> {
+    const harness = new MovesHarness();
+    if (way === "under Wayland")
+      harness.electron.app.switches.set("ozone-platform", "wayland");
+    const { source, target } = await harness.startTwoAsync();
+    if (way === "minimized")
+      target.isMinimizedNow = true;
+    else if (way === "hidden")
+      target.isShown = false;
+    else if (way === "covered by its own window") {
+      source.bounds = { x: 900, y: 0, width: 800, height: 600 };
+      source.gainFocus();
+    }
+
+    const isOver = await harness.invokeAsync(source, "dragTabs", { x: 1100, y: 130 });
+
+    Assert.areEqual(false, isOver);
+    Assert.areEqual(0, MovesHarness.sent(target, "tabsOver").length);
+  }
+
+  @TestMethod
+  public async handsTheTabsToTheWindowUnderThePointerAndBringsItForwardOnceItTookThem(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const { source, target } = harness;
+    const set = { id: "s1", name: "Trip", color: "Blue" };
+
+    const moving = harness.invokeAsync(source, "moveTabs", MovesHarness.move(1100, 130, { set }));
+    const arrival = await harness.answerAsync(true);
+    const isMoved = await moving;
+    const isLate = await harness.invokeAsync(target, "tabsArrivedAnswer", "gone", true);
+
+    Assert.areEqual("true,false", [isMoved, isLate].join(","));
+    Assert.areEqual(JSON.stringify({ tabs: [{ name: "browser.page", instance: "4" }], set, point: { x: 100, y: 30 } }), JSON.stringify(arrival));
+    Assert.isTrue(target.calls.includes("focus"));
+    Assert.areEqual(2, harness.electron.windows.length);
+  }
+
+  @TestMethod
+  public async handsTheTabsToTheWindowThePersonChoseButToNoneThatIsGoneOrTheirOwn(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const { source, target } = harness;
+
+    const moving = harness.invokeAsync(source, "moveTabs", MovesHarness.move(0, 0, { window: MovesHarness.keyOf(target) }));
+    const arrival = await harness.answerAsync(true);
+    const answers = [await moving];
+    for (const window of [MovesHarness.keyOf(source), "window-gone"])
+      answers.push(await harness.invokeAsync(source, "moveTabs", MovesHarness.move(1100, 130, { window })));
+
+    Assert.areEqual("true,false,false", answers.join(","));
+    Assert.areEqual("null", JSON.stringify(arrival["point"]));
+    Assert.areEqual(1, MovesHarness.sent(target, "tabsArrived").length);
+  }
+
+  @TestMethod
+  public async leavesTheTabsWhereTheyAreWhenTheOtherWindowRefusesThem(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+
+    const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
+    await harness.answerAsync(false);
+
+    Assert.areEqual(false, await moving);
+    Assert.isFalse(harness.target.calls.includes("focus"));
+  }
+
+  @TestMethod
+  public async leavesTheTabsWhereTheyAreWhenTheOtherWindowNeverAnswers(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
+      await Condition.waitAsync(() => MovesHarness.sent(harness.target, "tabsArrived").length === 1);
+      mock.timers.tick(5_000);
+
+      Assert.areEqual(false, await moving);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData(900, 300, false, "780 280 800 600")
+  @TestData(1100, 130, true, "980 110 800 600")
+  @TestData(1900, 1030, true, "1120 440 800 600")
+  @TestData(30, 5, true, "0 0 800 600")
+  @TestData(5000, 300, true, "1120 280 800 600")
+  public async opensANewWindowWithTheTabsUnderThePointerWhereNoWindowTakesThemOrThePersonAsksForOne(x: number, y: number, isNewWindow: boolean, expected: string): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+
+    const isMoved = await harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(x, y, { isNewWindow }));
+    await Condition.waitAsync(() => harness.electron.windows.length === 3);
+    const opened = harness.electron.windows[2];
+    Assert.isDefined(opened);
+    await MainProcessStartFixture.showAsync(harness.electron, "linux", opened);
+
+    Assert.areEqual(true, isMoved);
+    Assert.areEqual(expected, [opened.bounds.x, opened.bounds.y, opened.bounds.width, opened.bounds.height].join(" "));
+    Assert.areEqual(JSON.stringify({ version: 3 }), JSON.stringify(harness.connection.states.get(`writeWindowLayout:${FakeDeviceIdentity.ID}:${MovesHarness.keyOf(opened)}`)));
+    Assert.areEqual(0, MovesHarness.sent(harness.target, "tabsArrived").length);
+  }
+
+  @TestMethod
+  public async opensNoWindowForTheTabsWhenTheirLayoutCannotBeKept(): Promise<void> {
+    const harness = await new MovesHarness().startAsync();
+    harness.connection.isFailing = true;
+
+    const isMoved = await harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(900, 300));
+
+    Assert.areEqual(false, isMoved);
+    Assert.areEqual(1, harness.electron.windows.length);
+  }
+
+  @TestMethod
+  public async opensNoWindowForTheTabsAndForgetsTheirLayoutInAnAppOfOneWindow(): Promise<void> {
+    const harness = await new MovesHarness().startAsync(false);
+    const kept = [...harness.connection.states.keys()].join();
+
+    const isMoved = await harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(900, 300));
+
+    Assert.areEqual(false, isMoved);
+    Assert.areEqual(1, harness.electron.windows.length);
+    Assert.areEqual(kept, [...harness.connection.states.keys()].join());
+  }
+
+  @TestMethod
+  public async saysWhyTabsStayWhenTheirMoveCannotBeRead(): Promise<void> {
+    const harness = await new MovesHarness().startAsync();
+
+    const isMoved = await harness.invokeAsync(harness.source, "moveTabs", { x: 1 });
+
+    Assert.areEqual(false, isMoved);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(harness.process, "The tabs stayed in their window, since moving them failed: ").length);
+  }
+
+  @TestMethod
+  public async movesTheWindowUnderThePointerUnlessItFillsTheScreenOrThePlaceIsNoNumber(): Promise<void> {
+    const harness = await new MovesHarness().startAsync();
+    const { source } = harness;
+    const answers = [await harness.invokeAsync(source, "moveWindow", 40, 50)];
+    source.isMaximizedNow = true;
+    answers.push(await harness.invokeAsync(source, "moveWindow", 60, 70));
+    const place = `${source.bounds.x} ${source.bounds.y} ${source.bounds.width} ${source.bounds.height}`;
+    answers.push(await harness.invokeAsync(source, "moveWindow", 0.5, 70), await harness.invokeAsync(source, "moveWindow", 60, "70"));
+    source.isFullScreenNow = true;
+    answers.push(await harness.invokeAsync(source, "moveWindow", 80, 90));
+
+    Assert.areEqual("true,true,false,false,false", answers.join(","));
+    Assert.areEqual("60 70 800 600", place);
+    Assert.areEqual("60 70", `${source.bounds.x} ${source.bounds.y}`);
+    Assert.areEqual(1, source.calls.filter(t => t === "unmaximize").length);
+  }
+
+  @TestMethod
+  public async doesNothingForAPageThatIsNotItsOwn(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const askAsync = async (channel: string, ...values: unknown[]): Promise<unknown> => await harness.electron.ipcMain.invoke(`desktop:${channel}`, { sender: { id: 1 }, senderFrame: null }, ...values);
+
+    const answers = [await askAsync("readOtherWindows"), await askAsync("dragTabs", { x: 1100, y: 130 }), await askAsync("moveTabs", MovesHarness.move(1100, 130)), await askAsync("moveWindow", 1, 2), await askAsync("tabsArrivedAnswer", "1", true)];
+
+    Assert.areEqual("[[],false,false,false,false]", JSON.stringify(answers));
+    Assert.areEqual(0, MovesHarness.sent(harness.target, "tabsOver").length + MovesHarness.sent(harness.target, "tabsArrived").length);
+  }
+}

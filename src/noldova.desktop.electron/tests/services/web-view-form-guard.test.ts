@@ -369,4 +369,27 @@ export class WebViewFormGuardTests {
     const line = "Web view 1 has a page whose form fields could not be watched, so its text is not kept: Error: refused";
     Assert.areEqual([line, line].join("|"), harness.logs.join("|"));
   }
+
+  @TestMethod
+  public async saysThatAMoveLosesTypedTextOnlyWhereItsPageSaysSoAndThatItIsUnclearWhereNoFrameAnswers(): Promise<void> {
+    const harness = new FormHarness();
+    const child = new FakeFormFrame("child", "load-2");
+    harness.page.add(child);
+    const askAsync = async (): Promise<string> => String(await harness.guard.findLostAsync(harness.guest));
+
+    harness.page.main.isUnsent = true;
+    const answers = [await askAsync()];
+    child.isLost = true;
+    answers.push(await askAsync());
+    child.state = null;
+    answers.push(await askAsync());
+    child.state = "Clean";
+    child.answer = new Promise(() => undefined);
+    const late = askAsync();
+    await Condition.waitAsync(() => harness.clock.waits.length === 4);
+    harness.clock.advance(harness.clock.waits.at(-1) ?? 0);
+    answers.push(await late);
+
+    Assert.areEqual("null,TypedText,Unclear,Unclear", answers.join(","));
+  }
 }

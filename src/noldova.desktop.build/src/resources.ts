@@ -121,6 +121,7 @@ export class Resources {
     ["desktop.tabSplitEdges", ["desktop.tabSplit"]],
     ["desktop.tabDockSides", ["desktop.tabDock"]],
     ["desktop.tabSetList", ["desktop.tabSetChoices"]],
+    ["desktop.tabWindowList", ["desktop.tabWindows"]],
     ["desktop.fieldSpelling", ["desktop.field"]],
     ["desktop.fieldEditing", ["desktop.field"]],
     ["desktop.linkOpen", ["desktop.link"]],

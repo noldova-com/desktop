@@ -263,6 +263,14 @@ Which views sleep, and when, is the module's decision; the main process decides 
 - Where the system protects no secrets, or a file can't be written, the session stays in memory instead, for one opening, and ends with the app.
   Nothing is then written, and taking pages out reaches the memory even when the call fails for the files.
 
+### Moving a view to another window
+
+- A view whose tab moves to another window, as [WINDOW.md](WINDOW.md#several-windows) says, closes in the first window with its session kept, and the session then belongs to the same pane of the other window, where the view's opening navigation restores it.
+  The page loads again, so what only its scripts held is gone, as after a restart.
+- Where the system protects no secrets, the session moves in memory, so it is there for this move and not after a restart.
+- `findMoveRiskAsync` of the host answers what the move would lose, with the reasons of [a sleeping view](#a-sleeping-view): `DevicesInUse`, `Sending`, `UnsavedPdf`, `TypedText` or `Unclear`.
+  Text the session keeps isn't lost, so it gives no reason; a password, a field the page forbids to keep and text in an editor of the page's own do, and a view without a session loses any typed text.
+
 ### The same text at the top
 
 A page that is kept for a move, put to sleep, copied or saved for the next start comes back with the text at the top that stood there, also when it adds something above that text while it loads.

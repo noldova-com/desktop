@@ -481,6 +481,29 @@ export class WebViewSessionStoreTests {
     });
   }
 
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async movesOnlyTheSessionsOfTheNamedPanesToAnotherWindow(isInMemory: boolean): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.hasFixedKey = isInMemory;
+      const store = harness.create();
+      const [main, other] = [harness.profile("main"), harness.profile("other")];
+      const keyOf = (window: string, instance: string): WebViewSessionKey => new WebViewSessionKey(window, WebViewPane.fromJson({ name: "browser.page", instance }), "page");
+      store.keepPanes("window-2", []);
+      for (const [profile, instance] of [[main, "1"], [main, "2"], [other, "1"]] as const)
+        await store.writeAsleepAsync(profile, keyOf("main", instance), WebViewSessionStoreTests.session(`https://example.com/${instance}`));
+
+      const isMoved = await store.movePanesAsync("main", "window-2", [WebViewPane.fromJson({ name: "browser.page", instance: "1" })]);
+      const read: string[] = [];
+      for (const [profile, window, instance] of [[main, "window-2", "1"], [other, "window-2", "1"], [main, "window-2", "2"], [main, "main", "1"], [main, "main", "2"]] as const)
+        read.push(await WebViewSessionStoreTests.describeAsync(store, profile, keyOf(window, instance)));
+
+      Assert.isTrue(isMoved);
+      Assert.areEqual("https://example.com/1 0,https://example.com/1 0,none,none,https://example.com/2 0", read.join(","));
+    });
+  }
+
   private static settleAsync(store: WebViewSessionStore): Promise<void> {
     return new Promise(resolve => store.settle(resolve));
   }

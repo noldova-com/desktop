@@ -31,6 +31,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly coveredListeners: Set<(areas: unknown) => void> = new Set();
   private readonly maximizedListeners: Set<(isMaximized: unknown) => void> = new Set();
   private readonly inFrontListeners: Set<(isInFront: unknown) => void> = new Set();
+  private readonly otherWindowsListeners: Set<(value: unknown) => void> = new Set();
+  private readonly tabsOverListeners: Set<(value: unknown) => void> = new Set();
+  private readonly tabsArrivedListeners: Set<(value: unknown) => void> = new Set();
   private readonly webViewListeners: Set<(event: unknown) => void> = new Set();
   private readonly webViewShortcutListeners: Set<(stroke: unknown) => void> = new Set();
   private readonly webViewInputListeners: Set<(input: unknown) => void> = new Set();
@@ -126,6 +129,16 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly menuBars: JsonObject[] = [];
   public readonly edits: string[] = [];
   public readonly windowActions: string[] = [];
+  public otherWindows: Promise<unknown> = Promise.resolve([]);
+  public readonly windowMoves: (readonly [number, number])[] = [];
+  public readonly tabPoints: unknown[] = [];
+  public readonly tabMoves: unknown[] = [];
+  public readonly tabAnswers: (readonly [string, boolean])[] = [];
+  public readonly moveRiskReads: string[] = [];
+  public moveRisk: unknown = null;
+  public isDownloading: boolean = false;
+  public isOverOther: boolean = false;
+  public areTabsTaken: boolean = true;
   public readonly webViewCalls: string[] = [];
   public readonly webViewPanes: string[] = [];
   public readonly webViewPageChecks: string[] = [];
@@ -563,6 +576,69 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public actOnWindow(action: string): Promise<unknown> {
     this.windowActions.push(action);
     return Promise.resolve(this.windowAnswer);
+  }
+
+  public readOtherWindows(): Promise<unknown> {
+    return this.otherWindows;
+  }
+
+  public onOtherWindows(listener: (windows: unknown) => void): () => void {
+    this.otherWindowsListeners.add(listener);
+    return () => this.otherWindowsListeners.delete(listener);
+  }
+
+  public changeOtherWindows(windows: unknown): void {
+    for (const listener of this.otherWindowsListeners)
+      listener(windows);
+  }
+
+  public moveWindow(x: number, y: number): Promise<boolean> {
+    this.windowMoves.push([x, y]);
+    return Promise.resolve(true);
+  }
+
+  public hasActiveDownloads(): Promise<boolean> {
+    return Promise.resolve(this.isDownloading);
+  }
+
+  public readWebViewMoveRisk(moduleId: string, view: string): Promise<unknown> {
+    this.moveRiskReads.push(`${moduleId}/${view}`);
+    return Promise.resolve(this.moveRisk);
+  }
+
+  public dragTabs(point: unknown): Promise<boolean> {
+    this.tabPoints.push(point);
+    return Promise.resolve(this.isOverOther && point !== null);
+  }
+
+  public moveTabs(move: unknown): Promise<boolean> {
+    this.tabMoves.push(move);
+    return Promise.resolve(this.areTabsTaken);
+  }
+
+  public onTabsOver(listener: (point: unknown) => void): () => void {
+    this.tabsOverListeners.add(listener);
+    return () => this.tabsOverListeners.delete(listener);
+  }
+
+  public dragTabsOver(point: unknown): void {
+    for (const listener of this.tabsOverListeners)
+      listener(point);
+  }
+
+  public onTabsArrived(listener: (arrival: unknown) => void): () => void {
+    this.tabsArrivedListeners.add(listener);
+    return () => this.tabsArrivedListeners.delete(listener);
+  }
+
+  public bringTabs(arrival: unknown): void {
+    for (const listener of this.tabsArrivedListeners)
+      listener(arrival);
+  }
+
+  public answerTabsArrived(id: string, isTaken: boolean): Promise<boolean> {
+    this.tabAnswers.push([id, isTaken]);
+    return Promise.resolve(true);
   }
 
   public takeCommand(): Promise<unknown> {

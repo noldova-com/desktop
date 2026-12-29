@@ -26,6 +26,7 @@ import { IssuedFileGrants } from "../../../src/app/models/issued-file-grants";
 import type { QuitQuestion } from "../../../src/app/models/quit-question";
 import { SaveFailure } from "../../../src/app/models/save-failure";
 import { WindowAppearance } from "../../../src/app/models/window-appearance";
+import { WindowPoint } from "../../../src/app/models/window-point";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { FullScreenFixture } from "../../fixtures/full-screen.fixture";
@@ -110,6 +111,14 @@ describe("PreloadBridgeService", () => {
     readInFront: (): Promise<unknown> => Promise.resolve(true),
     onInFront: (): (() => void) => () => undefined,
     actOnWindow: (): Promise<unknown> => Promise.resolve(true),
+    readOtherWindows: (): Promise<unknown> => Promise.resolve([]),
+    onOtherWindows: (): (() => void) => () => undefined,
+    moveWindow: (): Promise<boolean> => Promise.resolve(true),
+    dragTabs: (): Promise<boolean> => Promise.resolve(false),
+    moveTabs: (): Promise<boolean> => Promise.resolve(false),
+    onTabsOver: (): (() => void) => () => undefined,
+    onTabsArrived: (): (() => void) => () => undefined,
+    answerTabsArrived: (): Promise<boolean> => Promise.resolve(true),
     takeCommand: (): Promise<unknown> => Promise.resolve(null),
     takeOpenPath: (): Promise<unknown> => Promise.resolve(null),
     openWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -135,6 +144,8 @@ describe("PreloadBridgeService", () => {
     closeWebView: (): void => undefined,
     checkWebViewPage: (): Promise<unknown> => Promise.resolve(false),
     sleepWebView: (): Promise<unknown> => Promise.resolve(null),
+    readWebViewMoveRisk: (): Promise<unknown> => Promise.resolve(null),
+    hasActiveDownloads: (): Promise<boolean> => Promise.resolve(false),
     keepWebViewPanes: (): void => undefined,
     keepWebViews: (): unknown => true,
     expectWebView: (): unknown => true,
@@ -229,6 +240,14 @@ describe("PreloadBridgeService", () => {
     ["no readInFront", { ...complete, readInFront: null }],
     ["no onInFront", { ...complete, onInFront: null }],
     ["no actOnWindow", { ...complete, actOnWindow: null }],
+    ["no readOtherWindows", { ...complete, readOtherWindows: null }],
+    ["no onOtherWindows", { ...complete, onOtherWindows: null }],
+    ["no moveWindow", { ...complete, moveWindow: null }],
+    ["no dragTabs", { ...complete, dragTabs: null }],
+    ["no moveTabs", { ...complete, moveTabs: null }],
+    ["no onTabsOver", { ...complete, onTabsOver: null }],
+    ["no onTabsArrived", { ...complete, onTabsArrived: null }],
+    ["no answerTabsArrived", { ...complete, answerTabsArrived: null }],
     ["no takeCommand", { ...complete, takeCommand: null }],
     ["no takeOpenPath", { ...complete, takeOpenPath: null }],
     ["no openWebView", { ...complete, openWebView: null }],
@@ -254,6 +273,8 @@ describe("PreloadBridgeService", () => {
     ["no closeWebView", { ...complete, closeWebView: null }],
     ["no checkWebViewPage", { ...complete, checkWebViewPage: null }],
     ["no sleepWebView", { ...complete, sleepWebView: null }],
+    ["no readWebViewMoveRisk", { ...complete, readWebViewMoveRisk: null }],
+    ["no hasActiveDownloads", { ...complete, hasActiveDownloads: null }],
     ["no keepWebViewPanes", { ...complete, keepWebViewPanes: null }],
     ["no keepWebViews", { ...complete, keepWebViews: null }],
     ["no expectWebView", { ...complete, expectWebView: null }],
@@ -1028,6 +1049,20 @@ describe("PreloadBridgeService", () => {
     expect(answers).toEqual(["Asleep", "TypedText", null, null, null]);
   });
 
+  it("reads only an answer it knows about what a web view would lose in a move", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const answers: unknown[] = [];
+
+    for (const answer of ["TypedText", "Gone", null]) {
+      bridge.moveRisk = answer;
+      answers.push(await service.readWebViewMoveRiskAsync("notes", "1"));
+    }
+
+    expect(answers).toEqual(["TypedText", null, null]);
+    expect(bridge.moveRiskReads).toEqual(["notes/1", "notes/1", "notes/1"]);
+  });
+
   it("gives the main process the window's keys with their commands as an app shortcut list", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
@@ -1313,6 +1348,50 @@ describe("PreloadBridgeService", () => {
 
     expect([done, refused]).toEqual([true, false]);
     expect(bridge.windowActions).toEqual(["Minimize", "Close"]);
+  });
+
+  it("reads and follows the app's other windows, and moves tabs and the window through the main process", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const windows: string[][] = [];
+    const move = { x: 4, y: 5 };
+    bridge.otherWindows = Promise.resolve([{ key: "second", title: "Second" }]);
+
+    const read = await service.readOtherWindowsAsync();
+    const stop = service.onOtherWindows(t => windows.push(t.map(({ key, title }) => `${key} ${title}`)));
+    bridge.changeOtherWindows([{ key: "third", title: "Third" }]);
+    stop();
+    bridge.changeOtherWindows([]);
+    const answers = [
+      await service.moveWindowAsync(12, 34), await service.dragTabsAsync(new WindowPoint(1.4, 2.6)), await service.dragTabsAsync(null), await service.moveTabsAsync(move),
+      await service.hasActiveDownloadsAsync()
+    ];
+
+    expect(read.map(({ key, title }) => [key, title])).toEqual([["second", "Second"]]);
+    expect(windows).toEqual([["third Third"]]);
+    expect(answers).toEqual([true, false, false, true, false]);
+    expect(bridge.windowMoves).toEqual([[12, 34]]);
+    expect(bridge.tabPoints).toEqual([new WindowPoint(1, 3), null]);
+    expect(bridge.tabMoves).toEqual([move]);
+  });
+
+  it("passes on where tabs of another window are held over this one, and answers for the tabs that arrive", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const points: (WindowPoint | null)[] = [];
+    const stops = [service.onTabsOver(t => points.push(t)), service.onTabsArrived(t => t.readBoolean("isWanted"))];
+
+    bridge.dragTabsOver({ x: 7, y: 8 });
+    bridge.dragTabsOver(null);
+    bridge.bringTabs({ id: "first", isWanted: true });
+    bridge.bringTabs({ id: "second", isWanted: false });
+    for (const stop of stops)
+      stop();
+    bridge.dragTabsOver({ x: 9, y: 9 });
+    bridge.bringTabs({ id: "third", isWanted: true });
+
+    expect(points).toEqual([new WindowPoint(7, 8), null]);
+    expect(bridge.tabAnswers).toEqual([["first", true], ["second", false]]);
   });
 
   it("takes the path the window was opened with, counting anything but a path as none", async () => {

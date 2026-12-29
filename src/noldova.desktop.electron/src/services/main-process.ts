@@ -107,6 +107,7 @@ import { SiteGate } from "./site-gate.js";
 import { SpellChecker } from "./spell-checker.js";
 import { SpellingDictionaries } from "./spelling-dictionaries.js";
 import { SystemNotifier } from "./system-notifier.js";
+import { TabMoves } from "./tab-moves.js";
 import { TerminalRelaunch } from "./terminal-relaunch.js";
 import { UpdateTargetConnector } from "./update-target-connector.js";
 import { WebViewBridge } from "./web-view-bridge.js";
@@ -134,6 +135,7 @@ export class MainProcess {
   private readonly runtime: RuntimeCaller;
   private readonly placement: WindowPlacement;
   private readonly list: WindowList;
+  private readonly tabMoves: TabMoves;
   private readonly layout: LayoutKeeper;
   private readonly quits: QuitControl;
   private readonly deviceState: DeviceState;
@@ -247,6 +249,14 @@ export class MainProcess {
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t), () => this.openAbout(),
       () => this.webViews.host.closeFocusedPopUp());
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
+    this.tabMoves = new TabMoves({
+      windows: this.windows,
+      layout: this.layout,
+      sessions: this.webViews.sessions,
+      openAt: (source, key, x, y) => this.openWithTabs(source, key, x, y),
+      knowsPlaces: () => !this.isWayland(),
+      log: t => log.write(t)
+    });
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
       appearance: this.appearance,
       spelling: options.spelling,
@@ -272,6 +282,7 @@ export class MainProcess {
       actOnUpdate: t => this.updates.bridge.act(t),
       answerQuit: (open, choice) => this.answerQuit(open, choice),
       openWindowFrom: t => this.openFrom(t),
+      tabMoves: this.tabMoves,
       placeLayer: (open, name, place) => this.factory.placeLayer(open.window, name, place),
       quit: () => electron.app.quit(),
       browserDefaults: (open, moduleId, ask) => {
@@ -659,6 +670,14 @@ export class MainProcess {
     return true;
   }
 
+  private openWithTabs(source: OpenWindow, key: string, x: number, y: number): boolean {
+    if (!this.options.settings.isManyWindows || this.quits.isQuitting)
+      return false;
+    const { screen } = this.options.electron;
+    this.open(key, TabMoves.placeAt(x, y, ScreenArea.of(source.window.getNormalBounds()), screen.getAllDisplays().map(t => ScreenArea.of(t.workArea)), ScreenArea.of(screen.getPrimaryDisplay().workArea)));
+    return true;
+  }
+
   private cascadeFrom(source: OpenWindow): WindowState {
     const { screen } = this.options.electron;
     return WindowState.cascadeFrom(ScreenArea.of(source.window.getNormalBounds()), screen.getAllDisplays().map(t => ScreenArea.of(t.workArea)),
@@ -811,11 +830,15 @@ export class MainProcess {
       this.controls.focusWindow(contentsId);
       this.webViews.host.forgetWindowKeys(contentsId);
     });
-    window.on(Resources.pageTitleUpdatedEvent, (_event, title) => describe(title));
+    window.on(Resources.pageTitleUpdatedEvent, (_event, title) => {
+      describe(title);
+      setImmediate(() => this.tabMoves.tellWindows());
+    });
     window.on(Resources.closeEvent, () => this.webViews.host.saveSessions(contentsId));
     window.once(Resources.closedEvent, () => {
       this.updates.restart.dismiss(open);
       this.windows.remove(contentsId);
+      this.tabMoves.tellWindows();
       const isForgotten = this.windows.size > 0 && !this.quits.isQuitting;
       if (isForgotten)
         this.forget(key);

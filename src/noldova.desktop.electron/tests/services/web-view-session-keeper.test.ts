@@ -82,14 +82,14 @@ export class WebViewSessionKeeperTests {
     const { keeper, record } = new KeeperHarness(WebViewSessionKeeperTests.session(["a"], new ScrollPosition(0, 70)));
 
     keeper.saveLast(WebViewSessionKeeperTests.session(["z", "a"]).history);
-    const same = record.lastWrite;
+    const same = record.lastAsleep;
     keeper.saveLast(WebViewSessionKeeperTests.session(["a", "b"]).history);
-    const other = record.lastWrite;
+    const other = record.lastAsleep;
     keeper.saveLast(null);
 
     Assert.areEqual('z a 1 {"x":0,"y":70,"anchor":null}', same);
     Assert.areEqual("a b 1 null", other);
-    Assert.areEqual(2, record.writes.length);
+    Assert.areEqual(2, record.asleep.length);
   }
 
   @TestMethod
@@ -154,15 +154,15 @@ export class WebViewSessionKeeperTests {
 
     keeper.clear(["a", "b"]);
     keeper.saveLast(before);
-    const afterClear = record.writes.length;
+    const afterClear = record.asleep.length;
     keeper.saveLast(WebViewSessionKeeperTests.session(["a", "b", "c"]).history);
-    const afterFirst = record.lastWrite;
+    const afterFirst = record.lastAsleep;
     keeper.clear(["c"]);
     keeper.saveLast(WebViewSessionKeeperTests.session(["a", "b", "c", "d"]).history);
 
     Assert.areEqual(1, afterClear);
     Assert.areEqual("c 0 null", afterFirst);
-    Assert.areEqual("d 0 null", record.lastWrite);
+    Assert.areEqual("d 0 null", record.lastAsleep);
   }
 
   @TestMethod
@@ -175,7 +175,7 @@ export class WebViewSessionKeeperTests {
     keeper.clear([], [Buffer.from("gone"), Buffer.from("left")]);
     keeper.saveLast(new WebViewHistory([...entries, { url: "c", title: "c", pageState: state("from left") }], 2));
 
-    Assert.areEqual(`undefined,${state("own")},undefined`, record.writes[0]?.history.entries.map(t => String(t.pageState)).join(","));
+    Assert.areEqual(`undefined,${state("own")},undefined`, record.asleep[0]?.history.entries.map(t => String(t.pageState)).join(","));
   }
 
   @TestMethod
@@ -186,16 +186,16 @@ export class WebViewSessionKeeperTests {
     keeper.clear(["a"]);
     keeper.noteVisit("b");
     keeper.saveLast(history);
-    const unvisited = record.writes.length;
+    const unvisited = record.asleep.length;
     keeper.noteVisit("a");
     keeper.saveLast(history);
-    const visited = record.lastWrite;
+    const visited = record.lastAsleep;
     keeper.clear(["a", "b"]);
     keeper.saveLast(history);
 
     Assert.areEqual(0, unvisited);
     Assert.areEqual("a b a 2 null", visited);
-    Assert.areEqual(1, record.writes.length);
+    Assert.areEqual(1, record.asleep.length);
   }
 
   @TestMethod
@@ -204,14 +204,14 @@ export class WebViewSessionKeeperTests {
     const saveMove = (address: string, isNewDocument: boolean): number => {
       keeper.noteVisit(address, isNewDocument);
       keeper.saveLast(WebViewSessionKeeperTests.session([address]).history);
-      return record.writes.length;
+      return record.asleep.length;
     };
 
     keeper.clear(["gone/a"], [], t => t.startsWith("gone/"));
     const counts = [saveMove("gone/b", false), saveMove("gone/a", false), saveMove("other", false), saveMove("gone/b", false), saveMove("gone/b", true), saveMove("gone/c", false)];
 
     Assert.areEqual("0,0,1,1,2,3", counts.join(","));
-    Assert.areEqual("gone/c 0 null", record.lastWrite);
+    Assert.areEqual("gone/c 0 null", record.lastAsleep);
   }
 
   @TestMethod
@@ -222,7 +222,7 @@ export class WebViewSessionKeeperTests {
     keeper.noteVisit("b", false);
     keeper.saveLast(WebViewSessionKeeperTests.session(["a", "b"]).history);
 
-    Assert.areEqual(0, record.writes.length);
+    Assert.areEqual(0, record.asleep.length);
   }
 
   @TestMethod
@@ -239,7 +239,7 @@ export class WebViewSessionKeeperTests {
     keeper.saveLast(WebViewSessionKeeperTests.session(["a"]).history);
 
     Assert.areEqual(1, record.drops);
-    Assert.areEqual(0, record.writes.length);
+    Assert.areEqual(0, record.writes.length + record.asleep.length);
     Assert.areEqual(1, clock.waits.length);
   }
 
@@ -296,7 +296,7 @@ export class WebViewSessionKeeperTests {
 
     Assert.areEqual("b", sleeping.record.asleep.flatMap(t => t.history.entries.map(u => u.url)).join(","));
     Assert.areEqual(9, sleeping.record.asleep[0]?.scroll?.y);
-    Assert.areEqual("0,0,1,0,1", [sleeping.record.writes.length, emptied.record.asleep.length, emptied.record.drops, closed.record.asleep.length, closed.record.drops].join(","));
+    Assert.areEqual("1,0,1,0,1", [sleeping.record.asleep.length, emptied.record.asleep.length, emptied.record.drops, closed.record.asleep.length, closed.record.drops].join(","));
   }
 
   @TestMethod

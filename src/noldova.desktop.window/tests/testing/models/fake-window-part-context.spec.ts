@@ -69,6 +69,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   forgetDocument: FakeMember.told(t => t.forgetDocument("notes.note", "1")),
   updateDocument: FakeMember.told(t => t.updateDocument("notes.note", "1", { title: "Plan" })),
   onDocumentClosed: FakeMember.listened(t => t.onDocumentClosed("notes.note", () => undefined)),
+  onDocumentLeaving: FakeMember.tracked(t => t.onDocumentLeaving("notes.note", () => Promise.resolve())),
   onTabGroupClosing: FakeMember.listened(t => t.onTabGroupClosing("notes.note", () => undefined)),
   openTabGroup: FakeMember.told(t => t.openTabGroup("notes.note", { name: "Trip", color: "Blue", instances: ["1"] })),
   onTabRenamed: FakeMember.listened(t => t.onTabRenamed("notes.note", () => undefined)),

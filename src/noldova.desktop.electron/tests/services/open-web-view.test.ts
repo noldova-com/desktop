@@ -11145,7 +11145,7 @@ export class OpenWebViewTests {
     const scrolled = harness.record.lastWrite;
     harness.contents.show("https://example.com/b");
     harness.open.saveSession();
-    const last = harness.record.lastWrite;
+    const last = harness.record.lastAsleep;
     harness.open.dropSession();
 
     Assert.areEqual('https://example.com/a 0 {"x":0,"y":40,"anchor":null}', committed);
@@ -11357,7 +11357,7 @@ export class OpenWebViewTests {
     harness.contents.show("https://example.com/d");
     harness.open.saveSession();
 
-    Assert.areEqual("https://example.com/d 0 null", harness.record.lastWrite);
+    Assert.areEqual("https://example.com/d 0 null", harness.record.lastAsleep);
   }
 
   @TestMethod
@@ -11367,12 +11367,12 @@ export class OpenWebViewTests {
     harness.open.clearProfile();
     harness.contents.show("https://example.com/login");
     harness.open.saveSession();
-    const elsewhere = harness.record.lastWrite;
+    const elsewhere = harness.record.lastAsleep;
     harness.contents.show("https://example.com/a");
     harness.open.saveSession();
 
     Assert.areEqual("https://example.com/login 0 null", elsewhere);
-    Assert.isTrue(harness.record.lastWrite.endsWith("https://example.com/login https://example.com/a 2 null"), harness.record.lastWrite);
+    Assert.isTrue(harness.record.lastAsleep.endsWith("https://example.com/login https://example.com/a 2 null"), harness.record.lastAsleep);
   }
 
   @TestMethod
@@ -11392,12 +11392,12 @@ export class OpenWebViewTests {
     restored.resolve();
     await Condition.waitAsync(() => contents.history.length === 2);
     harness.open.saveSession();
-    const afterClear = harness.record.lastWrite;
+    const afterClear = harness.record.lastAsleep;
     contents.show("https://example.com/c");
     harness.open.saveSession();
 
     Assert.areEqual("none", afterClear);
-    Assert.areEqual("https://example.com/c 0 null", harness.record.lastWrite);
+    Assert.areEqual("https://example.com/c 0 null", harness.record.lastAsleep);
   }
 
   @TestMethod
@@ -11421,7 +11421,7 @@ export class OpenWebViewTests {
     fresh.show("https://example.com/b");
     harness.open.saveSession();
 
-    Assert.areEqual("https://example.com/b 0 null", harness.record.lastWrite);
+    Assert.areEqual("https://example.com/b 0 null", harness.record.lastAsleep);
   }
 
   @TestMethod
@@ -11479,6 +11479,41 @@ export class OpenWebViewTests {
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     harness.contents.show("https://example.com/a");
     return harness;
+  }
+
+  @TestMethod
+  @TestData("camera", true, "DevicesInUse")
+  @TestData("upload", true, "Sending")
+  @TestData("typed", true, "null")
+  @TestData("typed", false, "TypedText")
+  @TestData("lost", true, "TypedText")
+  @TestData("sound", true, "null")
+  public async saysWhatMovingItsPageToAnotherWindowWouldLose(way: string, keepsSession: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(WebViewDeclaration.fromJson({ popUps: true, permissions: ["Camera"] }), keepsSession);
+    const page = new FakeFormPage(harness.contents);
+    if (way === "lost")
+      page.main.isLost = true;
+    else
+      await OpenWebViewTests.keepBusyAsync(harness, page, way);
+
+    const risk = await harness.open.findMoveRiskAsync();
+    harness.contents.destroyed = true;
+
+    Assert.areEqual([expected, "null"].join(","), [String(risk), String(await harness.open.findMoveRiskAsync())].join(","));
+  }
+
+  @TestMethod
+  @TestData(true, "UnsavedPdf")
+  @TestData(false, "null")
+  public async saysThatMovingAPdfLosesWhatThePersonChangedInIt(isChanged: boolean, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    contents.debugger.replies.set("Runtime.evaluate", params => Promise.resolve({ result: JSON.stringify(params).includes("noldovaIsUnsaved") ? { value: isChanged } : {} }));
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "viewer" });
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(expected, String(await open.findMoveRiskAsync()));
   }
 
   private static async keepBusyAsync(harness: OpenWebViewHarness, page: FakeFormPage, way: string): Promise<void> {

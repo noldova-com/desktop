@@ -430,7 +430,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.notifications`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
-  - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
+  - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit`, `desktop.tabDock` and `desktop.tabWindows`: `desktop.tabDestinations`, `desktop.tabSplitEdges`, `desktop.tabDockSides` and `desktop.tabWindowList`.
   - `desktop.tabSetChoices`, the tab menu's Add to group: `desktop.tabSetList`.
   - `desktop.tabSet`, the card of a group of tabs: only the groups modules add, with the group's last tab as their context.
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
@@ -644,6 +644,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window gives the path to the part that registered for it with the context's `registerPathOpener`, once its parts have activated and its layout has loaded, as [MODULES.md](MODULES.md#launch-paths) says; when none has, the window opens without the path and the main process logs it.
   The main process gives each path once, so a window whose page loads again doesn't open it a second time.
   An app that keeps one window takes no path, and macOS's paths go unheard.
+- The person moves tabs between windows by dragging them, when their module [lets them go](MODULES.md#moving-a-document-to-another-window): a tab, or a whole group by its name, dropped on another window's tabs or pages lands there as a tab dragged inside that window does, and one dropped where no window of the app is opens a new window there, as large as the one it left.
+  The window under the pointer shows the drop guides while the pointer is over it, and comes to the front once it took the tabs.
+  Dragging out every tab of a window moves the window itself, and dropping them on another window closes the one they left.
+  Under Wayland an app doesn't know where its windows are, so a drop outside the window always opens a new one.
+- The tab menu's Move to window, `desktop.tabWindows`, has New window, off for a window's only tab, and the app's other windows by their titles; it runs `desktop.moveTabToWindow`, which has no default key.
+- Before a tab moves, the window asks when something would be lost: text typed in a page that no session keeps, a file on its way to a site, a device or a changed PDF in use there, or a download that ends with the window.
+  Cancel leaves every tab where it was.
+- The tabs keep their titles, pictures and group, and a tab the other window doesn't take within 5 seconds opens again where it was.
 
 ## Run as administrator
 

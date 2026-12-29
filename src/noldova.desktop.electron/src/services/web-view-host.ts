@@ -534,6 +534,10 @@ export class WebViewHost {
     return answer;
   }
 
+  public async findMoveRiskAsync(windowId: number, module: unknown, view: unknown): Promise<string | null> {
+    return await this.find(windowId, module, view)?.findMoveRiskAsync() ?? null;
+  }
+
   public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean | number {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))

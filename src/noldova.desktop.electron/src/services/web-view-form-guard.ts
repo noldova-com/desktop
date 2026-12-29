@@ -122,6 +122,14 @@ export class WebViewFormGuard {
     return answer;
   }
 
+  public async findLostAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.webViewFormTimeout, abort.signal).then(() => WebViewSleepAnswer.Unclear, () => WebViewSleepAnswer.Unclear);
+    const answer = await Promise.race([this.askLostAsync(guest).catch(() => WebViewSleepAnswer.Unclear), late]);
+    abort.abort();
+    return answer;
+  }
+
   public keepJudged(history: WebViewHistory): WebViewHistory {
     return this.isOn ? this.keep(history, false) : history;
   }
@@ -177,6 +185,12 @@ export class WebViewFormGuard {
     if (unsent.includes(true))
       return WebViewSleepAnswer.TypedText;
     return frames.length === guest.readFrameIds().length ? null : WebViewSleepAnswer.Unclear;
+  }
+
+  private async askLostAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
+    const frames = await this.readFramesAsync(guest);
+    const lost = await Promise.all(frames.map(async t => (await this.askScriptAsync(guest, t)).readBoolean(Resources.isLostField)));
+    return lost.includes(true) ? WebViewSleepAnswer.TypedText : null;
   }
 
   private async askScriptAsync(guest: IWebViewContents, frame: WebViewFormFrame): Promise<JsonReader> {

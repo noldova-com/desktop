@@ -553,6 +553,19 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return await this.findUnsentAsync(guest) ?? this.findAwakeReason(asks);
   }
 
+  public async findMoveRiskAsync(): Promise<WebViewSleepAnswer | null> {
+    const guest = this.guest;
+    if (Object.isNull(guest) || guest.isDestroyed())
+      return null;
+    if (this.permissions.holdsDevices)
+      return WebViewSleepAnswer.DevicesInUse;
+    if (this.sending.size > 0)
+      return WebViewSleepAnswer.Sending;
+    if (this.frameSessions.holdsPdf)
+      return Object.isNull(await this.readPdfRefusalAsync(guest)) ? null : WebViewSleepAnswer.UnsavedPdf;
+    return Object.isNull(this.keeper.name) ? await this.formGuard.findUnsentAsync(guest) : await this.formGuard.findLostAsync(guest);
+  }
+
   private findAwakeReason(asks: () => boolean): WebViewSleepAnswer | null {
     const guest = this.guest;
     if (this.isShown)

@@ -13,6 +13,7 @@ export class FakeFormFrame {
   public loader: string;
   public state: string | null = "Clean";
   public isUnsent: boolean = false;
+  public isLost: boolean = false;
   public answer: Promise<void> = Promise.resolve();
 
   public constructor(id: string, loader: string, session: string = String.empty) {

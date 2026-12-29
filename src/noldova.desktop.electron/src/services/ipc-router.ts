@@ -43,6 +43,11 @@ export class IpcRouter {
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.readInFrontChannel, event => this.findTrusted(event)?.isInFront ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
+    ipc.handle(Resources.readOtherWindowsChannel, event => owners.tabMoves.readWindows(this.findTrusted(event)));
+    ipc.handle(Resources.moveWindowChannel, (event, x, y) => owners.tabMoves.moveWindow(this.findTrusted(event), x, y));
+    ipc.handle(Resources.dragTabsChannel, (event, point) => owners.tabMoves.drag(this.findTrusted(event), point));
+    ipc.handle(Resources.moveTabsChannel, (event, move) => owners.tabMoves.moveAsync(this.findTrusted(event), move));
+    ipc.handle(Resources.tabsArrivedAnswerChannel, (event, id, isTaken) => owners.tabMoves.answer(this.findTrusted(event), id, isTaken));
     ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
     ipc.handle(Resources.browserDefaultsChannel, (event, moduleId, ask) => {
       const open = this.findTrusted(event);
@@ -142,6 +147,8 @@ export class IpcRouter {
     ipc.on(Resources.webViewCloseChannel, (event, module, view, keepsSession) => this.onWebView(event, false, t => views.close(t, module, view, keepsSession)));
     ipc.handle(Resources.webViewPageCheckChannel, (event, module, view, isLast) => this.onWebView(event, false, t => views.checkPage(t, module, view, isLast)));
     ipc.handle(Resources.webViewSleepChannel, (event, module, view, isOnlyAsked) => this.onWebView(event, null, t => views.sleepAsync(t, module, view, isOnlyAsked)));
+    ipc.handle(Resources.webViewMoveRiskChannel, (event, module, view) => this.onWebView(event, null, t => views.findMoveRiskAsync(t, module, view)));
+    ipc.handle(Resources.activeDownloadsChannel, event => this.onWebView(event, false, t => downloads.hasActive(t)));
     ipc.on(Resources.webViewPanesChannel, (event, panes) => this.onWebView(event, false, t => views.keepPanes(t, panes)));
     ipc.on(Resources.webViewKeepChannel, (event, kept) => {
       if (Object.isNull(this.findTrusted(event)))

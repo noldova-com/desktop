@@ -82,6 +82,7 @@ export class WebViewService {
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
   private readonly panes: OpenPanesService = inject(OpenPanesService);
   private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
+  private readonly leaving: Set<string> = new Set();
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
@@ -323,7 +324,24 @@ export class WebViewService {
   }
 
   public close(handle: WebViewHandle): void {
-    this.end(handle, false);
+    this.end(handle, this.leaving.has(handle.tab.key));
+  }
+
+  public setLeaving(tab: Tab, isLeaving: boolean): void {
+    if (isLeaving)
+      this.leaving.add(tab.key);
+    else
+      this.leaving.delete(tab.key);
+  }
+
+  public async findMoveRiskAsync(tab: Tab): Promise<WebViewSleepAnswer | null> {
+    const risks = await Promise.all([...this.handles.values()].filter(t => t.tab.key === tab.key).map(t => this.bridge.readWebViewMoveRiskAsync(t.moduleId, t.id)));
+    return risks.find(t => !Object.isNull(t)) ?? null;
+  }
+
+  public withdrawOf(tab: Tab): void {
+    for (const handle of [...this.handles.values()].filter(t => t.tab.key === tab.key))
+      this.withdraw(handle);
   }
 
   public withdraw(handle: WebViewHandle): void {

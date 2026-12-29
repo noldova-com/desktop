@@ -425,6 +425,15 @@ Only the window part of the module named by `browserModule` receives these optio
 - A module can keep a group of tabs the person closes, as [WINDOW.md](WINDOW.md#keys-and-menus) describes groups: `onTabGroupClosing(document, listener)` tells it the group's name, its color and the instances of the module's documents in it just before they close, and `openTabGroup(document, group)` puts those of them that are open into a new group with that name and color.
   While a module listens, a group's card offers "Close the group and keep it" beside "Delete the group"; deleting tells no module.
 
+## Moving a document to another window
+
+- In an app that allows many windows, the person can move the tabs of a document to another window once its module listens with the context's `onDocumentLeaving(document, listener)`; the tabs of any other document stay in their window.
+- The listener runs in the window the tab leaves, before the tab closes there, and the tab opens in the other window once its promise settles.
+  Both windows load their own copy of the window part, so the listener saves what the other copy needs, such as in the runtime part's database, under the document's instance, which stays the same.
+- When the listener rejects, the tab stays and the error is logged; when the other window can't take the tab, it opens again in its place, group included.
+- The close in the first window tells no `onDocumentClosed` listener and asks no close check.
+- A web view of the document closes in the first window and opens in the other one with its [kept session](WEB-VIEWS.md#moving-a-view-to-another-window), so its page loads again.
+
 ## Several windows
 
 - An app that allows many windows, as [WINDOW.md](WINDOW.md#several-windows) says, runs one runtime for all of them, while each window loads its own page with its own copy of every window part.

@@ -96,6 +96,8 @@ export class Resources {
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
   public static readonly webViewPageCheckChannel: string = "desktop:webViewPageCheck";
   public static readonly webViewSleepChannel: string = "desktop:webViewSleep";
+  public static readonly webViewMoveRiskChannel: string = "desktop:webViewMoveRisk";
+  public static readonly activeDownloadsChannel: string = "desktop:activeDownloads";
   public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
@@ -335,6 +337,23 @@ export class Resources {
   public static readonly browserDefaultsChannel: string = "desktop:browserDefaults";
   public static readonly chooseBrowserFileChannel: string = "desktop:chooseBrowserFile";
   public static readonly takeBrowserLinksChannel: string = "desktop:takeBrowserLinks";
+  public static readonly readOtherWindowsChannel: string = "desktop:readOtherWindows";
+  public static readonly otherWindowsChannel: string = "desktop:otherWindows";
+  public static readonly moveWindowChannel: string = "desktop:moveWindow";
+  public static readonly dragTabsChannel: string = "desktop:dragTabs";
+  public static readonly moveTabsChannel: string = "desktop:moveTabs";
+  public static readonly tabsOverChannel: string = "desktop:tabsOver";
+  public static readonly tabsArrivedChannel: string = "desktop:tabsArrived";
+  public static readonly tabsArrivedAnswerChannel: string = "desktop:tabsArrivedAnswer";
+  public static readonly tabMoveAnswerLimit: number = 5000;
+  public static readonly tabsField: string = "tabs";
+  public static readonly instanceField: string = "instance";
+  public static readonly tabSetField: string = "set";
+  public static readonly isNewWindowField: string = "isNewWindow";
+  public static readonly layoutField: string = "layout";
+  public static readonly pointField: string = "point";
+  public static readonly tabWindowOffsetX: number = 120;
+  public static readonly tabWindowOffsetY: number = 20;
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
@@ -1411,6 +1430,7 @@ export class Resources {
   public static readonly wheelBindingParams: object = { [Resources.nameField]: Resources.wheelBinding, [Resources.executionContextNameField]: Resources.wheelWorld };
   public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly isUnsentField: string = "isUnsent";
+  public static readonly isLostField: string = "isLost";
   public static readonly methodsWithoutBody: readonly string[] = ["GET", "HEAD", "OPTIONS"];
   public static readonly formReadScript: string = "noldovaForms()";
   public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
@@ -1552,7 +1572,10 @@ export class Resources {
     const found = state === "Secret" ? state : scan(document).state;
     if (found === "Secret")
       state = found;
-    return { script, state: state === "Clean" ? found : state, isUnsent: document !== page || hasUnsent() };
+    const now = state === "Clean" ? found : state;
+    const isUnsent = document !== page || hasUnsent();
+    const isLost = isUnsent && (now !== "Clean" || [...typed].map(ref => ref.deref()).some(node => node?.isConnected === true && !isText(node) && holdsTyped(node)));
+    return { script, state: now, isUnsent, isLost };
   };
 })()`;
   public static readonly printWorld: string = "noldova.prints";
@@ -2048,6 +2071,14 @@ export class Resources {
     browserDefaults: Resources.browserDefaultsChannel,
     chooseBrowserFile: Resources.chooseBrowserFileChannel,
     takeBrowserLinks: Resources.takeBrowserLinksChannel,
+    readOtherWindows: Resources.readOtherWindowsChannel,
+    otherWindows: Resources.otherWindowsChannel,
+    moveWindow: Resources.moveWindowChannel,
+    dragTabs: Resources.dragTabsChannel,
+    moveTabs: Resources.moveTabsChannel,
+    tabsOver: Resources.tabsOverChannel,
+    tabsArrived: Resources.tabsArrivedChannel,
+    tabsArrivedAnswer: Resources.tabsArrivedAnswerChannel,
     takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
@@ -2067,6 +2098,8 @@ export class Resources {
     webViewClose: Resources.webViewCloseChannel,
     webViewPageCheck: Resources.webViewPageCheckChannel,
     webViewSleep: Resources.webViewSleepChannel,
+    webViewMoveRisk: Resources.webViewMoveRiskChannel,
+    activeDownloads: Resources.activeDownloadsChannel,
     webViewPanes: Resources.webViewPanesChannel,
     webViewBox: Resources.webViewBoxChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
@@ -2993,6 +3026,10 @@ export class Resources {
 
   public static formatRelaunchFailed(reason: string): string {
     return `${Resources.applicationName} could not start itself apart from the terminal, so it runs in the terminal and quits when the terminal closes: ${reason}`;
+  }
+
+  public static formatTabsNotMoved(reason: string): string {
+    return `The tabs stayed in their window, since moving them failed: ${reason}`;
   }
 
   public static formatOpenPathRefused(path: string): string {

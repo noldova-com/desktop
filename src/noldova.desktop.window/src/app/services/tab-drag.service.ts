@@ -10,12 +10,13 @@ import { DOCUMENT } from "@angular/common";
 import { DestroyRef, Injectable, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
-import { DragGesture, PointerDrag } from "@noldova/ui.components.angular";
+import { DragGesture } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.js";
 import { BottomDockSpan } from "../enums/bottom-dock-span.js";
 import { DockSide } from "../enums/dock-side.js";
 import { PanelEdge } from "../enums/panel-edge.js";
+import type { ITabCarrier } from "../interfaces/i-tab-carrier.js";
 import type { DropTarget } from "../models/layout/drop-target.js";
 import { GroupDropTarget } from "../models/layout/group-drop-target.js";
 import { SideDropTarget } from "../models/layout/side-drop-target.js";
@@ -24,8 +25,10 @@ import type { Tab } from "../models/layout/tab.js";
 import type { TabGroup } from "../models/layout/tab-group.js";
 import { TabDropTarget } from "../models/layout/tab-drop-target.js";
 import { TabPairDropTarget } from "../models/layout/tab-pair-drop-target.js";
+import { WindowPoint } from "../models/window-point.js";
 import { LayoutService } from "./layout.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
+import { TabPointer } from "./tab-pointer.js";
 
 @Injectable({ providedIn: "root" })
 export class TabDragService {
@@ -38,7 +41,10 @@ export class TabDragService {
   private readonly pointerXState: WritableSignal<number> = signal(0);
   private readonly pointerYState: WritableSignal<number> = signal(0);
   private readonly draggedSetState: WritableSignal<string | null> = signal(null);
-  private pointer: PointerDrag | null = null;
+  private pointer: TabPointer | null = null;
+  private carrier: ITabCarrier | null = null;
+  private grab: WindowPoint = new WindowPoint(0, 0);
+  private outside: WindowPoint | null = null;
 
   public readonly dragging: Signal<Tab | null> = this.draggingState.asReadonly();
   public readonly target: Signal<DropTarget | null> = this.targetState.asReadonly();
@@ -65,7 +71,23 @@ export class TabDragService {
     this.stop();
     const startX = event.clientX;
     const startY = event.clientY;
-    this.pointer = new PointerDrag(this.document.documentElement, event, moved => this.move(tab, startX, startY, moved, setId), () => this.end(), () => this.stop());
+    this.grab = new WindowPoint(startX, startY);
+    this.pointer = new TabPointer(this.document.documentElement, event, moved => this.move(tab, startX, startY, moved, setId), () => this.end(), () => this.stop());
+  }
+
+  public follow(carrier: ITabCarrier): void {
+    this.carrier = carrier;
+  }
+
+  public showArriving(tab: Tab, point: WindowPoint | null): DropTarget | null {
+    if (!Object.isNull(this.draggingState()))
+      return null;
+    const element = Object.isNull(point) ? null : this.document.elementFromPoint(point.x, point.y);
+    const group = this.groupAt(element);
+    const isOverRow = !Object.isNull(element?.closest(Resources.dropTabsSelector) ?? null);
+    const target = Object.isNull(point) || Object.isNull(element) || Object.isNull(group) || !isOverRow ? null : this.rowTargetAt(tab, element, group, point.x, point.y);
+    this.showTarget(target);
+    return target;
   }
 
   public isDropBefore(groupId: number, index: number): boolean {
@@ -84,19 +106,52 @@ export class TabDragService {
     }
     this.pointerXState.set(event.clientX);
     this.pointerYState.set(event.clientY);
+    if (this.isCarried(tab, event))
+      return;
     const element = this.document.elementFromPoint(event.clientX, event.clientY);
     const group = this.groupAt(element);
     const isOverRow = !Object.isNull(element?.closest(Resources.dropTabsSelector) ?? null);
     this.hoveredState.set(isOverRow ? null : group?.id ?? null);
     const target = Object.isNull(element) ? null : this.targetAt(tab, element, group, isOverRow, event.clientX, event.clientY);
+    this.showTarget(target);
+  }
+
+  private showTarget(target: DropTarget | null): void {
     if (!(target?.equals(this.targetState()) ?? Object.isNull(this.targetState())))
       this.targetState.set(target);
+  }
+
+  private isCarried(tab: Tab, event: PointerEvent): boolean {
+    const { clientWidth, clientHeight } = this.document.documentElement;
+    const isOutside = (event.clientX < 0 || event.clientY < 0 || event.clientX >= clientWidth || event.clientY >= clientHeight) && this.carrier?.canCarry(this.draggedTabs(tab)) === true;
+    const wasOutside = !Object.isNull(this.outside);
+    this.outside = isOutside ? new WindowPoint(event.screenX, event.screenY) : null;
+    if (isOutside || wasOutside)
+      this.carrier?.over(this.outside);
+    if (!isOutside)
+      return false;
+    this.targetState.set(null);
+    this.hoveredState.set(null);
+    return true;
+  }
+
+  private draggedTabs(tab: Tab): readonly Tab[] {
+    const setId = this.draggedSetState();
+    return Object.isNull(setId) ? [tab] : this.layout.tabsOf(setId);
   }
 
   private end(): void {
     const tab = this.draggingState();
     const target = this.targetState();
     const setId = this.draggedSetState();
+    const outside = this.outside;
+    if (!Object.isNull(outside) && !Object.isNull(tab)) {
+      const tabs = this.draggedTabs(tab);
+      this.outside = null;
+      this.stop();
+      this.carrier?.drop(tabs, setId, outside, this.grab);
+      return;
+    }
     this.stop();
     if (!Object.isNull(setId)) {
       if (target instanceof TabDropTarget)
@@ -112,6 +167,9 @@ export class TabDragService {
   private stop(): void {
     this.pointer?.stop();
     this.pointer = null;
+    if (!Object.isNull(this.outside))
+      this.carrier?.over(null);
+    this.outside = null;
     this.draggingState.set(null);
     this.draggedSetState.set(null);
     this.targetState.set(null);

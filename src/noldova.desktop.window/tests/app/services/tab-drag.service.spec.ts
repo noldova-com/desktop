@@ -23,6 +23,7 @@ import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-
 import { TabSet } from "../../../src/app/models/layout/tab-set";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import { ShellViews } from "../../../src/app/models/shell-views";
+import { WindowPoint } from "../../../src/app/models/window-point";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { TabDragService } from "../../../src/app/services/tab-drag.service";
@@ -472,5 +473,86 @@ describe("TabDragService", () => {
 
       expect([before, found, layout.layout().documents.tabs]).toEqual([[plan, todo], [new TabDropTarget(0, 1, null), new TabDropTarget(0, 0, null)], [todo, plan]]);
     });
+  });
+
+  it("hands a tab dragged out of the window to its carrier, and takes it back when the pointer returns or the drag is cancelled", () => {
+    const heard: string[] = [];
+    let isCarried = true;
+    drag.follow({
+      canCarry: () => isCarried,
+      over: t => heard.push(Object.isNull(t) ? "back" : `over ${String(t.x)} ${String(t.y)}`),
+      drop: (tabs, setId, point, grab) => heard.push(`drop ${tabs.map(t => t.key).join(" ")} ${String(setId)} ${String(point.x)} ${String(point.y)} ${String(grab.x)} ${String(grab.y)}`)
+    });
+    const leave = (x: number, y: number): void => {
+      under = null;
+      document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: x, clientY: y, screenX: x + 500, screenY: y + 300 }));
+    };
+    const before = layout.layout();
+    start(LayoutFixture.plan, element("plan"));
+    moveOver("todo", 90);
+    leave(-20, 15);
+    const outside = [drag.target(), drag.hoveredGroup(), drag.dragging()];
+    moveOver("todo", 90);
+    const returned = drag.target();
+    leave(-30, 15);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    start(LayoutFixture.plan, element("plan"));
+    leave(20, document.documentElement.clientHeight);
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+    isCarried = false;
+    start(LayoutFixture.files);
+    leave(document.documentElement.clientWidth, 15);
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(outside).toEqual([null, null, LayoutFixture.plan]);
+    expect(returned).toEqual(new TabDropTarget(0, 2, null));
+    expect(heard).toEqual(["over 480 315", "back", "over 470 315", "back", `over 520 ${String(document.documentElement.clientHeight + 300)}`,
+      `drop ${LayoutFixture.plan.key} null 520 ${String(document.documentElement.clientHeight + 300)} 10 10`]);
+    expect([layout.layout(), drag.dragging()]).toEqual([before, null]);
+  });
+
+  it("follows only the pointer that pressed the tab, and gives it back once the drag ends", () => {
+    const root = document.documentElement;
+    vi.spyOn(root, "hasPointerCapture").mockReturnValue(true);
+    const released = vi.spyOn(root, "releasePointerCapture").mockImplementation(() => undefined);
+    start(LayoutFixture.plan, element("plan"));
+    moveOver("todo", 90);
+    const target = drag.target();
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 2 }));
+    const during = [drag.target(), released.mock.calls.length];
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(during).toEqual([target, 0]);
+    expect([drag.dragging(), released.mock.calls]).toEqual([null, [[1]]]);
+  });
+
+  it("hands a whole dragged group to the carrier", () => {
+    const dropped: unknown[] = [];
+    layout.changeSets(t => t.with(new TabSet("trip", "Trip", TabSetColor.Blue, false, [LayoutFixture.plan.key, LayoutFixture.todo.key])));
+    drag.follow({ canCarry: () => true, over: () => undefined, drop: (tabs, setId) => dropped.push(tabs, setId) });
+    start(LayoutFixture.plan, element("plan"), 0, "trip");
+    under = null;
+    document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: -20, clientY: 15 }));
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(dropped).toEqual([[LayoutFixture.plan, LayoutFixture.todo], "trip"]);
+  });
+
+  it("shows where a tab of another window would land in a tab strip, and nothing beside one or during a drag of its own", () => {
+    const at = (name: string | null, x: number): unknown => {
+      under = Object.isNull(name) ? null : element(name);
+      return drag.showArriving(LayoutFixture.plan, new WindowPoint((under?.getBoundingClientRect().left ?? 0) + x, 5));
+    };
+    const targets = [at("todo", 5), at("todo", 95), at("rest", 1), at("documents-center", 5), at("files", 5), at(null, 5)];
+    at("todo", 5);
+    const shown = drag.target();
+    drag.showArriving(LayoutFixture.plan, null);
+    const cleared = drag.target();
+    start(LayoutFixture.files);
+    moveOver("side");
+
+    expect(targets).toEqual([new TabDropTarget(0, 1, null), new TabDropTarget(0, 2, null), new TabDropTarget(0, 2, null), null, null, null]);
+    expect([shown, cleared]).toEqual([new TabDropTarget(0, 1, null), null]);
+    expect([at("todo", 5), drag.target()]).toEqual([null, new SideDropTarget(DockSide.Bottom)]);
   });
 });

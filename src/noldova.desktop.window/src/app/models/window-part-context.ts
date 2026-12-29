@@ -610,6 +610,13 @@ export class WindowPartContext implements IWindowPartContext {
     }));
   }
 
+  public onDocumentLeaving(document: string, listener: (instance: string) => Promise<void>): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireOwnDocument(document);
+      return this.isWithdrawn ? WindowPartContext.ignore : this.keep(this.host.onDocumentLeaving(document, listener));
+    }));
+  }
+
   public onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void {
     return WindowPartContext.untrack(untracked(() => {
       this.requireOwnDocument(document);

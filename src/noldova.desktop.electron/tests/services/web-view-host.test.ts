@@ -4847,6 +4847,25 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async saysWhatMovingAViewWouldLoseOnlyForAViewOfTheAskingWindow(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await harness.openAsync("tab-1");
+      new FakeFormPage(guest.contents).main.isLost = true;
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+
+      const answers = [await harness.host.findMoveRiskAsync(1, "browser", "1"), await harness.host.findMoveRiskAsync(2, "browser", "1"), await harness.host.findMoveRiskAsync(1, "browser", "9")];
+
+      Assert.areEqual("TypedText,null,null", answers.map(t => String(t)).join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
   @TestData("shown", "Shown")
   @TestData("download", "Question")
   public async keepsAViewAwakeThatShowsOrAsksAboutADownloadOnlyOnceItsPageIsBeingChecked(way: string, expected: string): Promise<void> {
