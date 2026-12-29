@@ -11628,8 +11628,8 @@ export declare class OpenWindow implements IQuitPrompt {
   public settle(): void;
 
   /**
-   * Loads the window's page again, once, when its first load ends without one of the files it needs, such as its style
-   * sheet, and the log says so. The page itself is asked, so a file another window lost doesn't count.
+   * Loads the window's page again, once, when its first load ends without the page itself, a style sheet or a font, and
+   * the log says so. The page itself is asked, so a file another window lost doesn't count.
    *
    * @example
    * ```ts

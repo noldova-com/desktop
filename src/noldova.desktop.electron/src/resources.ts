@@ -2288,7 +2288,7 @@ export class Resources {
   public static readonly boundsSaveDelay: number = 500;
   public static readonly connectingShowLimit: number = 2_000;
   public static readonly paintShowLimit: number = 10_000;
-  public static readonly lostPageFileScript: string = "performance.getEntries().some(t => t.responseStatus >= 400 && t.name.startsWith(`${location.origin}/`)) || [...document.querySelectorAll(\"link[rel~=stylesheet]\")].some(t => { try { return !t.disabled && (t.sheet?.cssRules.length ?? 0) === 0; } catch { return true; } })";
+  public static readonly lostPageFileScript: string = "document.fonts.ready.then(() => performance.getEntriesByType(\"navigation\").some(t => t.responseStatus >= 400) || [...document.fonts].some(t => t.status === \"error\") || [...document.querySelectorAll(\"link[rel~=stylesheet]\")].some(t => { try { return !t.disabled && (t.sheet?.cssRules.length ?? 0) === 0; } catch { return true; } }))";
   public static readonly blankPageScript: string = "document.querySelector(\"nol-window\")?.hasChildNodes() !== true";
   public static readonly logLineSeparator: string = "\n";
   public static readonly moduleIdPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
