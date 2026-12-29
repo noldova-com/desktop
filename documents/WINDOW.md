@@ -607,7 +607,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
   When the person opens a new window instead, one that closed without a document, as its layout was last read or written, leaves the list and is forgotten, so the next start doesn't open it beside the new one; one that closed with documents stays, and so does one whose layout the main process hasn't seen.
 - A module sees which window a request comes from and keeps each window's state under the window's key, as [MODULES.md](MODULES.md#several-windows) says.
-- Whatever acts on one window, such as the tray's Open, a notification the person clicks and the question asked before quitting, uses the window focused last.
+- Whatever acts on one window, such as the tray's Open and the question asked before quitting, uses the window focused last; a notification the person clicks uses the window that posted it, as [Notifications on screen](#notifications-on-screen) says.
 - Launching the app again on Windows or Linux opens a new window, 32 pixels down and right of the window focused last, or at the default place while none is open.
   On macOS, launching it again, or clicking its Dock icon, brings the window focused last forward, or opens the listed windows while none is open, as before.
 - The app's launcher entries offer New window too: on Windows, the taskbar's jump list has a New window task, which runs the app's program, with the switches it started with, and `--new-window`; on macOS, the Dock icon's menu has New Window; on Linux, the `.desktop` file has a New Window action, which runs the program with `--new-window`, from its install folder in the Debian package and through `AppRun` in the AppImage.
@@ -771,7 +771,8 @@ A web view needs no layer: it is a part of the page.
   The 5 seconds between two of a kind don't hold it back, and it never waits for room: with three toasts standing it takes the place of the oldest that has neither the pointer nor the keyboard on it.
   While Do not disturb is on or its module is muted, it is dropped.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
-  Clicking it brings the window focused last forward and runs the notification's command in that window, or in a new window once its modules are ready when none is open.
+  Clicking it, or its row in the tray, brings the window that posted it forward, also from minimized, and runs the notification's command there; when that window is closed, or the runtime posted it, the window focused last does so, or a new window once its modules are ready when none is open.
+  A notification names its window by its key, which a restart keeps; one posted again under the same key names the window of the later post, or none.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.
 - While no window is open, the main process reads the notifications once the runtime connects, again each second while that read fails, and shows those posted after it; those it already holds only stand in the list.
   When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.
