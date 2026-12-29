@@ -50,6 +50,7 @@ import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 import { SettingsFixture } from "../../../fixtures/settings.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
+import { CloseQuestionsFixture } from "../../../fixtures/close-questions.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { PageFocusFixture } from "../../../fixtures/page-focus.fixture";
 import { PaintedColor } from "../../../fixtures/painted-color";
@@ -1321,6 +1322,23 @@ describe("TabGroupComponent", () => {
     await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([LayoutFixture.todo]));
 
     expect([afterRefused, asked]).toEqual([[LayoutFixture.plan, LayoutFixture.todo], ["todo", "plan"]]);
+  });
+
+  it.each([true, false])("leaves the focus where the person moved it while the close check ran, whether the tab closes or stays: %s", async canClose => {
+    await renderAsync();
+    const questions = new CloseQuestionsFixture();
+    TestBed.inject(CloseCheckService).register("notes.note", t => questions.askAsync(t));
+    tab(0, 1).focus();
+    tab(0, 1).querySelector<HTMLElement>(".nol-tab-close")?.click();
+    const chosen = tab(1, 1);
+    chosen.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, button: 2, bubbles: true }));
+    chosen.focus();
+    questions.answer("todo", canClose);
+    await questions.settleAsync();
+    update();
+    await fixture.whenStable();
+
+    expect([document.activeElement, tabs(0).length]).toEqual([chosen, canClose ? 1 : 2]);
   });
 
   it("moves focus to the tab that becomes active when the focused tab closes, and leaves focus in another group alone", async () => {

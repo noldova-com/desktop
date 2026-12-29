@@ -11,6 +11,7 @@ import { Dialog } from "@angular/cdk/dialog";
 import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
+import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { CloseNotice } from "../../../src/app/models/close-notice";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
@@ -18,6 +19,7 @@ import type { LayoutService } from "../../../src/app/services/layout.service";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
 import { Resources } from "../../../src/resources";
+import { CloseQuestionsFixture } from "../../fixtures/close-questions.fixture";
 import { FullScreenFixture } from "../../fixtures/full-screen.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
@@ -96,12 +98,114 @@ describe("CloseCheckService", () => {
 
     service.close([plan], done);
     service.close([plan], done);
-    await vi.waitFor(() => expect(closed).toBe(1));
-    const whileAsking = openTabs();
+    await Promise.resolve();
+    const whileAsking = [openTabs(), closed];
     answer(true);
     await vi.waitFor(() => expect(closed).toBe(2));
 
-    expect([whileAsking, openTabs(), asked]).toEqual([[plan.key, todo.key, settings.key], [todo.key, settings.key], ["plan"]]);
+    expect([whileAsking, openTabs(), asked]).toEqual([[[plan.key, todo.key, settings.key], 0], [todo.key, settings.key], ["plan"]]);
+  });
+
+  it.each([true, false])("waits for the answer a tab is still asked for when several tabs close, and goes by it: %s", async canClose => {
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+
+    service.close([plan], done);
+    service.close([plan, todo, settings], done);
+    questions.answer("plan", canClose);
+    await vi.waitFor(() => expect(closed).toBe(canClose ? 1 : 2));
+    if (canClose) {
+      await vi.waitFor(() => expect(questions.asked).toEqual(["plan", "todo"]));
+      questions.answer("todo", true);
+      await vi.waitFor(() => expect(closed).toBe(2));
+    }
+
+    expect([openTabs(), questions.asked]).toEqual(canClose ? [[], ["plan", "todo"]] : [[plan.key, todo.key, settings.key], ["plan"]]);
+  });
+
+  it("waits for the answer to a tab whose check was withdrawn while it asked", async () => {
+    const questions = new CloseQuestionsFixture();
+    const withdraw = service.register("notes.note", t => questions.askAsync(t));
+
+    service.close([plan], done);
+    withdraw();
+    service.close([plan, settings], done);
+    questions.answer("plan", false);
+    await vi.waitFor(() => expect(closed).toBe(2));
+
+    expect(openTabs()).toEqual([plan.key, todo.key, settings.key]);
+  });
+
+  it.each([true, false])("goes by a tab's newest answer when it is asked again while the tabs after it are still asked, whichever comes last: %s", async isLast => {
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+
+    service.close([plan, todo], done);
+    questions.answer("plan", true);
+    await vi.waitFor(() => expect(questions.asked).toEqual(["plan", "todo"]));
+    service.close([plan], done);
+    for (const [instance, canClose] of isLast ? [["todo", true], ["plan", false]] as const : [["plan", false], ["todo", true]] as const) {
+      questions.answer(instance, canClose);
+      await questions.settleAsync();
+    }
+    await vi.waitFor(() => expect(closed).toBe(2));
+
+    expect([openTabs(), questions.asked]).toEqual([[plan.key, settings.key], ["plan", "todo", "plan"]]);
+  });
+
+  it("keeps a document that closed and opened again under the same key while the tabs after it were asked, and asks it anew", async () => {
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+
+    service.close([plan, todo], done);
+    questions.answer("plan", true);
+    await vi.waitFor(() => expect(questions.asked).toEqual(["plan", "todo"]));
+    layout.closeTabs([plan]);
+    layout.openDocument(new DocumentTab("notes.note", "plan"));
+    questions.answer("todo", true);
+    await vi.waitFor(() => expect(closed).toBe(1));
+    const afterBatch = openTabs();
+    service.close([plan], done);
+    questions.answer("plan", true);
+    await vi.waitFor(() => expect(closed).toBe(2));
+
+    expect([afterBatch, openTabs(), questions.asked]).toEqual([[settings.key, plan.key], [settings.key], ["plan", "todo", "plan"]]);
+  });
+
+  it("doesn't ask a tab that closed while the tabs before it were asked", async () => {
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+
+    service.close([plan, todo, settings], done);
+    layout.closeTabs([todo]);
+    questions.answer("plan", true);
+    await vi.waitFor(() => expect(closed).toBe(1));
+
+    expect([openTabs(), questions.asked]).toEqual([[], ["plan"]]);
+  });
+
+  it("moves the focus after the answer only when the person hasn't moved it meanwhile", async () => {
+    const questions = new CloseQuestionsFixture();
+    service.register("notes.note", t => questions.askAsync(t));
+    const field = document.body.appendChild(document.createElement("input"));
+    try {
+      service.close([plan], done);
+      field.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      field.focus();
+      questions.answer("plan", true);
+      await vi.waitFor(() => expect(openTabs()).toEqual([todo.key, settings.key]));
+      await questions.settleAsync();
+      TestBed.tick();
+      const afterMove = closed;
+      service.close([todo], done);
+      questions.answer("todo", true);
+      await vi.waitFor(() => expect(closed).toBe(1));
+
+      expect(afterMove).toBe(0);
+    }
+    finally {
+      field.remove();
+    }
   });
 
   it("stops asking once the check is withdrawn, and a withdrawn earlier check leaves a later one in place", async () => {

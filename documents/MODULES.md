@@ -417,7 +417,9 @@ Only the window part of the module named by `browserModule` receives these optio
 - A window part asks before the person closes one of its own documents, such as "Save changes?", with the context's `registerCloseCheck(document, instance => Promise<boolean>)`, which returns a function that withdraws it; deactivation withdraws it too.
   The document is one its module declares, with one check each; `false` keeps the tab open.
 - The tab's close button, Close tab, Close other tabs, Close tabs to the right and a group's Close all ask the checks of the tabs they close one at a time, in tab order, and stop at the first `false`: that tab and the ones after it stay open, and the ones before it close.
-  A check that throws or rejects keeps its tab open and is logged under its module; a check still running keeps its tab open until it answers, and closing that tab again meanwhile doesn't ask again.
+  A check that throws or rejects keeps its tab open and is logged under its module; a check still running keeps its tab open until it answers, and closing that tab again meanwhile, alone or with others, waits for that answer instead of asking again.
+  The tabs that agreed close together once the last one has answered, and until then a tab asked again goes by its newest answer; a document that closed and opened again meanwhile stays open.
+- After a check that took time, the focus moves as after any close only when the person hasn't moved it meanwhile, or when it was lost; otherwise it stays where they put it.
 - The part's own `closeDocument` and `forgetDocument`, and its deactivation, close its tabs without asking.
 - Closing a window and quitting ask each open document that has a check, in turn, before the parts' saves, and the first `false` keeps the window open or the app running, as [WINDOW.md](WINDOW.md#closing-and-quitting) says.
 

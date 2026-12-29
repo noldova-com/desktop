@@ -47,12 +47,25 @@ import { UndoService } from "../../../src/app/services/undo.service";
 import { UpdateService } from "../../../src/app/services/update.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { CloseQuestionsFixture } from "../../fixtures/close-questions.fixture";
 import { ClosingDocumentsFixture } from "../../fixtures/closing-documents.fixture";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
 import { PageFocusFixture } from "../../fixtures/page-focus.fixture";
+
+class PendingCase {
+  public readonly command: string;
+  public readonly target: string;
+  public readonly asked: string;
+
+  public constructor(command: string, target: string, asked: string) {
+    this.command = command;
+    this.target = target;
+    this.asked = asked;
+  }
+}
 
 describe("ShellCommandsService", () => {
   const { files, search, changes, plan, todo, settings } = LayoutFixture;
@@ -577,6 +590,24 @@ describe("ShellCommandsService", () => {
     await vi.waitFor(() => expect(asked).toEqual(["todo", "plan", "todo", "todo"]));
 
     expect([afterRefused, afterRight, keys()]).toEqual([[plan.key, todo.key, settings.key], [todo.key], [todo.key]]);
+  });
+
+  it.each([
+    new PendingCase("desktop.closeAllTabs", todo.key, plan.key),
+    new PendingCase("desktop.closeOtherTabs", settings.key, plan.key),
+    new PendingCase("desktop.closeTabsToTheRight", plan.key, todo.key)
+  ])("closes nothing with $command when the first tab it closes is still asked and then refuses", async testCase => {
+    const questions = new CloseQuestionsFixture();
+    TestBed.inject(CloseCheckService).register("notes.note", t => questions.askAsync(t));
+
+    await runAsync("desktop.closeTab", tab(testCase.asked));
+    await runAsync(testCase.command, tab(testCase.target));
+    const asked = [...questions.asked];
+    questions.answer(asked[0] ?? String.empty, false);
+    await questions.settleAsync();
+
+    expect([layout.layout().documents.tabs.map(t => t.key), questions.asked]).toEqual([[plan.key, todo.key, settings.key], asked]);
+    expect(asked).toHaveLength(1);
   });
 
   it("acts on the tab its arguments name, and is disabled for a tab that is not open", async () => {
