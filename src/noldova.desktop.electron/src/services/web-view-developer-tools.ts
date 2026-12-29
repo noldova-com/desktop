@@ -143,7 +143,7 @@ export class WebViewDeveloperTools {
       if (!this.isKey(input))
         return;
       event.preventDefault();
-      window.close();
+      setImmediate(() => window.close());
     });
     window.on(Resources.closingEvent, () => void this.keepPlaceAsync(WebViewDeveloperTools.readState(window)));
     window.on(Resources.closedEvent, () => {

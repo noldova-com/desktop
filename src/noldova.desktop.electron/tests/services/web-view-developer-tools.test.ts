@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
@@ -155,9 +157,11 @@ export class WebViewDeveloperToolsTests {
 
     const left = [window.press(key, code, pressed, "keyUp"), window.press(key, code, pressed, "keyDown", true), window.closed];
     const isTaken = window.press(key, code, pressed);
+    const isClosedInItsKey = window.closed;
+    await setImmediate();
 
     Assert.areEqual("false,false,false", left.join(","));
-    Assert.areEqual(`${closes} ${closes}`, `${isTaken} ${window.closed}`);
+    Assert.areEqual(`${closes} false ${closes}`, `${isTaken} ${isClosedInItsKey} ${window.closed}`);
   }
 
   @TestMethod
