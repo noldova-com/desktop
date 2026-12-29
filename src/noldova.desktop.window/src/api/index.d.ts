@@ -3400,10 +3400,18 @@ export interface IWindowPartContext {
    * finds, or at the page's start without it, `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
    * argument names, the dock of the tab its `tab` argument names, which must
    * be a tab of the module or a dependency, or the dock of the current group,
-   * or `desktop.restoreDatabase`, which asks the person whether to restore the
+   * `desktop.splitTabRight` and `desktop.splitTabDown`, which move the tab
+   * their `tab` argument names, a tab of the module or a dependency, into a
+   * group of its own to the right of the one it is in or below it, and the
+   * keyboard into the tab's page, or `desktop.restoreDatabase`, which asks the person whether to restore the
    * module's own database, whose id its `module` argument names, from the
    * backup made at its `backupMadeAt` argument, as the database's
    * `findRestorableAsync` gives it in the runtime.
+   *
+   * A `tab` argument is `view/` or `document/`, the contribution's name and,
+   * for a tab with an instance, `/` and the instance, such as
+   * `document/notes.note/12`. A split isn't enabled for a tab that can't leave
+   * its group, such as a document alone in it, or that closed.
    *
    * @param name The command's name.
    * @param commandArguments The arguments; null when left out.
@@ -3411,9 +3419,10 @@ export interface IWindowPartContext {
    * is not registered, not enabled or fails.
    * @throws Error synchronously when the command belongs to neither the
    * module nor a dependency, and is none of `desktop.search`,
-   * `desktop.openSettings`, `desktop.maximizeDock` and
-   * `desktop.restoreDatabase`, when `desktop.maximizeDock`'s `tab` argument
-   * names no tab of the module or a dependency, or when
+   * `desktop.openSettings`, `desktop.maximizeDock`, `desktop.splitTabRight`,
+   * `desktop.splitTabDown` and `desktop.restoreDatabase`, when a `tab`
+   * argument names no tab of the module or a dependency, when a split has no
+   * `tab` argument, or when
    * `desktop.restoreDatabase`'s `module` argument isn't the module's id.
    * @example
    * ```ts

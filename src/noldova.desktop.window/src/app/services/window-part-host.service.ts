@@ -9,7 +9,7 @@
 import { DestroyRef, ErrorHandler, Injectable, Injector, type Signal, type Type, type WritableSignal, computed, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   type AgentControlState, type CommandInfo, CommandList, CommandRun, type KeptText, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
@@ -107,6 +107,7 @@ import { SettingCheckService } from "./setting-check.service.js";
 import { SettingNoteService } from "./setting-note.service.js";
 import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
+import { TabFocusService } from "./tab-focus.service.js";
 import { TabLabelService } from "./tab-label.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
 import { TimeFormatService } from "./time-format.service.js";
@@ -146,6 +147,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly settingNotes: SettingNoteService = inject(SettingNoteService);
   private readonly viewDialogs: ViewDialogService = inject(ViewDialogService);
   private readonly webViews: WebViewService = inject(WebViewService);
+  private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
   private readonly growth: DockGrowthService = inject(DockGrowthService);
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
@@ -604,8 +606,17 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.runtimeCommands.some(t => t.name === name) || this.activations.some(t => t.context.commands.some(u => u.name === name));
   }
 
-  public runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
-    return this.commands.runEnabledAsync(name, commandArguments);
+  public async runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
+    const result = await this.commands.runEnabledAsync(name, commandArguments);
+    if (Resources.moduleSplitCommands.includes(name))
+      this.enterTab(commandArguments);
+    return result;
+  }
+
+  private enterTab(commandArguments: JsonValue): void {
+    const key = JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
+    for (const tab of this.layout.layout().groups.flatMap(t => t.tabs).filter(t => t.key === key))
+      this.tabFocus.focusContentForModule(tab);
   }
 
   public findWindowCommand(event: KeyboardEvent): string | null {

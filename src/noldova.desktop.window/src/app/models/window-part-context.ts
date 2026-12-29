@@ -86,7 +86,7 @@ export class WindowPartContext implements IWindowPartContext {
   private static readonly noDock: Signal<DockSide | null> = signal<DockSide | null>(null).asReadonly();
   private static readonly noGroup: Signal<string | null> = signal<string | null>(null).asReadonly();
   private static readonly runnableShellCommands: readonly string[] = [Resources.searchCommand, Resources.openSettingsCommand, Resources.maximizeDockCommand,
-    Resources.restoreDatabaseCommand];
+    Resources.restoreDatabaseCommand, ...Resources.moduleSplitCommands];
 
   private readonly host: IWindowPartHost;
   private readonly owners: readonly string[];
@@ -499,6 +499,8 @@ export class WindowPartContext implements IWindowPartContext {
         this.requireAllowed(name);
       else if (name === Resources.maximizeDockCommand)
         this.requireOwnTab(commandArguments);
+      else if (Resources.moduleSplitCommands.includes(name))
+        this.requireNamedOwnTab(name, commandArguments);
       else if (name === Resources.restoreDatabaseCommand)
         this.requireOwnDatabase(name, commandArguments);
       return this.host.runCommandAsync(name, commandArguments);
@@ -1331,8 +1333,18 @@ export class WindowPartContext implements IWindowPartContext {
       this.requireAllowed(name);
   }
 
+  private requireNamedOwnTab(name: string, commandArguments: JsonValue): void {
+    if (Object.isUndefined(WindowPartContext.tabKeyOf(commandArguments)))
+      throw new ForeignNameException(this.moduleId, name);
+    this.requireOwnTab(commandArguments);
+  }
+
+  private static tabKeyOf(commandArguments: JsonValue): string | undefined {
+    return Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
+  }
+
   private requireOwnTab(commandArguments: JsonValue): void {
-    const key = Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
+    const key = WindowPartContext.tabKeyOf(commandArguments);
     if (Object.isUndefined(key))
       return;
     const tab = TabKey.parse(key);
