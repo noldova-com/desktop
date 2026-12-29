@@ -18,6 +18,6 @@ export class NpmAttemptTests {
   @TestData(0, "12 error code EIDLETIMEOUT", false)
   @TestData(1, "12 error code E404", false)
   public triesAgainOnlyAFailureOfTheNetwork(exitCode: number, log: string, isRetriable: boolean): void {
-    Assert.areEqual(isRetriable, new NpmAttempt(new ProcessResult(exitCode, "", ""), log).isRetriable);
+    Assert.areEqual(isRetriable, new NpmAttempt(new ProcessResult(exitCode, "", ""), "/logs", log).isRetriable);
   }
 }

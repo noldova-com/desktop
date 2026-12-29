@@ -11,10 +11,12 @@ import type { ProcessResult } from "./process-result.ts";
 
 export class NpmAttempt {
   public readonly result: ProcessResult;
+  public readonly logs: string;
   private readonly log: string;
 
-  public constructor(result: ProcessResult, log: string) {
+  public constructor(result: ProcessResult, logs: string, log: string) {
     this.result = result;
+    this.logs = logs;
     this.log = log;
   }
 

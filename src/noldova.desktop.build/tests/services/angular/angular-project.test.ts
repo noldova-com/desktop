@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 
@@ -283,7 +283,11 @@ export class AngularProjectTests {
 
     const error = await Assert.throwsAsync(() => AngularProjectTests.create(tree, runner).installAsync(new PassThrough()), BuildException);
 
+    const logs = runner.environments[0]?.["npm_config_logs_dir"] ?? String.empty;
+    const isLogKept = existsSync(logs);
+    await rm(logs, { recursive: true, force: true });
     Assert.areEqual("\"npm ci\" in the app failed with exit code 1: npm ERR! broken", error.message);
+    Assert.isTrue(isLogKept);
     Assert.isFalse(existsSync(path.join(tree.path, ...AngularProjectTests.RECORD.split("/"))));
   }
 
