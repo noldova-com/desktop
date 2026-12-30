@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import { Resources } from "../resources.js";
+import { StartExplanation } from "./start-explanation.js";
 
 export class StartActivity {
   public static readonly none: StartActivity = new StartActivity(String.empty);
@@ -21,9 +22,9 @@ export class StartActivity {
     this.permit = permit;
   }
 
-  public explanation(text: string | null, elapsed: number): { readonly text: string; readonly visible: boolean } | undefined {
+  public explanation(text: string | null, elapsed: number): StartExplanation | undefined {
     if (this.description !== Resources.migratingDatabase || Object.isNull(text))
       return undefined;
-    return { text, visible: elapsed >= Resources.updateExplanationDelay };
+    return new StartExplanation(text, elapsed >= Resources.updateExplanationDelay);
   }
 }

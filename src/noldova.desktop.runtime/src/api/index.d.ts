@@ -11152,6 +11152,35 @@ export interface IRuntimePartLoader {
 }
 
 /**
+ * The space a startup card reserves for an explanation during an update.
+ */
+export declare class StartExplanation {
+  /**
+   * The app's explanation.
+   */
+  public readonly text: string;
+
+  /**
+   * Whether to show the text now.
+   */
+  public readonly visible: boolean;
+
+  /**
+   * Creates an explanation for the startup card.
+   *
+   * @param text The app's explanation.
+   * @param visible Whether to show the text now or only reserve space for it.
+   * @example
+   * ```ts
+   * import { StartExplanation } from "@noldova/desktop.runtime";
+   *
+   * const explanation = new StartExplanation("Your files are kept.", false);
+   * ```
+   */
+  public constructor(text: string, visible: boolean);
+}
+
+/**
  * Receives what a {@link RuntimeClient} learns after its handshake.
  */
 export interface IRuntimeClientListener {
@@ -11171,7 +11200,7 @@ export interface IRuntimeClientListener {
    * }
    * ```
    */
-  onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: { readonly text: string; readonly visible: boolean }): void;
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: StartExplanation): void;
 
   /**
    * Asked once, right after a {@link RuntimeLauncher} gave the connection to its caller: whether the caller is closing and
@@ -11923,6 +11952,11 @@ export declare class LaunchSettings {
   public readonly settingsSource: DataDirectory | null;
 
   /**
+   * The text to show after three seconds of migration, or `null` for the usual startup message.
+   */
+  public readonly updateExplanation: string | null;
+
+  /**
    * Creates the settings.
    *
    * @param dataDirectory The data directory.
@@ -11938,6 +11972,7 @@ export declare class LaunchSettings {
    * @param stopTimeout How long a takeover waits for the other build's runtime to stop, in milliseconds.
    * Defaults to {@link ProcessSettings.stopLimit} plus 10 seconds for the rest of the runtime's stop.
    * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
+   * @param updateExplanation The app's migration message, or `null`. Defaults to the current product's {@link ProductInfo.updateExplanation}.
    * @throws {ArgumentException} When a path is empty or whitespace.
    * @throws {ArgumentOutOfRangeException} When a duration is not a positive integer, or the
    * launch limit is shorter than the launch timeout.
@@ -11964,7 +11999,7 @@ export declare class LaunchSettings {
     clientSettings?: ClientSettings,
     launchLimit?: number,
     stopTimeout?: number,
-    settingsSource?: DataDirectory | null);
+    settingsSource?: DataDirectory | null, updateExplanation?: string | null);
 
   /**
    * Copies the settings with a data directory whose settings the started runtime copies when its own is new.

@@ -176,7 +176,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
-  During a migration the launcher passes the optional `desktop.product.updateExplanation` to the startup listener and marks it visible after three seconds in that operation.
+  During a migration the launcher passes a `StartExplanation` with the text from `LaunchSettings.updateExplanation` (by default `desktop.product.updateExplanation`) to the startup listener and marks it visible after three seconds in that operation.
   The launcher checks at least once a second.
   A restore of a backup reports once a second as long as it runs, through its copy and its full checks, so it is waited for however large the database is.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.

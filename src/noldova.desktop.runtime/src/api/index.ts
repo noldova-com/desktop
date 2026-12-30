@@ -275,6 +275,7 @@ export { ToolContent } from "../models/tool-content.js";
 export { ToolDescriptor } from "../models/tool-descriptor.js";
 export { ToolFailure } from "../models/tool-failure.js";
 export { ToolResult } from "../models/tool-result.js";
+export { StartExplanation } from "../models/start-explanation.js";
 export { ToolSession } from "../models/tool-session.js";
 export { UpdateBarrier } from "../models/update-barrier.js";
 export { WaitingHandle } from "../models/waiting-handle.js";

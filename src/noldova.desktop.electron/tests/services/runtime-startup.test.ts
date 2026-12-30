@@ -20,6 +20,7 @@ import {
   LaunchTimedOutException,
   PreShellDataFoundException,
   RuntimeHandoverException,
+  StartExplanation,
   StopTimedOutException,
   UpdateBarrierStatus,
   UpdateInProgressException,
@@ -69,9 +70,9 @@ export class RuntimeStartupTests {
     const description = "Updating your data";
     const text = "Your files are kept.";
     launcher.onListening = listener => {
-      listener.onStartProgress?.(description, "2 s", undefined, { text, visible: false });
+      listener.onStartProgress?.(description, "2 s", undefined, new StartExplanation(text, false));
       Assert.areEqual(JSON.stringify([description, "2 s", String.empty, text]), JSON.stringify(startup.current.details));
-      listener.onStartProgress?.(description, "3 s", undefined, { text, visible: true });
+      listener.onStartProgress?.(description, "3 s", undefined, new StartExplanation(text, true));
       Assert.areEqual(JSON.stringify([description, "3 s", text]), JSON.stringify(startup.current.details));
     };
     await startup.startAsync();
