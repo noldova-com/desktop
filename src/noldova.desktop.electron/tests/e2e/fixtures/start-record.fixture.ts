@@ -26,7 +26,7 @@ export class StartRecordFixture {
   private static readonly MEGABYTE: number = 1024 * 1024;
   private readonly meter: ChildProcessByStdio<null, Readable, null>;
   private readonly output: string[] = [];
-  private failure: string | null = null;
+  private failure: string = "no sample came";
 
   private constructor(meter: ChildProcessByStdio<null, Readable, null>) {
     this.meter = meter;
@@ -45,19 +45,19 @@ export class StartRecordFixture {
   }
 
   public describe(log: string, slowStart: RegExp): string {
-    return StartRecordFixture.format(log, slowStart, this.failure ?? this.output.join(String.empty));
+    return StartRecordFixture.format(log, slowStart, this.output.join(String.empty), this.failure);
   }
 
-  public static format(log: string, slowStart: RegExp, output: string): string {
+  public static format(log: string, slowStart: RegExp, output: string, failure: string): string {
     const rows = output.split(/\r?\n/).flatMap(t => {
       const { time, processor, read, idle, memory } = StartRecordFixture.ROW.exec(t)?.groups ?? {};
       return Object.isUndefined(time) ? [] : [[time, Number(processor).toFixed(0), (Number(read) / StartRecordFixture.MEGABYTE).toFixed(1), Number(idle).toFixed(0), Number(memory).toFixed(0)].join(", ")];
     });
     return [
-      "the machine's first start of the app was slow:",
+      "the machine's first start of the app was slow or failed:",
       ...log.split(/\r?\n/).filter(t => StartRecordFixture.STEP.test(t) || slowStart.test(t)),
       StartRecordFixture.HEADER,
-      ...rows.length > 0 ? rows : [`not read: ${output.trim()}`]
+      ...rows.length > 0 ? rows : [`not read: ${failure}`]
     ].join("\n");
   }
 }

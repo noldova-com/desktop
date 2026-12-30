@@ -23,13 +23,12 @@ test.beforeAll(() => {
   record = StartRecordFixture.start();
 });
 
-test.afterEach(() => {
+test.afterAll(() => {
+  record?.stop();
   const testInfo = test.info();
   if (!Object.isNull(record) && (slowStart.test(log) || testInfo.status !== testInfo.expectedStatus))
     process.stdout.write(`${record.describe(log, slowStart)}\n`);
 });
-
-test.afterAll(() => record?.stop());
 
 test("the machine's first start of the app ends with a painted window, however long the machine takes for it", async ({ mainProcess }) => {
   await mainProcess.window.waitForFunction(() => performance.getEntriesByName("first-paint").length > 0, undefined, { timeout: 120_000 });

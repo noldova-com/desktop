@@ -119,9 +119,12 @@ test.describe("the harness's viewport and cursor guard", () => {
     const samples = `"(PDH-CSV 4.0)","\\\\MACHINE\\Memory\\Available MBytes"\r\n"12/30/2026 01:24:02.145","41.6","36700160.0","13.2","9120.0"\r\n`;
     const header = "each second beside it: local time, processor %, system disk read MB/s, system disk idle %, free memory MB";
 
-    expect(StartRecordFixture.format(`${step}\nAnother line\n${late}\n`, / painted /, samples).split("\n"))
-      .toEqual(["the machine's first start of the app was slow:", step, late, header, "01:24:02.145, 42, 35.0, 13, 9120"]);
-    expect(StartRecordFixture.format(step, / painted /, "spawn typeperf ENOENT").split("\n").at(-1)).toBe("not read: spawn typeperf ENOENT");
+    expect(StartRecordFixture.format(`${step}\nAnother line\n${late}\n`, / painted /, samples, "no sample came").split("\n"))
+      .toEqual(["the machine's first start of the app was slow or failed:", step, late, header, "01:24:02.145, 42, 35.0, 13, 9120"]);
+    const [counters = String.empty] = samples.split("\r\n");
+    for (const unread of [counters, `${counters}\r\n"12/30/2026 01:24:02.145","41.6"`, `${counters}\r\n"2026-12-30 01:24:02","41.6","36700160.0","13.2","9120.0"\r\n`])
+      expect(StartRecordFixture.format(step, / painted /, unread, "no sample came").split("\n"))
+        .toEqual(["the machine's first start of the app was slow or failed:", step, header, "not read: no sample came"]);
   });
 
   test.describe("a workflow that tests window placement", () => {
