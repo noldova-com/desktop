@@ -105,7 +105,11 @@ export class MoveAsideMethodTests {
     return RuntimeHostFixture.runAsync(async fixture => {
       const root = await MoveAsideMethodTests.writeOldDataAsync(fixture);
       const host = await fixture.startAsync();
-      const closing = mock.method(DataFolder, "closeAsync", (folder: string) => Promise.resolve(`${path.basename(folder)} stays open.`));
+      const closed: string[] = [];
+      const closing = mock.method(DataFolder, "closeAsync", (folder: string) => {
+        closed.push(folder);
+        return Promise.resolve("The new folder stays open.");
+      });
       try {
         const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
         connection.sendMessages(new Request("main:1", ShellMethods.moveAside, null));
@@ -123,7 +127,8 @@ export class MoveAsideMethodTests {
       Assert.areEqual(1, moved.length);
       Assert.areEqual("noldova-desktop.db", (await readdir(path.join(fixture.root, String(moved[0])))).join(","));
       Assert.isFalse(existsSync(path.join(root, "noldova-desktop.db")));
-      Assert.areEqual(2, (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split(`${String(moved[0])} stays open.`).length);
+      Assert.areEqual(path.join(fixture.root, String(moved[0])), closed.join());
+      Assert.areEqual(2, (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("The new folder stays open.").length);
     });
   }
 
