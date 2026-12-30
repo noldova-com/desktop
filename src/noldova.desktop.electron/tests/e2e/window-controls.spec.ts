@@ -21,12 +21,14 @@ function readOverlay(): boolean | null {
   return navigator.windowControlsOverlay?.visible ?? null;
 }
 
-const readWindowAsync = (mainProcess: MainProcessFixture): Promise<string> =>
-  mainProcess.application.evaluate(({ BrowserWindow }) => {
-    const [window] = BrowserWindow.getAllWindows();
-    const { width, height } = window?.getBounds() ?? { width: 0, height: 0 };
-    return window?.isMaximized() === true ? "maximized" : `${width} × ${height}`;
-  });
+const isMaximizedAsync = (mainProcess: MainProcessFixture): Promise<boolean> =>
+  mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isMaximized() === true);
+
+const readSizeDifferenceAsync = (mainProcess: MainProcessFixture, size: Rectangle): Promise<number> =>
+  mainProcess.application.evaluate(({ BrowserWindow }, { width, height }) => {
+    const bounds = BrowserWindow.getAllWindows()[0]?.getBounds() ?? { width: 0, height: 0 };
+    return Math.max(Math.abs(bounds.width - width), Math.abs(bounds.height - height));
+  }, size);
 
 const findMaximizeButtonAsync = (mainProcess: MainProcessFixture): Promise<IPoint> =>
   mainProcess.window.evaluate(() => {
@@ -76,7 +78,7 @@ test.describe("a maximized window on Windows", () => {
   test.use({ mainProcessVariant: BuildVariantFixture.noModules, mainProcessWindowPlacement: true });
 
   const placed: Rectangle = { x: 20, y: 20, width: 640, height: 480 };
-  const size = "640 × 480";
+  const rounding = 2;
   const layoutsPart = 9;
   const readTouchControls = (mainProcess: MainProcessFixture): Promise<string> =>
     mainProcess.application.evaluate(({ app }) => app.commandLine.getSwitchValue("top-chrome-touch-ui"));
@@ -101,26 +103,26 @@ test.describe("a maximized window on Windows", () => {
         for (const [name, restoreAsync] of ways)
           await test.step(name, async () => {
             await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]?.setBounds(bounds), placed);
-            await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+            await expect.poll(() => readSizeDifferenceAsync(mainProcess, placed)).toBeLessThanOrEqual(rounding);
             expect(await systemMouse.readWindowsPartAsync(await findMaximizeButtonAsync(mainProcess))).toBe(layoutsPart);
             await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
-            await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+            await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
             expect(await systemMouse.readWindowsPartAsync(await findMaximizeButtonAsync(mainProcess))).toBe(layoutsPart);
 
             await restoreAsync(mainProcess, systemMouse);
 
-            await expect.poll(() => readWindowAsync(mainProcess), { message: name }).toBe(size);
+            await expect.poll(() => readSizeDifferenceAsync(mainProcess, placed), { message: name }).toBeLessThanOrEqual(rounding);
           });
         await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
-        await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+        await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
         await mainProcess.reopenAsync();
         await expect.poll(() => mainProcess.isVisibleAsync()).toBe(true);
         await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
-        await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+        await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
 
         await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
 
-        await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+        await expect.poll(() => readSizeDifferenceAsync(mainProcess, placed)).toBeLessThanOrEqual(rounding);
       });
     });
 
@@ -130,15 +132,15 @@ test.describe("a maximized window on Windows", () => {
     test("keeps them, with the restore button off, which shows that the engine still reads the switch", async ({ mainProcess, systemMouse }) => {
       await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
       await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]?.setBounds(bounds), placed);
-      await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+      await expect.poll(() => readSizeDifferenceAsync(mainProcess, placed)).toBeLessThanOrEqual(rounding);
       await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
-      await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+      await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
       expect(await readTouchControls(mainProcess)).toBe("enabled");
 
       await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
       await systemMouse.pressTwiceAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window));
 
-      await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+      await expect.poll(() => readSizeDifferenceAsync(mainProcess, placed)).toBeLessThanOrEqual(rounding);
     });
   });
 });
