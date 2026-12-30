@@ -204,9 +204,13 @@ class Preload {
       actOnWebViewMenu: (moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, number, action, suggestion),
       leaveWebViewMenu: (moduleId: string, view: string, number: number): Promise<boolean> => this.askAsync("webViewMenuLeave", moduleId, view, number),
-      openDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsOpen", moduleId, view),
+      openDeveloperTools: (moduleId: string, view: string, dock?: string): Promise<boolean> => this.askAsync("developerToolsOpen", moduleId, view, dock),
       closeDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsClose", moduleId, view),
       pasteIntoWebView: (moduleId: string, view: string): Promise<boolean> => this.askAsync("webViewPaste", moduleId, view),
+      placeDeveloperTools: (moduleId: string, view: string, place: unknown, isAway: boolean): Promise<boolean> =>
+        this.askAsync("developerToolsPlace", moduleId, view, place, isAway),
+      captureDeveloperTools: (moduleId: string, view: string): Promise<unknown> => this.invokeAsync("developerToolsPicture", moduleId, view),
+      keepDeveloperToolsShare: (dock: string, share: number): void => this.send("developerToolsShare", dock, share),
       setDeveloperToolsLook: (look: unknown): void => this.send("developerToolsLook", look),
       placeLayer: (name: string, place: unknown): void => this.send("layerPlace", name, place),
       onCoveredAreas: (listener: (areas: unknown) => void): (() => void) => this.listen("coveredAreas", listener),

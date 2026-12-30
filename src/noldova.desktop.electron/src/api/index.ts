@@ -107,6 +107,7 @@ export type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-a
 export type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 export type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 export type { IWindowContents } from "../interfaces/i-window-contents.js";
+export type { ILayerPressTarget } from "../interfaces/i-layer-press-target.js";
 export type { IWindowLayer } from "../interfaces/i-window-layer.js";
 export type { IWindowLayerRequest } from "../interfaces/i-window-layer-request.js";
 export type { IWindowNavigation } from "../interfaces/i-window-navigation.js";

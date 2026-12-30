@@ -813,7 +813,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Menus above a native view
 
 A native view that stands over a part of the window, such as docked developer tools, lies above everything the page draws.
-While one does, menus and lists show in a layer of their own above it, with the same look and at the same place.
+While one does, menus, lists, dialogs, popovers and tooltips show in a layer of their own above it, with the same look and at the same place.
 A web view needs no layer: it is a part of the page.
 
 - The main process tells the page which parts of the window such views cover, and the page opens the layer the first time one does.
@@ -824,10 +824,24 @@ A web view needs no layer: it is a part of the page.
   The main process lets the page open only this layer, and only once; it gets no preload and no Node.js, never navigates and opens nothing.
 - The page copies its style sheets, attributes and loaded fonts there, and keeps them the same as they change.
   Until the layer has them, and when it can't be opened, which is logged, a menu opens in the page as anywhere else.
+- Notifications on screen move into the layer too while any part is covered, and back into the page after it.
+  So do the guides and the label of a dragged tab, until it's dropped.
+- Links, the app's shortcuts and the menu for selected text work in the layer as in the page.
 - While something that takes the keyboard is open in it, such as a menu, the layer is as large as the window, so a menu stays still wherever its submenu opens.
   A press beside the menu only closes it, and doesn't reach what lies below.
 - While only lists under a field are open, the layer is as large as they are, with room for the shadow, so the rest of the window stays usable.
   It is hidden while nothing is open.
+- A press in the layer that meets nothing there, such as one on a tooltip or in a list's shadow, goes on once to what lies under it, at the same point, with the same button and held keys: the page, a web page in it or the native view.
+  One for a web page reaches the window's page at the `<webview>` element, which sends it on into the web page.
+  The whole press goes on, the button's going down, its moves and its coming up, so a drag and a double click that start there work too.
+  The layer stays above, empty, until the button is up, even when the press closed what it showed: macOS tells a hidden view nothing of a button it still holds.
+  There it also stays for the system's double-click time after the press, or until the pointer leaves it, since macOS tells the second press of a double click only to the view that got the first.
+  Only a press the main process heard in the layer goes on, so nothing a page or a module makes there counts.
+  For each one, the main process asks the layer's document itself, in a world of its own that no page or module reaches, whether the press met nothing and which keys were held; a press that something in the layer kept to itself counts as one that met it.
+  The main process then takes what changes in the keys later from the key events it hears.
+  It looks up what lies under the press as the button goes down and again as it sends the press on, and gives it the keyboard as a press there does; when another view stands there by then, when a menu took the keyboard, or when no answer came within 5 seconds, the press ends in the layer.
+  So does one it can't tell from another at the same point, with the same button and click count, that has no answer yet.
+  A press while a menu or a dialog has the keyboard is never sent on.
 - A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
   In a window behind another, either waits until the window is used again, so a menu never brings the window forward.
   While a list under a field is open, the person goes on typing in the page, and a press in the list gives the keyboard back as the button is let go.

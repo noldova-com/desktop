@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
+import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -138,7 +138,15 @@ export class Resources {
   public static readonly developerToolsCloseChannel: string = "desktop:developerToolsClose";
   public static readonly webViewPasteChannel: string = "desktop:webViewPaste";
   public static readonly developerToolsLookChannel: string = "desktop:developerToolsLook";
+  public static readonly developerToolsPlaceChannel: string = "desktop:developerToolsPlace";
+  public static readonly developerToolsPictureTurns: number = 10;
+  public static readonly developerToolsPictureWait: number = 30;
+  public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
+  public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
+  public static readonly isEmptyField: string = "isEmpty";
+  public static readonly globalXField: string = "globalX";
+  public static readonly globalYField: string = "globalY";
   public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
@@ -1047,7 +1055,6 @@ export class Resources {
   public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
   public static readonly everyFrameKeyTypes: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
   public static readonly buttonField: string = "button";
-  public static readonly mouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp"];
   public static readonly mouseUpType: IWebViewMouseEvent["type"] = "mouseUp";
   public static readonly mouseMoveType: IWebViewMouseEvent["type"] = "mouseMove";
   public static readonly heldMouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp", "mouseMove"];
@@ -1055,6 +1062,10 @@ export class Resources {
   public static readonly pointTolerance: number = 1;
   public static readonly gestureScrollUpdateType: string = "gestureScrollUpdate";
   public static readonly noMouseButton: string = "none";
+  public static readonly mouseLeaveType: string = "mouseLeave";
+  public static readonly doubleClickSetting: string = "com.apple.mouse.doubleClickThreshold";
+  public static readonly doubleSettingType: "double" = "double";
+  public static readonly doubleClickTime: number = 500;
   public static readonly middleMouseButton: string = "middle";
   public static readonly mainMouseButton: NonNullable<MouseInputEvent["button"]> = "left";
   public static readonly heldButtonModifiers: Readonly<Record<NonNullable<MouseInputEvent["button"]>, NonNullable<MouseInputEvent["modifiers"]>[number]>> = {
@@ -1840,7 +1851,7 @@ export class Resources {
   public static readonly mouseMenuSource: string = "mouse";
   public static readonly passwordControl: string = "input-password";
   public static readonly maskedTextPattern: RegExp = /^[\u2022\u25E6\u25A0]+$/u;
-  public static readonly mouseDownType: string = "mouseDown";
+  public static readonly mouseDownType: IWebViewMouseEvent["type"] = "mouseDown";
   public static readonly spellingTextLimit: number = 100;
   public static readonly languageTagPattern: RegExp = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
   public static readonly languageVariable: string = "LANGUAGE";
@@ -2072,6 +2083,9 @@ export class Resources {
     developerToolsClose: Resources.developerToolsCloseChannel,
     webViewPaste: Resources.webViewPasteChannel,
     developerToolsLook: Resources.developerToolsLookChannel,
+    developerToolsPlace: Resources.developerToolsPlaceChannel,
+    developerToolsPicture: Resources.developerToolsPictureChannel,
+    developerToolsShare: Resources.developerToolsShareChannel,
     layerPlace: Resources.layerPlaceChannel,
     coveredAreas: Resources.coveredAreasChannel,
     developerToolsOpen: Resources.developerToolsOpenChannel,
@@ -2132,6 +2146,85 @@ export class Resources {
   public static readonly denyWindowOpen: "deny" = "deny";
   public static readonly allowWindowOpen: "allow" = "allow";
   public static readonly layerName: string = "desktop-menus";
+  public static readonly layerPressWorld: number = 1995;
+  public static readonly layerWatchScript: string = `globalThis.layerPresses ??= (() => {
+    const heard = [];
+    const asked = [];
+    const down = new Set();
+    let starting = null;
+    const buttonBits = [1, 4, 2];
+    const life = 5000;
+    const isEmpty = t => t === document.documentElement || t === document.body || t.parentNode === document.body && t.localName === "div";
+    const isSame = (t, u) => t.button === u.button && (u.count === null || t.count === u.count) && Math.max(Math.abs(t.x - u.x), Math.abs(t.y - u.y)) <= 1;
+    const refuse = ask => ask.resolve({ isEmpty: false, modifiers: [] });
+    const pair = () => {
+      while (asked.length > 0 && heard.length > 0 && heard[0].isDone) {
+        const press = heard.shift();
+        const same = asked.filter(t => isSame(t, press));
+        if (same.length > 1)
+          same.forEach(refuse);
+        for (const ask of asked.splice(0, asked.indexOf(same[0]) + 1))
+          ask.resolve({ isEmpty: ask === same[0] && press.isEmpty, modifiers: press.modifiers });
+      }
+    };
+    const keep = (list, entry) => {
+      list.push(entry);
+      setTimeout(() => {
+        const at = list.indexOf(entry);
+        if (at >= 0)
+          list.splice(at, 1);
+        pair();
+      }, life);
+    };
+    const end = press => {
+      if (!press.isDone) {
+        Object.assign(press, { isDone: true, isEmpty: false });
+        pair();
+      }
+    };
+    const start = event => {
+      if (!event.isTrusted || event.pointerType === "touch" || !(event.buttons & buttonBits[event.button]))
+        return;
+      const press = { x: event.clientX, y: event.clientY, button: event.button, count: null, isEmpty: isEmpty(event.target), modifiers: [], isDone: false };
+      starting = press;
+      down.add(event.button);
+      keep(heard, press);
+      setTimeout(() => end(press), 0);
+    };
+    const release = event => {
+      if (!event.isTrusted || event.pointerType === "touch" || event.buttons & buttonBits[event.button])
+        return;
+      for (const button of event.type === "pointercancel" ? [0, 1, 2] : [event.button]) {
+        const lost = down.delete(button) ? -1 : asked.findIndex(t => t.button === button);
+        if (lost >= 0)
+          asked.splice(lost, 1).forEach(refuse);
+      }
+    };
+    addEventListener("pointerdown", start, true);
+    addEventListener("pointermove", start, true);
+    for (const type of ["pointermove", "pointerup", "pointercancel"])
+      addEventListener(type, release, true);
+    addEventListener("mousedown", event => {
+      const press = starting;
+      if (!event.isTrusted || press === null || press.isDone || press.button !== event.button)
+        return;
+      const modifiers = [event.shiftKey && "shift", event.ctrlKey && "control", event.altKey && "alt", event.metaKey && "meta"].filter(t => t);
+      Object.assign(press, { count: event.detail, isEmpty: press.isEmpty && isEmpty(event.target), modifiers, isDone: true });
+      pair();
+    }, true);
+    return {
+      askAsync: ask => new Promise(resolve => {
+        keep(asked, { ...ask, resolve });
+        pair();
+      }),
+      forget: () => {
+        for (const press of heard)
+          press.isEmpty = false;
+        asked.forEach(refuse);
+      }
+    };
+  })(); true;`;
+  public static readonly layerForgetScript: string = "globalThis.layerPresses?.forget(); true;";
   public static readonly layerPreferences: Readonly<WebPreferences> = {
     sandbox: true,
     contextIsolation: true,
@@ -2196,6 +2289,26 @@ export class Resources {
   public static readonly developerToolsSchemes: readonly string[] = [Resources.developerToolsScheme, "data:", "blob:"];
   public static readonly developerToolsKeys: readonly string[] = ["F12", "Mod+Shift+I", "Mod+Alt+I"];
   public static readonly developerToolsPlace: string = "developer-tools";
+  public static readonly developerToolsShare: number = 0.4;
+  public static readonly developerToolsLeastShare: number = 0.1;
+  public static readonly developerToolsAway: number = -20000;
+  public static readonly dockField: string = "dock";
+  public static readonly shareField: string = "share";
+  public static readonly bottomShareField: string = "bottomShare";
+  public static readonly sideShareField: string = "sideShare";
+  public static readonly areasField: string = "areas";
+  public static readonly didFinishLoadEvent: "did-finish-load" = "did-finish-load";
+  public static readonly detachMode: "detach" = "detach";
+  public static readonly developerToolsSides: ReadonlyMap<string, WebViewToolsDock> = new Map([
+    ["bottom", WebViewToolsDock.Bottom], ["left", WebViewToolsDock.Left], ["right", WebViewToolsDock.Right], ["undocked", WebViewToolsDock.Window]
+  ]);
+  public static readonly developerToolsSideNames: Readonly<Record<WebViewToolsDock, string>> = {
+    [WebViewToolsDock.Bottom]: "bottom", [WebViewToolsDock.Left]: "left", [WebViewToolsDock.Right]: "right", [WebViewToolsDock.Window]: "undocked"
+  };
+  public static readonly dockChosenEvent: "dock-chosen" = "dock-chosen";
+  public static readonly pressedEvent: "pressed" = "pressed";
+  public static readonly developerToolsDockChannel: string = "desktop:developerToolsDock";
+  public static readonly developerToolsDockShownChannel: string = "desktop:developerToolsDockShown";
   public static readonly developerToolsWidth: number = 1000;
   public static readonly developerToolsHeight: number = 700;
   public static readonly developerToolsLabel: string = "Developer tools";
@@ -3794,8 +3907,12 @@ export class Resources {
     return String.isNullOrWhitespace(page) ? Resources.developerToolsLabel : `${Resources.developerToolsLabel} - ${page}`;
   }
 
+  public static formatDeveloperToolsPlaceUnreadable(failure: string): string {
+    return `The kept place of the developer tools couldn't be read, so they open at the bottom: ${failure}`;
+  }
+
   public static formatDeveloperToolsPlaceNotKept(failure: string): string {
-    return `The place of the developer tools' window couldn't be kept, so they open where they were before: ${failure}`;
+    return `The place of the developer tools' window couldn't be kept, so the app's next start opens them where they were before: ${failure}`;
   }
 
   public static formatDeveloperToolsNotOpened(failure: string): string {
@@ -3804,6 +3921,14 @@ export class Resources {
 
   public static formatLayerPlaceInvalid(windowId: number, failure: string): string {
     return `Window ${windowId}'s place for a layer couldn't be read: ${failure}`;
+  }
+
+  public static formatLayerPressScript(press: string): string {
+    return `${Resources.layerWatchScript} layerPresses.askAsync(${press});`;
+  }
+
+  public static formatLayerPressInvalid(windowId: number, failure: string): string {
+    return `Window ${windowId}'s press in a layer couldn't be read: ${failure}`;
   }
 
   public static formatDeveloperToolsLookInvalid(windowId: number, failure: string): string {

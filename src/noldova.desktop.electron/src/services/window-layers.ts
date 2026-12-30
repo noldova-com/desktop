@@ -12,25 +12,28 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 
 import type { IElectron } from "../interfaces/i-electron.js";
+import type { ILayerPressRecord } from "../interfaces/i-layer-press-record.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
-import type { IWindowLayer } from "../interfaces/i-window-layer.js";
 import type { IWindowLayerRequest } from "../interfaces/i-window-layer-request.js";
 import { CaughtFailure } from "../models/caught-failure.js";
 import { LayerPlace } from "../models/layer-place.js";
 import { Resources } from "../resources.js";
+import { OpenLayer } from "./open-layer.js";
 import type { SenderPolicy } from "./sender-policy.js";
 
 export class WindowLayers {
   private readonly electron: IElectron;
   private readonly window: IMainProcessWindow;
+  private readonly presses: () => ILayerPressRecord;
   private readonly log: (text: string) => void;
-  private readonly layers: Map<string, IWindowLayer> = new Map<string, IWindowLayer>();
+  private readonly layers: Map<string, OpenLayer> = new Map<string, OpenLayer>();
   private readonly withKeyboard: Set<string> = new Set<string>();
   private isFocusOwed: boolean = false;
 
-  public constructor(electron: IElectron, window: IMainProcessWindow, policy: SenderPolicy, log: (text: string) => void) {
+  public constructor(electron: IElectron, window: IMainProcessWindow, policy: SenderPolicy, presses: () => ILayerPressRecord, log: (text: string) => void) {
     this.electron = electron;
     this.window = window;
+    this.presses = presses;
     this.log = log;
     const contents = window.webContents;
     contents.setWindowOpenHandler(t => this.open(t));
@@ -51,8 +54,9 @@ export class WindowLayers {
     if (!Object.isString(name) || Object.isUndefined(layer))
       return;
     if (Object.isNull(place)) {
+      const hadKeyboard = this.withKeyboard.has(name);
       this.release(name);
-      layer.hide();
+      layer.leave(hadKeyboard);
       return;
     }
     const read = this.read(place);
@@ -63,6 +67,7 @@ export class WindowLayers {
       this.release(name);
     else if (!this.withKeyboard.has(name)) {
       this.withKeyboard.add(name);
+      layer.presses.forget();
       this.passKeyboard();
     }
   }
@@ -82,9 +87,10 @@ export class WindowLayers {
     if (url !== Resources.blankPage || frameName !== Resources.layerName || this.layers.has(frameName))
       return { action: Resources.denyWindowOpen };
     const layer = this.electron.createLayer(this.window);
-    this.layers.set(frameName, layer);
+    const opened = new OpenLayer(layer, this.window.webContents.id, this.presses(), () => this.withKeyboard.has(frameName), this.log);
+    this.layers.set(frameName, opened);
     layer.onReleased(() => {
-      if (this.layers.get(frameName) === layer && !this.withKeyboard.has(frameName))
+      if (this.layers.get(frameName) === opened && !this.withKeyboard.has(frameName) && !opened.presses.hasPassedLast)
         this.passKeyboard();
     });
     return layer.opening;

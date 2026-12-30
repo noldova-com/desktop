@@ -9,9 +9,11 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonObject } from "@noldova/context.json";
+import { userEvent } from "vitest/browser";
 
+import { LayerPressService } from "../../../src/app/services/layer-press.service";
 import { OverlayLayerService } from "../../../src/app/services/overlay-layer.service";
-import { PersonPressService } from "../../../src/app/services/person-press.service";
+import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
 describe("OverlayLayerService", () => {
@@ -86,16 +88,42 @@ describe("OverlayLayerService", () => {
     await vi.waitFor(() => expect(service.show(new DOMRectReadOnly(300, 40, 100, 100), true)).not.toBeNull());
   });
 
-  it("has the person's presses followed in the layer, once", () => {
-    const follow = vi.spyOn(TestBed.inject(PersonPressService), "follow");
+  it("adds the layer to the window's documents, once", () => {
+    const followed: Document[] = [];
+    TestBed.inject(WindowDocumentsService).follow(t => followed.push(t));
     TestBed.inject(OverlayLayerService);
-    const before = follow.mock.calls.length;
 
     bridge.cover(area);
     bridge.cover(area);
 
-    expect([before, follow.mock.calls.length]).toEqual([0, 1]);
-    expect(follow.mock.calls[0]?.[0]).toBe(layer);
+    expect(followed).toEqual([document, layer]);
+  });
+
+  it("knows a person's press on nothing the layer holds by its place in the window, once, and no press on what it holds, while a menu is open, or that no person made", async () => {
+    const service = await coverAsync();
+    const passes = TestBed.inject(LayerPressService);
+    const pressAsync = (): Promise<void> => userEvent.click(frame, { position: { x: 10, y: 10 } });
+    const take = (x: number, y: number): boolean => passes.take(new MouseEvent("mousedown", { button: 0, clientX: x, clientY: y }));
+    const list = service.show(new DOMRectReadOnly(180, 100, 60, 100), false);
+    await Promise.resolve();
+
+    layer.documentElement.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    const synthetic = take(-156, -76);
+    await pressAsync();
+    const onNothing = [take(166, 86), take(166, 86)];
+    await pressAsync();
+    const elsewhere = [take(300, 86), take(166, 86)];
+    const held = layer.createElement("div");
+    held.style.cssText = "position:fixed;inset:0";
+    list?.root.append(held);
+    await pressAsync();
+    const onHeld = take(166, 86);
+    held.remove();
+    const menu = service.show(new DOMRectReadOnly(180, 100, 60, 100), true);
+    layer.addEventListener("pointerdown", () => menu?.close(), { once: true });
+    await pressAsync();
+
+    expect([synthetic, onNothing, elsewhere, onHeld, take(166, 86)]).toEqual([false, [true, false], [false, false], false, false]);
   });
 
   it("leaves menus in the page and logs it once when the layer can't be opened", () => {
@@ -140,6 +168,27 @@ describe("OverlayLayerService", () => {
       ["desktop-menus", { x: 76, y: 36, width: 189, height: 188, hasKeyboard: false }],
       ["desktop-menus", null]
     ]);
+  });
+
+  it.each([
+    ["below", new DOMRectReadOnly(200, 60.5, 80, 34), { x: 176, y: 95, width: 148, height: 59 }],
+    ["above", new DOMRectReadOnly(200, 134, 80, 34), { x: 176, y: 76, width: 148, height: 58 }],
+    ["right of", new DOMRectReadOnly(100, 100, 96, 30), { x: 196, y: 76, width: 128, height: 78 }],
+    ["left of", new DOMRectReadOnly(304, 100, 80, 30), { x: 176, y: 76, width: 128, height: 78 }],
+    ["flush below", new DOMRectReadOnly(200, 60, 80, 40), { x: 176, y: 100, width: 148, height: 54 }],
+    ["over", new DOMRectReadOnly(190, 90, 120, 60), { x: 176, y: 76, width: 148, height: 78 }]
+  ])("keeps clear of the box a hover text stands %s, which needs the pointer", async (_name, from, expected) => {
+    const service = await coverAsync();
+    const opened = service.show(new DOMRectReadOnly(200, 100, 100, 30), false, from);
+    await Promise.resolve();
+    const moved = service.show(new DOMRectReadOnly(200, 100, 100, 30), false);
+    opened?.close();
+    moved?.move(new DOMRectReadOnly(200, 100, 100, 30), from);
+    await Promise.resolve();
+    moved?.close();
+    await Promise.resolve();
+
+    expect(bridge.layerPlaces).toEqual([["desktop-menus", { ...expected, hasKeyboard: false }], ["desktop-menus", null]]);
   });
 
   it("keeps the layer in the window and follows the window's size until the window closes", async () => {

@@ -147,6 +147,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public webViewAnswer: unknown = { kind: "Started" };
   public webViewPasteAnswer: boolean = true;
   public developerToolsAnswer: boolean = true;
+  public developerToolsPicture: string = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   public readonly developerToolsLooks: JsonObject[] = [];
   public readonly layerPlaces: (readonly [string, JsonObject | null])[] = [];
   public webViewZoom: unknown = 1;
@@ -654,9 +655,23 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(true);
   }
 
-  public openDeveloperTools(moduleId: string, view: string): Promise<boolean> {
-    this.webViewCalls.push(`open-developer-tools ${moduleId} ${view}`);
+  public openDeveloperTools(moduleId: string, view: string, dock?: string): Promise<boolean> {
+    this.webViewCalls.push(["open-developer-tools", moduleId, view, ...dock === undefined ? [] : [dock]].join(" "));
     return Promise.resolve(this.developerToolsAnswer);
+  }
+
+  public placeDeveloperTools(moduleId: string, view: string, place: unknown, isAway: boolean): Promise<boolean> {
+    this.webViewCalls.push(`place-developer-tools ${moduleId} ${view} ${JSON.stringify(place)} ${isAway}`);
+    return Promise.resolve(true);
+  }
+
+  public captureDeveloperTools(moduleId: string, view: string): Promise<unknown> {
+    this.webViewCalls.push(`capture-developer-tools ${moduleId} ${view}`);
+    return Promise.resolve(this.developerToolsPicture);
+  }
+
+  public keepDeveloperToolsShare(dock: string, share: number): void {
+    this.webViewCalls.push(`keep-developer-tools ${dock} ${share}`);
   }
 
   public closeDeveloperTools(moduleId: string, view: string): Promise<boolean> {

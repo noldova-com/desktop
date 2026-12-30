@@ -13,7 +13,7 @@ import { nameof } from "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import {
   WebViewAction, WebViewContextMenu, WebViewDownload, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewHistoryKeys, type WebViewHistoryRules,
-  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer
+  type WebViewNavigation, type WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer, WebViewToolsDock
 } from "@noldova/desktop.protocol";
 
 import { PageBoxKind } from "../enums/page-box-kind.js";
@@ -41,12 +41,14 @@ import type { PageBox } from "../models/page-box.js";
 import { PageBoxAnswer } from "../models/page-box-answer.js";
 import { ProductName } from "../models/product-name.js";
 import { ShownPageBox } from "../models/shown-page-box.js";
+import { DockedTools } from "../models/docked-tools.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
 import { WebViewLayer } from "../models/web-view-layer.js";
 import type { WebViewPageCheck } from "../models/web-view-page-check.js";
 import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { CommandService } from "./command.service.js";
 import { DeveloperToolsLookService } from "./developer-tools-look.service.js";
+import { LayerPressService } from "./layer-press.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuBarService } from "./menu-bar.service.js";
@@ -54,6 +56,7 @@ import { OpenPanesService } from "./open-panes.service.js";
 import { PageMenuService } from "./page-menu.service.js";
 import { PaneKeysService } from "./pane-keys.service.js";
 import { PersonPressService } from "./person-press.service.js";
+import { PageCoverService } from "./page-cover.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
@@ -81,10 +84,13 @@ export class WebViewService {
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pageMenus: PageMenuService = inject(PageMenuService);
   private readonly panes: OpenPanesService = inject(OpenPanesService);
+  private readonly pageCover: PageCoverService = inject(PageCoverService);
   private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
+  private readonly passes: LayerPressService = inject(LayerPressService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
+  private readonly passed: Set<number> = new Set<number>();
   private isResizing: boolean = false;
   private lastEntered: EventTarget | null = null;
   private readonly fullScreenPageValue: WritableSignal<FullScreenPage | null> = signal(null);
@@ -114,10 +120,16 @@ export class WebViewService {
     root.addEventListener(Resources.keyDownEvent, pressHistory);
     const start = (event: MouseEvent): void => {
       this.pressing.delete(event.button);
+      if (event.isTrusted && this.passes.take(event))
+        this.passed.add(event.button);
+      else
+        this.passed.delete(event.button);
     };
+    const drag = (event: MouseEvent): void => this.drag(event);
     const release = (event: MouseEvent): void => this.release(event);
     this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
+    this.document.addEventListener(Resources.mouseMoveEvent, drag, true);
     const hold = (event: PointerEvent): void => this.keepResizing(event.button === Resources.primaryButton && event.target instanceof Element && !Object.isNull(event.target.closest(Resources.sashSelector)));
     const letGo = (): void => this.keepResizing(false);
     this.document.addEventListener(Resources.pointerDownEvent, hold, true);
@@ -144,6 +156,7 @@ export class WebViewService {
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
+      this.document.removeEventListener(Resources.mouseMoveEvent, drag, true);
       this.document.removeEventListener(Resources.pointerDownEvent, hold, true);
       for (const type of Resources.pointerEndEvents)
         this.document.removeEventListener(type, letGo, true);
@@ -223,6 +236,7 @@ export class WebViewService {
     if (handle.frame.parentElement === host)
       return;
     host.append(handle.frame);
+    handle.dockedTools?.mount();
     handle.pageWait.start();
     this.offerFocus(handle);
   }
@@ -294,8 +308,8 @@ export class WebViewService {
     void this.bridge.findInWebViewAsync(handle.moduleId, handle.id, request).catch((error: unknown) => this.errors.handleError(error));
   }
 
-  public async openDeveloperToolsAsync(handle: WebViewHandle): Promise<boolean> {
-    return !handle.isClosed && await this.bridge.openDeveloperToolsAsync(handle.moduleId, handle.id);
+  public async openDeveloperToolsAsync(handle: WebViewHandle, dock?: WebViewToolsDock): Promise<boolean> {
+    return !handle.isClosed && await this.bridge.openDeveloperToolsAsync(handle.moduleId, handle.id, dock);
   }
 
   public async closeDeveloperToolsAsync(handle: WebViewHandle): Promise<void> {
@@ -441,7 +455,7 @@ export class WebViewService {
     if (event.kind === WebViewEventKind.PictureInPicture && event.details[Resources.isAskedBackField] === true && !handle.isShown)
       this.layout.activate(handle.tab);
     if (event.kind === WebViewEventKind.DeveloperTools)
-      handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
+      this.followTools(handle, event);
     if (event.kind === WebViewEventKind.Key)
       this.presses.note(handle.moduleId);
     try {
@@ -456,6 +470,23 @@ export class WebViewService {
       this.control(handle, event.details[Resources.isControlledField] === true);
     if (event.kind === WebViewEventKind.Closed)
       this.forget(handle);
+  }
+
+  private followTools(handle: WebViewHandle, event: WebViewEvent): void {
+    handle.hasDeveloperTools = event.details[Resources.isOpenField] === true;
+    const dock = Object.values(WebViewToolsDock).find(t => t === event.details[Resources.dockField]) ?? null;
+    const share = event.details[Resources.shareField];
+    handle.developerToolsDock = handle.hasDeveloperTools ? dock : null;
+    if (!handle.hasDeveloperTools || Object.isNull(dock) || dock === WebViewToolsDock.Window || !Object.isNumber(share)) {
+      handle.dockedTools?.end();
+      handle.dockedTools = null;
+      return;
+    }
+    if (!Object.isNull(handle.dockedTools)) {
+      handle.dockedTools.move(dock, share);
+      return;
+    }
+    handle.dockedTools = new DockedTools(handle, dock, share, this.application, this.bridge, this.pageCover, t => this.errors.handleError(t));
   }
 
   private receiveDownload(event: WebViewEvent): void {
@@ -736,20 +767,33 @@ export class WebViewService {
   private release(event: MouseEvent): void {
     const handle = this.pressing.get(event.button);
     this.pressing.delete(event.button);
-    if (event.isTrusted && handle?.guest === event.target)
+    const isPassed = this.passed.delete(event.button);
+    if (event.isTrusted && !Object.isUndefined(handle) && (isPassed || handle.guest === event.target))
       this.deliverPress(handle, event, Resources.pressUpKind);
   }
 
-  private deliverPress(handle: WebViewHandle, event: MouseEvent, kind: string): void {
+  private drag(event: MouseEvent): void {
+    const drags = new Map<WebViewHandle, number>();
+    for (const button of event.isTrusted ? this.passed : []) {
+      const handle = this.pressing.get(button);
+      if (!Object.isUndefined(handle))
+        drags.set(handle, button);
+    }
+    for (const [handle, button] of drags)
+      this.deliverPress(handle, event, Resources.pressMoveKind, button);
+  }
+
+  private deliverPress(handle: WebViewHandle, event: MouseEvent, kind: string, button: number = event.button): void {
     const box = handle.guest.getBoundingClientRect();
     const held = [event.shiftKey, event.ctrlKey, event.altKey, event.metaKey];
     this.bridge.pressWebView(handle.moduleId, handle.id, {
       [Resources.kindField]: kind,
       [Resources.xField]: event.clientX - box.left,
       [Resources.yField]: event.clientY - box.top,
-      [Resources.pressButtonField]: event.button,
+      [Resources.pressButtonField]: button,
       [Resources.pressCountField]: Math.max(1, event.detail),
-      [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index])
+      [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index]),
+      ...this.passed.has(button) ? { [Resources.globalXField]: event.screenX, [Resources.globalYField]: event.screenY } : {}
     });
   }
 
@@ -876,6 +920,7 @@ export class WebViewService {
     }
     else
       this.clearFullScreen(handle);
+    handle.dockedTools?.update();
     if (!handle.isShown)
       this.leaveFullScreen(handle);
   }
@@ -940,6 +985,7 @@ export class WebViewService {
     }
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
+    handle.dockedTools?.update();
     this.offerFocus(handle);
   }
 
@@ -998,6 +1044,7 @@ export class WebViewService {
     this.handles.delete(handle.id);
     this.paneKeys.remove(handle.id);
     this.pageMenus.end(handle);
+    handle.dockedTools?.end();
     handle.layer?.close();
     handle.sitesNotice?.close();
     handle.keyringNotice?.close();

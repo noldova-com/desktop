@@ -36,7 +36,8 @@ import {
   type IKeyStroke,
   type WebViewCommand,
   type WebViewDeclaration,
-  type WebViewPermission
+  type WebViewPermission,
+  type WebViewToolsDock
 } from "@noldova/desktop.protocol";
 import type { KeyringNoticeKind } from "../enums/keyring-notice-kind.js";
 import type { ScrollPhase } from "../enums/scroll-phase.js";
@@ -61,6 +62,8 @@ import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWebViewStorageReader } from "../interfaces/i-web-view-storage.reader.js";
 import { CaughtFailure } from "../models/caught-failure.js";
 import { DeveloperToolsLook } from "../models/developer-tools-look.js";
+import { DeveloperToolsPlace } from "../models/developer-tools-place.js";
+import { LayerPlace } from "../models/layer-place.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
 import { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
@@ -76,7 +79,7 @@ import { WebViewUnboundPage } from "../models/web-view-unbound-page.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { LaunchFile } from "./launch-file.js";
-import type { LocalWindowStateStore } from "./local-window-state-store.js";
+import type { DeveloperToolsPlaceStore } from "./developer-tools-place-store.js";
 import { OpenWebView } from "./open-web-view.js";
 import { SavedPageBatch } from "./saved-page-batch.js";
 import type { SiteGate } from "./site-gate.js";
@@ -143,7 +146,7 @@ export class WebViewHost {
   private readonly sites: SiteGate;
   private readonly profiles: WebViewProfiles;
   private readonly noteSite: (isTemporary: boolean, show: (kind: KeyringNoticeKind) => boolean) => void;
-  private readonly toolsPlace: LocalWindowStateStore;
+  private readonly toolsPlace: DeveloperToolsPlaceStore;
   private readonly displays: IDisplayHost;
   private hasReportedWrongProfile = false;
   private readonly offeredFiles = new Set<SavedPageBatch>();
@@ -204,7 +207,7 @@ export class WebViewHost {
     sites: SiteGate,
     profiles: WebViewProfiles,
     noteSite: (isTemporary: boolean, show: (kind: KeyringNoticeKind) => boolean) => void,
-    toolsPlace: LocalWindowStateStore,
+    toolsPlace: DeveloperToolsPlaceStore,
     displays: IDisplayHost,
     localModule: string | null,
     findCommand: (windowId: number, stroke: IKeyStroke) => string | null,
@@ -449,9 +452,30 @@ export class WebViewHost {
     return await this.find(windowId, module, view)?.leaveMenuAsync(number) ?? false;
   }
 
-  public async openDeveloperToolsAsync(windowId: number, module: unknown, view: unknown): Promise<boolean> {
+  public async openDeveloperToolsAsync(windowId: number, module: unknown, view: unknown, dock?: unknown): Promise<boolean> {
     const open = this.find(windowId, module, view);
-    return !Object.isNull(open) && this.inspectable.has(open) && await this.toolsOf(open)?.openAsync() === true;
+    return !Object.isNull(open) && this.inspectable.has(open) && await this.toolsOf(open)?.openAsync(DeveloperToolsPlace.readDock(dock)) === true;
+  }
+
+  public placeDeveloperTools(windowId: number, module: unknown, view: unknown, place: unknown, isAway: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    const tools = Object.isNull(open) ? undefined : this.tools.get(open);
+    const read = Object.isNull(place) ? null : WebViewHost.read(() => LayerPlace.fromJson(place));
+    if (Object.isUndefined(tools) || Object.isNull(read) && !Object.isNull(place))
+      return false;
+    tools.place(read?.bounds ?? null, isAway === true, read?.hasKeyboard ?? false);
+    return true;
+  }
+
+  public async captureDeveloperToolsAsync(windowId: number, module: unknown, view: unknown): Promise<string | null> {
+    const open = this.find(windowId, module, view);
+    return Object.isNull(open) ? null : await this.tools.get(open)?.captureAsync() ?? null;
+  }
+
+  public keepDeveloperToolsShare(dock: unknown, share: unknown): void {
+    const place = DeveloperToolsPlace.readDock(dock);
+    if (!Object.isNull(place) && Object.isNumber(share) && Number.isFinite(share))
+      void this.toolsPlace.changeAsync(t => t.withShare(place, share));
   }
 
   public closeDeveloperTools(windowId: number, module: unknown, view: unknown): boolean {
@@ -599,11 +623,24 @@ export class WebViewHost {
   }
 
   public noteWindowPress(windowId: number, input: IWebViewPointerEvent, askAsync: () => Promise<unknown>): void {
-    this.pressOrders.get(windowId)?.noteWindow(input, askAsync);
+    if ([...this.views.values()].some(t => t.windowId === windowId))
+      this.pressOrders.get(windowId)?.noteWindow(input, askAsync);
+  }
+
+  public now(): number {
+    return this.engine.now();
+  }
+
+  public notePassedPress(windowId: number, event: IWebViewMouseEvent): void {
+    this.pressOrders.get(windowId)?.notePassed(event);
+  }
+
+  public keysOf(windowId: number): IWebViewMouseEvent["modifiers"] {
+    return this.pressOrderOf(windowId).heardKeys;
   }
 
   public noteWindowKey(windowId: number, input: IWebViewInput): void {
-    this.pressOrders.get(windowId)?.noteKey(input);
+    this.pressOrderOf(windowId).noteKey(input);
   }
 
   public noteWindowScroll(windowId: number, type: string): void {
@@ -954,14 +991,16 @@ export class WebViewHost {
       return known;
     const tools = new WebViewDeveloperTools(contents, this.engine, this.toolsPlace, this.displays, this.platform,
       () => open.readTitle(contents), () => this.looks.get(open.windowId) ?? null, t => open.askNewWindow(t),
-      t => this.noteTools(open, t), this.log);
+      (dock, share) => this.noteTools(open, dock, share), () => open.noteOutsidePress(), t => this.noteWindowKey(open.windowId, t), this.log);
     this.tools.set(open, tools);
     return tools;
   }
 
-  private noteTools(open: OpenWebView, isOpen: boolean): void {
+  private noteTools(open: OpenWebView, dock: WebViewToolsDock | null, share: number): void {
+    const isOpen = !Object.isNull(dock);
     open.watchPause(isOpen);
-    this.report(open, WebViewHost.createEvent(open, WebViewEventKind.DeveloperTools, { [Resources.isOpenField]: isOpen }));
+    this.report(open, WebViewHost.createEvent(open, WebViewEventKind.DeveloperTools,
+      { [Resources.isOpenField]: isOpen, ...isOpen ? { [Resources.dockField]: dock, [Resources.shareField]: share } : {} }));
   }
 
   private endToolsOfOther(open: OpenWebView, contents: IWebViewContents): void {
@@ -1484,7 +1523,7 @@ export class WebViewHost {
   private static readPress(press: unknown): IWebViewMouseEvent | null {
     const reader = JsonReader.fromValue(press);
     const kind = reader.readString(Resources.kindField);
-    const type = Resources.mouseTypes.find(t => t === kind);
+    const type = Resources.heldMouseTypes.find(t => t === kind);
     const x = reader.readNumber(Resources.xField);
     const y = reader.readNumber(Resources.yField);
     const buttonIndex = reader.readInteger(Resources.buttonField);
@@ -1492,9 +1531,11 @@ export class WebViewHost {
     const clickCount = reader.readInteger(Resources.countField);
     const names = reader.readStringArray(Resources.modifiersField);
     const modifiers = Resources.mouseModifiers.filter(t => names.includes(t));
-    if (Object.isUndefined(type) || Object.isUndefined(button) || x < 0 || y < 0 || clickCount < 1 || modifiers.length !== names.length)
+    if (Object.isUndefined(type) || Object.isUndefined(button) || (type === Resources.mouseDownType && (x < 0 || y < 0)) || clickCount < 1 || modifiers.length !== names.length)
       return null;
-    return { type, x, y, button, clickCount, modifiers };
+    const isMove = type === Resources.mouseMoveType;
+    const event = { type, x, y, button, clickCount, modifiers: isMove ? [...modifiers, Resources.heldButtonModifiers[button]] : modifiers };
+    return isMove || reader.hasField(Resources.globalXField) ? { ...event, globalX: reader.readNumber(Resources.globalXField), globalY: reader.readNumber(Resources.globalYField) } : event;
   }
 
   private pressOrderOf(windowId: number): WebViewPressOrder {

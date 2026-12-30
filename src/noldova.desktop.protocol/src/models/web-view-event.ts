@@ -13,6 +13,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { WebViewAction } from "../enums/web-view-action.js";
 import { WebViewEventKind } from "../enums/web-view-event-kind.js";
 import { WebViewPermission } from "../enums/web-view-permission.js";
+import { WebViewToolsDock } from "../enums/web-view-tools-dock.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 import { WebViewContextMenu } from "./web-view-context-menu.js";
@@ -39,6 +40,9 @@ export class WebViewEvent {
   private static readonly PERMISSION_LIST: (value: unknown) => boolean = t => Array.isArray(t) && t.length > 0 && new Set(t).size === t.length && t.every(u => WebViewEvent.PERMISSIONS.includes(String(u)));
   private static readonly ACCOUNTS: (value: unknown) => boolean = t => Array.isArray(t) && t.length <= Resources.webViewKeyAccountsLimit
     && t.every(u => WebViewEvent.isReadable(u, v => WebViewKeyAccount.fromJson(v)));
+  private static readonly DOCKS: readonly string[] = Object.values(WebViewToolsDock);
+  private static readonly DOCK_OR_ABSENT: (value: unknown) => boolean = t => Object.isUndefined(t) || WebViewEvent.DOCKS.includes(String(t));
+  private static readonly SHARE_OR_ABSENT: (value: unknown) => boolean = t => Object.isUndefined(t) || Object.isNumber(t) && t > 0 && t < 1;
   private static readonly MOVE: (value: unknown) => boolean = t => t === WebViewAction.Back || t === WebViewAction.Forward;
   private static readonly DETAILS: Readonly<Record<WebViewEventKind, ReadonlyMap<string, (value: unknown) => boolean>>> = {
     [WebViewEventKind.Opened]: new Map([[Resources.paneField, WebViewEvent.OBJECT], [Resources.profileKeyField, WebViewEvent.TEXT]]),
@@ -85,7 +89,9 @@ export class WebViewEvent {
     [WebViewEventKind.Download]: new Map([[Resources.downloadField, WebViewEvent.OBJECT]]),
     [WebViewEventKind.DownloadsRunning]: new Map([[Resources.runningField, WebViewEvent.COUNT]]),
     [WebViewEventKind.ContextMenu]: new Map([[Resources.menuField, WebViewEvent.OBJECT]]),
-    [WebViewEventKind.DeveloperTools]: new Map([[Resources.isOpenField, WebViewEvent.FLAG]]),
+    [WebViewEventKind.DeveloperTools]: new Map([
+      [Resources.isOpenField, WebViewEvent.FLAG], [Resources.dockField, WebViewEvent.DOCK_OR_ABSENT], [Resources.shareField, WebViewEvent.SHARE_OR_ABSENT]
+    ]),
     [WebViewEventKind.PictureInPicture]: new Map([[Resources.isOpenField, WebViewEvent.FLAG], [Resources.isAskedBackField, WebViewEvent.FLAG]]),
     [WebViewEventKind.SecurityKeyRequested]: new Map([
       [Resources.idField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.frameOriginField, WebViewEvent.TEXT_OR_NULL], [Resources.accountsField, WebViewEvent.ACCOUNTS]

@@ -55,6 +55,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   isClosed: FakeMember.property(t => t.isClosed),
   isFullScreen: FakeMember.property(t => t.isFullScreen),
   hasDeveloperTools: FakeMember.property(t => t.hasDeveloperTools),
+  developerToolsDock: FakeMember.property(t => t.developerToolsDock),
   openLayerAsync: FakeMember.answered(t => t.openLayerAsync(LOAD_LAYER))
 };
 

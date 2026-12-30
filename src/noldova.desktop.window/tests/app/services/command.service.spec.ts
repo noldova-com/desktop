@@ -28,6 +28,7 @@ import { RegionFocusService } from "../../../src/app/services/region-focus.servi
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
 import { StartupService } from "../../../src/app/services/startup.service";
 import { UndoService } from "../../../src/app/services/undo.service";
+import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -106,6 +107,19 @@ describe("CommandService", () => {
     const shell = TestBed.inject(ShellCommandsService).commands;
     expect(service.commands().slice(0, shell.length)).toEqual(shell);
     expect(service.commands().slice(shell.length).map(t => t.name)).toEqual(["notes.newNote"]);
+  });
+
+  it("runs a shortcut pressed in the layer above the page", async () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+Alt+Y")]);
+    const layer = document.implementation.createHTMLDocument("Layer");
+    TestBed.inject(WindowDocumentsService).add(layer);
+    const event = new KeyboardEvent("keydown", { key: "y", code: "KeyY", ctrlKey: true, altKey: true, bubbles: true, cancelable: true });
+
+    layer.body.dispatchEvent(event);
+    await Promise.resolve();
+
+    expect([event.defaultPrevented, runs]).toEqual([true, ["notes.newNote null"]]);
   });
 
   it("runs the window's undo provider for Ctrl+Z while it takes Undo, but not inside an element that keeps Ctrl keys, nor without a provider", async () => {

@@ -7,7 +7,7 @@
  */
 
 import type { Type } from "@angular/core";
-import type { WebViewDownloads, WebViewEvent, WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer, WebViewZooms } from "@noldova/desktop.protocol";
+import type { WebViewDownloads, WebViewEvent, WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSleepAnswer, WebViewToolsDock, WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IBrowserFile } from "./i-browser-file.js";
@@ -25,6 +25,7 @@ export interface IWebViewHandle {
   readonly isClosed: boolean;
   readonly isFullScreen: boolean;
   readonly hasDeveloperTools: boolean;
+  readonly developerToolsDock?: WebViewToolsDock | null;
 
   mount(host: HTMLElement): void;
   show(): void;
@@ -50,7 +51,7 @@ export interface IWebViewHandle {
   findNextAsync(): Promise<IWebViewFound>;
   findPreviousAsync(): Promise<IWebViewFound>;
   endFind(): void;
-  openDeveloperToolsAsync(): Promise<boolean>;
+  openDeveloperToolsAsync(dock?: WebViewToolsDock): Promise<boolean>;
   closeDeveloperToolsAsync(): Promise<void>;
   subscribe(listener: (event: WebViewEvent) => void): () => void;
   watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;

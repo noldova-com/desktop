@@ -84,6 +84,7 @@ import { LauncherEntries } from "./launcher-entries.js";
 import { KeptMainProcessLog } from "./kept-main-process-log.js";
 import { KeptTexts } from "./kept-texts.js";
 import { LayoutKeeper } from "./layout-keeper.js";
+import { DeveloperToolsPlaceStore } from "./developer-tools-place-store.js";
 import { LocalWindowStateStore } from "./local-window-state-store.js";
 import { MainProcessLog } from "./main-process-log.js";
 import { MainProcessRecovery } from "./main-process-recovery.js";
@@ -172,7 +173,7 @@ export class MainProcess {
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
     this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.writeKept(t)),
-      t => log.writeKept(t), options.timeline.isOn, options.fixedSettings);
+      () => this.webViews.host, t => log.writeKept(t), options.timeline.isOn, options.fixedSettings);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, options.theme, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.notification, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost = new MainProcessUpdateHost(process.processId, installation, () => this.updates, () => this.saveForUpdateAsync(), () => this.exitNow());
@@ -244,7 +245,9 @@ export class MainProcess {
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
       this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection), this.services.fileDialogs,
       new KeyringNotice(process.platform, this.services.protectedStorage, this.deviceState, electron.app.commandLine, process.programs, process.env),
-      createWindowState(Resources.developerToolsPlace), (windowId, stroke) => this.surface.findCommand(windowId, stroke), t => this.controls.focusWindow(t));
+      new DeveloperToolsPlaceStore(
+        options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.formatWindowStateFile(Resources.developerToolsPlace), settings.isElevated)),
+        t => log.write(t)), (windowId, stroke) => this.surface.findCommand(windowId, stroke), t => this.controls.focusWindow(t));
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t), () => this.openAbout(),
       () => this.webViews.host.closeFocusedPopUp());
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));

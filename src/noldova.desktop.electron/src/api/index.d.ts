@@ -22,7 +22,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, Notification, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewKeyAccount, WebViewPermission, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, Notification, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WebViewKeyAccount, WebViewPermission, WebViewToolsDock, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
@@ -3440,7 +3440,12 @@ export interface IDeveloperToolsFace {
  */
 export interface IDeveloperToolsOptions {
   /**
-   * Where the window opens.
+   * Where the tools stand: in the app's window or in one of their own.
+   */
+  readonly dock: WebViewToolsDock;
+
+  /**
+   * Where their own window opens.
    */
   readonly bounds: Rectangle;
 
@@ -3480,7 +3485,7 @@ export interface IDeveloperToolsOptions {
  */
 export interface IDeveloperToolsWindow {
   /**
-   * Shows the window and gives it the focus.
+   * Gives the tools the focus, and shows their window when they stand in one.
    */
   show(): void;
 
@@ -3488,6 +3493,31 @@ export interface IDeveloperToolsWindow {
    * Closes the window and ends the tools; nothing happens once it is closed.
    */
   close(): void;
+
+  /**
+   * Moves the tools to another place, with everything they show.
+   *
+   * @param dock Where they stand from now on.
+   * @param bounds The place and size of their own window, used only for one.
+   * @param isMaximized Whether that window is maximized.
+   */
+  moveTo(dock: WebViewToolsDock, bounds: Rectangle, isMaximized: boolean): void;
+
+  /**
+   * Places the tools that stand in the app's window; nothing happens while they have a window of their own.
+   *
+   * @param bounds Their place in the window, or null while the view doesn't show.
+   * @param isAway Whether they leave that place for now, as while a dialog of the app lies over it.
+   * @param hasKeyboard Whether they keep the keyboard while they are away.
+   */
+  place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void;
+
+  /**
+   * Takes a picture of the tools, which stands in for them while they are away.
+   *
+   * @returns The picture as a data address, or an empty text once they are closed.
+   */
+  captureAsync(): Promise<string>;
 
   /**
    * Changes the window's title.
@@ -3535,13 +3565,22 @@ export interface IDeveloperToolsWindow {
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
-   * Listens to the window's closing, while its place can still be read, or to its end.
+   * Listens to the person's choice of another place in the tools' own menu.
    *
    * @param event The event's name.
-   * @param listener Runs once.
+   * @param listener Gets the chosen place; the tools stay where they are until {@link moveTo}.
    * @returns The emitter, which nothing reads.
    */
-  on(event: "closing" | "closed", listener: () => void): unknown;
+  on(event: "dock-chosen", listener: (dock: WebViewToolsDock) => void): unknown;
+
+  /**
+   * Listens to the window's closing, while its place can still be read, to its end, or to a press in the tools while they stand in the app's window.
+   *
+   * @param event The event's name.
+   * @param listener Runs once for a closing and an end, and for each press.
+   * @returns The emitter, which nothing reads.
+   */
+  on(event: "closing" | "closed" | "pressed", listener: () => void): unknown;
 }
 
 /**
@@ -7491,6 +7530,36 @@ export interface IWindowLayerRequest {
 }
 
 /**
+ * What a press that meets nothing in a window's layer goes on to.
+ */
+export interface ILayerPressTarget {
+  /**
+   * Whether it is the window's own page, which sends a press on a web page in it on into that page.
+   */
+  readonly isPage: boolean;
+
+  /**
+   * Compares it with what was under the press at another moment.
+   *
+   * @param other The other one.
+   * @returns Whether both are the same view at the same place.
+   */
+  isSameAs(other: ILayerPressTarget): boolean;
+
+  /**
+   * Gives it the keyboard.
+   */
+  focus(): void;
+
+  /**
+   * Sends it one event of the person's press.
+   *
+   * @param event The event, at its place in the window's content area.
+   */
+  sendMouse(event: IWebViewMouseEvent): void;
+}
+
+/**
  * A see-through view above a window's page and above every other view in the
  * window. The page fills it with its own menus and lists, so they show where
  * another view covers the page.
@@ -7502,11 +7571,58 @@ export interface IWindowLayer {
   readonly opening: WindowOpenHandlerResponse;
 
   /**
+   * How long after a press in the layer the system may tell a second one only to
+   * the view that got the first, in milliseconds, or 0 when it tells each to the view under it.
+   */
+  readonly secondPressTime: number;
+
+  /**
+   * Listens for each mouse event in the layer.
+   *
+   * @param listener Called with the event at its place in the window's content area, before the layer's document gets it.
+   */
+  onMouse(listener: (input: IWebViewPointerEvent) => void): void;
+
+  /**
+   * Listens for each key event in the layer.
+   *
+   * @param listener Called with the event, before the layer's document gets it.
+   */
+  onKey(listener: (input: IWebViewInput) => void): void;
+
+  /**
    * Listens for a mouse button let go in the layer.
    *
    * @param listener Called each time, before the layer's document gets the event.
    */
   onReleased(listener: () => void): void;
+
+  /**
+   * Reads what the layer's document got of a press, out of reach of the code in the document.
+   *
+   * @param press The button's going down, at its place in the window's content area.
+   * @returns An object that says with `isEmpty` whether the press met nothing the
+   * layer shows and with `modifiers` which keys were held, once the document got
+   * the press.
+   * @throws The promise rejects when the layer's document can't be asked, such as one that is gone.
+   */
+  readPressAsync(press: IWebViewMouseEvent): Promise<unknown>;
+
+  /**
+   * Drops every press the layer's document wasn't asked about yet, and answers
+   * each open question about one as a press that met something.
+   */
+  forgetPresses(): void;
+
+  /**
+   * Finds what a press at a point of the window reaches without the layer: the
+   * topmost other native view there, or the window's page.
+   *
+   * @param x The point's horizontal place in the window's content area.
+   * @param y The point's vertical place in the window's content area.
+   * @returns What takes the press, or `null` when the window is gone.
+   */
+  findUnder(x: number, y: number): ILayerPressTarget | null;
 
   /**
    * Shows the layer, above every other view.

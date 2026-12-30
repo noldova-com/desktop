@@ -13,6 +13,7 @@ import type { JsonObject } from "@noldova/context.json";
 import { ShellSettings } from "@noldova/desktop.runtime";
 
 import { WindowMaterial } from "../enums/window-material.js";
+import type { ILayerPressRecord } from "../interfaces/i-layer-press-record.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import type { IElectron } from "../interfaces/i-electron.js";
 import type { MainProcessSettings } from "../models/main-process-settings.js";
@@ -34,6 +35,7 @@ export class WindowFactory {
   private readonly taskbar: TaskbarIdentity;
   private readonly icons: AppIcons;
   private readonly pages: WindowPageServer;
+  private readonly presses: () => ILayerPressRecord;
   private readonly log: (text: string) => void;
   private readonly isTimingStartup: boolean;
   private readonly fixedSettings: JsonObject;
@@ -42,13 +44,14 @@ export class WindowFactory {
   private readonly layers: WeakMap<IMainProcessWindow, WindowLayers> = new WeakMap<IMainProcessWindow, WindowLayers>();
 
   public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
-    log: (text: string) => void, isTimingStartup: boolean, fixedSettings: JsonObject) {
+    presses: () => ILayerPressRecord, log: (text: string) => void, isTimingStartup: boolean, fixedSettings: JsonObject) {
     this.settings = settings;
     this.policy = policy;
     this.electron = electron;
     this.taskbar = taskbar;
     this.icons = icons;
     this.pages = pages;
+    this.presses = presses;
     this.log = log;
     this.isTimingStartup = isTimingStartup;
     this.fixedSettings = fixedSettings;
@@ -112,7 +115,7 @@ export class WindowFactory {
       if (!this.policy.isWindowUrl(navigation.url))
         navigation.preventDefault();
     });
-    this.layers.set(window, new WindowLayers(this.electron, window, this.policy, this.log));
+    this.layers.set(window, new WindowLayers(this.electron, window, this.policy, this.presses, this.log));
     contents.setWebRTCIPHandlingPolicy(Resources.webViewRtcPolicy);
     const address = this.settings.windowUrl;
     this.pages.serveOn(contents.session);
