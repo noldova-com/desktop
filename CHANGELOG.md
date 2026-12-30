@@ -4,6 +4,57 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.98
+
+**Tabs**
+
+- In an app with browser-style tabs, the person can put tabs that belong together into a group with a name and one of six colors, in the row on top and in the Tabs panel (#1787).
+  A group is made from a tab's menu, or by dropping a tab on the middle of another.
+  A click on its name folds it, a right click or F2 on the name opens its card, and the whole group moves by its name.
+  The groups come back after a restart.
+- A module can keep a group the person closes and open it again: `onTabGroupClosing` tells it of the group, `openTabGroup` puts its open documents into one again, and `IKeptTabGroup` is what both carry (#1787).
+  The menu place `desktop.tabSet`, a group's card, takes a module's rows.
+  `FakeWindowPartContext` has both members, and `raiseTabGroupClosing`.
+  Only a class that implements `IWindowPartContext` itself has to add the two.
+- A tab opened for the first time shows its own page at once when a tab of the same kind was open before (#1820).
+  It showed the page of the tab that was left for a moment.
+
+**Settings**
+
+- A module's setting can show only in the apps that ask for it, so a module that several apps use can bring a new feature that is off and hidden in the others (#1826).
+  The setting's `shownWith` takes the new condition `"SettingDefault"`, `SettingCondition.SettingDefault` in `@noldova/desktop.protocol`; an app shows the setting by naming it in its root `package.json`'s `desktop.settingDefaults`.
+  Everywhere else the setting is hidden and the module reads its own default; a value the person set stays in force.
+  Only a whole setting can have the condition, not one option of a choice.
+  A module that uses it needs Noldova Desktop 0.0.98 or later.
+- While the setting that switches a module's views on and off is hidden, the Modules page and the card in place of such a view offer no switch for it (#1826).
+
+**The window**
+
+- On macOS, Window opacity and Blur change every open window at once, also from blurred to clear (#1821).
+  A window no longer has to be closed and opened again.
+
+**Pasting**
+
+- When a paste a module asks for is refused because its field is locked, the keyboard stays where the person was; the locked field took it (#1793).
+
+**Reliability**
+
+- Closing a pop-up window by its shortcut just as it gets the focus no longer crashes the app on Linux (#1832).
+  The crash was seen in tests; whether a key pressed by hand could cause it isn't known.
+- An app goes on when the terminal or script that started it has ended (#1801).
+  Its next line of output failed again and again, until the app ran out of memory.
+  `OutputGuard.protect`, new in `@noldova/desktop.runtime`, does this for the output of any Node.js process.
+- On Linux and macOS, the process that holds an app's terminals ends its shells, and then itself, when the system asks it to end (#1806).
+  It stayed behind with shells that nothing could reach any more.
+
+**The UI kit**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.142 <0.1.0` (#1819).
+
+**Building an app**
+
+- `tar`, which this repository uses to build and package its own sample app, moves to 8.1.12, which fixes a high advisory; an app doesn't hold it (#1816).
+
 ## 0.0.97
 
 **Tabs**
