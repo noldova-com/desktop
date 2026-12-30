@@ -1199,6 +1199,52 @@ test.describe("web views", () => {
     }
   });
 
+  test("a shortcut pressed while its command is disabled and the key after it reach the page in order though the person goes to another window at once, and the next key after they come back follows", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const mod = process.platform === "darwin" ? "meta" : "control";
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/keys` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Keys");
+      const order = await KeyOrderFixture.startAsync(mainProcess);
+      await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
+
+      const wasBlurred = await mainProcess.application.evaluate(async ({ BrowserWindow, webContents }, held) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        const [shell] = BrowserWindow.getAllWindows();
+        if (first === undefined || shell === undefined)
+          return false;
+        const other = new BrowserWindow({ width: 300, height: 200 });
+        const blurred = new Promise<boolean>(resolve => shell.once("blur", () => resolve(true)));
+        shell.focus();
+        first.focus();
+        for (const type of ["keyDown", "keyUp"] as const)
+          first.sendInputEvent({ type, keyCode: "L", modifiers: [...held] });
+        for (const type of ["keyDown", "keyUp"] as const)
+          first.sendInputEvent({ type, keyCode: "5" });
+        other.focus();
+        const isBlurred = await blurred;
+        other.destroy();
+        shell.focus();
+        return isBlurred;
+      }, [mod, "shift"] as const);
+      expect(wasBlurred).toBe(true);
+      await expect(view(window, 0), await order.readAsync()).toHaveText(/^Keys [Ll] 5$/);
+      await pressInFirstViewAsync(mainProcess, "7");
+      await expect(view(window, 0)).toHaveText(/^Keys [Ll] 5 7$/);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a key pressed in a module's web view runs the window's shortcut, reaches the window part as a key the module declares, or else reaches the page, and a key the runtime part sends through the relay is passed on, never taken for the person's", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const mod = process.platform === "darwin" ? "meta" : "control";

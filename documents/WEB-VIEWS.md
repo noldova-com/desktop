@@ -485,6 +485,12 @@ The mouse's side buttons and the system's keys for back and forward are the pane
      The copy's `code` is the one the engine derives from the key for a US layout, so on another layout a letter's `code` may differ from the person's, such as `KeyA` for an AZERTY `a`.
      The window answers every press it gets, run or not; until it answers, the host holds the view's later key presses and releases, the person's and the relay's, and gives them to the page after the copy, in the order pressed; a key the relay sent passes as the relay's, neither judged again nor counted as the person's input.
      The keys after a copy wait until the engine tells the host of that copy, since the engine can otherwise give the page a later key first; when it doesn't tell within a second, they go out all the same, in the order pressed.
+     A repeat of the held shortcut waits with them, and a view's new page gets the person's waiting keys, never the relay's, whose calls fail with the page before.
+     The host knows a copy by its key, modifiers and repeat state for two seconds, or until the person releases the key.
+     A stated limit: when the engine never tells of a copy, a new press of the same shortcut in those two seconds, with no release the host saw, reaches the page without the window being asked.
+     A dead key, the key after it and a key an input method composes with never wait, since a copy would lose the accent or the composition: the waiting keys go out first, unless the window hasn't answered the shortcut yet.
+     A stated limit: such a key pressed before that answer reaches the page ahead of the shortcut's copy and of the keys that wait.
+     A stated limit: such a key that comes right behind the keys that went out for it can still reach the page before the last of them, since the engine can swap the two.
      Only a press the host itself sent to the window can come back: the window answers with the number the host gave the press, never with a key.
   3. Any other key reaches the page.
      On Windows and Linux, Alt with a letter or digit that the page's own handlers leave unhandled, without `preventDefault`, then goes to the window as Alt with a menu's access letter, which opens that menu as [WINDOW.md](WINDOW.md#keys-and-menus) says.

@@ -144,6 +144,9 @@ export class Resources {
   public static readonly webViewZoomMaximum: number = 5;
   public static readonly webViewFindTimeout: number = 10_000;
   public static readonly webViewDeclinedKeyTimeout: number = 1000;
+  public static readonly webViewReplayLifetime: number = 2000;
+  public static readonly deadKey: string = "Dead";
+  public static readonly composedKey: string = "Process";
   public static readonly webViewZoomSteps: readonly number[] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
   public static readonly webViewZoomKeys: ReadonlyMap<string, number> = new Map([
     ["Equal", 1], ["NumpadAdd", 1], ["=", 1], ["+", 1], ["Minus", -1], ["NumpadSubtract", -1], ["-", -1], ["Digit0", 0], ["Numpad0", 0], ["0", 0]

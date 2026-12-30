@@ -3860,10 +3860,12 @@ export class WebViewHostTests {
     contents.onInput = () => prevented.push(contents.prevent("before-input-event", reload));
 
     prevented.push(contents.prevent("before-input-event", WebViewHostTests.input("j", "KeyJ", true, "linux")));
-    await this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+    const answering = this.commandAsync(launcher, connection, WebViewAction.Send, "1",
       { method: "Input.dispatchKeyEvent", params: { type: "keyDown", key: "r", code: "KeyR", modifiers: 2 }, timeoutMilliseconds: 1000 });
+    await Condition.waitAsync(() => contents.inputs.length > 0);
     contents.inputs.splice(0);
     WebViewHostTests.answer(electron, "linux", window, 1, true);
+    await answering;
     const passedOn = contents.inputs.map(t => `${t.type} ${t.keyCode} ${t.modifiers.join("+")}`).join(",");
     contents.emit("input-event", {}, { type: "keyDown" });
     void contents.openWindow("https://example.com/relayed");
@@ -3890,10 +3892,12 @@ export class WebViewHostTests {
     contents.onInput = () => prevented.push(contents.prevent("before-input-event", { ...reload, type: "keyUp" }));
 
     contents.prevent("before-input-event", WebViewHostTests.input("j", "KeyJ", true, "linux"));
-    await this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+    const answering = this.commandAsync(launcher, connection, WebViewAction.Send, "1",
       { method: "Input.dispatchKeyEvent", params: { type: "keyUp", key: "r", code: "KeyR", modifiers: 2 }, timeoutMilliseconds: 1000 });
+    await Condition.waitAsync(() => contents.inputs.length > 0);
     contents.inputs.splice(0);
     WebViewHostTests.answer(electron, "linux", window, 1, true);
+    await answering;
     prevented.push(contents.prevent("before-input-event", reload));
 
     Assert.areEqual("true,false,true", prevented.join(","));

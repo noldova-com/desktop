@@ -7413,6 +7413,11 @@ export interface IWebViewInput {
   readonly isAutoRepeat: boolean;
 
   /**
+   * Whether an input method is composing text with the key.
+   */
+  readonly isComposing?: boolean;
+
+  /**
    * Whether Control is held.
    */
   readonly control: boolean;
