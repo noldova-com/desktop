@@ -33,10 +33,13 @@ test.describe("a press through a tooltip in the layer above native views", () =>
     const tools = new DeveloperToolsFixture(mainProcess);
     const tooltip = new TooltipPressFixture(mainProcess, systemMouse);
     await using menus = await WebViewMenuFixture.openAsync(mainProcess, "Open the inspecting page");
+    await window.locator("[data-fixture-content=pages-content]").evaluate(t => t.setAttribute("style", "min-height: 24rem"));
+    await expect.poll(() => menus.readAsync("innerHeight")).toBeGreaterThan(300);
     const frame = await menus.addFrameAsync(menus.otherOrigin);
     const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
     expect(await tools.dockAsync(id, "Bottom")).toBe(true);
     await tools.waitUntilOpenAsync();
+    await expect.poll(() => menus.readAsync("innerHeight > 140 && innerHeight < 300")).toBe(true);
     const list = window.locator("[data-fixture-content=notes-list]");
     const guest = window.locator("webview").first();
     const area = window.locator(".nol-web-view-tools > :last-child");
