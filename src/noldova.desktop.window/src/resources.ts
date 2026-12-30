@@ -1567,7 +1567,6 @@ export class Resources {
   public static readonly pressUpKind: string = "mouseUp";
   public static readonly pressMoveKind: string = "mouseMove";
   public static readonly mouseMoveEvent: "mousemove" = "mousemove";
-  public static readonly isPassedField: string = "isPassed";
   public static readonly globalXField: string = "globalX";
   public static readonly globalYField: string = "globalY";
   public static readonly pressButtonField: string = "button";

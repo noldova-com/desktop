@@ -3421,7 +3421,7 @@ export class WebViewHostTests {
     electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseMove", x: -4, globalX: 100, globalY: 200 });
     electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseUp", y: -4 });
 
-    Assert.areEqual("mouseDown 12.5,30 left 2 control|mouseUp 12.5,30 right 2 |mouseMove -4,30 left 2 control+leftbuttondown|mouseUp 12.5,-4 left 2 control", WebViewHostTests.view(electron, 0).contents.mouseEvents
+    Assert.areEqual("mouseDown 12.5,30 left 2 control|mouseUp 12.5,30 right 2 |mouseUp 12.5,-4 left 2 control", WebViewHostTests.view(electron, 0).contents.mouseEvents
       .map(t => `${t.type} ${t.x},${t.y} ${t.button} ${t.clickCount} ${t.modifiers.join("+")}`).join("|"));
   }
 

@@ -53,7 +53,7 @@ export class WindowLayer {
       this.closesMenu = this.hasKeyboard;
       this.origin = this.content?.root.getBoundingClientRect() ?? this.origin;
     }, true);
-    opened.document.addEventListener(Resources.mouseDownEvent, t => this.passPress(t, opened.document), true);
+    opened.document.addEventListener(Resources.mouseDownEvent, t => this.notePress(t, opened.document), true);
     window.addEventListener(Resources.resizeEvent, this.resized);
     void this.content.loadAsync();
   }
@@ -77,14 +77,12 @@ export class WindowLayer {
     this.content?.close();
   }
 
-  private passPress(event: MouseEvent, layer: Document): void {
+  private notePress(event: MouseEvent, layer: Document): void {
     if (!event.isTrusted || event.button > Resources.secondaryButton)
       return;
     const isPassed = !this.closesMenu && (event.target === layer.documentElement || event.target === layer.body || event.target === this.content?.root);
     if (isPassed)
       this.passed(event.button, new DOMPointReadOnly(event.clientX - this.origin.left, event.clientY - this.origin.top));
-    const held = [event.shiftKey, event.ctrlKey, event.altKey, event.metaKey];
-    this.bridge.passLayerPress(this.name, { [Resources.isPassedField]: isPassed, [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index]) });
   }
 
   private place(): void {

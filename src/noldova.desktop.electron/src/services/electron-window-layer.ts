@@ -11,6 +11,8 @@ import { BrowserWindow, type BrowserWindowConstructorOptions, type Rectangle, ty
 import "@noldova/context.core";
 
 import type { ILayerPressTarget } from "../interfaces/i-layer-press-target.js";
+import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
+import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWindowLayer } from "../interfaces/i-window-layer.js";
 import { Resources } from "../resources.js";
@@ -21,6 +23,7 @@ export class ElectronWindowLayer implements IWindowLayer {
   private view: WebContentsView | null = null;
   private released: () => void = () => undefined;
   private moused: (input: IWebViewPointerEvent) => void = () => undefined;
+  private keyed: (input: IWebViewInput) => void = () => undefined;
 
   public readonly opening: WindowOpenHandlerResponse;
   public readonly secondPressTime: number;
@@ -40,8 +43,21 @@ export class ElectronWindowLayer implements IWindowLayer {
     this.moused = listener;
   }
 
+  public onKey(listener: (input: IWebViewInput) => void): void {
+    this.keyed = listener;
+  }
+
   public onReleased(listener: () => void): void {
     this.released = listener;
+  }
+
+  public async readPressAsync(press: IWebViewMouseEvent): Promise<unknown> {
+    const view = this.view;
+    if (Object.isNull(view))
+      return null;
+    const box = view.getBounds();
+    const asked = JSON.stringify({ x: press.x - box.x, y: press.y - box.y, button: Resources.mouseButtons.indexOf(press.button), count: press.clickCount });
+    return await this.runAsync(view, Resources.formatLayerPressScript(asked));
   }
 
   public findUnder(x: number, y: number): ILayerPressTarget | null {
@@ -51,9 +67,9 @@ export class ElectronWindowLayer implements IWindowLayer {
     for (const view of window.contentView.children.toReversed()) {
       const box = view.getBounds();
       if (view !== this.view && view instanceof WebContentsView && view.getVisible() && x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height)
-        return new ElectronLayerPressTarget(view.webContents, box);
+        return new ElectronLayerPressTarget(view.webContents, box, false);
     }
-    return new ElectronLayerPressTarget(window.webContents, { x: 0, y: 0 });
+    return new ElectronLayerPressTarget(window.webContents, { x: 0, y: 0 }, true);
   }
 
   public show(bounds: Rectangle): void {
@@ -65,6 +81,7 @@ export class ElectronWindowLayer implements IWindowLayer {
       return;
     this.window?.contentView.addChildView(view);
     view.setVisible(true);
+    this.runAsync(view, Resources.layerWatchScript).catch(() => undefined);
   }
 
   public hide(): void {
@@ -91,6 +108,10 @@ export class ElectronWindowLayer implements IWindowLayer {
     return seconds > 0 ? seconds * 1000 : Resources.doubleClickTime;
   }
 
+  private runAsync(view: WebContentsView, code: string): Promise<unknown> {
+    return view.webContents.executeJavaScriptInIsolatedWorld(Resources.layerPressWorld, [{ code }]);
+  }
+
   private create(options: BrowserWindowConstructorOptions): WebContents {
     const view = new WebContentsView(options);
     this.view = view;
@@ -100,6 +121,7 @@ export class ElectronWindowLayer implements IWindowLayer {
     const contents = view.webContents;
     contents.on(Resources.willFrameNavigateEvent, t => t.preventDefault());
     contents.setWindowOpenHandler(() => ({ action: Resources.denyWindowOpen }));
+    contents.on(Resources.beforeInputEvent, (_event, input) => this.keyed(input));
     contents.on(Resources.beforeMouseEvent, (_event, mouse) => {
       const { x, y } = view.getBounds();
       this.moused({ ...mouse, x: mouse.x + x, y: mouse.y + y });

@@ -144,8 +144,7 @@ export class Resources {
   public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
   public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
-  public static readonly layerPressChannel: string = "desktop:layerPress";
-  public static readonly isPassedField: string = "isPassed";
+  public static readonly isEmptyField: string = "isEmpty";
   public static readonly globalXField: string = "globalX";
   public static readonly globalYField: string = "globalY";
   public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
@@ -1852,7 +1851,7 @@ export class Resources {
   public static readonly mouseMenuSource: string = "mouse";
   public static readonly passwordControl: string = "input-password";
   public static readonly maskedTextPattern: RegExp = /^[\u2022\u25E6\u25A0]+$/u;
-  public static readonly mouseDownType: string = "mouseDown";
+  public static readonly mouseDownType: IWebViewMouseEvent["type"] = "mouseDown";
   public static readonly spellingTextLimit: number = 100;
   public static readonly languageTagPattern: RegExp = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
   public static readonly languageVariable: string = "LANGUAGE";
@@ -2088,7 +2087,6 @@ export class Resources {
     developerToolsPicture: Resources.developerToolsPictureChannel,
     developerToolsShare: Resources.developerToolsShareChannel,
     layerPlace: Resources.layerPlaceChannel,
-    layerPress: Resources.layerPressChannel,
     coveredAreas: Resources.coveredAreasChannel,
     developerToolsOpen: Resources.developerToolsOpenChannel,
     webViewAttach: Resources.webViewAttachChannel,
@@ -2148,6 +2146,17 @@ export class Resources {
   public static readonly denyWindowOpen: "deny" = "deny";
   public static readonly allowWindowOpen: "allow" = "allow";
   public static readonly layerName: string = "desktop-menus";
+  public static readonly layerPressWorld: number = 1995;
+  public static readonly layerWatchScript: string = "globalThis.layerPresses ??= (() => { const heard = [], asked = []; let start = null;"
+    + " const isEmpty = t => t === document.documentElement || t === document.body || t.parentNode === document.body && t.localName === \"div\";"
+    + " const take = (list, fits) => { const at = list.findIndex(fits); return at < 0 ? null : list.splice(0, at + 1).at(-1); };"
+    + " const isSame = (t, u) => t.button === u.button && t.count === u.count && Math.max(Math.abs(t.x - u.x), Math.abs(t.y - u.y)) <= 1;"
+    + " addEventListener(\"pointerdown\", t => { if (t.isTrusted) start = { button: t.button, isEmpty: isEmpty(t.target) }; }, true);"
+    + " addEventListener(\"mousedown\", t => { if (!t.isTrusted) return; const press = { x: t.clientX, y: t.clientY, button: t.button, count: t.detail,"
+    + " isEmpty: isEmpty(t.target) && (start?.button !== t.button || start.isEmpty),"
+    + " modifiers: [t.shiftKey && \"shift\", t.ctrlKey && \"control\", t.altKey && \"alt\", t.metaKey && \"meta\"].filter(u => u) }; start = null;"
+    + " const ask = take(asked, u => isSame(u, press)); if (ask) ask.resolve(press); else { heard.push(press); heard.splice(0, heard.length - 8); } }, true);"
+    + " return { askAsync: ask => new Promise(resolve => { const press = take(heard, t => isSame(t, ask)); if (press) resolve(press); else asked.push({ ...ask, resolve }); }) }; })(); true;";
   public static readonly layerPreferences: Readonly<WebPreferences> = {
     sandbox: true,
     contextIsolation: true,
@@ -3844,6 +3853,10 @@ export class Resources {
 
   public static formatLayerPlaceInvalid(windowId: number, failure: string): string {
     return `Window ${windowId}'s place for a layer couldn't be read: ${failure}`;
+  }
+
+  public static formatLayerPressScript(press: string): string {
+    return `${Resources.layerWatchScript} layerPresses.askAsync(${press});`;
   }
 
   public static formatLayerPressInvalid(windowId: number, failure: string): string {

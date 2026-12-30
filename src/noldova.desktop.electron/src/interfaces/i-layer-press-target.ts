@@ -9,6 +9,9 @@
 import type { IWebViewMouseEvent } from "./i-web-view-mouse-event.js";
 
 export interface ILayerPressTarget {
+  readonly isPage: boolean;
+
+  isSameAs(other: ILayerPressTarget): boolean;
   focus(): void;
   sendMouse(event: IWebViewMouseEvent): void;
 }

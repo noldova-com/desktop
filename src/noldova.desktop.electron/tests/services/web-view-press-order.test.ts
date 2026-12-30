@@ -386,18 +386,81 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
-  public async sendsAMoveTheWindowSentOnAtOnceButAfterThePressItFollows(): Promise<void> {
-    const move = { ...WebViewPressOrderTests.press("mouseMove", 0), globalX: 510, globalY: 620 };
-    this.order.relay(this.view, move);
-    const atOnce = this.sent.length;
+  public async sendsOnOnlyTheMovesOfAPassedPressEachOnceInTheViewThatGotIt(): Promise<void> {
+    const other = new FakePressTarget(8, this.sent);
+    this.relayMove(510);
     this.window("mouseDown");
-    this.hold("mouseUp");
-    this.order.relay(this.view, move);
-    const waiting = this.sent.length;
+    this.pass("mouseDown", 510);
+    this.pass("mouseMove", 530);
+    this.relayMove(530);
     this.relay("mouseDown");
-    await this.settleAsync();
+    await this.answerAsync(0);
+    this.relayMove(530, "right");
+    this.relayMove(560);
+    this.relayMove(530, "left", other);
+    const refused = this.sent.splice(0).length;
+    this.relayMove(531);
+    this.relayMove(530);
+    this.pass("mouseMove", 540);
+    this.pass("mouseMove", 550);
+    this.relayMove(550);
+    this.relayMove(540);
+    this.pass("mouseUp", 550);
+    this.pass("mouseMove", 570);
+    this.relay("mouseUp");
+    this.relayMove(570);
 
-    Assert.areEqual("1|1|mouseMove,mouseDown,mouseUp,mouseMove", [atOnce, waiting, this.sent.map(t => t.split(" ")[0]).join(",")].join("|"));
+    Assert.areEqual("1|mouseMove 30,20 left 1 alt+leftbuttondown,mouseMove 50,20 left 1 alt+leftbuttondown,mouseUp 10,20 left 1 shift", [refused, this.sent.join(",")].join("|"));
+  }
+
+  @TestMethod
+  @TestData("another place", 400)
+  @TestData("another button", 510)
+  @TestData("forgotten", 510)
+  @TestData("cleared", 510)
+  public async sendsNoMoveOnForAPressThatIsNotThePassedOneOrIsGone(reason: string, x: number): Promise<void> {
+    this.window("mouseDown");
+    this.pass("mouseDown", x, reason === "another button" ? "right" : "left");
+    this.pass("mouseMove", 530);
+    this.relay("mouseDown");
+    await this.answerAsync(0);
+    if (reason === "forgotten")
+      this.order.forget(this.view);
+    else if (reason === "cleared")
+      this.order.clear();
+    this.relayMove(530);
+    this.relayMove(530, "right");
+
+    Assert.areEqual(1, this.sent.length);
+  }
+
+  @TestMethod
+  public async sendsAMoveOfAPassedPressAfterThePressAndByItsPlaceInTheWindowWhenTheScreensIsUnknown(): Promise<void> {
+    this.window("mouseUp", 1, "right");
+    this.window("mouseDown");
+    this.pass("mouseDown", 510);
+    this.order.notePassed({ ...WebViewPressOrderTests.press("mouseMove", 1), x: 530, y: 620 });
+    this.relay("mouseDown");
+    this.relayMove(530);
+    const waiting = this.sent.length;
+    await this.answerAsync(0);
+    await this.answerAsync(1);
+
+    Assert.areEqual("0|mouseDown 10,20 left 1 shift,mouseMove 30,20 left 1 shift+leftbuttondown", [waiting, this.sent.join(",")].join("|"));
+  }
+
+  @TestMethod
+  public tellsTheHeldKeysOfTheLastKeyEventAsANewSetEachTimeAndKeepsThemWhenTheWindowsAreForgotten(): void {
+    const before = this.order.heardKeys;
+    this.key("keyDown", "Shift", ["shift"]);
+    const first = this.order.heardKeys;
+    this.key("keyDown", "a", ["shift"]);
+    const second = this.order.heardKeys;
+    this.order.forgetKeys();
+
+    Assert.areEqual("|shift|shift", [before, first, second].map(t => t.join("+")).join("|"));
+    Assert.isFalse(first === second, "another key event is told apart");
+    Assert.isTrue(this.order.heardKeys === second, "a window that comes to the front is no key event");
   }
 
   @TestMethod
@@ -413,6 +476,14 @@ export class WebViewPressOrderTests {
       this.answers.push(answer);
       return answer.promise;
     });
+  }
+
+  private pass(type: IWebViewMouseEvent["type"], x: number, button: IWebViewMouseEvent["button"] = "left"): void {
+    this.order.notePassed({ type, x: x - 400, y: 220, globalX: x, globalY: 620, button, clickCount: 1, modifiers: ["alt", "leftbuttondown"] });
+  }
+
+  private relayMove(x: number, button: IWebViewMouseEvent["button"] = "left", view: FakePressTarget = this.view): void {
+    this.order.relay(view, { ...WebViewPressOrderTests.press("mouseMove", 1), x: 1, y: 1, globalX: x, globalY: 620, button });
   }
 
   private hold(type: string, clickCount: number = 1, button: string = "left", x: number = 10): boolean {

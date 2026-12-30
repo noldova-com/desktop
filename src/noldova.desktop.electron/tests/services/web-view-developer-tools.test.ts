@@ -30,6 +30,7 @@ class DeveloperToolsHarness {
   public readonly links: string[] = [];
   public readonly reports: boolean[] = [];
   public readonly logs: string[] = [];
+  public readonly keys: string[] = [];
   public readonly tools: WebViewDeveloperTools;
   public look: DeveloperToolsLook | null = null;
   public presses: number = 0;
@@ -37,7 +38,7 @@ class DeveloperToolsHarness {
   public constructor(platform: string = "linux") {
     this.contents.title = "Plans";
     this.tools = new WebViewDeveloperTools(this.contents, this.engine, new DeveloperToolsPlaceStore(this.file, t => this.logs.push(t)), new FakeDisplayHost(), platform,
-      () => this.contents.getTitle(), () => this.look, t => this.links.push(t), t => this.reports.push(t !== null), () => this.presses += 1, t => this.logs.push(t));
+      () => this.contents.getTitle(), () => this.look, t => this.links.push(t), t => this.reports.push(t !== null), () => this.presses += 1, t => this.keys.push(t.key), t => this.logs.push(t));
   }
 
   public window(index: number = 0): FakeDeveloperToolsWindow {
@@ -217,6 +218,7 @@ export class WebViewDeveloperToolsTests {
     await setImmediate();
 
     Assert.areEqual("false,false,false", left.join(","));
+    Assert.areEqual([key, key, key].join(","), harness.keys.join(","), "every key is told to the window's record");
     Assert.areEqual(`${closes} false ${closes}`, `${isTaken} ${isClosedInItsKey} ${window.closed}`);
   }
 

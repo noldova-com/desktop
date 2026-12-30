@@ -15,9 +15,16 @@ export class ElectronLayerPressTarget implements ILayerPressTarget {
   private readonly page: WebContents;
   private readonly origin: Point;
 
-  public constructor(page: WebContents, origin: Point) {
+  public readonly isPage: boolean;
+
+  public constructor(page: WebContents, origin: Point, isPage: boolean) {
     this.page = page;
     this.origin = origin;
+    this.isPage = isPage;
+  }
+
+  public isSameAs(other: ILayerPressTarget): boolean {
+    return other instanceof ElectronLayerPressTarget && other.page === this.page && other.origin.x === this.origin.x && other.origin.y === this.origin.y;
   }
 
   public focus(): void {

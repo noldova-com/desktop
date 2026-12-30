@@ -149,7 +149,6 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public developerToolsAnswer: boolean = true;
   public developerToolsPicture: string = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   public readonly developerToolsLooks: JsonObject[] = [];
-  public readonly layerPresses: JsonObject[] = [];
   public readonly layerPlaces: (readonly [string, JsonObject | null])[] = [];
   public webViewZoom: unknown = 1;
   public webViewFound: Promise<unknown> = Promise.resolve({ matches: 0, active: 0 });
@@ -691,10 +690,6 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public placeLayer(name: string, place: JsonObject | null): void {
     this.layerPlaces.push([name, place]);
-  }
-
-  public passLayerPress(_name: string, press: JsonObject): void {
-    this.layerPresses.push(press);
   }
 
   public onCoveredAreas(listener: (areas: unknown) => void): () => void {

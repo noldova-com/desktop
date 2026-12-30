@@ -99,7 +99,7 @@ describe("OverlayLayerService", () => {
     expect(followed).toEqual([document, layer]);
   });
 
-  it("passes the person's press on nothing the layer holds on, with its keys and its place in the window, and no press on what it holds, while a menu is open, or that no person made", async () => {
+  it("knows a person's press on nothing the layer holds by its place in the window, once, and no press on what it holds, while a menu is open, or that no person made", async () => {
     const service = await coverAsync();
     const passes = TestBed.inject(LayerPressService);
     const pressAsync = (): Promise<void> => userEvent.click(frame, { position: { x: 10, y: 10 } });
@@ -108,28 +108,22 @@ describe("OverlayLayerService", () => {
     await Promise.resolve();
 
     layer.documentElement.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    const synthetic = bridge.layerPresses.splice(0);
-    await userEvent.keyboard("{Shift>}");
+    const synthetic = take(-156, -76);
     await pressAsync();
-    await userEvent.keyboard("{/Shift}");
-    const onNothing = [bridge.layerPresses.splice(0), take(166, 86), take(166, 86)];
+    const onNothing = [take(166, 86), take(166, 86)];
     await pressAsync();
-    const elsewhere = [bridge.layerPresses.splice(0), take(300, 86)];
+    const elsewhere = [take(300, 86), take(166, 86)];
     const held = layer.createElement("div");
     held.style.cssText = "position:fixed;inset:0";
     list?.root.append(held);
     await pressAsync();
-    const onHeld = [bridge.layerPresses.splice(0), take(166, 86)];
+    const onHeld = take(166, 86);
     held.remove();
     const menu = service.show(new DOMRectReadOnly(180, 100, 60, 100), true);
     layer.addEventListener("pointerdown", () => menu?.close(), { once: true });
     await pressAsync();
 
-    expect(synthetic).toEqual([]);
-    expect(onNothing).toEqual([[{ isPassed: true, modifiers: ["shift"] }], true, false]);
-    expect(elsewhere).toEqual([[{ isPassed: true, modifiers: [] }], false]);
-    expect(onHeld).toEqual([[{ isPassed: false, modifiers: [] }], false]);
-    expect(bridge.layerPresses).toEqual([{ isPassed: false, modifiers: [] }]);
+    expect([synthetic, onNothing, elsewhere, onHeld, take(166, 86)]).toEqual([false, [true, false], [false, false], false, false]);
   });
 
   it("leaves menus in the page and logs it once when the layer can't be opened", () => {

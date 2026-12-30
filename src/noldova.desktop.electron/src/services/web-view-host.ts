@@ -623,11 +623,20 @@ export class WebViewHost {
   }
 
   public noteWindowPress(windowId: number, input: IWebViewPointerEvent, askAsync: () => Promise<unknown>): void {
-    this.pressOrders.get(windowId)?.noteWindow(input, askAsync);
+    if ([...this.views.values()].some(t => t.windowId === windowId))
+      this.pressOrders.get(windowId)?.noteWindow(input, askAsync);
+  }
+
+  public notePassedPress(windowId: number, event: IWebViewMouseEvent): void {
+    this.pressOrders.get(windowId)?.notePassed(event);
+  }
+
+  public keysOf(windowId: number): IWebViewMouseEvent["modifiers"] {
+    return this.pressOrderOf(windowId).heardKeys;
   }
 
   public noteWindowKey(windowId: number, input: IWebViewInput): void {
-    this.pressOrders.get(windowId)?.noteKey(input);
+    this.pressOrderOf(windowId).noteKey(input);
   }
 
   public noteWindowScroll(windowId: number, type: string): void {
@@ -978,7 +987,7 @@ export class WebViewHost {
       return known;
     const tools = new WebViewDeveloperTools(contents, this.engine, this.toolsPlace, this.displays, this.platform,
       () => open.readTitle(contents), () => this.looks.get(open.windowId) ?? null, t => open.askNewWindow(t),
-      (dock, share) => this.noteTools(open, dock, share), () => open.noteOutsidePress(), this.log);
+      (dock, share) => this.noteTools(open, dock, share), () => open.noteOutsidePress(), t => this.noteWindowKey(open.windowId, t), this.log);
     this.tools.set(open, tools);
     return tools;
   }

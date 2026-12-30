@@ -8,6 +8,7 @@
 
 import type { Rectangle } from "electron";
 
+import type { ILayerPressRecord } from "../interfaces/i-layer-press-record.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWindowLayer } from "../interfaces/i-window-layer.js";
 import { Resources } from "../resources.js";
@@ -21,10 +22,11 @@ export class OpenLayer {
 
   public readonly presses: LayerPresses;
 
-  public constructor(layer: IWindowLayer) {
+  public constructor(layer: IWindowLayer, windowId: number, record: ILayerPressRecord, hasKeyboard: () => boolean, log: (text: string) => void) {
     this.layer = layer;
-    this.presses = new LayerPresses((x, y) => layer.findUnder(x, y));
+    this.presses = new LayerPresses(layer, windowId, record, hasKeyboard, () => this.noteAnswer(), log);
     layer.onMouse(t => this.hear(t));
+    layer.onKey(t => record.noteWindowKey(windowId, t));
   }
 
   public show(bounds: Rectangle): void {
@@ -46,6 +48,7 @@ export class OpenLayer {
   public close(): void {
     this.stay();
     this.isLeaving = false;
+    this.presses.forget();
     this.layer.close();
   }
 
@@ -59,9 +62,14 @@ export class OpenLayer {
       this.hide();
   }
 
+  private noteAnswer(): void {
+    if (this.isLeaving)
+      this.hideInTime();
+  }
+
   private hideInTime(): void {
     this.stay();
-    if (this.presses.isHeld)
+    if (this.presses.isOpen)
       return;
     const wait = this.staysForSecondPress ? this.presses.releasedAt + this.layer.secondPressTime - Date.now() : 0;
     if (wait > 0)

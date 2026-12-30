@@ -14,6 +14,7 @@ import { SenderPolicy } from "../../src/services/sender-policy.js";
 import { WindowLayers } from "../../src/services/window-layers.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
+import { FakeLayerPressRecord } from "../fixtures/fake-layer-press-record.fixture.js";
 import type { FakeWindowLayer } from "../fixtures/fake-window-layer.fixture.js";
 
 @TestClass
@@ -24,8 +25,9 @@ export class WindowLayersTests {
   private readonly electron: FakeElectron = new FakeElectron();
   private readonly window: FakeMainProcessWindow = this.electron.createWindow({});
   private readonly lines: string[] = [];
+  private readonly record: FakeLayerPressRecord = new FakeLayerPressRecord();
   private readonly layers: WindowLayers = new WindowLayers(this.electron, this.window, new SenderPolicy(this.window.webContents.url),
-    t => this.lines.push(t));
+    () => this.record, t => this.lines.push(t));
 
   @TestMethod
   public opensOnlyAnEmptyPageOfTheKnownNameAndOnlyOnce(): void {
@@ -137,45 +139,121 @@ export class WindowLayersTests {
   }
 
   @TestMethod
-  @TestData("down 40 30,pass,move 60 30,up 70 30", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseMove 60 30 left 1 shift+leftbuttondown,mouseUp 70 30 left 1 shift", false)
-  @TestData("down 40 30,move 60 30,up 70 30,pass", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseMove 60 30 left 1 shift+leftbuttondown,mouseUp 70 30 left 1 shift", true)
-  @TestData("down 40 30,up 40 30,down 40 30,pass,pass,up 40 30", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseUp 40 30 left 1 shift,find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseUp 40 30 left 1 shift", true)
-  @TestData("down 40 30,keep,move 60 30,up 60 30,pass", "", true)
-  @TestData("pass,move 40 30,up 40 30", "", true)
-  @TestData("gone,down 40 30,pass,up 40 30", "find 40 30", true)
-  @TestData("down 40 30,pass,down 50 30,up 50 30,pass", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,find 50 30,focus,mouseDown 50 30 left 1 shift+leftbuttondown,mouseUp 50 30 left 1 shift", true)
-  @TestData("down 40 30,pass,over 60 30,over 70 30", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseUp 60 30 left 1 shift", false)
-  @TestData("extra 40 30,wheel 40 30,pass", "", false)
-  public sendsAPressThatMeetsNothingInTheLayerOnOnceWithAllThatBelongsToIt(steps: string, expected: string, isKeyboardGivenBack: boolean): void {
+  @TestData("down 40 30,yes 0 shift,move 60 30,up 70 30", "focus page,Down 40 30 left shift+leftbuttondown,Move 60 30 left shift+leftbuttondown,Up 70 30 left shift", false)
+  @TestData("down 40 30,move 60 30,up 70 30,yes 0 shift", "focus page,Down 40 30 left shift+leftbuttondown,Move 60 30 left shift+leftbuttondown,Up 70 30 left shift", true)
+  @TestData("down 40 30,up 40 30,down 40 30,yes 0,yes 1,up 40 30", "focus page,Down 40 30 left leftbuttondown,Up 40 30 left ,focus page,Down 40 30 left leftbuttondown,Up 40 30 left ", true)
+  @TestData("down 40 30,up 40 30,down 50 30,yes 1,up 50 30", "focus page,Down 50 30 left leftbuttondown,Up 50 30 left ", true)
+  @TestData("down 40 30,no 0,move 60 30,up 60 30", "", true)
+  @TestData("move 40 30,up 40 30", "", true)
+  @TestData("under nothing,down 40 30,yes 0,up 40 30", "", true)
+  @TestData("down 40 30,under nothing,yes 0,up 40 30", "", true)
+  @TestData("down 40 30,under tools,yes 0,up 40 30", "", true)
+  @TestData("under tools,down 40 30,yes 0,up 40 30", "focus tools,Down 40 30 left leftbuttondown,Up 40 30 left ", false)
+  @TestData("down 40 30,yes 0,key shift,move 60 30,key none,up 60 30", "focus page,Down 40 30 left leftbuttondown,Move 60 30 left shift+leftbuttondown,Up 60 30 left ", false)
+  @TestData("down 40 30,key none,move 60 30,yes 0 shift,up 60 30", "focus page,Down 40 30 left shift+leftbuttondown,Move 60 30 left leftbuttondown,Up 60 30 left ", false)
+  @TestData("key shift,down 40 30,yes 0,up 40 30", "focus page,Down 40 30 left leftbuttondown,Up 40 30 left ", false)
+  @TestData("menu,down 40 30,list,yes 0,up 40 30", "", true)
+  @TestData("down 40 30,menu,yes 0,up 40 30", "", false)
+  @TestData("down 40 30,yes 0,down 50 30,yes 1,up 50 30", "focus page,Down 40 30 left leftbuttondown,Up 50 30 left ,focus page,Down 50 30 left leftbuttondown,Up 50 30 left ", false)
+  @TestData("down 40 30,yes 0,over 60 30,over 70 30", "focus page,Down 40 30 left leftbuttondown,Up 60 30 left ", false)
+  @TestData("down 10 20,yes 0,down 12 20 right,yes 1,move 14 20,up 14 20,move 16 20,up 16 20 right",
+    "focus page,Down 10 20 left leftbuttondown,focus page,Down 12 20 right leftbuttondown+rightbuttondown,Move 14 20 right leftbuttondown+rightbuttondown,Up 14 20 left rightbuttondown,Move 16 20 right rightbuttondown,Up 16 20 right ", false)
+  @TestData("down 10 20,down 10 20 right,yes 1,up 10 20,up 10 20 right", "focus page,Down 10 20 right leftbuttondown+rightbuttondown,Up 10 20 right ", true)
+  @TestData("down 40 30 back,wheel 40 30", "", false)
+  public async sendsOnlyAPressThatMeetsNothingInTheLayerOnOnceWithAllThatBelongsToItAndTheKeysHeldAtEachStep(steps: string, expected: string, isKeyboardGivenBack: boolean): Promise<void> {
     const layer = this.openMenus();
+    layer.holdsAnswers = true;
     this.window.isFocusedNow = true;
 
     for (const step of steps.split(",")) {
-      const [kind, x, y] = step.split(" ");
-      if (kind === "gone")
-        layer.hasUnder = false;
-      else if (kind === "pass" || kind === "keep")
-        this.layers.passPress(WindowLayersTests.MENUS, { isPassed: kind === "pass", modifiers: ["shift", "other"] });
+      const [kind = String.empty, first = String.empty, second = String.empty, button = "left"] = step.split(" ");
+      if (kind === "under")
+        layer.underName = first === "nothing" ? null : first;
+      else if (kind === "yes" || kind === "no")
+        layer.answers[Number(first)]?.resolve({ isEmpty: kind === "yes", modifiers: [second, "other"] });
+      else if (kind === "key")
+        layer.key("keyDown", "Shift", first === "shift");
+      else if (kind === "menu" || kind === "list")
+        this.place(kind === "menu");
       else if (kind === "over")
-        layer.mouse("mouseMove", Number(x), Number(y), "none");
-      else if (kind === "extra")
-        layer.mouse("mouseDown", Number(x), Number(y), "back");
+        layer.mouse("mouseMove", Number(first), Number(second), "none");
       else
-        layer.mouse(kind === "down" ? "mouseDown" : kind === "up" ? "mouseUp" : kind === "move" ? "mouseMove" : "mouseWheel", Number(x), Number(y));
+        layer.mouse(kind === "down" ? "mouseDown" : kind === "up" ? "mouseUp" : kind === "move" ? "mouseMove" : "mouseWheel", Number(first), Number(second), button);
+      await WindowLayersTests.settleAsync();
     }
+    this.window.close();
 
     Assert.areEqual(expected, layer.under.join(","));
     Assert.areEqual(isKeyboardGivenBack, this.window.webContents.calls.includes("focus"));
   }
 
   @TestMethod
+  public async tellsTheWindowsRecordOfWhatItSendsToThePageAndOfNothingElse(): Promise<void> {
+    const layer = this.openMenus();
+    layer.holdsAnswers = true;
+
+    for (const name of ["page", "tools"]) {
+      layer.underName = name;
+      layer.mouse("mouseDown", 40, 30, "left", 2);
+      layer.answers.at(-1)?.resolve({ isEmpty: true, modifiers: [] });
+      await WindowLayersTests.settleAsync();
+      layer.mouse("mouseUp", 40, 30);
+    }
+
+    const id = this.window.webContents.id;
+    Assert.areEqual("40 30 left 2,40 30 left 2", layer.asked.join(","));
+    Assert.areEqual(`${id} mouseDown,${id} mouseUp`, this.record.passed.join(","));
+  }
+
+  @TestMethod
+  @TestData("time", 0)
+  @TestData("failure", 1)
+  @TestData("nonsense", 1)
+  @TestData("end", 0)
+  public async sendsNoPressOnThatTheLayerDidNotAnswerForInTimeAndHidesOnlyThen(end: string, lines: number): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const layer = this.openMenus();
+      layer.holdsAnswers = true;
+      this.place(false);
+      layer.mouse("mouseDown", 40, 30);
+      this.layers.place(WindowLayersTests.MENUS, null);
+      layer.mouse("mouseUp", 40, 30);
+      mock.timers.tick(4999);
+      const whileAsked = layer.calls.join(",");
+      if (end === "time")
+        mock.timers.tick(1);
+      else if (end === "failure")
+        layer.answers[0]?.reject(new Error("The layer has no page."));
+      else if (end === "nonsense")
+        layer.answers[0]?.resolve({ isEmpty: "yes" });
+      else {
+        this.window.close();
+        layer.answers[0]?.reject(new Error("The layer is gone."));
+      }
+      await WindowLayersTests.settleAsync();
+      layer.answers[0]?.resolve({ isEmpty: true, modifiers: [] });
+      await WindowLayersTests.settleAsync();
+
+      Assert.areEqual("show 10 5 200 100", whileAsked);
+      Assert.areEqual(`show 10 5 200 100,${end === "end" ? "close" : "hide"}`, layer.calls.join(","));
+      Assert.areEqual(0, layer.under.length);
+      Assert.areEqual(lines, this.lines.filter(t => t.startsWith(`Window ${this.window.webContents.id}'s press in a layer couldn't be read: `)).length);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   @TestData("mouseUp", "left")
   @TestData("mouseMove", "none")
-  public hidesALayerThatClosedUnderAHeldPressOnlyOnceTheButtonIsUp(type: string, button: string): void {
+  public async hidesALayerThatClosedUnderAHeldPressOnlyOnceTheButtonIsUp(type: string, button: string): Promise<void> {
     const layer = this.openMenus();
     this.place(false);
 
     layer.mouse("mouseDown", 40, 30);
+    await WindowLayersTests.settleAsync();
     this.layers.place(WindowLayersTests.MENUS, null);
     layer.mouse("mouseMove", 60, 30);
     const whileHeld = layer.calls.join(",");
@@ -193,7 +271,7 @@ export class WindowLayersTests {
   @TestData(false, "open", "show 10 5 200 100,show 20 5 200 100", "show 10 5 200 100,show 20 5 200 100")
   @TestData(false, "end", "show 10 5 200 100,close", "show 10 5 200 100,close")
   @TestData(true, "wait", "show 10 5 200 100,focus,hide", "show 10 5 200 100,focus,hide")
-  public keepsALayerAfterAPressForTheSecondOneTheSystemTellsOnlyToIt(hasKeyboard: boolean, step: string, atOnce: string, afterwards: string): void {
+  public async keepsALayerAfterAPressForTheSecondOneTheSystemTellsOnlyToIt(hasKeyboard: boolean, step: string, atOnce: string, afterwards: string): Promise<void> {
     mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
     try {
       const layer = this.openMenus();
@@ -202,6 +280,7 @@ export class WindowLayersTests {
       this.place(hasKeyboard);
 
       layer.mouse("mouseDown", 40, 30);
+      await WindowLayersTests.settleAsync();
       this.layers.place(WindowLayersTests.MENUS, null);
       layer.mouse("mouseUp", 40, 30);
       mock.timers.tick(300);
@@ -237,7 +316,7 @@ export class WindowLayersTests {
   }
 
   @TestMethod
-  public keepsALayerThatOpensAgainUnderAHeldPress(): void {
+  public async keepsALayerThatOpensAgainUnderAHeldPress(): Promise<void> {
     const layer = this.openMenus();
     this.place(false);
 
@@ -245,36 +324,9 @@ export class WindowLayersTests {
     this.layers.place(WindowLayersTests.MENUS, null);
     this.place(false, 20);
     layer.mouse("mouseUp", 40, 30);
+    await WindowLayersTests.settleAsync();
 
     Assert.areEqual("show 10 5 200 100,show 20 5 200 100", layer.calls.join(","));
-  }
-
-  @TestMethod
-  public keepsAPressOfTheRightButtonApartFromOneOfTheLeft(): void {
-    const layer = this.openMenus();
-
-    layer.mouse("mouseDown", 10, 20, "left");
-    layer.mouse("mouseDown", 10, 20, "right");
-    this.layers.passPress(WindowLayersTests.MENUS, { isPassed: false, modifiers: [] });
-    this.layers.passPress(WindowLayersTests.MENUS, { isPassed: true, modifiers: [] });
-    layer.mouse("mouseUp", 10, 20, "left");
-    layer.mouse("mouseUp", 10, 20, "right");
-
-    Assert.areEqual("find 10 20,focus,mouseDown 10 20 right 1 rightbuttondown,mouseUp 10 20 right 1 ", layer.under.join(","));
-  }
-
-  @TestMethod
-  public leavesOutAPressOfAnUnknownLayerAndLogsAnAnswerItCannotRead(): void {
-    const layer = this.openMenus();
-    layer.mouse("mouseDown", 10, 20);
-
-    this.layers.passPress(3, { isPassed: true, modifiers: [] });
-    this.layers.passPress("other", { isPassed: true, modifiers: [] });
-    this.layers.passPress(WindowLayersTests.MENUS, { isPassed: "yes" });
-
-    Assert.areEqual(0, layer.under.length);
-    Assert.areEqual(1, this.lines.length);
-    Assert.isTrue(this.lines[0]?.startsWith("Window 1's press in a layer couldn't be read: ") === true, this.lines[0]);
   }
 
   @TestMethod
@@ -299,5 +351,11 @@ export class WindowLayersTests {
 
   private place(hasKeyboard: boolean, x: number = 10): void {
     this.layers.place(WindowLayersTests.MENUS, { x, y: 5, width: 200, height: 100, hasKeyboard });
+  }
+
+  private static settleAsync(): Promise<void> {
+    return new Promise(resolve => {
+      setImmediate(resolve);
+    });
   }
 }

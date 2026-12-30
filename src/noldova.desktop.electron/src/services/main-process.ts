@@ -172,7 +172,7 @@ export class MainProcess {
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
     this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.writeKept(t)),
-      t => log.writeKept(t), options.timeline.isOn, options.fixedSettings);
+      () => this.webViews.host, t => log.writeKept(t), options.timeline.isOn, options.fixedSettings);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, options.theme, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost = new MainProcessUpdateHost(process.processId, installation, () => this.updates, () => this.saveForUpdateAsync(), () => this.exitNow());
@@ -276,7 +276,6 @@ export class MainProcess {
       answerQuit: (open, choice) => this.answerQuit(open, choice),
       openWindowFrom: t => this.openFrom(t),
       placeLayer: (open, name, place) => this.factory.placeLayer(open.window, name, place),
-      passLayerPress: (open, name, press) => this.factory.passLayerPress(open.window, name, press),
       quit: () => electron.app.quit(),
       browserDefaults: (open, moduleId, ask) => {
         const browser = this.options.electron.browser;

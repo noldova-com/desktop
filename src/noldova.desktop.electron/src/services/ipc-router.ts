@@ -103,11 +103,6 @@ export class IpcRouter {
       if (!Object.isNull(open))
         owners.placeLayer(open, name, place);
     });
-    ipc.on(Resources.layerPressChannel, (event, name, press) => {
-      const open = this.findTrusted(event);
-      if (!Object.isNull(open))
-        owners.passLayerPress(open, name, press);
-    });
     this.listenToWebViews();
   }
 

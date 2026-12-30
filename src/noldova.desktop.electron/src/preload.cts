@@ -213,7 +213,6 @@ class Preload {
       keepDeveloperToolsShare: (dock: string, share: number): void => this.send("developerToolsShare", dock, share),
       setDeveloperToolsLook: (look: unknown): void => this.send("developerToolsLook", look),
       placeLayer: (name: string, place: unknown): void => this.send("layerPlace", name, place),
-      passLayerPress: (name: string, press: unknown): void => this.send("layerPress", name, press),
       onCoveredAreas: (listener: (areas: unknown) => void): (() => void) => this.listen("coveredAreas", listener),
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),

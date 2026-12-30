@@ -35,6 +35,7 @@ export class WebViewDeveloperTools {
   private readonly openLink: (address: string) => void;
   private readonly report: (dock: WebViewToolsDock | null, share: number) => void;
   private readonly notePress: () => void;
+  private readonly noteKey: (input: IWebViewInput) => void;
   private readonly log: (text: string) => void;
   private window: IDeveloperToolsWindow | null = null;
   private opening: Promise<IDeveloperToolsWindow | null> | null = null;
@@ -44,7 +45,7 @@ export class WebViewDeveloperTools {
 
   public constructor(contents: IWebViewContents, engine: IWebViewEngine, store: DeveloperToolsPlaceStore, displays: IDisplayHost, platform: string,
     readTitle: () => string, readLook: () => DeveloperToolsLook | null, openLink: (address: string) => void, report: (dock: WebViewToolsDock | null, share: number) => void,
-    notePress: () => void, log: (text: string) => void) {
+    notePress: () => void, noteKey: (input: IWebViewInput) => void, log: (text: string) => void) {
     this.contents = contents;
     this.engine = engine;
     this.store = store;
@@ -55,6 +56,7 @@ export class WebViewDeveloperTools {
     this.openLink = openLink;
     this.report = report;
     this.notePress = notePress;
+    this.noteKey = noteKey;
     this.log = log;
     contents.on(Resources.destroyedEvent, () => this.end());
     contents.on(Resources.renderProcessGoneEvent, () => this.close());
@@ -156,6 +158,7 @@ export class WebViewDeveloperTools {
     this.setTitle(this.readTitle());
     this.applyLook();
     window.on(Resources.beforeInputEvent, (event, input) => {
+      this.noteKey(input);
       if (!this.isKey(input))
         return;
       event.preventDefault();

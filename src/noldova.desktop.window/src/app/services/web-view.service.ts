@@ -90,7 +90,7 @@ export class WebViewService {
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
-  private passed: number | null = null;
+  private readonly passed: Set<number> = new Set<number>();
   private isResizing: boolean = false;
   private lastEntered: EventTarget | null = null;
   private readonly fullScreenPageValue: WritableSignal<FullScreenPage | null> = signal(null);
@@ -120,7 +120,10 @@ export class WebViewService {
     root.addEventListener(Resources.keyDownEvent, pressHistory);
     const start = (event: MouseEvent): void => {
       this.pressing.delete(event.button);
-      this.passed = event.isTrusted && this.passes.take(event) ? event.button : null;
+      if (event.isTrusted && this.passes.take(event))
+        this.passed.add(event.button);
+      else
+        this.passed.delete(event.button);
     };
     const drag = (event: MouseEvent): void => this.drag(event);
     const release = (event: MouseEvent): void => this.release(event);
@@ -764,17 +767,19 @@ export class WebViewService {
   private release(event: MouseEvent): void {
     const handle = this.pressing.get(event.button);
     this.pressing.delete(event.button);
-    const isPassed = this.passed === event.button;
-    if (isPassed)
-      this.passed = null;
+    const isPassed = this.passed.delete(event.button);
     if (event.isTrusted && !Object.isUndefined(handle) && (isPassed || handle.guest === event.target))
       this.deliverPress(handle, event, Resources.pressUpKind);
   }
 
   private drag(event: MouseEvent): void {
-    const button = this.passed;
-    const handle = Object.isNull(button) ? undefined : this.pressing.get(button);
-    if (event.isTrusted && !Object.isNull(button) && !Object.isUndefined(handle))
+    const drags = new Map<WebViewHandle, number>();
+    for (const button of event.isTrusted ? this.passed : []) {
+      const handle = this.pressing.get(button);
+      if (!Object.isUndefined(handle))
+        drags.set(handle, button);
+    }
+    for (const [handle, button] of drags)
       this.deliverPress(handle, event, Resources.pressMoveKind, button);
   }
 

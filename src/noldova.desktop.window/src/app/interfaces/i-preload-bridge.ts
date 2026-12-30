@@ -111,7 +111,6 @@ export interface IPreloadBridge {
   pasteIntoWebView(moduleId: string, view: string): Promise<boolean>;
   setDeveloperToolsLook(look: JsonObject): void;
   placeLayer(name: string, place: JsonObject | null): void;
-  passLayerPress(name: string, press: JsonObject): void;
   onCoveredAreas(listener: (areas: unknown) => void): () => void;
   zoomWebView(moduleId: string, view: string, change: string | number | JsonObject | null): Promise<unknown>;
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;

@@ -47,6 +47,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
+import { PointerFixture } from "../../fixtures/pointer.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { WindowPartHostFixture } from "../../fixtures/window-part-host.fixture";
 
@@ -724,6 +725,33 @@ describe("WebViewService", () => {
     expect(passed.at(-1)).toEqual(at("mouseUp", ...end));
     expect(afterEnd).toBe(passed.length);
     expect(presses().slice(passed.length)).toEqual([at("mouseDown", 40, 50)]);
+  });
+
+  it("keeps each button's passed press its own, so a second button takes neither the first one's moves nor its release outside the view", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const outside = document.createElement("div");
+    outside.style.cssText = "position:fixed;right:0;bottom:0;width:2rem;height:2rem";
+    document.body.append(outside);
+    const box = handle.guest.getBoundingClientRect();
+    const target = outside.getBoundingClientRect();
+    const [x, y] = [Math.round(box.left) + 40, Math.round(box.top) + 50];
+    const [endX, endY] = [Math.round(target.left) + 8, Math.round(target.top) + 8];
+    const passes = TestBed.inject(LayerPressService);
+
+    passes.note(0, new DOMPointReadOnly(x, y));
+    passes.note(2, new DOMPointReadOnly(x, y));
+    await PointerFixture.sendAsync("mousePressed", x, y, "left", 1);
+    await PointerFixture.sendAsync("mousePressed", x, y, "right", 3);
+    await PointerFixture.sendAsync("mouseMoved", endX, endY, "none", 3);
+    await PointerFixture.sendAsync("mouseReleased", endX, endY, "right", 1);
+    await PointerFixture.sendAsync("mouseMoved", endX + 4, endY, "none", 1);
+    await PointerFixture.sendAsync("mouseReleased", endX + 4, endY, "left", 0);
+    outside.remove();
+
+    const presses = bridge.webViewCalls.filter(t => t.startsWith("press notes 1 ")).map(t => JSON.parse(t.slice("press notes 1 ".length)) as { kind: string; button: number }).map(t => `${t.kind} ${t.button}`);
+    expect(presses.filter((t, index) => t !== presses[index - 1])).toEqual(["mouseDown 0", "mouseDown 2", "mouseMove 2", "mouseUp 2", "mouseMove 0", "mouseUp 0"]);
   });
 
   it("changes what a view does with its downloads, and rejects once the view is closed or the main process no longer knows it", async () => {

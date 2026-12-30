@@ -7534,6 +7534,19 @@ export interface IWindowLayerRequest {
  */
 export interface ILayerPressTarget {
   /**
+   * Whether it is the window's own page, which sends a press on a web page in it on into that page.
+   */
+  readonly isPage: boolean;
+
+  /**
+   * Compares it with what was under the press at another moment.
+   *
+   * @param other The other one.
+   * @returns Whether both are the same view at the same place.
+   */
+  isSameAs(other: ILayerPressTarget): boolean;
+
+  /**
    * Gives it the keyboard.
    */
   focus(): void;
@@ -7571,11 +7584,29 @@ export interface IWindowLayer {
   onMouse(listener: (input: IWebViewPointerEvent) => void): void;
 
   /**
+   * Listens for each key event in the layer.
+   *
+   * @param listener Called with the event, before the layer's document gets it.
+   */
+  onKey(listener: (input: IWebViewInput) => void): void;
+
+  /**
    * Listens for a mouse button let go in the layer.
    *
    * @param listener Called each time, before the layer's document gets the event.
    */
   onReleased(listener: () => void): void;
+
+  /**
+   * Reads what the layer's document got of a press, out of reach of the code in the document.
+   *
+   * @param press The button's going down, at its place in the window's content area.
+   * @returns An object that says with `isEmpty` whether the press met nothing the
+   * layer shows and with `modifiers` which keys were held, once the document got
+   * the press.
+   * @throws The promise rejects when the layer's document can't be asked, such as one that is gone.
+   */
+  readPressAsync(press: IWebViewMouseEvent): Promise<unknown>;
 
   /**
    * Finds what a press at a point of the window reaches without the layer: the
