@@ -773,6 +773,9 @@ A web view needs no layer: it is a part of the page.
   A press beside the menu only closes it, and doesn't reach what lies below.
 - While only lists under a field are open, the layer is as large as they are, with room for the shadow, so the rest of the window stays usable.
   It is hidden while nothing is open.
+- A press in the layer that meets nothing there, such as one on a tooltip or in a list's shadow, goes on once to what lies under it, at the same point, with the same button and held keys: the page, a web page in it or the native view.
+  The whole press goes on, the button's going down, its moves and its coming up, so a drag and a double click that start there work too.
+  Only a press the main process heard in the layer goes on, so nothing a page or a module makes there counts; the main process looks up what lies under it at that moment, and gives it the keyboard as a press there does.
 - A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
   In a window behind another, either waits until the window is used again, so a menu never brings the window forward.
   While a list under a field is open, the person goes on typing in the page, and a press in the list gives the keyboard back as the button is let go.

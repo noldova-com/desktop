@@ -93,6 +93,11 @@ export class WebViewPressOrder {
   }
 
   public relay(view: IWebViewPressTarget, event: IWebViewMouseEvent): void {
+    if (event.type === Resources.mouseMoveType) {
+      if (!this.hold(view, event))
+        void view.sendMouseAsync(event, null);
+      return;
+    }
     const press = this.asked.find(t => t.takes(event));
     if (Object.isUndefined(press)) {
       void view.sendMouseAsync(event, null);

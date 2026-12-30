@@ -48,6 +48,7 @@ import type { WebViewPageCheck } from "../models/web-view-page-check.js";
 import { AutomaticFocusService } from "./automatic-focus.service.js";
 import { CommandService } from "./command.service.js";
 import { DeveloperToolsLookService } from "./developer-tools-look.service.js";
+import { LayerPressService } from "./layer-press.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuBarService } from "./menu-bar.service.js";
@@ -85,9 +86,11 @@ export class WebViewService {
   private readonly panes: OpenPanesService = inject(OpenPanesService);
   private readonly pageCover: PageCoverService = inject(PageCoverService);
   private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
+  private readonly passes: LayerPressService = inject(LayerPressService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
+  private passed: number | null = null;
   private isResizing: boolean = false;
   private lastEntered: EventTarget | null = null;
   private readonly fullScreenPageValue: WritableSignal<FullScreenPage | null> = signal(null);
@@ -117,10 +120,13 @@ export class WebViewService {
     root.addEventListener(Resources.keyDownEvent, pressHistory);
     const start = (event: MouseEvent): void => {
       this.pressing.delete(event.button);
+      this.passed = event.isTrusted && this.passes.take(event.button) ? event.button : null;
     };
+    const drag = (event: MouseEvent): void => this.drag(event);
     const release = (event: MouseEvent): void => this.release(event);
     this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
+    this.document.addEventListener(Resources.mouseMoveEvent, drag, true);
     const hold = (event: PointerEvent): void => this.keepResizing(event.target instanceof Element && !Object.isNull(event.target.closest(Resources.sashSelector)));
     const letGo = (): void => this.keepResizing(false);
     this.document.addEventListener(Resources.pointerDownEvent, hold, true);
@@ -147,6 +153,7 @@ export class WebViewService {
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
+      this.document.removeEventListener(Resources.mouseMoveEvent, drag, true);
       this.document.removeEventListener(Resources.pointerDownEvent, hold, true);
       for (const type of Resources.pointerEndEvents)
         this.document.removeEventListener(type, letGo, true);
@@ -758,20 +765,31 @@ export class WebViewService {
   private release(event: MouseEvent): void {
     const handle = this.pressing.get(event.button);
     this.pressing.delete(event.button);
-    if (event.isTrusted && handle?.guest === event.target)
+    const isPassed = this.passed === event.button;
+    if (isPassed)
+      this.passed = null;
+    if (event.isTrusted && !Object.isUndefined(handle) && (isPassed || handle.guest === event.target))
       this.deliverPress(handle, event, Resources.pressUpKind);
   }
 
-  private deliverPress(handle: WebViewHandle, event: MouseEvent, kind: string): void {
+  private drag(event: MouseEvent): void {
+    const button = this.passed;
+    const handle = Object.isNull(button) ? undefined : this.pressing.get(button);
+    if (event.isTrusted && !Object.isNull(button) && !Object.isUndefined(handle))
+      this.deliverPress(handle, event, Resources.pressMoveKind, button);
+  }
+
+  private deliverPress(handle: WebViewHandle, event: MouseEvent, kind: string, button: number = event.button): void {
     const box = handle.guest.getBoundingClientRect();
     const held = [event.shiftKey, event.ctrlKey, event.altKey, event.metaKey];
     this.bridge.pressWebView(handle.moduleId, handle.id, {
       [Resources.kindField]: kind,
       [Resources.xField]: event.clientX - box.left,
       [Resources.yField]: event.clientY - box.top,
-      [Resources.pressButtonField]: event.button,
+      [Resources.pressButtonField]: button,
       [Resources.pressCountField]: Math.max(1, event.detail),
-      [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index])
+      [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index]),
+      ...kind === Resources.pressMoveKind ? { [Resources.globalXField]: event.screenX, [Resources.globalYField]: event.screenY } : {}
     });
   }
 

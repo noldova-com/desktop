@@ -588,6 +588,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.placeLayer(name, place);
   }
 
+  public passLayerPress(name: string, press: JsonObject): void {
+    this.bridge.passLayerPress(name, press);
+  }
+
   public onCoveredAreas(listener: (areas: readonly DOMRectReadOnly[]) => void): () => void {
     return this.bridge.onCoveredAreas(t => {
       const areas = JsonReader.fromValue(t).readObjectArray(Resources.areasField);
@@ -982,6 +986,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pasteIntoWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setDeveloperToolsLook))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.placeLayer))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.passLayerPress))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCoveredAreas))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.zoomWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.findInWebView))) &&

@@ -1510,7 +1510,7 @@ export class WebViewHost {
   private static readPress(press: unknown): IWebViewMouseEvent | null {
     const reader = JsonReader.fromValue(press);
     const kind = reader.readString(Resources.kindField);
-    const type = Resources.mouseTypes.find(t => t === kind);
+    const type = Resources.heldMouseTypes.find(t => t === kind);
     const x = reader.readNumber(Resources.xField);
     const y = reader.readNumber(Resources.yField);
     const buttonIndex = reader.readInteger(Resources.buttonField);
@@ -1518,9 +1518,14 @@ export class WebViewHost {
     const clickCount = reader.readInteger(Resources.countField);
     const names = reader.readStringArray(Resources.modifiersField);
     const modifiers = Resources.mouseModifiers.filter(t => names.includes(t));
-    if (Object.isUndefined(type) || Object.isUndefined(button) || x < 0 || y < 0 || clickCount < 1 || modifiers.length !== names.length)
+    if (Object.isUndefined(type) || Object.isUndefined(button) || (type === Resources.mouseDownType && (x < 0 || y < 0)) || clickCount < 1 || modifiers.length !== names.length)
       return null;
-    return { type, x, y, button, clickCount, modifiers };
+    if (type !== Resources.mouseMoveType)
+      return { type, x, y, button, clickCount, modifiers };
+    return {
+      type, x, y, button, clickCount, modifiers: [...modifiers, Resources.heldButtonModifiers[button]],
+      globalX: reader.readNumber(Resources.globalXField), globalY: reader.readNumber(Resources.globalYField)
+    };
   }
 
   private pressOrderOf(windowId: number): WebViewPressOrder {

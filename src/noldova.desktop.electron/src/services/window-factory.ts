@@ -141,6 +141,10 @@ export class WindowFactory {
     this.layers.get(window)?.place(name, place);
   }
 
+  public passLayerPress(window: IMainProcessWindow, name: unknown, press: unknown): void {
+    this.layers.get(window)?.passPress(name, press);
+  }
+
   private offeredOf(appearance: JsonObject | null): JsonObject | null {
     if (Object.isNull(appearance) || this.settings.offersWindowOpacity)
       return appearance;

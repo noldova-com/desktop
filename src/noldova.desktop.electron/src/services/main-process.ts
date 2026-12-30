@@ -276,6 +276,7 @@ export class MainProcess {
       answerQuit: (open, choice) => this.answerQuit(open, choice),
       openWindowFrom: t => this.openFrom(t),
       placeLayer: (open, name, place) => this.factory.placeLayer(open.window, name, place),
+      passLayerPress: (open, name, press) => this.factory.passLayerPress(open.window, name, press),
       quit: () => electron.app.quit(),
       browserDefaults: (open, moduleId, ask) => {
         const browser = this.options.electron.browser;

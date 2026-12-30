@@ -10,13 +10,17 @@ import { BrowserWindow, type BrowserWindowConstructorOptions, type Rectangle, ty
 
 import "@noldova/context.core";
 
+import type { ILayerPressTarget } from "../interfaces/i-layer-press-target.js";
+import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWindowLayer } from "../interfaces/i-window-layer.js";
 import { Resources } from "../resources.js";
+import { ElectronLayerPressTarget } from "./electron-layer-press-target.js";
 
 export class ElectronWindowLayer implements IWindowLayer {
   private readonly window: BrowserWindow | null;
   private view: WebContentsView | null = null;
   private released: () => void = () => undefined;
+  private moused: (input: IWebViewPointerEvent) => void = () => undefined;
 
   public readonly opening: WindowOpenHandlerResponse;
 
@@ -30,8 +34,24 @@ export class ElectronWindowLayer implements IWindowLayer {
     };
   }
 
+  public onMouse(listener: (input: IWebViewPointerEvent) => void): void {
+    this.moused = listener;
+  }
+
   public onReleased(listener: () => void): void {
     this.released = listener;
+  }
+
+  public findUnder(x: number, y: number): ILayerPressTarget | null {
+    const window = this.window;
+    if (Object.isNull(window) || window.isDestroyed())
+      return null;
+    for (const view of window.contentView.children.toReversed()) {
+      const box = view.getBounds();
+      if (view !== this.view && view instanceof WebContentsView && view.getVisible() && x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height)
+        return new ElectronLayerPressTarget(view.webContents, box);
+    }
+    return new ElectronLayerPressTarget(window.webContents, { x: 0, y: 0 });
   }
 
   public show(bounds: Rectangle): void {
@@ -74,6 +94,8 @@ export class ElectronWindowLayer implements IWindowLayer {
     contents.on(Resources.willFrameNavigateEvent, t => t.preventDefault());
     contents.setWindowOpenHandler(() => ({ action: Resources.denyWindowOpen }));
     contents.on(Resources.beforeMouseEvent, (_event, mouse) => {
+      const { x, y } = view.getBounds();
+      this.moused({ ...mouse, x: mouse.x + x, y: mouse.y + y });
       if (mouse.type === Resources.mouseUpType)
         this.released();
     });

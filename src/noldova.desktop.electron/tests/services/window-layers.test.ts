@@ -135,6 +135,63 @@ export class WindowLayersTests {
   }
 
   @TestMethod
+  @TestData("down 40 30,pass,move 60 30,up 70 30", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseMove 60 30 left 1 shift+leftbuttondown,mouseUp 70 30 left 1 shift", false)
+  @TestData("down 40 30,move 60 30,up 70 30,pass", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseMove 60 30 left 1 shift+leftbuttondown,mouseUp 70 30 left 1 shift", true)
+  @TestData("down 40 30,up 40 30,down 40 30,pass,pass,up 40 30", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseUp 40 30 left 1 shift,find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseUp 40 30 left 1 shift", true)
+  @TestData("down 40 30,keep,move 60 30,up 60 30,pass", "", true)
+  @TestData("pass,move 40 30,up 40 30", "", true)
+  @TestData("gone,down 40 30,pass,up 40 30", "find 40 30", true)
+  @TestData("down 40 30,pass,down 50 30,up 50 30,pass", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,find 50 30,focus,mouseDown 50 30 left 1 shift+leftbuttondown,mouseUp 50 30 left 1 shift", true)
+  @TestData("extra 40 30,wheel 40 30,pass", "", false)
+  public sendsAPressThatMeetsNothingInTheLayerOnOnceWithAllThatBelongsToIt(steps: string, expected: string, isKeyboardGivenBack: boolean): void {
+    const layer = this.openMenus();
+    this.window.isFocusedNow = true;
+
+    for (const step of steps.split(",")) {
+      const [kind, x, y] = step.split(" ");
+      if (kind === "gone")
+        layer.hasUnder = false;
+      else if (kind === "pass" || kind === "keep")
+        this.layers.passPress(WindowLayersTests.MENUS, { isPassed: kind === "pass", modifiers: ["shift", "other"] });
+      else if (kind === "extra")
+        layer.mouse("mouseDown", Number(x), Number(y), "back");
+      else
+        layer.mouse(kind === "down" ? "mouseDown" : kind === "up" ? "mouseUp" : kind === "move" ? "mouseMove" : "mouseWheel", Number(x), Number(y));
+    }
+
+    Assert.areEqual(expected, layer.under.join(","));
+    Assert.areEqual(isKeyboardGivenBack, this.window.webContents.calls.includes("focus"));
+  }
+
+  @TestMethod
+  public keepsAPressOfTheRightButtonApartFromOneOfTheLeft(): void {
+    const layer = this.openMenus();
+
+    layer.mouse("mouseDown", 10, 20, "left");
+    layer.mouse("mouseDown", 10, 20, "right");
+    this.layers.passPress(WindowLayersTests.MENUS, { isPassed: false, modifiers: [] });
+    this.layers.passPress(WindowLayersTests.MENUS, { isPassed: true, modifiers: [] });
+    layer.mouse("mouseUp", 10, 20, "left");
+    layer.mouse("mouseUp", 10, 20, "right");
+
+    Assert.areEqual("find 10 20,focus,mouseDown 10 20 right 1 rightbuttondown,mouseUp 10 20 right 1 ", layer.under.join(","));
+  }
+
+  @TestMethod
+  public leavesOutAPressOfAnUnknownLayerAndLogsAnAnswerItCannotRead(): void {
+    const layer = this.openMenus();
+    layer.mouse("mouseDown", 10, 20);
+
+    this.layers.passPress(3, { isPassed: true, modifiers: [] });
+    this.layers.passPress("other", { isPassed: true, modifiers: [] });
+    this.layers.passPress(WindowLayersTests.MENUS, { isPassed: "yes" });
+
+    Assert.areEqual(0, layer.under.length);
+    Assert.areEqual(1, this.lines.length);
+    Assert.isTrue(this.lines[0]?.startsWith("Window 1's press in a layer couldn't be read: ") === true, this.lines[0]);
+  }
+
+  @TestMethod
   public leavesOutAnUnknownLayerAndLogsAPlaceItCannotRead(): void {
     const layer = this.openMenus();
 

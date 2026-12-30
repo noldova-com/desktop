@@ -10,6 +10,7 @@ import { DOCUMENT, DestroyRef, Injectable, type Signal, type WritableSignal, inj
 import type { IOverlayLayer, IOverlayLayerHold } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.js";
+import { LayerPressService } from "./layer-press.service.js";
 import { PersonPressService } from "./person-press.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { WindowLayer } from "./window-layer.js";
@@ -26,7 +27,8 @@ export class OverlayLayerService implements IOverlayLayer {
   public constructor() {
     const bridge = inject(PreloadBridgeService);
     const presses = inject(PersonPressService);
-    this.menus = new WindowLayer(inject(DOCUMENT), bridge, Resources.menuLayer, t => presses.follow(t));
+    const passes = inject(LayerPressService);
+    this.menus = new WindowLayer(inject(DOCUMENT), bridge, Resources.menuLayer, t => presses.follow(t), t => passes.note(t));
     const stop = bridge.onCoveredAreas(t => this.cover(t));
     inject(DestroyRef).onDestroy(() => {
       stop();

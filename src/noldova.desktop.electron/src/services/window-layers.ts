@@ -18,6 +18,7 @@ import type { IWindowLayerRequest } from "../interfaces/i-window-layer-request.j
 import { CaughtFailure } from "../models/caught-failure.js";
 import { LayerPlace } from "../models/layer-place.js";
 import { Resources } from "../resources.js";
+import { LayerPresses } from "./layer-presses.js";
 import type { SenderPolicy } from "./sender-policy.js";
 
 export class WindowLayers {
@@ -25,6 +26,7 @@ export class WindowLayers {
   private readonly window: IMainProcessWindow;
   private readonly log: (text: string) => void;
   private readonly layers: Map<string, IWindowLayer> = new Map<string, IWindowLayer>();
+  private readonly presses: Map<string, LayerPresses> = new Map<string, LayerPresses>();
   private readonly withKeyboard: Set<string> = new Set<string>();
   private isFocusOwed: boolean = false;
 
@@ -67,6 +69,16 @@ export class WindowLayers {
     }
   }
 
+  public passPress(name: unknown, press: unknown): void {
+    const presses = Object.isString(name) ? this.presses.get(name) : undefined;
+    try {
+      presses?.answer(press);
+    }
+    catch (error) {
+      this.log(Resources.formatLayerPressInvalid(this.window.id, CaughtFailure.expect(error, JsonException).message));
+    }
+  }
+
   private read(place: unknown): LayerPlace | null {
     try {
       return LayerPlace.fromJson(place);
@@ -82,9 +94,12 @@ export class WindowLayers {
     if (url !== Resources.blankPage || frameName !== Resources.layerName || this.layers.has(frameName))
       return { action: Resources.denyWindowOpen };
     const layer = this.electron.createLayer(this.window);
+    const presses = new LayerPresses((x, y) => layer.findUnder(x, y));
     this.layers.set(frameName, layer);
+    this.presses.set(frameName, presses);
+    layer.onMouse(t => presses.note(t));
     layer.onReleased(() => {
-      if (this.layers.get(frameName) === layer && !this.withKeyboard.has(frameName))
+      if (this.layers.get(frameName) === layer && !this.withKeyboard.has(frameName) && !presses.hasPassedLast)
         this.passKeyboard();
     });
     return layer.opening;
@@ -107,6 +122,7 @@ export class WindowLayers {
     for (const layer of this.layers.values())
       layer.close();
     this.layers.clear();
+    this.presses.clear();
     this.withKeyboard.clear();
     this.isFocusOwed = false;
   }

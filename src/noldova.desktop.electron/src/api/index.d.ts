@@ -7519,6 +7519,23 @@ export interface IWindowLayerRequest {
 }
 
 /**
+ * What a press that meets nothing in a window's layer goes on to.
+ */
+export interface ILayerPressTarget {
+  /**
+   * Gives it the keyboard.
+   */
+  focus(): void;
+
+  /**
+   * Sends it one event of the person's press.
+   *
+   * @param event The event, at its place in the window's content area.
+   */
+  sendMouse(event: IWebViewMouseEvent): void;
+}
+
+/**
  * A see-through view above a window's page and above every other view in the
  * window. The page fills it with its own menus and lists, so they show where
  * another view covers the page.
@@ -7530,11 +7547,28 @@ export interface IWindowLayer {
   readonly opening: WindowOpenHandlerResponse;
 
   /**
+   * Listens for each mouse event in the layer.
+   *
+   * @param listener Called with the event at its place in the window's content area, before the layer's document gets it.
+   */
+  onMouse(listener: (input: IWebViewPointerEvent) => void): void;
+
+  /**
    * Listens for a mouse button let go in the layer.
    *
    * @param listener Called each time, before the layer's document gets the event.
    */
   onReleased(listener: () => void): void;
+
+  /**
+   * Finds what a press at a point of the window reaches without the layer: the
+   * topmost other native view there, or the window's page.
+   *
+   * @param x The point's horizontal place in the window's content area.
+   * @param y The point's vertical place in the window's content area.
+   * @returns What takes the press, or `null` when the window is gone.
+   */
+  findUnder(x: number, y: number): ILayerPressTarget | null;
 
   /**
    * Shows the layer, above every other view.

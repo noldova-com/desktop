@@ -142,6 +142,10 @@ export class Resources {
   public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
   public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
+  public static readonly layerPressChannel: string = "desktop:layerPress";
+  public static readonly isPassedField: string = "isPassed";
+  public static readonly globalXField: string = "globalX";
+  public static readonly globalYField: string = "globalY";
   public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
@@ -1041,7 +1045,6 @@ export class Resources {
   public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
   public static readonly everyFrameKeyTypes: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
   public static readonly buttonField: string = "button";
-  public static readonly mouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp"];
   public static readonly mouseUpType: IWebViewMouseEvent["type"] = "mouseUp";
   public static readonly mouseMoveType: IWebViewMouseEvent["type"] = "mouseMove";
   public static readonly heldMouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp", "mouseMove"];
@@ -2069,6 +2072,7 @@ export class Resources {
     developerToolsPicture: Resources.developerToolsPictureChannel,
     developerToolsShare: Resources.developerToolsShareChannel,
     layerPlace: Resources.layerPlaceChannel,
+    layerPress: Resources.layerPressChannel,
     coveredAreas: Resources.coveredAreasChannel,
     developerToolsOpen: Resources.developerToolsOpenChannel,
     webViewAttach: Resources.webViewAttachChannel,
@@ -3823,6 +3827,10 @@ export class Resources {
 
   public static formatLayerPlaceInvalid(windowId: number, failure: string): string {
     return `Window ${windowId}'s place for a layer couldn't be read: ${failure}`;
+  }
+
+  public static formatLayerPressInvalid(windowId: number, failure: string): string {
+    return `Window ${windowId}'s press in a layer couldn't be read: ${failure}`;
   }
 
   public static formatDeveloperToolsLookInvalid(windowId: number, failure: string): string {
