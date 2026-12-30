@@ -1419,6 +1419,7 @@ export class Resources {
   public static readonly keyAccountNameLimit: number = 200;
   public static readonly keyAccountsLimit: number = 100;
   public static readonly keyBoxAccountsLimit: number = 4;
+  public static readonly earlyKeyAccountsLimit: number = 1000;
   public static readonly keyBoxNameLimit: number = 80;
   public static readonly keyBoxMoreButton: string = "More accounts…";
   public static readonly keyLookScript: string = "true";

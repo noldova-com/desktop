@@ -26,7 +26,7 @@ import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, No
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
-  LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
+  LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
 } from "@noldova/desktop.runtime";
 
 export { LinkPolicy } from "@noldova/desktop.protocol";
@@ -7140,7 +7140,7 @@ export interface IWebViewSession extends ISpellCheckHost {
    *
    * @param listener Receives the page's id when the engine still knows it, the accounts, and what takes the chosen account's id, or null to refuse the page; it calls that once.
    */
-  onKeyAccounts?(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void) => void): void;
+  onKeyAccounts?(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, origin?: string) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.
@@ -10445,7 +10445,7 @@ export declare class StartupState {
   public readonly kind: StartupStateKind;
 
   /**
-   * What the window shows for it; empty for {@link StartupStateKind.Connecting} and {@link StartupStateKind.Ready}.
+   * What the window shows. During startup this can include an operation, elapsed time, a visible explanation and text to reserve space for.
    */
   public readonly details: readonly string[];
 
@@ -10456,6 +10456,7 @@ export declare class StartupState {
    *
    * @param description The current startup operation, if known.
    * @param elapsed The time spent on that operation.
+   * @param explanation The text to reserve space for during an update and whether to show it yet.
    * @returns The state.
    * @example
    * ```ts
@@ -10464,7 +10465,7 @@ export declare class StartupState {
    * export const state: StartupState = StartupState.connecting();
    * ```
    */
-  public static connecting(description?: string, elapsed?: string): StartupState;
+  public static connecting(description?: string, elapsed?: string, explanation?: StartExplanation): StartupState;
 
   /**
    * The state when data from before the shell must be moved aside first.

@@ -17,6 +17,7 @@ export interface IClassifiedLine {
 
 export class ErrorOutputClassifier {
   private static readonly EXPECTED: readonly RegExp[] = [/^\[\d+:\d+(?:\/\d+)?\.\d+:\w+:/, /^Debugger (?:listening|attached|ending)/, /^Waiting for the debugger to disconnect/, /^For help, see/];
+  private static readonly DEBUG_LINE: RegExp = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z Debug: /;
   private static readonly MAC_LOG: RegExp = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+ [\w ]+(?: \([A-Za-z]+\))?\[\d+:\d+\] /;
   private static readonly WEB_VIEW_SCROLL: RegExp = /^\S+ Web view \S+ of \S+ (?:kept no scroll position|kept the scroll position|was not scrolled back to|restored its page with an error)\b/;
   private static readonly WEB_VIEW_LOAD: RegExp = /^\S+ Web view \S+ loads its newest address once more\b/;
@@ -62,7 +63,7 @@ export class ErrorOutputClassifier {
     }
     const isContinuation = this.isAfterGtkWarning && ErrorOutputClassifier.GTK_CONTINUATION.test(line);
     this.isAfterGtkWarning = false;
-    if (ErrorOutputClassifier.EXPECTED.some(t => t.test(line)))
+    if (ErrorOutputClassifier.DEBUG_LINE.test(line) || ErrorOutputClassifier.EXPECTED.some(t => t.test(line)))
       return "expected";
     if (ErrorOutputClassifier.WEB_VIEW_SCROLL.test(line) || ErrorOutputClassifier.WEB_VIEW_LOAD.test(line))
       return "diagnostic";

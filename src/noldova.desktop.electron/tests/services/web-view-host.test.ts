@@ -5913,18 +5913,19 @@ export class WebViewHostTests {
     session.chooseAccount(null, accounts, t => chosen.push(t));
     session.chooseAccount(999, accounts, t => chosen.push(t));
     session.chooseAccount(guest.contents.id, accounts, t => chosen.push(t));
+    session.chooseAccount(guest.contents.id, accounts, t => chosen.push(t), "https://example.com");
     const [, view = String.empty] = /^(\S+) SecurityKeyRequested/.exec(harness.shown.find(t => t.includes("SecurityKeyRequested")) ?? String.empty) ?? [];
     const answers = [harness.host.answerSecurityKey(1, "browser", "none", "1", null), harness.host.answerSecurityKey(1, "browser", view, "1", 4), harness.host.answerSecurityKey(1, "browser", view, "1", null)];
     popUp.contents.inputInPage("mouseDown");
     popUp.contents.debugger.receive("Runtime.bindingCalled", call);
     popUp.answerAsync = () => Promise.resolve({ response: 1, checkboxChecked: false });
-    session.chooseAccount(808, accounts, t => chosen.push(t));
+    session.chooseAccount(808, accounts, t => chosen.push(t), "https://example.com");
     await setImmediate();
     popUp.close();
 
     Assert.areEqual("false,false,true", answers.join(","));
     Assert.areEqual("Account 1,Account 2,Cancel", popUp.questions.map(t => t.buttons?.join(",")).join("|"));
-    Assert.areEqual("null,null,null,two", chosen.map(String).join(","));
+    Assert.areEqual("null,null,null,null,two", chosen.map(String).join(","));
     Assert.areEqual("SecurityKeyRequested,SecurityKeyRequested,SecurityKeyRequested,SecurityKeySettled",
       harness.shown.filter(t => t.includes(" SecurityKey")).map(t => t.split(" ")[1]).join(","));
   }

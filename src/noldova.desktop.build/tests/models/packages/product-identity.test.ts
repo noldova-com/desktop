@@ -34,6 +34,14 @@ export class ProductIdentityTests {
   };
 
   @TestMethod
+  public refusesAnInvalidUpdateExplanation(): void {
+    for (const updateExplanation of ["", "   ", "a\nb", "a\rb", "a\u2028b", "a\u2029b", "a".repeat(161), true, 42, null, []]) {
+      const error = Assert.throws(() => ProductIdentityTests.read({ updateExplanation }), BuildException);
+      Assert.isTrue(error.message.includes("desktop.product.updateExplanation"));
+    }
+  }
+
+  @TestMethod
   public readsTheAppsOwnFeedAndOtherwiseItsReleaseRepositorysLatestRelease(): void {
     const named = ProductIdentityTests.read({ updateFeed: "https://updates.example.test/" });
     const nested = ProductIdentityTests.read({ updateFeed: "https://updates.example.test/sample-app/" });

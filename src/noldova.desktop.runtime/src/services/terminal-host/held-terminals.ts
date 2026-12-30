@@ -39,6 +39,7 @@ export class HeldTerminals {
   private readonly send: (event: Event, connection: number) => boolean;
   private readonly changed: () => void;
   private readonly terminals: Map<string, Map<string, HeldTerminal>> = new Map();
+  private readonly spawning: Map<Promise<void>, string> = new Map();
   private readonly starting: Map<string, PromiseWithResolvers<void>> = new Map();
   private readonly ending: Set<HeldTerminal> = new Set();
   private readonly ends: Set<Promise<readonly HeldTerminal[]>> = new Set();
@@ -63,7 +64,11 @@ export class HeldTerminals {
       methods.register(name, { handleAsync: async t => await act(t) });
     };
     handle(HeldTerminalMethods.start, async t => await this.startAsync(HeldTerminalStart.fromJson(t.payload), t.connection));
-    handle(HeldTerminalMethods.list, t => this.list(HeldTerminals.readModule(t.payload)).map(u => u.toJson()));
+    handle(HeldTerminalMethods.list, async t => {
+      const moduleId = HeldTerminals.readModule(t.payload);
+      await Promise.all([...this.spawning].filter(([, id]) => id === moduleId).map(([ready]) => ready));
+      return this.list(moduleId).map(u => u.toJson());
+    });
     handle(HeldTerminalMethods.attach, t => this.attach(HeldTerminalName.fromJson(t.payload), t.connection).toJson());
     handle(HeldTerminalMethods.detach, t => this.act(HeldTerminalName.fromJson(t.payload), u => u.detach(t.connection)));
     handle(HeldTerminalMethods.write, t => this.write(HeldTerminalText.fromJson(t.payload)));
@@ -83,6 +88,12 @@ export class HeldTerminals {
       throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.formatHeldTerminalKeyTaken(name.key)));
     const started = Promise.withResolvers<void>();
     this.starting.set(reserved, started);
+    const spawned = Promise.withResolvers<void>();
+    this.spawning.set(spawned.promise, name.moduleId);
+    const finishSpawn = (): void => {
+      this.spawning.delete(spawned.promise);
+      spawned.resolve();
+    };
     try {
       const copy = await this.copies.acquireAsync(name.moduleId, start.libraryUrl);
       const requested = this.ender.now();
@@ -107,7 +118,10 @@ export class HeldTerminals {
       }
       const terminal = new HeldTerminal(name, start.file, handle, start.columns, start.rows, copy.folder, this.platform, connection, new Date(), this.send);
       this.hold(terminal);
+      finishSpawn();
       await HeldTerminals.waitForProcessAsync(handle, terminal);
+      if (!this.isEnded)
+        this.find(name);
       this.ender.follow(terminal, requested);
       if (this.isEnded)
         await this.endAsync([terminal]);
@@ -115,6 +129,7 @@ export class HeldTerminals {
       return terminal.processId;
     }
     finally {
+      finishSpawn();
       this.starting.delete(reserved);
       started.resolve();
       this.changed();
@@ -145,7 +160,7 @@ export class HeldTerminals {
 
   private hold(terminal: HeldTerminal): void {
     this.keep(terminal);
-    void terminal.exited.then(() => this.copies.releaseAsync(terminal.libraryFolder));
+    void terminal.whenReleased.then(() => this.copies.releaseAsync(terminal.libraryFolder));
   }
 
   private keep(terminal: HeldTerminal): void {
@@ -180,6 +195,7 @@ export class HeldTerminals {
       this.changed();
       throw new MethodFailureException(new Failure(FailureCode.Internal, Resources.formatHeldTerminalNotEnded(name.key)));
     }
+    terminal.release();
     return terminal.stopOutcome;
   }
 
@@ -227,7 +243,7 @@ export class HeldTerminals {
         if (handle.pid > 0)
           resolve();
       });
-      void terminal.exited.then(() => resolve());
+      void terminal.whenReleased.then(() => resolve());
     }).finally(() => output?.dispose());
   }
 }
