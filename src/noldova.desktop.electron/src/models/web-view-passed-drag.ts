@@ -9,44 +9,65 @@
 import "@noldova/context.core";
 
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
+import type { IWebViewPassedMove } from "../interfaces/i-web-view-passed-move.js";
 import type { IWebViewPressTarget } from "../interfaces/i-web-view-press-target.js";
 import { WebViewPoint } from "./web-view-point.js";
-import type { WebViewRelayedPress } from "./web-view-relayed-press.js";
+import { WebViewRelayedPress } from "./web-view-relayed-press.js";
+import type { WebViewWindowPress } from "./web-view-window-press.js";
 
 export class WebViewPassedDrag {
-  private readonly down: IWebViewMouseEvent;
+  private readonly press: WebViewWindowPress;
   private moves: readonly IWebViewMouseEvent[] = [];
   private relayed: WebViewRelayedPress | null = null;
+  private hasEnded: boolean = false;
 
-  public constructor(down: IWebViewMouseEvent) {
-    this.down = down;
+  public constructor(press: WebViewWindowPress) {
+    this.press = press;
   }
 
-  public presses(button: string | undefined): boolean {
-    return this.down.button === button;
+  public isOf(press: WebViewWindowPress): boolean {
+    return this.press === press;
   }
 
   public isIn(view: IWebViewPressTarget): boolean {
     return this.relayed?.view === view;
   }
 
-  public add(move: IWebViewMouseEvent): void {
-    this.moves = [...this.moves, move];
+  public hasBegun(button: string | undefined): boolean {
+    return !Object.isNull(this.relayed) && this.press.presses(button);
   }
 
-  public begin(relayed: WebViewRelayedPress): void {
-    if (Object.isNull(this.relayed) && this.presses(relayed.event.button) && relayed.isReportedAt(this.down))
-      this.relayed = relayed;
+  public awaits(button: string | undefined): boolean {
+    return Object.isNull(this.relayed) && this.press.presses(button);
   }
 
-  public take(view: IWebViewPressTarget, event: IWebViewMouseEvent): IWebViewMouseEvent | null {
+  public begin(view: IWebViewPressTarget, event: IWebViewMouseEvent): void {
+    this.relayed = new WebViewRelayedPress(view, event, this.press);
+  }
+
+  public drop(view: IWebViewPressTarget): void {
+    this.press.drop(view);
+  }
+
+  public note(event: IWebViewMouseEvent, isMove: boolean): void {
+    if (this.hasEnded)
+      return;
+    if (isMove)
+      this.moves = [...this.moves, event];
+    else
+      this.hasEnded = this.press.presses(event.button);
+  }
+
+  public take(view: IWebViewPressTarget, event: IWebViewMouseEvent): IWebViewPassedMove | null {
+    const relayed = this.relayed;
     const at = this.moves.findIndex(t => WebViewPassedDrag.placeOnScreen(t).isOnScreenAt(event));
     const move = this.moves[at];
-    if (this.relayed?.view !== view || Object.isUndefined(move))
+    if (relayed?.view !== view || relayed.isDropped || Object.isUndefined(move))
       return null;
     this.moves = this.moves.slice(at + 1);
     const { x, y } = WebViewPassedDrag.placeOnScreen(move);
-    return { ...move, globalX: x, globalY: y, x: x - this.relayed.place.x, y: y - this.relayed.place.y };
+    const onScreen = { ...move, button: event.button, x, y, globalX: x, globalY: y };
+    return { onScreen, inPage: { ...onScreen, x: x - relayed.place.x, y: y - relayed.place.y } };
   }
 
   private static placeOnScreen(move: IWebViewMouseEvent): WebViewPoint {

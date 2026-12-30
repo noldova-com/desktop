@@ -206,11 +206,12 @@ export class WindowLayersTests {
   }
 
   @TestMethod
-  @TestData("time", 0)
-  @TestData("failure", 1)
-  @TestData("nonsense", 1)
-  @TestData("end", 0)
-  public async sendsNoPressOnThatTheLayerDidNotAnswerForInTimeAndHidesOnlyThen(end: string, lines: number): Promise<void> {
+  @TestData("time", 0, 1)
+  @TestData("late answer", 0, 1)
+  @TestData("failure", 1, 0)
+  @TestData("nonsense", 1, 0)
+  @TestData("end", 0, 1)
+  public async sendsNoPressOnThatTheLayerDidNotAnswerForInTimeAndHidesOnlyThen(end: string, lines: number, forgotten: number): Promise<void> {
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
       const layer = this.openMenus();
@@ -223,6 +224,10 @@ export class WindowLayersTests {
       const whileAsked = layer.calls.join(",");
       if (end === "time")
         mock.timers.tick(1);
+      else if (end === "late answer") {
+        this.record.time = 5000;
+        layer.answers[0]?.resolve({ isEmpty: true, modifiers: [] });
+      }
       else if (end === "failure")
         layer.answers[0]?.reject(new Error("The layer has no page."));
       else if (end === "nonsense")
@@ -238,6 +243,7 @@ export class WindowLayersTests {
       Assert.areEqual("show 10 5 200 100", whileAsked);
       Assert.areEqual(`show 10 5 200 100,${end === "end" ? "close" : "hide"}`, layer.calls.join(","));
       Assert.areEqual(0, layer.under.length);
+      Assert.areEqual(forgotten, layer.forgotten);
       Assert.areEqual(lines, this.lines.filter(t => t.startsWith(`Window ${this.window.webContents.id}'s press in a layer couldn't be read: `)).length);
     }
     finally {

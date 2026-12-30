@@ -12,7 +12,12 @@ import type { ILayerPressRecord } from "../../src/interfaces/i-layer-press-recor
 
 export class FakeLayerPressRecord implements ILayerPressRecord {
   public readonly passed: string[] = [];
+  public time: number = 0;
   public keys: IWebViewMouseEvent["modifiers"] = [];
+
+  public now(): number {
+    return this.time;
+  }
 
   public keysOf(): IWebViewMouseEvent["modifiers"] {
     return this.keys;

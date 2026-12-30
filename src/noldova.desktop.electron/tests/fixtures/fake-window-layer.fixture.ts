@@ -25,6 +25,7 @@ export class FakeWindowLayer implements IWindowLayer {
   public readonly answers: PromiseWithResolvers<unknown>[] = [];
   public underName: string | null = "page";
   public holdsAnswers: boolean = false;
+  public forgotten: number = 0;
   public secondPressTime: number = 0;
 
   public onMouse(listener: (input: IWebViewPointerEvent) => void): void {
@@ -51,6 +52,10 @@ export class FakeWindowLayer implements IWindowLayer {
     if (!this.holdsAnswers)
       answer.resolve({ isEmpty: false, modifiers: [] });
     return answer.promise;
+  }
+
+  public forgetPresses(): void {
+    this.forgotten += 1;
   }
 
   public show(bounds: Rectangle): void {

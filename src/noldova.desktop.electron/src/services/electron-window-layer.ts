@@ -60,6 +60,11 @@ export class ElectronWindowLayer implements IWindowLayer {
     return await this.runAsync(view, Resources.formatLayerPressScript(asked));
   }
 
+  public forgetPresses(): void {
+    if (!Object.isNull(this.view))
+      this.runAsync(this.view, Resources.layerForgetScript).catch(() => undefined);
+  }
+
   public findUnder(x: number, y: number): ILayerPressTarget | null {
     const window = this.window;
     if (Object.isNull(window) || window.isDestroyed())

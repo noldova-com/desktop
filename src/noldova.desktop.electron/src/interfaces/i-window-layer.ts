@@ -21,6 +21,7 @@ export interface IWindowLayer {
   onKey(listener: (input: IWebViewInput) => void): void;
   onReleased(listener: () => void): void;
   readPressAsync(press: IWebViewMouseEvent): Promise<unknown>;
+  forgetPresses(): void;
   findUnder(x: number, y: number): ILayerPressTarget | null;
   show(bounds: Rectangle): void;
   hide(): void;

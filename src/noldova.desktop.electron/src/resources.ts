@@ -2147,16 +2147,59 @@ export class Resources {
   public static readonly allowWindowOpen: "allow" = "allow";
   public static readonly layerName: string = "desktop-menus";
   public static readonly layerPressWorld: number = 1995;
-  public static readonly layerWatchScript: string = "globalThis.layerPresses ??= (() => { const heard = [], asked = []; let start = null;"
-    + " const isEmpty = t => t === document.documentElement || t === document.body || t.parentNode === document.body && t.localName === \"div\";"
-    + " const take = (list, fits) => { const at = list.findIndex(fits); return at < 0 ? null : list.splice(0, at + 1).at(-1); };"
-    + " const isSame = (t, u) => t.button === u.button && t.count === u.count && Math.max(Math.abs(t.x - u.x), Math.abs(t.y - u.y)) <= 1;"
-    + " addEventListener(\"pointerdown\", t => { if (t.isTrusted) start = { button: t.button, isEmpty: isEmpty(t.target) }; }, true);"
-    + " addEventListener(\"mousedown\", t => { if (!t.isTrusted) return; const press = { x: t.clientX, y: t.clientY, button: t.button, count: t.detail,"
-    + " isEmpty: isEmpty(t.target) && (start?.button !== t.button || start.isEmpty),"
-    + " modifiers: [t.shiftKey && \"shift\", t.ctrlKey && \"control\", t.altKey && \"alt\", t.metaKey && \"meta\"].filter(u => u) }; start = null;"
-    + " const ask = take(asked, u => isSame(u, press)); if (ask) ask.resolve(press); else { heard.push(press); heard.splice(0, heard.length - 8); } }, true);"
-    + " return { askAsync: ask => new Promise(resolve => { const press = take(heard, t => isSame(t, ask)); if (press) resolve(press); else asked.push({ ...ask, resolve }); }) }; })(); true;";
+  public static readonly layerWatchScript: string = `globalThis.layerPresses ??= (() => {
+    const heard = [];
+    const asked = [];
+    let starting = null;
+    const buttonBits = [1, 4, 2];
+    const isEmpty = t => t === document.documentElement || t === document.body || t.parentNode === document.body && t.localName === "div";
+    const isSame = (t, u) => t.button === u.button && (u.count === null || t.count === u.count) && Math.max(Math.abs(t.x - u.x), Math.abs(t.y - u.y)) <= 1;
+    const pair = () => {
+      while (asked.length > 0 && heard.length > 0 && heard[0].isDone) {
+        const press = heard.shift();
+        const at = asked.findIndex(t => isSame(t, press));
+        for (const ask of asked.splice(0, at + 1))
+          ask.resolve({ isEmpty: isSame(ask, press) && press.isEmpty, modifiers: press.modifiers });
+      }
+    };
+    const end = press => {
+      if (!press.isDone) {
+        Object.assign(press, { isDone: true, isEmpty: false });
+        pair();
+      }
+    };
+    const start = event => {
+      if (!event.isTrusted || event.pointerType === "touch" || !(event.buttons & buttonBits[event.button]))
+        return;
+      const press = { x: event.clientX, y: event.clientY, button: event.button, count: null, isEmpty: isEmpty(event.target), modifiers: [], isDone: false };
+      starting = press;
+      heard.push(press);
+      heard.splice(0, heard.length - 8);
+      setTimeout(() => end(press), 0);
+    };
+    addEventListener("pointerdown", start, true);
+    addEventListener("pointermove", start, true);
+    addEventListener("mousedown", event => {
+      const press = starting;
+      if (!event.isTrusted || press === null || press.isDone || press.button !== event.button)
+        return;
+      const modifiers = [event.shiftKey && "shift", event.ctrlKey && "control", event.altKey && "alt", event.metaKey && "meta"].filter(t => t);
+      Object.assign(press, { count: event.detail, isEmpty: press.isEmpty && isEmpty(event.target), modifiers, isDone: true });
+      pair();
+    }, true);
+    return {
+      askAsync: ask => new Promise(resolve => {
+        asked.push({ ...ask, resolve });
+        pair();
+      }),
+      forget: () => {
+        heard.length = 0;
+        for (const ask of asked.splice(0))
+          ask.resolve({ isEmpty: false, modifiers: [] });
+      }
+    };
+  })(); true;`;
+  public static readonly layerForgetScript: string = "globalThis.layerPresses?.forget(); true;";
   public static readonly layerPreferences: Readonly<WebPreferences> = {
     sandbox: true,
     contextIsolation: true,

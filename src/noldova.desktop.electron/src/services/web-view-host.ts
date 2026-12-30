@@ -627,6 +627,10 @@ export class WebViewHost {
       this.pressOrders.get(windowId)?.noteWindow(input, askAsync);
   }
 
+  public now(): number {
+    return this.engine.now();
+  }
+
   public notePassedPress(windowId: number, event: IWebViewMouseEvent): void {
     this.pressOrders.get(windowId)?.notePassed(event);
   }

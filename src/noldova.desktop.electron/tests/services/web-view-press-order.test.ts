@@ -414,15 +414,22 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
-  @TestData("another place", 400)
-  @TestData("another button", 510)
-  @TestData("forgotten", 510)
-  @TestData("cleared", 510)
-  public async sendsNoMoveOnForAPressThatIsNotThePassedOneOrIsGone(reason: string, x: number): Promise<void> {
+  @TestData("another place", 400, 1)
+  @TestData("another button", 510, 1)
+  @TestData("sent on after its time", 510, 1)
+  @TestData("forgotten", 510, 1)
+  @TestData("forgotten before", 510, 0)
+  @TestData("cleared", 510, 1)
+  public async sendsNoMoveOnForAPressThatIsNotThePassedOneOrThatThePageDidNotGet(reason: string, x: number, downs: number): Promise<void> {
     this.window("mouseDown");
     this.pass("mouseDown", x, reason === "another button" ? "right" : "left");
     this.pass("mouseMove", 530);
+    if (reason === "forgotten before")
+      this.order.forget(this.view);
+    else if (reason === "sent on after its time")
+      await this.elapseAsync();
     this.relay("mouseDown");
+    const early = this.sent.length;
     await this.answerAsync(0);
     if (reason === "forgotten")
       this.order.forget(this.view);
@@ -430,23 +437,81 @@ export class WebViewPressOrderTests {
       this.order.clear();
     this.relayMove(530);
     this.relayMove(530, "right");
+    await this.settleAsync();
 
-    Assert.areEqual(1, this.sent.length);
+    Assert.areEqual(`${downs},${downs}`, [early, this.sent.length].join(","));
   }
 
   @TestMethod
-  public async sendsAMoveOfAPassedPressAfterThePressAndByItsPlaceInTheWindowWhenTheScreensIsUnknown(): Promise<void> {
+  public async sendsAQueuedMoveOfAPassedPressAfterThePressWithTheKeysAndButtonsItHadAndByItsPlaceInTheWindowWhenTheScreensIsUnknown(): Promise<void> {
     this.window("mouseUp", 1, "right");
     this.window("mouseDown");
     this.pass("mouseDown", 510);
-    this.order.notePassed({ ...WebViewPressOrderTests.press("mouseMove", 1), x: 530, y: 620 });
+    this.order.notePassed({ type: "mouseMove", x: 530, y: 620, button: "left", clickCount: 1, modifiers: ["alt", "leftbuttondown"] });
+    this.key("keyDown", "Control", ["control"]);
     this.relay("mouseDown");
     this.relayMove(530);
     const waiting = this.sent.length;
     await this.answerAsync(0);
     await this.answerAsync(1);
 
-    Assert.areEqual("0|mouseDown 10,20 left 1 shift,mouseMove 30,20 left 1 shift+leftbuttondown", [waiting, this.sent.join(",")].join("|"));
+    Assert.areEqual("0|mouseDown 10,20 left 1 shift,mouseMove 30,20 left 1 alt+leftbuttondown", [waiting, this.sent.join(",")].join("|"));
+  }
+
+  @TestMethod
+  public async sendsTheMovesOfAPassedPressTheWindowAnsweredForBeforeItSentItOn(): Promise<void> {
+    this.window("mouseDown");
+    this.pass("mouseDown", 510);
+    await this.answerAsync(0);
+    this.relay("mouseDown");
+    this.pass("mouseMove", 530);
+    this.relayMove(530);
+    await this.elapseAsync();
+    this.pass("mouseMove", 540);
+    this.relayMove(540);
+
+    Assert.areEqual("mouseDown 10,20,mouseMove 30,20,mouseMove 40,20", this.sent.map(t => t.split(" ").slice(0, 2).join(" ")).join(","));
+  }
+
+  @TestMethod
+  public async keepsTheMovesOfTwoHeldButtonsApartAndTakesNoneOfAButtonAfterItCameUp(): Promise<void> {
+    this.window("mouseDown");
+    this.pass("mouseDown", 510);
+    this.relay("mouseDown");
+    this.window("mouseDown", 1, "right");
+    this.pass("mouseDown", 510, "right");
+    this.order.relay(this.view, { ...WebViewPressOrderTests.press("mouseDown", 1), button: "right" });
+    this.pass("mouseMove", 530, "right");
+    this.pass("mouseUp", 530, "right");
+    this.pass("mouseMove", 540);
+    await this.answerAsync(0);
+    await this.answerAsync(1);
+    this.sent.splice(0);
+    this.relayMove(530, "right");
+    this.relayMove(540, "right");
+    this.relayMove(540);
+
+    Assert.areEqual("mouseMove 30,20 right,mouseMove 40,20 left", this.sent.map(t => t.split(" ").slice(0, 3).join(" ")).join(","));
+  }
+
+  @TestMethod
+  public async givesASecondPressesMovesOnlyToThatPressThoughTheFirstWasNotSentOnYet(): Promise<void> {
+    this.window("mouseDown");
+    this.pass("mouseDown", 510);
+    this.pass("mouseUp", 510);
+    this.window("mouseUp");
+    this.window("mouseDown");
+    this.pass("mouseDown", 510);
+    this.pass("mouseMove", 530);
+    this.relay("mouseDown");
+    this.relayMove(530);
+    this.relay("mouseUp");
+    this.relay("mouseDown");
+    this.relayMove(530);
+    for (const index of [0, 1, 2])
+      await this.answerAsync(index);
+
+    Assert.areEqual("mouseDown,mouseUp,mouseDown,mouseMove", this.sent.map(t => t.split(" ")[0]).join(","));
   }
 
   @TestMethod

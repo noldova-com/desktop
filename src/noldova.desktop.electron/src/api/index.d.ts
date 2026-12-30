@@ -7609,6 +7609,12 @@ export interface IWindowLayer {
   readPressAsync(press: IWebViewMouseEvent): Promise<unknown>;
 
   /**
+   * Drops every press the layer's document wasn't asked about yet, and answers
+   * each open question about one as a press that met something.
+   */
+  forgetPresses(): void;
+
+  /**
    * Finds what a press at a point of the window reaches without the layer: the
    * topmost other native view there, or the window's page.
    *

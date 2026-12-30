@@ -68,9 +68,12 @@ export class LayerPresses {
   }
 
   public forget(): void {
+    if (this.asked.size === 0)
+      return;
     for (const limit of this.asked.values())
       clearTimeout(limit);
     this.asked.clear();
+    this.layer.forgetPresses();
   }
 
   private start(input: IWebViewPointerEvent, button: IWebViewMouseEvent["button"]): void {
@@ -78,11 +81,17 @@ export class LayerPresses {
     if (!Object.isUndefined(lost))
       this.end(lost, input);
     const under = this.hasKeyboard() ? null : this.layer.findUnder(input.x, input.y);
+    const until = this.record.now() + Resources.pressOrderMilliseconds;
     const press = new LayerPress({ ...this.read(input, Resources.mouseDownType, button), modifiers: this.heldButtons(button) }, this.keys, under,
       t => this.record.notePassedPress(this.windowId, t));
     this.held = [...this.held, press];
-    this.asked.set(press, setTimeout(() => this.settle(press, null), Resources.pressOrderMilliseconds));
-    this.layer.readPressAsync(press.down).then(t => this.settle(press, LayerPresses.readKeys(t))).catch((error: unknown) => {
+    this.asked.set(press, setTimeout(() => this.expire(press), Resources.pressOrderMilliseconds));
+    this.layer.readPressAsync(press.down).then(t => {
+      if (this.record.now() < until)
+        this.settle(press, LayerPresses.readKeys(t));
+      else
+        this.expire(press);
+    }).catch((error: unknown) => {
       if (this.asked.has(press))
         this.log(Resources.formatLayerPressInvalid(this.windowId, String(error)));
       this.settle(press, null);
@@ -92,6 +101,12 @@ export class LayerPresses {
   private end(press: LayerPress, input: IWebViewPointerEvent): void {
     this.held = this.held.filter(t => t !== press);
     press.add(this.read(input, Resources.mouseUpType, press.down.button), this.keys);
+  }
+
+  private expire(press: LayerPress): void {
+    if (this.asked.has(press))
+      this.layer.forgetPresses();
+    this.settle(press, null);
   }
 
   private settle(press: LayerPress, keys: IWebViewMouseEvent["modifiers"] | null): void {
