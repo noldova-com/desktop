@@ -571,6 +571,7 @@ describe("WebViewService", () => {
 
   it.each(["pointerup", "pointercancel", "lostpointercapture"])("lets a press on a part's edge pass over every view until %s, and no other press", async end => {
     const handle = await openAsync();
+    handle.mount(host);
     const edge = document.createElement("div");
     edge.setAttribute("role", "separator");
     edge.tabIndex = 0;
