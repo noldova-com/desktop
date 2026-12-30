@@ -20,16 +20,17 @@ export class WindowLayer {
   private readonly bridge: PreloadBridgeService;
   private readonly name: string;
   private readonly opened: (layer: Document) => void;
-  private readonly passed: (button: number) => void;
+  private readonly passed: (button: number, point: DOMPointReadOnly) => void;
   private readonly holds: Set<WindowLayerHold> = new Set<WindowLayerHold>();
   private readonly resized: () => void = () => this.place();
   private content: LayerDocument | null = null;
   private hasOpened: boolean = false;
   private isTelling: boolean = false;
   private closesMenu: boolean = false;
+  private origin: DOMRectReadOnly = new DOMRectReadOnly();
   private told: string | null = null;
 
-  public constructor(page: Document, bridge: PreloadBridgeService, name: string, opened: (layer: Document) => void, passed: (button: number) => void) {
+  public constructor(page: Document, bridge: PreloadBridgeService, name: string, opened: (layer: Document) => void, passed: (button: number, point: DOMPointReadOnly) => void) {
     this.page = page;
     this.bridge = bridge;
     this.name = name;
@@ -50,6 +51,7 @@ export class WindowLayer {
     this.opened(opened.document);
     opened.document.addEventListener(Resources.pointerDownEvent, () => {
       this.closesMenu = this.hasKeyboard;
+      this.origin = this.content?.root.getBoundingClientRect() ?? this.origin;
     }, true);
     opened.document.addEventListener(Resources.mouseDownEvent, t => this.passPress(t, opened.document), true);
     window.addEventListener(Resources.resizeEvent, this.resized);
@@ -76,11 +78,11 @@ export class WindowLayer {
   }
 
   private passPress(event: MouseEvent, layer: Document): void {
-    if (!event.isTrusted)
+    if (!event.isTrusted || event.button > Resources.secondaryButton)
       return;
     const isPassed = !this.closesMenu && (event.target === layer.documentElement || event.target === layer.body || event.target === this.content?.root);
     if (isPassed)
-      this.passed(event.button);
+      this.passed(event.button, new DOMPointReadOnly(event.clientX - this.origin.left, event.clientY - this.origin.top));
     const held = [event.shiftKey, event.ctrlKey, event.altKey, event.metaKey];
     this.bridge.passLayerPress(this.name, { [Resources.isPassedField]: isPassed, [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index]) });
   }

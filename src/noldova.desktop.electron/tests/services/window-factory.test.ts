@@ -145,6 +145,20 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
+  public async passesAPressOfALayerOnForThePageThatOpenedItOnly(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    MainProcessStartFixture.firstWindow(electron).webContents.openWindow("about:blank", "desktop-menus");
+    const layer = electron.layers[0];
+    layer?.mouse("mouseDown", 5, 6);
+
+    electron.ipcMain.send("desktop:layerPress", { sender: { id: 1 }, senderFrame: { url: "https://example.com/", parent: null } }, "desktop-menus", { isPassed: true, modifiers: [] });
+    const refused = layer?.under.length;
+    electron.ipcMain.send("desktop:layerPress", MainProcessStartFixture.trustedEvent("linux"), "desktop-menus", { isPassed: true, modifiers: [] });
+
+    Assert.areEqual("0,3", [refused, layer?.under.length].join(","));
+  }
+
+  @TestMethod
   @TestData("linux", "null")
   @TestData("win32", "{\"color\":\"#FFFFFF\",\"symbolColor\":\"#111111\",\"height\":35}")
   @TestData("darwin", "null")

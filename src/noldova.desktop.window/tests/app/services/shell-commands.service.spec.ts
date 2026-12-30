@@ -45,6 +45,7 @@ import { TabFocusService } from "../../../src/app/services/tab-focus.service";
 import { TabStripService } from "../../../src/app/services/tab-strip.service";
 import { ToolbarService } from "../../../src/app/services/toolbar.service";
 import { UndoService } from "../../../src/app/services/undo.service";
+import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
 import { UpdateService } from "../../../src/app/services/update.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
@@ -519,6 +520,27 @@ describe("ShellCommandsService", () => {
     expect(bridge.copied).toEqual(["total 8"]);
     expect(bridge.edits).toEqual([]);
     expect(bridge.errorsLogged).toEqual([]);
+  });
+
+  it("copies text selected in the layer above the page there, and as Markdown through the window's clipboard channel", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const layer = frame.contentDocument;
+    if (layer === null)
+      throw new Error("The frame has no document.");
+    layer.body.innerHTML = "<p>Weekly <strong>plan</strong></p>";
+    const copy = vi.spyOn(layer, "execCommand").mockReturnValue(true);
+    TestBed.inject(WindowDocumentsService).add(layer);
+    layer.getSelection()?.selectAllChildren(layer.body);
+    await vi.waitFor(() => expect(enabled("desktop.copy")).toBe(true));
+
+    await runAsync("desktop.copy");
+    await runAsync("desktop.copyAsMarkdown");
+    layer.getSelection()?.removeAllRanges();
+    await vi.waitFor(() => expect(enabled("desktop.copy")).toBe(false));
+    frame.remove();
+
+    expect([copy.mock.calls, bridge.edits, bridge.copied]).toEqual([[["copy"]], [], ["Weekly **plan**"]]);
   });
 
   it("copies text selected on the page as the system does, and as Markdown through the window's clipboard channel, and nothing without a selection", async () => {

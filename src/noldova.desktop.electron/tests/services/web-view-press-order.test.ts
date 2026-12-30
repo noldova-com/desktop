@@ -386,6 +386,20 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
+  public async sendsAMoveTheWindowSentOnAtOnceButAfterThePressItFollows(): Promise<void> {
+    this.relay("mouseMove", 0);
+    const atOnce = this.sent.length;
+    this.window("mouseDown");
+    this.hold("mouseUp");
+    this.relay("mouseMove", 0);
+    const waiting = this.sent.length;
+    this.relay("mouseDown");
+    await this.settleAsync();
+
+    Assert.areEqual("1|1|mouseMove,mouseDown,mouseUp,mouseMove", [atOnce, waiting, this.sent.map(t => t.split(" ")[0]).join(",")].join("|"));
+  }
+
+  @TestMethod
   public holdsNothingWhileTheWindowOnlyHeardThePointerMove(): void {
     this.window("mouseMove");
 

@@ -8,15 +8,19 @@
 
 import { Injectable } from "@angular/core";
 
+import "@noldova/context.core";
+
 @Injectable({ providedIn: "root" })
 export class LayerPressService {
-  private readonly passed: Set<number> = new Set<number>();
+  private readonly passed: Map<number, DOMPointReadOnly> = new Map<number, DOMPointReadOnly>();
 
-  public note(button: number): void {
-    this.passed.add(button);
+  public note(button: number, point: DOMPointReadOnly): void {
+    this.passed.set(button, point);
   }
 
-  public take(button: number): boolean {
-    return this.passed.delete(button);
+  public take(event: MouseEvent): boolean {
+    const point = this.passed.get(event.button);
+    this.passed.delete(event.button);
+    return !Object.isUndefined(point) && Math.abs(point.x - event.clientX) <= 1 && Math.abs(point.y - event.clientY) <= 1;
   }
 }

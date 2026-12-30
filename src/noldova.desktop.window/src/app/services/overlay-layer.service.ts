@@ -11,8 +11,8 @@ import type { IOverlayLayer, IOverlayLayerHold } from "@noldova/ui.components.an
 
 import { Resources } from "../../resources.js";
 import { LayerPressService } from "./layer-press.service.js";
-import { PersonPressService } from "./person-press.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
+import { WindowDocumentsService } from "./window-documents.service.js";
 import { WindowLayer } from "./window-layer.js";
 
 @Injectable({ providedIn: "root" })
@@ -26,9 +26,9 @@ export class OverlayLayerService implements IOverlayLayer {
 
   public constructor() {
     const bridge = inject(PreloadBridgeService);
-    const presses = inject(PersonPressService);
+    const documents = inject(WindowDocumentsService);
     const passes = inject(LayerPressService);
-    this.menus = new WindowLayer(inject(DOCUMENT), bridge, Resources.menuLayer, t => presses.follow(t), t => passes.note(t));
+    this.menus = new WindowLayer(inject(DOCUMENT), bridge, Resources.menuLayer, t => documents.add(t), (button, point) => passes.note(button, point));
     const stop = bridge.onCoveredAreas(t => this.cover(t));
     inject(DestroyRef).onDestroy(() => {
       stop();

@@ -30,6 +30,7 @@ import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { WebViewHandle } from "../../../src/app/models/web-view-handle";
+import { LayerPressService } from "../../../src/app/services/layer-press.service";
 import { PersonPressService } from "../../../src/app/services/person-press.service";
 import { AutomaticFocusService } from "../../../src/app/services/automatic-focus.service";
 import { CommandService } from "../../../src/app/services/command.service";
@@ -691,6 +692,38 @@ describe("WebViewService", () => {
 
     expect([fromWindow, draggedAway]).toEqual([[], [down]]);
     expect(presses()).toEqual([down]);
+  });
+
+  it("sends a page the moves and the release of a press the layer above it passed on, also outside the view, and those of no other press", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const outside = document.createElement("div");
+    outside.style.cssText = "position:fixed;right:0;bottom:0;width:2rem;height:2rem";
+    document.body.append(outside);
+    const presses = (): unknown[] => bridge.webViewCalls.filter(t => t.startsWith("press notes 1 ")).map(t => JSON.parse(t.slice("press notes 1 ".length)));
+    const box = handle.guest.getBoundingClientRect();
+    const target = outside.getBoundingClientRect();
+    const passes = TestBed.inject(LayerPressService);
+    const dragAsync = (): Promise<void> => userEvent.dragAndDrop(handle.guest, outside, { sourcePosition: { x: 40, y: 50 }, targetPosition: { x: 8, y: 8 } });
+    const at = (kind: string, x: number, y: number): unknown => expect.objectContaining({ kind, x: expect.closeTo(x, 0), y: expect.closeTo(y, 0), button: 0, count: 1, modifiers: [] });
+
+    passes.note(0, new DOMPointReadOnly(box.left + 40, box.top + 50));
+    await dragAsync();
+    const passed = presses();
+    await userEvent.hover(handle.guest);
+    const afterEnd = presses().length;
+    passes.note(0, new DOMPointReadOnly(box.left + 80, box.top + 50));
+    await dragAsync();
+    outside.remove();
+
+    const end = [target.left + 8 - box.left, target.top + 8 - box.top] as const;
+    expect(passed[0]).toEqual(at("mouseDown", 40, 50));
+    expect(passed.at(-2)).toEqual(at("mouseMove", ...end));
+    expect(passed.at(-2)).toEqual(expect.objectContaining({ globalX: expect.any(Number), globalY: expect.any(Number) }));
+    expect(passed.at(-1)).toEqual(at("mouseUp", ...end));
+    expect(afterEnd).toBe(passed.length);
+    expect(presses().slice(passed.length)).toEqual([at("mouseDown", 40, 50)]);
   });
 
   it("changes what a view does with its downloads, and rejects once the view is closed or the main process no longer knows it", async () => {

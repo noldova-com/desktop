@@ -9,9 +9,11 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonObject } from "@noldova/context.json";
+import { userEvent } from "vitest/browser";
 
+import { LayerPressService } from "../../../src/app/services/layer-press.service";
 import { OverlayLayerService } from "../../../src/app/services/overlay-layer.service";
-import { PersonPressService } from "../../../src/app/services/person-press.service";
+import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
 describe("OverlayLayerService", () => {
@@ -86,16 +88,48 @@ describe("OverlayLayerService", () => {
     await vi.waitFor(() => expect(service.show(new DOMRectReadOnly(300, 40, 100, 100), true)).not.toBeNull());
   });
 
-  it("has the person's presses followed in the layer, once", () => {
-    const follow = vi.spyOn(TestBed.inject(PersonPressService), "follow");
+  it("adds the layer to the window's documents, once", () => {
+    const followed: Document[] = [];
+    TestBed.inject(WindowDocumentsService).follow(t => followed.push(t));
     TestBed.inject(OverlayLayerService);
-    const before = follow.mock.calls.length;
 
     bridge.cover(area);
     bridge.cover(area);
 
-    expect([before, follow.mock.calls.length]).toEqual([0, 1]);
-    expect(follow.mock.calls[0]?.[0]).toBe(layer);
+    expect(followed).toEqual([document, layer]);
+  });
+
+  it("passes the person's press on nothing the layer holds on, with its keys and its place in the window, and no press on what it holds, while a menu is open, or that no person made", async () => {
+    const service = await coverAsync();
+    const passes = TestBed.inject(LayerPressService);
+    const pressAsync = (): Promise<void> => userEvent.click(frame, { position: { x: 10, y: 10 } });
+    const take = (x: number, y: number): boolean => passes.take(new MouseEvent("mousedown", { button: 0, clientX: x, clientY: y }));
+    const list = service.show(new DOMRectReadOnly(180, 100, 60, 100), false);
+    await Promise.resolve();
+
+    layer.documentElement.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    const synthetic = bridge.layerPresses.splice(0);
+    await userEvent.keyboard("{Shift>}");
+    await pressAsync();
+    await userEvent.keyboard("{/Shift}");
+    const onNothing = [bridge.layerPresses.splice(0), take(166, 86), take(166, 86)];
+    await pressAsync();
+    const elsewhere = [bridge.layerPresses.splice(0), take(300, 86)];
+    const held = layer.createElement("div");
+    held.style.cssText = "position:fixed;inset:0";
+    list?.root.append(held);
+    await pressAsync();
+    const onHeld = [bridge.layerPresses.splice(0), take(166, 86)];
+    held.remove();
+    const menu = service.show(new DOMRectReadOnly(180, 100, 60, 100), true);
+    layer.addEventListener("pointerdown", () => menu?.close(), { once: true });
+    await pressAsync();
+
+    expect(synthetic).toEqual([]);
+    expect(onNothing).toEqual([[{ isPassed: true, modifiers: ["shift"] }], true, false]);
+    expect(elsewhere).toEqual([[{ isPassed: true, modifiers: [] }], false]);
+    expect(onHeld).toEqual([[{ isPassed: false, modifiers: [] }], false]);
+    expect(bridge.layerPresses).toEqual([{ isPassed: false, modifiers: [] }]);
   });
 
   it("leaves menus in the page and logs it once when the layer can't be opened", () => {

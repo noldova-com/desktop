@@ -120,7 +120,7 @@ export class WebViewService {
     root.addEventListener(Resources.keyDownEvent, pressHistory);
     const start = (event: MouseEvent): void => {
       this.pressing.delete(event.button);
-      this.passed = event.isTrusted && this.passes.take(event.button) ? event.button : null;
+      this.passed = event.isTrusted && this.passes.take(event) ? event.button : null;
     };
     const drag = (event: MouseEvent): void => this.drag(event);
     const release = (event: MouseEvent): void => this.release(event);
@@ -1016,14 +1016,6 @@ export class WebViewService {
       this.applyPointerEvents(handle);
       handle.dockedTools?.setDragging(isDragging);
     }
-  }
-
-  private keepResizing(isResizing: boolean): void {
-    if (isResizing === this.isResizing)
-      return;
-    this.isResizing = isResizing;
-    for (const handle of this.handles.values())
-      this.applyPointerEvents(handle);
   }
 
   private keepResizing(isResizing: boolean): void {
