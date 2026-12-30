@@ -65,6 +65,14 @@ export class SystemMouse {
     "$keyboard::keybd_event(0x28, 0, 3, [UIntPtr]::Zero)",
     "$keyboard::keybd_event(0x5B, 0, 3, [UIntPtr]::Zero)"
   ].join("\n");
+  private static readonly WINDOWS_PART: string = [
+    "param([long]$window, [int]$x, [int]$y)",
+    "$member = '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();",
+    "[DllImport(\"user32.dll\")] public static extern int SendMessage(System.IntPtr window, uint message, System.IntPtr none, System.IntPtr place);'",
+    "$hit = Add-Type -Namespace Noldova -Name Hit -MemberDefinition $member -PassThru",
+    "[void]$hit::SetProcessDPIAware()",
+    "$hit::SendMessage([IntPtr]$window, 0x84, [IntPtr]::Zero, [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF)))"
+  ].join("\n");
   private static readonly MAC: string = `
     ObjC.import("CoreGraphics");
     function run([steps]) {
@@ -150,6 +158,13 @@ export class SystemMouse {
     await SystemMouse.runOnWindowsAsync(SystemMouse.WINDOWS_KEY_DOWN, String.empty);
   }
 
+  public async readWindowsPartAsync(at: IPoint): Promise<number> {
+    const { x, y } = await this.onScreenAsync(at);
+    const handle = await this.mainProcess.application.evaluate(({ BrowserWindow }) =>
+      String(BrowserWindow.getAllWindows()[0]?.getNativeWindowHandle().readBigInt64LE() ?? 0n));
+    return Number(await SystemMouse.runOnWindowsAsync(SystemMouse.WINDOWS_PART, `${handle} ${x} ${y}`));
+  }
+
   private readPlaceAsync(): Promise<IPoint> {
     return this.mainProcess.application.evaluate(({ screen }) => {
       const place = screen.getCursorScreenPoint();
@@ -171,9 +186,10 @@ export class SystemMouse {
     }, { x: at.x, y: at.y });
   }
 
-  private static async runOnWindowsAsync(script: string, values: string): Promise<void> {
-    await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; & { ${script} } ${values}`],
-      { timeout: SystemMouse.TIMEOUT });
+  private static async runOnWindowsAsync(script: string, values: string): Promise<string> {
+    const { stdout } = await promisify(execFile)("powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; & { ${script} } ${values}`], { timeout: SystemMouse.TIMEOUT });
+    return stdout.trim();
   }
 
   private static async sendAsync(steps: readonly string[]): Promise<void> {

@@ -71,12 +71,15 @@ test.describe("the window controls", () => {
   });
 });
 
-test.describe("a maximized window on a computer the engine takes for a tablet", () => {
+test.describe("a maximized window on Windows", () => {
   test.skip(process.platform !== "win32", "Only Windows draws the window's buttons over the page.");
   test.use({ mainProcessVariant: BuildVariantFixture.noModules, mainProcessWindowPlacement: true });
 
   const placed: Rectangle = { x: 20, y: 20, width: 640, height: 480 };
   const size = "640 × 480";
+  const layoutsPart = 9;
+  const readTouchControls = (mainProcess: MainProcessFixture): Promise<string> =>
+    mainProcess.application.evaluate(({ app }) => app.commandLine.getSwitchValue("top-chrome-touch-ui"));
   const ways: readonly (readonly [string, (mainProcess: MainProcessFixture, mouse: SystemMouse) => Promise<void>])[] = [
     ["a press on the restore button", async (mainProcess, mouse) => mouse.pressAsync(await findMaximizeButtonAsync(mainProcess))],
     ["a finger on the restore button", async (mainProcess, mouse) => mouse.tapOnWindowsAsync(await findMaximizeButtonAsync(mainProcess))],
@@ -89,17 +92,20 @@ test.describe("a maximized window on a computer the engine takes for a tablet", 
 
   for (const scale of [1, 1.5, 2])
     test.describe(`at ${scale * 100} percent`, () => {
-      test.use({ mainProcessArguments: ["--top-chrome-touch-ui=enabled", `--force-device-scale-factor=${scale}`] });
+      test.use({ mainProcessArguments: [`--force-device-scale-factor=${scale}`] });
 
       test("gets its earlier size back by its button, its title bar and the keys, also when opened maximized", async ({ mainProcess, systemMouse }) => {
         test.slow();
         await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
+        expect(await readTouchControls(mainProcess)).toBe("disabled");
         for (const [name, restoreAsync] of ways)
           await test.step(name, async () => {
             await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]?.setBounds(bounds), placed);
             await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+            expect(await systemMouse.readWindowsPartAsync(await findMaximizeButtonAsync(mainProcess))).toBe(layoutsPart);
             await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
             await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+            expect(await systemMouse.readWindowsPartAsync(await findMaximizeButtonAsync(mainProcess))).toBe(layoutsPart);
 
             await restoreAsync(mainProcess, systemMouse);
 
@@ -117,6 +123,24 @@ test.describe("a maximized window on a computer the engine takes for a tablet", 
         await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
       });
     });
+
+  test.describe("whose own command line asks for the engine's touch controls", () => {
+    test.use({ mainProcessArguments: ["--top-chrome-touch-ui=enabled"] });
+
+    test("keeps them, with the restore button off, which shows that the engine still reads the switch", async ({ mainProcess, systemMouse }) => {
+      await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
+      await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]?.setBounds(bounds), placed);
+      await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+      await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
+      await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+      expect(await readTouchControls(mainProcess)).toBe("enabled");
+
+      await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
+      await systemMouse.pressTwiceAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window));
+
+      await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+    });
+  });
 });
 
 test.describe("the window's own controls on Linux", () => {

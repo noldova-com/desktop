@@ -739,7 +739,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   So a move the person makes under Wayland isn't kept, and until the saved bounds have been read nothing is saved, so a failed read never erases the saved position.
 - The window has no system title bar, and the window row stands in its place.
   On macOS the system draws its traffic lights over the row's start; on Windows it draws Minimize, Maximize and Close over the row's end, in the row's colors and height.
-  The engine turns the Restore button off while it takes the computer for a tablet, which some laptops with touch look like to it, so Noldova Desktop starts it on Windows with `--top-chrome-touch-ui=disabled`; the pages' own touch handling doesn't change.
+  The engine turns the Restore button off while it takes the computer for a tablet, which some laptops with touch look like to it, so Noldova Desktop starts it on Windows with `--top-chrome-touch-ui=disabled`, for every app and unless the person's own command line has that switch.
+  In Electron 45 only this overlay reads it on Windows, so scrolling, long presses, menus and the pages stay as they are.
+  A test keeps the switch on and expects the button off, so it fails when an engine update no longer reads the switch.
   While a modal dialog is open, Windows draws them in the row's colors as they show under the dialog's backdrop, so they dim with the rest of the window, and in the row's own colors again once it closes.
   Below 100 their ground is clear, so the row and the backdrop over it show through, and only their signs take a color of their own.
   They change when the overlay shows or hides the backdrop, and again when a fade of its opacity ends.
