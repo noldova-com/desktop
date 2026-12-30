@@ -355,6 +355,7 @@ export class PageFullScreenTests {
   @TestData(false, "show|setFullScreen true|show|setFullScreen false", "show|setFullScreen true|show|setFullScreen false")
   public async tellsMacosOfAChangeAtOnceWhileTheWindowMovesAndInOrderWhileTheCoverIsStillComingAsync(isComing: boolean, before: string, after: string): Promise<void> {
     const { window, full, cover } = new FullScreenWindow("darwin", true);
+    window.reportsFullScreen = false;
     const painted = Promise.withResolvers<void>();
     if (isComing)
       cover.shown = painted.promise;
