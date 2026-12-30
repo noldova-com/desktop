@@ -193,7 +193,6 @@ export class WebViewPopUp {
   }
 
   public closeAfterEvent(): void {
-    // End access now, but let native focus handling return before destroying the window.
     this.end();
     setImmediate(() => this.close());
   }

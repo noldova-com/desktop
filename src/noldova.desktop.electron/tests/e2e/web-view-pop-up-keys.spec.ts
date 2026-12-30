@@ -22,7 +22,6 @@ const isMac: boolean = process.platform === "darwin";
 
 function readPopUpsAsync(mainProcess: MainProcessFixture): Promise<string[]> {
   return mainProcess.application.evaluate(async ({ BrowserWindow }) => {
-    // The inspector can interrupt destroy() after the contents are gone but before the window leaves the list.
     await new Promise<void>(resolve => setImmediate(resolve));
     return BrowserWindow.getAllWindows().filter(t => t.getParentWindow() !== null).map(t => new URL(t.webContents.getURL()).pathname).sort();
   });
