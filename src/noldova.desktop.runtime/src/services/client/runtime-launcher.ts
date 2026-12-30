@@ -135,6 +135,7 @@ export class RuntimeLauncher {
   }
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
+    DataFolder.close(this.settings.dataDirectory.root, this.settings.platform, options.start);
     const waiting: string[] = [];
     let isTaken = false;
     const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
@@ -470,7 +471,6 @@ export class RuntimeLauncher {
       ...Object.isNull(this.settings.settingsSource) ? [] : [Resources.settingsFromArgument, this.settings.settingsSource.root]
     ];
     const source = this.settings.platform === Resources.linuxPlatform ? AppImageSource.find(this.settings.environment, this.settings.executablePath) : null;
-    await DataFolder.closeAsync(directory.root, this.settings.platform, this.settings.environment);
     await FolderCreation.createAsync(directory.logsFolder);
     const startLog = path.join(directory.logsFolder, startLogName);
     const marker = startLog + Resources.waitingSuffix;

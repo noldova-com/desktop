@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -20,7 +22,9 @@ import {
   OwnershipReleasedException
 } from "@noldova/desktop.runtime";
 
+import { DataFolder } from "../../../src/services/data-directory/data-folder.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 
 @TestClass
 export class DataDirectoryInspectorTests {
@@ -94,6 +98,48 @@ export class DataDirectoryInspectorTests {
 
     Assert.areEqual(DataDirectoryState.PreShell, inspection.state);
     Assert.areEqual(["attachments", "runtime.lock", "runtime.lock.sqlite", "noldova-desktop.db"].sort().join(","), inspection.entries.join(","));
+  }
+
+  @TestMethod
+  public async checksTheNewFolderBeforeItMovesAnythingAndSaysOnceThatItStaysOpen(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "noldova-desktop"));
+    using lock = OwnershipLock.acquire(directory);
+    await DataDirectoryInspectorTests.writePreShellDataAsync(directory);
+    const seen: string[] = [];
+    const lines: string[] = [];
+    const closing = mock.method(DataFolder, "closeAsync", async (closed: string) => {
+      seen.push(`${path.basename(closed)} ${String((await readdir(closed)).length)}`);
+      return "It stays open.";
+    });
+    try {
+      const destination = await DataDirectoryInspector.moveAsideAsync(lock, DataDirectoryInspectorTests.MOMENT, t => lines.push(t));
+
+      Assert.areEqual(`${path.basename(destination ?? String.empty)} 0`, seen.join());
+      Assert.areEqual("It stays open.", lines.join());
+      Assert.isTrue((await readdir(destination ?? String.empty)).length > 0);
+    }
+    finally {
+      closing.mock.restore();
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async saysThatTheNewFolderInheritedAnEntryForOtherAccounts(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const shared = path.join(folder.path, "shared");
+    await mkdir(shared);
+    execFileSync("/bin/chmod", ["+a", "group:everyone allow list,search,file_inherit,directory_inherit", shared]);
+    const directory = new DataDirectory(path.join(shared, "noldova-desktop"));
+    using lock = OwnershipLock.acquire(directory);
+    await DataDirectoryInspectorTests.writePreShellDataAsync(directory);
+    const lines: string[] = [];
+
+    const destination = await DataDirectoryInspector.moveAsideAsync(lock, DataDirectoryInspectorTests.MOMENT, t => lines.push(t));
+
+    Assert.areEqual(1, lines.length);
+    Assert.isTrue(lines[0]?.startsWith(`The data folder ${String(destination)} could not be made private to its user: `) === true, lines[0]);
   }
 
   @TestMethod

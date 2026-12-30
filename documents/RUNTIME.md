@@ -9,7 +9,9 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   An app's data directory is in the person's home folder, under the name the app's identity gives, unless the runtime is given another; development and test runs never use the person's.
   A `--data-dir=<path>` argument names another for any build.
   Without it, a packaged build uses the one in the home folder, and a development build uses the folder its identity's data-directory variable names, or else the checkout's `_build/data`; a packaged build ignores that variable.
-- On macOS and Linux the data directory is private to the person's account: the launcher and the runtime make it when it is missing and set mode `0700` on it at every start, before they write their first file in it, also when the folder was there before.
+- On macOS and Linux the data directory is private to the person's account: the main process, the launcher and the runtime make it when it is missing and set mode `0700` on it at every start, before they first use it, also when the folder was there before or a runtime already runs.
+  A client told not to start a runtime makes no missing folder.
+  The folder that data from before the shell is moved to is made private and checked in the same way, before anything is moved into it.
   When that isn't possible, such as on a disk that knows no such rights, the runtime starts all the same and writes it to its log, once at each start.
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
 - Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.

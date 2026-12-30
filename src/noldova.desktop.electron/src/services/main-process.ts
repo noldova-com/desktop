@@ -20,6 +20,7 @@ import {
   AppImageSource,
   DataDirectory,
   DataDirectoryLocator,
+  DataFolder,
   DeviceFolder,
   DiagnosticRedactor,
   Installation,
@@ -351,6 +352,7 @@ export class MainProcess {
       join(moduleDirectory, ...Resources.repositoryRootSegments),
       MainProcess.readFolderArgument(process, argv, Resources.dataDirectoryArgument));
     const dataDirectory = isElevated ? new DataDirectory(Resources.formatElevatedFolder(personal.root)) : personal;
+    DataFolder.close(dataDirectory.root, process.platform);
     const userData = MainProcess.readFolderArgument(process, argv, Resources.userDataArgument);
     const profile = isElevated && !Object.isUndefined(userData)
       ? Resources.formatElevatedFolder(userData)

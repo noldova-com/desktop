@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { chmodSync, mkdirSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
 import type { IFolderProtector } from "../../interfaces/i-folder-protector.js";
@@ -15,6 +16,20 @@ import { FolderProtectorFactory } from "../discovery/folder-protector-factory.js
 import { FolderCreation } from "../files/folder-creation.js";
 
 export class DataFolder {
+  public static close(folder: string, platform: string, isMade: boolean = true): boolean {
+    if (platform === Resources.windowsPlatform)
+      return true;
+    try {
+      if (isMade)
+        mkdirSync(folder, { recursive: true, mode: Resources.privateFolderMode });
+      chmodSync(folder, Resources.privateFolderMode);
+      return true;
+    }
+    catch {
+      return false;
+    }
+  }
+
   public static async closeAsync(folder: string, platform: string, environment: NodeJS.ProcessEnv,
     protector: IFolderProtector = FolderProtectorFactory.create(platform, new SystemCommand(), environment)): Promise<string | null> {
     if (platform === Resources.windowsPlatform)
@@ -23,7 +38,7 @@ export class DataFolder {
       await FolderCreation.createAsync(folder, Resources.privateFolderMode);
       await protector.protectAsync(folder);
       const { mode } = await stat(folder);
-      return (mode & Resources.otherAccountsMode) === 0 ? null : Resources.formatDataFolderNotClosed(folder, Resources.formatRightsNotKept(mode & Resources.folderMode));
+      return Resources.explainDataFolderRights(folder, mode & Resources.folderMode);
     }
     catch (error) {
       return Resources.formatDataFolderNotClosed(folder, String(error));

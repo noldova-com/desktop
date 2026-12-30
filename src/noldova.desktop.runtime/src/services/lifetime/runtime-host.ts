@@ -685,7 +685,7 @@ export class RuntimeHost implements IIdleParticipant {
   private async performMoveAsideAsync(): Promise<void> {
     if (this.isStopping)
       throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.moveAsideWhileStopping));
-    await DataDirectoryInspector.moveAsideAsync(this.lock);
+    await DataDirectoryInspector.moveAsideAsync(this.lock, new Date(), t => this.log.writeLine(t));
     if (this.isStopping)
       return;
     this.database = await ShellDatabase.openAsync(this.lock, ShellMigrations.all, new Date(), this.log.diagnostics);
