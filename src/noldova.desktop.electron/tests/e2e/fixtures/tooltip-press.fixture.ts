@@ -17,7 +17,7 @@ export class TooltipPressFixture {
   public static readonly LISTEN: string = `(() => {
     globalThis.heardPresses = [];
     for (const type of ["mousedown", "mousemove", "mouseup", "dblclick"])
-      document.addEventListener(type, t => heardPresses.push([type, t.isTrusted, t.clientX, t.clientY, t.button, t.buttons, t.detail].join(" ")), true);
+      document.addEventListener(type, t => t.target?.localName !== "webview" && heardPresses.push([type, t.isTrusted, t.clientX, t.clientY, t.button, t.buttons, t.detail].join(" ")), true);
     return true;
   })()`;
   public static readonly TAKE: string = "globalThis.heardPresses.splice(0)";

@@ -830,6 +830,7 @@ A web view needs no layer: it is a part of the page.
 - While only lists under a field are open, the layer is as large as they are, with room for the shadow, so the rest of the window stays usable.
   It is hidden while nothing is open.
 - A press in the layer that meets nothing there, such as one on a tooltip or in a list's shadow, goes on once to what lies under it, at the same point, with the same button and held keys: the page, a web page in it or the native view.
+  One for a web page reaches the window's page at the `<webview>` element, which sends it on into the web page.
   The whole press goes on, the button's going down, its moves and its coming up, so a drag and a double click that start there work too.
   The layer stays above, empty, until the button is up, even when the press closed what it showed: macOS tells a hidden view nothing of a button it still holds.
   There it also stays for the system's double-click time after the press, or until the pointer leaves it, since macOS tells the second press of a double click only to the view that got the first.
