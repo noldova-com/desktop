@@ -104,6 +104,8 @@ export class UpdateTargetConnectorTests {
       Assert.isNull(await connect());
       await writeFile(join(directory.discoveryFolder, "0123456789abcdef.json"), UpdateTargetConnectorTests.formatDiscovery(4545, UpdateTargetConnectorTests.PROGRAM));
 
+      Assert.isNull(await connect());
+      using _host = OwnershipLock.acquire(new DataDirectory(join(directory.terminalHostFolder, "0123456789abcdef")));
       const refused = await Assert.throwsAsync(connect, UpdateRefusedException);
 
       Assert.areEqual("Another copy of the app is using this folder. Close it before updating so this copy can stop its terminals.", refused.failure.message);
@@ -119,6 +121,7 @@ export class UpdateTargetConnectorTests {
       const directory = new DataDirectory(root);
       const separate = join(directory.discoveryFolder, "0123456789abcdef.json");
       await writeFile(separate, UpdateTargetConnectorTests.formatDiscovery(4545, UpdateTargetConnectorTests.PROGRAM));
+      using _host = OwnershipLock.acquire(new DataDirectory(join(directory.terminalHostFolder, "0123456789abcdef")));
       const connection = new FakeRuntimeConnection();
       this.launcher = new FakeRuntimeLauncher(connection);
       this.launcher.onAttach = () => writeFileSync(directory.discoveryFile, UpdateTargetConnectorTests.formatDiscovery(4242, UpdateTargetConnectorTests.PROGRAM));

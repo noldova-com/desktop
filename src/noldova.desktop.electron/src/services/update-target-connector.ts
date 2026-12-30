@@ -105,8 +105,10 @@ export class UpdateTargetConnector {
   }
 
   private async holdsTerminalsAsync(dataDirectory: DataDirectory): Promise<boolean> {
-    const separate = path.join(dataDirectory.discoveryFolder, path.basename(this.installationFolder) + path.extname(dataDirectory.terminalHostFile));
-    for (const file of [separate, dataDirectory.terminalHostFile]) {
+    const instance = path.basename(this.installationFolder);
+    const separate = path.join(dataDirectory.discoveryFolder, instance + path.extname(dataDirectory.terminalHostFile));
+    const owned = OwnershipLock.isOwned(new DataDirectory(path.join(dataDirectory.terminalHostFolder, instance)));
+    for (const file of owned ? [separate, dataDirectory.terminalHostFile] : [dataDirectory.terminalHostFile]) {
       const host = await DiscoveryReader.readFileAsync(file);
       if (!Object.isNull(host) && this.isInstalled(host) && (await this.presence.stampAsync([[host.processId, Resources.terminalHostRole]])).length > 0)
         return true;

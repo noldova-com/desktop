@@ -382,6 +382,8 @@ A runtime part starts a program only through its context, and the runtime, not t
   A later start looks for that separate host first, even if the earlier host has since exited.
   If another installation owns the data directory and this one still has a live terminal host there, the update stops and asks the person to close the other copy.
   The runtime reports the connected host’s process ID while preparing the update.
+  Before a connection, the runtime and updater use a separate host’s record only while its folder is locked.
+  They still check the original host without a lock so they can find hosts started by earlier versions.
   A separate host remains reachable when the original discovery file is damaged.
   The name only locates the host.
   Every connection still has to pass the same peer, token and build checks.

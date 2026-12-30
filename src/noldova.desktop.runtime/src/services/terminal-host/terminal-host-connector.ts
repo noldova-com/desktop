@@ -25,10 +25,11 @@ import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { TerminalHostOptions } from "../../models/terminal-host-options.js";
 import { Resources } from "../../resources.js";
 import { RuntimeClient } from "../client/runtime-client.js";
-import type { DataDirectory } from "../data-directory/data-directory.js";
+import { DataDirectory } from "../data-directory/data-directory.js";
 import { DiscoveryReader } from "../discovery/discovery.reader.js";
 import { FolderWatch } from "../files/folder-watch.js";
 import { Installation } from "../installation/installation.js";
+import { OwnershipLock } from "../ownership/ownership-lock.js";
 import { ProcessSignals } from "../process/process-signals.js";
 import { TerminalHostEntry } from "./terminal-host-entry.js";
 
@@ -83,9 +84,11 @@ export class TerminalHostConnector implements ITerminalHostConnector {
   public async readProcessIdAsync(): Promise<number | null> {
     if (!Object.isNull(this.connected) && this.connected[0].isConnected)
       return this.connected[1];
-    const own = await DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
-    if (own?.executablePath === this.program && ProcessSignals.isRunning(own.processId))
-      return own.processId;
+    if (OwnershipLock.isOwned(new DataDirectory(path.dirname(this.separate.libraryFolder)))) {
+      const own = await DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
+      if (own?.executablePath === this.program && ProcessSignals.isRunning(own.processId))
+        return own.processId;
+    }
     const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform);
     return running?.executablePath === this.program ? running.processId : null;
   }

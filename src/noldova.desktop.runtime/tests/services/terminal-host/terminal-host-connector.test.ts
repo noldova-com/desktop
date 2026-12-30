@@ -32,6 +32,7 @@ import { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
 import { DiscoveryReader } from "../../../src/services/discovery/discovery.reader.js";
+import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
 import { Installation } from "../../../src/services/installation/installation.js";
 import { HeldTerminalLink } from "../../../src/services/terminal-host/held-terminal-link.js";
 import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
@@ -307,17 +308,21 @@ export class TerminalHostConnectorTests {
       const stale = new RuntimeDiscovery("tcp://127.0.0.1:1", "stale", process.ppid, process.execPath, RuntimeBuild.identity.productVersion,
         RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
       await writeFile(file, JSON.stringify(stale.toJson()));
-      const client = await connector.connectAsync(new ClientListenerFixture());
-      Assert.areEqual(process.pid, await connector.readProcessIdAsync());
-      client.close();
-      const other = new RuntimeDiscovery(stale.endpoint, "other", process.ppid, path.join(folder.path, "other"), stale.productVersion,
-        stale.protocolVersion, stale.build);
-      await writeFile(file, JSON.stringify(other.toJson()));
       const fresh = TerminalHostConnectorTests.create(directory, starter, 1_000);
+      const separate = new DataDirectory(path.join(directory.terminalHostFolder, id));
       Assert.areEqual(process.pid, await fresh.readProcessIdAsync());
-      const own = new RuntimeDiscovery(stale.endpoint, "own", process.pid, process.execPath, stale.productVersion, stale.protocolVersion, stale.build);
-      await writeFile(file, JSON.stringify(own.toJson()));
-      await writeFile(directory.terminalHostFile, "{");
+      {
+        using _owner = OwnershipLock.acquire(separate);
+        Assert.areEqual(process.ppid, await fresh.readProcessIdAsync());
+        const client = await connector.connectAsync(new ClientListenerFixture());
+        Assert.areEqual(process.pid, await connector.readProcessIdAsync());
+        client.close();
+        const other = new RuntimeDiscovery(stale.endpoint, "other", process.ppid, path.join(folder.path, "other"), stale.productVersion,
+          stale.protocolVersion, stale.build);
+        await writeFile(file, JSON.stringify(other.toJson()));
+        Assert.areEqual(process.pid, await fresh.readProcessIdAsync());
+        await writeFile(file, JSON.stringify(stale.toJson()));
+      }
       Assert.areEqual(process.pid, await fresh.readProcessIdAsync());
     }
     finally {
