@@ -22,6 +22,10 @@ export class ElectronWindowCover implements IWindowCover {
   public constructor(windowId: number) {
     this.window = BrowserWindow.fromId(windowId);
     this.window?.once(Resources.closedEvent, () => this.close());
+    this.window?.on(Resources.leaveFullScreenEvent, () => {
+      if (!this.isWanted)
+        this.hide();
+    });
   }
 
   public async showAsync(): Promise<void> {
@@ -32,20 +36,21 @@ export class ElectronWindowCover implements IWindowCover {
     await this.loading;
     if (!this.isWanted || Object.isNull(view) || view !== this.view || this.window?.isDestroyed() !== false)
       return;
-    const own = this.window.getBounds();
-    const { width, height } = screen.getDisplayMatching(own).bounds;
-    view.setBounds({ x: 0, y: 0, width: Math.max(own.width, width), height: Math.max(own.height, height) });
-    this.window.contentView.addChildView(view);
-    await view.webContents.executeJavaScript(Resources.paintedScript);
+    this.place(view, this.window, false);
+    for (let paint = 0; paint < Resources.fullScreenCoverPaints; paint += 1)
+      await view.webContents.executeJavaScript(Resources.paintedScript);
   }
 
   public hide(): void {
     this.isWanted = false;
     if (Object.isNull(this.view) || this.window?.isDestroyed() !== false)
       return;
+    if (this.window.isFullScreen()) {
+      this.place(this.view, this.window, true);
+      return;
+    }
     this.window.contentView.removeChildView(this.view);
-    if (!this.window.isFullScreen())
-      this.close();
+    this.close();
   }
 
   private load(): void {
@@ -53,6 +58,14 @@ export class ElectronWindowCover implements IWindowCover {
     view.setBackgroundColor(Resources.fullScreenCoverColor);
     this.view = view;
     this.loading = view.webContents.loadURL(Resources.fullScreenCoverAddress);
+  }
+
+  private place(view: WebContentsView, window: BrowserWindow, isBeside: boolean): void {
+    const own = window.getBounds();
+    const display = screen.getDisplayMatching(own).bounds;
+    const width = Math.max(own.width, display.width);
+    view.setBounds({ x: isBeside ? width : 0, y: 0, width, height: Math.max(own.height, display.height) });
+    window.contentView.addChildView(view);
   }
 
   private close(): void {

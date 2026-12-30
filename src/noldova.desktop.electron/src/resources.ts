@@ -1122,6 +1122,7 @@ export class Resources {
   public static readonly fullScreenAnswerTimeout: number = 3000;
   public static readonly fullScreenCoverTimeout: number = 2000;
   public static readonly fullScreenCoverShowTimeout: number = 500;
+  public static readonly fullScreenCoverPaints: number = 2;
   public static readonly fullScreenCoverAddress: string = "data:text/html,<body style='background:%23000'>";
   public static readonly fullScreenCoverColor: string = "#000000";
   public static readonly recentInputMilliseconds: number = 5000;

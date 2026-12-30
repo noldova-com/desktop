@@ -25,6 +25,7 @@ export class PageFullScreen {
   private timer: NodeJS.Timeout | undefined;
   private coverTimer: NodeJS.Timeout | undefined;
   private turn: Promise<void> = Promise.resolve();
+  private waits: number = 0;
   private whenPaintedAsync: () => Promise<unknown> = PageFullScreen.answerAtOnceAsync;
 
   public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string, cover: IWindowCover | null = null) {
@@ -90,14 +91,18 @@ export class PageFullScreen {
       this.awaitAnswer();
       if (!Object.isNull(this.cover)) {
         const shown = this.coverPageAsync(this.cover);
-        this.turn = this.turn.then(() => shown).then(() => this.fillCovered(isFilled));
-        return;
+        if (this.moves.length === 1 || this.waits > 0) {
+          this.waits += 1;
+          this.turn = this.turn.then(() => shown).then(() => this.fillCovered(isFilled));
+          return;
+        }
       }
     }
     this.window.setFullScreen(isFilled);
   }
 
   private fillCovered(isFilled: boolean): void {
+    this.waits -= 1;
     if (this.window.isDestroyed() || this.moves.length === 0)
       return;
     this.window.setFullScreen(isFilled);
