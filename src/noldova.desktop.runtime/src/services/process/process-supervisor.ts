@@ -194,8 +194,11 @@ export class ProcessSupervisor {
   }
 
   public startPseudoTerminalAsync(moduleId: string, request: PseudoTerminalRequest): Promise<PseudoTerminal> {
-    const starting = this.launchTerminalAsync(moduleId, request);
-    this.track(moduleId, starting.then(() => undefined, () => undefined));
+    const pending = Promise.withResolvers<void>();
+    const submitted = (): void => pending.resolve();
+    const starting = this.launchTerminalAsync(moduleId, request, submitted);
+    this.track(moduleId, pending.promise);
+    void starting.then(submitted, submitted);
     return starting;
   }
 
@@ -351,7 +354,7 @@ export class ProcessSupervisor {
     return owned;
   }
 
-  private async launchTerminalAsync(moduleId: string, request: PseudoTerminalRequest): Promise<PseudoTerminal> {
+  private async launchTerminalAsync(moduleId: string, request: PseudoTerminalRequest, submitted: () => void): Promise<PseudoTerminal> {
     const signal = Object.isNull(request.lasting) ? request.signal : undefined;
     this.checkStart(moduleId, request.program, signal);
     this.checkCommandLine(request);
@@ -364,7 +367,7 @@ export class ProcessSupervisor {
       throw new PseudoTerminalBatchRefusedException(program);
     this.checkStart(moduleId, request.program, signal);
     if (!Object.isNull(request.lasting))
-      return this.launchLastingAsync(moduleId, program, launch, request, request.lasting);
+      return this.launchLastingAsync(moduleId, program, launch, request, request.lasting, submitted);
     const requested = this.clock.now();
     const library = this.spawnTerminal(program, launch, request);
     const handle = new WatchedPseudoTerminalHandle(library, this.terminalWatchMilliseconds, this.terminalReportMilliseconds, () => this.readExitCodeAsync(moduleId, program, library.pid));
@@ -409,7 +412,7 @@ export class ProcessSupervisor {
   }
 
   private async launchLastingAsync(moduleId: string, program: string, launch: ProcessLaunch, request: PseudoTerminalRequest,
-    lasting: LastingPseudoTerminalOptions): Promise<PseudoTerminal> {
+    lasting: LastingPseudoTerminalOptions, submitted: () => void): Promise<PseudoTerminal> {
     const link = this.lasting;
     if (Object.isNull(link))
       throw new ProcessStartFailedException(program);
@@ -417,7 +420,10 @@ export class ProcessSupervisor {
     let handle: RemoteTerminalHandle;
     try {
       handle = await link.startAsync(new HeldTerminalStart(name, lasting.libraryUrl, launch.executable, [...launch.arguments], request.commandLine ?? null,
-        request.columns, request.rows, request.workingFolder, request.environment, request.inheritsCursor), () => this.checkStart(moduleId, request.program, undefined));
+        request.columns, request.rows, request.workingFolder, request.environment, request.inheritsCursor), () => {
+        this.checkStart(moduleId, request.program, undefined);
+        submitted();
+      });
     }
     catch (error) {
       if (error instanceof ProcessStartException)

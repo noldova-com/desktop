@@ -29,6 +29,7 @@ import { HeldTerminalLink } from "../../../src/services/terminal-host/held-termi
 import type { RemoteTerminalHandle } from "../../../src/services/terminal-host/remote-terminal-handle.js";
 import { CapturingConnector } from "../../fixtures/capturing-connector.fixture.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
+import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { OutputCollectorFixture } from "../../fixtures/output-collector.fixture.js";
 import { RawServerFixture } from "../../fixtures/raw-server.fixture.js";
 import { RecordingProcessEnderFixture } from "../../fixtures/recording-process-ender.fixture.js";
@@ -38,6 +39,29 @@ import { ScriptedConnectorFixture } from "../../fixtures/scripted-connector.fixt
 
 @TestClass
 export class HeldTerminalLinkTests {
+  @TestMethod
+  public async stopsTheIdleHostAfterForgettingAShellWithoutOutputOrExit(): Promise<void> {
+    using timers = new MockedTimersFixture();
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const library = await HeldTerminalLinkFixture.writeLibraryAsync(fixture.folder, String.empty, "silent", 0);
+    const link = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+    const request = new HeldTerminalStart(name, library, "/bin/sh", [], null, 80, 24, fixture.folder, {}, false);
+    const starting = link.startAsync(request).catch((error: unknown) => error);
+    while ((await link.listAsync("notes")).length === 0)
+      await new Promise<void>(resolve => setImmediate(resolve));
+
+    await link.forgetAsync(name);
+    const left = await link.listAsync("notes");
+    const result = await Promise.race([starting, Promise.resolve(null)]);
+    await link.closeAsync();
+    Assert.isTrue(result instanceof PseudoTerminalNotFoundException);
+    await timers.tickUntilAsync(fixture.host.waitForStopAsync(), 60_000);
+
+    Assert.areEqual(0, left.length);
+    Assert.isNull(await fixture.readProcessIdAsync());
+  }
+
   @TestMethod
   public async attachesAgainAfterTheRuntimeLetGoWithTheKeptOutputAndNothingRepeated(): Promise<void> {
     await using fixture = await HeldTerminalLinkFixture.createAsync();
