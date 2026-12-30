@@ -70,7 +70,8 @@ describe("SettingListComponent", () => {
     await fixture.whenStable();
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await userEvent.unhover(document.body);
     changes = [];
   });
 
