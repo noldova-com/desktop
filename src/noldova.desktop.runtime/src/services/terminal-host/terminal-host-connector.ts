@@ -97,8 +97,11 @@ export class TerminalHostConnector implements ITerminalHostConnector {
       return await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
     }
     catch (error) {
-      if (error instanceof RuntimeUnreachableException)
+      if (error instanceof RuntimeUnreachableException) {
+        if (ProcessSignals.isRunning(discovery.processId))
+          this.log(Resources.formatTerminalHostUnreachable(discovery.processId, String(error)));
         return null;
+      }
       if (error instanceof ConnectionException && Object.isNull(error.failure) && !ProcessSignals.isRunning(discovery.processId))
         return null;
       throw error;

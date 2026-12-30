@@ -37,10 +37,10 @@ export class PreloadTests {
 
   @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
-    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true, true).toArgument()).api("desktop");
+    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "canShowClear", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
@@ -54,7 +54,6 @@ export class PreloadTests {
     Assert.areEqual(true, api["isTimingStartup"]);
     Assert.areEqual("window-5d1f0c2e", api["windowKey"]);
     Assert.areEqual(true, api["canBeTranslucent"]);
-    Assert.areEqual(true, api["canShowClear"]);
     Assert.areEqual(true, api["isElevated"]);
   }
 
@@ -138,11 +137,10 @@ export class PreloadTests {
 
   @TestMethod
   public keepsOneOpaqueWindowWithNoStartupTimingsWhenItsSettingsSayNothingOfThem(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main", false, false, false).channels })}`);
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main", false, false).channels })}`);
 
     Assert.areEqual(false, electron.api("desktop")["isManyWindows"]);
     Assert.areEqual(false, electron.api("desktop")["canBeTranslucent"]);
-    Assert.areEqual(false, electron.api("desktop")["canShowClear"]);
     Assert.areEqual(false, electron.api("desktop")["isElevated"]);
     Assert.areEqual(false, electron.api("desktop")["isTimingStartup"]);
     Assert.areEqual("main", electron.api("desktop")["windowKey"]);
@@ -175,7 +173,7 @@ export class PreloadTests {
   @TestData("")
   @TestData(3)
   public refusesToStartWithoutItsWindowsKey(windowKey: unknown): void {
-    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main", false, false, false).channels };
+    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main", false, false).channels };
 
     const failure = Assert.throws(() => FakePreloadElectron.load(`--desktop-preload=${JSON.stringify(settings)}`), TypeError);
 

@@ -15,6 +15,7 @@ import type { Locator } from "@playwright/test";
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { ShownPageRecorderFixture } from "./fixtures/shown-page-recorder.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
 import { TabSwitchRecorderFixture } from "./fixtures/tab-switch-recorder.fixture.ts";
 
@@ -26,6 +27,7 @@ const stillPage = "<!doctype html><title>Still</title><body style=\"margin:0;bac
 const pageKey = "document/pages.page/1";
 const noteKey = "document/notes.note/2";
 const lazyKey = "document/notes.note/1";
+const feedKey = "document/notes.feed/messages";
 
 async function startServerAsync(): Promise<Server> {
   const server = createServer((_request, response) => {
@@ -98,5 +100,31 @@ test.describe("tab switch frames", () => {
     await recorder.expectNoOtherFrameAsync(testInfo, Array.from({ length: PREVIEW_SWITCHES + 1 }, (_, index) => `week ${String(index + 1).padStart(2, "0")}`));
     await expect(window.locator("[data-tab-content^='document/notes.note/week-']")).toHaveCount(1);
     await mainProcess.checkpointAsync("tab-switch-frames-preview");
+  });
+
+  test.describe("with documents of two kinds", () => {
+    test.use({ mainProcessDataFiles: { "modules/notes/feed": String.empty } });
+
+    test("a document's first tab keeps the page that was left until its own renders, and its second shows its page in the frame that selects it", async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      await expect(window.locator(`[data-tab-content="${feedKey}"] nol-notes-feed`)).toBeVisible();
+      await expect(window.locator("[data-tab-content^='document/notes.note/']")).toHaveCount(0);
+      const recorder = await ShownPageRecorderFixture.startAsync(window, feedKey);
+      const showsAsync = async (key: string): Promise<void> => {
+        await TabDragFixture.tab(window, key).click();
+        await expect.poll(async () => (await recorder.readAsync()).at(-1)).toBe(`${key} shows ${key}`);
+      };
+      await expect.poll(() => recorder.readAsync()).toEqual([`${feedKey} shows ${feedKey}`]);
+
+      await showsAsync(lazyKey);
+      const first = await recorder.takeAsync();
+      await expect.poll(() => recorder.readAsync()).toEqual([`${lazyKey} shows ${lazyKey}`]);
+      await showsAsync(noteKey);
+      const second = await recorder.takeAsync();
+
+      expect(first.filter(t => t !== `${lazyKey} shows ${feedKey}`)).toEqual([`${feedKey} shows ${feedKey}`, `${lazyKey} shows ${lazyKey}`]);
+      expect(second).toEqual([`${lazyKey} shows ${lazyKey}`, `${noteKey} shows ${noteKey}`]);
+      await mainProcess.checkpointAsync("tab-switch-frames-first");
+    });
   });
 });

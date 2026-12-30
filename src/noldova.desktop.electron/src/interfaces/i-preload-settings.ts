@@ -18,7 +18,6 @@ export interface IPreloadSettings {
   readonly isTimingStartup: boolean;
   readonly windowKey: string;
   readonly canBeTranslucent: boolean;
-  readonly canShowClear: boolean;
   readonly isElevated: boolean;
   readonly channels: IPreloadChannels;
 }

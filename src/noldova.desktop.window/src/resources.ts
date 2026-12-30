@@ -437,7 +437,6 @@ export class Resources {
   public static readonly emptyOptionValue: string = "None";
   public static readonly noLanguagesNote: string = "No spelling languages are offered on this device.";
   public static readonly macSpellingNote: string = "On macOS the system chooses the spelling languages.";
-  public static readonly reopenWindowNote: string = "Open this window again to see it clear.";
   public static readonly noTrayHostNote: string =
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
