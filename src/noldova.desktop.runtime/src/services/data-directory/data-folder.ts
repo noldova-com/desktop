@@ -1,0 +1,32 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { stat } from "node:fs/promises";
+
+import type { IFolderProtector } from "../../interfaces/i-folder-protector.js";
+import { Resources } from "../../resources.js";
+import { SystemCommand } from "../commands/system-command.js";
+import { FolderProtectorFactory } from "../discovery/folder-protector-factory.js";
+import { FolderCreation } from "../files/folder-creation.js";
+
+export class DataFolder {
+  public static async closeAsync(folder: string, platform: string, environment: NodeJS.ProcessEnv,
+    protector: IFolderProtector = FolderProtectorFactory.create(platform, new SystemCommand(), environment)): Promise<string | null> {
+    if (platform === Resources.windowsPlatform)
+      return null;
+    try {
+      await FolderCreation.createAsync(folder, Resources.privateFolderMode);
+      await protector.protectAsync(folder);
+      const { mode } = await stat(folder);
+      return (mode & Resources.otherAccountsMode) === 0 ? null : Resources.formatDataFolderNotClosed(folder, Resources.formatRightsNotKept(mode & Resources.folderMode));
+    }
+    catch (error) {
+      return Resources.formatDataFolderNotClosed(folder, String(error));
+    }
+  }
+}

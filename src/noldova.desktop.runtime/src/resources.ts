@@ -750,6 +750,7 @@ export class Resources {
   public static readonly utf8ContinuationMask: number = 0xC0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly privateFolderMode: number = 0o700;
+  public static readonly otherAccountsMode: number = 0o077;
   public static readonly folderMode: number = 0o777;
   public static readonly temporaryNameLength: number = 6;
   public static readonly temporaryNameCharacters: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -2429,6 +2430,14 @@ export class Resources {
 
   public static formatDailyBackupCheckUnfinished(file: string, reason: string): string {
     return `The check of the daily backup ${file} ended without a result: ${reason}\n`;
+  }
+
+  public static formatRightsNotKept(mode: number): string {
+    return `its rights stayed ${mode.toString(8)}`;
+  }
+
+  public static formatDataFolderNotClosed(folder: string, reason: string): string {
+    return `The data folder ${folder} could not be made private to its user: ${reason}`;
   }
 
   public static formatMovedFolderName(root: string, timestamp: string): string {

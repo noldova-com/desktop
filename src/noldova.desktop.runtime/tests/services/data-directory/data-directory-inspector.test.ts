@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -107,6 +107,7 @@ export class DataDirectoryInspectorTests {
     const destination = await DataDirectoryInspector.moveAsideAsync(lock, DataDirectoryInspectorTests.MOMENT);
 
     Assert.areEqual(path.join(folder.path, "noldova-desktop-before-shell-20261001T123456Z"), destination);
+    Assert.areEqual(process.platform === "win32" ? 0o666 : 0o700, (await stat(destination ?? String.empty)).mode & 0o777);
     Assert.isTrue((await readdir(directory.root)).every(t => ["discovery", "ownership.sqlite", "ownership.sqlite-journal"].includes(t)));
     Assert.areEqual(["attachments", "runtime.lock", "runtime.lock.sqlite", "noldova-desktop.db"].sort().join(","), (await readdir(destination ?? String.empty)).sort().join(","));
     Assert.areEqual("old records", await readFile(path.join(destination ?? String.empty, "noldova-desktop.db"), "utf8"));

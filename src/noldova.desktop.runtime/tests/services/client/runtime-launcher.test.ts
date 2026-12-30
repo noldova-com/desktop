@@ -62,6 +62,7 @@ import {
   WorkInProgressException
 } from "@noldova/desktop.runtime";
 
+import { DataFolder } from "../../../src/services/data-directory/data-folder.js";
 import { BroadcastChannelFixture } from "../../fixtures/broadcast-channel.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
@@ -175,6 +176,28 @@ export class RuntimeLauncherTests {
     }
     finally {
       start.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async closesTheDataFolderToOtherAccountsBeforeItWritesInIt(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const { root, logsFolder } = launch.dataDirectory;
+    const seen: string[] = [];
+    const closing = mock.method(DataFolder, "closeAsync", (folder: string, platform: string) => {
+      seen.push(`${folder} ${platform} ${String(existsSync(logsFolder))}`);
+      return Promise.resolve(null);
+    });
+    const start = mock.method(launch.starter, "startAsync", () => Promise.reject(new Error("The process could not start.")));
+    try {
+      const launcher = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter);
+      await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), Error);
+
+      Assert.areEqual(`${root} ${process.platform} false`, seen.join());
+    }
+    finally {
+      start.mock.restore();
+      closing.mock.restore();
     }
   }
 

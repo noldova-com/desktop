@@ -46,6 +46,7 @@ import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { StartedRuntime } from "../../models/started-runtime.js";
 import { StartActivity } from "../../models/start-activity.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
+import { DataFolder } from "../data-directory/data-folder.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
@@ -469,6 +470,7 @@ export class RuntimeLauncher {
       ...Object.isNull(this.settings.settingsSource) ? [] : [Resources.settingsFromArgument, this.settings.settingsSource.root]
     ];
     const source = this.settings.platform === Resources.linuxPlatform ? AppImageSource.find(this.settings.environment, this.settings.executablePath) : null;
+    await DataFolder.closeAsync(directory.root, this.settings.platform, this.settings.environment);
     await FolderCreation.createAsync(directory.logsFolder);
     const startLog = path.join(directory.logsFolder, startLogName);
     const marker = startLog + Resources.waitingSuffix;

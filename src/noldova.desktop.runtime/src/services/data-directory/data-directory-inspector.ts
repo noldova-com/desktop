@@ -36,7 +36,7 @@ export class DataDirectoryInspector {
       return null;
 
     const destination = Resources.formatMovedFolderName(root, Resources.formatTimestamp(moment));
-    await mkdir(destination);
+    await mkdir(destination, { mode: Resources.privateFolderMode });
     for (const entry of inspection.entries) {
       const target = path.join(destination, entry);
       await FolderCreation.createAsync(path.dirname(target));
