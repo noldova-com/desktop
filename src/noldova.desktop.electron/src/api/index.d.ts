@@ -8394,6 +8394,38 @@ export interface INotificationHost {
    * ```
    */
   create(options: NotificationConstructorOptions): ISystemNotification;
+
+  /**
+   * Reads whether the operating system lets the app notify; left out where the app can't find out.
+   *
+   * @returns The status as macOS counts it, `UNAuthorizationStatus`: 1 when it is denied, which macOS also answers before it asked the person, and 2 when it is allowed.
+   * @throws {Error} When it can't be read.
+   * @example
+   * ```ts
+   * import type { INotificationHost } from "@noldova/desktop.electron";
+   *
+   * export async function isAllowedAsync(host: INotificationHost): Promise<boolean> {
+   *   return await host.readStatusAsync?.() === 2;
+   * }
+   * ```
+   */
+  readStatusAsync?(): Promise<number>;
+
+  /**
+   * Opens the app's page in the operating system's notification settings; left out where `readStatusAsync` is.
+   *
+   * @returns A promise that settles once the settings were asked to open.
+   * @throws {Error} When they didn't open.
+   * @example
+   * ```ts
+   * import type { INotificationHost } from "@noldova/desktop.electron";
+   *
+   * export async function openAsync(host: INotificationHost): Promise<void> {
+   *   await host.openSettingsAsync?.();
+   * }
+   * ```
+   */
+  openSettingsAsync?(): Promise<void>;
 }
 
 /**

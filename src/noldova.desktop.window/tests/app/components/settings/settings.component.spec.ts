@@ -1418,6 +1418,34 @@ describe("SettingsComponent", () => {
     expect([before, during, note()]).toEqual([undefined, "Said at noon.", undefined]);
   });
 
+  it.each([ThemeMode.Light, ThemeMode.Dark])("moves only the rows below Do not disturb when the line about blocked notifications comes and goes, %s", async mode => {
+    render(mode, "40rem");
+    await page.getByRole("treeitem", { name: "Notifications", exact: true }).click();
+    fixture.detectChanges();
+    const places = (selector: string): readonly (readonly number[])[] => [...element().querySelectorAll(selector)].map(t => {
+      const { left, top, width, height } = t.getBoundingClientRect();
+      return [left, top, width, height].map(u => Math.round(u * 10));
+    });
+    const fixed = "[data-setting='desktop.doNotDisturb'] .nol-setting-row-heading, [data-setting='desktop.doNotDisturb'] input, .nol-tree-label, h1, h2, h3";
+    const below = (): number => DomFixture.one(element(), "[data-setting='desktop.mutedModules']").getBoundingClientRect().top;
+    const note = (): Element | null => element().querySelector("[data-setting='desktop.doNotDisturb'] .nol-setting-row-note");
+    const [still, start] = [places(fixed), below()];
+
+    bridge.changeNotificationsBlocked(true);
+    fixture.detectChanges();
+    const [during, moved, line] = [places(fixed), below(), note()];
+    const text = line?.textContent?.replaceAll(/\s+/gu, " ").trim();
+    const height = line?.getBoundingClientRect().height ?? 0;
+    bridge.changeNotificationsBlocked(false);
+    fixture.detectChanges();
+
+    expect(text).toBe("macOS blocks notifications from this app. Open System Settings");
+    expect([during, places(fixed)]).toEqual([still, still]);
+    expect(moved - start).toBeGreaterThanOrEqual(height);
+    expect(height).toBeGreaterThan(0);
+    expect([below(), note()]).toEqual([start, null]);
+  });
+
   it("notes on the tray icon's row while the main process shows no tray icons, drops the note once it does, and ignores a report that is not a yes or no", async () => {
     bridge.trayAvailable = Promise.resolve(false);
     settings.definitions.set([...SettingsFixture.all, SettingsFixture.trayIcon]);

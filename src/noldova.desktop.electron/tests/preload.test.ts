@@ -43,7 +43,7 @@ export class PreloadTests {
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
-      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
@@ -321,6 +321,8 @@ export class PreloadTests {
       PreloadTests.invoke(api["edit"], "Copy"),
       PreloadTests.invoke(api["answerQuit"], "wait"),
       PreloadTests.invoke(api["readTrayAvailable"]),
+      PreloadTests.invoke(api["readNotificationsBlocked"]),
+      PreloadTests.invoke(api["openNotificationSettings"]),
       PreloadTests.invoke(api["readFullScreen"]),
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["readInFront"]),
@@ -389,6 +391,8 @@ export class PreloadTests {
       ["desktop:edit", "Copy"],
       ["desktop:quitAnswer", "wait"],
       ["desktop:readTrayAvailable"],
+      ["desktop:readNotificationsBlocked"],
+      ["desktop:openNotificationSettings"],
       ["desktop:readFullScreen"],
       ["desktop:readMaximized"],
       ["desktop:readInFront"],
@@ -489,6 +493,7 @@ export class PreloadTests {
   @TestData("onUpdateFailure", "desktop:updateFailure", 1)
   @TestData("onUpdate", "desktop:updateState", 1)
   @TestData("onTrayAvailable", "desktop:trayAvailable", 1)
+  @TestData("onNotificationsBlocked", "desktop:notificationsBlocked", 1)
   @TestData("onFullScreen", "desktop:fullScreen", 1)
   @TestData("onMaximized", "desktop:maximized", 1)
   @TestData("onInFront", "desktop:inFront", 1)

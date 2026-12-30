@@ -347,6 +347,7 @@ export class Resources {
   public static readonly settingArgument: string = "setting";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
   public static readonly openBackupsFolderCommand: string = "desktop.openBackupsFolder";
+  public static readonly openNotificationSettingsCommand: string = "desktop.openNotificationSettings";
   public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
   public static readonly moduleArgument: string = "module";
   public static readonly backupMadeAtArgument: string = "backupMadeAt";
@@ -437,6 +438,7 @@ export class Resources {
   public static readonly emptyOptionValue: string = "None";
   public static readonly noLanguagesNote: string = "No spelling languages are offered on this device.";
   public static readonly macSpellingNote: string = "On macOS the system chooses the spelling languages.";
+  public static readonly notificationsBlockedNote: string = "macOS blocks notifications from this app.";
   public static readonly noTrayHostNote: string =
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
@@ -1359,6 +1361,7 @@ export class Resources {
   public static readonly copyPathLabel: string = "Copy path";
   public static readonly openLogFolderLabel: string = "Open log folder";
   public static readonly openBackupsFolderLabel: string = "Open backups folder";
+  public static readonly openNotificationSettingsTitle: string = "Open System Settings";
   public static readonly logFolderNotOpenedTitle: string = "The log folder didn't open";
   public static readonly backupsFolderNotOpenedTitle: string = "The backups folder didn't open";
   public static readonly selectionCopyRefused: string = "The selection was not copied: the main process refused it, and its log says why.";

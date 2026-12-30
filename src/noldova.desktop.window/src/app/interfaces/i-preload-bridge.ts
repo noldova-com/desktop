@@ -78,6 +78,9 @@ export interface IPreloadBridge {
   answerQuit(choice: string): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;
   onTrayAvailable(listener: (isAvailable: unknown) => void): () => void;
+  readNotificationsBlocked(): Promise<unknown>;
+  onNotificationsBlocked(listener: (isBlocked: unknown) => void): () => void;
+  openNotificationSettings(): Promise<boolean>;
   readFullScreen(): Promise<unknown>;
   onFullScreen(listener: (isFullScreen: unknown) => void): () => void;
   readMaximized(): Promise<unknown>;

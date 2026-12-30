@@ -900,6 +900,7 @@ export class PackageSmokeTests {
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),
       Resources.formatOutputLine(Resources.smokeFingersHeard),
+      Resources.formatOutputLine(Resources.smokeNotificationsRead),
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentLink, "1.2.3", result.data),
       Resources.formatSmokeScreenCaptured(screenshot),
       Resources.smokeMainQuit,
@@ -924,6 +925,21 @@ export class PackageSmokeTests {
     Assert.areEqual(1, result.exitCode, result.output);
     Assert.isTrue(result.output.includes(Resources.formatSmokeFingersNotHeard(line)), result.output);
     Assert.isFalse(result.output.includes(Resources.smokeFingersHeard));
+  }
+
+  @TestMethod
+  public async refusesAMacOsAppThatCannotReadWhetherItsNotificationsAreBlockedAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    const line = "The app can't read whether the system blocks its notifications, so Settings says nothing about it: Error: no such file";
+    runner.dataLog = `first\n${line}\nlast\n`;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner);
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatSmokeNotificationsNotRead(line)), result.output);
+    Assert.isFalse(result.output.includes(Resources.smokeNotificationsRead));
   }
 
   @TestMethod
