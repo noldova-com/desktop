@@ -698,6 +698,7 @@ export class RuntimeHost implements IIdleParticipant {
     const diagnostics = this.log.diagnostics;
     const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
       new ClientSettings(), diagnostics.write.bind(diagnostics));
+    terminalHost.notify = this.notifications.post.bind(this.notifications);
     const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
       ProcessClock.create(process.platform), terminalHost);
     this.processes = processes;

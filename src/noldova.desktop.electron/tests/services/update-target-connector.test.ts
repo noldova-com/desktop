@@ -94,6 +94,25 @@ export class UpdateTargetConnectorTests {
   }
 
   @TestMethod
+  public startsForThisInstallationsSeparateHostWithoutTakingTheOtherCopiesTerminals(): Promise<void> {
+    return this.runAsync(async root => {
+      await UpdateTargetConnectorTests.publishHostAsync(root, "/opt/Other.AppImage");
+      const directory = new DataDirectory(root);
+      const separate = join(directory.discoveryFolder, "0123456789abcdef.json");
+      await writeFile(separate, UpdateTargetConnectorTests.formatDiscovery(4545, UpdateTargetConnectorTests.PROGRAM));
+      const connection = new FakeRuntimeConnection();
+      this.launcher = new FakeRuntimeLauncher(connection);
+      this.launcher.onAttach = () => writeFileSync(directory.discoveryFile, UpdateTargetConnectorTests.formatDiscovery(4242, UpdateTargetConnectorTests.PROGRAM));
+
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
+
+      Assert.areEqual(connection, target?.connection);
+      Assert.areEqual(true, this.launcher.options[0]?.start);
+      Assert.areEqual(false, this.launcher.options[0]?.takeOver);
+    });
+  }
+
+  @TestMethod
   public skipsADirectoryWhoseTerminalHostHasEnded(): Promise<void> {
     return this.runAsync(async root => {
       await UpdateTargetConnectorTests.publishHostAsync(root, UpdateTargetConnectorTests.PROGRAM);

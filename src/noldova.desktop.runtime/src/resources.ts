@@ -114,6 +114,10 @@ export class Resources {
   public static readonly stampSeparator: string = ";";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";
+  public static readonly terminalInstanceArgument: string = "--instance";
+  public static readonly terminalInstancePattern: RegExp = /^[a-f0-9]{16}$/u;
+  public static readonly otherTerminalsTitle: string = "Terminals are still running in another copy of this app";
+  public static readonly otherTerminalsText: string = "To use them, open the app from its old folder. New terminals open here.";
   public static readonly terminalHostFileName: string = "terminal-host.json";
   public static readonly terminalHostSocketName: string = "terminal-host.sock";
   public static readonly terminalHostFolderName: string = "terminal-host";
@@ -1485,7 +1489,7 @@ export class Resources {
   public static readonly launchShellUnavailable: string = "Starting a program on Linux requires executable Bash at /bin/bash. Install Bash or restore its execute permissions.";
   public static readonly launchDescriptorsUnavailable: string = "Starting a program on Linux requires access to /proc/self/fd. Ensure procfs is mounted at /proc and this process can read and traverse its descriptor directory.";
   public static readonly dataDirectoryRequired: string = "The --data-dir argument is required.";
-  public static readonly terminalHostUsage: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>]";
+  public static readonly terminalHostUsage: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--instance <id>]";
   public static readonly usage: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
   public static readonly recentCommandsMigration: string = "recent-commands";
   public static readonly createRecentCommandsStatement: string =

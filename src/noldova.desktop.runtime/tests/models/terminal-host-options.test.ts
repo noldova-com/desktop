@@ -31,6 +31,18 @@ export class TerminalHostOptionsTests {
   }
 
   @TestMethod
+  public keepsTheSeparateHostsFilesApartAndItsSocketShort(): void {
+    const primary = TerminalHostOptions.parse(["--data-dir", TerminalHostOptionsTests.ROOT]);
+    const other = TerminalHostOptions.parse([...primary.toArguments(), "--instance", "0123456789abcdef"]);
+    const parsed = TerminalHostOptions.parse(other.toArguments());
+    Assert.isTrue(parsed.socket !== primary.socket && parsed.socket.length <= primary.socket.length);
+    Assert.isTrue(parsed.discoveryFile !== primary.discoveryFile);
+    Assert.isTrue(parsed.libraryFolder !== primary.libraryFolder);
+    Assert.areEqual(other.discoveryFile, parsed.discoveryFile);
+  }
+
+  @TestMethod
+  @TestData("--instance,../folder", "The argument --instance ../folder is not valid. (Parameter 'arguments')")
   @TestData("--data-dir", "The argument --data-dir needs a value. (Parameter 'arguments')")
   @TestData("--idle-grace,5", "The --data-dir argument is required. (Parameter 'arguments')")
   @TestData("--idle-grace,soon,--data-dir,/data", "The argument --idle-grace soon is not valid. (Parameter 'arguments')")

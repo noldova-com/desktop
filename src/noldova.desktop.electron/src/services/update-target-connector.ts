@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { ShellEvents, StopPolicy } from "@noldova/desktop.protocol";
@@ -100,10 +102,13 @@ export class UpdateTargetConnector {
   }
 
   private async holdsTerminalsAsync(dataDirectory: DataDirectory): Promise<boolean> {
-    const host = await DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile);
-    if (Object.isNull(host) || !this.isInstalled(host))
-      return false;
-    return (await this.presence.stampAsync([[host.processId, Resources.terminalHostRole]])).length > 0;
+    const separate = path.join(dataDirectory.discoveryFolder, path.basename(this.installationFolder) + path.extname(dataDirectory.terminalHostFile));
+    for (const file of [separate, dataDirectory.terminalHostFile]) {
+      const host = await DiscoveryReader.readFileAsync(file);
+      if (!Object.isNull(host) && this.isInstalled(host) && (await this.presence.stampAsync([[host.processId, Resources.terminalHostRole]])).length > 0)
+        return true;
+    }
+    return false;
   }
 
   private async attachAsync(dataDirectory: DataDirectory, listener: IRuntimeClientListener, starts: boolean): Promise<IRuntimeConnection | null> {
