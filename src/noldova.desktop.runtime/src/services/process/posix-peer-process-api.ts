@@ -14,6 +14,7 @@ import "@noldova/context.core";
 
 import { AddonIncompleteException } from "../../exceptions/addon-incomplete.exception.js";
 import { RuntimeException } from "../../exceptions/runtime.exception.js";
+import type { IPeerIdApi } from "../../interfaces/i-peer-id-api.js";
 import type { IPeerProcessApi } from "../../interfaces/i-peer-process-api.js";
 import type { IPeerUserApi } from "../../interfaces/i-peer-user-api.js";
 import type { IPosixProcessAddon } from "../../interfaces/i-posix-process-addon.js";
@@ -22,7 +23,7 @@ import { Resources } from "../../resources.js";
 import { NativeAddon } from "../native/native-addon.js";
 import { LinuxProcessStart } from "./linux-process-start.js";
 
-export class PosixPeerProcessApi implements IPeerProcessApi, IPeerUserApi {
+export class PosixPeerProcessApi implements IPeerIdApi, IPeerProcessApi, IPeerUserApi {
   private readonly addon: NativeAddon<IPosixProcessAddon>;
   private readonly platform: string;
   private readonly processFolder: string;
@@ -75,6 +76,10 @@ export class PosixPeerProcessApi implements IPeerProcessApi, IPeerUserApi {
 
   public isSameUserAsync(socket: Socket): Promise<boolean> {
     return Promise.try(() => this.isSameUser(socket));
+  }
+
+  public readProcessId(socket: Socket): number | null {
+    return this.platform === Resources.linuxPlatform ? this.findProcessId(socket) : this.readToken(socket)?.[0] ?? null;
   }
 
   public readSender(socket: Socket): string | null {

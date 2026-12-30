@@ -14976,9 +14976,11 @@ export declare class RuntimeLauncher {
 
   /**
    * Waits up to the stop timeout for the data directory's runtime to give up the directory, such as after it was asked to stop, and ends it and the processes it
-   * started when it still holds the directory. The runtime is the process the discovery names before the wait: one that started no later than the discovery was
-   * written and runs the discovery's executable; only that process is ended, so a runtime another client starts during the wait is left running. Nothing is
-   * ended when the discovery is missing or unreadable, or names this process.
+   * started when it still holds the directory. The runtime is the process this launcher was last connected to, confirmed by the system while the connection was
+   * open: the same person's, running the launch settings' executable. It is ended only while that process still runs, the ownership file is the same and the
+   * discovery, when there is one, still carries the token of that connection; otherwise nothing is ended and the launcher's log says why. A launcher that never
+   * connected ends the process the discovery names before the wait: one that started no later than the discovery was written and runs the discovery's executable,
+   * and nothing when the discovery is missing or unreadable, or names this process. A runtime another client starts during the wait is left running.
    *
    * @param signal Ends the wait without ending anything.
    * @returns A promise of whether a runtime was ended.
