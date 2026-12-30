@@ -128,7 +128,7 @@ describe("DockingGuidesComponent", () => {
     expect(label?.style.top).toBe("200px");
   });
 
-  it("stands in the layer above a native view while a tab is dragged, takes the drop on a guide there, and comes back to its place", () => {
+  it("stands in the layer above a native view while a tab is dragged, stays there for a drag that begins before a render, takes the drop on a guide there, and comes back to its place", () => {
     const frame = document.createElement("iframe");
     document.body.append(frame);
     const page = frame.contentDocument;
@@ -149,8 +149,9 @@ describe("DockingGuidesComponent", () => {
     start(LayoutFixture.files);
     moveOver(".group[data-drop-group=\"0\"]");
     const shown = [guides.ownerDocument === page, guides.style.inset, guides.style.width, guides.style.height];
-    bridge.cover({ x: 0, y: 0, width: 200, height: 100 });
-    fixture.detectChanges();
+    start(LayoutFixture.files);
+    moveOver(".group[data-drop-group=\"0\"]");
+    const isHeld = guides.ownerDocument === page;
     const chosen = guides.querySelector(".nol-docking-side[data-drop-side=\"Right\"]");
     inLayer = chosen;
     moveOver(".group[data-drop-group=\"0\"]");
@@ -163,6 +164,7 @@ describe("DockingGuidesComponent", () => {
     frame.remove();
 
     expect([before, show.mock.calls.length, show.mock.calls[0]?.[1]]).toEqual([0, 1, false]);
+    expect(isHeld).toBe(true);
     expect(shown).toEqual([true, `${box.top}px auto auto ${box.left}px`, `${box.width}px`, `${box.height}px`]);
     expect([isChosen, isStillChosen]).toEqual([true, false]);
     expect([guides.parentElement, guides.nextSibling, guides.getAttribute("style") ?? "", close.mock.calls.length]).toEqual([home, next, "", 1]);
