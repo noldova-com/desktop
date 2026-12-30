@@ -419,7 +419,14 @@ export declare enum SettingCondition {
    * The app names a browser module in its root `package.json`'s
    * `desktop.product.browserModule`, so it is a web browser itself.
    */
-  BrowserModule = "BrowserModule"
+  BrowserModule = "BrowserModule",
+  /**
+   * The app names the setting in its root `package.json`'s
+   * `desktop.settingDefaults`, such as an app that wants a module's new
+   * feature. Only a whole setting may have it; the build refuses it on an
+   * option.
+   */
+  SettingDefault = "SettingDefault"
 }
 
 /**

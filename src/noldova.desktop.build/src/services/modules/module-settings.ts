@@ -91,14 +91,14 @@ export class ModuleSettings {
     if (!Resources.settingTextFields.every(t => ModuleSettings.isText(record.get(t))))
       throw fail(Resources.settingTextsBlank);
     const accepts = ModuleSettings.readType(record.get(Resources.typeField), fail, commands);
-    if (!accepts(record.get(Resources.defaultField), Resources.settingConditions))
+    if (!accepts(record.get(Resources.defaultField), Resources.settingOptionConditions))
       throw fail(Resources.settingDefaultInvalid);
     if (!accepts(record.get(Resources.defaultField), []))
       throw fail(Resources.settingDefaultConditional);
     const locality = record.get(Resources.localityField);
     if (!Object.isString(locality) || !Resources.settingLocalities.includes(locality))
       throw fail(Resources.settingLocalityInvalid);
-    if (!ModuleSettings.isCondition(record))
+    if (!ModuleSettings.isCondition(record, Resources.settingConditions))
       throw fail(Resources.settingShownWithInvalid);
     const scopes = record.get(Resources.scopesField);
     const isScope = (scope: unknown): boolean => Object.isString(scope) &&
@@ -175,8 +175,10 @@ export class ModuleSettings {
     for (const record of records) {
       if (Object.isNull(record) || !ModuleSettings.isOption(record))
         throw fail(Resources.settingChoiceInvalid);
-      if (!ModuleSettings.isCondition(record))
-        throw fail(Resources.settingShownWithInvalid);
+      if (record.get(Resources.shownWithField) === Resources.settingDefaultCondition)
+        throw fail(Resources.settingOptionDefaultConditionInvalid);
+      if (!ModuleSettings.isCondition(record, Resources.settingOptionConditions))
+        throw fail(Resources.settingOptionShownWithInvalid);
       conditions.set(record.get(Resources.valueField), record.get(Resources.shownWithField) ?? null);
     }
     if (conditions.size === 0 || conditions.size !== records.length)
@@ -193,8 +195,8 @@ export class ModuleSettings {
       && (value === String.empty || ModuleSettings.isText(value)) && ModuleSettings.isText(record.get(Resources.titleField));
   }
 
-  private static isCondition(record: ReadonlyMap<string, unknown>): boolean {
-    return !record.has(Resources.shownWithField) || Resources.settingConditions.some(t => t === record.get(Resources.shownWithField));
+  private static isCondition(record: ReadonlyMap<string, unknown>, conditions: readonly string[]): boolean {
+    return !record.has(Resources.shownWithField) || conditions.some(t => t === record.get(Resources.shownWithField));
   }
 
   private static readNumber(

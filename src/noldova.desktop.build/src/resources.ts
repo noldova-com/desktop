@@ -1212,11 +1212,13 @@ export class Resources {
   public static readonly permissionsModuleCondition: string = "PermissionsModule";
   public static readonly noBrowserModuleCondition: string = "NoBrowserModule";
   public static readonly browserModuleCondition: string = "BrowserModule";
-  public static readonly settingConditions: readonly string[] = [
+  public static readonly settingDefaultCondition: string = "SettingDefault";
+  public static readonly settingOptionConditions: readonly string[] = [
     Resources.permissionsModuleCondition,
     Resources.noBrowserModuleCondition,
     Resources.browserModuleCondition
   ];
+  public static readonly settingConditions: readonly string[] = [...Resources.settingOptionConditions, Resources.settingDefaultCondition];
   public static readonly settingMatchFields: readonly string[] = [Resources.settingField, Resources.valueField];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
@@ -1243,6 +1245,10 @@ export class Resources {
     `must have a default other than an option with ${Resources.shownWithField}, which not every app shows`;
   public static readonly settingLocalityInvalid: string = `must have the locality ${Resources.settingLocalities.join(" or ")}`;
   public static readonly settingShownWithInvalid: string = `must have no ${Resources.shownWithField} or ${Resources.settingConditions.join(" or ")}`;
+  public static readonly settingOptionShownWithInvalid: string =
+    `must have on each option no ${Resources.shownWithField} or ${Resources.settingOptionConditions.join(" or ")}`;
+  public static readonly settingOptionDefaultConditionInvalid: string =
+    `must have no option with ${Resources.shownWithField} ${Resources.settingDefaultCondition}, since an app names a whole setting in its desktop.settingDefaults, not an option`;
   public static readonly settingShownWhileInvalid: string =
     `must have no ${Resources.shownWhileField}, or one with exactly ${Resources.settingMatchFields.join(" and ")}, which names an option of another choice in this file that has no ${Resources.shownWhileField} itself`;
   public static readonly settingScopesInvalid: string =

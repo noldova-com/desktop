@@ -589,15 +589,18 @@ A module adds settings only through `settings.json`, whose field `settings` list
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
 | `page`, `group` | Where Settings shows it; General takes a module's settings after Noldova Desktop's own, while Keyboard shortcuts and About take none. |
 
-A setting may also have `shownWith`, what the app must be for the setting to show: `"PermissionsModule"`, the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, or `"NoBrowserModule"`, the app names no `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says, so it isn't a web browser itself, or `"BrowserModule"`, the app names one, so it is.
+A setting may also have `shownWith`, what the app must be for the setting to show: `"PermissionsModule"`, the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, or `"NoBrowserModule"`, the app names no `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says, so it isn't a web browser itself, or `"BrowserModule"`, the app names one, so it is, or `"SettingDefault"`, the app names the setting in its `desktop.settingDefaults`, below.
 
 - In an app that isn't what a setting's `shownWith` asks for, the setting is hidden from the person, such as a switch for tools whose every call that app denies, or a choice between the app's browser and the person's in an app that is a browser.
   The runtime decides it from the app's product file, so the setting never shows for a moment while the window starts.
   Settings, its search and the window's search leave it out, and a page left without settings doesn't show.
   Only the person misses it: the setting keeps its value and its default, and the module's parts read it, write it, hear its changes and give it options, checks and notes as for any other.
+- With `"SettingDefault"`, a module that several apps use can bring a new feature that only some of them want: the setting is off by its own default and hidden, and an app that wants the feature names it in `desktop.settingDefaults`, such as `{ "notes.outline": true }`.
+  There the setting shows, with the app's default; the other apps change nothing when they take the module's new version.
 - One option of a `Choice` may have `shownWith` too, such as "Close the window" for an app that is a web browser itself, while the setting shows in every app.
   In an app that isn't what the option asks for, Settings doesn't offer it, and while it is the stored value, Settings shows the setting's default as chosen.
   The stored value stays, and the module's parts read it as it is, so a part decides what it means there, such as its default.
+  It can't have `"SettingDefault"`, which the build refuses there, since an app names a whole setting, not an option.
   The build refuses such an option as the setting's `default`; an app that shows it may name it in `desktop.settingDefaults`.
 - A setting may also have `shownWhile`, the option of another setting it shows with, such as `{ "setting": "notes.start", "value": "Chosen" }` for a field that means something only with that option.
   It names a `Choice` with `options` in the same file, which has no `shownWhile` itself, and one of its options; the build refuses any other.

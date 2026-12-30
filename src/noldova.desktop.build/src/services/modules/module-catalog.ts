@@ -225,7 +225,7 @@ export class ModuleCatalog {
       const owner = declarations.find(t => t.declaresSetting(name));
       if (Object.isUndefined(owner))
         throw new BuildException(Resources.formatCatalogSettingDefaultUnknown(name));
-      if (!owner.acceptsSetting(name, value, Resources.settingConditions))
+      if (!owner.acceptsSetting(name, value, Resources.settingOptionConditions))
         throw new BuildException(Resources.formatCatalogSettingDefaultRefused(name, owner.settingsFile));
       if (!owner.acceptsSetting(name, value, met))
         throw new BuildException(Resources.formatCatalogSettingDefaultHidden(name, owner.settingsFile));
