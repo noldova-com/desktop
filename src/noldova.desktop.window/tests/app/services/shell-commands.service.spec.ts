@@ -45,6 +45,7 @@ import { TabFocusService } from "../../../src/app/services/tab-focus.service";
 import { TabStripService } from "../../../src/app/services/tab-strip.service";
 import { ToolbarService } from "../../../src/app/services/toolbar.service";
 import { UndoService } from "../../../src/app/services/undo.service";
+import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
 import { UpdateService } from "../../../src/app/services/update.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
@@ -172,7 +173,7 @@ describe("ShellCommandsService", () => {
 
   it("says of each command that runs only with arguments that it needs them, so Keyboard shortcuts leaves it out", () => {
     expect(service.commands.filter(t => t.needsArguments).map(t => t.name)).toEqual([
-      "desktop.moveTabToGroup", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
+      "desktop.moveTabToGroup", "desktop.addTabToGroup", "desktop.removeTabFromGroup", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
       "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
       "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.openPictureInPicture", "desktop.replacePageWord", "desktop.addPageWord", "desktop.inspectPage", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
       "desktop.restoreDatabase", "desktop.showInDialog",
@@ -185,7 +186,7 @@ describe("ShellCommandsService", () => {
     expect(service.commands.map(t => t.name)).toEqual([
       "desktop.closeTab", "desktop.keepTab", "desktop.renameTab", "desktop.closeOtherTabs", "desktop.closeTabsToTheRight", "desktop.closeAllTabs", "desktop.moveTabLeft", "desktop.moveTabRight",
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
-      "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
+      "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.addTabToGroup", "desktop.removeTabFromGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
       "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.copyAsMarkdown", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
       "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
@@ -519,6 +520,27 @@ describe("ShellCommandsService", () => {
     expect(bridge.copied).toEqual(["total 8"]);
     expect(bridge.edits).toEqual([]);
     expect(bridge.errorsLogged).toEqual([]);
+  });
+
+  it("copies text selected in the layer above the page there, and as Markdown through the window's clipboard channel", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const layer = frame.contentDocument;
+    if (layer === null)
+      throw new Error("The frame has no document.");
+    layer.body.innerHTML = "<div class=\"nol-markdown-blocks\"><p>Weekly <strong>plan</strong></p></div>";
+    const copy = vi.spyOn(layer, "execCommand").mockReturnValue(true);
+    TestBed.inject(WindowDocumentsService).add(layer);
+    layer.getSelection()?.selectAllChildren(layer.body);
+    await vi.waitFor(() => expect(enabled("desktop.copy")).toBe(true));
+
+    await runAsync("desktop.copy");
+    await runAsync("desktop.copyAsMarkdown");
+    layer.getSelection()?.removeAllRanges();
+    await vi.waitFor(() => expect(enabled("desktop.copy")).toBe(false));
+    frame.remove();
+
+    expect([copy.mock.calls, bridge.edits, bridge.copied]).toEqual([[["copy"]], [], ["Weekly **plan**"]]);
   });
 
   it("copies text selected on the page as the system does, and as Markdown through the window's clipboard channel, and nothing without a selection", async () => {

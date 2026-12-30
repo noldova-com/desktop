@@ -21,6 +21,7 @@ import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { EditTargetService } from "../../../../src/app/services/edit-target.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
+import { WindowDocumentsService } from "../../../../src/app/services/window-documents.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 
@@ -144,6 +145,33 @@ describe("SelectionMenuComponent", () => {
     expect(known.every(t => JSON.stringify(t) === "{\"length\":10}")).toBe(true);
     expect(pressed).toEqual([{ length: 10, text: "beta gamma", markdown: "beta gamma" }]);
     expect([getSelection()?.toString(), menu()]).toEqual(["beta gamma", null]);
+  });
+
+  it("opens on text selected in the layer above the page too, by pointer and by key", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const layer = frame.contentDocument;
+    if (layer === null)
+      throw new Error("The frame has no document.");
+    layer.body.innerHTML = "<div tabindex=\"0\"><p style=\"margin: 0; font: 16px/24px monospace;\">alpha beta</p></div>";
+    TestBed.inject(WindowDocumentsService).add(layer);
+    const [host] = layer.getElementsByTagName("div");
+    const [text] = layer.getElementsByTagName("p");
+    layer.getSelection()?.selectAllChildren(text ?? layer.body);
+    const box = text?.getBoundingClientRect() ?? new DOMRect();
+
+    text?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: box.left + 8, clientY: box.top + 12, button: 2 }));
+    await settledAsync();
+    const byPointer = commands();
+    press("notes.quote");
+    await settledAsync();
+    host?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "F10", shiftKey: true }));
+    await settledAsync();
+    const byKey = commands();
+    frame.remove();
+
+    expect([byPointer, byKey]).toEqual([["desktop.copy", "desktop.copyAsMarkdown", "notes.quote", "notes.more"], ["desktop.copy", "desktop.copyAsMarkdown", "notes.quote", "notes.more"]]);
+    expect(pressed).toEqual([{ length: 10, text: "alpha beta", markdown: "alpha beta" }]);
   });
 
   it("stays open on a selection over several paragraphs of a block without a box of its own, as a message's text is", async () => {

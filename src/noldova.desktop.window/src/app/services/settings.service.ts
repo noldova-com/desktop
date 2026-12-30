@@ -158,6 +158,7 @@ export class SettingsService {
     const type = options.length === 0 ? definition.type : SettingType.choice(options.map(t => new SettingOption(t.value, KeyText.format(t.title, platform),
       t.shownWith, t.isHidden)));
     return new SettingDefinition(definition.name, KeyText.format(definition.title, platform), KeyText.format(definition.description, platform), type, definition.defaultValue,
-      definition.locality, definition.scopes, definition.page, definition.group, definition.shownWith, definition.shownWhile);
+      definition.locality, definition.scopes, definition.page, definition.group, definition.shownWith, definition.shownWhile,
+      definition.platforms);
   }
 }

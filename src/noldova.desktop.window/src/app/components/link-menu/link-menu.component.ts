@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { ContextMenuTriggerDirective } from "@noldova/ui.components.angular";
 import type { JsonObject } from "@noldova/context.json";
 
+import { DomType } from "../../models/dom-type.js";
 import { LinkService } from "../../services/link.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { Resources } from "../../../resources.js";
@@ -42,8 +43,8 @@ export class LinkMenuComponent {
   }
 
   private static elementOf(target: EventTarget | null): HTMLElement | null {
-    let element = target instanceof Element ? target : null;
-    while (!Object.isNull(element) && !(element instanceof HTMLElement))
+    let element = DomType.is(target, Element) ? target : null;
+    while (!Object.isNull(element) && !(DomType.is(element, HTMLElement)))
       element = element.parentElement;
     return element;
   }

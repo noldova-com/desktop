@@ -12,7 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellEvents, ShellMethods, type WebViewAction, WindowClosed, WindowKeyList
 } from "@noldova/desktop.protocol";
@@ -20,6 +20,7 @@ import {
   AppImageSource,
   DataDirectory,
   DataDirectoryLocator,
+  DataFolder,
   DeviceFolder,
   DiagnosticRedactor,
   Installation,
@@ -83,6 +84,7 @@ import { LauncherEntries } from "./launcher-entries.js";
 import { KeptMainProcessLog } from "./kept-main-process-log.js";
 import { KeptTexts } from "./kept-texts.js";
 import { LayoutKeeper } from "./layout-keeper.js";
+import { DeveloperToolsPlaceStore } from "./developer-tools-place-store.js";
 import { LocalWindowStateStore } from "./local-window-state-store.js";
 import { MainProcessLog } from "./main-process-log.js";
 import { MainProcessRecovery } from "./main-process-recovery.js";
@@ -171,9 +173,9 @@ export class MainProcess {
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
     this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.writeKept(t)),
-      t => log.writeKept(t), options.timeline.isOn);
+      () => this.webViews.host, t => log.writeKept(t), options.timeline.isOn, options.fixedSettings);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, options.theme, t => log.write(t));
-    this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
+    this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.notification, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost = new MainProcessUpdateHost(process.processId, installation, () => this.updates, () => this.saveForUpdateAsync(), () => this.exitNow());
     this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
     this.runtime = new RuntimeCaller(() => this.startup.connection);
@@ -243,7 +245,9 @@ export class MainProcess {
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
       this.services.engineFolder, this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection), this.services.fileDialogs,
       new KeyringNotice(process.platform, this.services.protectedStorage, this.deviceState, electron.app.commandLine, process.programs, process.env),
-      createWindowState(Resources.developerToolsPlace), (windowId, stroke) => this.surface.findCommand(windowId, stroke), t => this.controls.focusWindow(t));
+      new DeveloperToolsPlaceStore(
+        options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.formatWindowStateFile(Resources.developerToolsPlace), settings.isElevated)),
+        t => log.write(t)), (windowId, stroke) => this.surface.findCommand(windowId, stroke), t => this.controls.focusWindow(t));
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t), () => this.openAbout(),
       () => this.webViews.host.closeFocusedPopUp());
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
@@ -323,7 +327,8 @@ export class MainProcess {
     isManyWindows: boolean = false,
     offersAgentControl: boolean = true,
     isTrayIconOnByDefault: boolean = process.platform !== Resources.macPlatform,
-    offersWindowOpacity: boolean = false): Promise<void> {
+    offersWindowOpacity: boolean = false,
+    fixedSettings: JsonObject = {}): Promise<void> {
     const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
@@ -350,6 +355,7 @@ export class MainProcess {
       join(moduleDirectory, ...Resources.repositoryRootSegments),
       MainProcess.readFolderArgument(process, argv, Resources.dataDirectoryArgument));
     const dataDirectory = isElevated ? new DataDirectory(Resources.formatElevatedFolder(personal.root)) : personal;
+    DataFolder.close(dataDirectory.root, process.platform);
     const userData = MainProcess.readFolderArgument(process, argv, Resources.userDataArgument);
     const profile = isElevated && !Object.isUndefined(userData)
       ? Resources.formatElevatedFolder(userData)
@@ -453,6 +459,7 @@ export class MainProcess {
       tray,
       offersAgentControl,
       isTrayIconOnByDefault,
+      fixedSettings,
       readDeviceAsync,
       createDeviceFile,
       createPathCommand,

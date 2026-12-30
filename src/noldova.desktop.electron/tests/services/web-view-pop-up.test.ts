@@ -80,7 +80,7 @@ class PopUpHarness {
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
       new WebViewSiteUse(true, t => this.uses.push(t), this.sound), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
-      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, log), this.offersLocal);
+      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, waitAsync, () => 0, log), this.offersLocal);
     return this.popUp;
   }
 
@@ -606,13 +606,15 @@ export class WebViewPopUpTests {
 
     crashed.contents.emit("render-process-gone", {}, { reason: "crashed" });
     detached.contents.debugger.lose();
+    Assert.areEqual("0,0", [crashed.window.closes, detached.window.closes].join(","));
+    Assert.areEqual("1,1", [crashed.closings, detached.closings].join(","));
     destroyed.contents.emit("destroyed");
     destroyed.popUp?.close();
     crashed.popUp?.close();
     const afterClose = await crashed.popUp?.judgeRequestAsync(PopUpHarness.page("https://example.com/"));
     const answerAfterClose = await crashed.popUp?.judgeResponseAsync(PopUpHarness.page("https://example.com/"));
     crashed.contents.debugger.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe" }, waitingForDebugger: true });
-    await Promise.resolve();
+    await setImmediate();
 
     Assert.areEqual("1,1,1", [crashed.closings, detached.closings, destroyed.closings].join(","));
     Assert.areEqual("1,1,1", [crashed.window.closes, detached.window.closes, destroyed.window.closes].join(","));

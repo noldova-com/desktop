@@ -64,23 +64,36 @@ export class RootManifest {
   }
 
   public static async readSettingDefaultsAsync(root: string): Promise<ReadonlyMap<string, JsonValue>> {
-    let manifest: JsonReader;
-    try {
-      manifest = JsonReader.parse(await readFile(path.join(root, Resources.packageManifestFileName), Resources.textEncoding));
-    }
-    catch (error) {
-      throw new BuildException(Resources.rootSettingDefaultsInvalid, new ExceptionOptions(error));
-    }
-    return RootManifest.readSettingDefaults(manifest);
+    return RootManifest.readSettingDefaults(await RootManifest.readFileAsync(root, Resources.rootSettingDefaultsInvalid));
+  }
+
+  public static async readFixedSettingsAsync(root: string): Promise<ReadonlyMap<string, JsonValue>> {
+    return RootManifest.readFixedSettings(await RootManifest.readFileAsync(root, Resources.rootFixedSettingsInvalid));
+  }
+
+  public static async readShownSettingsAsync(root: string): Promise<readonly string[] | null> {
+    return RootManifest.readShownSettings(await RootManifest.readFileAsync(root, Resources.rootShownSettingsInvalid));
   }
 
   public static readSettingDefaults(manifest: JsonReader): ReadonlyMap<string, JsonValue> {
+    return RootManifest.readSettingValues(manifest, Resources.settingDefaultsField, Resources.rootSettingDefaultsInvalid);
+  }
+
+  public static readFixedSettings(manifest: JsonReader): ReadonlyMap<string, JsonValue> {
+    return RootManifest.readSettingValues(manifest, Resources.fixedSettingsField, Resources.rootFixedSettingsInvalid);
+  }
+
+  public static readShownSettings(manifest: JsonReader): readonly string[] | null {
     const desktop = RootManifest.readDesktop(manifest);
-    if (Object.isNull(desktop) || !desktop.hasField(Resources.settingDefaultsField))
-      return new Map();
-    if (!Object.isPlainObject(desktop.readValue(Resources.settingDefaultsField)))
-      throw new BuildException(Resources.rootSettingDefaultsInvalid);
-    return new Map(Object.entries(desktop.readObject(Resources.settingDefaultsField).toJson()));
+    if (Object.isNull(desktop) || !desktop.hasField(Resources.shownSettingsField))
+      return null;
+    const names = desktop.readValue(Resources.shownSettingsField);
+    if (!Array.isArray(names) || !names.every(t => Object.isString(t)) || new Set(names).size < names.length)
+      throw new BuildException(Resources.rootShownSettingsInvalid);
+    const unknown = names.find(t => !Resources.choosableSettings.includes(t));
+    if (!Object.isUndefined(unknown))
+      throw new BuildException(Resources.formatShownSettingUnknown(unknown));
+    return names;
   }
 
   public static async readUnbundledPackagesAsync(root: string): Promise<readonly string[]> {
@@ -106,6 +119,24 @@ export class RootManifest {
       throw new BuildException(Resources.rootVersionInvalid);
     return new RootManifest(version, RootManifest.readProtocolVersion(manifest),
       manifest.hasField(Resources.manifestOverridesField) ? manifest.readValue(Resources.manifestOverridesField) : undefined);
+  }
+
+  private static async readFileAsync(root: string, problem: string): Promise<JsonReader> {
+    try {
+      return JsonReader.parse(await readFile(path.join(root, Resources.packageManifestFileName), Resources.textEncoding));
+    }
+    catch (error) {
+      throw new BuildException(problem, new ExceptionOptions(error));
+    }
+  }
+
+  private static readSettingValues(manifest: JsonReader, field: string, problem: string): ReadonlyMap<string, JsonValue> {
+    const desktop = RootManifest.readDesktop(manifest);
+    if (Object.isNull(desktop) || !desktop.hasField(field))
+      return new Map();
+    if (!Object.isPlainObject(desktop.readValue(field)))
+      throw new BuildException(problem);
+    return new Map(Object.entries(desktop.readObject(field).toJson()));
   }
 
   private static readDesktop(manifest: JsonReader): JsonReader | null {

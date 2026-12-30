@@ -8,8 +8,10 @@
 
 import type { Event, Failure } from "@noldova/desktop.protocol";
 
+import type { StartExplanation } from "../models/start-explanation.js";
+
 export interface IRuntimeClientListener {
-  onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: StartExplanation): void;
 
   isLeaving?(): boolean;
 

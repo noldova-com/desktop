@@ -16,6 +16,7 @@ import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import type { OwnershipLock } from "../ownership/ownership-lock.js";
 import type { DataDirectory } from "./data-directory.js";
+import { DataFolder } from "./data-folder.js";
 
 export class DataDirectoryInspector {
   public static async inspectAsync(dataDirectory: DataDirectory): Promise<DataDirectoryInspection> {
@@ -28,7 +29,7 @@ export class DataDirectoryInspector {
     return new DataDirectoryInspection(entries.length === 0 ? DataDirectoryState.Empty : DataDirectoryState.PreShell, entries);
   }
 
-  public static async moveAsideAsync(lock: OwnershipLock, moment: Date = new Date()): Promise<string | null> {
+  public static async moveAsideAsync(lock: OwnershipLock, moment: Date = new Date(), log?: (text: string) => void): Promise<string | null> {
     lock.requireHeld();
     const root = lock.dataDirectory.root;
     const inspection = await DataDirectoryInspector.inspectAsync(lock.dataDirectory);
@@ -36,7 +37,10 @@ export class DataDirectoryInspector {
       return null;
 
     const destination = Resources.formatMovedFolderName(root, Resources.formatTimestamp(moment));
-    await mkdir(destination);
+    await mkdir(destination, { mode: Resources.privateFolderMode });
+    const unclosed = await DataFolder.closeAsync(destination, process.platform, process.env);
+    if (!Object.isNull(unclosed))
+      log?.(unclosed);
     for (const entry of inspection.entries) {
       const target = path.join(destination, entry);
       await FolderCreation.createAsync(path.dirname(target));

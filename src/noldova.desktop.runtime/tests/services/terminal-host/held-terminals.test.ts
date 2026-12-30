@@ -30,6 +30,7 @@ import { RequestContext } from "../../../src/models/request-context.js";
 import { MethodRegistry } from "../../../src/services/registry/method-registry.js";
 import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
 import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
+import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { RecordingProcessEnderFixture } from "../../fixtures/recording-process-ender.fixture.js";
 
 class SpawnCall {
@@ -107,9 +108,12 @@ class FakeCopies implements ILibraryCopies {
   public readonly spawned: SpawnCall[] = [];
   public handle: FakeHandle = new FakeHandle(42);
   public isSpawnBroken: boolean = false;
+  public isStalled: boolean = false;
 
   public acquireAsync(moduleId: string, libraryUrl: string): Promise<LibraryCopy> {
     this.calls.push(`acquire ${moduleId} ${libraryUrl}`);
+    if (this.isStalled)
+      return Promise.withResolvers<LibraryCopy>().promise;
     return Promise.resolve(new LibraryCopy(`/copies/${moduleId}`, {
       spawn: (file, args, options) => {
         if (this.isSpawnBroken)
@@ -176,6 +180,22 @@ export class HeldTerminalsTests {
     Assert.areEqual("[]", JSON.stringify(left));
     Assert.areEqual(0, terminals.count);
     Assert.areEqual(changesBefore + 1, changes);
+  }
+
+  @TestMethod
+  public async listsAShellRequestedBeforeTheListEvenWhileItsLibraryIsBeingCopied(): Promise<void> {
+    const copies = new FakeCopies();
+    copies.handle = new FakeHandle(0);
+    const terminals = new HeldTerminals(copies, process.platform, () => false, () => undefined, HeldTerminalEnderFixture.create());
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+
+    const starting = terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const listed = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.list, { module: "notes" }, 1);
+    copies.handle.end({ exitCode: 0 });
+    await starting;
+
+    Assert.isTrue(Array.isArray(listed) && listed.length === 1);
   }
 
   @TestMethod
@@ -363,6 +383,32 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
+  public async forgetsAShellBeforeItsFirstOutputEvenWhenKillingItGivesNoExit(): Promise<void> {
+    const copies = new FakeCopies();
+    copies.handle = new FakeHandle(0);
+    const terminals = new HeldTerminals(copies, process.platform, () => false, () => undefined, HeldTerminalEnderFixture.create());
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+    const starting = Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+    await HeldTerminalsTests.untilWaitingAsync(copies.handle);
+
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
+    await HeldTerminalsTests.settleAsync();
+
+    Assert.areEqual("kill default", copies.handle.calls.join(","));
+    Assert.areEqual(0, terminals.list("notes").length);
+    Assert.areEqual(0, terminals.count);
+    Assert.areEqual(1, copies.handle.dataListenerCount);
+    Assert.areEqual(FailureCode.NotFound, (await starting).failure.code);
+    Assert.areEqual("release /copies/notes", copies.calls[1]);
+    copies.handle.end({ exitCode: 0 });
+    await HeldTerminalsTests.settleAsync();
+    Assert.areEqual(2, copies.calls.length);
+    copies.handle = new FakeHandle(7);
+    Assert.areEqual(7, await terminals.startAsync(HeldTerminalsTests.start([]), 1));
+  }
+
+  @TestMethod
   public async forgetsARunningTerminalByEndingItAndAnswersOnceItHasExited(): Promise<void> {
     const copies = new FakeCopies();
     const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, HeldTerminalEnderFixture.create());
@@ -465,9 +511,83 @@ export class HeldTerminalsTests {
     Assert.areEqual(0, terminals.count);
   }
 
+  @TestMethod
+  public async startsNothingMoreOnceItEndsAllAndReleasesTheCopyOfAStartUnderWay(): Promise<void> {
+    const copies = new FakeCopies();
+    const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
+
+    const underWay = Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+    await terminals.endAllAsync();
+    const late = await Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+
+    for (const refused of [await underWay, late]) {
+      Assert.areEqual(FailureCode.Unavailable, refused.failure.code);
+      Assert.areEqual("The terminal host is stopping, so it starts no pseudo-terminal.", refused.failure.message);
+    }
+    Assert.areEqual(0, copies.spawned.length);
+    Assert.areEqual("acquire notes file:///modules/notes/node-pty/lib/index.js|release /copies/notes", copies.calls.join("|"));
+    Assert.areEqual(0, terminals.count);
+  }
+
+  @TestMethod
+  public async endsATerminalWhoseProcessHasNoIdYetAtOnceAndAgainOnceItHasOne(): Promise<void> {
+    const copies = new FakeCopies();
+    copies.handle = new FakeHandle(0);
+    const terminals = new HeldTerminals(copies, "win32", () => true, () => undefined, HeldTerminalEnderFixture.create());
+    const starting = Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+    await HeldTerminalsTests.untilWaitingAsync(copies.handle);
+
+    const ending = terminals.endAllAsync();
+    const callsBefore = copies.handle.calls.join(",");
+    copies.handle.pid = 7;
+    copies.handle.emit("ready");
+    const refused = await starting;
+    await ending;
+
+    Assert.areEqual("kill default", callsBefore);
+    Assert.areEqual("The terminal host is stopping, so it starts no pseudo-terminal.", refused.failure.message);
+    Assert.areEqual(2, copies.handle.calls.filter(t => t === "kill default").length, copies.handle.calls.join(","));
+    Assert.areEqual(0, terminals.count);
+  }
+
+  @TestMethod
+  public async endsWhatItHoldsAtOnceAndWaitsNoLongerThanItsLimitForAStartThatNeverEnds(): Promise<void> {
+    const copies = new FakeCopies();
+    copies.handle.killsToEnd = 1;
+    using timers = new MockedTimersFixture(true);
+    const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
+    await terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    copies.isStalled = true;
+    void terminals.startAsync(HeldTerminalsTests.start([], null, "shell-2"), 1);
+
+    const ending = terminals.endAllAsync();
+    const callsAtOnce = copies.handle.calls.join(",");
+    let isEnded = false;
+    void ending.then(() => {
+      isEnded = true;
+    });
+    await HeldTerminalsTests.settleAsync();
+    timers.tick(999);
+    await HeldTerminalsTests.settleAsync();
+    const isEndedBefore = isEnded;
+    timers.tick(1);
+    await HeldTerminalsTests.settleAsync();
+
+    Assert.isFalse(isEndedBefore);
+    Assert.isTrue(isEnded);
+    Assert.areEqual("kill default", callsAtOnce);
+    Assert.areEqual(1, copies.spawned.length);
+    Assert.areEqual(0, terminals.list("notes").length);
+  }
+
   private static start(commandArguments: readonly string[], commandLine: string | null = null, key: string = "shell-1"): HeldTerminalStart {
     return new HeldTerminalStart(new HeldTerminalName("notes", key), "file:///modules/notes/node-pty/lib/index.js", "/bin/bash", commandArguments, commandLine,
       80, 24, "/home", { TERM: "xterm" }, false);
+  }
+
+  private static async settleAsync(): Promise<void> {
+    for (let turn = 0; turn < 5; turn++)
+      await new Promise<void>(resolve => setImmediate(resolve));
   }
 
   private static async untilWaitingAsync(handle: FakeHandle): Promise<void> {

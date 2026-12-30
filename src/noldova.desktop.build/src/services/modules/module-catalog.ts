@@ -108,7 +108,8 @@ export class ModuleCatalog {
     ModuleCatalog.checkMenus(ordered);
     ModuleCatalog.checkPlaceholders(ordered);
     ModuleCatalog.checkSettingsPages(ordered);
-    ModuleCatalog.checkSettingDefaults(manifest, ordered);
+    ModuleCatalog.checkSettingValues(manifest, ordered);
+    RootManifest.readShownSettings(manifest);
     return ordered;
   }
 
@@ -214,21 +215,29 @@ export class ModuleCatalog {
     return listed;
   }
 
-  private static checkSettingDefaults(manifest: JsonReader, declarations: readonly ModuleDeclaration[]): void {
+  private static checkSettingValues(manifest: JsonReader, declarations: readonly ModuleDeclaration[]): void {
+    const defaults = RootManifest.readSettingDefaults(manifest);
+    const fixed = RootManifest.readFixedSettings(manifest);
+    const trayIcon = defaults.get(Resources.trayIconSetting);
+    if (!Object.isUndefined(trayIcon) && !Object.isBoolean(trayIcon))
+      throw new BuildException(Resources.formatCatalogTrayIconDefaultInvalid());
+    ModuleCatalog.checkModuleValues(manifest, declarations, Resources.settingDefaultsField, new Map([...defaults].filter(([name]) => name !== Resources.trayIconSetting)));
+    ModuleCatalog.checkModuleValues(manifest, declarations, Resources.fixedSettingsField, fixed);
+    const repeated = [...fixed.keys()].find(t => defaults.has(t));
+    if (!Object.isUndefined(repeated))
+      throw new BuildException(Resources.formatCatalogSettingRepeated(repeated));
+  }
+
+  private static checkModuleValues(manifest: JsonReader, declarations: readonly ModuleDeclaration[], field: string, values: ReadonlyMap<string, JsonValue>): void {
     const met = ModuleCatalog.metConditions(manifest);
-    for (const [name, value] of RootManifest.readSettingDefaults(manifest)) {
-      if (name === Resources.trayIconSetting) {
-        if (!Object.isBoolean(value))
-          throw new BuildException(Resources.formatCatalogTrayIconDefaultInvalid());
-        continue;
-      }
+    for (const [name, value] of values) {
       const owner = declarations.find(t => t.declaresSetting(name));
       if (Object.isUndefined(owner))
-        throw new BuildException(Resources.formatCatalogSettingDefaultUnknown(name));
-      if (!owner.acceptsSetting(name, value, Resources.settingConditions))
-        throw new BuildException(Resources.formatCatalogSettingDefaultRefused(name, owner.settingsFile));
+        throw new BuildException(Resources.formatCatalogSettingUnknown(field, name));
+      if (!owner.acceptsSetting(name, value, Resources.settingOptionConditions))
+        throw new BuildException(Resources.formatCatalogSettingRefused(field, name, owner.settingsFile));
       if (!owner.acceptsSetting(name, value, met))
-        throw new BuildException(Resources.formatCatalogSettingDefaultHidden(name, owner.settingsFile));
+        throw new BuildException(Resources.formatCatalogSettingHidden(field, name, owner.settingsFile));
     }
   }
 

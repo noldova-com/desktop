@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler } from "@angular/core";
+import { Component, ErrorHandler, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { QualifiedName, SettingChange, SettingEntry, SettingKey, SettingsSnapshot } from "@noldova/desktop.protocol";
@@ -19,6 +19,7 @@ import { ContentPadding } from "../../../../src/app/enums/content-padding";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
+import { TabSetColor } from "../../../../src/app/enums/tab-set-color";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { CommandRow } from "../../../../src/app/models/command-row";
@@ -37,6 +38,7 @@ import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
+import { TabSetService } from "../../../../src/app/services/tab-set.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -52,7 +54,7 @@ import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixtur
 class TestPageComponent {
 }
 
-describe("The document tabs in a panel", () => {
+describe("The document tabs of a window with browser-style tabs", () => {
   const { tabsSide } = SettingsFixture;
   const files = new ViewTab("files.tree");
   const search = new ViewTab("files.search");
@@ -76,7 +78,8 @@ describe("The document tabs in a panel", () => {
             places: [{ name: "notes.tabRow", title: "Notes tabs", shows: "menu" }, { name: "notes.more", title: "More", shows: "menu" }],
             groups: [
               { name: "notes.tabRowActions", place: "notes.tabRow", exclusive: false, items: [{ command: "notes.new", arguments: {} }, { submenu: "notes.more" }] },
-              { name: "notes.moreActions", place: "notes.more", exclusive: false, items: [{ command: "notes.new", arguments: {} }] }
+              { name: "notes.moreActions", place: "notes.more", exclusive: false, items: [{ command: "notes.new", arguments: {} }] },
+              { name: "notes.groupActions", place: "desktop.tabSet", exclusive: false, items: [{ command: "notes.new", arguments: {} }, { submenu: "notes.more" }] }
             ]
           })]
         }
@@ -736,4 +739,310 @@ describe("The document tabs in a panel", () => {
         expect(full[0]).toBeLessThan(before[0]);
       expect(full[isFolded ? 1 : 0]).toBeLessThanOrEqual(pixels(0.75));
     });
+
+  describe("with groups of tabs", () => {
+    const strip = ":is(nol-tab-list, .nol-window-row-tabs)";
+
+    async function renderGroupAsync(choice: "Top" | "Panel", count: number = 4, isFolded: boolean = false, mode: ThemeMode = ThemeMode.Light): Promise<TabSetService> {
+      const initial = notes(count).activate(note("note 0"));
+      await renderAsync(choice === "Top" ? initial : isFolded ? inPanel(initial).toggleDock(DockSide.Left) : inPanel(initial), "win32", choice, mode);
+      const groups = TestBed.inject(TabSetService);
+      groups.create([note("note 1"), note("note 2")], "Trip", TabSetColor.Blue);
+      await settleAsync();
+      return groups;
+    }
+
+    function head(): HTMLElement {
+      return DomFixture.one(root, `${strip} .nol-tab-set-head`);
+    }
+
+    function button(): HTMLElement {
+      return DomFixture.one(head(), ".nol-tab-set-button");
+    }
+
+    function shown(): (string | undefined)[] {
+      return DomFixture.all(root, `${strip} :is(nol-tab, .nol-tab-set-head)`).map(t => t.dataset["tabKey"] ?? t.dataset["tabSet"]);
+    }
+
+    function groupId(): string {
+      return String(head().dataset["tabSet"]);
+    }
+
+    function card(): HTMLElement | null {
+      return document.querySelector<HTMLElement>(".nol-tab-set-card");
+    }
+
+    function openCard(): HTMLElement {
+      return DomFixture.present(card());
+    }
+
+    async function press(target: HTMLElement, key: string): Promise<KeyboardEvent> {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      await settleAsync();
+      return event;
+    }
+
+    for (const choice of ["Top", "Panel"] as const)
+      for (const mode of [ThemeMode.Light, ThemeMode.Dark])
+        it(`draws a group as one piece behind its name and its tabs, with the tabs ${choice === "Top" ? "on top" : "in the panel"} in ${mode} mode`, async () => {
+          await renderGroupAsync(choice, 4, false, mode);
+          const tint = DomFixture.one(root, `${strip} .nol-tab-set-tint`).getBoundingClientRect();
+          const name = head().getBoundingClientRect();
+          const tabs = boxes(`${strip} nol-tab`);
+          const [before, first, last, after] = tabs;
+          const keys = ["note 0", "note 1", "note 2", "note 3"].map(t => note(t).key);
+
+          expect(shown()).toEqual([keys[0], groupId(), keys[1], keys[2], keys[3]]);
+          for (const inside of [name, first, last]) {
+            expect(inside?.left).toBeGreaterThanOrEqual(tint.left - 0.5);
+            expect(inside?.right).toBeLessThanOrEqual(tint.right + 0.5);
+          }
+          if (choice === "Top") {
+            AppearanceFixture.expectPixels(tint.left, name.left);
+            AppearanceFixture.expectPixels(tint.right, last?.right ?? Number.NaN);
+            expect(before?.right).toBeLessThanOrEqual(tint.left + 0.5);
+            expect(after?.left).toBeGreaterThanOrEqual(tint.right - 0.5);
+            expect(tint.top).toBeGreaterThanOrEqual(name.top - 0.5);
+            expect(tint.bottom).toBeLessThanOrEqual(name.bottom + 0.5);
+          }
+          else {
+            AppearanceFixture.expectPixels(tint.top, name.top);
+            AppearanceFixture.expectPixels(tint.bottom, last?.bottom ?? Number.NaN);
+            expect(before?.bottom).toBeLessThanOrEqual(tint.top + 0.5);
+            expect(after?.top).toBeGreaterThanOrEqual(tint.bottom - 0.5);
+          }
+          expect(getComputedStyle(DomFixture.one(root, `${strip} .nol-tab-set-tint`)).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+          const [dot] = DomFixture.all(head(), ".nol-tab-set-dot").map(t => t.getBoundingClientRect());
+          AppearanceFixture.expectPixels(dot?.width ?? Number.NaN, pixels(0.5));
+          AppearanceFixture.expectPixels(dot?.height ?? Number.NaN, pixels(0.5));
+          expect(errors).toEqual([]);
+        });
+
+    it("names the group for a screen reader on its name and on each of its tabs", async () => {
+      await renderGroupAsync("Panel");
+
+      expect([button().getAttribute("aria-label"), button().getAttribute("aria-expanded")]).toEqual(["Group Trip, 2 tabs", "true"]);
+      expect(DomFixture.all(root, `${strip} nol-tab`).map(t => t.getAttribute("aria-description"))).toEqual([null, "In the group Trip", "In the group Trip", null]);
+    });
+
+    for (const choice of ["Top", "Panel"] as const)
+      for (const name of ["", " "])
+        it(`says how many tabs a group named "${name}" holds once, folded and open, on it, on its tabs and to a screen reader, with the tabs ${choice === "Top" ? "on top" : "in the panel"}`, async () => {
+          const groups = await renderGroupAsync(choice);
+          groups.sets().sets.forEach(t => groups.rename(t, name));
+          await settleAsync();
+          const texts = (): readonly unknown[] => [DomFixture.one(head(), ".nol-tab-set-name").textContent, head().querySelector(".nol-tab-set-count"), button().getAttribute("aria-label")];
+          const open = texts();
+          const inside = DomFixture.all(root, `${strip} nol-tab`).map(t => t.getAttribute("aria-description"));
+          button().click();
+          await settleAsync();
+
+          expect([open, texts()]).toEqual(Array.from({ length: 2 }, () => ["2 tabs", null, "Group of 2 tabs"]));
+          expect(inside).toEqual([null, "In a group of 2 tabs", "In a group of 2 tabs", null]);
+        });
+
+    for (const choice of ["Top", "Panel"] as const)
+      it(`folds a group with a click on its name, showing how many tabs it holds, and opens it with another, with the tabs ${choice === "Top" ? "on top" : "in the panel"}`, async () => {
+        await renderGroupAsync(choice);
+        button().click();
+        await settleAsync();
+        const folded = [shown().length, button().getAttribute("aria-expanded"), DomFixture.one(head(), ".nol-tab-set-count").textContent];
+        layout.activate(note("note 2"));
+        await settleAsync();
+        const selected = shown();
+        button().click();
+        await settleAsync();
+
+        expect(folded).toEqual([3, "false", "2"]);
+        expect(selected).toEqual([note("note 0").key, groupId(), note("note 2").key, note("note 3").key]);
+        expect([shown().length, button().getAttribute("aria-expanded"), head().querySelector(".nol-tab-set-count")]).toEqual([5, "true", null]);
+      });
+
+    it("shows a group's name as its dot alone in a folded panel, as wide as a tab's image there", async () => {
+      await renderGroupAsync("Panel", 4, true);
+      const [name, tab] = [head().getBoundingClientRect(), boxes(`${strip} nol-tab`)[0]];
+
+      expect([".nol-tab-set-fold", ".nol-tab-set-name", ".nol-tab-set-dot"].map(t => DomFixture.one(head(), t).checkVisibility())).toEqual([false, false, true]);
+      AppearanceFixture.expectPixels(button().getBoundingClientRect().width, tab?.width ?? Number.NaN);
+      AppearanceFixture.expectPixels(name.left + name.width / 2, (tab?.left ?? Number.NaN) + (tab?.width ?? Number.NaN) / 2);
+    });
+
+    it("asks for the name of a group made from a tab's menu, keeps what is typed, and closes on Enter", async () => {
+      await renderAsync(inPanel(notes(2)));
+      await TestBed.inject(TabSetService).commands[0]?.runAsync({ tab: note("note 0").key });
+      await settleAsync();
+      const field = DomFixture.oneOf(openCard(), "input", HTMLInputElement);
+      const isFocused = document.activeElement === field;
+      field.value = "Trip";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      await settleAsync();
+      const named = DomFixture.one(head(), ".nol-tab-set-name").textContent;
+      const enter = await press(field, "Enter");
+
+      expect([isFocused, named, enter.defaultPrevented]).toEqual([true, "Trip", true]);
+      await vi.waitFor(() => expect(card()).toBeNull());
+    });
+
+    it("opens the group's card with a right click or F2 on its name, and closes it the same way", async () => {
+      await renderGroupAsync("Top");
+      const click = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      button().dispatchEvent(click);
+      await settleAsync();
+      const isOpen = !Object.isNull(card());
+      button().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      await settleAsync();
+      await vi.waitFor(() => expect(card()).toBeNull());
+      await press(button(), "F2");
+
+      expect([click.defaultPrevented, isOpen, DomFixture.oneOf(openCard(), "input", HTMLInputElement).value]).toEqual([true, true, "Trip"]);
+    });
+
+    it("changes the color with a click and with the arrow keys around the choices", async () => {
+      const groups = await renderGroupAsync("Top");
+      await press(button(), "F2");
+      const color = (): (string | undefined)[] => [groups.sets().sets[0]?.color, document.activeElement instanceof HTMLElement ? document.activeElement.dataset["color"] : undefined];
+      const choices = DomFixture.one(openCard(), ".nol-tab-set-colors");
+      const swatch = (name: string): HTMLElement => DomFixture.one(choices, `[data-color=${name}]`);
+      swatch("Green").click();
+      await settleAsync();
+      const clicked = groups.sets().sets[0]?.color;
+      const left = await press(swatch("Green"), "ArrowLeft");
+      const wrapped = color();
+      await press(swatch("Grey"), "ArrowDown");
+      const forward = color();
+      const other = await press(swatch("Green"), "a");
+
+      expect([clicked, wrapped, forward, color()]).toEqual([TabSetColor.Green, ["Grey", "Grey"], ["Green", "Green"], ["Green", "Green"]]);
+      expect([left.defaultPrevented, other.defaultPrevented]).toEqual([true, false]);
+      expect(DomFixture.all(choices, "[role=radio]").map(t => [t.getAttribute("aria-label"), t.getAttribute("aria-checked"), t.tabIndex]))
+        .toEqual([["Green", "true", 0], ["Blue", "false", -1], ["Purple", "false", -1], ["Orange", "false", -1], ["Red", "false", -1], ["Gray", "false", -1]]);
+    });
+
+    it("lists what a module adds, Ungroup and Close in the card, and Delete too while a module keeps closed groups", async () => {
+      const groups = await renderGroupAsync("Top");
+      const run = vi.spyOn(TestBed.inject(CommandService), "runAsync").mockResolvedValue(null);
+      const rows = (): string[] => DomFixture.all(openCard(), ".nol-tab-set-row").map(t => String(t.lastChild?.textContent).trim());
+      await press(button(), "F2");
+      const plain = rows();
+      const kept: string[] = [];
+      groups.onClosing("notes.note", t => kept.push(t.name));
+      await settleAsync();
+      const keeping = rows();
+      DomFixture.one(openCard(), "[data-command]").click();
+      await vi.waitFor(() => expect(card()).toBeNull());
+      await press(button(), "F2");
+      DomFixture.one(openCard(), "[data-action=ungroup]").click();
+      await settleAsync();
+      const ungrouped = [groups.sets().sets.length, layout.layout().documents.tabs.length];
+      groups.create([note("note 1"), note("note 2")], "Trip");
+      await settleAsync();
+      await press(button(), "F2");
+      DomFixture.one(openCard(), "[data-action=close]").click();
+      await settleAsync();
+      groups.create([note("note 3")], "Home");
+      await settleAsync();
+      await press(button(), "F2");
+      DomFixture.one(openCard(), "[data-action=delete]").click();
+      await settleAsync();
+
+      expect([plain, keeping]).toEqual([["New note", "Ungroup", "Close these 2 tabs"], ["New note", "Ungroup", "Close the group and keep it", "Delete the group"]]);
+      expect(run.mock.calls.map(t => t[0])).toEqual(["notes.new"]);
+      expect([ungrouped, kept, layout.layout().documents.tabs]).toEqual([[0, 4], ["Trip"], [note("note 0")]]);
+    });
+
+    it("offers to keep only what a module keeps of a group, and plain Close where it keeps nothing", async () => {
+      const page = new DocumentTab("browser.page", "1");
+      await renderAsync(notes(3).openDocument(page).activate(note("note 0")), "win32", "Top");
+      const groups = TestBed.inject(TabSetService);
+      groups.create([note("note 1"), note("note 2"), page], "Trip");
+      await settleAsync();
+      const rowsAsync = async (): Promise<string[]> => {
+        await settleAsync();
+        return DomFixture.all(openCard(), "[data-action=close], [data-action=delete]").map(t => String(t.lastChild?.textContent).trim());
+      };
+      await press(button(), "F2");
+      groups.onClosing("notes.sheet", () => undefined);
+      const unrelated = await rowsAsync();
+      groups.onClosing("browser.page", () => undefined);
+      const mixed = await rowsAsync();
+      groups.onClosing("notes.note", () => undefined);
+
+      expect([unrelated, mixed, await rowsAsync()]).toEqual([
+        ["Close these 3 tabs"], ["Close the group and keep 1 of its 3 tabs", "Delete the group"], ["Close the group and keep it", "Delete the group"]]);
+    });
+
+    it.each([["the pointer", 1], ["the keyboard", 0]] as const)("shows a module's row as disabled while its command is, and keeps the card open when it is chosen with %s", async (_, detail) => {
+      await renderGroupAsync("Top");
+      const isEnabled = signal(false);
+      const ran: string[] = [];
+      TestBed.inject(CommandService).setCommands([new CommandContribution("notes.new", "New note", "add", null, () => {
+        ran.push("new");
+        return Promise.resolve(null);
+      }, () => isEnabled())]);
+      await press(button(), "F2");
+      const row = (): HTMLElement => DomFixture.one(openCard(), "[data-command]");
+      const look = (): readonly (string | null)[] => [row().getAttribute("aria-disabled"), getComputedStyle(row()).opacity];
+      const chooseAsync = async (): Promise<void> => {
+        row().focus();
+        row().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+        await settleAsync();
+      };
+      const disabled = look();
+      await chooseAsync();
+      const kept = [document.activeElement === row(), ran.length];
+      isEnabled.set(true);
+      await settleAsync();
+      const enabled = look();
+      await chooseAsync();
+
+      expect([disabled, kept, enabled]).toEqual([["true", "0.5"], [true, 0], [null, "1"]]);
+      await vi.waitFor(() => expect(card()).toBeNull());
+      expect(ran).toEqual(["new"]);
+    });
+
+    it("walks through a group's name with the arrow keys, and leaves F2 on it to the group", async () => {
+      await renderGroupAsync("Panel");
+      DomFixture.tabOf(root, note("note 0")).focus();
+      await press(DomFixture.tabOf(root, note("note 0")), "ArrowDown");
+      const onName = document.activeElement === button();
+      await press(button(), "ArrowDown");
+      const after = layout.layout().documents.active;
+      await press(DomFixture.tabOf(root, note("note 1")), "ArrowUp");
+
+      expect([onName, after, document.activeElement === button()]).toEqual([true, note("note 1"), true]);
+    });
+
+    it.each([["Trip", "Trip", "In the group Trip"], ["", "2 tabs", "In a group of 2 tabs"]])("lists the tabs under their groups in Show all tabs, with a group named \"%s\"", async (name, title, membership) => {
+      const groups = await renderGroupAsync("Top", 40);
+      groups.sets().sets.forEach(t => groups.rename(t, name));
+      await settleAsync();
+      DomFixture.one(root, ".nol-tab-group-overflow").click();
+      await settleAsync();
+      const menu = DomFixture.present(document.querySelector<HTMLElement>(".nol-tab-group-overflow-menu"));
+      const titles = DomFixture.all(menu, ".nol-tab-group-overflow-set");
+      const inside = DomFixture.all(menu, ".nol-tab-group-overflow-in-set");
+
+      expect(titles.map(t => t.textContent.trim())).toEqual([title]);
+      expect(inside.map(t => [t.dataset["tab"], t.getAttribute("aria-description")])).toEqual(["note 1", "note 2"].map(t => [note(t).key, membership]));
+      expect(titles[0]?.nextElementSibling).toBe(inside[0]);
+    });
+
+    it("drags a whole group by its name, with its color and its name at the pointer", async () => {
+      const groups = await renderGroupAsync("Top");
+      const [from, to] = [button().getBoundingClientRect(), boxes(`${strip} nol-tab`).at(-1)];
+      const at = (type: string, x: number, y: number): PointerEvent => new PointerEvent(type, { pointerId: 1, button: 0, buttons: 1, clientX: x, clientY: y, bubbles: true });
+      const y = from.top + from.height / 2;
+      button().dispatchEvent(at("pointerdown", from.left + 5, y));
+      document.dispatchEvent(at("pointermove", (to?.right ?? Number.NaN) - 5, y));
+      await settleAsync();
+      const label = DomFixture.one(root, ".nol-drag-label");
+      const seen = [label.textContent.trim(), DomFixture.all(label, ".nol-drag-label-set").length, DomFixture.all(root, `${strip} .nol-tab-dragged`).length];
+      document.dispatchEvent(at("pointerup", (to?.right ?? Number.NaN) - 5, y));
+      await settleAsync();
+
+      expect(seen).toEqual([expect.stringContaining("Trip"), 1, 3]);
+      expect([layout.layout().documents.tabs, groups.sets().sets[0]?.keys]).toEqual([["note 0", "note 3", "note 1", "note 2"].map(t => note(t)), [note("note 1").key, note("note 2").key]]);
+    });
+  });
 });

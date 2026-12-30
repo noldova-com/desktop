@@ -92,7 +92,7 @@ export class Resources {
   public static readonly settingsPagesKind: string = "settingsPages";
   public static readonly webViewsFileName: string = "webViews.json";
   public static readonly shellMenuPlaces: readonly string[] = ["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help", "desktop.tab",
-    "desktop.field", "desktop.link", "desktop.selection", "desktop.page", "desktop.layoutMenu"];
+    "desktop.field", "desktop.link", "desktop.selection", "desktop.page", "desktop.layoutMenu", "desktop.tabSet"];
   public static readonly shellMenuGroups: ReadonlyMap<string, readonly string[]> = new Map([
     ["desktop.updates", ["desktop.app", "desktop.help"]],
     ["desktop.new", ["desktop.file"]],
@@ -120,6 +120,7 @@ export class Resources {
     ["desktop.tabDestinations", ["desktop.tabMoveTo"]],
     ["desktop.tabSplitEdges", ["desktop.tabSplit"]],
     ["desktop.tabDockSides", ["desktop.tabDock"]],
+    ["desktop.tabSetList", ["desktop.tabSetChoices"]],
     ["desktop.fieldSpelling", ["desktop.field"]],
     ["desktop.fieldEditing", ["desktop.field"]],
     ["desktop.linkOpen", ["desktop.link"]],
@@ -1207,15 +1208,17 @@ export class Resources {
     Resources.nameField, Resources.titleField, Resources.descriptionField, Resources.typeField, Resources.defaultField, Resources.localityField, Resources.scopesField,
     Resources.pageField, Resources.groupField
   ];
-  public static readonly settingOptionalFields: readonly string[] = [Resources.shownWithField, Resources.shownWhileField];
+  public static readonly settingOptionalFields: readonly string[] = [Resources.shownWithField, Resources.shownWhileField, Resources.platformsField];
   public static readonly permissionsModuleCondition: string = "PermissionsModule";
   public static readonly noBrowserModuleCondition: string = "NoBrowserModule";
   public static readonly browserModuleCondition: string = "BrowserModule";
-  public static readonly settingConditions: readonly string[] = [
+  public static readonly settingDefaultCondition: string = "SettingDefault";
+  public static readonly settingOptionConditions: readonly string[] = [
     Resources.permissionsModuleCondition,
     Resources.noBrowserModuleCondition,
     Resources.browserModuleCondition
   ];
+  public static readonly settingConditions: readonly string[] = [...Resources.settingOptionConditions, Resources.settingDefaultCondition];
   public static readonly settingMatchFields: readonly string[] = [Resources.settingField, Resources.valueField];
   public static readonly settingTextFields: readonly string[] = [Resources.titleField, Resources.descriptionField, Resources.pageField, Resources.groupField];
   public static readonly settingLocalities: readonly string[] = [Resources.deviceLocality, Resources.sharedLocality];
@@ -1235,15 +1238,21 @@ export class Resources {
   public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
   public static readonly settingChoiceOptionFields: readonly string[] = [Resources.valueField, Resources.titleField];
-  public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.settingOptionalFields.join(" and ")}`;
+  public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}, and optionally ${Resources.settingOptionalFields.join(", ")}`;
   public static readonly settingTextsBlank: string = "must have a title, description, page and group that are not blank";
   public static readonly settingDefaultInvalid: string = "must have a default its type accepts";
   public static readonly settingDefaultConditional: string =
     `must have a default other than an option with ${Resources.shownWithField}, which not every app shows`;
   public static readonly settingLocalityInvalid: string = `must have the locality ${Resources.settingLocalities.join(" or ")}`;
   public static readonly settingShownWithInvalid: string = `must have no ${Resources.shownWithField} or ${Resources.settingConditions.join(" or ")}`;
+  public static readonly settingOptionShownWithInvalid: string =
+    `must have on each option no ${Resources.shownWithField} or ${Resources.settingOptionConditions.join(" or ")}`;
+  public static readonly settingOptionDefaultConditionInvalid: string =
+    `must have no option with ${Resources.shownWithField} ${Resources.settingDefaultCondition}, since an app names a whole setting in its desktop.settingDefaults, not an option`;
   public static readonly settingShownWhileInvalid: string =
-    `must have no ${Resources.shownWhileField}, or one with exactly ${Resources.settingMatchFields.join(" and ")}, which names an option of another choice in this file that has no ${Resources.shownWhileField} itself`;
+    `must have no ${Resources.shownWhileField}, or one with exactly ${Resources.settingMatchFields.join(" and ")}, which names an option of another choice in this file, or true or false for another switch, that has no ${Resources.shownWhileField} itself`;
+  public static readonly settingPlatformsInvalid: string =
+    `must have no ${Resources.platformsField}, or a list of at least one of ${Resources.modulePlatformsExpected}, each once`;
   public static readonly settingScopesInvalid: string =
     `must list distinct scopes, each one its module declares among its ${Resources.settingScopesKind} or a dependency's, and none for a device setting`;
   public static readonly settingTypeInvalid: string =
@@ -2098,7 +2107,14 @@ export class Resources {
   public static readonly posixAddonsField: string = "posixAddons";
   public static readonly modulePackagePrefixField: string = "modulePackagePrefix";
   public static readonly settingDefaultsField: string = "settingDefaults";
+  public static readonly fixedSettingsField: string = "fixedSettings";
+  public static readonly shownSettingsField: string = "shownSettings";
   public static readonly trayIconSetting: string = "desktop.trayIcon";
+  public static readonly choosableSettings: readonly string[] = [
+    "desktop.messageSize", "desktop.codeSize", "desktop.tabsSide", "desktop.leftDockStyle", "desktop.rightDockStyle", "desktop.menuBar", "desktop.viewPanels", "desktop.previewTabs",
+    "desktop.recentCommandCount", "desktop.spellCheck", "desktop.spellCheckLanguages", "desktop.mutedModules", Resources.trayIconSetting, "desktop.hideDockWithoutWindows",
+    "desktop.keepTerminalsOnQuit"
+  ];
   public static readonly protocolVersionField: string = "protocolVersion";
   public static readonly installedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.manifestOptionalDependenciesField];
   public static readonly stampedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.peerDependenciesField];
@@ -2208,6 +2224,8 @@ export class Resources {
     + "To bundle again, remove that file and the app's installed packages, then install and build the app.";
   public static readonly bundleNothingInstalled: string = `The app's ${Resources.nodeModulesFolder} holds no code of an ${Resources.noldovaScope} package, so there is nothing to bundle; install and build the app first.`;
   public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name, or ${Resources.trayIconSetting}, to its default in this app.`;
+  public static readonly rootFixedSettingsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.fixedSettingsField)} must be an object that maps a module's setting name to its value in this app.`;
+  public static readonly rootShownSettingsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.shownSettingsField)} must be a list of the names of Noldova Desktop's settings the app shows, each once.`;
   public static readonly rootModulesPrefixInvalid: string = "The root package.json's desktop.modulePackagePrefix must be a scope and a slash, then optionally a name ending in - or ., such as @example/ or @example/app.";
   public static readonly productAboutField: string = "about";
   public static readonly productNameField: string = "name";
@@ -2233,6 +2251,10 @@ export class Resources {
   public static readonly productWindowsSigningField: string = "windowsSigning";
   public static readonly productPermissionsModuleField: string = "permissionsModule";
   public static readonly productBrowserModuleField: string = "browserModule";
+  public static readonly productUpdateExplanationField: string = "updateExplanation";
+  public static readonly productUpdateExplanationLimit: number = 160;
+  public static readonly productUpdateExplanationExpected: string = "one non-blank line of up to 160 characters";
+  public static readonly updateExplanationBreakPattern: RegExp = /[\r\n\v\f\u0085\u2028\u2029]/u;
   public static readonly productWebCacheSizeField: string = "webCacheSize";
   public static readonly productWebCacheSizeLeast: number = 10;
   public static readonly productWebCacheSizeMost: number = 1000;
@@ -4178,21 +4200,29 @@ export class Resources {
     return `${file} must have a version, which its package takes.`;
   }
 
-  public static formatCatalogSettingDefaultUnknown(name: string): string {
-    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} names ${name}, which no module in ${Resources.modulesListSection} declares.`;
+  public static formatCatalogSettingUnknown(field: string, name: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, field)} names ${name}, which no module in ${Resources.modulesListSection} declares.`;
   }
 
   public static formatCatalogTrayIconDefaultInvalid(): string {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, Resources.trayIconSetting)} must be true or false.`;
   }
 
-  public static formatCatalogSettingDefaultRefused(name: string, file: string): string {
-    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name)} is a value the setting's type in ${file} refuses.`;
+  public static formatCatalogSettingRefused(field: string, name: string, file: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, field, name)} is a value the setting's type in ${file} refuses.`;
   }
 
-  public static formatCatalogSettingDefaultHidden(name: string, file: string): string {
-    const field = Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name);
-    return `The root ${Resources.packageManifestFileName}'s ${field} is an option in ${file} whose ${Resources.shownWithField} this app doesn't meet.`;
+  public static formatCatalogSettingHidden(field: string, name: string, file: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, field, name)} is an option in ${file} whose ${Resources.shownWithField} this app doesn't meet.`;
+  }
+
+  public static formatCatalogSettingRepeated(name: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.manifestDesktopField} names ${name} in both ${Resources.settingDefaultsField} and ${Resources.fixedSettingsField}; a fixed value needs no default.`;
+  }
+
+  public static formatShownSettingUnknown(name: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.shownSettingsField)} names ${name}, which isn't a setting of Noldova Desktop that an app chooses. `
+      + `It can name ${Resources.choosableSettings.join(", ")}; every app shows Noldova Desktop's other settings.`;
   }
 
   public static formatCatalogProductModuleInvalid(field: string, name: unknown): string {

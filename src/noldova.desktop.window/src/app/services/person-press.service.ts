@@ -14,25 +14,22 @@ import "@noldova/context.core";
 import { EditTarget } from "../models/edit-target.js";
 import { PersonPress } from "../models/person-press.js";
 import { Resources } from "../../resources.js";
+import { WindowDocumentsService } from "./window-documents.service.js";
 
 @Injectable({ providedIn: "root" })
 export class PersonPressService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly application: ApplicationRef = inject(ApplicationRef);
-  private readonly listening: AbortController = new AbortController();
   private press: PersonPress | null = null;
   private clickingKey: string | null = null;
 
   public constructor() {
-    this.follow(this.document);
-    inject(DestroyRef).onDestroy(() => this.listening.abort());
-  }
-
-  public follow(document: Document): void {
-    const options: AddEventListenerOptions = { capture: true, signal: this.listening.signal };
-    document.addEventListener(Resources.clickEvent, event => this.followClick(event), options);
-    document.addEventListener(Resources.keyDownEvent, event => this.followKey(event), options);
-    document.addEventListener(Resources.keyUpEvent, event => this.followRelease(event), options);
+    inject(DestroyRef).onDestroy(inject(WindowDocumentsService).follow((document, signal) => {
+      const options: AddEventListenerOptions = { capture: true, signal };
+      document.addEventListener(Resources.clickEvent, event => this.followClick(event), options);
+      document.addEventListener(Resources.keyDownEvent, event => this.followKey(event), options);
+      document.addEventListener(Resources.keyUpEvent, event => this.followRelease(event), options);
+    }));
   }
 
   public ownerOf(element: Element): string | null {

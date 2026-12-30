@@ -28,6 +28,7 @@ import { CommandContribution } from "../../../src/app/models/command-contributio
 import { Confirmation } from "../../../src/app/models/confirmation";
 import { StatusBarSide } from "../../../src/app/enums/status-bar-side";
 import type { IFilePathChoiceOptions } from "../../../src/app/interfaces/i-file-path-choice-options";
+import type { IKeptTabGroup } from "../../../src/app/interfaces/i-kept-tab-group";
 import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
 import { DocumentContribution } from "../../../src/app/models/document-contribution";
 import { IssuedFileGrant } from "../../../src/app/models/issued-file-grant";
@@ -1037,6 +1038,30 @@ describe("WindowPartContext", () => {
 
     expect(heard).toEqual(["1", "still 1", "still 3"]);
     expect(host.documentListeners.size).toBe(0);
+  });
+
+  it("hears the person closing a group of its own document's tabs and opens one again until it is withdrawn, and refuses another module's or an undeclared document", () => {
+    const heard: string[] = [];
+    const trip: IKeptTabGroup = { name: "Trip", color: "Blue", instances: ["1", "2"] };
+    const tell = (): void => [...host.groupListeners].forEach(([name, listener]) => {
+      heard.push(name);
+      listener(trip);
+    });
+    const stop = context.onTabGroupClosing("notes.note", t => heard.push(t.name));
+    tell();
+    stop();
+    tell();
+    context.onTabGroupClosing("notes.note", t => heard.push(`still ${t.name}`));
+    context.openTabGroup("notes.note", trip);
+    const refusals = ["clock.alarm", "notes.draft"].flatMap(t => [() => context.onTabGroupClosing(t, () => undefined), () => context.openTabGroup(t, trip)]);
+    refusals.forEach(t => expect(t).toThrowError(WindowPartAccessException));
+    context.withdraw();
+    tell();
+    context.onTabGroupClosing("notes.note", t => heard.push(`late ${t.name}`))();
+    context.openTabGroup("notes.note", trip);
+
+    expect(heard).toEqual(["notes.note", "Trip"]);
+    expect([host.groupListeners.size, host.calls.filter(t => t.startsWith("open group "))]).toEqual([0, ["open group notes notes.note Trip Blue 1 2"]]);
   });
 
   it("registers one close check for each of its own documents, logs one that throws as keeping the tab open, and withdraws it when it stops or is withdrawn", async () => {

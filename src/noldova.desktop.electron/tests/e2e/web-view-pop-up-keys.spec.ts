@@ -21,8 +21,10 @@ import { ViewPressFixture } from "./fixtures/view-press.fixture.ts";
 const isMac: boolean = process.platform === "darwin";
 
 function readPopUpsAsync(mainProcess: MainProcessFixture): Promise<string[]> {
-  return mainProcess.application.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().filter(t => t.getParentWindow() !== null).map(t => new URL(t.webContents.getURL()).pathname).sort());
+  return mainProcess.application.evaluate(async ({ BrowserWindow }) => {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    return BrowserWindow.getAllWindows().filter(t => t.getParentWindow() !== null).map(t => new URL(t.webContents.getURL()).pathname).sort();
+  });
 }
 
 function focusAsync(mainProcess: MainProcessFixture, path: string | null, index: number = 0): Promise<boolean> {
@@ -102,11 +104,32 @@ test("the key the person gave Close the tab, and the macOS menu's row also after
     expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/).length).toBeGreaterThanOrEqual(2);
     expect(await readPopUpsAsync(mainProcess)).toEqual(["/pop-up-1", "/pop-up-other"]);
 
-    await expect.poll(() => focusAsync(mainProcess, "/pop-up-other")).toBe(true);
-    await expect(async () => {
-      await pressAsync(mainProcess, "/pop-up-other", "Y");
-      await expect.poll(() => readPopUpsAsync(mainProcess), { timeout: 1000 }).toEqual(["/pop-up-1"]);
-    }).toPass({ timeout: 15_000 });
+    if (process.platform === "linux" || process.platform === "win32") {
+      await expect.poll(() => focusAsync(mainProcess, "/pop-up-1")).toBe(true);
+      const survivedFocus = await mainProcess.application.evaluate(({ BrowserWindow }) => {
+        const popUp = BrowserWindow.getAllWindows().find(t => t.webContents.getURL().endsWith("/pop-up-other"));
+        if (popUp === undefined)
+          throw new Error("The second pop-up is missing.");
+        return new Promise<boolean>(resolve => {
+          popUp.webContents.once("focus", () => {
+            for (const type of ["keyDown", "keyUp"] as const)
+              if (!popUp.isDestroyed())
+                popUp.webContents.sendInputEvent({ type, keyCode: "Y", modifiers: ["control", "shift"] });
+            resolve(!popUp.isDestroyed());
+          });
+          popUp.focus();
+        });
+      });
+      expect(survivedFocus).toBe(true);
+      await expect.poll(() => readPopUpsAsync(mainProcess)).toEqual(["/pop-up-1"]);
+    }
+    else {
+      await expect.poll(() => focusAsync(mainProcess, "/pop-up-other")).toBe(true);
+      await expect(async () => {
+        await pressAsync(mainProcess, "/pop-up-other", "Y");
+        await expect.poll(() => readPopUpsAsync(mainProcess), { timeout: 1000 }).toEqual(["/pop-up-1"]);
+      }).toPass({ timeout: 15_000 });
+    }
     await expect(tabs).toHaveCount(2);
     await expect(window.locator("nol-tab[data-tab-key=\"document/pages.page/other\"]")).toHaveAttribute("aria-selected", "true");
     await mainProcess.checkpointAsync("pop-up-keys");

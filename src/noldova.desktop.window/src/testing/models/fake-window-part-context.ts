@@ -13,6 +13,7 @@ import type { AgentControlState, SettingScope } from "@noldova/desktop.protocol"
 import { Fake } from "@noldova/desktop.protocol/testing";
 
 import type { DockSide } from "../../app/enums/dock-side.js";
+import type { IKeptTabGroup } from "../../app/interfaces/i-kept-tab-group.js";
 import type { IWindowDialog } from "../../app/interfaces/i-window-dialog.js";
 import type { IWindowPalette } from "../../app/interfaces/i-window-palette.js";
 import type { IWindowPartContext } from "../../app/interfaces/i-window-part-context.js";
@@ -24,6 +25,7 @@ import { FakeWindowWebViews } from "./fake-window-web-views.js";
 
 export class FakeWindowPartContext extends Fake<IWindowPartContext> implements IWindowPartContext {
   private readonly documentClosed: Set<FakeNamedListener<(instance: string) => void>> = new Set<FakeNamedListener<(instance: string) => void>>();
+  private readonly tabGroupClosing: Set<FakeNamedListener<(group: IKeptTabGroup) => void>> = new Set<FakeNamedListener<(group: IKeptTabGroup) => void>>();
   private readonly tabRenamed: Set<FakeNamedListener<(instance: string, title: string) => void>> = new Set<FakeNamedListener<(instance: string, title: string) => void>>();
   private readonly viewClosed: Set<FakeNamedListener<(instance: string) => void>> = new Set<FakeNamedListener<(instance: string) => void>>();
   private readonly placeShown: Set<FakeNamedListener<(place: string, instance: string | null) => void>> = new Set<FakeNamedListener<(place: string, instance: string | null) => void>>();
@@ -74,6 +76,8 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly forgetDocument: IWindowPartContext["forgetDocument"] = (...args) => this.tell("forgetDocument", args, this.answers.forgetDocument);
   public readonly updateDocument: IWindowPartContext["updateDocument"] = (...args) => this.tell("updateDocument", args, this.answers.updateDocument);
   public readonly onDocumentClosed: IWindowPartContext["onDocumentClosed"] = (name, listener) => this.listen("onDocumentClosed", [name, listener], this.documentClosed, new FakeNamedListener(name, listener));
+  public readonly onTabGroupClosing: IWindowPartContext["onTabGroupClosing"] = (document, listener) => this.listen("onTabGroupClosing", [document, listener], this.tabGroupClosing, new FakeNamedListener(document, listener));
+  public readonly openTabGroup: IWindowPartContext["openTabGroup"] = (...args) => this.tell("openTabGroup", args, this.answers.openTabGroup);
   public readonly onTabRenamed: IWindowPartContext["onTabRenamed"] = (name, listener) => this.listen("onTabRenamed", [name, listener], this.tabRenamed, new FakeNamedListener(name, listener));
   public readonly listOpenDocumentsAsync: IWindowPartContext["listOpenDocumentsAsync"] = (...args) => this.respondAsync("listOpenDocumentsAsync", args, this.answers.listOpenDocumentsAsync);
   public readonly openView: IWindowPartContext["openView"] = (...args) => this.tell("openView", args, this.answers.openView);
@@ -162,6 +166,10 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
 
   public raiseDocumentClosed(name: string, instance: string): void {
     this.raiseIsolated(this.documentClosed, t => t.name === name && t.listener(instance));
+  }
+
+  public raiseTabGroupClosing(document: string, group: IKeptTabGroup): void {
+    this.raiseIsolated(this.tabGroupClosing, t => t.name === document && t.listener(group));
   }
 
   public raiseTabRenamed(name: string, instance: string, title: string): void {

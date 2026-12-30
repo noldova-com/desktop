@@ -1801,6 +1801,7 @@ export declare class DataDirectoryInspector {
    *
    * @param lock The held ownership of the directory.
    * @param moment The time that names the new folder; now by default.
+   * @param log Receives why the new folder could not be made private to its user, when it couldn't.
    * @returns A promise of the new folder's path, or of `null` when the
    * directory holds no such data.
    * @throws {OwnershipReleasedException} When the ownership was released.
@@ -1815,7 +1816,7 @@ export declare class DataDirectoryInspector {
    * }
    * ```
    */
-  public static moveAsideAsync(lock: OwnershipLock, moment?: Date): Promise<string | null>;
+  public static moveAsideAsync(lock: OwnershipLock, moment?: Date, log?: (text: string) => void): Promise<string | null>;
 }
 
 /**
@@ -10031,6 +10032,11 @@ export interface IModuleSettings {
    * object or, for a device setting, a device. It is in effect at once;
    * {@link IModuleSettings.savedAsync} says whether it was saved.
    *
+   * While the app fixes the setting, in its `desktop.fixedSettings`, a valid
+   * write succeeds and changes nothing: the app's value stays in effect, what
+   * was stored stays stored, no listener is told, and `savedAsync` has
+   * nothing of it to wait for.
+   *
    * @param name The setting's name.
    * @param value The value; one the setting accepts.
    * @param scope The scope object; `null` by default, the application.
@@ -10053,6 +10059,10 @@ export interface IModuleSettings {
    * Removes one of the module's own setting values, so the enclosing value
    * or the default takes effect at once; {@link IModuleSettings.savedAsync} says
    * whether the removal was saved.
+   *
+   * While the app fixes the setting, it succeeds and changes nothing, as
+   * {@link IModuleSettings.write} does: a stored value stays stored, and is
+   * in effect again once the app no longer fixes the setting.
    *
    * @param name The setting's name.
    * @param scope The scope object; `null` by default, the application.
@@ -11143,6 +11153,35 @@ export interface IRuntimePartLoader {
 }
 
 /**
+ * The space a startup card reserves for an explanation during an update.
+ */
+export declare class StartExplanation {
+  /**
+   * The app's explanation.
+   */
+  public readonly text: string;
+
+  /**
+   * Whether to show the text now.
+   */
+  public readonly visible: boolean;
+
+  /**
+   * Creates an explanation for the startup card.
+   *
+   * @param text The app's explanation.
+   * @param visible Whether to show the text now or only reserve space for it.
+   * @example
+   * ```ts
+   * import { StartExplanation } from "@noldova/desktop.runtime";
+   *
+   * const explanation = new StartExplanation("Your files are kept.", false);
+   * ```
+   */
+  public constructor(text: string, visible: boolean);
+}
+
+/**
  * Receives what a {@link RuntimeClient} learns after its handshake.
  */
 export interface IRuntimeClientListener {
@@ -11152,6 +11191,7 @@ export interface IRuntimeClientListener {
    * @param description The operation for the startup card, or an empty string when it ends.
    * @param elapsed The elapsed time to show separately from the operation.
    * @param cancel While copying or checking a backup, withdraw permission to migrate if the app quits.
+   * @param explanation The text to reserve space for during an update and whether to show it yet.
    * @example
    * ```ts
    * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
@@ -11161,7 +11201,7 @@ export interface IRuntimeClientListener {
    * }
    * ```
    */
-  onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: StartExplanation): void;
 
   /**
    * Asked once, right after a {@link RuntimeLauncher} gave the connection to its caller: whether the caller is closing and
@@ -11913,6 +11953,11 @@ export declare class LaunchSettings {
   public readonly settingsSource: DataDirectory | null;
 
   /**
+   * The text to show after three seconds of migration, or `null` for the usual startup message.
+   */
+  public readonly updateExplanation: string | null;
+
+  /**
    * Creates the settings.
    *
    * @param dataDirectory The data directory.
@@ -11928,6 +11973,7 @@ export declare class LaunchSettings {
    * @param stopTimeout How long a takeover waits for the other build's runtime to stop, in milliseconds.
    * Defaults to {@link ProcessSettings.stopLimit} plus 10 seconds for the rest of the runtime's stop.
    * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
+   * @param updateExplanation The app's migration message, or `null`. Defaults to the current product's {@link ProductInfo.updateExplanation}.
    * @throws {ArgumentException} When a path is empty or whitespace.
    * @throws {ArgumentOutOfRangeException} When a duration is not a positive integer, or the
    * launch limit is shorter than the launch timeout.
@@ -11954,7 +12000,7 @@ export declare class LaunchSettings {
     clientSettings?: ClientSettings,
     launchLimit?: number,
     stopTimeout?: number,
-    settingsSource?: DataDirectory | null);
+    settingsSource?: DataDirectory | null, updateExplanation?: string | null);
 
   /**
    * Copies the settings with a data directory whose settings the started runtime copies when its own is new.
@@ -13103,6 +13149,11 @@ export declare class ProductInfo {
   public readonly webCacheSize: number;
 
   /**
+   * The app's explanation for a long database update, or null for the standard message.
+   */
+  public readonly updateExplanation: string | null;
+
+  /**
    * The folder the app installs in, beside the maker's other apps, from `desktop.product.installFolder`,
    * or `null` when the app names none and installs on its own.
    */
@@ -13136,6 +13187,20 @@ export declare class ProductInfo {
    * empty when the app gives none, and each setting's own default then holds.
    */
   public readonly settingDefaults: ReadonlyMap<string, JsonValue>;
+
+  /**
+   * The values the app fixes for its modules' settings, by setting name, from `desktop.fixedSettings`; empty when the
+   * app fixes none.
+   */
+  public readonly fixedSettings: ReadonlyMap<string, JsonValue>;
+
+  /**
+   * The settings of Noldova Desktop's own that the app offers beside the ones every app offers, by name, from
+   * `desktop.shownSettings`. `null` when the app leaves the field out: it then offers them all. An empty list names none,
+   * so only the ones every app offers are left. A setting the app offers still shows only under its usual conditions,
+   * such as its platform.
+   */
+  public readonly shownSettings: readonly string[] | null;
 
   /**
    * The product version.
@@ -13194,12 +13259,14 @@ export declare class ProductInfo {
   public static read(file: string): ProductInfo;
 
   /**
-   * A module's setting with the app's default in place of its own, when
-   * {@link ProductInfo.settingDefaults} names it.
+   * A module's setting with the app's value in place of its own default, when
+   * {@link ProductInfo.fixedSettings} or {@link ProductInfo.settingDefaults}
+   * names it. A setting that shows while another has the value the app fixes
+   * for that one always shows.
    *
    * @param definition The setting as its module's `settings.json` defines it.
-   * @returns The same setting with the app's default, or `definition` itself
-   * when the app gives none for it.
+   * @returns The same setting with what the app gives, or `definition` itself
+   * when the app gives nothing for it.
    * @example
    * ```ts
    * import type { SettingDefinition } from "@noldova/desktop.protocol";
@@ -13239,12 +13306,16 @@ export declare class ProductInfo {
   public get localAddressModule(): string | null;
 
   /**
-   * The settings this app hides from the person, since it lacks what they
-   * show with: those that show with a permissions module, while
-   * {@link ProductInfo.permissionsModule} is `null`, and those that show only
-   * with or only without a browser module, by {@link ProductInfo.browserModule}.
+   * The settings this app hides from the person: those it fixes, as
+   * {@link ProductInfo.isFixed} says, those that don't show on the platform,
+   * and those it lacks what they show with: those that show with a permissions module, while
+   * {@link ProductInfo.permissionsModule} is `null`, those that show only
+   * with or only without a browser module, by {@link ProductInfo.browserModule},
+   * and those that show only in an app that names them, while
+   * {@link ProductInfo.settingDefaults} doesn't.
    *
-   * @param definitions The settings of the app's modules.
+   * @param definitions The settings, of the app's modules and of Noldova Desktop.
+   * @param platform The runtime's platform, as `process.platform` names it, which is the default.
    * @returns The names of the hidden ones.
    * @example
    * ```ts
@@ -13256,7 +13327,25 @@ export declare class ProductInfo {
    * }
    * ```
    */
-  public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[];
+  public hiddenSettings(definitions: readonly SettingDefinition[], platform?: string): readonly QualifiedName[];
+
+  /**
+   * Whether this app decides a setting's value, whatever the person chose: a
+   * module's setting that {@link ProductInfo.fixedSettings} names, or one of
+   * Noldova Desktop's own that {@link ProductInfo.shownSettings} leaves out,
+   * apart from those every app shows.
+   *
+   * @param setting The setting's name.
+   * @returns Whether its value is fixed.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export const isFixed: boolean = ProductInfo.current.isFixed(QualifiedName.parse("desktop.previewTabs"));
+   * ```
+   */
+  public isFixed(setting: QualifiedName): boolean;
 }
 
 /**
@@ -14887,9 +14976,11 @@ export declare class RuntimeLauncher {
 
   /**
    * Waits up to the stop timeout for the data directory's runtime to give up the directory, such as after it was asked to stop, and ends it and the processes it
-   * started when it still holds the directory. The runtime is the process the discovery names before the wait: one that started no later than the discovery was
-   * written and runs the discovery's executable; only that process is ended, so a runtime another client starts during the wait is left running. Nothing is
-   * ended when the discovery is missing or unreadable, or names this process.
+   * started when it still holds the directory. The runtime is the process this launcher was last connected to, confirmed by the system while the connection was
+   * open: the same person's, running the launch settings' executable. It is ended only while that process still runs, the ownership file is the same and the
+   * discovery, when there is one, still carries the token of that connection; otherwise nothing is ended and the launcher's log says why. A launcher that never
+   * connected ends the process the discovery names before the wait: one that started no later than the discovery was written and runs the discovery's executable,
+   * and nothing when the discovery is missing or unreadable, or names this process. A runtime another client starts during the wait is left running.
    *
    * @param signal Ends the wait without ending anything.
    * @returns A promise of whether a runtime was ended.
@@ -16455,6 +16546,9 @@ export declare class SettingsService {
    * @param diagnostics Where an ignored stored value is reported.
    * @param hidden The settings the snapshot marks as hidden from the person;
    * none by default.
+   * @param fixed The settings that always have their default: a stored value
+   * stays stored and isn't read, and a write or a reset changes nothing and
+   * tells no listener; none by default.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -16465,7 +16559,12 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable, hidden?: readonly QualifiedName[]);
+  public constructor(
+    database: ShellDatabase,
+    definitions: readonly SettingDefinition[],
+    diagnostics: Writable,
+    hidden?: readonly QualifiedName[],
+    fixed?: readonly QualifiedName[]);
 
   /**
    * The device this runtime serves, which a module's read of a device
@@ -16548,6 +16647,9 @@ export declare class SettingsService {
    * is stored for the key itself. It validates the key as `write` does: a
    * device setting needs the key's device.
    *
+   * A fixed setting gives its default and `false` for whether a value is
+   * stored, also while one is.
+   *
    * @param key Which value.
    * @returns The setting's name, the value in effect and whether a value is
    * stored for the key, `false` when the value comes from an enclosing
@@ -16569,7 +16671,8 @@ export declare class SettingsService {
 
   /**
    * Reads a device setting's application values on every device that set
-   * one; a device without one is at the default.
+   * one; a device without one is at the default. For a fixed setting it
+   * gives none, also while values are stored.
    *
    * @param name The setting's name.
    * @returns The values by device.
@@ -16589,6 +16692,8 @@ export declare class SettingsService {
 
   /**
    * Describes every setting and its value for the application on a device.
+   * A fixed setting has its default and isn't set, also while a value is
+   * stored.
    *
    * @param device The device whose device settings it gives, or `null` for
    * their defaults.
@@ -16610,6 +16715,8 @@ export declare class SettingsService {
    * key's device. When it can't be saved, the last saved value is back in effect, the listeners receive it and the
    * diagnostics say why. A value equal to the default, where the default would be in effect anyway, is saved as a reset.
    *
+   * For a fixed setting, a valid write changes nothing: it stores nothing, tells no listener and resolves to null.
+   *
    * @param write The key and the value.
    * @returns A promise of null once the value is on the disk, or of why it isn't. It never rejects.
    * @throws {SettingException} When the setting is unknown, does not accept
@@ -16630,6 +16737,8 @@ export declare class SettingsService {
   /**
    * Removes a value, so the enclosing value or the default takes effect,
    * and tells the listeners the value now in effect. When it can't be saved, it undoes it as `write` does.
+   *
+   * For a fixed setting it changes nothing: a stored value stays stored, no listener is told, and it resolves to null.
    *
    * @param key Which value.
    * @returns A promise of null once the removal is on the disk, or of why it isn't. It never rejects.
@@ -18636,6 +18745,51 @@ export declare class ProcessSupervisor {
    * ```
    */
   public cleanUpAsync(): Promise<void>;
+}
+
+/**
+ * Makes a data folder private to its user on macOS and Linux, before its first use. Windows folders are left as they are.
+ */
+export declare class DataFolder {
+  /**
+   * Sets the folder's mode to `0700` at once, for a process that uses the folder before it can wait, such as the main process before Electron is ready.
+   * The runtime checks the folder in full with {@link closeAsync} at its start and logs a failure.
+   *
+   * @param folder The folder's path.
+   * @param platform The platform, as `process.platform` names it.
+   * @param isMade Whether to make a missing folder. Defaults to true.
+   * @returns Whether the mode was set, or nothing had to be done.
+   * @example
+   * ```ts
+   * import { type DataDirectory, DataFolder } from "@noldova/desktop.runtime";
+   *
+   * export function prepare(directory: DataDirectory): boolean {
+   *   return DataFolder.close(directory.root, process.platform);
+   * }
+   * ```
+   */
+  public static close(folder: string, platform: string, isMade?: boolean): boolean;
+
+  /**
+   * Makes the folder when it is missing, makes it private and reads the result back.
+   *
+   * @param folder The folder's path.
+   * @param platform The platform, as `process.platform` names it.
+   * @param environment The process's environment.
+   * @param protector What restricts the folder on macOS and Linux. Defaults to the platform's own.
+   * @returns A promise of `null`, or of the line to log when the folder could not be made private.
+   * @example
+   * ```ts
+   * import { type DataDirectory, DataFolder } from "@noldova/desktop.runtime";
+   *
+   * export async function prepareAsync(directory: DataDirectory): Promise<void> {
+   *   const failure = await DataFolder.closeAsync(directory.root, process.platform, process.env);
+   *   if (failure !== null)
+   *     console.error(failure);
+   * }
+   * ```
+   */
+  public static closeAsync(folder: string, platform: string, environment: NodeJS.ProcessEnv, protector?: IFolderProtector): Promise<string | null>;
 }
 
 /**

@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { DestroyRef, Injectable, type Signal, type WritableSignal, inject, signal } from "@angular/core";
+import { DestroyRef, Injectable, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { DragGesture, PointerDrag } from "@noldova/ui.components.angular";
@@ -23,6 +23,7 @@ import { SplitDropTarget } from "../models/layout/split-drop-target.js";
 import type { Tab } from "../models/layout/tab.js";
 import type { TabGroup } from "../models/layout/tab-group.js";
 import { TabDropTarget } from "../models/layout/tab-drop-target.js";
+import { TabPairDropTarget } from "../models/layout/tab-pair-drop-target.js";
 import { LayoutService } from "./layout.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
 
@@ -36,11 +37,22 @@ export class TabDragService {
   private readonly hoveredState: WritableSignal<number | null> = signal(null);
   private readonly pointerXState: WritableSignal<number> = signal(0);
   private readonly pointerYState: WritableSignal<number> = signal(0);
+  private readonly draggedSetState: WritableSignal<string | null> = signal(null);
   private pointer: PointerDrag | null = null;
+  private guides: Element | null = null;
 
   public readonly dragging: Signal<Tab | null> = this.draggingState.asReadonly();
   public readonly target: Signal<DropTarget | null> = this.targetState.asReadonly();
   public readonly hoveredGroup: Signal<number | null> = this.hoveredState.asReadonly();
+  public readonly draggedSet: Signal<string | null> = this.draggedSetState.asReadonly();
+  public readonly targetSet: Signal<string | null> = computed(() => {
+    const target = this.targetState();
+    return target instanceof TabDropTarget ? target.setId ?? null : null;
+  });
+  public readonly partner: Signal<Tab | null> = computed(() => {
+    const target = this.targetState();
+    return target instanceof TabPairDropTarget ? target.partner : null;
+  });
   public readonly pointerX: Signal<number> = this.pointerXState.asReadonly();
   public readonly pointerY: Signal<number> = this.pointerYState.asReadonly();
 
@@ -48,30 +60,36 @@ export class TabDragService {
     inject(DestroyRef).onDestroy(() => this.stop());
   }
 
-  public begin(tab: Tab, event: PointerEvent): void {
+  public begin(tab: Tab, event: PointerEvent, setId: string | null = null): void {
     if (event.button !== Resources.primaryButton || (event.target instanceof Element && !Object.isNull(event.target.closest(Resources.tabCloseSelector))))
       return;
     this.stop();
     const startX = event.clientX;
     const startY = event.clientY;
-    this.pointer = new PointerDrag(this.document.documentElement, event, moved => this.move(tab, startX, startY, moved), () => this.end(), () => this.stop());
+    this.pointer = new PointerDrag(this.document.documentElement, event, moved => this.move(tab, startX, startY, moved, setId), () => this.end(), () => this.stop());
+  }
+
+  public findGuidesIn(guides: Element | null): void {
+    this.guides = guides;
   }
 
   public isDropBefore(groupId: number, index: number): boolean {
-    return new TabDropTarget(groupId, index).equals(this.targetState());
+    const target = this.targetState();
+    return target instanceof TabDropTarget && target.isAt(groupId, index);
   }
 
-  private move(tab: Tab, startX: number, startY: number, event: PointerEvent): void {
+  private move(tab: Tab, startX: number, startY: number, event: PointerEvent, setId: string | null): void {
     if (Object.isNull(this.draggingState())) {
       if (!DragGesture.hasStarted(startX, startY, event.clientX, event.clientY))
         return;
       this.draggingState.set(tab);
+      this.draggedSetState.set(setId);
       this.pointer?.start();
       this.document.body.classList.add(Resources.draggingClass);
     }
     this.pointerXState.set(event.clientX);
     this.pointerYState.set(event.clientY);
-    const element = this.document.elementFromPoint(event.clientX, event.clientY);
+    const element = this.guideAt(event.clientX, event.clientY) ?? this.document.elementFromPoint(event.clientX, event.clientY);
     const group = this.groupAt(element);
     const isOverRow = !Object.isNull(element?.closest(Resources.dropTabsSelector) ?? null);
     this.hoveredState.set(isOverRow ? null : group?.id ?? null);
@@ -83,7 +101,13 @@ export class TabDragService {
   private end(): void {
     const tab = this.draggingState();
     const target = this.targetState();
+    const setId = this.draggedSetState();
     this.stop();
+    if (!Object.isNull(setId)) {
+      if (target instanceof TabDropTarget)
+        this.layout.placeSet(setId, target.groupId, target.index);
+      return;
+    }
     if (Object.isNull(tab) || Object.isNull(target) || !this.layout.layout().isOpen(tab))
       return;
     this.layout.place(tab, target);
@@ -94,9 +118,15 @@ export class TabDragService {
     this.pointer?.stop();
     this.pointer = null;
     this.draggingState.set(null);
+    this.draggedSetState.set(null);
     this.targetState.set(null);
     this.hoveredState.set(null);
     this.document.body.classList.remove(Resources.draggingClass);
+  }
+
+  private guideAt(x: number, y: number): Element | null {
+    const guide = this.guides?.ownerDocument.elementFromPoint(x, y) ?? null;
+    return this.guides?.contains(guide) === true ? guide : null;
   }
 
   private groupAt(element: Element | null): TabGroup | null {
@@ -109,6 +139,8 @@ export class TabDragService {
   }
 
   private targetAt(tab: Tab, element: Element, group: TabGroup | null, isOverRow: boolean, x: number, y: number): DropTarget | null {
+    if (!Object.isNull(this.draggedSetState()))
+      return Object.isNull(group) || !isOverRow ? null : this.setTargetAt(element, group, x, y);
     const docking = this.dockingTargetAt(tab, element, group);
     if (!Object.isNull(docking))
       return docking;
@@ -120,7 +152,7 @@ export class TabDragService {
 
   private iconTargetAt(tab: Tab, icon: HTMLElement, x: number, y: number): DropTarget | null {
     const bounds = icon.getBoundingClientRect();
-    const isBefore = icon.dataset[Resources.dropAxisData] === Resources.verticalOrientation ? y < bounds.top + bounds.height / 2 : !this.isAfter(icon, x, y);
+    const isBefore = icon.dataset[Resources.dropAxisData] === Resources.verticalOrientation ? y < bounds.top + bounds.height / 2 : !this.isAfter(icon, x);
     const encoded = String(icon.dataset[isBefore ? Resources.dropBeforeData : Resources.dropAfterData]);
     const separator = encoded.indexOf(Resources.dropTargetSeparator);
     const group = this.groupOf(Number(encoded.slice(0, separator)));
@@ -144,15 +176,50 @@ export class TabDragService {
     if (!this.layout.layout().takes(tab, group))
       return null;
     const marker = element.closest<HTMLElement>(Resources.tabIndexSelector);
+    const head = element.closest<HTMLElement>(Resources.tabSetSelector);
+    if (!Object.isNull(head))
+      return this.headTargetAt(head, group, x, y);
     if (Object.isNull(marker))
-      return new TabDropTarget(group.id, group.tabs.length);
-    return new TabDropTarget(group.id, Number(marker.dataset[Resources.tabIndexData]) + (this.isAfter(marker, x, y) ? 1 : 0));
+      return new TabDropTarget(group.id, group.tabs.length, null);
+    const share = this.shareOf(marker, x, y);
+    const index = Number(marker.dataset[Resources.tabIndexData]);
+    const partner = group.tabs[index];
+    const set = this.layout.tabSets().of(partner);
+    if (Object.isNull(set) && !Object.isUndefined(partner) && !partner.equals(tab) && marker.matches(Resources.pairableTabSelector)
+      && share > Resources.tabSetEdgeShare && share < 1 - Resources.tabSetEdgeShare)
+      return new TabPairDropTarget(group.id, index + 1, partner);
+    return new TabDropTarget(group.id, index + (share > 0.5 ? 1 : 0), set?.id ?? null);
   }
 
-  private isAfter(marker: HTMLElement, x: number, y: number): boolean {
+  private headTargetAt(head: HTMLElement, group: TabGroup, x: number, y: number): DropTarget | null {
+    const set = this.layout.tabSets().find(String(head.dataset[Resources.tabSetData]));
+    const first = group.tabs.findIndex(t => set?.has(t));
+    if (Object.isNull(set) || first < 0)
+      return null;
+    return this.shareOf(head, x, y) < Resources.tabSetEdgeShare ? new TabDropTarget(group.id, first, null)
+      : new TabDropTarget(group.id, set.isFolded ? group.tabs.findLastIndex(t => set.has(t)) + 1 : first, set.id);
+  }
+
+  private setTargetAt(element: Element, group: TabGroup, x: number, y: number): DropTarget | null {
+    const marker = element.closest<HTMLElement>(Resources.tabIndexSelector) ?? element.closest<HTMLElement>(Resources.tabSetSelector);
+    if (Object.isNull(marker))
+      return new TabDropTarget(group.id, group.tabs.length, null);
+    const over = this.layout.tabSets().find(String(marker.dataset[Resources.tabSetData])) ?? this.layout.tabSets().of(group.tabs[Number(marker.dataset[Resources.tabIndexData])]);
+    const isAfter = this.shareOf(marker, x, y) > 0.5;
+    const own = Object.isNull(over) ? [Number(marker.dataset[Resources.tabIndexData])] : group.tabs.flatMap((t, index) => over.has(t) ? [index] : []);
+    return over?.id === this.draggedSetState() ? null : new TabDropTarget(group.id, isAfter ? Math.max(...own) + 1 : Math.min(...own), null);
+  }
+
+  private shareOf(marker: HTMLElement, x: number, y: number): number {
     const bounds = marker.getBoundingClientRect();
     if (marker.closest<HTMLElement>(Resources.dropTabsSelector)?.dataset[Resources.dropAxisData] === Resources.verticalOrientation)
-      return y > bounds.top + bounds.height / 2;
+      return (y - bounds.top) / bounds.height;
+    const share = (x - bounds.left) / bounds.width;
+    return getComputedStyle(marker).direction === Resources.rightToLeft ? 1 - share : share;
+  }
+
+  private isAfter(marker: HTMLElement, x: number): boolean {
+    const bounds = marker.getBoundingClientRect();
     const isRight = x > bounds.left + bounds.width / 2;
     return getComputedStyle(marker).direction === Resources.rightToLeft ? !isRight : isRight;
   }

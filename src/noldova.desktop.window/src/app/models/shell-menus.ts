@@ -34,6 +34,8 @@ export class ShellMenus {
     new MenuPlace(Resources.selectionMenu, Resources.selectionMenuTitle, false),
     new MenuPlace(Resources.pageMenu, Resources.pageMenuTitle, false),
     new MenuPlace(Resources.tabMoveToMenu, Resources.moveToLabel, false, Resources.moveToGlyph),
+    new MenuPlace(Resources.tabSetChoicesMenu, Resources.addToTabSetLabel, false, Resources.tabSetGlyph),
+    new MenuPlace(Resources.tabSetMenu, Resources.tabSetCardLabel, false),
     new MenuPlace(Resources.tabSplitMenu, Resources.splitLabel, false, Resources.splitGlyph),
     new MenuPlace(Resources.tabDockMenu, Resources.dockLabel, false, Resources.dockGlyph),
     new MenuPlace(Resources.panelsMenu, Resources.panelsMenuTitle, false),
@@ -80,6 +82,8 @@ export class ShellMenus {
     new MenuGroup(Resources.tabArrangeGroup, Resources.tabMenu, false, [
       MenuItem.ofCommand(Resources.keepTabCommand, {}, Resources.keepLabel),
       MenuItem.ofCommand(Resources.renameTabCommand, {}, Resources.renameLabel),
+      MenuItem.ofSubmenu(Resources.tabSetChoicesMenu),
+      MenuItem.ofCommand(Resources.removeTabFromSetCommand, {}, Resources.leaveTabSetLabel),
       MenuItem.ofSubmenu(Resources.tabMoveToMenu),
       MenuItem.ofSubmenu(Resources.tabSplitMenu),
       MenuItem.ofSubmenu(Resources.tabDockMenu),
@@ -115,6 +119,7 @@ export class ShellMenus {
       MenuItem.ofCommand(Resources.closeTabsToTheRightCommand, {}, Resources.closeToTheRightLabel),
       MenuItem.ofCommand(Resources.closeAllTabsCommand, {}, Resources.closeAllLabel)
     ]),
+    MenuGroup.dynamic(Resources.tabSetChoicesGroup, Resources.tabSetChoicesMenu, false),
     MenuGroup.dynamic(Resources.tabDestinationsGroup, Resources.tabMoveToMenu, false),
     new MenuGroup(Resources.tabSplitGroup, Resources.tabSplitMenu, false,
       Object.values(PanelEdge).map(t => MenuItem.ofCommand(Resources.splitTabCommands[t], {}, Resources.splitLabels[t]))),

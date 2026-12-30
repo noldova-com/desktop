@@ -91,15 +91,17 @@ export class ModuleSettings {
     if (!Resources.settingTextFields.every(t => ModuleSettings.isText(record.get(t))))
       throw fail(Resources.settingTextsBlank);
     const accepts = ModuleSettings.readType(record.get(Resources.typeField), fail, commands);
-    if (!accepts(record.get(Resources.defaultField), Resources.settingConditions))
+    if (!accepts(record.get(Resources.defaultField), Resources.settingOptionConditions))
       throw fail(Resources.settingDefaultInvalid);
     if (!accepts(record.get(Resources.defaultField), []))
       throw fail(Resources.settingDefaultConditional);
     const locality = record.get(Resources.localityField);
     if (!Object.isString(locality) || !Resources.settingLocalities.includes(locality))
       throw fail(Resources.settingLocalityInvalid);
-    if (!ModuleSettings.isCondition(record))
+    if (!ModuleSettings.isCondition(record, Resources.settingConditions))
       throw fail(Resources.settingShownWithInvalid);
+    if (record.has(Resources.platformsField) && !ModuleSettings.isPlatforms(record.get(Resources.platformsField)))
+      throw fail(Resources.settingPlatformsInvalid);
     const scopes = record.get(Resources.scopesField);
     const isScope = (scope: unknown): boolean => Object.isString(scope) &&
       (ownScopes.includes(scope) || dependencies.some(t => scope.startsWith(Resources.formatQualifiedPrefix(t))));
@@ -114,8 +116,15 @@ export class ModuleSettings {
     const setting = definitions.find(t => t[Resources.nameField] === match?.get(Resources.settingField));
     if (match?.size !== Resources.settingMatchFields.length || Object.isUndefined(setting) || Resources.shownWhileField in setting)
       return false;
-    const options = ModuleSettings.record(setting[Resources.typeField])?.get(Resources.optionsField);
+    const type = ModuleSettings.record(setting[Resources.typeField]);
+    if (type?.get(Resources.kindField) === Resources.booleanType)
+      return Object.isBoolean(match.get(Resources.valueField));
+    const options = type?.get(Resources.optionsField);
     return Array.isArray(options) && match.has(Resources.valueField) && options.some(t => ModuleSettings.record(t)?.get(Resources.valueField) === match.get(Resources.valueField));
+  }
+
+  private static isPlatforms(value: unknown): boolean {
+    return Array.isArray(value) && value.length > 0 && value.every(t => Object.isString(t) && Resources.modulePlatforms.includes(t)) && new Set(value).size === value.length;
   }
 
   private static readType(
@@ -175,8 +184,10 @@ export class ModuleSettings {
     for (const record of records) {
       if (Object.isNull(record) || !ModuleSettings.isOption(record))
         throw fail(Resources.settingChoiceInvalid);
-      if (!ModuleSettings.isCondition(record))
-        throw fail(Resources.settingShownWithInvalid);
+      if (record.get(Resources.shownWithField) === Resources.settingDefaultCondition)
+        throw fail(Resources.settingOptionDefaultConditionInvalid);
+      if (!ModuleSettings.isCondition(record, Resources.settingOptionConditions))
+        throw fail(Resources.settingOptionShownWithInvalid);
       conditions.set(record.get(Resources.valueField), record.get(Resources.shownWithField) ?? null);
     }
     if (conditions.size === 0 || conditions.size !== records.length)
@@ -193,8 +204,8 @@ export class ModuleSettings {
       && (value === String.empty || ModuleSettings.isText(value)) && ModuleSettings.isText(record.get(Resources.titleField));
   }
 
-  private static isCondition(record: ReadonlyMap<string, unknown>): boolean {
-    return !record.has(Resources.shownWithField) || Resources.settingConditions.some(t => t === record.get(Resources.shownWithField));
+  private static isCondition(record: ReadonlyMap<string, unknown>, conditions: readonly string[]): boolean {
+    return !record.has(Resources.shownWithField) || conditions.some(t => t === record.get(Resources.shownWithField));
   }
 
   private static readNumber(

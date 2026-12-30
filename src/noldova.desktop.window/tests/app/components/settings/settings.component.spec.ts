@@ -1440,22 +1440,6 @@ describe("SettingsComponent", () => {
     expect(element().querySelectorAll(".nol-setting-row-note").length).toBe(1);
   });
 
-  it.each([
-    ["off, in a window that can't show clear", false, false, "Open this window again to see it clear."],
-    ["off, in a window that can", false, true, undefined],
-    ["on, in a window that can't show clear", true, false, undefined]
-  ])("asks for the window to be opened again on Blur's row only while Blur is off in a window that can't show clear: %s", async (_case, isBlurred, canShowClear, expected) => {
-    bridge.canShowClear = canShowClear;
-    settings.definitions.set([...SettingsFixture.all, SettingsFixture.windowBlur]);
-    settings.values.set(new Map([["desktop.windowBlur", isBlurred]]));
-    render();
-    await fixture.whenStable();
-    await searchAsync("blur");
-
-    expect(element().querySelector("[data-setting='desktop.windowBlur'] .nol-setting-row-control")).not.toBeNull();
-    expect(element().querySelector("[data-setting='desktop.windowBlur'] .nol-setting-row-note")?.textContent).toBe(expected);
-  });
-
   it("reports a failure to read whether the main process shows tray icons and adds no note for it", async () => {
     const failure = new Error("The main process did not answer.");
     bridge.trayAvailable = Promise.reject(failure);

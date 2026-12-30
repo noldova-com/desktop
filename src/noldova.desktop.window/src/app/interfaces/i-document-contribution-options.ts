@@ -14,5 +14,6 @@ export interface IDocumentContributionOptions {
   readonly showsWorkDot?: boolean;
   readonly drawsWindowRow?: boolean;
   readonly preferredWidth?: number;
+  readonly whenReady?: (instance: string | undefined) => void | Promise<void>;
   readonly loadWhenNone?: () => Promise<Type<unknown>>;
 }

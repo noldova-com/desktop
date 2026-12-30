@@ -37,14 +37,14 @@ export class PreloadTests {
 
   @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
-    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true, true).toArgument()).api("desktop");
+    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "canShowClear", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
-      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -54,7 +54,6 @@ export class PreloadTests {
     Assert.areEqual(true, api["isTimingStartup"]);
     Assert.areEqual("window-5d1f0c2e", api["windowKey"]);
     Assert.areEqual(true, api["canBeTranslucent"]);
-    Assert.areEqual(true, api["canShowClear"]);
     Assert.areEqual(true, api["isElevated"]);
   }
 
@@ -138,11 +137,10 @@ export class PreloadTests {
 
   @TestMethod
   public keepsOneOpaqueWindowWithNoStartupTimingsWhenItsSettingsSayNothingOfThem(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main", false, false, false).channels })}`);
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main", false, false).channels })}`);
 
     Assert.areEqual(false, electron.api("desktop")["isManyWindows"]);
     Assert.areEqual(false, electron.api("desktop")["canBeTranslucent"]);
-    Assert.areEqual(false, electron.api("desktop")["canShowClear"]);
     Assert.areEqual(false, electron.api("desktop")["isElevated"]);
     Assert.areEqual(false, electron.api("desktop")["isTimingStartup"]);
     Assert.areEqual("main", electron.api("desktop")["windowKey"]);
@@ -175,7 +173,7 @@ export class PreloadTests {
   @TestData("")
   @TestData(3)
   public refusesToStartWithoutItsWindowsKey(windowKey: unknown): void {
-    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main", false, false, false).channels };
+    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main", false, false).channels };
 
     const failure = Assert.throws(() => FakePreloadElectron.load(`--desktop-preload=${JSON.stringify(settings)}`), TypeError);
 
@@ -205,6 +203,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["setMenuBar"], "menus");
     PreloadTests.invoke(api["closeWebView"], "browser", "1", true);
     PreloadTests.invoke(api["keepWebViewPanes"], [{ name: "browser.pane" }]);
+    PreloadTests.invoke(api["keepDeveloperToolsShare"], "Right", 0.4);
     PreloadTests.invoke(api["setDeveloperToolsLook"], { font: "serif" });
     PreloadTests.invoke(api["placeLayer"], "desktop-menus", null);
     PreloadTests.invoke(api["setWebViewShortcuts"], ["Mod+K"]);
@@ -229,6 +228,7 @@ export class PreloadTests {
       ["desktop:menuBar", "menus"],
       ["desktop:webViewClose", "browser", "1", true],
       ["desktop:webViewPanes", [{ name: "browser.pane" }]],
+      ["desktop:developerToolsShare", "Right", 0.4],
       ["desktop:developerToolsLook", { font: "serif" }],
       ["desktop:layerPlace", "desktop-menus", null],
       ["desktop:webViewShortcuts", ["Mod+K"]],
@@ -348,8 +348,10 @@ export class PreloadTests {
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
       PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", 3, "ReplaceMisspelling", "world"),
       PreloadTests.invoke(api["leaveWebViewMenu"], "browser", "1", 3),
-      PreloadTests.invoke(api["openDeveloperTools"], "browser", "1"),
+      PreloadTests.invoke(api["openDeveloperTools"], "browser", "1", "Right"),
       PreloadTests.invoke(api["closeDeveloperTools"], "browser", "1"),
+      PreloadTests.invoke(api["placeDeveloperTools"], "browser", "1", { x: 1, y: 2, width: 3, height: 4 }, true),
+      PreloadTests.invoke(api["captureDeveloperTools"], "browser", "1"),
       PreloadTests.invoke(api["pasteIntoWebView"], "browser", "1"),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
       PreloadTests.invoke(api["findInWebView"], "browser", "1", "next")
@@ -416,8 +418,10 @@ export class PreloadTests {
       ["desktop:webViewAct", "browser", "1", "back"],
       ["desktop:webViewMenuAct", "browser", "1", 3, "ReplaceMisspelling", "world"],
       ["desktop:webViewMenuLeave", "browser", "1", 3],
-      ["desktop:developerToolsOpen", "browser", "1"],
+      ["desktop:developerToolsOpen", "browser", "1", "Right"],
       ["desktop:developerToolsClose", "browser", "1"],
+      ["desktop:developerToolsPlace", "browser", "1", { x: 1, y: 2, width: 3, height: 4 }, true],
+      ["desktop:developerToolsPicture", "browser", "1"],
       ["desktop:webViewPaste", "browser", "1"],
       ["desktop:webViewZoom", "browser", "1", "in"],
       ["desktop:webViewFind", "browser", "1", "next"]

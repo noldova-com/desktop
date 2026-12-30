@@ -84,10 +84,10 @@ export class ElectronWebViewSession implements IWebViewSession {
       details.error === Resources.blockedRequestError, details.error));
   }
 
-  public onKeyAccounts(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void) => void): void {
+  public onKeyAccounts(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, origin?: string) => void): void {
     this.profile.on(Resources.selectWebAuthnAccountEvent, (_event, { accounts, frame }, choose) => listener(
       Object.isNull(frame) ? null : webContents.fromFrame(frame)?.id ?? null,
-      accounts.map(t => new WebViewKeyAccount(t.credentialId, (t.name ?? t.displayName ?? String.empty).slice(0, Resources.keyAccountNameLimit))), choose));
+      accounts.map(t => new WebViewKeyAccount(t.credentialId, (t.name ?? t.displayName ?? String.empty).slice(0, Resources.keyAccountNameLimit))), choose, frame?.origin));
   }
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {

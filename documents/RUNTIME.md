@@ -9,6 +9,10 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   An app's data directory is in the person's home folder, under the name the app's identity gives, unless the runtime is given another; development and test runs never use the person's.
   A `--data-dir=<path>` argument names another for any build.
   Without it, a packaged build uses the one in the home folder, and a development build uses the folder its identity's data-directory variable names, or else the checkout's `_build/data`; a packaged build ignores that variable.
+- On macOS and Linux the data directory is private to the person's account: the main process, the launcher and the runtime make it when it is missing and set mode `0700` on it at every start, before they first use it, also when the folder was there before or a runtime already runs.
+  A client told not to start a runtime makes no missing folder.
+  The folder that data from before the shell is moved to is made private and checked in the same way, before anything is moved into it.
+  When that isn't possible, such as on a disk that knows no such rights, the runtime starts all the same and writes it to its log, once at each start.
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
 - Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.
 - A part's stop has no limit, since it may be saving: one still going on after 5 seconds is named in the runtime's log, and so is the time it took once it ends.
@@ -176,6 +180,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
+  During a migration the launcher passes a `StartExplanation` with the text from `LaunchSettings.updateExplanation` (by default `desktop.product.updateExplanation`) to the startup listener and marks it visible after three seconds in that operation.
   The launcher checks at least once a second.
   A restore of a backup reports once a second as long as it runs, through its copy and its full checks, so it is waited for however large the database is.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
@@ -202,7 +207,10 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A runtime that still owns the directory and can't be reached at those 60 seconds is hung, such as one left behind by a quit while a reply hung, so the launcher ends it with every process it started and starts a runtime as when none runs.
   It ends only the process the discovery file names, and only while that process started no later than the file was written and runs the executable the file names, so a process that took the id of one that ended is never touched; on Linux, an executable replaced or removed since the process started, as a package update does, which the process's `/proc` link shows with ` (deleted)` after its path, still counts as the one the file names; when the file is missing or can't be read, or names the launcher itself, it ends nothing and reports the limit as before.
 - As the app quits, the main process asks the runtime to stop and then waits up to the stop timeout for it to let go of the data directory; a runtime that still owns it then is ended the same way, so a hung reply or command doesn't keep it running.
-  The runtime it ends is the one the discovery file names before the wait, and only while that same process still runs, so a runtime another client starts during the wait, such as the command line or an update, is left running.
+  The runtime it ends is the one the main process was connected to before the wait, so a runtime another client starts during the wait, such as the command line or an update, is left running.
+  A launcher that connects to a runtime asks the system which process is at the other end, and remembers it when it belongs to the same person and runs the app's own program: its id, its start, the connection's token and the ownership file.
+  As the app quits, it ends that process only while it still runs, the ownership file is the same one, the directory is still owned, and the discovery file, when there is one, still carries that token; otherwise it leaves the runtime running and writes why to its log.
+  A launcher that never connected ends the process the discovery file names before the wait, under the same conditions as at the 60 seconds above.
   It waits only after a stop the runtime accepted, or one that failed for a reason other than work in progress or a lost connection: a runtime kept for another client, one whose work the person chose to keep, and one the main process can no longer reach are left running, and the next start ends the last if it is hung.
   It watches the data directory's `discovery` folder, or its nearest existing parent until the folder is created, from before its first read, and reads the discovery file again only when that folder changes; once a watch starts it looks again, so a folder created meanwhile moves the watch down to it and the file is read again at once.
   A watch can also miss a change, as a macOS folder watch can under load, so every 100 ms it also compares the folder's entries, each one's name, file ID and modification time, with those it read when its last wait ended.
@@ -358,6 +366,9 @@ A runtime part starts a program only through its context, and the runtime, not t
   On Windows node-pty reports the exit when the program's output closes, and that close can come before node-pty has the program's exit code, so the exit it reports may have none.
   The runtime keeps a handle to the program's process with the program's job, until the job closes, so it then waits for that process to end, up to five seconds, and reads its exit code from Windows, as the signed number node-pty gives; `exited` resolves with that code.
   When the process still runs at that limit or Windows gives no code, `exited` resolves without a code and the runtime's diagnostics say why.
+  On macOS, a program that exits before the first read can lose its output when the last descriptor on its side of the terminal closes.
+  The runtime and the terminal host each keep a read-only descriptor on that side of the terminals they start until the program reports its exit.
+  If the library supplies no device name or the device cannot be opened, the terminal still runs without that protection.
   On macOS and Linux node-pty reports a program's exit only once the program's output closes, and that close may never come, as when the output was paused as the program ended, so the runtime also checks the program's process: every second while it runs, and every 50 ms while it is being ended.
   These checks stay timed: node-pty doesn't expose the exit its native side already has, and Node.js gives no exit event for a process it didn't start through `child_process`, nor a way to wait on one, so the process can only be asked again.
   Once the process is found gone, the runtime waits for node-pty's report: a second, then one more turn of the event loop, so a report node-pty queued while the loop was busy still arrives first.
@@ -370,8 +381,22 @@ A runtime part starts a program only through its context, and the runtime, not t
   It listens as the runtime does, on loopback TCP on Windows and on `terminal-host.sock` in the discovery folder on macOS and Linux, and publishes its endpoint and a token of its own in `terminal-host.json` beside the runtime's, in the same folder that only the person's account can read; its log is `logs/terminal-host.log`.
   It takes a client only when the peer runs as the same account, and is a runtime of the same installed program, checked as the runtime checks a main process; another account is refused even with the token.
   A known limit: any process of the same account that runs the installed program with `ELECTRON_RUN_AS_NODE` set, as the runtime itself runs, passes that check, since it is the same program in the same mode; the terminal host so trusts the account, as the discovery folder's permissions already do.
+  If the running host refuses the runtime as a peer and its program is in another location, the runtime leaves the host and its shells alone.
+  It posts one `desktop.otherTerminals` warning per start explaining how to reach them from the old folder.
+  New terminals use a separate host with its own discovery file, socket and library copies, named by the installation identifier.
+  On Linux this uses the original AppImage path across changes to its mount folder.
+  Each host takes an exclusive lock in its own folder before listening or clearing library copies, including on Windows where two listeners can get different ports.
+  An update looks for the installation’s separate host even when its runtime has exited.
+  A later start looks for that separate host first, even if the earlier host has since exited.
+  If another installation owns the data directory and this one still has a live terminal host there, the update stops and asks the person to close the other copy.
+  The runtime reports the connected host’s process ID while preparing the update.
+  Before a connection, the runtime and updater use a separate host’s record only while its folder is locked.
+  They still check the original host without a lock so they can find hosts started by earlier versions.
+  A separate host remains reachable when the original discovery file is damaged.
+  The name only locates the host.
+  Every connection still has to pass the same peer, token and build checks.
   A module's lasting pseudo-terminals are keyed by the module and the key, 1 to 256 characters, so a second start with a key the module holds is refused with `PseudoTerminalKeyTakenException`.
-  The terminal host doesn't load node-pty from the module's folder, which an update of the module replaces: it copies the package the URL lies in to `terminal-host/libraries/<module>/<hash>` in the data directory, named by a SHA-256 of the package's files, and loads the copy; a package that holds a symbolic link is refused, since the copy can't make links on every system, apart from `build/node_gyp_bins`, the folder of links node-gyp 9.1 and later leaves in a package it built from source, which the copy and the hash leave out; the copy goes once no held terminal uses it, so copies never pile up across a module's updates, and the terminal host clears what an earlier one left as it starts.
+  The terminal host doesn't load node-pty from the module's folder, which an update of the module replaces: it copies the package the URL lies in to `terminal-host/libraries/<module>/<hash>` in the data directory, named by a SHA-256 of the package's files, and loads the copy; a package that holds a symbolic link is refused, since the copy can't make links on every system, apart from `build/node_gyp_bins`, the folder of links node-gyp 9.1 and later leaves in a package it built from source, which the copy and the hash leave out; the copy goes once no held terminal uses it, so copies never pile up across a module's updates, and the terminal host clears what an earlier one left as it starts, once it listens on its own endpoint, so a second one refused because the first still answers on the socket removes nothing the first uses.
   The program, its environment, size and command line are as for any pseudo-terminal; the start's `signal` doesn't apply, and `stopAsync` ends a lasting one.
   The terminal host keeps the latest 2 MiB of each terminal's output; once it has dropped earlier output, what it keeps starts at the next escape sequence or the next line, whichever comes first, so a replay never begins inside a character, a sequence or a line.
   `listLastingPseudoTerminalsAsync` lists the module's lasting pseudo-terminals, ended ones included until the module forgets them; `attachPseudoTerminalAsync` attaches to one by its key, as after a restart, and gives the kept output to write first, with `isTruncated` when earlier output was dropped, and the terminal's output then continues from right after it, each piece numbered so none is lost or repeated.
@@ -381,9 +406,16 @@ A runtime part starts a program only through its context, and the runtime, not t
   The terminal host ends that program as the runtime ends any pseudo-terminal's, by the same rules and within the same grace period, so a program the shell started that ignores the hangup doesn't outlive the terminal.
   When the shell has exited by itself, what it left on the terminal ends as after any pseudo-terminal's exit: at once after an exit with an error, and only when the terminal is forgotten or the app quits after a clean one.
   What had to be ended by force, and why an end failed, is in the terminal host's log.
+  When stopping, the runtime waits for a lasting start to reach the host without waiting for the first output.
+  A list of the module's terminals waits for earlier starts to finish copying the library and register the shells, so it includes a shell still waiting for output.
+  If a terminal is forgotten before the shell reports its process ID, the host link reports `PseudoTerminalNotFoundException` and the module receives `ProcessStartFailedException`.
+  The host releases the key and the library copy even if the shell sends no output or exit event, so it can stop once idle.
   When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
   When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
   When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
+  Asked to end from outside, with SIGTERM, SIGINT or SIGHUP, as when the computer shuts down, it does the same, also while it still starts: it takes no new start, ends the programs it holds at once, waits up to a second for a start already under way, and then ends itself, since whoever sends that expects an end, and a program left without it could never be reached again.
+  Windows has no such signals: ending the terminal host's process there closes its consoles, and Windows ends the programs in them.
+  When a start finds a terminal host published whose process runs but can't be reached, the runtime's log says so, and another is started when one is needed.
   The terminal host answers how the end went, so `stopOutcome` tells a forced end for a lasting pseudo-terminal too; it is `MayStillRun` when the call was rejected or the terminal host no longer held the terminal.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.

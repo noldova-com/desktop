@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Event, ShellEvents, UpdateProcess } from "@noldova/desktop.protocol";
 import { DataDirectory, FolderCreation, LaunchTimedOutException, NoRuntimeException, OwnershipLock, RuntimeDiscovery } from "@noldova/desktop.runtime";
-import { UpdateRuntimeNotFoundException, UpdateRuntimeNotReachedException, UpdateRuntimeStillStartingException, UpdateTargetConnector } from "@noldova/desktop.electron";
+import { UpdateRefusedException, UpdateRuntimeNotFoundException, UpdateRuntimeNotReachedException, UpdateRuntimeStillStartingException, UpdateTargetConnector } from "@noldova/desktop.electron";
 
 import { FakeProcessPresence } from "../fixtures/fake-process-presence.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
@@ -88,6 +88,47 @@ export class UpdateTargetConnectorTests {
 
       Assert.areEqual(connection, target?.connection);
       Assert.areEqual(4242, target?.runtime.processId);
+      Assert.areEqual(true, this.launcher.options[0]?.start);
+      Assert.areEqual(false, this.launcher.options[0]?.takeOver);
+    });
+  }
+
+  @TestMethod
+  public refusesAnUpdateWhileAnotherCopyOwnsTheDirectoryOfThisCopiesTerminals(): Promise<void> {
+    return this.runAsync(async root => {
+      const directory = new DataDirectory(root);
+      using _lock = OwnershipLock.acquire(directory);
+      await UpdateTargetConnectorTests.publishAsync(root, "/opt/Other.AppImage");
+      await UpdateTargetConnectorTests.publishHostAsync(root, "/opt/Other.AppImage");
+      const connect = () => this.create().connectAsync(root, () => this.change(), () => this.resume());
+      Assert.isNull(await connect());
+      await writeFile(join(directory.discoveryFolder, "0123456789abcdef.json"), UpdateTargetConnectorTests.formatDiscovery(4545, UpdateTargetConnectorTests.PROGRAM));
+
+      Assert.isNull(await connect());
+      using _host = OwnershipLock.acquire(new DataDirectory(join(directory.terminalHostFolder, "0123456789abcdef")));
+      const refused = await Assert.throwsAsync(connect, UpdateRefusedException);
+
+      Assert.areEqual("Another copy of the app is using this folder. Close it before updating so this copy can stop its terminals.", refused.failure.message);
+      Assert.areEqual(0, this.launched.length);
+      Assert.isTrue(OwnershipLock.isOwned(directory));
+    });
+  }
+
+  @TestMethod
+  public startsForThisInstallationsSeparateHostWithoutTakingTheOtherCopiesTerminals(): Promise<void> {
+    return this.runAsync(async root => {
+      await UpdateTargetConnectorTests.publishHostAsync(root, "/opt/Other.AppImage");
+      const directory = new DataDirectory(root);
+      const separate = join(directory.discoveryFolder, "0123456789abcdef.json");
+      await writeFile(separate, UpdateTargetConnectorTests.formatDiscovery(4545, UpdateTargetConnectorTests.PROGRAM));
+      using _host = OwnershipLock.acquire(new DataDirectory(join(directory.terminalHostFolder, "0123456789abcdef")));
+      const connection = new FakeRuntimeConnection();
+      this.launcher = new FakeRuntimeLauncher(connection);
+      this.launcher.onAttach = () => writeFileSync(directory.discoveryFile, UpdateTargetConnectorTests.formatDiscovery(4242, UpdateTargetConnectorTests.PROGRAM));
+
+      const target = await this.create().connectAsync(root, () => this.change(), () => this.resume());
+
+      Assert.areEqual(connection, target?.connection);
       Assert.areEqual(true, this.launcher.options[0]?.start);
       Assert.areEqual(false, this.launcher.options[0]?.takeOver);
     });

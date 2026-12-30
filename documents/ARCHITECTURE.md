@@ -45,7 +45,7 @@ The imports go one way:
 - Runtime imports Protocol.
 - Electron and Cli import Protocol and the client side of Runtime; no client embeds a runtime of its own.
 - Build imports none of Noldova Desktop's packages: it runs at build time, never in an app, and reads the other packages' files, not their code.
-  It keeps its own copy of the names no module may take, the command line's own commands and options and the Windows device names, which the Reserved names check keeps equal to Cli's and Runtime's.
+  It keeps its own copy of the names no module may take, the command line's own commands and options and the Windows device names, and of the settings an app chooses, which the Reserved names check keeps equal to Cli's and Runtime's.
   It keeps the same kind of copy of the protocol's web view method names and refused methods, for `webViews.json`, which the Web view names check keeps equal to Protocol's.
 - Window imports Protocol, `@noldova/ui.components.angular` and the browser-safe packages of context, and never runtime or main-process code.
   It reaches privileged operations only through the preload bridge, and a window part reaches the person's files only through a choice the person makes in the system's own dialog, such as the folder chooser and the save dialog that [WINDOW.md](WINDOW.md#the-boundary) describes; it writes text and images to the clipboard only through the bridge, the Edit menu's Copy of a part's own selection included, whose image write the window encodes as PNG and the main process checks and decodes.

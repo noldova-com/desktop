@@ -9,5 +9,6 @@
 export enum SettingCondition {
   PermissionsModule = "PermissionsModule",
   NoBrowserModule = "NoBrowserModule",
-  BrowserModule = "BrowserModule"
+  BrowserModule = "BrowserModule",
+  SettingDefault = "SettingDefault"
 }

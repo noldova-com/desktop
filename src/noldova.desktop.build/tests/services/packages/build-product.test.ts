@@ -10,7 +10,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -46,12 +46,15 @@ export class BuildProductTests {
       Assert.isNull(product.readValue("windowsPublisher"));
       Assert.isFalse(product.hasField("permissionsModule"));
       Assert.isFalse(product.hasField("browserModule"));
+      Assert.isFalse(product.hasField("updateExplanation"));
       Assert.isFalse(product.hasField("webCacheSize"));
       Assert.isFalse(product.hasField("installFolder"));
       Assert.isFalse(product.hasField("manyWindows"));
       Assert.isFalse(product.hasField("windowOpacity"));
       Assert.isFalse(product.hasField("website"));
       Assert.isFalse(product.hasField("settingDefaults"));
+      Assert.isFalse(product.hasField("fixedSettings"));
+      Assert.isFalse(product.hasField("shownSettings"));
     }
     finally {
       await rm(root, { recursive: true, force: true });
@@ -60,7 +63,7 @@ export class BuildProductTests {
 
   @TestMethod
   public async takesAPackagedVariantsFeedOrElseTheProductsAsync(): Promise<void> {
-    const root = await BuildProductTests.createRootAsync({ permissionsModule: "permissions", browserModule: "browser", webCacheSize: 250, installFolder: "Sample", about: { website: "https://sample.example/" }, manyWindows: true, windowOpacity: true });
+    const root = await BuildProductTests.createRootAsync({ permissionsModule: "permissions", browserModule: "browser", webCacheSize: 250, updateExplanation: "a".repeat(160), installFolder: "Sample", about: { website: "https://sample.example/" }, manyWindows: true, windowOpacity: true });
     try {
       const output = path.join(root, "out");
       const product = new BuildProduct(root);
@@ -74,11 +77,31 @@ export class BuildProductTests {
       Assert.areEqual(BuildProductTests.RELEASE_FEED, productFeed.readValue("updateFeed"));
       Assert.areEqual("permissions", productFeed.readString("permissionsModule"));
       Assert.areEqual("browser", productFeed.readString("browserModule"));
+      Assert.areEqual("a".repeat(160), productFeed.readValue("updateExplanation"));
       Assert.areEqual(250, productFeed.readValue("webCacheSize"));
       Assert.areEqual("Sample", productFeed.readString("installFolder"));
       Assert.areEqual(true, productFeed.readValue("manyWindows"));
       Assert.areEqual(true, productFeed.readValue("windowOpacity"));
       Assert.areEqual("https://sample.example/", productFeed.readString("website"));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  @TestData("[]")
+  @TestData("[\"desktop.codeSize\"]")
+  public async writesTheValuesTheAppFixesAndTheSettingsItShowsAsync(shown: string): Promise<void> {
+    const root = await FolderCreation.createTemporaryAsync("build-product-");
+    try {
+      const lists = { fixedSettings: { "clock.keep": true }, shownSettings: JSON.parse(shown) };
+      await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3", desktop: { product: BuildProductTests.PRODUCT, ...lists } }));
+
+      await new BuildProduct(root).writeAsync("print", null, new BuildVariant(false, []));
+
+      const product = await BuildProductTests.readAsync(path.join(root, "_build", "product.json"));
+      Assert.areEqual(JSON.stringify(lists), JSON.stringify({ fixedSettings: product.readValue("fixedSettings"), shownSettings: product.readValue("shownSettings") }));
     }
     finally {
       await rm(root, { recursive: true, force: true });

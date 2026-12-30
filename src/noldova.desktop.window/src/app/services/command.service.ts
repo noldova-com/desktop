@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DOCUMENT } from "@angular/common";
 import { DestroyRef, ErrorHandler, Injectable, type Signal, type WritableSignal, computed, effect, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
@@ -22,6 +21,7 @@ import type { ICommandKey } from "../interfaces/i-command-key.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import type { CommandContribution } from "../models/command-contribution.js";
 import { CommandKey } from "../models/command-key.js";
+import { DomType } from "../models/dom-type.js";
 import { KeyBindings } from "../models/key-bindings.js";
 import { ShellMenus } from "../models/shell-menus.js";
 import { ShortcutMap } from "../models/shortcut-map.js";
@@ -34,6 +34,7 @@ import { ShellCommandsService } from "./shell-commands.service.js";
 import { StartupService } from "./startup.service.js";
 import { UndoService } from "./undo.service.js";
 import { ViewDialogService } from "./view-dialog.service.js";
+import { WindowDocumentsService } from "./window-documents.service.js";
 
 @Injectable({ providedIn: "root" })
 export class CommandService {
@@ -61,12 +62,8 @@ export class CommandService {
     this.shell.pageFirstKeys(this.bridge.platform), this.shell.partFirstKeys(this.bridge.platform), this.hidden));
 
   public constructor() {
-    const document = inject(DOCUMENT);
-    const listener = (event: KeyboardEvent): void => {
-      this.dispatch(event);
-    };
-    document.addEventListener(Resources.keyDownEvent, listener);
-    inject(DestroyRef).onDestroy(() => document.removeEventListener(Resources.keyDownEvent, listener));
+    inject(DestroyRef).onDestroy(inject(WindowDocumentsService).follow((document, signal) =>
+      document.addEventListener(Resources.keyDownEvent, event => void this.dispatch(event), { signal })));
     effect(() => {
       const pairs = this.shortcuts().pairs;
       untracked(() => this.bridge.setAppShortcuts(pairs));
@@ -182,16 +179,16 @@ export class CommandService {
   }
 
   private undoNameOf(event: KeyboardEvent): string | undefined {
-    if (this.bridge.isMac || !this.undo.takesUndo() || event.composedPath().some(t => t instanceof Element && t.hasAttribute(Resources.keepsCtrlKeysAttribute)))
+    if (this.bridge.isMac || !this.undo.takesUndo() || event.composedPath().some(t => DomType.is(t, Element) && t.hasAttribute(Resources.keepsCtrlKeysAttribute)))
       return undefined;
     return KeyChord.fromStroke(event, this.bridge.platform)?.isSameOn(CommandService.UNDO_KEY, this.bridge.platform) === true ? Resources.editCommands[EditAction.Undo] : undefined;
   }
 
   private nameOf(event: KeyboardEvent): string | undefined {
     const shortcuts = this.shortcuts();
-    const owner = event.composedPath().flatMap(t => t instanceof Element ? [t.getAttribute(Resources.partOwnerAttribute)] : []).find((t): t is string => !Object.isNull(t));
+    const owner = event.composedPath().flatMap(t => DomType.is(t, Element) ? [t.getAttribute(Resources.partOwnerAttribute)] : []).find((t): t is string => !Object.isNull(t));
     const own = (Object.isUndefined(owner) ? undefined : shortcuts.findInPart(event, owner)) ?? shortcuts.find(event);
-    if (this.bridge.isMac || !event.composedPath().some(t => t instanceof Element && t.hasAttribute(Resources.keepsCtrlKeysAttribute)))
+    if (this.bridge.isMac || !event.composedPath().some(t => DomType.is(t, Element) && t.hasAttribute(Resources.keepsCtrlKeysAttribute)))
       return own;
     const isCtrlShift = event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;
     const name = Object.isUndefined(own) && isCtrlShift

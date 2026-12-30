@@ -35,7 +35,7 @@ export class WebViewKeyInput {
     return type === Resources.keyUpType ? press("keyUp") : [];
   }
 
-  public static fromInput(input: IWebViewInput, platform: string): readonly IWebViewKeyEvent[] {
+  public static fromInput(input: IWebViewInput, platform: string, copy: IWebViewKeyEvent["modifiers"] = []): readonly IWebViewKeyEvent[] {
     const flags = (input.alt ? Resources.altModifier : 0) | (input.control ? Resources.ctrlModifier : 0) | (input.meta ? Resources.metaModifier : 0) | (input.shift ? Resources.shiftModifier : 0);
     const modifiers = [
       ...Resources.keyModifiers.filter(t => t.isIn(flags)).map(t => t.name),
@@ -46,7 +46,11 @@ export class WebViewKeyInput {
       return [{ type: "keyUp", keyCode, modifiers }];
     const text = Resources.webViewKeyTexts.get(input.key) ?? input.key;
     const typesText = [...text].length === 1 && !input.meta && (input.alt ? input.control || platform === Resources.macPlatform : !input.control);
-    return [{ type: "keyDown", keyCode, modifiers }, ...typesText ? WebViewKeyInput.type(text, modifiers) : []];
+    return [{ type: "keyDown", keyCode, modifiers: [...modifiers, ...copy] }, ...typesText ? WebViewKeyInput.type(text, modifiers) : []];
+  }
+
+  public static readCopy(input: IWebViewInput): IWebViewKeyEvent["modifiers"] | null {
+    return [...Resources.declinedCopies, Resources.relayedCopy].find(t => Resources.copyButtons.every(u => t.includes(u) === (input.modifiers?.includes(u) === true))) ?? null;
   }
 
   public static usesClipboard(event: IWebViewKeyEvent): boolean {

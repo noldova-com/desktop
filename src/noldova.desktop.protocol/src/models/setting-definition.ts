@@ -22,7 +22,7 @@ export class SettingDefinition {
   private static readonly FIELDS: readonly string[] = [
     Resources.nameField, Resources.titleField, Resources.descriptionField, Resources.typeField, Resources.defaultField,
     Resources.localityField, Resources.scopesField, Resources.pageField, Resources.groupField, Resources.shownWithField,
-    Resources.shownWhileField
+    Resources.shownWhileField, Resources.platformsField
   ];
 
   public readonly name: QualifiedName;
@@ -36,6 +36,7 @@ export class SettingDefinition {
   public readonly group: string;
   public readonly shownWith: SettingCondition | null;
   public readonly shownWhile: SettingMatch | null;
+  public readonly platforms: readonly string[] | null;
 
   public constructor(
     name: QualifiedName,
@@ -48,7 +49,8 @@ export class SettingDefinition {
     page: string,
     group: string,
     shownWith: SettingCondition | null = null,
-    shownWhile: SettingMatch | null = null
+    shownWhile: SettingMatch | null = null,
+    platforms: readonly string[] | null = null
   ) {
     const blank = [[title, Resources.titleField], [description, Resources.descriptionField], [page, Resources.pageField], [group, Resources.groupField]].find(([text]) => String.isNullOrWhitespace(text));
     if (!Object.isUndefined(blank))
@@ -59,6 +61,8 @@ export class SettingDefinition {
       throw new ArgumentException(Resources.settingScopesInvalid, Resources.scopesField);
     if (shownWhile?.setting.text === name.text)
       throw new ArgumentException(Resources.settingShownWhileInvalid, Resources.shownWhileField);
+    if (!Object.isNull(platforms) && (platforms.length === 0 || new Set(platforms).size < platforms.length || platforms.some(t => !Resources.settingPlatforms.includes(t))))
+      throw new ArgumentException(Resources.settingPlatformsInvalid, Resources.platformsField);
 
     this.name = name;
     this.title = title;
@@ -71,6 +75,7 @@ export class SettingDefinition {
     this.group = group;
     this.shownWith = shownWith;
     this.shownWhile = shownWhile;
+    this.platforms = Object.isNull(platforms) ? null : [...platforms];
   }
 
   public static fromJson(value: unknown, path?: string): SettingDefinition {
@@ -90,7 +95,8 @@ export class SettingDefinition {
       reader.readString(Resources.pageField),
       reader.readString(Resources.groupField),
       reader.hasField(Resources.shownWithField) ? reader.readOneOf(Resources.shownWithField, Object.values(SettingCondition)) : null,
-      shownWhile));
+      shownWhile,
+      reader.hasField(Resources.platformsField) ? reader.readStringArray(Resources.platformsField) : null));
   }
 
   public isScopedBy(scope: QualifiedName): boolean {
@@ -109,7 +115,8 @@ export class SettingDefinition {
       [Resources.pageField]: this.page,
       [Resources.groupField]: this.group,
       ...Object.isNull(this.shownWith) ? {} : { [Resources.shownWithField]: this.shownWith },
-      ...Object.isNull(this.shownWhile) ? {} : { [Resources.shownWhileField]: this.shownWhile.toJson() }
+      ...Object.isNull(this.shownWhile) ? {} : { [Resources.shownWhileField]: this.shownWhile.toJson() },
+      ...Object.isNull(this.platforms) ? {} : { [Resources.platformsField]: [...this.platforms] }
     };
   }
 }

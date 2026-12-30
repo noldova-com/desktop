@@ -17,15 +17,15 @@ import { WaitFixture } from "../../fixtures/wait.fixture.js";
 export class ExitGuardTests {
   @TestMethod
   public async killsAProgramThatStillRunsOnlyOnceItsLineIsWritten(): Promise<void> {
-    for (const [resources, open] of [[["Timeout", "FSReqPromise"], "Timeout, FSReqPromise"], [[], "nothing that Node.js lists"]] as const) {
+    for (const [resources, open, role] of [[["Timeout", "FSReqPromise"], "Timeout, FSReqPromise", "runtime"], [[], "nothing that Node.js lists", "terminal host"]] as const) {
       const program = new EndingProgramFixture(resources);
 
-      ExitGuard.start(program, 1);
+      ExitGuard.start(program, 1, role);
       await WaitFixture.untilAsync(() => program.actions.length > 0, 5_000);
       const before = program.actions.join("|");
       program.flush();
 
-      const line = `The runtime stopped, but its process still ran 1 ms later, so it was ended. Its exit code would have been 1. Still open: ${open}.\n`;
+      const line = `The ${role} stopped, but its process still ran 1 ms later, so it was ended. Its exit code would have been 1. Still open: ${open}.\n`;
       Assert.areEqual(line, before);
       Assert.areEqual(`${line}|kill 4242 SIGKILL`, program.actions.join("|"));
     }

@@ -18,7 +18,9 @@ import { ModuleState } from "@noldova/desktop.protocol";
 
 import { ContentPadding } from "../../enums/content-padding.js";
 import { PageNotLoadedException } from "../../exceptions/page-not-loaded.exception.js";
+import { PageReadinessFailedException } from "../../exceptions/page-readiness-failed.exception.js";
 import { ContentPaddingRef } from "../../models/content-padding-ref.js";
+import type { ContributionMatch } from "../../models/contribution-match.js";
 import { Bounds } from "../../models/layout/bounds.js";
 import { DocumentTab } from "../../models/layout/document-tab.js";
 import type { Tab } from "../../models/layout/tab.js";
@@ -32,6 +34,7 @@ import { WindowPartTokens } from "../../models/window-part-tokens.js";
 import { Resources } from "../../../resources.js";
 import { DockGrowthService } from "../../services/dock-growth.service.js";
 import { LayoutService } from "../../services/layout.service.js";
+import { LoadedComponentService } from "../../services/loaded-component.service.js";
 import { ModuleStatusService } from "../../services/module-status.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
@@ -62,6 +65,7 @@ export class TabContentComponent {
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly components: LoadedComponentService = inject(LoadedComponentService);
   private readonly revision: Signal<number> = computed(() => this.host.revisionOf(this.tab()));
   private readonly stableTab: Signal<Tab> = computed(() => this.tab(), { equal: (a, b) => a.equals(b) });
   private readonly isActiveDocument: Signal<boolean> = computed(() => this.tab().equals(this.layout.layout().documents.active));
@@ -70,8 +74,14 @@ export class TabContentComponent {
   private isRetrying: boolean = false;
   private readonly changes: MutationObserver = new MutationObserver(() => this.retry());
   private readonly failedModule: WritableSignal<string | null> = signal(null);
+  private readonly isWaitingForPage: WritableSignal<boolean> = signal(false);
+  private readonly ready: Signal<TabContent | null> = computed(() => {
+    const tab = this.stableTab();
+    this.revision();
+    return untracked(() => this.findReady(tab));
+  });
   private readonly loaded: ResourceRef<TabContent | null | undefined> = resource({
-    params: () => new TabRevision(this.stableTab(), this.revision()),
+    params: () => Object.isNull(this.ready()) ? new TabRevision(this.stableTab(), this.revision()) : undefined,
     loader: ({ params, abortSignal }) => this.loadAsync(params.tab, abortSignal)
   });
   private readonly pageFailure: Signal<TabContent | null> = computed(() => {
@@ -84,7 +94,7 @@ export class TabContentComponent {
   });
 
   protected readonly owner: Signal<string> = computed(() => this.tab().name.slice(0, this.tab().name.indexOf(Resources.contributionSeparator)));
-  protected readonly content: Signal<TabContent | null | undefined> = computed(() => this.pageFailure() ?? this.loaded.value());
+  protected readonly content: Signal<TabContent | null | undefined> = computed(() => this.isWaitingForPage() ? null : this.ready() ?? this.pageFailure() ?? this.loaded.value());
   protected readonly isPadded: Signal<boolean> = computed(() => {
     const value = this.content();
     return !Object.isNullOrUndefined(value) && (value.pagePadding.value() ?? value.padding) === ContentPadding.Default;
@@ -94,7 +104,7 @@ export class TabContentComponent {
   public readonly tab: InputSignal<Tab> = input.required<Tab>();
   public readonly isDocked: InputSignal<boolean> = input<boolean>(false);
   public readonly isShown: InputSignal<boolean> = input<boolean>(true);
-  public readonly isLoaded: Signal<boolean> = computed(() => this.loaded.hasValue());
+  public readonly isLoaded: Signal<boolean> = computed(() => !this.isWaitingForPage() && (!Object.isNull(this.ready()) || this.loaded.hasValue()));
 
   public constructor() {
     afterRenderEffect({
@@ -117,6 +127,36 @@ export class TabContentComponent {
       this.changes.disconnect();
       this.tabFocus.forgetPage(this.element);
     });
+  }
+
+  public preparePage(tab: Tab, canWait: boolean): boolean {
+    const match = this.host.findContribution(tab);
+    if (Object.isNull(match))
+      return false;
+    if (Object.isNull(match.whenReady))
+      return true;
+    const waiting = this.isWaitingForPage;
+    const errors = this.errors;
+    const moduleId = match.context?.moduleId ?? tab.name.slice(0, tab.name.indexOf(Resources.contributionSeparator));
+    const failed = (error: unknown): void => {
+      waiting.set(false);
+      errors.handleError(new PageReadinessFailedException(moduleId, error));
+    };
+    try {
+      const answer = match.whenReady(tab.instance);
+      if (!Object.isUndefined(answer)) {
+        waiting.set(canWait);
+        void Promise.resolve(answer).then(() => waiting.set(false), failed);
+      }
+    }
+    catch (error) {
+      failed(error);
+    }
+    return true;
+  }
+
+  public releasePage(): void {
+    this.isWaitingForPage.set(false);
   }
 
   protected remember(event: FocusEvent): void {
@@ -206,22 +246,32 @@ export class TabContentComponent {
     return this.element.contains(this.element.ownerDocument.activeElement);
   }
 
+  private findReady(tab: Tab): TabContent | null {
+    const match = this.host.findContribution(tab);
+    const component = Object.isNull(match) ? null : this.components.find(match.loadComponent);
+    return Object.isNull(match) || Object.isNull(component) ? null : this.createContent(tab, match, component);
+  }
+
   private async loadAsync(tab: Tab, signal: AbortSignal): Promise<TabContent | null> {
     this.failedModule.set(null);
     const match = this.host.findContribution(tab);
-    const pagePadding = new ContentPaddingRef();
     if (Object.isNull(match)) {
       const failure = this.host.findFailure(tab);
-      return Object.isNull(failure) ? null : new TabContent(ModuleFailureCardComponent, this.injector, { failure }, ContentPadding.Default, pagePadding);
+      return Object.isNull(failure) ? null : new TabContent(ModuleFailureCardComponent, this.injector, { failure }, ContentPadding.Default, new ContentPaddingRef());
     }
 
     let component: Type<unknown>;
     try {
-      component = await match.loadComponent();
+      component = await this.components.loadAsync(match.loadComponent);
     }
     catch (error) {
       return this.failLoad(match.context, error, signal);
     }
+    return this.createContent(tab, match, component);
+  }
+
+  private createContent(tab: Tab, match: ContributionMatch, component: Type<unknown>): TabContent {
+    const pagePadding = new ContentPaddingRef();
     const page = [{ provide: WindowPartTokens.contentPadding, useValue: pagePadding }, { provide: WindowPartTokens.shown, useValue: this.isShown },
       { provide: WindowPartTokens.activeDocument, useValue: this.isActiveDocument }, { provide: PageTokens.toolbarBand, useValue: TabContentComponent.bandOf(tab) }];
     if (Object.isNull(match.context))

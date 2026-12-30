@@ -37,7 +37,6 @@ class Preload {
   private readonly isTimingStartup: boolean;
   private readonly windowKey: string;
   private readonly canBeTranslucent: boolean;
-  private readonly canShowClear: boolean;
   private readonly isElevated: boolean;
   private readonly channels: ReadonlyMap<string, unknown>;
   private readonly page: string;
@@ -51,7 +50,6 @@ class Preload {
     this.isTimingStartup = settings.get("isTimingStartup" satisfies keyof IPreloadSettings) === true;
     this.windowKey = Preload.readKey(settings);
     this.canBeTranslucent = settings.get("canBeTranslucent" satisfies keyof IPreloadSettings) === true;
-    this.canShowClear = settings.get("canShowClear" satisfies keyof IPreloadSettings) === true;
     this.isElevated = settings.get("isElevated" satisfies keyof IPreloadSettings) === true;
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
     this.page = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(Preload.PAGE_BYTES)),
@@ -113,7 +111,6 @@ class Preload {
       isTimingStartup: this.isTimingStartup,
       windowKey: this.windowKey,
       canBeTranslucent: this.canBeTranslucent,
-      canShowClear: this.canShowClear,
       isElevated: this.isElevated,
       notifyReady: (appearance: unknown): void => this.send("ready", appearance),
       notifyAppearance: (appearance: unknown): void => this.send("appearance", appearance),
@@ -207,9 +204,13 @@ class Preload {
       actOnWebViewMenu: (moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, number, action, suggestion),
       leaveWebViewMenu: (moduleId: string, view: string, number: number): Promise<boolean> => this.askAsync("webViewMenuLeave", moduleId, view, number),
-      openDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsOpen", moduleId, view),
+      openDeveloperTools: (moduleId: string, view: string, dock?: string): Promise<boolean> => this.askAsync("developerToolsOpen", moduleId, view, dock),
       closeDeveloperTools: (moduleId: string, view: string): Promise<boolean> => this.askAsync("developerToolsClose", moduleId, view),
       pasteIntoWebView: (moduleId: string, view: string): Promise<boolean> => this.askAsync("webViewPaste", moduleId, view),
+      placeDeveloperTools: (moduleId: string, view: string, place: unknown, isAway: boolean): Promise<boolean> =>
+        this.askAsync("developerToolsPlace", moduleId, view, place, isAway),
+      captureDeveloperTools: (moduleId: string, view: string): Promise<unknown> => this.invokeAsync("developerToolsPicture", moduleId, view),
+      keepDeveloperToolsShare: (dock: string, share: number): void => this.send("developerToolsShare", dock, share),
       setDeveloperToolsLook: (look: unknown): void => this.send("developerToolsLook", look),
       placeLayer: (name: string, place: unknown): void => this.send("layerPlace", name, place),
       onCoveredAreas: (listener: (areas: unknown) => void): (() => void) => this.listen("coveredAreas", listener),

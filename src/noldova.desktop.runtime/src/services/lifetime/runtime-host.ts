@@ -53,6 +53,7 @@ import { MainWindowChangedMethod } from "../app-surface/main-window-changed-meth
 import { MainWindowMethod } from "../app-surface/main-window-method.js";
 import { SystemCommand } from "../commands/system-command.js";
 import { DataDirectoryInspector } from "../data-directory/data-directory-inspector.js";
+import { DataFolder } from "../data-directory/data-folder.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
@@ -364,6 +365,7 @@ export class RuntimeHost implements IIdleParticipant {
     const declarations = await ModuleDeclarationReader.readAsync(options.declarationsFile);
     const noldovaDesktop = await ModuleDeclarationReader.readNoldovaDesktopAsync(options.declarationsFile);
     timeline.mark(Resources.startupDeclarationsRead);
+    const unclosed = await DataFolder.closeAsync(options.dataDirectory.root, platform, environment);
     const lock = await RuntimeHost.acquireAsync(options);
     timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
@@ -375,6 +377,8 @@ export class RuntimeHost implements IIdleParticipant {
         throw new DataDirectoryOwnedException(lock.dataDirectory.root);
       const opened = await RuntimeLog.openAsync(lock, options.startLogName);
       log = opened;
+      if (!Object.isNull(unclosed))
+        opened.writeLine(unclosed);
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));
@@ -681,7 +685,7 @@ export class RuntimeHost implements IIdleParticipant {
   private async performMoveAsideAsync(): Promise<void> {
     if (this.isStopping)
       throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.moveAsideWhileStopping));
-    await DataDirectoryInspector.moveAsideAsync(this.lock);
+    await DataDirectoryInspector.moveAsideAsync(this.lock, new Date(), t => this.log.writeLine(t));
     if (this.isStopping)
       return;
     this.database = await ShellDatabase.openAsync(this.lock, ShellMigrations.all, new Date(), this.log.diagnostics);
@@ -698,6 +702,7 @@ export class RuntimeHost implements IIdleParticipant {
     const diagnostics = this.log.diagnostics;
     const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
       new ClientSettings(), diagnostics.write.bind(diagnostics));
+    terminalHost.notify = this.notifications.post.bind(this.notifications);
     const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
       ProcessClock.create(process.platform), terminalHost);
     this.processes = processes;
@@ -802,9 +807,13 @@ export class RuntimeHost implements IIdleParticipant {
     database.shellSaves.start();
     const store = new WindowStateStore(database, this.log.diagnostics);
     this.windowStates = store;
-    const moduleSettings = this.modules.settingDefinitions.map(t => ProductInfo.current.withHiddenOptions(ProductInfo.current.withAppDefault(t)));
-    const shellSettings = ShellSettings.definitionsFor(this.platform, ProductInfo.current, this.modules.hasToolUpdates);
-    const settings = new SettingsService(database, [...shellSettings, ...moduleSettings], this.log.diagnostics, ProductInfo.current.hiddenSettings(moduleSettings));
+    const product = ProductInfo.current;
+    const definitions = [
+      ...ShellSettings.definitionsFor(this.platform, product, this.modules.hasToolUpdates),
+      ...this.modules.settingDefinitions.map(t => product.withHiddenOptions(product.withAppDefault(t)))
+    ];
+    const settings = new SettingsService(database, definitions, this.log.diagnostics, product.hiddenSettings(definitions, this.platform),
+      definitions.map(t => t.name).filter(t => product.isFixed(t)));
     KeyBindingMoves.move(settings, this.declarations);
     const changed = this.events.declare(ShellEvents.settingsChanged);
     this.notificationSettings = new NotificationSettings(settings);

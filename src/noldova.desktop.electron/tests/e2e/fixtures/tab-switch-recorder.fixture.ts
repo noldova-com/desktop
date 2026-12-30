@@ -73,6 +73,7 @@ export class TabSwitchRecorderFixture {
       if (Object.isUndefined(shell))
         throw new Error(`No web contents shows ${url}.`);
       await shell.insertCSS(style);
+      await shell.executeJavaScript("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
       const recorder: ITabSwitchRecorder = { area: null, width: 0, tick: 0, distinct: [], images: [], frames: [], atRest: new Map() };
       shell.beginFrameSubscription(false, image => {
         const at = performance.timeOrigin + performance.now();

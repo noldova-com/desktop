@@ -7,15 +7,18 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { access, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import type { BuildIdentity } from "@noldova/desktop.protocol";
 
+import { DataDirectoryOwnedException } from "../../exceptions/data-directory-owned.exception.js";
+import { EndpointUnavailableException } from "../../exceptions/endpoint-unavailable.exception.js";
 import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
 import type { IRuntimePeerCheck } from "../../interfaces/i-runtime-peer-check.js";
+import { AppImageSource } from "../../models/app-image-source.js";
 import { CapabilityToken } from "../../models/capability-token.js";
 import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import type { Endpoint } from "../../models/endpoint.js";
@@ -24,9 +27,11 @@ import { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { ProcessSettings } from "../../models/process-settings.js";
 import type { TerminalHostOptions } from "../../models/terminal-host-options.js";
 import { Resources } from "../../resources.js";
+import { DataDirectory } from "../data-directory/data-directory.js";
 import { FilePresence } from "../files/file-presence.js";
 import { FileRenamer } from "../files/file-renamer.js";
 import { IdleMonitor } from "../lifetime/idle-monitor.js";
+import { OwnershipLock } from "../ownership/ownership-lock.js";
 import { MethodRegistry } from "../registry/method-registry.js";
 import { HeldTerminalEnder } from "./held-terminal-ender.js";
 import { HeldTerminals } from "./held-terminals.js";
@@ -42,6 +47,7 @@ export class TerminalHost implements IIdleParticipant {
   private readonly copies: LibraryCopies;
   private readonly terminals: HeldTerminals;
   private readonly stopped: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private owner: OwnershipLock | null = null;
   private discovery: RuntimeDiscovery | null = null;
   private isStopping: boolean = false;
 
@@ -54,7 +60,7 @@ export class TerminalHost implements IIdleParticipant {
     this.identity = identity;
     this.server = new TerminalHostServer(identity, this.token, this.methods, options.serverSettings, peers, () => this.idle.check(), diagnostics);
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
-    this.copies = new LibraryCopies(path.join(options.dataDirectory.terminalHostFolder, Resources.libraryFolderName), diagnostics);
+    this.copies = new LibraryCopies(options.libraryFolder, diagnostics);
     this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check(), ender);
     this.terminals.register(this.methods);
     this.methods.register(HeldTerminalMethods.end, { handleAsync: async () => await this.endAsync() });
@@ -65,7 +71,7 @@ export class TerminalHost implements IIdleParticipant {
   }
 
   public get discoveryFile(): string {
-    return this.options.dataDirectory.terminalHostFile;
+    return this.options.discoveryFile;
   }
 
   public static async startAsync(options: TerminalHostOptions, platform: string, peers: IRuntimePeerCheck, diagnostics: Writable,
@@ -73,12 +79,15 @@ export class TerminalHost implements IIdleParticipant {
     ender: HeldTerminalEnder = HeldTerminalEnder.create(platform, new ProcessSettings(), diagnostics)): Promise<TerminalHost> {
     const host = new TerminalHost(options, platform, peers, diagnostics, identity, ender);
     try {
-      await host.publishAsync(await host.listenAsync());
+      await access(options.dataDirectory.discoveryFolder);
+      host.owner = OwnershipLock.acquire(new DataDirectory(path.dirname(options.libraryFolder)));
+      const endpoint = await host.listenAsync();
       await host.copies.clearAsync();
+      await host.publishAsync(endpoint);
     }
     catch (error) {
       await host.stopAsync();
-      throw error;
+      throw error instanceof DataDirectoryOwnedException ? new EndpointUnavailableException() : error;
     }
     host.idle.check();
     return host;
@@ -93,7 +102,7 @@ export class TerminalHost implements IIdleParticipant {
       return;
     this.isStopping = true;
     this.idle[Symbol.dispose]();
-    void this.stopAsync().finally(() => this.stopped.resolve());
+    void this.terminals.endAllAsync().then(() => this.stopAsync()).finally(() => this.stopped.resolve());
   }
 
   public waitForStopAsync(): Promise<void> {
@@ -109,7 +118,7 @@ export class TerminalHost implements IIdleParticipant {
   private listenAsync(): Promise<Endpoint> {
     return this.platform === Resources.windowsPlatform
       ? this.server.listenTcpAsync()
-      : this.server.listenSocketAsync(this.options.dataDirectory.terminalHostSocket);
+      : this.server.listenSocketAsync(this.options.socket);
   }
 
   private async publishAsync(endpoint: Endpoint): Promise<void> {
@@ -117,7 +126,7 @@ export class TerminalHost implements IIdleParticipant {
       endpoint.toString(),
       this.token.value,
       process.pid,
-      process.execPath,
+      AppImageSource.locateProgram(process.env, process.execPath),
       this.identity.productVersion,
       this.identity.protocolVersion,
       this.identity.fingerprint);
@@ -139,11 +148,20 @@ export class TerminalHost implements IIdleParticipant {
   }
 
   private async stopAsync(): Promise<void> {
-    const discovery = this.discovery;
-    if (!Object.isNull(discovery)
-      && await FilePresence.unlessMissingAsync(readFile(this.discoveryFile, Resources.utf8Encoding)) === TerminalHost.format(discovery))
-      await rm(this.discoveryFile, { force: true });
-    await this.server.closeAsync();
+    try {
+      const discovery = this.discovery;
+      if (!Object.isNull(discovery)
+        && await FilePresence.unlessMissingAsync(readFile(this.discoveryFile, Resources.utf8Encoding)) === TerminalHost.format(discovery))
+        await rm(this.discoveryFile, { force: true });
+    }
+    finally {
+      try {
+        await this.server.closeAsync();
+      }
+      finally {
+        this.owner?.release();
+      }
+    }
   }
 
   private static format(discovery: RuntimeDiscovery): string {

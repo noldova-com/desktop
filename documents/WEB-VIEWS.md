@@ -34,7 +34,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
 | `handle.findNextAsync()`, `handle.findPreviousAsync()` | Move the running search to its next or previous match, wrapping at the ends; without one they return `{ matches: 0, active: 0, isTimedOut: false, isEnded: false }`. |
 | `handle.endFind()` | Ends the running search and clears its highlights. |
-| `handle.openDeveloperToolsAsync()`, `handle.closeDeveloperToolsAsync()`, `handle.hasDeveloperTools` | Open and close the view's [developer tools](#developer-tools), and tell whether they are open; opening returns whether their window shows. |
+| `handle.openDeveloperToolsAsync(dock)`, `handle.closeDeveloperToolsAsync()`, `handle.hasDeveloperTools`, `handle.developerToolsDock` | Open and close the view's [developer tools](#developer-tools), and tell whether they are open and where; `dock` moves them to `Bottom`, `Left`, `Right` or `Window`, and without it they open where the person had them last; opening returns whether they show. |
 | `handle.subscribe(listener)` | Reports the view's events, below, and returns a release. |
 | `handle.watchDismissal(listener)` | Waits for the person's next [click or Escape in the page](#closing-something-open-over-a-page), once, and returns a release. |
 | `handle.watchLink(listener)` | Tells [the link the person points at](#the-link-the-person-points-at), and `null` once there is none, and returns a release. |
@@ -87,8 +87,12 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   A stated limit: a page that paints no content, such as an empty body, takes no click for up to half a second after its new document starts, as in a web browser on the same engine, since the engine holds a new page's input until its first contentful paint, or for 500 ms when none comes.
   The hold counts from the start of the page's new document, not from its tab showing, so a view whose page loaded behind another tab takes the first click once that time has passed, and a page that paints content takes clicks once it paints.
 - While the person drags a tab or a toolbar item, the views take no pointer, so the drag passes over them.
+  So it is from the press on an edge that resizes a part of the window, such as a dock's, until that drag ends.
 - A press the moment a view shows can come before the engine routes the pointer to the view's page, and the window then gets it on the view's element; the window sends that press on, its button going down and its button coming up, each once, at the same point of the page, straight to that view's page, or to the frame at that point, also one of another site, so the press isn't lost.
   A button coming up is sent on only when the window sent that button's going down to the same view and the button comes up over the view's element, so a press that starts on the window or ends outside the view never gives a page a lone release, which a browser never sends.
+  A press that came through the window's [layer](WINDOW.md#menus-above-a-native-view) sends its moves too, and its button coming up wherever that is, since the engine gives the page none of it.
+  The main process sends each of those moves on only once, and only when it sent the window that very move of a press this view got.
+  A module's window code is trusted with the web pages of its own window; web pages and agents are not.
   Only the person's own press, which the engine marks as trusted, on the view's element itself is sent on, never a synthetic event or a press on what the element holds, and the main process takes it only from the window that holds the view, for that view's page alone, with a known button, a point not left of or above the page, held keys it knows and a press count of at least 1.
   The page takes it as the person's press, so it counts once for `fromPress`, `fromLink` and `hadRecentInput`, like any press of theirs; a press the engine gives the page itself never reaches the window, so no press is sent twice.
   The engine can give the window only the button's going down, right after the view moved, and the page itself what follows, which would then reach the page before the press the window still has to send on, and a page makes no click, no double click and no selection of that.
@@ -489,6 +493,16 @@ The mouse's side buttons and the system's keys for back and forward are the pane
      When the window doesn't run the command, because it is disabled at that moment, a dialog holds it or the runtime is starting again, or the window's handling of the press throws, the window says so and the host gives the press back to the page: the page gets a replayed, trusted copy a few milliseconds late, with the person's key, modifiers and repeat state.
      The copy's `code` is the one the engine derives from the key for a US layout, so on another layout a letter's `code` may differ from the person's, such as `KeyA` for an AZERTY `a`.
      The window answers every press it gets, run or not; until it answers, the host holds the view's later key presses and releases, the person's and the relay's, and gives them to the page after the copy, in the order pressed; a key the relay sent passes as the relay's, neither judged again nor counted as the person's input.
+     The keys after a copy wait until the engine tells the host of that copy, since the engine can otherwise give the page a later key first; when it doesn't tell within a second, they go out all the same, in the order pressed.
+     A repeat or a new press of the held shortcut waits with them, and the window is asked about a new press once its turn comes.
+     When the view binds a new page, that page gets the person's waiting keys, never the relay's, whose calls fail with the page before; a navigation in the same page changes nothing about them.
+     The host marks each copy with two or three mouse buttons among its modifiers, which the engine tells the host and never the page, so it never takes a press of the person's for a copy, whenever the shortcut was released and also when the engine never tells of the copy.
+     Copies the engine hasn't told of yet have different marks; once three are missing in one page, each further copy shares a mark, so the keys after it wait the whole second until the engine tells of a missing one or the view binds a new page.
+     A stated limit: where the system names held mouse buttons with a key, a shortcut pressed while two or more of them are held passes as a copy.
+     A dead key, the key after it and a key an input method composes with don't wait, since a copy would lose the accent or the composition: the waiting keys go out first, unless the window hasn't answered the shortcut yet.
+     The exceptions are one of the window's shortcuts and a key the module declares, which wait like any other also while an input method composes.
+     A stated limit: such a key pressed before that answer reaches the page ahead of the shortcut's copy and of the keys that wait.
+     A stated limit: such a key that comes right behind the keys that went out for it can still reach the page before the last of them, since the engine can swap the two.
      Only a press the host itself sent to the window can come back: the window answers with the number the host gave the press, never with a key.
   3. Any other key reaches the page.
      On Windows and Linux, Alt with a letter or digit that the page's own handlers leave unhandled, without `preventDefault`, then goes to the window as Alt with a menu's access letter, which opens that menu as [WINDOW.md](WINDOW.md#keys-and-menus) says.
@@ -642,7 +656,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; only the window part gets it. Each committed document reports its first result even when the icon is unchanged or absent. Later reports for that document are sent only when the icon changes. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The link lookup and image decoding each have a two-second limit. If the page has no icon link and Chromium previously named that origin’s default `/favicon.ico`, the host fetches it again under the same checks. A committed main-frame error page cancels the previous read. The window receives the failed address and `LoadFailed` before the null icon. An error page or a blank page leaves the last default icon address available for a later load of that origin in the same view. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
-| `DeveloperTools` | `isOpen`, as the window of the view's [developer tools](#developer-tools) opens and closes; only the window part gets it. |
+| `DeveloperTools` | `isOpen`, as the view's [developer tools](#developer-tools) open and close, with `dock` while they are open, one of `Bottom`, `Left`, `Right` and `Window`, and with `share`, the part of the view they take, while they are docked; it comes again when they move, and only the window part gets it. |
 | `PictureInPicture` | `isOpen`, as a video of the page moves into the [small window](#picture-in-picture) or leaves it, and `isAskedBack`, true when the person asked for the page back. |
 | `SecurityKeyRequested` | A page waits for the person's [security key](#security-keys-and-passkeys): the request's `id`, the page's `origin`, `frameOrigin`, the site that asks when it is another one, or null, and `accounts`, each with its `id` and `name`, empty until the key holds several for the site; only the window part gets it. |
 | `SecurityKeySettled` | The request with this `id` is over, so its notice goes; only the window part gets it. |
@@ -805,6 +819,8 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
 - The app's shortcuts pressed in it run as in the app's window, but the key that closes a tab, `Mod+W` or the person's own, which closes the pop-up and leaves its view.
   On macOS the menu bar holds the menus of the pop-up's window while the person types in the pop-up, and its row for that command does the same.
+- When a shortcut closes the pop-up, its renderer exits or its debugger detaches, the app ends the pop-up's access at once and destroys the window only if it still exists after the event handler returns.
+  Destroying it while Electron is giving it focus can crash the app.
 - The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
 - The main process logs that a view opened a pop-up, and never its address.
 
@@ -958,24 +974,35 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
 
 ## Developer tools
 
-A view opened with `developerTools: true` lets the person open Chromium's developer tools on its page, in a window of their own.
+A view opened with `developerTools: true` lets the person open Chromium's developer tools on its page, beside the page or in a window of their own.
 
 - `Inspect` in the page's menu opens them and selects the element under the menu, in a zoomed page and in a frame of the page's origin too.
   In a frame of another site it selects the frame, and the tools' own element picker selects inside it.
   A module that wants a key for them declares it in its [webViews.json](#webviewsjson), such as `{ "name": "tools", "keys": ["F12"] }`, and calls `openDeveloperToolsAsync` or `closeDeveloperToolsAsync` when it gets that key.
   F12, Ctrl+Shift+I or Ctrl+Alt+I, on macOS F12, Command+Shift+I or Command+Option+I, pressed in the tools closes them.
-- A view has one such window; opening it again brings it to the front.
-  Its title names the page, it opens where it was last and at that size, and it stays as the page reloads and navigates.
-  It closes with the view, with the app's window, when the page crashes, and when the view takes another page's contents, such as when its tab moves into a dialog.
-  It stays while the app's window is hidden in the tray.
+- They stand at the bottom, the left or the right of the page, which keeps the rest of the view's room, or in a window of their own.
+  The person chooses that in the tools' own menu, and a module can offer the same with `openDeveloperToolsAsync(dock)`.
+  They open at the bottom the first time.
+- The edge between the page and the tools can be dragged, or moved with the arrow keys, and either keeps at least a tenth of the view.
+- The app remembers the place and the size, for all its views and after a restart, and an own window's place and size too.
+  When they can't be kept, which is logged, the app's next start opens the tools where they were before.
+- A view has its tools once; opening them again gives them the focus and brings their window to the front.
+  The window's title names the page, and the tools stay as the page reloads and navigates.
+  They close with the view, with the app's window, when the page crashes, and when the view takes another page's contents, such as when its tab moves into a dialog.
+  Docked tools hide with their page, such as behind another tab, and an own window stays while the app's window is hidden in the tray.
+- Docked tools are a native view above what the window's page draws, so the window makes room for what must show over them.
+  Menus, lists, dialogs, tooltips, notifications and a dragged tab with its guides show [in a layer above them](WINDOW.md#menus-above-a-native-view).
+  A dialog that shows a module's view stays in the page, since the engine would load a web page in it again if it moved: the window then puts a still picture of the tools in their place and moves the tools away until the dialog closes, and they take no keyboard.
+  The same holds for anything else the page itself draws over them, such as while the layer can't be opened.
+  A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
-- The window loads nothing but the tools: its session refuses every address outside them and every permission.
+- The tools load nothing but themselves: their session refuses every address outside them and every permission.
   Each page's tools have a session of their own in memory, so what the person typed in the console is offered again only in the same page's tools, until the app ends.
   The engine keeps the tools' settings and the snippets the person saves in the profile of the inspected view, on the disk if that profile is.
   The files the tools would fetch with the page's cookies, past the host's checks, are refused too: a source map in a file of its own isn't read, and one written into the script or style itself is.
   A link the person opens from the tools becomes a [new-window request](#new-windows) of the view, with `hadRecentInput`, `fromPress` and `fromLink`; the host refuses one that is neither `http` nor `https`, and every one of a module that doesn't declare `newWindows`.
-- No agent can open them: the runtime part has no call for it, `Inspect` is only in a menu the person asked for, a key an agent sends is never a declared key, and the calls are refused for a view of another module and one opened without `developerTools`.
+- No agent can open, move or read them: the runtime part has no call for it, `Inspect` is only in a menu the person asked for, a key an agent sends is never a declared key, and the calls are refused for a view of another module and one opened without `developerTools`.
   What an agent does in the page while they are open works as before, and leaves the focus in the tools.
 - While the person has paused the page in them, at a breakpoint or a `debugger` statement of the page or of a frame of another site, the page gets no input from an agent.
   Every call of the `Input` domain fails at once as `PagePaused`, and the ones still running when the page stops end the same way.
@@ -1878,6 +1905,11 @@ On macOS and Linux the engine shows nothing and waits, so the module tells the p
 - The handle's `answerSecurityKeyAsync(request, null)` cancels: the page gets the standard's own `NotAllowedError` and can offer its other ways to sign in.
   After it, the view refuses each further request at once until the person presses in the page or in its pop-up.
 - When the key holds several accounts for the site, `SecurityKeyRequested` comes again with the same `id` and the `accounts`; `answerSecurityKeyAsync(request, account)` signs in with the one the person picks.
+  The engine can offer the accounts just before it tells of the request; the host then holds them for up to one second, and refuses them when no request comes.
+  It offers accounts only to a request of the same view or pop-up whose frame has the origin of the frame that asked the key, so a frame of another site never gets them.
+  Held accounts are refused once the top page goes to another document.
+  A frame inside the page that goes to another document of the same origin within that second still matches; the person's choice then goes to the engine's original request, never to the new document.
+  When the app's own `IWebViewSession` offers accounts, it gives `onKeyAccounts`'s listener, as the fourth value, the `origin` of the frame that asked; without it, or with `null` for a page without a site, the host refuses them all, a single one included.
 - A [pop-up](#pop-ups)'s request comes as its view's.
   When the key holds several accounts, the pop-up itself asks which one, in the system's message box over its own window, since a list in the app's window would stand behind it.
   The box names the site, lists four numbered accounts at a time with their names cut to 80 characters, and has a button for each number and Cancel; `SecurityKeyRequested` doesn't come again.

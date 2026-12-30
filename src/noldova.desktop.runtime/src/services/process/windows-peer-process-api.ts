@@ -10,6 +10,7 @@ import type { Socket } from "node:net";
 
 import "@noldova/context.core";
 
+import type { IPeerIdApi } from "../../interfaces/i-peer-id-api.js";
 import type { IPeerProcessApi } from "../../interfaces/i-peer-process-api.js";
 import type { IPeerUserApi } from "../../interfaces/i-peer-user-api.js";
 import type { IWindowsPeerAddon } from "../../interfaces/i-windows-peer-addon.js";
@@ -17,7 +18,7 @@ import { PeerProcess } from "../../models/peer-process.js";
 import { Resources } from "../../resources.js";
 import { NativeAddon } from "../native/native-addon.js";
 
-export class WindowsPeerProcessApi implements IPeerProcessApi, IPeerUserApi {
+export class WindowsPeerProcessApi implements IPeerIdApi, IPeerProcessApi, IPeerUserApi {
   private readonly addon: NativeAddon<IWindowsPeerAddon>;
 
   public constructor(file: string) {
@@ -34,6 +35,10 @@ export class WindowsPeerProcessApi implements IPeerProcessApi, IPeerUserApi {
 
   public readAsync(socket: Socket): Promise<PeerProcess | null> {
     return Promise.try(() => this.read(socket));
+  }
+
+  public readProcessId(socket: Socket): number | null {
+    return this.findOwner(socket)?.[0] ?? null;
   }
 
   public readSender(): string | null {
@@ -75,10 +80,14 @@ export class WindowsPeerProcessApi implements IPeerProcessApi, IPeerUserApi {
     }
   }
 
-  private openOwner(socket: Socket): bigint | null {
+  private findOwner(socket: Socket): readonly [number, bigint] | null {
     if (Object.isUndefined(socket.remotePort) || Object.isUndefined(socket.localPort))
       return null;
-    const owner = this.addon.expect(this.addon.load().findTcpOwner(socket.remotePort, socket.localPort), WindowsPeerProcessApi.isOwner);
+    return this.addon.expect(this.addon.load().findTcpOwner(socket.remotePort, socket.localPort), WindowsPeerProcessApi.isOwner);
+  }
+
+  private openOwner(socket: Socket): bigint | null {
+    const owner = this.findOwner(socket);
     if (Object.isNull(owner))
       return null;
     const [processId, connected] = owner;

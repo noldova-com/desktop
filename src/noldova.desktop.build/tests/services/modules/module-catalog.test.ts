@@ -847,6 +847,38 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async acceptsTheValuesAnAppFixesForItsModulesSettingsAndTheSettingsItShows(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "notes.width": 60 }, {}, { fixedSettings: { "notes.restore": false }, shownSettings: ["desktop.codeSize"] });
+
+    const listed = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual("notes", listed.map(t => t.id).join());
+  }
+
+  @TestMethod
+  @TestData("{\"notes.missing\":true}", "desktop.fixedSettings names notes.missing, which no module in desktop.modules declares.")
+  @TestData("{\"desktop.trayIcon\":true}", "desktop.fixedSettings names desktop.trayIcon, which no module in desktop.modules declares.")
+  @TestData("{\"notes.restore\":\"off\"}", "desktop.fixedSettings.notes.restore is a value the setting's type in src/modules/notes/settings.json refuses.")
+  @TestData("{\"notes.close\":\"Browser\"}", "desktop.fixedSettings.notes.close is an option in src/modules/notes/settings.json whose shownWith this app doesn't meet.")
+  @TestData("{\"notes.width\":40}", "desktop names notes.width in both settingDefaults and fixedSettings; a fixed value needs no default.")
+  public async refusesAFixedValueForAnUnknownSettingOneItsTypeOrTheAppRefusesAndOneThatAlsoHasADefault(fixed: string, problem: string): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "notes.width": 60 }, {}, { fixedSettings: JSON.parse(fixed) });
+
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual(`The root package.json's ${problem}`, error.message);
+  }
+
+  @TestMethod
+  public async refusesAShownSettingThatNoldovaDesktopDoesNotHave(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({}, {}, { shownSettings: ["desktop.fontSize"] });
+
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
+
+    Assert.isTrue(error.message.startsWith("The root package.json's desktop.shownSettings names desktop.fontSize, which isn't a setting of Noldova Desktop that an app chooses."), error.message);
+  }
+
+  @TestMethod
   public acceptsAPermissionsModuleThatDesktopModulesLists(): Promise<void> {
     return ModuleCatalogTests.productRunAsync({ permissionsModule: "sample", name: String.empty }, ModuleCatalogTests.INVALID_NAME);
   }
@@ -1079,6 +1111,19 @@ export class ModuleCatalogTests {
     const [notes] = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
 
     Assert.areEqual(`${place} ${anchor}`, notes?.menus.groups.map(t => `${t.place} ${t.anchor ?? "none"}`).join(", "));
+  }
+
+  @TestMethod
+  public async letsAModulePlaceItsGroupInTheCardOfAGroupOfTabs(): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes"] } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { commands: ["notes.add"] } }),
+      "src/modules/notes/menus.json": JSON.stringify({ places: [], groups: [{ name: "notes.g", place: "desktop.tabSet", items: [{ command: "notes.add" }] }] })
+    });
+
+    const [notes] = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual("desktop.tabSet", notes?.menus.groups.map(t => t.place).join(", "));
   }
 
   @TestMethod
@@ -1385,7 +1430,8 @@ export class ModuleCatalogTests {
 
   private static async createSettingDefaultsTreeAsync(
     defaults: Readonly<Record<string, unknown>>,
-    product: Readonly<Record<string, unknown>> = {}
+    product: Readonly<Record<string, unknown>> = {},
+    lists: Readonly<Record<string, unknown>> = {}
   ): Promise<SourceTreeFixture> {
     const setting = { title: "Restore", description: "Used by the tests.", locality: "Shared", scopes: [], page: "General", group: "Notes" };
     const options = [
@@ -1395,7 +1441,7 @@ export class ModuleCatalogTests {
       { value: "Links", title: "Open the links", shownWith: "NoBrowserModule" }
     ];
     return SourceTreeFixture.createAsync({
-      "package.json": JSON.stringify({ desktop: { modules: ["notes"], settingDefaults: defaults, product } }),
+      "package.json": JSON.stringify({ desktop: { modules: ["notes"], settingDefaults: defaults, ...lists, product } }),
       "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { settings: ["notes.restore", "notes.width", "notes.close"] } }),
       "src/modules/notes/settings.json": JSON.stringify({
         settings: [

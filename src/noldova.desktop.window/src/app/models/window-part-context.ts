@@ -28,6 +28,7 @@ import { ForeignContributionException } from "../exceptions/foreign-contribution
 import { ForeignNameException } from "../exceptions/foreign-name.exception.js";
 import { PlaceholderShownException } from "../exceptions/placeholder-shown.exception.js";
 import { SearchSourceRegisteredException } from "../exceptions/search-source-registered.exception.js";
+import type { IKeptTabGroup } from "../interfaces/i-kept-tab-group.js";
 import type { IWindowPartContext } from "../interfaces/i-window-part-context.js";
 import type { ICommandKey } from "../interfaces/i-command-key.js";
 import type { IDocumentOptions } from "../interfaces/i-document-options.js";
@@ -607,6 +608,21 @@ export class WindowPartContext implements IWindowPartContext {
       const unsubscribe = this.host.onDocumentClosed(name, listener);
       return this.keep(unsubscribe);
     }));
+  }
+
+  public onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireOwnDocument(document);
+      return this.isWithdrawn ? WindowPartContext.ignore : this.keep(this.host.onTabGroupClosing(document, listener));
+    }));
+  }
+
+  public openTabGroup(document: string, group: IKeptTabGroup): void {
+    untracked(() => {
+      this.requireOwnDocument(document);
+      if (!this.isWithdrawn)
+        this.host.openTabGroup(this.moduleId, document, group);
+    });
   }
 
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {

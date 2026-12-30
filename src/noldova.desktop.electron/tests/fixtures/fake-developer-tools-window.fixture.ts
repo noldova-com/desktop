@@ -9,6 +9,7 @@
 import type { Rectangle } from "electron";
 
 import type { IDeveloperToolsWindow } from "@noldova/desktop.electron";
+import { WebViewToolsDock } from "@noldova/desktop.protocol";
 
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
@@ -21,6 +22,7 @@ export class FakeDeveloperToolsWindow implements IDeveloperToolsWindow {
   public title: string | null = null;
   public styles: string | null = null;
   public closed: boolean = false;
+  public hasOwnWindow: boolean = false;
 
   public show(): void {
     this.calls.push("show");
@@ -33,6 +35,29 @@ export class FakeDeveloperToolsWindow implements IDeveloperToolsWindow {
     this.closed = true;
     this.calls.push("close");
     this.listeners.emit("closed");
+  }
+
+  public moveTo(dock: WebViewToolsDock, bounds: Rectangle, isMaximized: boolean): void {
+    this.calls.push(`move ${dock} ${Object.values(bounds).join(" ")} ${isMaximized}`);
+    if (this.hasOwnWindow && dock !== WebViewToolsDock.Window)
+      this.listeners.emit("closing");
+    this.hasOwnWindow = dock === WebViewToolsDock.Window;
+  }
+
+  public place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void {
+    this.calls.push(`place ${Object.values(bounds ?? {}).join(" ")} ${isAway} ${hasKeyboard}`);
+  }
+
+  public captureAsync(): Promise<string> {
+    return Promise.resolve("data:image/png;base64,");
+  }
+
+  public pressInside(): void {
+    this.listeners.emit("pressed");
+  }
+
+  public choose(dock: WebViewToolsDock): void {
+    this.listeners.emit("dock-chosen", dock);
   }
 
   public setTitle(title: string): void {

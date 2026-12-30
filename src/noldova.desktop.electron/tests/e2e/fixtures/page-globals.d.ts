@@ -100,4 +100,8 @@ declare global {
   var scrollReveals: WeakMap<Element, () => void> | undefined;
   var tabSwitchFrames: ITabSwitchRecorder | undefined;
   var desktopTabHoldLimit: number | undefined;
+  var shownPages: string[] | undefined;
+  var waitForNote: ((instance: string | undefined) => Promise<void>) | undefined;
+  var releaseNote: (() => void) | undefined;
+  var requestedNotes: (string | undefined)[] | undefined;
 }

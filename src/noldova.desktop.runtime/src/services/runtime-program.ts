@@ -16,6 +16,6 @@ export class RuntimeProgram {
     OutputGuard.protect(process.stdout);
     await RuntimeEntry.settleAsync(
       RuntimeEntry.runAsync(process.argv.slice(Resources.entryArgumentsStart), process.platform, process.env, process, process.stderr), process.stderr, process);
-    ExitGuard.start(process, limit);
+    ExitGuard.start(process, limit, Resources.runtimeRole);
   }
 }

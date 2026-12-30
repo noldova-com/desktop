@@ -422,6 +422,9 @@ Only the window part of the module named by `browserModule` receives these optio
 - After a check that took time, the focus moves as after any close only when the person hasn't moved it meanwhile, or when it was lost; otherwise it stays where they put it.
 - The part's own `closeDocument` and `forgetDocument`, and its deactivation, close its tabs without asking.
 - Closing a window and quitting ask each open document that has a check, in turn, before the parts' saves, and the first `false` keeps the window open or the app running, as [WINDOW.md](WINDOW.md#closing-and-quitting) says.
+- A module can keep a group of tabs the person closes, as [WINDOW.md](WINDOW.md#keys-and-menus) describes groups: `onTabGroupClosing(document, listener)` tells it the group's name, its color and the instances of the module's documents in it just before they close, and `openTabGroup(document, group)` puts those of them that are open into a new group with that name and color, all in the side of a split page that holds most of them.
+  A call while the module starts waits with the documents it opens, and groups nothing when the window's layout already holds one of them.
+  A group's card offers "Close the group and keep it" beside "Delete the group" when a module listens for every tab in it, says how many of its tabs are kept when only some are, and offers a plain close when none is; deleting tells no module.
 
 ## Several windows
 
@@ -543,7 +546,7 @@ A window part may run `desktop.paste` from its own button, menu row or shortcut,
 
 ### Menus and toolbars
 
-- A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link`, its selected text menu `desktop.selection`, its web page menu `desktop.page`, where only the module that holds the page's view adds rows, and the window row's layout menu `desktop.layoutMenu`, and the places a module declares.
+- A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link`, its selected text menu `desktop.selection`, its web page menu `desktop.page`, where only the module that holds the page's view adds rows, and the window row's layout menu `desktop.layoutMenu`, and the card of a group of tabs, `desktop.tabSet`, and the places a module declares.
 - A module describes its places and groups in `menus.json`, which the build checks:
   - `places`: each place the module declares, with its `title` and what it `shows`: `menu`, the default, for a submenu or a tab row; `menuBar` for a menu of its own in the main menu; or `toolbar`.
     A `menuBar` place's title may mark its access letter with `&`, such as `&Notes`, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
@@ -586,23 +589,33 @@ A module adds settings only through `settings.json`, whose field `settings` list
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
 | `page`, `group` | Where Settings shows it; General takes a module's settings after Noldova Desktop's own, while Keyboard shortcuts and About take none. |
 
-A setting may also have `shownWith`, what the app must be for the setting to show: `"PermissionsModule"`, the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, or `"NoBrowserModule"`, the app names no `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says, so it isn't a web browser itself, or `"BrowserModule"`, the app names one, so it is.
+A setting may also have `shownWith`, what the app must be for the setting to show: `"PermissionsModule"`, the app names a permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, or `"NoBrowserModule"`, the app names no `browserModule`, as [BUILD.md](BUILD.md#an-apps-inputs) says, so it isn't a web browser itself, or `"BrowserModule"`, the app names one, so it is, or `"SettingDefault"`, the app names the setting in its `desktop.settingDefaults`, below.
 
 - In an app that isn't what a setting's `shownWith` asks for, the setting is hidden from the person, such as a switch for tools whose every call that app denies, or a choice between the app's browser and the person's in an app that is a browser.
   The runtime decides it from the app's product file, so the setting never shows for a moment while the window starts.
   Settings, its search and the window's search leave it out, and a page left without settings doesn't show.
+  While it is a module's `switchSetting`, the Modules page and the card that a view of the module shows while it is off offer no switch either.
   Only the person misses it: the setting keeps its value and its default, and the module's parts read it, write it, hear its changes and give it options, checks and notes as for any other.
+- With `"SettingDefault"`, a module that several apps use can bring a new feature that only some of them want: the setting is off by its own default and hidden, and an app that wants the feature names it in `desktop.settingDefaults`, such as `{ "notes.outline": true }`.
+  There the setting shows, with the app's default; the other apps change nothing when they take the module's new version.
+  A value the person set stays in force when an app stops naming the setting, as with the other conditions.
 - One option of a `Choice` may have `shownWith` too, such as "Close the window" for an app that is a web browser itself, while the setting shows in every app.
   In an app that isn't what the option asks for, Settings doesn't offer it, and while it is the stored value, Settings shows the setting's default as chosen.
   The stored value stays, and the module's parts read it as it is, so a part decides what it means there, such as its default.
+  It can't have `"SettingDefault"`, which the build refuses there, since an app names a whole setting, not an option.
   The build refuses such an option as the setting's `default`; an app that shows it may name it in `desktop.settingDefaults`.
-- A setting may also have `shownWhile`, the option of another setting it shows with, such as `{ "setting": "notes.start", "value": "Chosen" }` for a field that means something only with that option.
-  It names a `Choice` with `options` in the same file, which has no `shownWhile` itself, and one of its options; the build refuses any other.
+- A setting may also have `shownWhile`, the option of a choice or the state of a switch, on or off, that it shows with, such as `{ "setting": "notes.start", "value": "Chosen" }` for a field that means something only with that option.
+  It names a `Choice` with `options` in the same file and one of its options, or a `Boolean` in the same file and `true` or `false`, such as `{ "setting": "notes.check", "value": true }` for a field that means something only while a switch is on; that setting has no `shownWhile` itself, and the build refuses any other.
   The setting comes and goes in Settings, its search and the window's search as the person chooses, and it keeps its value while it is hidden; the module's parts read it as for any other.
-  It is hidden too while the app hides the setting it names.
+  It is hidden too while the app hides the setting it names, unless the app fixes that setting at the value it shows with, below, and it then always shows.
+- A setting may also have `platforms`, the platforms it shows on, at least one of `windows`, `macos` and `linux`, each once, such as `["windows", "linux"]` for one that does nothing on macOS; without it, the setting shows on every platform.
+  On another platform it is hidden as `shownWith` hides a setting: Settings, its search and the window's search leave it out, and it keeps its value, which the module's parts read as for any other.
 - The build refuses a file whose settings differ from those `module.json` declares, and an action whose command the module doesn't declare.
 - An app may give its own default for any of its modules' settings in its root `package.json`'s `desktop.settingDefaults`, by the setting's name, as [BUILD.md](BUILD.md) says, such as an app that shows a module's work in a part of its own and starts that module's restore setting off.
   That default takes the place of the module's own in that app: a part that reads the setting gets it until the person sets a value, the value the person set wins over it, a reset returns to it, and Settings shows it as the setting's default.
+- An app may also fix the value of any of its modules' settings in its root `package.json`'s `desktop.fixedSettings`, by the setting's name, such as `{ "notes.restoreAtStart": true }` for an app that always restores.
+  The setting is hidden there as `shownWith` hides a setting, and every part that reads it gets the app's value, in every scope and on every device, also when the person once chose another.
+  What the person chose stays stored and holds again once the app no longer fixes the setting; meanwhile a part's write or reset of the setting changes nothing and tells no listener.
 - A setting's `title` and `description`, and a `Choice` option's `title`, may name a key by a token, `{key:<key>}`, with the key written as [Commands and keys](#commands-and-keys) says, such as `Send with {key:Mod+Enter}`.
   Settings shows each token in words, on Windows and Linux as menus show the key, and on macOS with `Control`, `Option`, `Shift` and `Cmd` in that order, joined by `+` to the key, where menus show symbols: `{key:Mod+Enter}` shows as `Ctrl+Enter` on Windows and Linux and `Cmd+Enter` on macOS, and `{key:Alt+Enter}` as `Alt+Enter` and `Option+Enter`.
   On macOS only the modifiers take the system's names, and the key keeps its own, so `{key:Mod+Backspace}` shows as `Cmd+Backspace` and `{key:Shift+Escape}` as `Shift+Esc`.

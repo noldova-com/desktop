@@ -4,6 +4,101 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.99
+
+**Settings**
+
+- An app chooses which of Noldova Desktop's own settings it offers, in its root `package.json`'s `desktop.shownSettings`, such as `["desktop.codeSize", "desktop.trayIcon"]` (#1841).
+  Every app offers the base, such as Mode, Theme and Keyboard shortcuts; [WINDOW.md](documents/WINDOW.md#the-settings-an-app-shows) lists it and the names an app can choose.
+  An app without the list offers them all, as before, and an empty list leaves only the base.
+  A setting an app offers still shows only under its usual conditions, such as its platform.
+  An optional setting left out of the list follows its default, the app's where `desktop.settingDefaults` gives one, also when the person once chose another value.
+- An app can fix the value of a module's setting in `desktop.fixedSettings`, such as `{ "notes.restoreAtStart": true }` (#1841).
+  The setting isn't shown, and the module reads the app's value in every scope and on every device.
+  A module's valid write or reset of it succeeds and changes nothing.
+- In both cases what the person chose stays stored, and applies again once the app offers the setting again or stops fixing it (#1841).
+- A module's setting can name the platforms it shows on, with `platforms` in `settings.json`, such as `["windows", "linux"]` (#1841).
+  On another platform it is hidden and keeps its value.
+  Menus uses it, so it no longer shows on macOS, where it does nothing.
+- A setting's `shownWhile` also takes a switch of the same module, with `true` or `false`, such as `{ "setting": "notes.check", "value": true }` (#1841).
+  Spelling languages uses it, and shows only while Check spelling is on.
+- `SettingMatch.value` in `@noldova/desktop.protocol` is now `string | boolean`: it can be `true` or `false` where it was always text (#1841).
+  TypeScript callers that need a string must first check the value's type.
+- A module that uses `platforms`, or `shownWhile` with a switch, needs Noldova Desktop 0.0.99 or later, since an older version's build refuses its `settings.json` (#1841).
+
+**Tabs**
+
+- A page can say when it is ready: a module gives `DocumentContribution` the new option `whenReady`, which returns a promise that settles once the document's first data is there (#1844).
+  The window calls it when it first shows each tab, also one restored from the last session, with the document's instance, or `undefined` for a document without one; it asks again when the module has restarted.
+  The new tab and its title show at once, and the previous page stays in view for at most one second in total, while the component loads and the data arrives.
+  With no previous page, the new one shows as soon as its component is loaded.
+  With the data already there, return nothing instead of a promise; the page then waits only for its component.
+  A throw or a rejection ends the wait for the data alone, and the window reports it with the module's name.
+  A document without the option behaves as before.
+
+**Web views**
+
+- When the window passes a shortcut it doesn't use back to a web page, the ordinary keys typed after it no longer reach the page first (#1837).
+  They wait up to one second for the engine to report that shortcut, and then go out in the order pressed.
+  A dead key, the key after one and the keys used to compose text can still arrive first.
+  `IWebViewInput` has two new optional members for it, `isComposing` and `modifiers`.
+- A quick drag of an edge beside a web page, such as a dock's, moves it also when the pointer is over the page at once; the drag did nothing (#1833).
+
+**Terminals**
+
+- Fixed a case where a program that ended before the terminal's first read lost its output on macOS (#1839).
+
+## 0.0.98
+
+**Tabs**
+
+- In an app with browser-style tabs, the person can put tabs that belong together into a group with a name and one of six colors, in the row on top and in the Tabs panel (#1787).
+  A group is made from a tab's menu, or by dropping a tab on the middle of another.
+  A click on its name folds it, a right click or F2 on the name opens its card, and the whole group moves by its name.
+  The groups come back after a restart.
+- A module can keep a group the person closes and open it again: `onTabGroupClosing` tells it of the group, `openTabGroup` puts its open documents into one again, and `IKeptTabGroup` is what both carry (#1787).
+  The menu place `desktop.tabSet`, a group's card, takes a module's rows.
+  `FakeWindowPartContext` has both members, and `raiseTabGroupClosing`.
+  Only a class that implements `IWindowPartContext` itself has to add the two.
+- A tab opened for the first time shows its own page at once when a tab of the same kind was open before (#1820).
+  It showed the page of the tab that was left for a moment.
+
+**Settings**
+
+- A module's setting can show only in the apps that ask for it, so a module that several apps use can bring a new feature that is off and hidden in the others (#1826).
+  The setting's `shownWith` takes the new condition `"SettingDefault"`, `SettingCondition.SettingDefault` in `@noldova/desktop.protocol`; an app shows the setting by naming it in its root `package.json`'s `desktop.settingDefaults`.
+  Everywhere else the setting is hidden and the module reads its own default; a value the person set stays in force.
+  Only a whole setting can have the condition, not one option of a choice.
+  A module that uses it needs Noldova Desktop 0.0.98 or later.
+- While the setting that switches a module's views on and off is hidden, the Modules page and the card in place of such a view offer no switch for it (#1826).
+
+**The window**
+
+- On macOS, Window opacity and Blur change every open window at once, also from blurred to clear (#1821).
+  A window no longer has to be closed and opened again.
+
+**Pasting**
+
+- When a paste a module asks for is refused because its field is locked, the keyboard stays where the person was; the locked field took it (#1793).
+
+**Reliability**
+
+- Closing a pop-up window by its shortcut just as it gets the focus no longer crashes the app on Linux (#1832).
+  The crash was seen in tests; whether a key pressed by hand could cause it isn't known.
+- An app goes on when the terminal or script that started it has ended (#1801).
+  Its next line of output failed again and again, until the app ran out of memory.
+  `OutputGuard.protect`, new in `@noldova/desktop.runtime`, does this for the output of any Node.js process.
+- On Linux and macOS, the process that holds an app's terminals ends its shells, and then itself, when the system asks it to end (#1806).
+  It stayed behind with shells that nothing could reach any more.
+
+**The UI kit**
+
+- The packages need the UI kit, `@noldova/ui.components.angular`, in the range `>=0.0.142 <0.1.0` (#1819).
+
+**Building an app**
+
+- `tar`, which this repository uses to build and package its own sample app, moves to 8.1.12, which fixes a high advisory; an app doesn't hold it (#1816).
+
 ## 0.0.97
 
 **Tabs**

@@ -119,8 +119,8 @@ export class WebViewPopUp {
     return this.window.isFocused();
   }
 
-  public chooseKeyAccount(accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void): void {
-    this.securityKey.choose(this.window.contents.id, accounts, choose, this.window);
+  public chooseKeyAccount(origin: string, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void): void {
+    this.securityKey.choose(this.window.contents.id, origin, accounts, choose, this.window);
   }
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
@@ -190,6 +190,11 @@ export class WebViewPopUp {
     this.end();
     if (!this.window.isDestroyed())
       this.window.close();
+  }
+
+  public closeAfterEvent(): void {
+    this.end();
+    setImmediate(() => this.close());
   }
 
   private refusePage(url: string, local: readonly string[]): void {
@@ -287,13 +292,13 @@ export class WebViewPopUp {
         this.local.endLoad();
       void this.privacyGuard.noteStopAsync(contents, false);
     });
-    contents.on(Resources.renderProcessGoneEvent, () => this.close());
+    contents.on(Resources.renderProcessGoneEvent, () => this.closeAfterEvent());
     contents.on(Resources.destroyedEvent, () => this.end());
     contents.debugger.on(Resources.messageEvent, (_event, method, params, sessionId) => {
       if (!this.isClosed && !this.securityKey.receive(contents, method, params, sessionId) && !this.smallVideo.receive(contents, method, params, sessionId))
         this.frameSessions.receive(contents, method, params, contents.getURL(), sessionId);
     });
-    contents.debugger.on(Resources.detachEvent, () => this.close());
+    contents.debugger.on(Resources.detachEvent, () => this.closeAfterEvent());
     this.window.on(Resources.closedEvent, () => this.end());
     this.window.showOrigin();
   }

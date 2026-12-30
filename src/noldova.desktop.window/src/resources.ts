@@ -11,10 +11,11 @@ import type { ConnectedPosition } from "@angular/cdk/overlay";
 
 import "@noldova/context.core";
 import { DockingDirection, type IconName, OverlaySide } from "@noldova/ui.components.angular";
-import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMenuAction } from "@noldova/desktop.protocol";
+import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMenuAction, WebViewToolsDock } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "./app/enums/bottom-dock-span.js";
 import { ClockChoice } from "./app/enums/clock-choice.js";
+import { TabSetColor } from "./app/enums/tab-set-color.js";
 import { DockSide } from "./app/enums/dock-side.js";
 import { PageAddress } from "./app/enums/page-address.js";
 import { PanelEdge } from "./app/enums/panel-edge.js";
@@ -151,6 +152,9 @@ export class Resources {
   public static readonly menuLayer: string = "desktop-menus";
   public static readonly layerRootElement: "div" = "div";
   public static readonly fixedPosition: string = "fixed";
+  public static readonly absolutePosition: string = "absolute";
+  public static readonly positionProperty: string = "position";
+  public static readonly dragLayerProperties: readonly string[] = ["inset", "width", "height"];
   public static readonly layerShadowRoom: number = 24;
   public static readonly layerPageStyles: ReadonlyMap<string, string> = new Map([["background", "transparent"], ["margin", "0"], ["overflow", "hidden"]]);
   public static readonly importantPriority: string = "important";
@@ -436,7 +440,6 @@ export class Resources {
   public static readonly emptyOptionValue: string = "None";
   public static readonly noLanguagesNote: string = "No spelling languages are offered on this device.";
   public static readonly macSpellingNote: string = "On macOS the system chooses the spelling languages.";
-  public static readonly reopenWindowNote: string = "Open this window again to see it clear.";
   public static readonly noTrayHostNote: string =
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
@@ -734,6 +737,7 @@ export class Resources {
   public static readonly settingsPageLoading: string = "Loading the page";
   public static readonly settingsPageLoadFailed: string = "Its settings page could not be loaded.";
   public static readonly pageLoadFailed: string = "Its page could not be loaded.";
+  public static readonly pageReadinessFailed: string = "The check for the page’s initial data failed.";
   public static readonly openSettingsPageLabel: string = "Open page";
   public static readonly viewOrDocumentKind: string = "view or document";
   public static readonly instanceViewKind: string = "view with instances";
@@ -824,7 +828,9 @@ export class Resources {
   public static readonly focusOutEvent: "focusout" = "focusout";
   public static readonly windowFocusEvent: "focus" = "focus";
   public static readonly windowBlurEvent: "blur" = "blur";
-  public static readonly pointerDownEvent: string = "pointerdown";
+  public static readonly pointerDownEvent: "pointerdown" = "pointerdown";
+  public static readonly pointerEndEvents: readonly ("lostpointercapture" | "pointercancel" | "pointerup")[] = ["pointerup", "pointercancel", "lostpointercapture"];
+  public static readonly sashSelector: string = "[role=separator][tabindex]";
   public static readonly overlaySelector: string = ".cdk-overlay-container";
   public static readonly transientFocusSelector: string = ".cdk-overlay-container, [data-nol-chrome], nol-toolbar, .nol-tab-group-actions, .nol-tab-group-row-end";
   public static readonly textInputTypes: readonly string[] = ["text", "search", "url", "tel", "password", "email", "number"];
@@ -861,6 +867,54 @@ export class Resources {
   public static readonly tabsSideSetting: string = "desktop.tabsSide";
   public static readonly tabsOnTop: string = "Top";
   public static readonly tabsInPanel: string = "Panel";
+  public static readonly tabSetsField: string = "tabSets";
+  public static readonly colorField: string = "color";
+  public static readonly tabSetColors: Readonly<Record<TabSetColor, string>> = {
+    [TabSetColor.Green]: "light-dark(#1B7A4B, #3FB97A)",
+    [TabSetColor.Blue]: "light-dark(#3451B2, #7C9BFF)",
+    [TabSetColor.Purple]: "light-dark(#7C4DDB, #B79BFF)",
+    [TabSetColor.Orange]: "light-dark(#A85A00, #E3A33B)",
+    [TabSetColor.Red]: "light-dark(#B3261E, #F48771)",
+    [TabSetColor.Grey]: "light-dark(#727272, #9D9D9D)"
+  };
+  public static readonly tabSetColorNames: Readonly<Record<TabSetColor, string>> = {
+    [TabSetColor.Green]: "Green",
+    [TabSetColor.Blue]: "Blue",
+    [TabSetColor.Purple]: "Purple",
+    [TabSetColor.Orange]: "Orange",
+    [TabSetColor.Red]: "Red",
+    [TabSetColor.Grey]: "Gray"
+  };
+  public static readonly colorSteps: ReadonlyMap<string, number> = new Map([["ArrowLeft", -1], ["ArrowUp", -1], ["ArrowRight", 1], ["ArrowDown", 1]]);
+  public static readonly tabSetColorSelector: string = ".nol-tab-set-color";
+  public static readonly tabSetHeadSelector: string = ".nol-tab-set-head";
+  public static readonly tabSetSelector: string = "[data-tab-set]";
+  public static readonly pairableTabSelector: string = "[data-pairs]";
+  public static readonly tabSetData: string = "tabSet";
+  public static readonly tabSetArgument: string = "tabSet";
+  public static readonly tabSetMenu: string = "desktop.tabSet";
+  public static readonly tabSetChoicesMenu: string = "desktop.tabSetChoices";
+  public static readonly tabSetChoicesGroup: string = "desktop.tabSetList";
+  public static readonly addTabToSetCommand: string = "desktop.addTabToGroup";
+  public static readonly addTabToSetTitle: string = "Add the tab to a new group";
+  public static readonly removeTabFromSetCommand: string = "desktop.removeTabFromGroup";
+  public static readonly removeTabFromSetTitle: string = "Take the tab out of its group";
+  public static readonly addToTabSetLabel: string = "Add to group";
+  public static readonly newTabSetLabel: string = "New group";
+  public static readonly leaveTabSetLabel: string = "Remove from group";
+  public static readonly tabSetGlyph: IconName = "library_add";
+  public static readonly leaveTabSetGlyph: IconName = "remove";
+  public static readonly ungroupGlyph: IconName = "layers_clear";
+  public static readonly deleteTabSetGlyph: IconName = "delete";
+  public static readonly foldedTabSetGlyph: IconName = "chevron_right";
+  public static readonly openTabSetGlyph: IconName = "keyboard_arrow_down";
+  public static readonly tabSetCardLabel: string = "Group of tabs";
+  public static readonly tabSetNameLabel: string = "Name of the group";
+  public static readonly tabSetColorLabel: string = "Color";
+  public static readonly ungroupLabel: string = "Ungroup";
+  public static readonly closeTabSetLabel: string = "Close the group and keep it";
+  public static readonly deleteTabSetLabel: string = "Delete the group";
+  public static readonly tabSetEdgeShare: number = 0.3;
   public static readonly paneCorners: ReadonlyMap<string, string> = new Map([...new Map<string, readonly PanelEdge[]>([
     ["Top left", [PanelEdge.Left, PanelEdge.Top]], ["Top right", [PanelEdge.Right, PanelEdge.Top]],
     ["Bottom left", [PanelEdge.Left, PanelEdge.Bottom]], ["Bottom right", [PanelEdge.Right, PanelEdge.Bottom]]
@@ -1511,6 +1565,10 @@ export class Resources {
   public static readonly mouseUpEvent: "mouseup" = "mouseup";
   public static readonly pressDownKind: string = "mouseDown";
   public static readonly pressUpKind: string = "mouseUp";
+  public static readonly pressMoveKind: string = "mouseMove";
+  public static readonly mouseMoveEvent: "mousemove" = "mousemove";
+  public static readonly globalXField: string = "globalX";
+  public static readonly globalYField: string = "globalY";
   public static readonly pressButtonField: string = "button";
   public static readonly pressCountField: string = "count";
   public static readonly pressModifiersField: string = "modifiers";
@@ -1524,7 +1582,29 @@ export class Resources {
   public static readonly fullScreenChangeEvent: string = "fullscreenchange";
   public static readonly visibilityChangeEvent: string = "visibilitychange";
   public static readonly webViewCoverStyle: Readonly<Record<string, string>> = { position: "fixed", width: "100%", height: "100%", margin: "0", padding: "0", border: "0" };
-  public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
+  public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0 var(--nol-tools-right, 0) var(--nol-tools-bottom, 0) var(--nol-tools-left, 0)", display: "block", overflow: "hidden" };
+  public static readonly toolsLeftProperty: string = "--nol-tools-left";
+  public static readonly toolsRightProperty: string = "--nol-tools-right";
+  public static readonly toolsBottomProperty: string = "--nol-tools-bottom";
+  public static readonly toolsRoomProperties: readonly (readonly [WebViewToolsDock, string])[] = [
+    [WebViewToolsDock.Bottom, Resources.toolsBottomProperty], [WebViewToolsDock.Left, Resources.toolsLeftProperty], [WebViewToolsDock.Right, Resources.toolsRightProperty]
+  ];
+  public static readonly noLength: string = "0";
+  public static readonly toolsLeastShare: number = 0.1;
+  public static readonly dockField: string = "dock";
+  public static readonly shareField: string = "share";
+  public static readonly visibleVisibility: string = "visible";
+  public static readonly resizeToolsLabel: string = "Resize the developer tools";
+  public static readonly toolsAreaClass: string = "nol-web-view-tools";
+  public static readonly toolsAreaStyle: Readonly<Record<string, string>> = { position: "absolute", display: "flex", background: "var(--nol-panel)" };
+  public static readonly toolsBottomStyle: Readonly<Record<string, string>> = { inset: "auto 0 0 0", width: "auto", "flex-direction": "column" };
+  public static readonly toolsLeftStyle: Readonly<Record<string, string>> = { inset: "0 auto 0 0", height: "auto", "flex-direction": "row-reverse" };
+  public static readonly toolsRightStyle: Readonly<Record<string, string>> = { inset: "0 0 0 auto", height: "auto", "flex-direction": "row" };
+  public static readonly toolsPlaceStyle: Readonly<Record<string, string>> = { position: "relative", flex: "1", "min-width": "0", "min-height": "0", overflow: "hidden" };
+  public static readonly toolsPictureStyle: Readonly<Record<string, string>> = { position: "absolute", "max-width": "none" };
+  public static readonly pageCoverSelector: string = ".cdk-overlay-pane, .cdk-overlay-backdrop, .nol-toast, .nol-drag-label, [popover]:popover-open:not(:has(.cdk-overlay-pane))";
+  public static readonly pageCoverAttributes: readonly string[] = ["class", "style", "popover", "hidden", "open"];
+  public static readonly pageCoverEvents: readonly string[] = ["transitionend", "animationend", "toggle"];
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };
   public static readonly webViewLineFrameStyle: Readonly<Record<string, string>> = { display: "flex", "flex-direction": "column" };
   public static readonly webViewLineGuestStyle: Readonly<Record<string, string>> = { position: "relative", flex: "1 1 0", "min-height": "0" };
@@ -1819,6 +1899,39 @@ export class Resources {
     return `The layer "${name}" above the page couldn't be opened, so menus and lists stay in the page.`;
   }
 
+  public static formatTabSetInset(id: string, isList: boolean): string {
+    const [start, end] = [`--nol-tab-set-${id}-start`, `--nol-tab-set-${id}-end`];
+    const side = "calc((var(--nol-tab-height) - var(--nol-tab-pill)) / 2 + anchor(";
+    return isList ? `anchor(${start} top) 0 anchor(${end} bottom) 0`
+      : `${side}${start} top)) anchor(${end} right) ${side}${end} bottom)) anchor(${start} left)`;
+  }
+
+  public static formatUnnamedTabSet(count: number): string {
+    return count === 1 ? "1 tab" : `${count} tabs`;
+  }
+
+  public static formatTabSet(title: string, count: number): string {
+    return `Group ${title}, ${Resources.formatUnnamedTabSet(count)}`;
+  }
+
+  public static formatSpokenUnnamedTabSet(count: number): string {
+    return `Group of ${Resources.formatUnnamedTabSet(count)}`;
+  }
+
+  public static formatInTabSet(title: string): string {
+    return `In the group ${title}`;
+  }
+
+  public static formatInUnnamedTabSet(count: number): string {
+    return `In a group of ${Resources.formatUnnamedTabSet(count)}`;
+  }
+
+  public static formatCloseTabSet(count: number, kept: number): string {
+    if (kept > 0)
+      return kept === count ? Resources.closeTabSetLabel : `Close the group and keep ${kept} of its ${count} tabs`;
+    return count === 1 ? "Close this tab" : `Close these ${count} tabs`;
+  }
+
   public static formatGroupHeight(height: number, isAtWindowRow: boolean): string {
     return isAtWindowRow ? `calc(${height}rem + var(--nol-window-row-height))` : `${height}rem`;
   }
@@ -1829,6 +1942,10 @@ export class Resources {
 
   public static formatPane(index: number): string {
     return `Pane ${index}`;
+  }
+
+  public static formatCornerInset(top: number, left: number): string {
+    return `${top}px auto auto ${left}px`;
   }
 
   public static formatPixels(value: number): string {
@@ -2171,6 +2288,10 @@ export class Resources {
   public static formatSearchPlaceholder(names: readonly string[]): string {
     const listed = names.length < 2 ? names.join(String.empty) : [names.slice(0, -1).join(", "), ...names.slice(-1)].join(" and ");
     return `Search ${listed}`;
+  }
+
+  public static formatTabSetsDropped(reason: string): string {
+    return `The saved groups of tabs could not be read, so their tabs open without them: ${reason}`;
   }
 
   public static formatLayoutDropped(reason: string): string {

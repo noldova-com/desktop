@@ -16,6 +16,7 @@ import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-even
 import type { IWebViewPressTarget } from "../interfaces/i-web-view-press-target.js";
 import type { WebViewAgentTurn } from "../models/web-view-agent-turn.js";
 import { WebViewHeldMouse } from "../models/web-view-held-mouse.js";
+import { WebViewPassedDrag } from "../models/web-view-passed-drag.js";
 import { WebViewPlace } from "../models/web-view-place.js";
 import { WebViewRelayedPress } from "../models/web-view-relayed-press.js";
 import { WebViewSending } from "../models/web-view-sending.js";
@@ -31,7 +32,9 @@ export class WebViewPressOrder {
   private entries: readonly (WebViewWindowPress | WebViewRelayedPress | WebViewHeldMouse)[] = [];
   private sending: readonly WebViewSending[] = [];
   private turns: readonly WebViewAgentTurn[] = [];
+  private drags: readonly WebViewPassedDrag[] = [];
   private keys: IWebViewMouseEvent["modifiers"] = [];
+  private lastKeys: IWebViewMouseEvent["modifiers"] = [];
 
   public readonly wheel: WebViewWheelHold = new WebViewWheelHold();
 
@@ -39,11 +42,16 @@ export class WebViewPressOrder {
     this.waitAsync = waitAsync;
   }
 
+  public get heardKeys(): IWebViewMouseEvent["modifiers"] {
+    return this.lastKeys;
+  }
+
   public noteKey(input: IWebViewInput): void {
     const own = input.key.toLowerCase();
     const keys = Resources.heldKeys.filter(t => t === own ? input.type !== Resources.keyUpType : input[t]);
     if (keys.join() !== this.keys.join())
       this.keys = keys;
+    this.lastKeys = keys;
     this.wheel.noteKey(input);
   }
 
@@ -92,8 +100,31 @@ export class WebViewPressOrder {
     return true;
   }
 
+  public notePassed(event: IWebViewMouseEvent): void {
+    if (event.type !== Resources.mouseDownType) {
+      for (const drag of this.drags)
+        drag.note(event, event.type === Resources.mouseMoveType);
+      return;
+    }
+    const press = this.asked.findLast(t => t.takes(event) && t.isOnScreenAt(event));
+    if (Object.isUndefined(press))
+      return;
+    const drag = new WebViewPassedDrag(press);
+    this.drags = [...this.drags, drag];
+    void this.waitAsync(Resources.pressOrderMilliseconds, new AbortController().signal).then(() => {
+      this.drags = this.drags.filter(t => t !== drag || t.isBound);
+    });
+  }
+
   public relay(view: IWebViewPressTarget, event: IWebViewMouseEvent): void {
-    const press = this.asked.find(t => t.takes(event));
+    if (event.type === Resources.mouseMoveType) {
+      this.relayMove(view, event);
+      return;
+    }
+    this.drags = this.drags.filter(t => !t.hasBegun(event.button));
+    const drag = this.takeDrag(event);
+    drag?.begin(view, event);
+    const press = this.asked.find(t => Object.isNull(drag) ? t.takes(event) : t === drag.press);
     if (Object.isUndefined(press)) {
       void view.sendMouseAsync(event, null);
       return;
@@ -123,6 +154,9 @@ export class WebViewPressOrder {
       turn.refuse();
     for (const press of this.asked)
       press.drop(view);
+    for (const drag of this.drags)
+      drag.drop(view);
+    this.drags = this.drags.filter(t => !t.isIn(view));
     for (const entry of this.entries)
       if (!(entry instanceof WebViewWindowPress) && entry.view === view)
         entry.drop();
@@ -130,10 +164,32 @@ export class WebViewPressOrder {
   }
 
   public clear(): void {
+    this.drags = [];
     this.asked = [];
     this.entries = [];
     this.sending = [];
     this.flush();
+  }
+
+  private relayMove(view: IWebViewPressTarget, event: IWebViewMouseEvent): void {
+    const move = this.drags.find(t => t.isIn(view) && t.hasBegun(event.button))?.take(view, event) ?? null;
+    if (Object.isNull(move))
+      return;
+    if (this.isWaiting(view))
+      this.entries = [...this.entries, new WebViewHeldMouse(view, move.onScreen, move.inPage, false, this.findPress(view, event.button), move.inPage)];
+    else
+      void view.sendMouseAsync(move.inPage, null);
+  }
+
+  private takeDrag(event: IWebViewMouseEvent): WebViewPassedDrag | null {
+    const waiting = this.drags.filter(t => t.awaits(event));
+    const [drag] = waiting;
+    if (Object.isUndefined(drag))
+      return null;
+    const isUnclear = drag.isOver && drag.hasMoves && waiting.length > 1;
+    const before = this.drags.slice(0, this.drags.indexOf(drag));
+    this.drags = this.drags.filter(t => t.isBound || !(before.includes(t) || (isUnclear && waiting.includes(t))));
+    return drag;
   }
 
   private isWaiting(view: IWebViewPressTarget): boolean {
@@ -188,7 +244,7 @@ export class WebViewPressOrder {
 
   private sendHeld(held: WebViewHeldMouse): void {
     const place = this.places.get(held.view.contentsId);
-    if (Object.isUndefined(place))
+    if (Object.isUndefined(place) && !held.isPassed)
       held.drop();
     if (!held.isDropped)
       this.send(held, held.toEvent(place, this.relayedKeys.get(held.keys) ?? held.keys));

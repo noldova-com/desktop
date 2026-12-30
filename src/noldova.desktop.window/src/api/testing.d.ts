@@ -10,7 +10,7 @@ import type { Provider, Signal, Type } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import type { AgentControlState, SettingScope, WebViewDownload } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { DockSide, IWindowDialog, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
+import type { DockSide, IKeptTabGroup, IWindowDialog, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
 
 /**
  * The formats a module's tests give {@link TimeFormatService}, in place of the
@@ -893,6 +893,43 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public readonly onDocumentClosed: IWindowPartContext["onDocumentClosed"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.onTabGroupClosing}. Records each
+   * listener, which {@link FakeWindowPartContext.raiseTabGroupClosing} calls
+   * and {@link Fake.activeCallsOf} lists until the disposer it returns runs; it
+   * takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeOnTabGroupClosing(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("onTabGroupClosing").length;
+   * }
+   * ```
+   */
+  public readonly onTabGroupClosing: IWindowPartContext["onTabGroupClosing"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.openTabGroup}. Records each call,
+   * which {@link Fake.callsOf} reads, and calls the answer that
+   * {@link Fake.answer} gives; while unanswered, it only records the call.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function heardOpenTabGroup(fake: FakeWindowPartContext): readonly unknown[][] {
+   *   const heard: unknown[][] = [];
+   *   fake.answer("openTabGroup", (...args) => {
+   *     heard.push(args);
+   *   });
+   *   return heard;
+   * }
+   * ```
+   */
+  public readonly openTabGroup: IWindowPartContext["openTabGroup"];
 
   /**
    * Stands in for {@link IWindowPartContext.onTabRenamed}. Records each
@@ -2018,6 +2055,30 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public raiseDocumentClosed(name: string, instance: string): void;
+
+  /**
+   * Tells each listener of {@link IWindowPartContext.onTabGroupClosing} for the
+   * document that the person closes a group of its tabs to keep it.
+   *
+   * As Noldova Desktop's own dispatch does, it calls each listener in place when
+   * the call starts: one that an earlier one removes during the call is still
+   * called, and one that throws stops no other: {@link Fake.errors} keeps what
+   * it threw, where Noldova Desktop reports it in a place a test can't read.
+   *
+   * @param document The document's name.
+   *
+   * @param group The group's name, color and instances.
+   *
+   * @example
+   * ```ts
+   * import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function closeTrip(context: FakeWindowPartContext): void {
+   *   context.raiseTabGroupClosing("notes.note", { name: "Trip", color: "Blue", instances: ["note-1"] });
+   * }
+   * ```
+   */
+  public raiseTabGroupClosing(document: string, group: IKeptTabGroup): void;
 
   /**
    * Tells each listener of {@link IWindowPartContext.onTabRenamed} for the

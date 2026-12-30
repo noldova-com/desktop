@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { PassThrough, type Writable } from "node:stream";
@@ -29,6 +29,7 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { ProductInfo } from "../../../src/models/product-info.js";
+import { DataFolder } from "../../../src/services/data-directory/data-folder.js";
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupDays } from "../../../src/services/database/backup-days.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
@@ -258,6 +259,44 @@ export class RuntimeHostTests {
 
       Assert.areEqual("clone,record", await RuntimeHostTests.describeBackupsAsync(folder, older));
       Assert.areEqual(0, next.notifications.list.notifications.length);
+    });
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public closesTheDataFolderToOtherAccountsAtEachStart(isThere: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const root = fixture.dataDirectory.root;
+      if (isThere) {
+        await mkdir(root);
+        await chmod(root, 0o755);
+      }
+
+      const host = await fixture.startAsync();
+
+      Assert.areEqual(process.platform === "win32" ? 0o666 : 0o700, (await stat(root)).mode & 0o777);
+      host.requestStop("test");
+      await host.waitForStopAsync();
+      Assert.isFalse((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("could not be made private"));
+    });
+  }
+
+  @TestMethod
+  public startsAndLogsItWhenTheDataFolderCannotBeClosedToOtherAccounts(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const line = "The data folder could not be made private to its user.";
+      const closing = mock.method(DataFolder, "closeAsync", () => Promise.resolve(line));
+      try {
+        const host = await fixture.startAsync();
+        host.requestStop("test");
+        await host.waitForStopAsync();
+      }
+      finally {
+        closing.mock.restore();
+      }
+
+      Assert.areEqual(2, (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split(line).length);
     });
   }
 

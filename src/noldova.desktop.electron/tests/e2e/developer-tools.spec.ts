@@ -42,7 +42,9 @@ test.describe("developer tools", () => {
 
     await inspectAsync(200, 12);
     await expect.poll(() => tools.readSelectionAsync()).toContain("id=\"field\"");
-    expect(await tools.readTitleAsync()).toBe("Developer tools - Menus");
+    expect(await tools.readTitlesAsync()).toHaveLength(1);
+    expect(await tools.dockAsync(await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty, "Window")).toBe(true);
+    await expect.poll(() => tools.readTitlesAsync()).toContain("Developer tools - Menus");
     await inspectAsync(30, 50);
     await expect.poll(() => tools.readSelectionAsync()).toContain("/dot.png");
     expect(await tools.countAsync()).toBe(1);
@@ -76,6 +78,104 @@ test.describe("developer tools", () => {
     await tab.click();
     await tab.locator(".nol-tab-close").click();
     await tools.waitUntilClosedAsync();
+  });
+
+  test("the tools stand beside their page in the app's window, behind its menus, go away with the page, and move to a window of their own and back", async ({ mainProcess }) => {
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const window = mainProcess.window;
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    const area = window.locator(".nol-web-view-tools");
+    const expectPlaceAsync = async (): Promise<void> => {
+      await expect.poll(async () => {
+        const place = await area.locator(":scope > :last-child").boundingBox();
+        const box = await tools.readBoxAsync();
+        return Object.isNull(place) || Object.isNull(box) ? [] : [box.isShown, box.index, ...[box.x - place.x, box.y - place.y, box.x + box.width - place.x - place.width, box.y + box.height - place.y - place.height]
+          .map(t => Math.abs(t) < 1)];
+      }).toEqual([true, 0, true, true, true, true]);
+    };
+
+    for (const dock of ["Bottom", "Right", "Left"]) {
+      expect(await tools.dockAsync(id, dock)).toBe(true);
+      await tools.waitUntilOpenAsync();
+      await expectPlaceAsync();
+      const page = await window.locator("webview").first().boundingBox();
+      const box = await area.boundingBox();
+      expect(page).not.toBeNull();
+      expect(box).not.toBeNull();
+      if (Object.isNull(page) || Object.isNull(box))
+        continue;
+      expect(Math.abs(dock === "Bottom" ? page.y + page.height - box.y : dock === "Right" ? page.x + page.width - box.x : box.x + box.width - page.x), `${dock}: no gap and no overlap`).toBeLessThan(1);
+    }
+    expect(await tools.countAsync()).toBe(1);
+    expect(await tools.readTitlesAsync()).toHaveLength(1);
+
+    expect(await tools.dockAsync(id, "Right")).toBe(true);
+    await expectPlaceAsync();
+    const before = await area.boundingBox();
+    expect(before).not.toBeNull();
+    if (!Object.isNull(before)) {
+      const y = before.y + before.height / 2;
+      await window.mouse.move(before.x + 1, y);
+      await window.mouse.down();
+      await window.mouse.move(before.x - 59, y);
+      await window.mouse.move(before.x - 79, y);
+      await window.mouse.up();
+      await expect.poll(async () => Math.round((await area.boundingBox())?.width ?? 0), "a quick drag of the edge over the page").toBe(Math.round(before.width + 80));
+      await expectPlaceAsync();
+    }
+
+    await window.evaluate(() => {
+      const backdrop = document.createElement("div");
+      backdrop.className = "cdk-overlay-backdrop";
+      backdrop.style.cssText = "position: fixed; inset: 0; pointer-events: none;";
+      document.body.append(backdrop);
+    });
+    await expect(area.locator("img")).toBeVisible();
+    await expect.poll(async () => ((await tools.readBoxAsync())?.x ?? 0) < 0).toBe(true);
+    await window.evaluate(() => document.querySelector("body > .cdk-overlay-backdrop")?.remove());
+    await expect(area.locator("img")).toBeHidden();
+    await expectPlaceAsync();
+
+    expect(await tools.dockAsync(id, "Window")).toBe(true);
+    await expect.poll(async () => (await tools.readBoxAsync())?.window).toBe("Developer tools - Menus");
+    await expect(area).toHaveCount(0);
+    expect(await menus.readAsync("document.title")).toBe("Menus");
+    expect(await tools.dockAsync(id, "Bottom")).toBe(true);
+    await expectPlaceAsync();
+    await expect.poll(() => tools.readTitlesAsync()).toHaveLength(1);
+
+    const tab = window.locator("nol-tab[data-tab-key='document/pages.page/inspecting']");
+    await tab.click();
+    await tab.locator(".nol-tab-close").click();
+    await tools.waitUntilClosedAsync();
+  });
+
+  test.describe("on a display with two pixels to a point", () => {
+    test.use({ mainProcessArguments: ["--force-device-scale-factor=2"] });
+
+    test("a picture of the docked tools, as sharp as they are, takes their place under a dialog", async ({ mainProcess }) => {
+      const tools = new DeveloperToolsFixture(mainProcess);
+      const window = mainProcess.window;
+      await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+      expect(await menus.readAsync("document.title")).toBe("Menus");
+      const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+      const picture = window.locator(".nol-web-view-tools img");
+      expect(await tools.dockAsync(id, "Bottom")).toBe(true);
+      await tools.waitUntilOpenAsync();
+      await expect.poll(async () => (await tools.readBoxAsync())?.isShown).toBe(true);
+
+      await window.evaluate(() => {
+        const backdrop = document.createElement("div");
+        backdrop.className = "cdk-overlay-backdrop";
+        backdrop.style.cssText = "position: fixed; inset: 0; pointer-events: none;";
+        document.body.append(backdrop);
+      });
+      await expect(picture).toBeVisible();
+      const [across, down] = await picture.evaluate(t => t instanceof HTMLImageElement ? [t.naturalWidth / t.clientWidth, t.naturalHeight / t.clientHeight] : [0, 0]);
+      expect(across).toBeCloseTo(2, 1);
+      expect(down).toBeCloseTo(2, 1);
+    });
   });
 
   test("the tools load only themselves and nothing the page may not reach, and a link opened in them is asked for as a page's", async ({ mainProcess }) => {

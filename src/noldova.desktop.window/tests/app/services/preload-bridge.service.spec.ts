@@ -44,7 +44,6 @@ describe("PreloadBridgeService", () => {
     isManyWindows: false,
     isTimingStartup: false,
     canBeTranslucent: true,
-    canShowClear: true,
     isElevated: true,
     windowKey: "window-5d1f0c2e",
     notifyReady: (): void => undefined,
@@ -125,6 +124,9 @@ describe("PreloadBridgeService", () => {
     actOnWebViewMenu: (): Promise<unknown> => Promise.resolve(true),
     leaveWebViewMenu: (): Promise<unknown> => Promise.resolve(true),
     openDeveloperTools: (): Promise<boolean> => Promise.resolve(false),
+    placeDeveloperTools: (): Promise<boolean> => Promise.resolve(false),
+    captureDeveloperTools: (): Promise<unknown> => Promise.resolve(null),
+    keepDeveloperToolsShare: (): void => undefined,
     closeDeveloperTools: (): Promise<boolean> => Promise.resolve(false),
     pasteIntoWebView: (): Promise<boolean> => Promise.resolve(false),
     setDeveloperToolsLook: (): void => undefined,
@@ -163,7 +165,6 @@ describe("PreloadBridgeService", () => {
     ["no isManyWindows", { ...complete, isManyWindows: "true" }],
     ["no isTimingStartup", { ...complete, isTimingStartup: null }],
     ["no canBeTranslucent", { ...complete, canBeTranslucent: "true" }],
-    ["no canShowClear", { ...complete, canShowClear: null }],
     ["no isElevated", { ...complete, isElevated: 1 }],
     ["no windowKey", { ...complete, windowKey: null }],
     ["no notifyReady", { ...complete, notifyReady: null }],
@@ -244,6 +245,9 @@ describe("PreloadBridgeService", () => {
     ["no actOnWebViewMenu", { ...complete, actOnWebViewMenu: null }],
     ["no leaveWebViewMenu", { ...complete, leaveWebViewMenu: null }],
     ["no openDeveloperTools", { ...complete, openDeveloperTools: null }],
+    ["no placeDeveloperTools", { ...complete, placeDeveloperTools: null }],
+    ["no captureDeveloperTools", { ...complete, captureDeveloperTools: null }],
+    ["no keepDeveloperToolsShare", { ...complete, keepDeveloperToolsShare: null }],
     ["no closeDeveloperTools", { ...complete, closeDeveloperTools: null }],
     ["no pasteIntoWebView", { ...complete, pasteIntoWebView: null }],
     ["no setDeveloperToolsLook", { ...complete, setDeveloperToolsLook: null }],
@@ -289,7 +293,6 @@ describe("PreloadBridgeService", () => {
     expect(TestBed.inject(PreloadBridgeService).isMac).toBe(false);
     expect(TestBed.inject(PreloadBridgeService).windowKey).toBe("window-5d1f0c2e");
     expect(TestBed.inject(PreloadBridgeService).canBeTranslucent).toBe(true);
-    expect(TestBed.inject(PreloadBridgeService).canShowClear).toBe(true);
     expect(TestBed.inject(PreloadBridgeService).isElevated).toBe(true);
   });
 

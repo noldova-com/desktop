@@ -471,6 +471,8 @@ export class Resources {
   public static readonly reservedNamesCommandsOwner: string = "the command line's own commands";
   public static readonly reservedNamesOptionsOwner: string = "the command line's own options";
   public static readonly reservedNamesDeviceNamesOwner: string = "the runtime's Windows device names";
+  public static readonly reservedNamesChoosableSettingsField: string = "choosableSettings";
+  public static readonly reservedNamesChoosableSettingsOwner: string = "the settings the runtime lets an app choose";
   public static readonly reservedNamesComparedSeparator: string = ",";
   public static readonly moduleImportCheckTitle: string = "Module imports";
   public static readonly relativeImportPrefix: string = ".";
@@ -1106,7 +1108,7 @@ export class Resources {
   }
 
   public static formatReservedNamesMismatch(name: string, copy: readonly string[], owner: string, owned: readonly string[]): string {
-    return `${Resources.buildResourcesFile}: Resources.${name} is ${copy.join(Resources.listSeparator)}, but ${owner} are ${owned.join(Resources.listSeparator)}; the build refuses a module name that shadows them, so the two lists must match.`;
+    return `${Resources.buildResourcesFile}: Resources.${name} is ${copy.join(Resources.listSeparator)}, but ${owner} are ${owned.join(Resources.listSeparator)}; the build checks an app and its modules against its copy, so the two lists must match.`;
   }
 
   public static formatReservedNamesChecked(count: number): string {

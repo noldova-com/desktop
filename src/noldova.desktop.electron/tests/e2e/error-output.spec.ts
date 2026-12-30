@@ -36,6 +36,12 @@ test.describe("the harness's reading of the main process's error output", () => 
     expect(new ErrorOutputClassifier().classify("Debugger attached.\nWaiting for the debugger to disconnect...\nDebugger ending on ws://127.0.0.1:1/x\n")).toEqual([]);
   });
 
+  test("the app's own debug lines are expected, and its other lines fail", () => {
+    const line = "2026-12-30T01:24:06.145Z The window's page painted 12.1 s after it opened, after the window was shown unpainted.";
+
+    expect(new ErrorOutputClassifier().classify(`2026-12-30T01:24:09.835Z Debug: startup reached runtime startup Ready at 1047.3 ms.\n${line}\n`)).toEqual([{ kind: "failure", text: line }]);
+  });
+
   test("Chromium's stack dump is a crash from its signal line to its end line, even when the lines arrive apart, and the output after it fails again", () => {
     const dump = [
       "Received signal 11 SEGV_MAPERR 000000000010",
