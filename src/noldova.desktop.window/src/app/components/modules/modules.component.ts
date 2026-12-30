@@ -108,6 +108,10 @@ export class ModulesComponent {
     return ModuleOverview.listContributions(module, this.settings.hiddenNames(), (kind, name) => this.titleOf(kind, name));
   }
 
+  protected switchOf(module: ModuleStatus): string | null {
+    return Object.isNull(module.switchSetting) || this.settings.hiddenNames().has(module.switchSetting) ? null : module.switchSetting;
+  }
+
   protected programsOf(module: ModuleStatus): readonly ProgramRow[] {
     const now = this.now();
     return this.programs.ofModule(module.id).map(t => ProgramRow.from(t, now, at => this.times.dateTime(at)));

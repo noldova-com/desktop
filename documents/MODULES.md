@@ -594,9 +594,11 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
 - In an app that isn't what a setting's `shownWith` asks for, the setting is hidden from the person, such as a switch for tools whose every call that app denies, or a choice between the app's browser and the person's in an app that is a browser.
   The runtime decides it from the app's product file, so the setting never shows for a moment while the window starts.
   Settings, its search and the window's search leave it out, and a page left without settings doesn't show.
+  While it is a module's `switchSetting`, the Modules page and the card that a view of the module shows while it is off offer no switch either.
   Only the person misses it: the setting keeps its value and its default, and the module's parts read it, write it, hear its changes and give it options, checks and notes as for any other.
 - With `"SettingDefault"`, a module that several apps use can bring a new feature that only some of them want: the setting is off by its own default and hidden, and an app that wants the feature names it in `desktop.settingDefaults`, such as `{ "notes.outline": true }`.
   There the setting shows, with the app's default; the other apps change nothing when they take the module's new version.
+  A value the person set stays in force when an app stops naming the setting, as with the other conditions.
 - One option of a `Choice` may have `shownWith` too, such as "Close the window" for an app that is a web browser itself, while the setting shows in every app.
   In an app that isn't what the option asks for, Settings doesn't offer it, and while it is the stored value, Settings shows the setting's default as chosen.
   The stored value stays, and the module's parts read it as it is, so a part decides what it means there, such as its default.
