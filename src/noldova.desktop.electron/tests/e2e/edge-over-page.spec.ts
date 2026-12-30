@@ -39,4 +39,5 @@ test("an edge follows a drag whose first move is already over a web page, which 
     await window.mouse.move(page.x + step++ % 2, page.y);
     return await menus.readAsync("globalThis.moves");
   }).toBeGreaterThan(0);
+  await mainProcess.checkpointAsync("edge-over-page");
 });
