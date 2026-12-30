@@ -81,7 +81,9 @@ test.describe("a maximized window on a computer the engine takes for a tablet", 
     ["a press on the restore button", async (mainProcess, mouse) => mouse.pressAsync(await findMaximizeButtonAsync(mainProcess))],
     ["a finger on the restore button", async (mainProcess, mouse) => mouse.tapOnWindowsAsync(await findMaximizeButtonAsync(mainProcess))],
     ["a double click on the title bar", async (mainProcess, mouse) => mouse.pressTwiceAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window))],
-    ["dragging the title bar down", async (mainProcess, mouse) => mouse.dragAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window), { x: 0, y: 120 })],
+    ["dragging the title bar down", async (mainProcess, mouse) => {
+      await mouse.dragAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window), { x: 0, y: 120 });
+    }],
     ["Windows key + Down", (_mainProcess, mouse) => mouse.pressWindowsKeyAndDownAsync()]
   ];
 
@@ -89,7 +91,7 @@ test.describe("a maximized window on a computer the engine takes for a tablet", 
     test.describe(`at ${scale * 100} percent`, () => {
       test.use({ mainProcessArguments: ["--top-chrome-touch-ui=enabled", `--force-device-scale-factor=${scale}`] });
 
-      test("gets its earlier size back by the restore button, the title bar and the keys, also when it was opened maximized", async ({ mainProcess, systemMouse }) => {
+      test("gets its earlier size back by its button, its title bar and the keys, also when opened maximized", async ({ mainProcess, systemMouse }) => {
         test.slow();
         await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
         for (const [name, restoreAsync] of ways)
