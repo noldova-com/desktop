@@ -183,6 +183,22 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
+  public async listsAShellRequestedBeforeTheListEvenWhileItsLibraryIsBeingCopied(): Promise<void> {
+    const copies = new FakeCopies();
+    copies.handle = new FakeHandle(0);
+    const terminals = new HeldTerminals(copies, process.platform, () => false, () => undefined, HeldTerminalEnderFixture.create());
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+
+    const starting = terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const listed = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.list, { module: "notes" }, 1);
+    copies.handle.end({ exitCode: 0 });
+    await starting;
+
+    Assert.isTrue(Array.isArray(listed) && listed.length === 1);
+  }
+
+  @TestMethod
   public async refusesASecondStartOfAKeyWhileTheFirstIsStillStarting(): Promise<void> {
     const terminals = new HeldTerminals(new FakeCopies(), "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
 
@@ -364,6 +380,32 @@ export class HeldTerminalsTests {
     Assert.areEqual("No pseudo-terminal with the key shell-1 is held.", gone.failure.message);
     Assert.areEqual(0, terminals.count);
     Assert.areEqual(2, changes);
+  }
+
+  @TestMethod
+  public async forgetsAShellBeforeItsFirstOutputEvenWhenKillingItGivesNoExit(): Promise<void> {
+    const copies = new FakeCopies();
+    copies.handle = new FakeHandle(0);
+    const terminals = new HeldTerminals(copies, process.platform, () => false, () => undefined, HeldTerminalEnderFixture.create());
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+    const starting = Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+    await HeldTerminalsTests.untilWaitingAsync(copies.handle);
+
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
+    await HeldTerminalsTests.settleAsync();
+
+    Assert.areEqual("kill default", copies.handle.calls.join(","));
+    Assert.areEqual(0, terminals.list("notes").length);
+    Assert.areEqual(0, terminals.count);
+    Assert.areEqual(1, copies.handle.dataListenerCount);
+    Assert.areEqual(FailureCode.NotFound, (await starting).failure.code);
+    Assert.areEqual("release /copies/notes", copies.calls[1]);
+    copies.handle.end({ exitCode: 0 });
+    await HeldTerminalsTests.settleAsync();
+    Assert.areEqual(2, copies.calls.length);
+    copies.handle = new FakeHandle(7);
+    Assert.areEqual(7, await terminals.startAsync(HeldTerminalsTests.start([]), 1));
   }
 
   @TestMethod

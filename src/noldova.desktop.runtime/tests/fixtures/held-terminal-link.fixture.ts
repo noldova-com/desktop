@@ -60,22 +60,22 @@ export class HeldTerminalLinkFixture implements AsyncDisposable, ITerminalHostCo
     return new HeldTerminalLinkFixture(folder, host, dataDirectory, libraryUrl);
   }
 
-  public static async writeLibraryAsync(folder: string, kill: string = HeldTerminalLinkFixture.ENDING_KILL, name: string = "pty"): Promise<string> {
+  public static async writeLibraryAsync(folder: string, kill: string = HeldTerminalLinkFixture.ENDING_KILL, name: string = "pty", processId: number = 7): Promise<string> {
     const library = path.join(folder, name);
     await mkdir(library, { recursive: true });
     await writeFile(path.join(library, "package.json"), JSON.stringify({ name: "echo-pty", main: "index.js" }));
-    await writeFile(path.join(library, "index.js"), HeldTerminalLinkFixture.formatLibrary(kill));
+    await writeFile(path.join(library, "index.js"), HeldTerminalLinkFixture.formatLibrary(kill, processId));
     return pathToFileURL(path.join(library, "index.js")).href;
   }
 
-  private static formatLibrary(kill: string): string {
+  private static formatLibrary(kill: string, processId: number): string {
     return [
       "exports.spawn = () => {",
       "  const data = new Set();",
       "  let ended = () => undefined;",
       "  let kills = 0;",
       "  return {",
-      "    pid: 7,",
+      `    pid: ${processId},`,
       "    onData: t => { data.add(t); return { dispose: () => data.delete(t) }; },",
       "    onExit: t => { ended = t; return { dispose: () => undefined }; },",
       "    write: t => { if (t === \"exit\") ended({ exitCode: 3 }); else for (const listener of data) listener(t); },",

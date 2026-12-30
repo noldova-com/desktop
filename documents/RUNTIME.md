@@ -398,6 +398,10 @@ A runtime part starts a program only through its context, and the runtime, not t
   The terminal host ends that program as the runtime ends any pseudo-terminal's, by the same rules and within the same grace period, so a program the shell started that ignores the hangup doesn't outlive the terminal.
   When the shell has exited by itself, what it left on the terminal ends as after any pseudo-terminal's exit: at once after an exit with an error, and only when the terminal is forgotten or the app quits after a clean one.
   What had to be ended by force, and why an end failed, is in the terminal host's log.
+  When stopping, the runtime waits for a lasting start to reach the host without waiting for the first output.
+  A list of the module's terminals waits for earlier starts to finish copying the library and register the shells, so it includes a shell still waiting for output.
+  If a terminal is forgotten before the shell reports its process ID, the host link reports `PseudoTerminalNotFoundException` and the module receives `ProcessStartFailedException`.
+  The host releases the key and the library copy even if the shell sends no output or exit event, so it can stop once idle.
   When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
   When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
   When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
