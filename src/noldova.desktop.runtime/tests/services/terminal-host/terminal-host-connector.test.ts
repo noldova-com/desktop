@@ -296,6 +296,38 @@ export class TerminalHostConnectorTests {
   }
 
   @TestMethod
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(false, true)
+  @TestData(true, true)
+  public async readsADamagedSeparateRecordOnlyWhileItsHostOwnsTheFolder(connect: boolean, held: boolean): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const directory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+    const connector = TerminalHostConnectorTests.create(directory, starter, 1_000);
+    const id = path.basename(Installation.locate(directory.root, process.execPath, "win32"));
+    const separate = new TerminalHostOptions(directory, 1_000, undefined, id);
+    try {
+      (await connector.connectAsync(new ClientListenerFixture())).close();
+      await writeFile(separate.discoveryFile, "{");
+      const open = () => connect ? connector.connectAsync(new ClientListenerFixture()) : connector.findAsync(new ClientListenerFixture());
+      if (held) {
+        using _owner = OwnershipLock.acquire(new DataDirectory(path.dirname(separate.libraryFolder)));
+        await Assert.throwsAsync(open, DiscoveryUnreadableException);
+      }
+      else {
+        const client = await open();
+        Assert.isNotNull(client);
+        client?.close();
+      }
+      Assert.areEqual(1, starter.starts.length);
+    }
+    finally {
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
   public async usesTheConnectedPrimaryInsteadOfAStaleSeparateProcessId(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const directory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);

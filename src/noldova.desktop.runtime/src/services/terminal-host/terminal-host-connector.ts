@@ -84,17 +84,21 @@ export class TerminalHostConnector implements ITerminalHostConnector {
   public async readProcessIdAsync(): Promise<number | null> {
     if (!Object.isNull(this.connected) && this.connected[0].isConnected)
       return this.connected[1];
-    if (OwnershipLock.isOwned(new DataDirectory(path.dirname(this.separate.libraryFolder)))) {
-      const own = await DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
-      if (own?.executablePath === this.program && ProcessSignals.isRunning(own.processId))
-        return own.processId;
-    }
+    const own = await this.readSeparateAsync();
+    if (own?.executablePath === this.program && ProcessSignals.isRunning(own.processId))
+      return own.processId;
     const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform);
     return running?.executablePath === this.program ? running.processId : null;
   }
 
+  private async readSeparateAsync(): Promise<RuntimeDiscovery | null> {
+    if (!OwnershipLock.isOwned(new DataDirectory(path.dirname(this.separate.libraryFolder))))
+      return null;
+    return DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
+  }
+
   private async locateAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | TerminalHostOptions> {
-    const own = await DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
+    const own = await this.readSeparateAsync();
     if (!Object.isNull(own)) {
       const client = await this.tryConnectAsync(own, listener);
       if (!Object.isNull(client)) {
@@ -137,7 +141,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
       const deadline = Date.now() + this.launchTimeoutMilliseconds;
       let isLastRead = false;
       for (;;) {
-        const discovery = await DiscoveryReader.readFileAsync(options.discoveryFile, this.platform);
+        const discovery = options === this.separate ? await this.readSeparateAsync() : await DiscoveryReader.readFileAsync(options.discoveryFile, this.platform);
         if (discovery?.processId === processId)
           return await this.openAsync(discovery, listener);
         if (isLastRead)
