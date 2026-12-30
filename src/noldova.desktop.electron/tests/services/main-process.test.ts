@@ -2132,6 +2132,18 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("win32", "appendSwitch top-chrome-touch-ui disabled")
+  @TestData("linux", "")
+  @TestData("darwin", "")
+  public async keepsTheRestoreButtonWorkingOnAWindowsComputerTheEngineTakesForATablet(platform: string, call: string): Promise<void> {
+    const electron = new FakeElectron(true, true);
+
+    await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
+
+    Assert.areEqual(call, electron.app.calls.filter(t => t.startsWith("appendSwitch top-chrome-touch-ui")).join(","));
+  }
+
+  @TestMethod
   @TestData(null, "appendSwitch disk-cache-size 250000000")
   @TestData("1000", "")
   public async givesTheWebViewsCacheTheProductsSizeUnlessThePersonChoseOne(chosen: string | null, call: string): Promise<void> {

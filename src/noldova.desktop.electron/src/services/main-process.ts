@@ -485,6 +485,8 @@ export class MainProcess {
       ? Resources.formatFeatureList(Resources.splitCacheFeature, Resources.partitionConnectionsFeature) : Resources.splitCacheFeature);
     if (!app.commandLine.hasSwitch(Resources.cacheSizeSwitch))
       app.commandLine.appendSwitch(Resources.cacheSizeSwitch, String(electron.webViews.cacheSize * Resources.bytesPerMegabyte));
+    if (process.platform === Resources.windowsPlatform)
+      app.commandLine.appendSwitch(Resources.touchControlsSwitch, Resources.noTouchControls);
     const disabled = [Resources.failureReportsFeature, Resources.localNameFeature, Resources.looseCacheMatchFeature, Resources.signInFeature]
       .reduce((t, u) => Resources.formatFeatureList(t, u));
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform

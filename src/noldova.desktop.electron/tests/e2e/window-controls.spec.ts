@@ -6,12 +6,33 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import type { Rectangle } from "electron";
+
+import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
+import { expect } from "./fixtures/main-process-test.fixture.ts";
+import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
+import type { IPoint } from "./fixtures/off-cursor-placement.ts";
+import { test } from "./fixtures/system-mouse-test.fixture.ts";
+import type { SystemMouse } from "./fixtures/system-mouse.ts";
+import { TitleRowFixture } from "./fixtures/title-row.fixture.ts";
 
 function readOverlay(): boolean | null {
   return navigator.windowControlsOverlay?.visible ?? null;
 }
+
+const readWindowAsync = (mainProcess: MainProcessFixture): Promise<string> =>
+  mainProcess.application.evaluate(({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    const { width, height } = window?.getBounds() ?? { width: 0, height: 0 };
+    return window?.isMaximized() === true ? "maximized" : `${width} × ${height}`;
+  });
+
+const findMaximizeButtonAsync = (mainProcess: MainProcessFixture): Promise<IPoint> =>
+  mainProcess.window.evaluate(() => {
+    const area = navigator.windowControlsOverlay?.getTitlebarAreaRect() ?? new DOMRect();
+    return { x: Math.round((area.right + innerWidth) / 2), y: Math.round(area.top + area.height / 2) };
+  });
 
 test.describe("the window controls", () => {
   test.skip(process.platform !== "win32", "Only Windows draws its window controls in a title bar overlay.");
@@ -48,6 +69,52 @@ test.describe("the window controls", () => {
     expect(await window.evaluate(readOverlay)).toBe(true);
     await mainProcess.checkpointAsync("window-controls");
   });
+});
+
+test.describe("a maximized window on a computer the engine takes for a tablet", () => {
+  test.skip(process.platform !== "win32", "Only Windows draws the window's buttons over the page.");
+  test.use({ mainProcessVariant: BuildVariantFixture.noModules, mainProcessWindowPlacement: true });
+
+  const placed: Rectangle = { x: 20, y: 20, width: 640, height: 480 };
+  const size = "640 × 480";
+  const ways: readonly (readonly [string, (mainProcess: MainProcessFixture, mouse: SystemMouse) => Promise<void>])[] = [
+    ["a press on the restore button", async (mainProcess, mouse) => mouse.pressAsync(await findMaximizeButtonAsync(mainProcess))],
+    ["a finger on the restore button", async (mainProcess, mouse) => mouse.tapOnWindowsAsync(await findMaximizeButtonAsync(mainProcess))],
+    ["a double click on the title bar", async (mainProcess, mouse) => mouse.pressTwiceAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window))],
+    ["dragging the title bar down", async (mainProcess, mouse) => mouse.dragAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window), { x: 0, y: 120 })],
+    ["Windows key + Down", (_mainProcess, mouse) => mouse.pressWindowsKeyAndDownAsync()]
+  ];
+
+  for (const scale of [1, 1.5, 2])
+    test.describe(`at ${scale * 100} percent`, () => {
+      test.use({ mainProcessArguments: ["--top-chrome-touch-ui=enabled", `--force-device-scale-factor=${scale}`] });
+
+      test("gets its earlier size back by the restore button, the title bar and the keys, also when it was opened maximized", async ({ mainProcess, systemMouse }) => {
+        test.slow();
+        await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
+        for (const [name, restoreAsync] of ways)
+          await test.step(name, async () => {
+            await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]?.setBounds(bounds), placed);
+            await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+            await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
+            await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+
+            await restoreAsync(mainProcess, systemMouse);
+
+            await expect.poll(() => readWindowAsync(mainProcess), { message: name }).toBe(size);
+          });
+        await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
+        await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+        await mainProcess.reopenAsync();
+        await expect.poll(() => mainProcess.isVisibleAsync()).toBe(true);
+        await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
+        await expect.poll(() => readWindowAsync(mainProcess)).toBe("maximized");
+
+        await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
+
+        await expect.poll(() => readWindowAsync(mainProcess)).toBe(size);
+      });
+    });
 });
 
 test.describe("the window's own controls on Linux", () => {

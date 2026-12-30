@@ -32,6 +32,39 @@ export class SystemMouse {
     "  Start-Sleep -Milliseconds 50",
     "}"
   ].join("\n");
+  private static readonly WINDOWS_TOUCH: string = [
+    "param([int]$x, [int]$y)",
+    "Add-Type -TypeDefinition 'using System; using System.ComponentModel; using System.Runtime.InteropServices;",
+    "[StructLayout(LayoutKind.Sequential)] public struct Pointer {",
+    "  public uint Type; public uint Id; public uint Frame; public uint Flags; public IntPtr Device; public IntPtr Window;",
+    "  public int X; public int Y; public int FineX; public int FineY; public int RawX; public int RawY; public int FineRawX; public int FineRawY;",
+    "  public uint Time; public uint History; public int Data; public uint Keys; public ulong Count; public uint Button; }",
+    "[StructLayout(LayoutKind.Sequential)] public struct Contact {",
+    "  public Pointer Pointer; public uint Flags; public uint Mask; public int Left; public int Top; public int Right; public int Bottom;",
+    "  public int RawLeft; public int RawTop; public int RawRight; public int RawBottom; public uint Orientation; public uint Pressure; }",
+    "public static class Finger {",
+    "  [DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();",
+    "  [DllImport(\"user32.dll\", SetLastError = true)] static extern bool InitializeTouchInjection(uint count, uint feedback);",
+    "  [DllImport(\"user32.dll\", SetLastError = true)] static extern bool InjectTouchInput(uint count, ref Contact contact);",
+    "  static void Check(bool isDone) { if (!isDone) throw new Win32Exception(Marshal.GetLastWin32Error()); }",
+    "  public static void Start() { SetProcessDPIAware(); Check(InitializeTouchInjection(1, 3)); }",
+    "  public static void Send(int x, int y, uint flags) {",
+    "    var contact = new Contact { Mask = 7, Orientation = 90, Pressure = 32000, Left = x - 2, Top = y - 2, Right = x + 2, Bottom = y + 2 };",
+    "    contact.Pointer.Type = 2; contact.Pointer.Flags = flags; contact.Pointer.X = x; contact.Pointer.Y = y;",
+    "    Check(InjectTouchInput(1, ref contact)); } }'",
+    "[Finger]::Start()",
+    "[Finger]::Send($x, $y, 0x10006)",
+    "Start-Sleep -Milliseconds 50",
+    "[Finger]::Send($x, $y, 0x40000)"
+  ].join("\n");
+  private static readonly WINDOWS_KEY_DOWN: string = [
+    "$member = '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'",
+    "$keyboard = Add-Type -Namespace Noldova -Name Keyboard -MemberDefinition $member -PassThru",
+    "$keyboard::keybd_event(0x5B, 0, 1, [UIntPtr]::Zero)",
+    "$keyboard::keybd_event(0x28, 0, 1, [UIntPtr]::Zero)",
+    "$keyboard::keybd_event(0x28, 0, 3, [UIntPtr]::Zero)",
+    "$keyboard::keybd_event(0x5B, 0, 3, [UIntPtr]::Zero)"
+  ].join("\n");
   private static readonly MAC: string = `
     ObjC.import("CoreGraphics");
     function run([steps]) {
@@ -107,6 +140,16 @@ export class SystemMouse {
     await SystemMouse.sendAsync([`move,${start.x},${start.y},0`, `down,${start.x},${start.y},1`, ...moves, `up,${end.x},${end.y},1`]);
   }
 
+  public async tapOnWindowsAsync(at: IPoint): Promise<void> {
+    const { x, y } = await this.onScreenAsync(at);
+    await SystemMouse.runOnWindowsAsync(SystemMouse.WINDOWS_TOUCH, `${x} ${y}`);
+  }
+
+  public async pressWindowsKeyAndDownAsync(): Promise<void> {
+    await this.onScreenAsync({ x: 0, y: 0 });
+    await SystemMouse.runOnWindowsAsync(SystemMouse.WINDOWS_KEY_DOWN, String.empty);
+  }
+
   private readPlaceAsync(): Promise<IPoint> {
     return this.mainProcess.application.evaluate(({ screen }) => {
       const place = screen.getCursorScreenPoint();
@@ -128,11 +171,16 @@ export class SystemMouse {
     }, { x: at.x, y: at.y });
   }
 
+  private static async runOnWindowsAsync(script: string, values: string): Promise<void> {
+    await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; & { ${script} } ${values}`],
+      { timeout: SystemMouse.TIMEOUT });
+  }
+
   private static async sendAsync(steps: readonly string[]): Promise<void> {
     const list = steps.join(" ");
     const run = promisify(execFile);
     if (process.platform === "win32")
-      await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `& { ${SystemMouse.WINDOWS} } '${list}'`], { timeout: SystemMouse.TIMEOUT });
+      await SystemMouse.runOnWindowsAsync(SystemMouse.WINDOWS, `'${list}'`);
     else if (process.platform === "darwin")
       await run("/usr/bin/osascript", ["-l", "JavaScript", "-e", SystemMouse.MAC, list], { timeout: SystemMouse.TIMEOUT });
     else
