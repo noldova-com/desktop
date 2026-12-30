@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
+import { FailureCode, type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -63,8 +63,6 @@ export class Resources {
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
   public static readonly layoutMiddleField: string = "middle";
-  public static readonly handoversField: string = "handovers";
-  public static readonly beforeField: string = "before";
   public static readonly layoutDocksField: string = "docks";
   public static readonly layoutDocumentField: string = "document";
   public static readonly requestChannel: string = "desktop:request";
@@ -1691,7 +1689,6 @@ export class Resources {
   public static readonly deviceRequestPayloadNotObject: string = "A request that belongs to this device must have a JSON object as its payload.";
   public static readonly methodNotText: string = "The method must be a qualified name such as notes.open.";
   public static readonly payloadNotJson: string = "The payload must be a JSON value.";
-  public static readonly layoutNotHandedOver: string = "The window's layout or the layout of the window its tabs come from can't be read or saved now.";
   public static readonly layoutNotObject: string = "The layout must be a JSON object.";
   public static readonly clientName: string = ShellClients.mainProcess;
   public static readonly handoffRole: string = "handoff";
@@ -2512,6 +2509,8 @@ export class Resources {
   public static readonly windowCascadeStep: number = 32;
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
+  public static readonly layoutAskPause: number = 500;
+  public static readonly unansweredCodes: readonly FailureCode[] = [FailureCode.Unavailable, FailureCode.Disconnected, FailureCode.DeadlineExceeded, FailureCode.Cancelled];
   public static readonly notificationsRetryDelay: number = 1000;
   public static readonly settingAnswerTimeout: number = 5000;
   public static readonly updateBarrierInterval: number = 1000;
@@ -3066,6 +3065,10 @@ export class Resources {
 
   public static formatRelaunchFailed(reason: string): string {
     return `${Resources.applicationName} could not start itself apart from the terminal, so it runs in the terminal and quits when the terminal closes: ${reason}`;
+  }
+
+  public static formatMovedTabsNotReleased(reason: string): string {
+    return `The tabs moved, but their pages in the window they left could not let go of their sessions: ${reason}`;
   }
 
   public static formatMovedTabsNotInFront(reason: string): string {
@@ -3900,6 +3903,10 @@ export class Resources {
 
   public static formatWindowListUnkept(reason: string): string {
     return `The list of the open windows could not be kept, so the next start may open other windows: ${reason}`;
+  }
+
+  public static formatLayoutsNotHandedOver(reason: string): string {
+    return `The tabs stayed in their window, since the two windows' layouts could not be saved together: ${reason}`;
   }
 
   public static formatWindowStateNotForgotten(reason: string): string {

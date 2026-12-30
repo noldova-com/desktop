@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { copyFile, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import "@noldova/context.core";
@@ -245,7 +245,7 @@ export class WebViewSessionStore {
     for (const [file, session] of [...this.asleep].filter(([t]) => isLeft(basename(t))))
       this.asleep.set(placeOf(file), session);
     for (const file of await this.listAsync(isLeft))
-      await copyFile(file, placeOf(file));
+      await writeFile(placeOf(file), await readFile(file), { mode: Resources.stagedFileMode, flush: true });
     const held = await Promise.all(filesWithPage.map(t => this.holdsPageAsync(placeOf(t))));
     if (held.includes(false))
       this.log(Resources.webViewCopyWithoutPage);

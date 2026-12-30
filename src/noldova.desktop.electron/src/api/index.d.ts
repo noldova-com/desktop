@@ -9055,6 +9055,21 @@ export interface IMainProcessWindow {
   close(): void;
 
   /**
+   * Closes the window at once, without its `close` event and without asking
+   * its page; its `closed` event still comes.
+   *
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function drop(window: IMainProcessWindow): void {
+   *   window.destroy();
+   * }
+   * ```
+   */
+  destroy(): void;
+
+  /**
    * Listens for the window being asked to close, which the listener may cancel; for the window being resized, moved,
    * maximized or restored from maximized; or for its page no longer responding or responding again.
    *

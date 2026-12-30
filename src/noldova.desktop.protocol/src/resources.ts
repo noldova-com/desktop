@@ -107,6 +107,8 @@ export class Resources {
   public static readonly deviceField: string = "device";
   public static readonly windowField: string = "window";
   public static readonly valueField: string = "value";
+  public static readonly writesField: string = "writes";
+  public static readonly noWindowStateWrites: string = "At least one window's state is needed.";
   public static readonly titleField: string = "title";
   public static readonly iconField: string = "icon";
   public static readonly defaultKeyField: string = "defaultKey";
@@ -328,6 +330,7 @@ export class Resources {
   public static readonly writeWindowBoundsMember: string = "writeWindowBounds";
   public static readonly readWindowLayoutMember: string = "readWindowLayout";
   public static readonly writeWindowLayoutMember: string = "writeWindowLayout";
+  public static readonly writeWindowLayoutsMember: string = "writeWindowLayouts";
   public static readonly forgetWindowStateMember: string = "forgetWindowState";
   public static readonly settingsMember: string = "settings";
   public static readonly readSettingMember: string = "readSetting";

@@ -3200,6 +3200,65 @@ export declare class WindowStateWrite {
 }
 
 /**
+ * The payload of `desktop.writeWindowLayouts`: the states to keep together,
+ * all of them or none.
+ */
+export declare class WindowStateWrites {
+  /**
+   * The windows' states, at least one.
+   */
+  public readonly writes: readonly WindowStateWrite[];
+
+  /**
+   * Creates the writes.
+   *
+   * @param writes The windows' states, at least one.
+   * @throws ArgumentException synchronously when `writes` is empty.
+   *
+   * @example
+   * ```ts
+   * import { WindowStateKey, WindowStateWrite, WindowStateWrites } from "@noldova/desktop.protocol";
+   *
+   * export const writes: WindowStateWrites = new WindowStateWrites([new WindowStateWrite(new WindowStateKey("1b4e28ba-2fa1-41d2-883f-0016d3cca427", "main"), { version: 3 })]);
+   * ```
+   */
+  public constructor(writes: readonly WindowStateWrite[]);
+
+  /**
+   * Reads the writes from their wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The writes.
+   * @throws JsonException synchronously when a write is invalid, there is
+   * none, or another field is present; its path names the field.
+   *
+   * @example
+   * ```ts
+   * import { WindowStateWrites } from "@noldova/desktop.protocol";
+   *
+   * export const writes: WindowStateWrites = WindowStateWrites.fromJson({ writes: [{ device: "1b4e28ba-2fa1-41d2-883f-0016d3cca427", window: "main", value: { version: 3 } }] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WindowStateWrites;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `writes` field, with each write's own wire form.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WindowStateKey, WindowStateWrite, WindowStateWrites } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WindowStateWrites([new WindowStateWrite(new WindowStateKey("1b4e28ba-2fa1-41d2-883f-0016d3cca427", "main"), { version: 3 })]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The answer to `desktop.readWindowBounds` and `desktop.readWindowLayout`: the
  * state kept for the window, or `null` when none is kept.
  */
@@ -8308,6 +8367,13 @@ export declare class ShellMethods {
    * `WindowStateWrite`.
    */
   public static readonly writeWindowLayout: QualifiedName;
+
+  /**
+   * `desktop.writeWindowLayouts`: keeps the layouts of several windows
+   * together, all of them or none; its payload is a `WindowStateWrites`. It is
+   * answered only once they are saved, and fails when they could not be.
+   */
+  public static readonly writeWindowLayouts: QualifiedName;
 
   /**
    * `desktop.forgetWindowState`: forgets the bounds and layout kept for a

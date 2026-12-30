@@ -8,8 +8,11 @@
 
 import type { JsonObject } from "@noldova/context.json";
 
-export interface ILayoutGiver {
-  readonly window: string;
+export interface ILayoutHandover {
+  readonly giver: string;
   readonly rest: JsonObject;
-  readonly decision: Promise<boolean>;
+  readonly taker: string;
+  readonly layout: JsonObject;
+  readonly isReadyAsync: () => Promise<boolean>;
+  readonly canStillMove: () => boolean;
 }

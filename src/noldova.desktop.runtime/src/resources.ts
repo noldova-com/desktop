@@ -3651,6 +3651,10 @@ export class Resources {
     return `The runtime could not save the state of window ${window}, so it opens as it was last saved: ${reason}\n`;
   }
 
+  public static formatWindowStatesNotSaved(reason: string): string {
+    return `The runtime could not save the windows' states, so each stays as it was last saved: ${reason}`;
+  }
+
   public static formatWriteWindowState(kind: WindowStateKind): string {
     const column = Resources.windowStateColumns[kind];
     return `INSERT INTO window_states (device, window, ${column}) VALUES (?, ?, ?) ON CONFLICT (device, window) DO UPDATE SET ${column} = excluded.${column}`;

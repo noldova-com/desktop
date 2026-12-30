@@ -256,7 +256,8 @@ export class MainProcess {
       clears: this.webViews.host.clears,
       hold: (source, panes) => this.webViews.host.holdForMove(source.window.webContents.id, panes),
       openAt: (source, key, x, y) => this.openWithTabs(source, key, x, y),
-      settleWindowsAsync: () => this.list.settleAsync(),
+      close: key => this.windows.all.find(t => t.key === key)?.window.destroy(),
+      isListedAsync: key => this.list.isSavedAsync(key),
       knowsPlaces: () => !this.isWayland(),
       log: t => log.write(t)
     });

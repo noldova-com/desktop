@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Request, type Response, ShellMethods, WindowStateKey, WindowStateWrite } from "@noldova/desktop.protocol";
+import { Request, type Response, ShellMethods, WindowStateKey, WindowStateWrite, WindowStateWrites } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
@@ -90,6 +90,64 @@ export class WindowStateStoreTests {
   }
 
   @TestMethod
+  public answersLayoutsWrittenTogetherOnlyOnceTheyAreSavedAfterEveryEarlierWrite(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await fixture.startAsync();
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const [main, other] = [new WindowStateKey("device-1", "main"), new WindowStateKey("device-1", "window-2")];
+      const holder = new DatabaseSync(fixture.dataDirectory.shellDatabase);
+      let first: Map<string, Response>;
+      const saved = [WindowStateStoreTests.readLayout(fixture.dataDirectory.shellDatabase)];
+      try {
+        holder.exec("BEGIN IMMEDIATE");
+        connection.sendMessages(
+          new Request("main:1", ShellMethods.writeWindowLayout, new WindowStateWrite(main, { tabs: 2 }).toJson()),
+          new Request("main:2", ShellMethods.writeWindowLayout, new WindowStateWrite(other, { tabs: 0 }).toJson()),
+          new Request("main:3", ShellMethods.writeWindowLayouts, new WindowStateWrites([new WindowStateWrite(main, { tabs: 1 }), new WindowStateWrite(other, { tabs: 1 })]).toJson()),
+          new Request("main:4", ShellMethods.readWindowLayout, main.toJson()));
+        first = await RuntimeHostFixture.readResponsesAsync(connection, 3);
+        saved.push(WindowStateStoreTests.readLayout(fixture.dataDirectory.shellDatabase));
+      }
+      finally {
+        holder.exec("COMMIT");
+        holder.close();
+      }
+      const answer = await connection.readResponseAsync();
+      saved.push(...["main", "window-2"].map(t => WindowStateStoreTests.readLayout(fixture.dataDirectory.shellDatabase, t)));
+
+      Assert.areEqual("main:1,main:2,main:4", [...first.keys()].sort((a, b) => a.localeCompare(b)).join(","));
+      Assert.areEqual("main:3,false", [answer.id, answer.hasFailed].join(","));
+      Assert.areEqual("undefined|undefined|{\"tabs\":1}|{\"tabs\":1}", saved.join("|"));
+    });
+  }
+
+  @TestMethod
+  public savesNoneOfTheLayoutsWrittenTogetherWhenOneCannotBeSavedAndSaysSo(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await fixture.startAsync();
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const [main, other] = [new WindowStateKey("device-1", "main"), new WindowStateKey("device-1", "window-2")];
+      const writeAsync = (id: string, tabs: number): Promise<Response> => RuntimeHostFixture.callAsync(connection, id, ShellMethods.writeWindowLayouts,
+        new WindowStateWrites([new WindowStateWrite(main, { tabs }), new WindowStateWrite(other, { tabs })]).toJson());
+      await writeAsync("main:1", 2);
+      const side = new DatabaseSync(fixture.dataDirectory.shellDatabase);
+      try {
+        side.exec("CREATE TRIGGER refuse BEFORE UPDATE ON window_states WHEN NEW.window = 'window-2' BEGIN SELECT RAISE(ABORT, 'refused'); END");
+      }
+      finally {
+        side.close();
+      }
+
+      const response = await writeAsync("main:2", 1);
+      const read = await RuntimeHostFixture.callAsync(connection, "main:3", ShellMethods.readWindowLayout, main.toJson());
+
+      Assert.areEqual("Internal: The runtime could not save the windows' states, so each stays as it was last saved: refused", `${String(response.failure?.code)}: ${String(response.failure?.message)}`);
+      Assert.areEqual("{\"value\":{\"tabs\":2}}", JSON.stringify(read.payload));
+      Assert.areEqual("{\"tabs\":2}|{\"tabs\":2}", ["main", "window-2"].map(t => WindowStateStoreTests.readLayout(fixture.dataDirectory.shellDatabase, t)).join("|"));
+    });
+  }
+
+  @TestMethod
   public storesEachKindInItsOwnColumn(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await fixture.startAsync();
@@ -114,10 +172,10 @@ export class WindowStateStoreTests {
     });
   }
 
-  private static readLayout(file: string): string {
+  private static readLayout(file: string, window: string = "main"): string {
     const database = new DatabaseSync(file, { readOnly: true });
     try {
-      return String(database.prepare("SELECT layout FROM window_states WHERE device = ? AND window = ?").get("device-1", "main")?.["layout"]);
+      return String(database.prepare("SELECT layout FROM window_states WHERE device = ? AND window = ?").get("device-1", window)?.["layout"]);
     }
     finally {
       database.close();

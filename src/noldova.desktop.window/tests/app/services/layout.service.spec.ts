@@ -893,6 +893,7 @@ describe("LayoutService", () => {
     }));
     const saving = service.saveAsync();
     await vi.waitFor(() => expect(asked).toHaveLength(1));
+    const closing = await service.saveToCloseAsync();
     const before = service.layout();
     service.freeze([todo]);
     service.close(terminal);
@@ -904,7 +905,7 @@ describe("LayoutService", () => {
 
     expect(asked).toEqual([before.close(plan).toJson()]);
     expect(during).toEqual([[before.close(terminal).close(plan).close(todo).toJson(), before.close(terminal).close(todo).toJson(), "move-1"]]);
-    expect(answers).toEqual([true, true]);
+    expect([closing, ...answers, await service.saveToCloseAsync()]).toEqual([false, true, true, true]);
     expect(await store.readAsync()).toEqual(service.layout().toJson());
   });
 

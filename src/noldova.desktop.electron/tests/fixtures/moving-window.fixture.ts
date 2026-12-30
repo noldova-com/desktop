@@ -59,15 +59,13 @@ export class MovingWindow {
     return this.window.webContents.id;
   }
 
-  public give(window: string | null): void {
-    const [tab] = this.shown;
-    if (Object.isUndefined(tab))
-      return;
+  public give(window: string | null, isGroup: boolean = false): void {
+    const given = isGroup ? this.shown : this.shown.slice(0, 1);
     const id = `${this.open.key} ${this.given++}`;
-    const rest = this.shown.filter(t => t !== tab);
+    const rest = this.shown.filter(t => !given.includes(t));
     this.deciding = { id, ifTaken: rest, ifRefused: this.shown };
     const moving = this.moves.moveAsync(this.open, {
-      id, x: 0, y: 0, tabs: [{ name: "browser.page", instance: tab, losses: [] }], set: null, isNewWindow: Object.isNull(window), window, layout: MovingWindow.layoutOf([tab]), rest: MovingWindow.layoutOf(rest)
+      id, x: 0, y: 0, tabs: given.map(t => ({ name: "browser.page", instance: t, losses: [] })), set: null, isNewWindow: Object.isNull(window), window, layout: MovingWindow.layoutOf(given), rest: MovingWindow.layoutOf(rest)
     });
     this.settle(moving, rest, this.shown);
   }
@@ -125,6 +123,10 @@ export class MovingWindow {
 
   public static layoutOf(tabs: readonly string[]): JsonObject {
     return { version: 3, middle: { tabs: [...tabs] } };
+  }
+
+  public static tabsIn(layout: JsonObject): readonly string[] {
+    return JsonReader.fromValue(layout).readObject("middle").readStringArray("tabs");
   }
 
   public static tabsOf(answer: JsonObject): readonly string[] {

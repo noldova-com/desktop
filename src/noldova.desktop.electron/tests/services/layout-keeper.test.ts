@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -13,6 +15,7 @@ import { Failure, FailureCode, PreShellData, Response, ShellMethods } from "@nol
 import { CallUnansweredException, ConnectionClosedException, PreShellDataFoundException } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
+import type { ILayoutHandover } from "../../src/interfaces/i-layout-handover.js";
 import { KnownDevice } from "../../src/models/known-device.js";
 import { WindowRegistry } from "../../src/models/window-registry.js";
 import { LayoutKeeper } from "../../src/services/layout-keeper.js";
@@ -187,72 +190,187 @@ export class LayoutKeeperTests {
   }
 
   @TestMethod
-  @TestData("as the crash left them", "5", "4", "5")
-  @TestData("the first window saved its layout again", "4,5,6", "4", "4,5,6")
-  @TestData("the note can't be read", "4,5", "4", "4,5")
-  @TestData("the other window's layout can't be read", "4,5", "", "4,5")
-  public async leavesTabsThatTwoLayoutsHoldAfterACrashToTheWindowThatTookThem(way: string, first: string, second: string, kept: string): Promise<void> {
+  @TestData("is saved", true, "5|4")
+  @TestData("can't be saved", false, "4,5|")
+  @TestData("the first window is forgotten", true, "|4")
+  @TestData("the device isn't known", false, "4,5|")
+  @TestData("the runtime isn't there", false, "4,5|")
+  @TestData("the pages changed meanwhile", false, "4,5|")
+  public async handsTabsOverInOneWriteOrNotAtAll(way: string, isTaken: boolean, expected: string): Promise<void> {
     const connection = new FakeRuntimeConnection();
-    const [main, other] = [LayoutKeeperTests.nameOf("main"), LayoutKeeperTests.nameOf("window-2")];
-    connection.states.set(main, LayoutKeeperTests.layoutOf("4", "5"));
-    await LayoutKeeperTests.create(connection).seedAsync("window-2", LayoutKeeperTests.layoutOf("4"), { window: "main", rest: LayoutKeeperTests.layoutOf("5"), decision: Promise.resolve(true) });
-    const left = connection.states.get(other);
-    if (way === "the first window saved its layout again")
-      connection.states.set(main, LayoutKeeperTests.layoutOf("4", "5", "6"));
-    else if (way === "the note can't be read")
-      connection.states.set(other, { ...LayoutKeeperTests.layoutOf("4"), handovers: "main" });
-    else if (way === "the other window's layout can't be read")
-      connection.deferred.set(ShellMethods.readWindowLayout.text, () => Promise.resolve(JSON.stringify(connection.payloads.at(-1)).includes("window-2")
-        ? Response.failure("r", new Failure(FailureCode.Internal, "The database is busy.")) : Response.success("r", { value: connection.states.get(main) ?? null })));
+    connection.states.set(LayoutKeeperTests.nameOf("main"), LayoutKeeperTests.layoutOf("4", "5"));
+    const keeper = LayoutKeeperTests.create(connection, way !== "the device isn't known");
+    connection.isFailing = way === "can't be saved";
+    if (way === "the first window is forgotten")
+      await keeper.forgetAsync("main");
+    if (way === "the runtime isn't there")
+      connection.close();
 
-    const keeper = LayoutKeeperTests.create(connection);
-    const read = [await keeper.readAsync(MainProcessStartFixture.trustedEvent("linux", 1)), await keeper.readAsync(MainProcessStartFixture.trustedEvent("linux", 2))];
+    const isHandedOver = await keeper.handOverAsync(LayoutKeeperTests.handover(() => way !== "the pages changed meanwhile"));
 
-    Assert.isTrue(Object.hasOwn(left ?? {}, "handovers"));
-    Assert.areEqual([first, second].join("|"), read.map(t => LayoutKeeperTests.tabsOf(Object.isPlainObject(t["payload"]) ? JsonReader.fromValue(t["payload"]).toJson() : undefined)).join("|"));
-    Assert.isFalse(JSON.stringify(read).includes("handovers"));
-    Assert.areEqual(kept, LayoutKeeperTests.tabsOf(connection.states.get(main)));
+    Assert.areEqual(isTaken, isHandedOver);
+    Assert.areEqual(expected, ["main", "window-2"].map(t => LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf(t)))).join("|"));
+    Assert.areEqual(isTaken || way === "can't be saved" ? 1 : 0, connection.calls.filter(t => t === ShellMethods.writeWindowLayouts.text).length);
   }
 
   @TestMethod
-  @TestData("stays", "7")
-  @TestData("is forgotten", "")
-  @TestData("stays without the window the tabs came from", "7")
-  public async putsALayoutBackThatWasSavedForAMoveThatIsThenRefused(way: string, expected: string): Promise<void> {
+  @TestData(true, "4")
+  @TestData(false, "")
+  public async letsANewWindowReadItsLayoutOnlyOnceTheWriteIsDecided(isReady: boolean, expected: string): Promise<void> {
     const connection = new FakeRuntimeConnection();
-    const other = LayoutKeeperTests.nameOf("window-2");
-    connection.states.set(other, LayoutKeeperTests.layoutOf("7"));
+    const keeper = LayoutKeeperTests.create(connection);
+    const ready = Promise.withResolvers<boolean>();
+
+    const handing = keeper.handOverAsync({ ...LayoutKeeperTests.handover(), isReadyAsync: () => ready.promise });
+    const reading = keeper.readAsync(MainProcessStartFixture.trustedEvent("linux", 2));
+    ready.resolve(isReady);
+
+    Assert.areEqual(isReady, await handing);
+    const { payload } = await reading;
+    Assert.areEqual(expected, LayoutKeeperTests.tabsOf(Object.isPlainObject(payload) ? JsonReader.fromValue(payload).toJson() : undefined));
+  }
+
+  @TestMethod
+  public async looksAtThePagesOnlyOnceEveryEarlierWriteOfBothWindowsIsDone(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const keeper = LayoutKeeperTests.create(connection);
+    const earlier = Promise.withResolvers<Response>();
+    connection.deferred.set(ShellMethods.writeWindowLayout.text, () => earlier.promise);
+    let isChanged = false;
+
+    const writing = keeper.writeAsync(MainProcessStartFixture.trustedEvent("linux", 1), LayoutKeeperTests.layoutOf("4", "5"));
+    const handing = keeper.handOverAsync(LayoutKeeperTests.handover(() => !isChanged));
+    await Condition.waitAsync(() => connection.calls.includes(ShellMethods.writeWindowLayout.text));
+    isChanged = true;
+    earlier.resolve(Response.success("r", null));
+    await writing;
+
+    Assert.isFalse(await handing);
+    Assert.isFalse(connection.calls.includes(ShellMethods.writeWindowLayouts.text));
+  }
+
+  @TestMethod
+  @TestData("answered after all", true, "Disconnected Unavailable ok", 3)
+  @TestData("refused, and the first try wasn't saved", false, "Disconnected Internal", 2)
+  @TestData("refused, but the first try was saved", true, "Unavailable Internal", 2)
+  @TestData("refused, and can't be read at once", true, "Unavailable Internal unread ok", 3)
+  public async asksAgainUntilTheRuntimeSaysWhichWindowHasTheTabs(way: string, isTaken: boolean, answers: string, writes: number): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const left = answers.split(" ");
+    const answer = (): Promise<Response> => {
+      const next = left.shift();
+      const code = Object.values(FailureCode).find(t => t === next);
+      return Promise.resolve(Object.isUndefined(code) ? Response.success("r", null) : Response.failure("r", new Failure(code, "Not now.")));
+    };
+    connection.deferred.set(ShellMethods.writeWindowLayouts.text, answer);
+    connection.deferred.set(ShellMethods.readWindowLayout.text, () => {
+      if (left[0] === "unread") {
+        left.shift();
+        return Promise.resolve(Response.failure("r", new Failure(FailureCode.Disconnected, "Not now.")));
+      }
+      return Promise.resolve(Response.success("r", { value: way.endsWith("the first try was saved") ? LayoutKeeperTests.layoutOf("4") : null }));
+    });
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      let isHandedOver: boolean | null = null;
+      void LayoutKeeperTests.create(connection).handOverAsync(LayoutKeeperTests.handover()).then(t => {
+        isHandedOver = t;
+      });
+      await Condition.waitAsync(() => {
+        mock.timers.tick(500);
+        return !Object.isNull(isHandedOver);
+      });
+
+      Assert.areEqual(isTaken, isHandedOver);
+      Assert.areEqual(writes, connection.calls.filter(t => t === ShellMethods.writeWindowLayouts.text).length);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async pausesBeforeItAsksAgainAlsoWhileTheRuntimeRefusesToWriteAndToRead(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const countCalls = (method: string): number => connection.calls.filter(t => t === method).length;
+    const refuse = (code: FailureCode) => (): Promise<Response> => Promise.resolve(Response.failure("r", new Failure(code, "Not now.")));
+    connection.deferred.set(ShellMethods.writeWindowLayouts.text, refuse(FailureCode.Disconnected));
+    connection.deferred.set(ShellMethods.readWindowLayout.text, refuse(FailureCode.BuildMismatch));
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const handing = LayoutKeeperTests.create(connection).handOverAsync(LayoutKeeperTests.handover());
+      await LayoutKeeperTests.settleAsync();
+      connection.deferred.set(ShellMethods.writeWindowLayouts.text, refuse(FailureCode.BuildMismatch));
+      for (const asked of [2, 3, 4]) {
+        mock.timers.tick(500);
+        await LayoutKeeperTests.settleAsync();
+        Assert.areEqual(asked, countCalls(ShellMethods.writeWindowLayouts.text));
+        Assert.areEqual(asked - 1, countCalls(ShellMethods.readWindowLayout.text));
+      }
+      connection.deferred.delete(ShellMethods.writeWindowLayouts.text);
+      mock.timers.tick(500);
+
+      Assert.isTrue(await handing);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async savesTheNextLayoutAlsoAfterAWriteThatThrew(isHandover: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const keeper = LayoutKeeperTests.create(connection);
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
+    connection.deferred.set(ShellMethods.writeWindowLayout.text, () => Promise.reject(new TypeError("A defect.")));
+
+    await Assert.throwsAsync(() => isHandover
+      ? keeper.handOverAsync({ ...LayoutKeeperTests.handover(), isReadyAsync: () => Promise.reject(new TypeError("A defect.")) })
+      : keeper.writeByDecisionAsync(event, Promise.resolve(true), LayoutKeeperTests.layoutOf("7"), LayoutKeeperTests.layoutOf("8")), TypeError);
+    connection.deferred.delete(ShellMethods.writeWindowLayout.text);
+    await keeper.writeAsync(event, LayoutKeeperTests.layoutOf("9"));
+
+    Assert.areEqual("9", LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
+  }
+
+  @TestMethod
+  @TestData("the pages leave before the write", true, "7|4")
+  @TestData("the pages leave before the write", false, "8|")
+  @TestData("the first window closes too", true, "|4")
+  public async letsNoLayoutThatWaitsForTheDecisionHoldUpTheWriteThatDecides(way: string, isTaken: boolean, expected: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
     const keeper = LayoutKeeperTests.create(connection);
     const decided = Promise.withResolvers<boolean>();
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
 
-    const isSeeded = await keeper.seedAsync("window-2", LayoutKeeperTests.layoutOf("4"), { window: "main", rest: LayoutKeeperTests.layoutOf(), decision: decided.promise });
-    const seeded = LayoutKeeperTests.tabsOf(connection.states.get(other));
-    const forgetting = way === "stays" ? Promise.resolve() : keeper.forgetAsync(way === "is forgotten" ? "window-2" : "main");
-    const written = connection.calls.length;
-    decided.resolve(false);
-    await forgetting;
-    await keeper.readAsync(MainProcessStartFixture.trustedEvent("linux", 2));
+    const leaving = keeper.writeByDecisionAsync(event, decided.promise, LayoutKeeperTests.layoutOf("7"), LayoutKeeperTests.layoutOf("8"));
+    const forgetting = way === "the first window closes too" ? keeper.forgetAsync("main") : Promise.resolve();
+    decided.resolve(await keeper.handOverAsync(LayoutKeeperTests.handover(() => isTaken)));
+    const read = way === "the first window closes too" ? null : await keeper.readAsync(event);
+    await Promise.all([leaving, forgetting]);
 
-    Assert.areEqual("true,4", [isSeeded, seeded].join(","));
-    Assert.areEqual(way !== "is forgotten", connection.calls.slice(written).includes(ShellMethods.writeWindowLayout.text));
-    Assert.areEqual(expected, LayoutKeeperTests.tabsOf(connection.states.get(other)));
+    Assert.areEqual(expected, ["main", "window-2"].map(t => LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf(t)))).join("|"));
+    Assert.areEqual(Object.isNull(read) ? "null" : JSON.stringify({ payload: LayoutKeeperTests.layoutOf(isTaken ? "7" : "8") }), JSON.stringify(read));
   }
 
   @TestMethod
-  @TestData("the device isn't known", "false,")
-  @TestData("the layouts can't be read", "false,")
-  @TestData("the last tabs are still in both", "false,4")
-  public async handsNothingOverWhenItCantTellWhatIsKept(way: string, expected: string): Promise<void> {
+  public async keepsWhatThePageAfterALeavingOneSavesAsTheNewest(): Promise<void> {
     const connection = new FakeRuntimeConnection();
-    const keeper = LayoutKeeperTests.create(connection, way !== "the device isn't known");
-    const giver = { window: "main", rest: LayoutKeeperTests.layoutOf(), decision: Promise.resolve(way === "the last tabs are still in both") };
-    if (way === "the last tabs are still in both")
-      await keeper.seedAsync("window-2", LayoutKeeperTests.layoutOf("4"), giver);
-    connection.isFailing = way === "the layouts can't be read";
+    const keeper = LayoutKeeperTests.create(connection);
+    const decided = Promise.withResolvers<boolean>();
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
 
-    const isSeeded = await keeper.seedAsync("window-2", LayoutKeeperTests.layoutOf("4", "5"), giver);
+    const writes = [keeper.writeByDecisionAsync(event, decided.promise, LayoutKeeperTests.layoutOf("7"), LayoutKeeperTests.layoutOf("8")), keeper.writeAsync(event, LayoutKeeperTests.layoutOf("9"))];
+    decided.resolve(true);
+    await Promise.all(writes);
 
-    Assert.areEqual(expected, [isSeeded, LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("window-2")))].join(","));
+    Assert.areEqual("9", LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
+  }
+
+  private static handover(canStillMove: () => boolean = () => true): ILayoutHandover {
+    return { giver: "main", rest: LayoutKeeperTests.layoutOf("5"), taker: "window-2", layout: LayoutKeeperTests.layoutOf("4"), isReadyAsync: () => Promise.resolve(true), canStillMove };
   }
 
   private static create(connection: FakeRuntimeConnection, isKnown: boolean = true): LayoutKeeper {
@@ -263,6 +381,11 @@ export class LayoutKeeperTests {
     if (isKnown)
       device.begin(Promise.resolve(FakeDeviceIdentity.ID), () => undefined);
     return new LayoutKeeper(registry, new RuntimeCaller(() => connection), device, () => undefined);
+  }
+
+  private static async settleAsync(): Promise<void> {
+    for (let turn = 0; turn < 20; turn++)
+      await new Promise(resolve => setImmediate(resolve));
   }
 
   private static nameOf(window: string): string {

@@ -196,6 +196,10 @@ export class LayoutService {
     return this.queueSave(() => this.writeLatestAsync());
   }
 
+  public saveToCloseAsync(): Promise<boolean> {
+    return Object.isNull(this.deciding) ? this.saveAsync() : Promise.resolve(false);
+  }
+
   public holdSavesAsync<T>(actAsync: () => Promise<T>): Promise<T> {
     return this.queueSave(() => actAsync().finally(() => this.scheduleSave()));
   }

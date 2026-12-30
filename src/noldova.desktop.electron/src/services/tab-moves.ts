@@ -15,6 +15,7 @@ import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";
 import type { ICarriedPane } from "../interfaces/i-carried-pane.js";
 import type { ILeavingTabs } from "../interfaces/i-leaving-tabs.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
+import type { ITabMoveDecision } from "../interfaces/i-tab-move-decision.js";
 import type { ITabMovesOptions } from "../interfaces/i-tab-moves-options.js";
 import type { IWaitingTabs } from "../interfaces/i-waiting-tabs.js";
 import type { ScreenArea } from "../models/screen-area.js";
@@ -27,7 +28,7 @@ export class TabMoves {
   private readonly options: ITabMovesOptions;
   private readonly waiting: Map<string, IWaitingTabs> = new Map();
   private readonly pages: WeakMap<OpenWindow, number> = new WeakMap();
-  private readonly decisions: WeakMap<OpenWindow, Map<string, Promise<boolean>>> = new WeakMap();
+  private readonly decisions: WeakMap<OpenWindow, ITabMoveDecision> = new WeakMap();
   private hovered: OpenWindow | null = null;
 
   public constructor(options: ITabMovesOptions) {
@@ -67,7 +68,8 @@ export class TabMoves {
   }
 
   public decisionOf(window: OpenWindow | null, id: unknown): Promise<boolean> {
-    return (Object.isNull(window) ? undefined : this.decisions.get(window)?.get(String(id))) ?? Promise.resolve(false);
+    const latest = Object.isNull(window) ? undefined : this.decisions.get(window);
+    return Object.isUndefined(latest) || latest.id !== id ? Promise.resolve(false) : latest.isTaken;
   }
 
   public moveWindow(source: OpenWindow | null, x: unknown, y: unknown): boolean {
@@ -84,8 +86,12 @@ export class TabMoves {
   }
 
   public async answerAsync(target: OpenWindow | null, id: unknown, layout: unknown): Promise<boolean> {
-    const answering = this.waitingFor(target, id)?.answerAsync(Object.isPlainObject(layout) ? JsonReader.fromValue(layout).toJson() : null) ?? Promise.resolve(false);
-    return await (Object.isNull(target) ? answering : this.noteDecision(target, id, answering));
+    const value = Object.isPlainObject(layout) ? JsonReader.fromValue(layout).toJson() : null;
+    const waiting = this.waitingFor(target, id);
+    if (Object.isNull(waiting))
+      return false;
+    const answering = waiting.answerAsync(value);
+    return await (Object.isNull(value) ? answering : this.noteDecision(waiting.target, id, answering));
   }
 
   public endPage(window: OpenWindow): void {
@@ -132,10 +138,7 @@ export class TabMoves {
   }
 
   private noteDecision(window: OpenWindow, id: unknown, decision: Promise<boolean>): Promise<boolean> {
-    const decisions = this.decisions.get(window) ?? new Map<string, Promise<boolean>>();
-    this.decisions.set(window, decisions);
-    if (Object.isString(id) && !decisions.has(id))
-      decisions.set(id, decision);
+    this.decisions.set(window, { id, isTaken: decision });
     return decision;
   }
 
@@ -145,25 +148,33 @@ export class TabMoves {
 
   private async moveToNewAsync(leaving: ILeavingTabs, x: number, y: number, layout: JsonObject): Promise<boolean> {
     const key = WindowList.createKey();
-    const decided = Promise.withResolvers<boolean>();
     let isCopied = false;
-    let isOpened = false;
+    let isTaken = false;
     try {
-      const seeding = this.seedAsync(leaving, key, layout, decided.promise);
-      isCopied = await seeding && await this.copyAsync(leaving, key);
-      isOpened = isCopied && this.isUnchanged(leaving) && this.options.openAt(leaving.source, key, x, y);
-      if (isOpened) {
-        await this.options.settleWindowsAsync();
-        decided.resolve(true);
+      isCopied = await this.copyAsync(leaving, key);
+      isTaken = isCopied && this.isUnchanged(leaving) && await this.openAsync(leaving, key, x, y, layout);
+      if (isTaken)
         await this.letGoAsync(leaving);
-      }
-      return isOpened;
+      return isTaken;
     }
     finally {
-      decided.resolve(isOpened);
-      if (!isOpened)
-        await Promise.all([isCopied ? this.dropCopiesAsync(key, leaving.panes) : null, this.options.layout.forgetAsync(key)]);
+      if (isCopied && !isTaken) {
+        this.options.close(key);
+        await this.dropCopiesAsync(key, leaving.panes);
+      }
     }
+  }
+
+  private async openAsync(leaving: ILeavingTabs, key: string, x: number, y: number, layout: JsonObject): Promise<boolean> {
+    const opening = Promise.withResolvers<boolean>();
+    const writing = this.writeAsync(leaving, key, layout, opening.promise);
+    try {
+      opening.resolve(this.options.openAt(leaving.source, key, x, y));
+    }
+    finally {
+      opening.resolve(false);
+    }
+    return await writing;
   }
 
   private async moveToOpenAsync(leaving: ILeavingTabs, target: OpenWindow, arrival: JsonObject): Promise<boolean> {
@@ -213,9 +224,9 @@ export class TabMoves {
         if (!isWriting && isCopied && !Object.isNull(layout) && this.isUnchanged(leaving)) {
           clearTimeout(timer);
           isWriting = true;
-          const isKept = await this.options.clears.holdAsync(() => this.seedAsync(leaving, target.key, layout, decided.promise).catch(() => false));
+          const isTaken = await this.writeAsync(leaving, target.key, layout);
           isWriting = false;
-          decide(isKept && !target.window.isDestroyed());
+          decide(isTaken);
         }
         else
           decide(false);
@@ -237,10 +248,21 @@ export class TabMoves {
     }
   }
 
-  private seedAsync({ source, rest }: ILeavingTabs, to: string, layout: JsonObject, decision: Promise<boolean>): Promise<boolean> {
-    const seeding = this.options.layout.seedAsync(to, layout, { window: source.key, rest, decision });
-    void this.options.layout.leaveAsync(source.key, decision, rest);
-    return seeding;
+  private async writeAsync(leaving: ILeavingTabs, taker: string, layout: JsonObject, opening: Promise<boolean> = Promise.resolve(true)): Promise<boolean> {
+    try {
+      return await this.options.clears.holdAsync(() => this.options.layout.handOverAsync({
+        giver: leaving.source.key,
+        rest: leaving.rest,
+        taker,
+        layout,
+        isReadyAsync: async () => await opening && await this.options.isListedAsync(taker),
+        canStillMove: () => this.isUnchanged(leaving) && this.options.windows.all.some(t => t.key === taker && !t.window.isDestroyed())
+      }));
+    }
+    catch (error) {
+      this.options.log(Resources.formatTabsNotMoved(String(error)));
+      return false;
+    }
   }
 
   private pageOf(window: OpenWindow): number {
@@ -270,7 +292,12 @@ export class TabMoves {
   }
 
   private async letGoAsync({ source, panes, views }: ILeavingTabs): Promise<void> {
-    views.release();
+    try {
+      views.release();
+    }
+    catch (error) {
+      this.options.log(Resources.formatMovedTabsNotReleased(String(error)));
+    }
     await this.options.sessions.dropPanesAsync(source.key, panes);
   }
 

@@ -15,8 +15,11 @@ import { FakeSecretStorageHost } from "./fake-secret-storage-host.fixture.js";
 export class MovingSessions extends WebViewSessionStore {
   public readonly kept: Set<string> = new Set();
 
-  public constructor() {
+  private readonly onChanged: () => void;
+
+  public constructor(onChanged: () => void) {
     super(() => "profiles", new ProtectedStorage(new FakeSecretStorageHost(), "linux"), () => undefined);
+    this.onChanged = onChanged;
   }
 
   public override copyPanesAsync(_from: string, to: string, panes: readonly WebViewPane[]): Promise<boolean> {
@@ -24,12 +27,14 @@ export class MovingSessions extends WebViewSessionStore {
       return Promise.resolve(false);
     for (const pane of panes)
       this.add(to, pane.instance);
+    this.onChanged();
     return Promise.resolve(true);
   }
 
   public override dropPanesAsync(window: string, panes: readonly WebViewPane[]): Promise<boolean> {
     for (const pane of panes)
       this.kept.delete(MovingSessions.nameOf(window, pane.instance));
+    this.onChanged();
     return Promise.resolve(true);
   }
 

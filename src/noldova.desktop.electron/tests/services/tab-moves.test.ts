@@ -14,7 +14,6 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { WebViewAction, WebViewCommand } from "@noldova/desktop.protocol";
 
 import type { ICarriedPane } from "../../src/interfaces/i-carried-pane.js";
-import { LayoutHandover } from "../../src/models/layout-handover.js";
 import { LayoutKeeper } from "../../src/services/layout-keeper.js";
 import { MovingViews } from "../../src/services/moving-views.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
@@ -104,7 +103,7 @@ class MovesHarness {
   }
 
   public keptLayout(window: FakeMainProcessWindow): JsonObject | null {
-    return LayoutHandover.without(this.connection.states.get(`writeWindowLayout:${FakeDeviceIdentity.ID}:${MovesHarness.keyOf(window)}`) ?? null);
+    return this.connection.states.get(`writeWindowLayout:${FakeDeviceIdentity.ID}:${MovesHarness.keyOf(window)}`) ?? null;
   }
 
   public static sent(window: FakeMainProcessWindow, channel: string): unknown[] {
@@ -309,7 +308,7 @@ export class TabMovesTests {
   @TestData("the other page crashes", "during the write", true)
   @TestData("the other window closes", "while the pages are saved", false)
   @TestData("the other window closes", "after the copy", false)
-  @TestData("the other window closes", "during the write", false)
+  @TestData("the other window closes", "during the write", true)
   @TestData("a web view changes", "while the pages are saved", false)
   @TestData("a web view changes", "after the copy", false)
   @TestData("a web view changes", "during the write", true)
@@ -330,7 +329,7 @@ export class TabMovesTests {
     });
     const looking = mock.getter(MovingViews.prototype, "isUnchanged", () => !change.isViewChanged);
     const releasing = mock.method(MovingViews.prototype, "release");
-    const seeding = mock.method(LayoutKeeper.prototype, "seedAsync", () => written.promise);
+    const seeding = mock.method(LayoutKeeper.prototype, "handOverAsync", () => written.promise);
     const dropping = mock.method(WebViewSessionStore.prototype, "dropCopiesAsync", () => Promise.resolve(true));
     try {
       const moving = harness.invokeAsync(source, "moveTabs", MovesHarness.move(1100, 130));
@@ -347,8 +346,6 @@ export class TabMovesTests {
       written.resolve(true);
       await answering;
       const isMoved = await moving;
-      const isLeft = isTaken && way !== "the first window closes";
-      await Condition.waitAsync(() => (JSON.stringify(harness.keptLayout(source)) === JSON.stringify(MovesHarness.REST)) === isLeft);
 
       Assert.areEqual(isTaken, isMoved);
       Assert.areEqual(isTaken ? 1 : 0, releasing.mock.callCount());
@@ -410,7 +407,7 @@ export class TabMovesTests {
     const window = role === "first" ? harness.source : harness.target;
     const third = isOtherRefused ? await harness.openThirdAsync() : null;
     const written = Promise.withResolvers<boolean>();
-    const seeding = mock.method(LayoutKeeper.prototype, "seedAsync", () => written.promise);
+    const seeding = mock.method(LayoutKeeper.prototype, "handOverAsync", () => written.promise);
     const dropped: string[] = [];
     const dropping = mock.method(WebViewSessionStore.prototype, "dropPanesAsync", (from: string) => {
       dropped.push(from);
@@ -459,6 +456,22 @@ export class TabMovesTests {
     await harness.invokeAsync(harness.target, "writeLayout", { version: 3, now: "taken" }, { version: 3, now: "refused" }, move);
 
     Assert.areEqual(JSON.stringify({ version: 3, now: "refused" }), JSON.stringify(harness.keptLayout(harness.target)));
+  }
+
+  @TestMethod
+  public async keepsOnlyTheDecisionAWindowCanStillAskAbout(): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const sayAsync = async (move: string): Promise<string> => {
+      await harness.invokeAsync(harness.source, "writeLayout", { version: 3, now: "taken" }, { version: 3, now: "refused" }, move);
+      return String(harness.keptLayout(harness.source)?.["now"]);
+    };
+
+    await harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(900, 300, { id: "first", isNewWindow: true }));
+    const said = [await sayAsync("first")];
+    await harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(900, 300, { id: "second", isNewWindow: true }));
+    said.push(await sayAsync("second"), await sayAsync("first"));
+
+    Assert.areEqual("taken,taken,refused", said.join(","));
   }
 
   @TestMethod
@@ -541,7 +554,7 @@ export class TabMovesTests {
     const harness = await new MovesHarness().startTwoAsync();
     const before = harness.keptLayout(harness.target);
     const dropping = mock.method(WebViewSessionStore.prototype, "dropCopiesAsync", () => Promise.resolve(true));
-    const seeding = way === "fails" ? mock.method(LayoutKeeper.prototype, "seedAsync", () => Promise.reject(new Error("The runtime is gone."))) : null;
+    const seeding = way === "fails" ? mock.method(LayoutKeeper.prototype, "handOverAsync", () => Promise.reject(new Error("The runtime is gone."))) : null;
     try {
       const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
       const id = await harness.arrivalIdAsync();
@@ -565,12 +578,12 @@ export class TabMovesTests {
   @TestData("answers again", true, "true,true,true")
   @TestData("takes long", true, "true,true,true")
   @TestData("loads again", false, "false,false,false")
-  @TestData("closes", true, "false,false,false")
+  @TestData("closes", true, "true,true,true")
   public async letsTheWrittenLayoutDecideWhateverTheOtherWindowDoesWhileItIsWritten(way: string, isKept: boolean, expected: string): Promise<void> {
     const harness = await new MovesHarness().startTwoAsync();
     const { source, target } = harness;
     const written = Promise.withResolvers<boolean>();
-    const seeding = mock.method(LayoutKeeper.prototype, "seedAsync", () => written.promise);
+    const seeding = mock.method(LayoutKeeper.prototype, "handOverAsync", () => written.promise);
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
       const moving = harness.invokeAsync(source, "moveTabs", MovesHarness.move(1100, 130));
@@ -618,7 +631,7 @@ export class TabMovesTests {
         await clears.runAsync();
       return true;
     });
-    const seeding = mock.method(LayoutKeeper.prototype, "seedAsync", () => written.promise);
+    const seeding = mock.method(LayoutKeeper.prototype, "handOverAsync", () => written.promise);
     try {
       const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130));
       const id = await harness.arrivalIdAsync();
@@ -746,6 +759,28 @@ export class TabMovesTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async countsTheTabsAsMovedOnceTheyAreSavedAlsoWhenTheirPagesCannotLetGo(isNewWindow: boolean): Promise<void> {
+    const harness = await new MovesHarness().startTwoAsync();
+    const releasing = mock.method(MovingViews.prototype, "release", () => {
+      throw new Error("The page is gone.");
+    });
+    try {
+      const moving = harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(1100, 130, { isNewWindow }));
+      if (!isNewWindow)
+        await harness.answerAsync(true);
+
+      Assert.areEqual(true, await moving);
+      Assert.areEqual(JSON.stringify(MovesHarness.REST), JSON.stringify(harness.keptLayout(harness.source)));
+      Assert.areEqual(1, MainProcessStartFixture.readErrors(harness.process, "The tabs moved, but their pages in the window they left could not let go of their sessions: ").length);
+    }
+    finally {
+      releasing.mock.restore();
+    }
+  }
+
+  @TestMethod
   public async countsTheTabsAsMovedAlsoWhenTheirWindowCannotComeToTheFront(): Promise<void> {
     const harness = await new MovesHarness().startTwoAsync();
     harness.target.focus = () => {
@@ -807,14 +842,15 @@ export class TabMovesTests {
   }
 
   @TestMethod
-  public async opensNoWindowForTheTabsWhenTheirLayoutCannotBeKept(): Promise<void> {
+  public async closesTheNewWindowAgainWhenTheLayoutsCannotBeKept(): Promise<void> {
     const harness = await new MovesHarness().startAsync();
     harness.connection.isFailing = true;
 
     const isMoved = await harness.invokeAsync(harness.source, "moveTabs", MovesHarness.move(900, 300));
 
     Assert.areEqual(false, isMoved);
-    Assert.areEqual(1, harness.electron.windows.length);
+    Assert.areEqual("false,true", harness.electron.windows.map(t => t.isDestroyed()).join(","));
+    Assert.areEqual("null", JSON.stringify(harness.keptLayout(harness.target)));
   }
 
   @TestMethod
