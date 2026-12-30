@@ -27,6 +27,7 @@ export class WebViewSecurityKeyTests {
   private readonly chosen: (string | null)[] = [];
   private readonly limits: (() => void)[] = [];
   private isAgents: boolean = false;
+  private time: number = 5000;
   private readonly key: WebViewSecurityKey = this.create(true);
 
   public constructor() {
@@ -197,6 +198,35 @@ export class WebViewSecurityKeyTests {
   }
 
   @TestMethod
+  @TestData(999, "one")
+  @TestData(1000, "null")
+  public offersEarlyAccountsOnlyWithinTheirSecondThoughTheTimerIsLate(elapsed: number, expected: string): void {
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    this.time += elapsed;
+    this.note("KeyAsked,https://example.com");
+    this.limits.forEach(t => t());
+    this.key.answer("1", "one");
+
+    Assert.areEqual(expected, this.chosen.map(String).join(","));
+    Assert.areEqual(expected === "one" ? 2 : 1, this.told.length);
+  }
+
+  @TestMethod
+  @TestData(1, false)
+  @TestData(1, true)
+  @TestData(2, false)
+  @TestData(2, true)
+  public refusesAccountsWithoutASiteAtOnce(count: number, isAsked: boolean): void {
+    if (isAsked)
+      this.note("KeyAsked,https://example.com");
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS.slice(0, count), 5, "null");
+
+    Assert.areEqual("null", this.chosen.map(String).join(","));
+    Assert.areEqual(0, this.limits.length);
+    Assert.areEqual(isAsked ? 1 : 0, this.told.length);
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public offersAccountsOnlyToARequestOfTheSiteThatAskedForThem(isEarly: boolean): void {
@@ -361,7 +391,7 @@ export class WebViewSecurityKeyTests {
     }, (_milliseconds, signal) => new Promise((resolve, reject) => {
       this.limits.push(resolve);
       signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
-    }), t => this.logs.push(t));
+    }), () => this.time, t => this.logs.push(t));
   }
 
   private note(payload: string, context: number = 1, session: string = String.empty, guest: FakeWebViewContents = this.guest): boolean {

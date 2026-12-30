@@ -16,13 +16,15 @@ export class WebViewEarlyAccounts {
   public readonly accounts: readonly WebViewKeyAccount[];
   public readonly choose: (account: string | null) => void;
   public readonly popUp: IPopUpWindow | null;
+  public readonly deadline: number;
   public readonly limit: AbortController = new AbortController();
 
-  public constructor(contentsId: number, origin: string, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, popUp: IPopUpWindow | null) {
+  public constructor(contentsId: number, origin: string, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, popUp: IPopUpWindow | null, deadline: number) {
     this.contentsId = contentsId;
     this.origin = origin;
     this.accounts = accounts;
     this.choose = choose;
     this.popUp = popUp;
+    this.deadline = deadline;
   }
 }

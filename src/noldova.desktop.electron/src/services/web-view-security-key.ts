@@ -24,6 +24,7 @@ export class WebViewSecurityKey {
   private readonly isAgents: () => boolean;
   private readonly emit: (kind: WebViewEventKind, details: JsonObject) => void;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private readonly now: () => number;
   private readonly log: (text: string) => void;
   private request: WebViewKeyRequest | null = null;
   private early: WebViewEarlyAccounts | null = null;
@@ -36,6 +37,7 @@ export class WebViewSecurityKey {
     isAgents: () => boolean,
     emit: (kind: WebViewEventKind, details: JsonObject) => void,
     waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
+    now: () => number,
     log: (text: string) => void
   ) {
     this.view = view;
@@ -43,6 +45,7 @@ export class WebViewSecurityKey {
     this.isAgents = isAgents;
     this.emit = emit;
     this.waitAsync = waitAsync;
+    this.now = now;
     this.log = log;
   }
 
@@ -84,12 +87,12 @@ export class WebViewSecurityKey {
   public choose(contentsId: number, origin: string, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, popUp: IPopUpWindow | null = null): void {
     const request = this.request;
     const [first] = accounts;
-    if (this.isAgents() || Object.isUndefined(first))
+    if (this.isAgents() || Object.isUndefined(first) || origin === Resources.nullOrigin)
       choose(null);
     else if (accounts.length === 1)
       choose(first.id);
     else if (Object.isNull(request))
-      this.keepEarly(new WebViewEarlyAccounts(contentsId, origin, accounts, choose, popUp));
+      this.keepEarly(new WebViewEarlyAccounts(contentsId, origin, accounts, choose, popUp, this.now() + Resources.earlyKeyAccountsLimit));
     else if (request.guest.id !== contentsId || (request.frameOrigin ?? request.origin) !== origin || !Object.isNull(request.choose))
       choose(null);
     else {
@@ -129,7 +132,7 @@ export class WebViewSecurityKey {
   }
 
   private ask(guest: IWebViewContents, origin: string, context: number, session: string): void {
-    const early = this.takeEarly(guest.id);
+    const early = this.takeTimely(guest.id);
     if (!this.isOffered || this.isDeclined || !Object.isNull(this.request) || origin === Resources.nullOrigin || this.isAgents()) {
       early?.choose(null);
       this.stop(guest, context, session);
@@ -155,6 +158,14 @@ export class WebViewSecurityKey {
       if (this.early === early)
         this.takeEarly(null)?.choose(null);
     }, () => undefined);
+  }
+
+  private takeTimely(contentsId: number): WebViewEarlyAccounts | null {
+    const early = this.takeEarly(contentsId);
+    if (Object.isNull(early) || this.now() < early.deadline)
+      return early;
+    early.choose(null);
+    return null;
   }
 
   private takeEarly(contentsId: number | null): WebViewEarlyAccounts | null {

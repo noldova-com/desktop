@@ -377,7 +377,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.historyPress = new WebViewHistoryPress(waitAsync, now);
     this.smallVideo = new WebViewSmallVideo(info.id, smallWindow, waitAsync, () => this.followsAgentInput(), (isOpen, isAskedBack) =>
       this.emit(WebViewEventKind.PictureInPicture, { [Resources.isOpenField]: isOpen, [Resources.isAskedBackField]: isAskedBack }), log);
-    this.securityKey = new WebViewSecurityKey(info.id, declaration.securityKeys, () => this.isControlAsked || this.followsAgentInput(), (kind, details) => this.emit(kind, details), waitAsync, log);
+    this.securityKey = new WebViewSecurityKey(info.id, declaration.securityKeys, () => this.isControlAsked || this.followsAgentInput(), (kind, details) => this.emit(kind, details), waitAsync, now, log);
     this.historySwipe = new WebViewHistorySwipe(() => this.maySwipe(), t => this.canStep(t),
       t => this.input(Resources.inputSwipeKind, { [Resources.actionField]: t }), t => this.emit(WebViewEventKind.History, { [Resources.actionField]: t }), waitAsync, Date.now);
     this.historyScript = OpenWebView.historyScriptOf(declaration, platform === Resources.macPlatform);
