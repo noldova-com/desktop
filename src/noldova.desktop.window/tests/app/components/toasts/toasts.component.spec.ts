@@ -165,8 +165,7 @@ describe("ToastsComponent", () => {
     await fixture.whenStable();
     const before = [host.parentElement === layer.root, layer.places.length];
     layer.isReady = true;
-    notifications.stateValue.set(new NotificationState([toast(1), toast(2)], false, [], 2));
-    await fixture.whenStable();
+    DomFixture.one(host, ".nol-toast").style.height = "20rem";
     await vi.waitFor(() => expect(host.parentElement).toBe(layer.root));
     fixture.destroy();
 

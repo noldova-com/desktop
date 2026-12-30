@@ -50,10 +50,12 @@ test.describe("a press through a tooltip in the layer above native views", () =>
     const guest = window.locator("webview").first();
     const area = window.locator(".nol-web-view-tools > :last-child");
     const inFrame = { x: 100, y: 55 };
+    const beside = await placeAsync(guest, { x: 0, y: 0 });
+    const { x: listLeft } = await placeAsync(list, { x: 0, y: 0 });
     const targets = [
-      { name: "the page", part: list, at: { x: 320, y: 110 }, origin: { x: 0, y: 0 }, readAsync: (script: string): Promise<unknown> => window.evaluate(script) },
-      { name: "a web page", part: guest, at: { x: 200, y: 110 }, origin: await placeAsync(guest, { x: 0, y: 0 }), readAsync: (script: string): Promise<unknown> => menus.readAsync(script) },
-      { name: "a frame of another site", part: guest, at: inFrame, origin: await placeAsync(guest, { x: 0, y: 0 }), readAsync: (script: string): Promise<unknown> => menus.readAsync(script, frame) },
+      { name: "the page", part: list, at: { x: Math.min(320, beside.x - listLeft - 30), y: 110 }, origin: { x: 0, y: 0 }, readAsync: (script: string): Promise<unknown> => window.evaluate(script) },
+      { name: "a web page", part: guest, at: { x: 200, y: 110 }, origin: beside, readAsync: (script: string): Promise<unknown> => menus.readAsync(script) },
+      { name: "a frame of another site", part: guest, at: inFrame, origin: beside, readAsync: (script: string): Promise<unknown> => menus.readAsync(script, frame) },
       { name: "the docked tools", part: area, at: { x: 200, y: 16 }, origin: await placeAsync(area, { x: 0, y: 0 }), readAsync: (script: string): Promise<unknown> => tools.readAsync(script) }
     ];
     for (const { readAsync } of targets)

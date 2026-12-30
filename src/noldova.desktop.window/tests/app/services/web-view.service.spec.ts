@@ -729,6 +729,36 @@ describe("WebViewService", () => {
     expect(presses().at(-1)).not.toHaveProperty("globalX");
   });
 
+  it("sends no page a move of a press the layer passed to the window itself, nor a move the window made up", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const outside = document.createElement("div");
+    outside.style.cssText = "position:fixed;right:0;bottom:0;width:2rem;height:2rem";
+    document.body.append(outside);
+    const box = handle.guest.getBoundingClientRect();
+    const target = outside.getBoundingClientRect();
+    const [x, y] = [Math.round(box.left) + 40, Math.round(box.top) + 50];
+    const [outX, outY] = [Math.round(target.left) + 8, Math.round(target.top) + 8];
+    const passes = TestBed.inject(LayerPressService);
+    const presses = (): number => bridge.webViewCalls.filter(t => t.startsWith("press notes 1 ")).length;
+
+    passes.note(0, new DOMPointReadOnly(outX, outY));
+    await PointerFixture.sendAsync("mousePressed", outX, outY, "left", 1);
+    await PointerFixture.sendAsync("mouseMoved", x, y, "none", 1);
+    await PointerFixture.sendAsync("mouseReleased", x, y, "left", 0);
+    const ofWindow = presses();
+    passes.note(0, new DOMPointReadOnly(x, y));
+    await PointerFixture.sendAsync("mousePressed", x, y, "left", 1);
+    const before = presses();
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: x + 10, clientY: y, buttons: 1 }));
+    const after = presses();
+    await PointerFixture.sendAsync("mouseReleased", x, y, "left", 0);
+    outside.remove();
+
+    expect([ofWindow, before > 0, after - before]).toEqual([0, true, 0]);
+  });
+
   it("keeps each button's passed press its own, so a second button takes neither the first one's moves nor its release outside the view", async () => {
     const handle = await openAsync();
     handle.mount(host);

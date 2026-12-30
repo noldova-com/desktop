@@ -479,6 +479,18 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
+  public async takesAPressTheWindowCountedNoClicksForAsASingleOne(): Promise<void> {
+    this.order.noteWindow({ type: "mouseDown", button: "left", x: 110, y: 220, globalX: 510, globalY: 620 }, () => Promise.resolve([{ id: 7, x: 100, y: 200 }]));
+    this.pass("mouseDown", 510);
+    this.pass("mouseMove", 530);
+    this.relayPassed();
+    this.relayMove(530);
+    await this.settleAsync();
+
+    Assert.areEqual("mouseDown 10,20,mouseMove 30,20", this.sent.map(t => t.split(" ").slice(0, 2).join(" ")).join(","));
+  }
+
+  @TestMethod
   public async keepsTheMovesOfTwoHeldButtonsApartAndTakesNoneOfAButtonAfterItCameUp(): Promise<void> {
     this.window("mouseDown");
     this.pass("mouseDown", 510);

@@ -203,6 +203,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["setMenuBar"], "menus");
     PreloadTests.invoke(api["closeWebView"], "browser", "1", true);
     PreloadTests.invoke(api["keepWebViewPanes"], [{ name: "browser.pane" }]);
+    PreloadTests.invoke(api["keepDeveloperToolsShare"], "Right", 0.4);
     PreloadTests.invoke(api["setDeveloperToolsLook"], { font: "serif" });
     PreloadTests.invoke(api["placeLayer"], "desktop-menus", null);
     PreloadTests.invoke(api["setWebViewShortcuts"], ["Mod+K"]);
@@ -227,6 +228,7 @@ export class PreloadTests {
       ["desktop:menuBar", "menus"],
       ["desktop:webViewClose", "browser", "1", true],
       ["desktop:webViewPanes", [{ name: "browser.pane" }]],
+      ["desktop:developerToolsShare", "Right", 0.4],
       ["desktop:developerToolsLook", { font: "serif" }],
       ["desktop:layerPlace", "desktop-menus", null],
       ["desktop:webViewShortcuts", ["Mod+K"]],

@@ -12,12 +12,12 @@ import type { ILayerPressTarget } from "../interfaces/i-layer-press-target.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 
 export class ElectronLayerPressTarget implements ILayerPressTarget {
-  private readonly page: WebContents;
+  private readonly page: Pick<WebContents, "isDestroyed" | "focus" | "sendInputEvent">;
   private readonly origin: Point;
 
   public readonly isPage: boolean;
 
-  public constructor(page: WebContents, origin: Point, isPage: boolean) {
+  public constructor(page: Pick<WebContents, "isDestroyed" | "focus" | "sendInputEvent">, origin: Point, isPage: boolean) {
     this.page = page;
     this.origin = origin;
     this.isPage = isPage;

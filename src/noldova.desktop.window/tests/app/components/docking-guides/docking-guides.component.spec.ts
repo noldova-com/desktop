@@ -149,6 +149,8 @@ describe("DockingGuidesComponent", () => {
     start(LayoutFixture.files);
     moveOver(".group[data-drop-group=\"0\"]");
     const shown = [guides.ownerDocument === page, guides.style.inset, guides.style.width, guides.style.height];
+    bridge.cover({ x: 0, y: 0, width: 200, height: 100 });
+    fixture.detectChanges();
     const chosen = guides.querySelector(".nol-docking-side[data-drop-side=\"Right\"]");
     inLayer = chosen;
     moveOver(".group[data-drop-group=\"0\"]");

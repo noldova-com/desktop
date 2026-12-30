@@ -40,6 +40,7 @@ import { Condition } from "../fixtures/condition.fixture.js";
 import { CookiesFileFixture } from "../fixtures/cookies-file.fixture.js";
 import { DeveloperToolsLookFixture } from "../fixtures/developer-tools-look.fixture.js";
 import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
+import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
@@ -6119,6 +6120,59 @@ export class WebViewHostTests {
     Assert.areEqual("show,place 10 20 300 200 true true,place  false false,close", electron.webViews.toolsWindows[0]?.calls.join(","));
     Assert.areEqual(JSON.stringify([{ isOpen: true, dock: "Right", share: 0.4 }, { isOpen: false }, { isOpen: true, dock: "Right", share: 0.6 }]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "DeveloperTools").map(t => t["details"])));
+  }
+
+  @TestMethod
+  public async logsAKeptPlaceOfTheDeveloperToolsItCantReadAndOpensThemAtTheBottom(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewHostTests.DECLARATION]]);
+    const files = new FakeDeviceFiles();
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, process, files);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents.id);
+    files.create(String.empty, "window-state-developer-tools.json").readFailure = new Error("The disk is gone.");
+
+    const isShown = await electron.ipcMain.invoke("desktop:developerToolsOpen", MainProcessStartFixture.trustedEvent("linux"), "browser", opened);
+
+    Assert.areEqual("true Bottom", `${isShown} ${electron.webViews.toolsOptions[0]?.dock}`);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The kept place of the developer tools couldn't be read, so they open at the bottom: Error: The disk is gone.").length);
+  }
+
+  @TestMethod
+  public async countsAPressInAViewsDeveloperToolsAsOneBesideWhatItsWindowWaitsToClose(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux", window.id);
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents.id);
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
+    electron.ipcMain.send("desktop:webViewDismissal", event, "browser", opened, 4);
+
+    electron.webViews.toolsWindows[0]?.pressInside();
+
+    Assert.areEqual(JSON.stringify([{ watch: 4, reason: "Click" }]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:webViewInput")
+      .map(t => WebViewHostTests.json(t[1])).filter(t => t["kind"] === "Dismissed").map(t => t["dismissal"])));
+  }
+
+  @TestMethod
+  public async sendsHeldInputWithTheKeysThePersonHoldsInAViewsDeveloperTools(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    const { contents } = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+    await WebViewHostTests.attachAsync(electron, opened, contents.id);
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", MainProcessStartFixture.trustedEvent("linux", window.id), "browser", opened);
+    contents.onMouseEvent = event => void contents.prevent("before-mouse-event", event);
+    window.webContents.script = () => Promise.resolve([{ id: contents.id, x: 28, y: 20 }]);
+
+    electron.webViews.toolsWindows[0]?.press("Shift", "ShiftLeft", ["shift"]);
+    window.webContents.pressMouse("mouseDown", "left", 5, 5);
+    for (const type of ["mouseDown", "mouseUp"])
+      contents.prevent("before-mouse-event", { type, button: "left", clickCount: 1, x: 12, y: 30, globalX: 40, globalY: 50 });
+    await Condition.waitAsync(() => contents.mouseEvents.length === 2);
+
+    Assert.areEqual("mouseDown shift|mouseUp shift", contents.mouseEvents.map(t => `${t.type} ${t.modifiers.join("+")}`).join("|"));
   }
 
   @TestMethod

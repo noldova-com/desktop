@@ -47,15 +47,16 @@ export class WindowLayer {
       this.bridge.logError(null, Resources.formatLayerNotOpened(this.name));
       return;
     }
-    this.content = new LayerDocument(this.page, opened.document);
+    const content = new LayerDocument(this.page, opened.document);
+    this.content = content;
     this.opened(opened.document);
     opened.document.addEventListener(Resources.pointerDownEvent, () => {
       this.closesMenu = this.hasKeyboard;
-      this.origin = this.content?.root.getBoundingClientRect() ?? this.origin;
+      this.origin = content.root.getBoundingClientRect();
     }, true);
     opened.document.addEventListener(Resources.mouseDownEvent, t => this.notePress(t, opened.document), true);
     window.addEventListener(Resources.resizeEvent, this.resized);
-    void this.content.loadAsync();
+    void content.loadAsync();
   }
 
   public show(place: DOMRectReadOnly, takesFocus: boolean, from: DOMRectReadOnly | null): IOverlayLayerHold | null {

@@ -15,8 +15,9 @@ import { Resources } from "../resources.js";
 export class DeveloperToolsPlaceStore {
   private readonly file: IDeviceFileStore;
   private readonly log: (text: string) => void;
-  private place: DeveloperToolsPlace | null = null;
+  private place: DeveloperToolsPlace = DeveloperToolsPlace.createDefault();
   private writing: Promise<void> | null = null;
+  private isRead: boolean = false;
   private isChanged: boolean = false;
 
   public constructor(file: IDeviceFileStore, log: (text: string) => void) {
@@ -25,16 +26,19 @@ export class DeveloperToolsPlaceStore {
   }
 
   public async readAsync(): Promise<DeveloperToolsPlace> {
-    if (!Object.isNull(this.place))
+    if (this.isRead)
       return this.place;
     const read = await this.loadAsync();
-    this.place ??= read;
+    if (!this.isRead)
+      this.place = read;
+    this.isRead = true;
     return this.place;
   }
 
   public async changeAsync(change: (place: DeveloperToolsPlace) => DeveloperToolsPlace): Promise<void> {
-    const read = this.place ?? await this.readAsync();
-    this.place = change(this.place ?? read);
+    if (!this.isRead)
+      await this.readAsync();
+    this.place = change(this.place);
     this.isChanged = true;
     this.writing ??= this.writeAsync();
     await this.writing;
@@ -52,7 +56,7 @@ export class DeveloperToolsPlaceStore {
   }
 
   private async writeAsync(): Promise<void> {
-    while (this.isChanged && !Object.isNull(this.place)) {
+    while (this.isChanged) {
       this.isChanged = false;
       await this.file.writeAsync(this.place.toJson()).catch((error: unknown) => this.log(Resources.formatDeveloperToolsPlaceNotKept(String(error))));
     }

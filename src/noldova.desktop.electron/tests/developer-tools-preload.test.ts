@@ -89,6 +89,10 @@ export class DeveloperToolsPreloadTests {
       Assert.areEqual("true bottom true", shown);
       Assert.areEqual(`${Resources.developerToolsDockChannel} right`, preload.told.join(","));
       Assert.areEqual("undocked false", `${dock?.dockSide()} ${dock?.closeButton.isVisible}`);
+      preload.tell(Resources.developerToolsDockShownChannel, "right");
+      globalThis.dispatchEvent(new Event("desktop-dock-shown"));
+      const again = await readAsync();
+      Assert.areEqual("true right true", `${again === dock} ${dock?.dockSide()} ${dock?.closeButton.isVisible}`);
       Assert.areEqual(DeveloperToolsPreloadTests.LOADED, preload.sent.join(","));
     });
   }

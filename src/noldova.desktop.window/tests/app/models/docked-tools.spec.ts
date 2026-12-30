@@ -214,6 +214,27 @@ describe("DockedTools", () => {
     expect(DomFixture.one(area(), "img").hidden).toBe(true);
   });
 
+  it("goes away behind a damaged picture too, and reports nothing", async () => {
+    bridge.developerToolsPicture = "data:image/png;base64,AAAA";
+    open(WebViewToolsDock.Bottom);
+    add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+    expect(errors).toEqual([]);
+  });
+
+  it.each([
+    ["hidden", (): void => void host.style.setProperty("display", "none")],
+    ["taken out of its host", (): void => area().remove()]
+  ])("keeps the share when the edge is moved while the area is %s and has no room to share", (_state, leave) => {
+    open(WebViewToolsDock.Bottom, 0.4);
+    const edge = sash();
+    leave();
+    edge.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+
+    expect(bridge.webViewCalls.filter(t => t.startsWith("keep-developer-tools"))).toEqual([]);
+  });
+
   it("keeps the keyboard from the tools while a dialog is open", async () => {
     open(WebViewToolsDock.Bottom);
     await vi.waitFor(() => expect(placed()).toContain("\"hasKeyboard\":true"));
@@ -247,12 +268,21 @@ describe("DockedTools", () => {
     expect([hidden, area().style.visibility]).toEqual(["hidden", "visible"]);
   });
 
+  it.each(["width", "height"])("hides the tools while their page has no %s", async length => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toContain("\"width\""));
+    host.style.setProperty(length, "0");
+
+    await vi.waitFor(() => expect(placed()).toBe(`place-developer-tools notes ${handle.id} null false`));
+  });
+
   it("goes with the page to another host", async () => {
     open(WebViewToolsDock.Bottom);
     const other = add({ left: "30px", top: "40px", width: "200px", height: "100px" });
     handle.mount(other);
+    handle.dockedTools?.mount();
 
-    expect(other.querySelector(".nol-web-view-tools")).not.toBeNull();
+    expect(other.querySelectorAll(".nol-web-view-tools")).toHaveLength(1);
     await vi.waitFor(() => expect(placed()).toContain("\"width\":200"));
   });
 
