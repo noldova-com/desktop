@@ -352,14 +352,20 @@ export class PageFullScreenTests {
 
   @TestMethod
   public async tellsMacosOfAChangeAtOnceWhileTheWindowMovesAsync(): Promise<void> {
-    const { window, full, cover } = new FullScreenWindow("darwin", true);
-    window.reportsFullScreen = false;
-    full.enter(() => undefined);
-    await setImmediate();
-    cover.shown = new Promise(() => undefined);
-    full.leave();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full, cover } = new FullScreenWindow("darwin", true);
+      window.reportsFullScreen = false;
+      full.enter(() => undefined);
+      await setImmediate();
+      cover.shown = new Promise(() => undefined);
+      full.leave();
 
-    Assert.areEqual("show|setFullScreen true|show|setFullScreen false", window.calls.join("|"));
+      Assert.areEqual("show|setFullScreen true|show|setFullScreen false", window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
@@ -368,28 +374,34 @@ export class PageFullScreenTests {
   @TestData("enter,entered,coming,leave,enter,painted", "show|setFullScreen true|hide|show|hide")
   @TestData("enter,entered,coming,leave,enter,leave,painted", "show|setFullScreen true|hide|show|show|setFullScreen false")
   public async neverTellsMacosOfAChangeThatIsTakenBackWhileTheCoverIsStillComingAsync(steps: string, expected: string): Promise<void> {
-    const { window, full, cover } = new FullScreenWindow("darwin", true);
-    window.reportsFullScreen = false;
-    const painted = Promise.withResolvers<void>();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full, cover } = new FullScreenWindow("darwin", true);
+      window.reportsFullScreen = false;
+      const painted = Promise.withResolvers<void>();
 
-    for (const step of steps.split(",")) {
-      if (step === "entered")
-        await setImmediate();
-      if (step === "coming")
-        cover.shown = painted.promise;
-      else if (step === "enter")
-        full.enter(() => undefined);
-      else if (step === "leave")
-        full.leave();
-      else if (step === "painted")
-        painted.resolve();
-      else
-        window.change("enter-full-screen");
-      if (step === "entered" || step === "painted")
-        await setImmediate();
+      for (const step of steps.split(",")) {
+        if (step === "entered")
+          await setImmediate();
+        if (step === "coming")
+          cover.shown = painted.promise;
+        else if (step === "enter")
+          full.enter(() => undefined);
+        else if (step === "leave")
+          full.leave();
+        else if (step === "painted")
+          painted.resolve();
+        else
+          window.change("enter-full-screen");
+        if (step === "entered" || step === "painted")
+          await setImmediate();
+      }
+
+      Assert.areEqual(expected, window.calls.join("|"));
     }
-
-    Assert.areEqual(expected, window.calls.join("|"));
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
