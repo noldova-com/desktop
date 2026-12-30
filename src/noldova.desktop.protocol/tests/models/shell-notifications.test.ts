@@ -14,7 +14,7 @@ export class ShellNotificationsTests {
   @TestMethod
   public namesTheShellsOwnNotificationKinds(): void {
     const names = [
-      "saveFailed", "saveUnfinished", "updateReady", "support", "databaseDamaged", "databaseNotRestored", "permissionNotSaved", "settingNotSaved"
+      "saveFailed", "saveUnfinished", "updateReady", "support", "databaseDamaged", "databaseNotRestored", "permissionNotSaved", "settingNotSaved", "otherTerminals"
     ];
 
     Assert.areEqual(names.map(t => `desktop.${t}`).join(","), ShellNotifications.all.map(t => t.text).join(","));
