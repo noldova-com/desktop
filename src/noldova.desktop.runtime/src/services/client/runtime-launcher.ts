@@ -62,6 +62,9 @@ import { AppImageCopyLaunch } from "./app-image-copy-launch.js";
 import { AppImageExtraction } from "./app-image-extraction.js";
 import { AppImageKeepalive } from "./app-image-keepalive.js";
 import { BuildComparer } from "./build-comparer.js";
+import { ClientSockets } from "./client-sockets.js";
+import { ConnectedRuntimeEnder } from "./connected-runtime-ender.js";
+import { ConnectedRuntimeReader } from "./connected-runtime.reader.js";
 import { HungRuntimeEnder } from "./hung-runtime-ender.js";
 import { RuntimeClient } from "./runtime-client.js";
 
@@ -72,6 +75,7 @@ export class RuntimeLauncher {
   private readonly installation: Installation;
   private readonly presence: ProcessPresence;
   private readonly ender: HungRuntimeEnder;
+  private readonly connectedEnder: ConnectedRuntimeEnder;
   private readonly log: (text: string) => void;
   private isProgressFailureLogged: boolean = false;
   private progressWritten: number = 0;
@@ -85,6 +89,8 @@ export class RuntimeLauncher {
     this.log = log;
     this.presence = presence;
     this.ender = new HungRuntimeEnder(settings.dataDirectory, settings.platform, log);
+    this.connectedEnder = new ConnectedRuntimeEnder(settings.dataDirectory, settings.platform,
+      ConnectedRuntimeReader.create(settings.dataDirectory, settings.platform, settings.executablePath, presence), log);
   }
 
   public async attachAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy = StopPolicy.IfIdle, options: AttachOptions = new AttachOptions()): Promise<RuntimeClient> {
@@ -107,7 +113,7 @@ export class RuntimeLauncher {
     const directory = this.settings.dataDirectory;
     if (!OwnershipLock.isOwned(directory))
       return false;
-    const stopping = await this.ender.findAsync();
+    const endAsync = await this.findStoppingAsync();
     const watch = FolderWatch.open(directory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
     const isOver = (): boolean => signal?.aborted === true || !OwnershipLock.isOwned(directory);
     try {
@@ -118,11 +124,11 @@ export class RuntimeLauncher {
     finally {
       watch[Symbol.dispose]();
     }
-    return !isOver() && await this.ender.endFoundAsync(stopping);
+    return !isOver() && await endAsync();
   }
 
   public async endNowAsync(): Promise<boolean> {
-    return OwnershipLock.isOwned(this.settings.dataDirectory) && await this.ender.endAsync();
+    return OwnershipLock.isOwned(this.settings.dataDirectory) && await (await this.findStoppingAsync())();
   }
 
   private static requireCurrentData(client: RuntimeClient): RuntimeClient {
@@ -131,6 +137,16 @@ export class RuntimeLauncher {
       return client;
     client.close();
     throw new PreShellDataFoundException(data);
+  }
+
+  private async findStoppingAsync(): Promise<() => Promise<boolean>> {
+    const connecting = this.connectedEnder.findAsync();
+    if (!Object.isNull(connecting)) {
+      const connected = await connecting;
+      return () => this.connectedEnder.endFoundAsync(connected);
+    }
+    const found = await this.ender.findAsync();
+    return () => this.ender.endFoundAsync(found);
   }
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
@@ -179,6 +195,9 @@ export class RuntimeLauncher {
             started = null;
             const handover = client.handover;
             if (Object.isNull(handover)) {
+              const socket = ClientSockets.find(client);
+              if (!Object.isUndefined(socket))
+                this.connectedEnder.remember(socket, discovery.token);
               isTaken = true;
               return client;
             }

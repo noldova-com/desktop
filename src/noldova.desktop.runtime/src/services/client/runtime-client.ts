@@ -46,6 +46,7 @@ import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import { PendingCall } from "../../models/pending-call.js";
 import { Resources } from "../../resources.js";
+import { ClientSockets } from "./client-sockets.js";
 
 export class RuntimeClient {
   private readonly socket: Socket;
@@ -114,6 +115,7 @@ export class RuntimeClient {
 
     const socket = await RuntimeClient.openAsync(endpoint);
     const client = new RuntimeClient(socket, identity, clientName, listener, settings);
+    ClientSockets.keep(client, socket);
     await client.shakeHandsAsync(token);
     return client;
   }
