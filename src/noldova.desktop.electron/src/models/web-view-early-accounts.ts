@@ -12,13 +12,15 @@ import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 
 export class WebViewEarlyAccounts {
   public readonly contentsId: number;
+  public readonly origin: string;
   public readonly accounts: readonly WebViewKeyAccount[];
   public readonly choose: (account: string | null) => void;
   public readonly popUp: IPopUpWindow | null;
   public readonly limit: AbortController = new AbortController();
 
-  public constructor(contentsId: number, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, popUp: IPopUpWindow | null) {
+  public constructor(contentsId: number, origin: string, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, popUp: IPopUpWindow | null) {
     this.contentsId = contentsId;
+    this.origin = origin;
     this.accounts = accounts;
     this.choose = choose;
     this.popUp = popUp;

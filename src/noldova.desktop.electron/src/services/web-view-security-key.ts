@@ -81,7 +81,7 @@ export class WebViewSecurityKey {
     return true;
   }
 
-  public choose(contentsId: number, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, popUp: IPopUpWindow | null = null): void {
+  public choose(contentsId: number, origin: string, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, popUp: IPopUpWindow | null = null): void {
     const request = this.request;
     const [first] = accounts;
     if (this.isAgents() || Object.isUndefined(first))
@@ -89,8 +89,8 @@ export class WebViewSecurityKey {
     else if (accounts.length === 1)
       choose(first.id);
     else if (Object.isNull(request))
-      this.keepEarly(new WebViewEarlyAccounts(contentsId, accounts, choose, popUp));
-    else if (request.guest.id !== contentsId || !Object.isNull(request.choose))
+      this.keepEarly(new WebViewEarlyAccounts(contentsId, origin, accounts, choose, popUp));
+    else if (request.guest.id !== contentsId || (request.frameOrigin ?? request.origin) !== origin || !Object.isNull(request.choose))
       choose(null);
     else {
       request.accounts = accounts.slice(0, Resources.keyAccountsLimit);
@@ -141,7 +141,7 @@ export class WebViewSecurityKey {
     this.request = new WebViewKeyRequest(String(this.asked), guest, context, session, isOwn ? origin : page, isOwn ? null : origin);
     this.tell(this.request);
     if (!Object.isNull(early))
-      this.choose(early.contentsId, early.accounts, early.choose, early.popUp);
+      this.choose(early.contentsId, early.origin, early.accounts, early.choose, early.popUp);
   }
 
   private keepEarly(early: WebViewEarlyAccounts): void {

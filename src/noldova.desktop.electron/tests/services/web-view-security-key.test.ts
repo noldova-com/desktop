@@ -142,7 +142,7 @@ export class WebViewSecurityKeyTests {
   public async asksOnThePopUpForAccountsThatComeBeforeTheirRequest(): Promise<void> {
     const window = new FakePopUpWindow(6);
     window.answerAsync = () => Promise.resolve({ response: 1, checkboxChecked: false });
-    this.key.choose(6, WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t), window);
+    this.key.choose(6, "https://example.com", WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t), window);
     this.note("KeyAsked,https://example.com", 1, String.empty, window.contents);
     await yieldTurn();
 
@@ -187,13 +187,33 @@ export class WebViewSecurityKeyTests {
     this.isAgents = true;
     this.choose(WebViewSecurityKeyTests.ACCOUNTS);
     this.isAgents = false;
-    this.create(false).choose(5, WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t));
+    this.create(false).choose(5, "https://example.com", WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t));
     this.note("KeyAsked,https://example.com");
     this.key.answer("1", null);
     this.choose(WebViewSecurityKeyTests.ACCOUNTS);
 
     Assert.areEqual("null,null,null", this.chosen.map(String).join(","));
     Assert.areEqual(0, this.limits.length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public offersAccountsOnlyToARequestOfTheSiteThatAskedForThem(isEarly: boolean): void {
+    if (!isEarly)
+      this.note("KeyAsked,https://example.com");
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS, 5, "https://login.example.net");
+    if (isEarly)
+      this.note("KeyAsked,https://example.com");
+    const refused = this.chosen.map(String).join(",");
+    this.note("KeyEnded");
+    this.note("KeyAsked,https://login.example.net", 4, "frame-1");
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS, 5, "https://login.example.net");
+    this.key.answer("2", "one");
+
+    Assert.areEqual("null", refused);
+    Assert.areEqual("null,one", this.chosen.map(String).join(","));
+    Assert.areEqual(["asked 1 https://example.com null 0", "settled 1", "asked 2 https://example.com https://login.example.net 0", "asked 2 https://example.com https://login.example.net 2"].join("|"), this.told.join("|"));
   }
 
   @TestMethod
@@ -270,7 +290,7 @@ export class WebViewSecurityKeyTests {
     const window = new FakePopUpWindow(6);
     window.contents.url = "https://example.com/sign-in";
     this.note("KeyAsked,https://login.example.net", 4, "frame-1", window.contents);
-    this.key.choose(6, WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t), window);
+    this.key.choose(6, "https://login.example.net", WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t), window);
     await yieldTurn();
 
     Assert.areEqual("login.example.net, on example.com, asks which account on your security key to use.", window.questions.map(t => t.message).join("|"));
@@ -352,14 +372,14 @@ export class WebViewSecurityKeyTests {
     return this.key.receive(this.guest, method, params, session);
   }
 
-  private choose(accounts: readonly WebViewKeyAccount[], contents: number = 5): void {
-    this.key.choose(contents, accounts, t => this.chosen.push(t));
+  private choose(accounts: readonly WebViewKeyAccount[], contents: number = 5, origin: string = "https://example.com"): void {
+    this.key.choose(contents, origin, accounts, t => this.chosen.push(t));
   }
 
   private askOnPopUp(window: FakePopUpWindow, accounts: readonly WebViewKeyAccount[]): void {
     window.contents.url = "https://example.com/sign-in";
     this.note("KeyAsked,https://example.com", 1, String.empty, window.contents);
-    this.key.choose(6, accounts, t => this.chosen.push(t), window);
+    this.key.choose(6, "https://example.com", accounts, t => this.chosen.push(t), window);
   }
 
   private async askOnPopUpAsync(accounts: readonly WebViewKeyAccount[], ...responses: readonly number[]): Promise<FakePopUpWindow> {

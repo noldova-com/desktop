@@ -119,8 +119,8 @@ export class WebViewPopUp {
     return this.window.isFocused();
   }
 
-  public chooseKeyAccount(accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void): void {
-    this.securityKey.choose(this.window.contents.id, accounts, choose, this.window);
+  public chooseKeyAccount(origin: string, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void): void {
+    this.securityKey.choose(this.window.contents.id, origin, accounts, choose, this.window);
   }
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
