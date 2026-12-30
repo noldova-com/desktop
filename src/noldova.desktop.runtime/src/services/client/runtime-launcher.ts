@@ -46,6 +46,7 @@ import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { StartedRuntime } from "../../models/started-runtime.js";
 import { StartActivity } from "../../models/start-activity.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
+import { DataFolder } from "../data-directory/data-folder.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
@@ -134,6 +135,7 @@ export class RuntimeLauncher {
   }
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
+    DataFolder.close(this.settings.dataDirectory.root, this.settings.platform, options.start);
     const waiting: string[] = [];
     let isTaken = false;
     const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);

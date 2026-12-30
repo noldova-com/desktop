@@ -2433,6 +2433,14 @@ export class Resources {
     return `The check of the daily backup ${file} ended without a result: ${reason}\n`;
   }
 
+  public static explainDataFolderRights(folder: string, rights: number): string | null {
+    return rights === Resources.privateFolderMode ? null : Resources.formatDataFolderNotClosed(folder, `its rights stayed ${rights.toString(8)}`);
+  }
+
+  public static formatDataFolderNotClosed(folder: string, reason: string): string {
+    return `The data folder ${folder} could not be made private to its user: ${reason}`;
+  }
+
   public static formatMovedFolderName(root: string, timestamp: string): string {
     return `${root}${Resources.movedFolderInfix}${timestamp}`;
   }

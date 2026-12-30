@@ -8,7 +8,7 @@
 
 import { type EventEmitter, once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
 
@@ -18,6 +18,7 @@ import { FailureCode, QualifiedName, Request, ShellMethods, WindowStateKey, Wind
 import { OwnershipLock, RuntimeBuild, ShellDatabase } from "@noldova/desktop.runtime";
 
 import { DataDirectoryInspector } from "../../../src/services/data-directory/data-directory-inspector.js";
+import { DataFolder } from "../../../src/services/data-directory/data-folder.js";
 import { DailyBackups } from "../../../src/services/database/daily-backups.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
@@ -96,6 +97,38 @@ export class MoveAsideMethodTests {
       const moved = (await readdir(fixture.root)).filter(t => t.startsWith("data-before-shell-"));
       Assert.areEqual(1, moved.length);
       Assert.areEqual("noldova-desktop.db", (await readdir(path.join(fixture.root, String(moved[0])))).join(","));
+    });
+  }
+
+  @TestMethod
+  public movesTheDataAndLogsItWhenTheNewFolderCannotBeMadePrivate(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const root = await MoveAsideMethodTests.writeOldDataAsync(fixture);
+      const host = await fixture.startAsync();
+      const closed: string[] = [];
+      const closing = mock.method(DataFolder, "closeAsync", (folder: string) => {
+        closed.push(folder);
+        return Promise.resolve("The new folder stays open.");
+      });
+      try {
+        const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+        connection.sendMessages(new Request("main:1", ShellMethods.moveAside, null));
+        const answer = await connection.readResponseAsync();
+
+        Assert.isFalse(answer.hasFailed, JSON.stringify(answer.failure?.toJson()));
+      }
+      finally {
+        closing.mock.restore();
+      }
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      const moved = (await readdir(fixture.root)).filter(t => t.startsWith("data-before-shell-"));
+      Assert.areEqual(1, moved.length);
+      Assert.areEqual("noldova-desktop.db", (await readdir(path.join(fixture.root, String(moved[0])))).join(","));
+      Assert.isFalse(existsSync(path.join(root, "noldova-desktop.db")));
+      Assert.areEqual(path.join(fixture.root, String(moved[0])), closed.join());
+      Assert.areEqual(2, (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("The new folder stays open.").length);
     });
   }
 

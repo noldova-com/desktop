@@ -291,6 +291,7 @@ export { RuntimeLauncher } from "../services/client/runtime-launcher.js";
 export { SystemCommand } from "../services/commands/system-command.js";
 export { DataDirectory } from "../services/data-directory/data-directory.js";
 export { DataDirectoryInspector } from "../services/data-directory/data-directory-inspector.js";
+export { DataFolder } from "../services/data-directory/data-folder.js";
 export { DataDirectoryLocator } from "../services/data-directory/data-directory-locator.js";
 export { BackupGuard } from "../services/database/backup-guard.js";
 export { DatabaseBackup } from "../services/database/database-backup.js";

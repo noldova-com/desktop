@@ -1996,6 +1996,24 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async closesTheDataFolderBeforeItSetsTheProfileAndTakesTheInstanceLock(isFirst: boolean): Promise<void> {
+    const electron = new FakeElectron(isFirst);
+    const process = new FakeMainProcessEnvironment("linux", ["/opt/noldova-desktop/noldova-desktop", "--data-dir=data"]);
+    process.closeFolder = (folder, platform) => {
+      electron.app.calls.push(`close ${folder} ${platform}`);
+      return true;
+    };
+
+    await MainProcessStartFixture.startAsync(electron, process);
+
+    const root = join(process.workingDirectory, "data");
+    const calls = electron.app.calls.filter(t => /^(?:close|setPath userData|requestSingleInstanceLock)/u.test(t));
+    Assert.areEqual(JSON.stringify([`close ${root} linux`, `setPath userData ${new DataDirectory(root).profileFolder}`, "requestSingleInstanceLock"]), JSON.stringify(calls.slice(0, 3)));
+  }
+
+  @TestMethod
   public async usesTheDataDirectoryAndProfileItIsGiven(): Promise<void> {
     const electron = new FakeElectron();
     const files = new FakeDeviceFiles();
