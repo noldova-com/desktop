@@ -86,7 +86,7 @@ export class HungRuntimeEnderTests {
   public async endsARuntimeThatHoldsTheDirectoryButNeverAnswersWithTheProcessesItStartedAtTheLimitAndStartsAnother(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
-    await using hung = await HungRuntimeFixture.startAsync(directory.root);
+    await using hung = await HungRuntimeFixture.startAsync(directory.root, true);
     const starter = new ScriptedStarterFixture("console.error('It started after the end.'); process.exitCode = 1;");
     const logs: string[] = [];
 

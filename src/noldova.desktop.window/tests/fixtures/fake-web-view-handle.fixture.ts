@@ -8,7 +8,7 @@
 
 import type { Type } from "@angular/core";
 
-import type { WebViewEvent, WebViewPane } from "@noldova/desktop.protocol";
+import type { WebViewEvent, WebViewPane, WebViewToolsDock } from "@noldova/desktop.protocol";
 import { Fake } from "@noldova/desktop.protocol/testing";
 
 import type { WebViewDismissal } from "../../src/app/enums/web-view-dismissal";
@@ -82,6 +82,10 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
 
   public get hasDeveloperTools(): boolean {
     return this.propertyOf("hasDeveloperTools", this.answers.hasDeveloperTools);
+  }
+
+  public get developerToolsDock(): WebViewToolsDock | null {
+    return this.propertyOf("developerToolsDock", this.answers.developerToolsDock);
   }
 
   public openLayerAsync<T>(load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>> {

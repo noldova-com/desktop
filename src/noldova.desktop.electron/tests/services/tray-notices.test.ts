@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { KeyChord, Response } from "@noldova/desktop.protocol";
 
 import { AppIcons } from "../../src/services/app-icons.js";
@@ -107,6 +107,23 @@ export class TrayNoticesTests {
     }
 
     Assert.areEqual("1,1,1,1,1,2", shown.join(","));
+  }
+
+  @TestMethod
+  @TestData("win32", "icon-dark.ico")
+  @TestData("linux", "icon-dark-512.png")
+  @TestData("darwin", null)
+  public async handsItsNoticesTheAppsIconExceptOnMacosWhichShowsItByItself(platform: string, icon: string | null): Promise<void> {
+    const host = new FakeNotificationHost();
+    const icons = new AppIcons(resolve("icons"), platform, new FakeElectron().theme, new Set());
+    const notices = new TrayNotices(host, platform, icons, () => undefined, () => undefined, () => 0);
+
+    const hint = notices.showCloseHintAsync();
+    notices.showStopKeyNotice(KeyChord.parse("F12"));
+    await hint;
+
+    const expected = Object.isNull(icon) ? [] : [["icon", join(resolve("icons"), icon)]];
+    Assert.areEqual(JSON.stringify([expected, expected]), JSON.stringify(host.created.map(t => Object.entries(t.options).filter(([name]) => name === "icon"))));
   }
 
   @TestMethod

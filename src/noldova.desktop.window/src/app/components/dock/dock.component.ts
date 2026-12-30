@@ -71,16 +71,19 @@ export class DockComponent {
   protected readonly separatorOrientation: Signal<string> = computed(() => this.isVertical() ? Resources.horizontalOrientation : Resources.verticalOrientation);
   protected readonly sash: Signal<Bounds> = computed(() => {
     const bounds = this.bounds();
-    const gap = this.layout.geometry().metrics.gap;
+    const { gap, dockGap } = this.layout.geometry().metrics;
+    const lead = dockGap === 0 ? gap * Resources.sashPageShare : gap;
     switch (this.side()) {
       case DockSide.Left:
-        return new Bounds(bounds.right, bounds.y, gap, bounds.height);
+        return new Bounds(bounds.right + lead - gap, bounds.y, gap, bounds.height);
       case DockSide.Right:
-        return new Bounds(bounds.x - gap, bounds.y, gap, bounds.height);
+        return new Bounds(bounds.x - lead, bounds.y, gap, bounds.height);
       default:
-        return new Bounds(bounds.x, bounds.y - gap, bounds.width, gap);
+        return new Bounds(bounds.x, bounds.y - lead, bounds.width, gap);
     }
   });
+  protected readonly isOverEdge: boolean = this.documentTabs.isBrowserStyle;
+  protected readonly hasSash: Signal<boolean> = computed(() => !this.isCollapsed() && !(this.isOverEdge && this.layout.layout().maximizedSide === this.side()));
 
   public readonly side = input.required<DockSide>();
 
@@ -109,9 +112,13 @@ export class DockComponent {
     return Resources.formatEdges(this.documentTabs.edgesOf(strip).filter(t => t !== PanelEdge.Top || !this.isTopTaken(strip)));
   }
 
+  protected innerEdgesOf(strip: Bounds): string | null {
+    return Resources.formatEdges(this.documentTabs.stripEdgesOf(strip));
+  }
+
   protected cornerOf(strip: Bounds): Bounds {
-    const { gap } = this.layout.geometry().metrics;
-    return new Bounds(this.side() === DockSide.Right ? strip.x - gap : strip.x, strip.y, strip.width + gap, 0);
+    const { dockGap } = this.layout.geometry().metrics;
+    return new Bounds(this.side() === DockSide.Right ? strip.x - dockGap : strip.x, strip.y, strip.width + dockGap, 0);
   }
 
   protected encode(target: TabDropTarget): string {

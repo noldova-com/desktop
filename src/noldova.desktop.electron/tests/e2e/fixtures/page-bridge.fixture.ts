@@ -40,7 +40,7 @@ export interface IPageBridge {
   openWebView(moduleId: string, pane: unknown, profileKey: string, name?: string | null, downloads?: unknown, history?: unknown): Promise<unknown>;
   onWebViewEvent(listener: (event: unknown) => void): () => void;
   actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean>;
-  openDeveloperTools(moduleId: string, view: string): Promise<boolean>;
+  openDeveloperTools(moduleId: string, view: string, dock?: string): Promise<boolean>;
   closeDeveloperTools(moduleId: string, view: string): Promise<boolean>;
   answerWebViewSecurityKey(moduleId: string, view: string, id: string, account: string | null): Promise<boolean>;
   zoomWebView(moduleId: string, view: string, change: unknown): Promise<unknown>;

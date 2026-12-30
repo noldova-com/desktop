@@ -588,6 +588,31 @@ export declare enum WebViewPermissionAnswer {
 }
 
 /**
+ * Where the developer tools of a web view stand.
+ */
+export declare enum WebViewToolsDock {
+  /**
+   * Below the page, in the view.
+   */
+  Bottom = "Bottom",
+
+  /**
+   * Beside the page on its left, in the view.
+   */
+  Left = "Left",
+
+  /**
+   * Beside the page on its right, in the view.
+   */
+  Right = "Right",
+
+  /**
+   * In a window of their own.
+   */
+  Window = "Window"
+}
+
+/**
  * What a web view answers when its module asks it to sleep: that it sleeps, or the first reason found to stay awake.
  */
 export declare enum WebViewSleepAnswer {
@@ -1108,8 +1133,8 @@ export declare enum WebViewEventKind {
   ContextMenu = "ContextMenu",
 
   /**
-   * The view's developer tools opened or closed, also when the person closed their window; its details are `isOpen`.
-   * Only the window part gets it.
+   * The view's developer tools opened or closed, also when the person closed their window; its details are `isOpen`
+   * and, while they are open, `dock`, a `WebViewToolsDock`, and `share`, the part of the view they take when docked. It comes again when they move to another place. Only the window part gets it.
    */
   DeveloperTools = "DeveloperTools",
 

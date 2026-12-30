@@ -333,7 +333,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The drag region is 2rem there, and it stays however narrow the last group is; a group with room for less than 5rem shows only the list of its tabs, which takes the focus of the tabs it stands for, and a new tab still opens with its key; the menus fold into their button before they would leave a first group less than 10rem.
   An update, the bell and the modules that didn't start stay whole before the window's controls: where a narrow last page has no room for them, its list of tabs moves toward the page before it until they are gone.
   A group lower down keeps its tab row in its own panel, drawn the same way: equal tabs up to 16rem, the new-tab button right after the last one, and the first tab's icon in line with the first button of a toolbar below it.
-  Such an app's window has no margin around its pages, docks and dock icons: what stands at the window's left, right or bottom edge touches it, with no border and no rounded corner there, with one page as with several, and the gap stays only between them.
+  Such an app's window has no margin around its pages, docks and dock icons: what stands at the window's left, right or bottom edge touches it, with no border and no rounded corner there, with one page as with several, and the gap stays only between two pages.
+  A dock, open or folded, stands right beside the pages there, with no gap and no line between them: its background, the shell's, and the pages' own keep them apart.
+  Under forced colors, where both have the system's one background, the dock keeps its line.
+  Its sash lies over that edge, as wide as the gap between two pages, three quarters of it on the dock, so its dots stand on the dock's color and never over a page, and shows them only while the pointer rests on it, while it is dragged or while it has the keyboard focus, and always under forced colors; a maximized dock has none.
   With no status bar the pages end at the window's bottom edge, without the margin that stands in for the bar elsewhere.
 - In such an app the person may move the tabs into a panel, with the shared setting `desktop.tabsSide`, Tabs in Settings, Appearance, Layout: `Top`, the default, keeps them in the window row, and `Panel` shows them in the view Tabs, `desktop.tabs`, at the left until the person moves it to another dock; it never stands among the pages.
   Every other app has neither the setting nor the view, and a window whose tabs stay on top looks as before.
@@ -813,7 +816,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Menus above a native view
 
 A native view that stands over a part of the window, such as docked developer tools, lies above everything the page draws.
-While one does, menus and lists show in a layer of their own above it, with the same look and at the same place.
+While one does, menus, lists, dialogs, popovers and tooltips show in a layer of their own above it, with the same look and at the same place.
 A web view needs no layer: it is a part of the page.
 
 - The main process tells the page which parts of the window such views cover, and the page opens the layer the first time one does.
@@ -824,10 +827,24 @@ A web view needs no layer: it is a part of the page.
   The main process lets the page open only this layer, and only once; it gets no preload and no Node.js, never navigates and opens nothing.
 - The page copies its style sheets, attributes and loaded fonts there, and keeps them the same as they change.
   Until the layer has them, and when it can't be opened, which is logged, a menu opens in the page as anywhere else.
+- Notifications on screen move into the layer too while any part is covered, and back into the page after it.
+  So do the guides and the label of a dragged tab, until it's dropped.
+- Links, the app's shortcuts and the menu for selected text work in the layer as in the page.
 - While something that takes the keyboard is open in it, such as a menu, the layer is as large as the window, so a menu stays still wherever its submenu opens.
   A press beside the menu only closes it, and doesn't reach what lies below.
 - While only lists under a field are open, the layer is as large as they are, with room for the shadow, so the rest of the window stays usable.
   It is hidden while nothing is open.
+- A press in the layer that meets nothing there, such as one on a tooltip or in a list's shadow, goes on once to what lies under it, at the same point, with the same button and held keys: the page, a web page in it or the native view.
+  One for a web page reaches the window's page at the `<webview>` element, which sends it on into the web page.
+  The whole press goes on, the button's going down, its moves and its coming up, so a drag and a double click that start there work too.
+  The layer stays above, empty, until the button is up, even when the press closed what it showed: macOS tells a hidden view nothing of a button it still holds.
+  There it also stays for the system's double-click time after the press, or until the pointer leaves it, since macOS tells the second press of a double click only to the view that got the first.
+  Only a press the main process heard in the layer goes on, so nothing a page or a module makes there counts.
+  For each one, the main process asks the layer's document itself, in a world of its own that no page or module reaches, whether the press met nothing and which keys were held; a press that something in the layer kept to itself counts as one that met it.
+  The main process then takes what changes in the keys later from the key events it hears.
+  It looks up what lies under the press as the button goes down and again as it sends the press on, and gives it the keyboard as a press there does; when another view stands there by then, when a menu took the keyboard, or when no answer came within 5 seconds, the press ends in the layer.
+  So does one it can't tell from another at the same point, with the same button and click count, that has no answer yet.
+  A press while a menu or a dialog has the keyboard is never sent on.
 - A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
   In a window behind another, either waits until the window is used again, so a menu never brings the window forward.
   While a list under a field is open, the person goes on typing in the page, and a press in the list gives the keyboard back as the button is let go.

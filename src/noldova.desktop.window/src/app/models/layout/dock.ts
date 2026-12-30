@@ -67,8 +67,8 @@ export class Dock {
     if (Object.isNull(this.root))
       return 0;
     if (this.isCollapsed)
-      return metrics.strip + metrics.gap;
-    return Math.max(this.preferredSize(metrics, length), this.minimumSize(metrics)) + metrics.gap;
+      return metrics.strip + metrics.dockGap;
+    return Math.max(this.preferredSize(metrics, length), this.minimumSize(metrics)) + metrics.dockGap;
   }
 
   public holds(groupId: number): boolean {

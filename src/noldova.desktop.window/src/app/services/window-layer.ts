@@ -20,18 +20,22 @@ export class WindowLayer {
   private readonly bridge: PreloadBridgeService;
   private readonly name: string;
   private readonly opened: (layer: Document) => void;
+  private readonly passed: (button: number, point: DOMPointReadOnly) => void;
   private readonly holds: Set<WindowLayerHold> = new Set<WindowLayerHold>();
   private readonly resized: () => void = () => this.place();
   private content: LayerDocument | null = null;
   private hasOpened: boolean = false;
   private isTelling: boolean = false;
+  private closesMenu: boolean = false;
+  private origin: DOMRectReadOnly = new DOMRectReadOnly();
   private told: string | null = null;
 
-  public constructor(page: Document, bridge: PreloadBridgeService, name: string, opened: (layer: Document) => void) {
+  public constructor(page: Document, bridge: PreloadBridgeService, name: string, opened: (layer: Document) => void, passed: (button: number, point: DOMPointReadOnly) => void) {
     this.page = page;
     this.bridge = bridge;
     this.name = name;
     this.opened = opened;
+    this.passed = passed;
   }
 
   public open(): void {
@@ -43,18 +47,24 @@ export class WindowLayer {
       this.bridge.logError(null, Resources.formatLayerNotOpened(this.name));
       return;
     }
-    this.content = new LayerDocument(this.page, opened.document);
+    const content = new LayerDocument(this.page, opened.document);
+    this.content = content;
     this.opened(opened.document);
+    opened.document.addEventListener(Resources.pointerDownEvent, () => {
+      this.closesMenu = this.hasKeyboard;
+      this.origin = content.root.getBoundingClientRect();
+    }, true);
+    opened.document.addEventListener(Resources.mouseDownEvent, t => this.notePress(t, opened.document), true);
     window.addEventListener(Resources.resizeEvent, this.resized);
-    void this.content.loadAsync();
+    void content.loadAsync();
   }
 
-  public show(place: DOMRectReadOnly, takesFocus: boolean): IOverlayLayerHold | null {
+  public show(place: DOMRectReadOnly, takesFocus: boolean, from: DOMRectReadOnly | null): IOverlayLayerHold | null {
     const content = this.content;
     if (content?.isReady !== true)
       return null;
     content.update();
-    const hold = new WindowLayerHold(content.root, place, takesFocus, () => this.place(), t => {
+    const hold = new WindowLayerHold(content.root, place, takesFocus, from, () => this.place(), t => {
       this.holds.delete(t);
       this.place();
     });
@@ -66,6 +76,14 @@ export class WindowLayer {
   public close(): void {
     window.removeEventListener(Resources.resizeEvent, this.resized);
     this.content?.close();
+  }
+
+  private notePress(event: MouseEvent, layer: Document): void {
+    if (!event.isTrusted || event.button > Resources.secondaryButton)
+      return;
+    const isPassed = !this.closesMenu && (event.target === layer.documentElement || event.target === layer.body || event.target === this.content?.root);
+    if (isPassed)
+      this.passed(event.button, new DOMPointReadOnly(event.clientX - this.origin.left, event.clientY - this.origin.top));
   }
 
   private place(): void {
@@ -103,11 +121,11 @@ export class WindowLayer {
   private get bounds(): DOMRectReadOnly {
     if (this.hasKeyboard)
       return new DOMRectReadOnly(0, 0, window.innerWidth, window.innerHeight);
-    const places = [...this.holds].map(t => t.place);
-    const left = Math.max(0, Math.floor(Math.min(...places.map(t => t.left))) - Resources.layerShadowRoom);
-    const top = Math.max(0, Math.floor(Math.min(...places.map(t => t.top))) - Resources.layerShadowRoom);
-    const right = Math.min(window.innerWidth, Math.ceil(Math.max(...places.map(t => t.right))) + Resources.layerShadowRoom);
-    const bottom = Math.min(window.innerHeight, Math.ceil(Math.max(...places.map(t => t.bottom))) + Resources.layerShadowRoom);
+    const boxes = [...this.holds].map(t => t.boxWith(Resources.layerShadowRoom));
+    const left = Math.max(0, Math.min(...boxes.map(t => t.left)));
+    const top = Math.max(0, Math.min(...boxes.map(t => t.top)));
+    const right = Math.min(window.innerWidth, Math.max(...boxes.map(t => t.right)));
+    const bottom = Math.min(window.innerHeight, Math.max(...boxes.map(t => t.bottom)));
     return new DOMRectReadOnly(left, top, right - left, bottom - top);
   }
 }

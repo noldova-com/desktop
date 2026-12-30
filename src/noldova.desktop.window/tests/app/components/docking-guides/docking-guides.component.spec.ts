@@ -18,6 +18,7 @@ import { Layout } from "../../../../src/app/models/layout/layout";
 import type { Tab } from "../../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../../src/app/models/layout/tab-drop-target";
 import type { LayoutService } from "../../../../src/app/services/layout.service";
+import { OverlayLayerService } from "../../../../src/app/services/overlay-layer.service";
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
@@ -40,8 +41,10 @@ class DockingGuidesHostComponent {
 }
 
 describe("DockingGuidesComponent", () => {
+  let bridge: PreloadBridgeFixture;
+
   beforeEach(() => {
-    PreloadBridgeFixture.install();
+    bridge = PreloadBridgeFixture.install();
   });
 
   afterEach(() => {
@@ -123,6 +126,59 @@ describe("DockingGuidesComponent", () => {
     expect(label?.textContent).toContain("Moving files.tree");
     expect(label?.style.left).toBe("300px");
     expect(label?.style.top).toBe("200px");
+  });
+
+  it("stands in the layer above a native view while a tab is dragged, stays there for a drag that begins before a render, takes the drop on a guide there, and comes back to its place", () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const page = frame.contentDocument;
+    const guides = find("nol-docking-guides");
+    if (page === null || guides === null)
+      throw new Error("The frame or the guides are missing.");
+    const [home, next] = [guides.parentElement, guides.nextSibling];
+    const close = vi.fn();
+    const show = vi.spyOn(TestBed.inject(OverlayLayerService), "show").mockReturnValue({ root: page.body, move: vi.fn(), close });
+    vi.spyOn(window, "open").mockReturnValue(null);
+    bridge.cover({ x: 0, y: 0, width: 100, height: 100 });
+    fixture.detectChanges();
+    const before = show.mock.calls.length;
+    const box = guides.getBoundingClientRect();
+    let inLayer: Element | null = null;
+    vi.spyOn(page, "elementFromPoint").mockImplementation(() => inLayer);
+
+    start(LayoutFixture.files);
+    moveOver(".group[data-drop-group=\"0\"]");
+    const shown = [guides.ownerDocument === page, guides.style.inset, guides.style.width, guides.style.height];
+    start(LayoutFixture.files);
+    moveOver(".group[data-drop-group=\"0\"]");
+    const isHeld = guides.ownerDocument === page;
+    const chosen = guides.querySelector(".nol-docking-side[data-drop-side=\"Right\"]");
+    inLayer = chosen;
+    moveOver(".group[data-drop-group=\"0\"]");
+    const isChosen = chosen?.classList.contains("nol-docking-guide-chosen");
+    inLayer = page.body;
+    moveOver(".group[data-drop-group=\"0\"]");
+    const isStillChosen = chosen?.classList.contains("nol-docking-guide-chosen");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    fixture.detectChanges();
+    frame.remove();
+
+    expect([before, show.mock.calls.length, show.mock.calls[0]?.[1]]).toEqual([0, 1, false]);
+    expect(isHeld).toBe(true);
+    expect(shown).toEqual([true, `${box.top}px auto auto ${box.left}px`, `${box.width}px`, `${box.height}px`]);
+    expect([isChosen, isStillChosen]).toEqual([true, false]);
+    expect([guides.parentElement, guides.nextSibling, guides.getAttribute("style") ?? "", close.mock.calls.length]).toEqual([home, next, "", 1]);
+  });
+
+  it("stays in the page while the layer isn't ready", () => {
+    vi.spyOn(TestBed.inject(OverlayLayerService), "show").mockReturnValue(null);
+    vi.spyOn(window, "open").mockReturnValue(null);
+    bridge.cover({ x: 0, y: 0, width: 100, height: 100 });
+
+    start(LayoutFixture.files);
+    moveOver(".group[data-drop-group=\"0\"]");
+
+    expect(find("nol-docking-guides .nol-drag-label")).not.toBeNull();
   });
 
   it("chooses the guide under the pointer and previews where the tab lands", () => {

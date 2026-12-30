@@ -106,7 +106,10 @@ export interface IPreloadBridge {
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean>;
   leaveWebViewMenu(moduleId: string, view: string, number: number): Promise<boolean>;
-  openDeveloperTools(moduleId: string, view: string): Promise<boolean>;
+  openDeveloperTools(moduleId: string, view: string, dock?: string): Promise<boolean>;
+  placeDeveloperTools(moduleId: string, view: string, place: unknown, isAway: boolean): Promise<boolean>;
+  captureDeveloperTools(moduleId: string, view: string): Promise<unknown>;
+  keepDeveloperToolsShare(dock: string, share: number): void;
   closeDeveloperTools(moduleId: string, view: string): Promise<boolean>;
   pasteIntoWebView(moduleId: string, view: string): Promise<boolean>;
   setDeveloperToolsLook(look: JsonObject): void;

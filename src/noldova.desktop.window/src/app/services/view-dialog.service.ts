@@ -10,7 +10,7 @@ import type { DialogRef } from "@angular/cdk/dialog";
 import { Injectable, type Signal, type WritableSignal, effect, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { DialogService } from "@noldova/ui.components.angular";
+import { DialogService, OverlayLayerUse } from "@noldova/ui.components.angular";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { QualifiedName } from "@noldova/desktop.protocol";
 
@@ -74,7 +74,7 @@ export class ViewDialogService {
     this.shownValue.set(tab);
     this.liveViews.prepareLeave(tab);
     this.layout.hide(tab);
-    const dialog = this.dialogs.open(ViewDialogComponent);
+    const dialog = this.dialogs.open(ViewDialogComponent, undefined, undefined, OverlayLayerUse.Never);
     this.dialog = dialog;
     return new Promise(resolve => dialog.closed.subscribe(() => {
       this.dialog = null;

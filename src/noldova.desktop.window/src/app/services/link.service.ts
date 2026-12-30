@@ -19,6 +19,8 @@ import { LinkNotOpenedException } from "../exceptions/link-not-opened.exception.
 import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
 import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
+import { WindowDocumentsService } from "./window-documents.service.js";
+import { DomType } from "../models/dom-type.js";
 import { ProductName } from "../models/product-name.js";
 import { Resources } from "../../resources.js";
 
@@ -26,6 +28,7 @@ import { Resources } from "../../resources.js";
 export class LinkService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly document: Document = inject(DOCUMENT);
+  private readonly documents: WindowDocumentsService = inject(WindowDocumentsService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly browserState: WritableSignal<{ readonly browser: IInAppBrowser; readonly log: (message: string) => void } | null> = signal(null);
   private readonly menuState: WritableSignal<LinkMenuEvent | null> = signal(null);
@@ -41,16 +44,11 @@ export class LinkService {
   }
 
   public listen(): () => void {
-    const open = (event: MouseEvent): void => this.openClicked(event);
-    const showMenu = (event: MouseEvent): void => this.showClickedMenu(event);
-    this.document.addEventListener(Resources.clickEvent, open);
-    this.document.addEventListener(Resources.auxClickEvent, open);
-    this.document.addEventListener(Resources.contextMenuEvent, showMenu);
-    return () => {
-      this.document.removeEventListener(Resources.clickEvent, open);
-      this.document.removeEventListener(Resources.auxClickEvent, open);
-      this.document.removeEventListener(Resources.contextMenuEvent, showMenu);
-    };
+    return this.documents.follow((document, signal) => {
+      document.addEventListener(Resources.clickEvent, event => this.openClicked(event), { signal });
+      document.addEventListener(Resources.auxClickEvent, event => this.openClicked(event), { signal });
+      document.addEventListener(Resources.contextMenuEvent, event => this.showClickedMenu(event), { signal });
+    });
   }
 
   public register(browser: IInAppBrowser, log: (message: string) => void): () => void {
@@ -111,10 +109,10 @@ export class LinkService {
 
   private linkOf(event: MouseEvent): HTMLAnchorElement | null {
     const isOtherButton = event.type !== Resources.contextMenuEvent && event.button > Resources.middleButton;
-    if (event.defaultPrevented || isOtherButton || !(event.target instanceof Element))
+    if (event.defaultPrevented || isOtherButton || !DomType.is(event.target, Element))
       return null;
     const link = event.target.closest(Resources.linkSelector);
-    return link instanceof HTMLAnchorElement && LinkService.withoutFragment(link.href) !== LinkService.withoutFragment(this.document.URL) ? link : null;
+    return DomType.is(link, HTMLAnchorElement) && LinkService.withoutFragment(link.href) !== LinkService.withoutFragment(this.document.URL) ? link : null;
   }
 
   private static withoutFragment(url: string): string {

@@ -17,6 +17,7 @@ import { InAppBrowserTakenException } from "../../../src/app/exceptions/in-app-b
 import { LinkNotOpenedException } from "../../../src/app/exceptions/link-not-opened.exception";
 import type { IInAppBrowser } from "../../../src/app/interfaces/i-in-app-browser";
 import { LinkService } from "../../../src/app/services/link.service";
+import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
@@ -91,6 +92,29 @@ describe("LinkService", () => {
     expect(bridge.links).toEqual(["https://example.com/docs", "mailto:support@example.com"]);
     expect(errors).toEqual([]);
     stop();
+  });
+
+  it("opens a link clicked in the layer above the page, and shows its menu", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const layer = frame.contentDocument;
+    const link = layer?.createElement("a");
+    if (layer === null || link === undefined)
+      throw new Error("The frame has no document.");
+    link.href = "https://example.com/layer";
+    layer.body.append(link);
+    const links = TestBed.inject(LinkService);
+    const stop = links.listen();
+    TestBed.inject(WindowDocumentsService).add(layer);
+
+    const events = ["click", "contextmenu"].map(t => new MouseEvent(t, { bubbles: true, cancelable: true }));
+    events.forEach(t => link.dispatchEvent(t));
+    await Promise.resolve();
+    stop();
+    frame.remove();
+
+    expect(events.map(t => t.defaultPrevented)).toEqual([true, true]);
+    expect([bridge.links, links.menu()?.url]).toEqual([["https://example.com/layer"], "https://example.com/layer"]);
   });
 
   it("leaves a click a window part already handled, and stops listening once stopped", () => {

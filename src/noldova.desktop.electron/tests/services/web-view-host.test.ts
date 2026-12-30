@@ -29,7 +29,7 @@ import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { ShellOpener } from "../../src/services/shell-opener.js";
 import { SiteGate } from "../../src/services/site-gate.js";
 import { WebViewDownloadMark } from "../../src/services/web-view-download-mark.js";
-import { LocalWindowStateStore } from "../../src/services/local-window-state-store.js";
+import { DeveloperToolsPlaceStore } from "../../src/services/developer-tools-place-store.js";
 import { WebViewDownloadRegistry } from "../../src/services/web-view-download-registry.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
@@ -40,6 +40,7 @@ import { Condition } from "../fixtures/condition.fixture.js";
 import { CookiesFileFixture } from "../fixtures/cookies-file.fixture.js";
 import { DeveloperToolsLookFixture } from "../fixtures/developer-tools-look.fixture.js";
 import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
+import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
@@ -99,7 +100,7 @@ class SessionHostHarness implements AsyncDisposable {
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined, () => Promise.resolve([]), new SiteGate(),
       new WebViewProfiles(() => folder, new ProtectedStorage(this.storage, "linux"), "linux", t => this.logs.push(t)), t => this.temporaryNotes.push(t),
-      new LocalWindowStateStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule, findCommand, t => this.focuses.push(t));
+      new DeveloperToolsPlaceStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule, findCommand, t => this.focuses.push(t));
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
@@ -3418,9 +3419,13 @@ export class WebViewHostTests {
     electron.ipcMain.send("desktop:webViewPress", trusted, "notes", "1", press);
     electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", press);
     electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseUp", button: 2, modifiers: [] });
+    electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseMove", x: -4, globalX: 100, globalY: 200 });
+    electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseUp", y: -4 });
+    electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, globalX: 100, globalY: 200 });
+    electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, globalX: 100 });
 
-    Assert.areEqual("mouseDown 12.5,30 left 2 control|mouseUp 12.5,30 right 2 ", WebViewHostTests.view(electron, 0).contents.mouseEvents
-      .map(t => `${t.type} ${t.x},${t.y} ${t.button} ${t.clickCount} ${t.modifiers.join("+")}`).join("|"));
+    Assert.areEqual("mouseDown 12.5,30 left 2 control|mouseUp 12.5,30 right 2 |mouseUp 12.5,-4 left 2 control|mouseDown 12.5,30 left 2 control 100,200", WebViewHostTests.view(electron, 0).contents.mouseEvents
+      .map(t => `${t.type} ${t.x},${t.y} ${t.button} ${t.clickCount} ${t.modifiers.join("+")}${Object.isUndefined(t.globalX) ? String.empty : ` ${t.globalX},${t.globalY}`}`).join("|"));
   }
 
   @TestMethod
@@ -5968,8 +5973,8 @@ export class WebViewHostTests {
     Assert.isTrue(start(popUp.contents.debugger.methods()).length > 0);
   }
 
-  private static createToolsPlace(): LocalWindowStateStore {
-    return new LocalWindowStateStore(new FakeDeviceFileStore(), () => undefined);
+  private static createToolsPlace(): DeveloperToolsPlaceStore {
+    return new DeveloperToolsPlaceStore(new FakeDeviceFileStore(), () => undefined);
   }
 
   private static createProfiles(): WebViewProfiles {
@@ -6080,10 +6085,94 @@ export class WebViewHostTests {
 
     Assert.areEqual("false false,false,false,false,false true true true", `${unattached} ${refused.join(",")} ${isShown} ${isClosed} ${isClosedAgain}`);
     Assert.areEqual("1 show,show,close Developer tools - Plans", `${electron.webViews.toolsWindows.length} ${tools?.calls.join(",")} ${tools?.title}`);
-    Assert.areEqual(JSON.stringify([[opened, { isOpen: true }], [opened, { isOpen: false }]]),
+    Assert.areEqual(JSON.stringify([[opened, { isOpen: true, dock: "Bottom", share: 0.4 }], [opened, { isOpen: false }]]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "DeveloperTools").map(t => [t["view"], t["details"]])));
     Assert.areEqual("https://example.com/next", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => t["address"]).join(","));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "DeveloperTools"));
+  }
+
+  @TestMethod
+  public async placesAndPicturesOnlyTheToolsOfTheModulesOwnViewAndOpensThemWhereAndAsLargeAsThePersonLeftThem(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const ask = (channel: string, ...values: readonly unknown[]): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke(channel, event, ...values));
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents.id);
+    const place = { x: 10, y: 20, width: 300, height: 200, hasKeyboard: true };
+
+    const early = [await ask("desktop:developerToolsPlace", "browser", opened, place, false), await ask("desktop:developerToolsPicture", "browser", opened)];
+    await ask("desktop:developerToolsOpen", "browser", opened, "Right");
+    const refused = [await ask("desktop:developerToolsPlace", "notes", opened, place, false), await ask("desktop:developerToolsPlace", "browser", "9", place, false),
+      await ask("desktop:developerToolsPlace", "browser", opened, "place", false), await ask("desktop:developerToolsPicture", "notes", opened), await ask("desktop:developerToolsPicture", "browser", "9")];
+    const placed = [await ask("desktop:developerToolsPlace", "browser", opened, place, true), await ask("desktop:developerToolsPlace", "browser", opened, null, false)];
+    const picture = await ask("desktop:developerToolsPicture", "browser", opened);
+    for (const [dock, share] of [["Right", 0.6], ["Top", 0.2], ["Right", "0.3"], ["Right", Number.NaN]])
+      electron.ipcMain.send("desktop:developerToolsShare", event, dock, share);
+    await ask("desktop:developerToolsClose", "browser", opened);
+    await ask("desktop:developerToolsOpen", "browser", opened, "Top");
+    await setImmediate();
+
+    Assert.areEqual("[false,null]", JSON.stringify(early));
+    Assert.areEqual("[false,false,false,null,null]", JSON.stringify(refused));
+    Assert.areEqual("[true,true]", JSON.stringify(placed));
+    Assert.areEqual("data:image/png;base64,", picture);
+    Assert.areEqual("show,place 10 20 300 200 true true,place  false false,close", electron.webViews.toolsWindows[0]?.calls.join(","));
+    Assert.areEqual(JSON.stringify([{ isOpen: true, dock: "Right", share: 0.4 }, { isOpen: false }, { isOpen: true, dock: "Right", share: 0.6 }]),
+      JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "DeveloperTools").map(t => t["details"])));
+  }
+
+  @TestMethod
+  public async logsAKeptPlaceOfTheDeveloperToolsItCantReadAndOpensThemAtTheBottom(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewHostTests.DECLARATION]]);
+    const files = new FakeDeviceFiles();
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, process, files);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents.id);
+    files.create(String.empty, "window-state-developer-tools.json").readFailure = new Error("The disk is gone.");
+
+    const isShown = await electron.ipcMain.invoke("desktop:developerToolsOpen", MainProcessStartFixture.trustedEvent("linux"), "browser", opened);
+
+    Assert.areEqual("true Bottom", `${isShown} ${electron.webViews.toolsOptions[0]?.dock}`);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The kept place of the developer tools couldn't be read, so they open at the bottom: Error: The disk is gone.").length);
+  }
+
+  @TestMethod
+  public async countsAPressInAViewsDeveloperToolsAsOneBesideWhatItsWindowWaitsToClose(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("linux", window.id);
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents.id);
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened);
+    electron.ipcMain.send("desktop:webViewDismissal", event, "browser", opened, 4);
+
+    electron.webViews.toolsWindows[0]?.pressInside();
+
+    Assert.areEqual(JSON.stringify([{ watch: 4, reason: "Click" }]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:webViewInput")
+      .map(t => WebViewHostTests.json(t[1])).filter(t => t["kind"] === "Dismissed").map(t => t["dismissal"])));
+  }
+
+  @TestMethod
+  public async sendsHeldInputWithTheKeysThePersonHoldsInAViewsDeveloperTools(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    const { contents } = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+    await WebViewHostTests.attachAsync(electron, opened, contents.id);
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", MainProcessStartFixture.trustedEvent("linux", window.id), "browser", opened);
+    contents.onMouseEvent = event => void contents.prevent("before-mouse-event", event);
+    window.webContents.script = () => Promise.resolve([{ id: contents.id, x: 28, y: 20 }]);
+
+    electron.webViews.toolsWindows[0]?.press("Shift", "ShiftLeft", ["shift"]);
+    window.webContents.pressMouse("mouseDown", "left", 5, 5);
+    for (const type of ["mouseDown", "mouseUp"])
+      contents.prevent("before-mouse-event", { type, button: "left", clickCount: 1, x: 12, y: 30, globalX: 40, globalY: 50 });
+    await Condition.waitAsync(() => contents.mouseEvents.length === 2);
+
+    Assert.areEqual("mouseDown shift|mouseUp shift", contents.mouseEvents.map(t => `${t.type} ${t.modifiers.join("+")}`).join("|"));
   }
 
   @TestMethod

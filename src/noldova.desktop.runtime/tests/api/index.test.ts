@@ -56,6 +56,7 @@ export class RuntimeApiTests {
       "DataDirectoryInspection",
       "DataDirectoryInspector",
       "DataDirectoryLocator",
+      "DataFolder",
       "DataDirectoryOwnedException",
       "DatabaseBusyException",
       "DatabaseDamagedException",

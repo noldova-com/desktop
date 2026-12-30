@@ -11,7 +11,7 @@ import type { ConnectedPosition } from "@angular/cdk/overlay";
 
 import "@noldova/context.core";
 import { DockingDirection, type IconName, OverlaySide } from "@noldova/ui.components.angular";
-import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMenuAction } from "@noldova/desktop.protocol";
+import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMenuAction, WebViewToolsDock } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "./app/enums/bottom-dock-span.js";
 import { ClockChoice } from "./app/enums/clock-choice.js";
@@ -39,6 +39,7 @@ export class Resources {
   public static readonly layoutEmptyDocksExpandedVersion: number = 1;
   public static readonly middlePreferredSize: number = 30;
   public static readonly dockReopenMargin: number = 2;
+  public static readonly sashPageShare: number = 0.25;
   public static readonly panelGapLook: string = "panel-card-gap";
   public static readonly panelMarginLook: string = "panel-card-margin";
   public static readonly dockMinimumLook: string = "dock-min-size";
@@ -152,6 +153,9 @@ export class Resources {
   public static readonly menuLayer: string = "desktop-menus";
   public static readonly layerRootElement: "div" = "div";
   public static readonly fixedPosition: string = "fixed";
+  public static readonly absolutePosition: string = "absolute";
+  public static readonly positionProperty: string = "position";
+  public static readonly dragLayerProperties: readonly string[] = ["inset", "width", "height"];
   public static readonly layerShadowRoom: number = 24;
   public static readonly layerPageStyles: ReadonlyMap<string, string> = new Map([["background", "transparent"], ["margin", "0"], ["overflow", "hidden"]]);
   public static readonly importantPriority: string = "important";
@@ -1565,6 +1569,10 @@ export class Resources {
   public static readonly mouseUpEvent: "mouseup" = "mouseup";
   public static readonly pressDownKind: string = "mouseDown";
   public static readonly pressUpKind: string = "mouseUp";
+  public static readonly pressMoveKind: string = "mouseMove";
+  public static readonly mouseMoveEvent: "mousemove" = "mousemove";
+  public static readonly globalXField: string = "globalX";
+  public static readonly globalYField: string = "globalY";
   public static readonly pressButtonField: string = "button";
   public static readonly pressCountField: string = "count";
   public static readonly pressModifiersField: string = "modifiers";
@@ -1578,7 +1586,29 @@ export class Resources {
   public static readonly fullScreenChangeEvent: string = "fullscreenchange";
   public static readonly visibilityChangeEvent: string = "visibilitychange";
   public static readonly webViewCoverStyle: Readonly<Record<string, string>> = { position: "fixed", width: "100%", height: "100%", margin: "0", padding: "0", border: "0" };
-  public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
+  public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0 var(--nol-tools-right, 0) var(--nol-tools-bottom, 0) var(--nol-tools-left, 0)", display: "block", overflow: "hidden" };
+  public static readonly toolsLeftProperty: string = "--nol-tools-left";
+  public static readonly toolsRightProperty: string = "--nol-tools-right";
+  public static readonly toolsBottomProperty: string = "--nol-tools-bottom";
+  public static readonly toolsRoomProperties: readonly (readonly [WebViewToolsDock, string])[] = [
+    [WebViewToolsDock.Bottom, Resources.toolsBottomProperty], [WebViewToolsDock.Left, Resources.toolsLeftProperty], [WebViewToolsDock.Right, Resources.toolsRightProperty]
+  ];
+  public static readonly noLength: string = "0";
+  public static readonly toolsLeastShare: number = 0.1;
+  public static readonly dockField: string = "dock";
+  public static readonly shareField: string = "share";
+  public static readonly visibleVisibility: string = "visible";
+  public static readonly resizeToolsLabel: string = "Resize the developer tools";
+  public static readonly toolsAreaClass: string = "nol-web-view-tools";
+  public static readonly toolsAreaStyle: Readonly<Record<string, string>> = { position: "absolute", display: "flex", background: "var(--nol-panel)" };
+  public static readonly toolsBottomStyle: Readonly<Record<string, string>> = { inset: "auto 0 0 0", width: "auto", "flex-direction": "column" };
+  public static readonly toolsLeftStyle: Readonly<Record<string, string>> = { inset: "0 auto 0 0", height: "auto", "flex-direction": "row-reverse" };
+  public static readonly toolsRightStyle: Readonly<Record<string, string>> = { inset: "0 0 0 auto", height: "auto", "flex-direction": "row" };
+  public static readonly toolsPlaceStyle: Readonly<Record<string, string>> = { position: "relative", flex: "1", "min-width": "0", "min-height": "0", overflow: "hidden" };
+  public static readonly toolsPictureStyle: Readonly<Record<string, string>> = { position: "absolute", "max-width": "none" };
+  public static readonly pageCoverSelector: string = ".cdk-overlay-pane, .cdk-overlay-backdrop, .nol-toast, .nol-drag-label, [popover]:popover-open:not(:has(.cdk-overlay-pane))";
+  public static readonly pageCoverAttributes: readonly string[] = ["class", "style", "popover", "hidden", "open"];
+  public static readonly pageCoverEvents: readonly string[] = ["transitionend", "animationend", "toggle"];
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };
   public static readonly webViewLineFrameStyle: Readonly<Record<string, string>> = { display: "flex", "flex-direction": "column" };
   public static readonly webViewLineGuestStyle: Readonly<Record<string, string>> = { position: "relative", flex: "1 1 0", "min-height": "0" };
@@ -1916,6 +1946,10 @@ export class Resources {
 
   public static formatPane(index: number): string {
     return `Pane ${index}`;
+  }
+
+  public static formatCornerInset(top: number, left: number): string {
+    return `${top}px auto auto ${left}px`;
   }
 
   public static formatPixels(value: number): string {

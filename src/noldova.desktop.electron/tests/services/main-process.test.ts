@@ -1996,6 +1996,24 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async closesTheDataFolderBeforeItSetsTheProfileAndTakesTheInstanceLock(isFirst: boolean): Promise<void> {
+    const electron = new FakeElectron(isFirst);
+    const process = new FakeMainProcessEnvironment("linux", ["/opt/noldova-desktop/noldova-desktop", "--data-dir=data"]);
+    process.closeFolder = (folder, platform) => {
+      electron.app.calls.push(`close ${folder} ${platform}`);
+      return true;
+    };
+
+    await MainProcessStartFixture.startAsync(electron, process);
+
+    const root = join(process.workingDirectory, "data");
+    const calls = electron.app.calls.filter(t => /^(?:close|setPath userData|requestSingleInstanceLock)/u.test(t));
+    Assert.areEqual(JSON.stringify([`close ${root} linux`, `setPath userData ${new DataDirectory(root).profileFolder}`, "requestSingleInstanceLock"]), JSON.stringify(calls.slice(0, 3)));
+  }
+
+  @TestMethod
   public async usesTheDataDirectoryAndProfileItIsGiven(): Promise<void> {
     const electron = new FakeElectron();
     const files = new FakeDeviceFiles();
@@ -2483,6 +2501,25 @@ export class MainProcessTests {
 
     Assert.areEqual(JSON.stringify(["/devices/this"]), JSON.stringify(given.folders));
     Assert.areEqual(JSON.stringify([DeviceFolder.locate("win32", environment, "C:\\Users\\person")]), JSON.stringify(located.folders));
+  }
+
+  @TestMethod
+  @TestData("win32", "icon-dark.ico")
+  @TestData("linux", "icon-dark-512.png")
+  @TestData("darwin", null)
+  public async handsANotificationTheAppsIconExceptOnMacosWhichShowsItByItself(platform: string, icon: string | null): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("desktop.notifications", Response.success("r", { notifications: [], isDoNotDisturb: false, mutedModules: [], sequence: 0 }));
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, launcher);
+    await MainProcessStartFixture.showAsync(electron, platform, MainProcessStartFixture.firstWindow(electron));
+    await MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent(platform), "desktop.notifications", {});
+
+    launcher.listener?.onEvent(new Event(ShellEvents.notifications,
+      { notifications: [MainProcessTests.wireNotification(1, "Alarm")], quietDevices: [], mutedModules: [], sequence: 1 }));
+
+    const expected = Object.isNull(icon) ? [] : [["icon", MainProcessStartFixture.icon(icon)]];
+    Assert.areEqual(JSON.stringify([expected]), JSON.stringify(electron.notifications.created.map(t => Object.entries(t.options).filter(([name]) => name === "icon"))));
   }
 
   @TestMethod
