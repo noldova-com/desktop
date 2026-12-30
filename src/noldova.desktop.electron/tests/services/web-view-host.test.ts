@@ -3819,9 +3819,11 @@ export class WebViewHostTests {
     ];
     const beforeAnswer = sent();
     WebViewHostTests.answer(electron, platform, window, 1, false);
+    const beforeReport = sent();
+    const isReplayPassed = !press({ ...newPage, code: "KeyQ" });
+    await setImmediate();
     const replayed = sent();
     const passed = [
-      press({ ...newPage, code: "KeyQ" }),
       press({ ...newPage, isAutoRepeat: true }),
       press(WebViewHostTests.input("a", "KeyA", false, platform, "keyDown", true)),
       press({ ...newPage, type: "keyUp" }),
@@ -3837,8 +3839,10 @@ export class WebViewHostTests {
 
     Assert.areEqual("true,true,true,true,true", held.join(","));
     Assert.areEqual(String.empty, beforeAnswer);
+    Assert.areEqual(`keyDown t ${mod}`, beforeReport);
+    Assert.isTrue(isReplayPassed);
     Assert.areEqual(`keyDown t ${mod},keyDown t ${mod}+isautorepeat,keyUp t ${mod},keyDown a ,char a ,keyUp a `, replayed);
-    Assert.areEqual("false,false,false,false,false,false,false,true,true,true", passed.join(","));
+    Assert.areEqual("false,false,false,false,false,false,true,true,true", passed.join(","));
     Assert.areEqual(`keyDown t ${mod}+isautorepeat,keyDown b ,char b `, sent());
     Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify(WebViewHostTests.shortcuts(window).map(t => t["press"])));
   }

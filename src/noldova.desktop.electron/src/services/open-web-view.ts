@@ -224,6 +224,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private relayCopies: number = 0;
   private declinedKey: IKeyStroke | null = null;
   private isAnswerAwaited: boolean = false;
+  private declinedWait: AbortController | null = null;
   private touchPoints: readonly unknown[] = [];
   private uncountedInputs: number = 0;
   private refusedPages: ReadonlyMap<number, string> = new Map();
@@ -638,6 +639,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const ready = Promise.withResolvers<void>();
     this.pageReady = ready.promise;
     this.isPageReady = false;
+    this.endDeclinedWait();
     this.documentReady = null;
     this.historyRestored = Promise.resolve();
     try {
@@ -1709,6 +1711,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     guest?.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.link.end();
     this.guest = null;
+    this.endDeclinedWait();
     this.endCommits();
     this.loadStop.end(null);
     this.sizeWait.end(null);
@@ -2345,11 +2348,17 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private async untilKeysDeliveredAsync(): Promise<void> {
-    if ([...this.heldInputs, ...this.undeliveredInputs].some(t => t.kind === HeldInputKind.Relayed))
+    if (this.holdsRelayedKeys())
       await new Promise<void>(resolve => this.keyDeliveries.add(resolve));
   }
 
+  private holdsRelayedKeys(): boolean {
+    return [...this.heldInputs, ...this.undeliveredInputs].some(t => t.kind === HeldInputKind.Relayed);
+  }
+
   private noteKeysDelivered(): void {
+    if (this.holdsRelayedKeys())
+      return;
     for (const resolve of this.keyDeliveries)
       resolve();
     this.keyDeliveries.clear();
@@ -3824,11 +3833,12 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (replay >= 0) {
       this.replays.splice(replay, 1);
       this.noteHistoryKey(stroke);
+      this.noteDeclinedSeen(stroke);
       return;
     }
     if (isDown)
       this.accessKeyPress = null;
-    if (this.isAnswerAwaited || this.undeliveredInputs.length > 0) {
+    if (this.isAnswerAwaited || !Object.isNull(this.declinedWait) || this.undeliveredInputs.length > 0) {
       event.preventDefault();
       const held = new WebViewHeldInput(input, Object.isNull(this.noteRelayKeySent) ? HeldInputKind.Typed : HeldInputKind.Relayed, this.noteRelayKeySent);
       if (this.isAnswerAwaited)
@@ -3935,23 +3945,53 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private deliverHeld(): void {
     const guest = this.guest;
-    if (Object.isNull(guest) || !this.isPageReady)
+    if (Object.isNull(guest) || !this.isPageReady || !Object.isNull(this.declinedWait))
       return;
     const held = this.undeliveredInputs;
     this.undeliveredInputs = [];
-    for (const heldInput of held) {
-      if (heldInput.kind === HeldInputKind.Declined)
-        this.replay(guest, heldInput.input);
-      else
+    for (const [index, heldInput] of held.entries()) {
+      if (heldInput.kind !== HeldInputKind.Declined) {
         this.send(guest, heldInput.input, heldInput.noteSent);
+        continue;
+      }
+      this.replay(guest, heldInput.input);
+      if (!Object.isNull(this.declinedWait)) {
+        this.undeliveredInputs = [...held.slice(index + 1), ...this.undeliveredInputs];
+        break;
+      }
     }
     this.noteKeysDelivered();
+  }
+
+  private waitForDeclined(): void {
+    const wait = new AbortController();
+    this.declinedWait = wait;
+    this.waitAsync(Resources.webViewDeclinedKeyTimeout, wait.signal).then(() => {
+      if (this.declinedWait !== wait)
+        return;
+      this.declinedWait = null;
+      this.deliverHeld();
+    }, () => undefined);
+  }
+
+  private noteDeclinedSeen(stroke: IKeyStroke): void {
+    if (Object.isNull(this.declinedWait) || Object.isNull(this.declinedKey) || !OpenWebView.isSameStroke(this.declinedKey, stroke))
+      return;
+    this.endDeclinedWait();
+    if (this.undeliveredInputs.length > 0)
+      setImmediate(() => this.deliverHeld());
+  }
+
+  private endDeclinedWait(): void {
+    this.declinedWait?.abort();
+    this.declinedWait = null;
   }
 
   private replay(guest: IWebViewContents, input: IWebViewInput): void {
     const stroke: IKeyStroke = { key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta };
     this.declinedKey = stroke;
     this.replays.push(stroke);
+    this.waitForDeclined();
     for (const event of WebViewKeyInput.fromInput(input, this.platform))
       guest.sendInputEvent(event);
   }

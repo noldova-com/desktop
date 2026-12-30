@@ -1360,6 +1360,7 @@ export class OpenWebViewTests {
       contents.debugger.receive("Debugger.resumed", {});
     harness.answers.forEach(t => t(false));
     await OpenWebViewTests.drainAsync();
+    await OpenWebViewTests.reportDeclinedAsync(contents);
 
     Assert.areEqual("1 null PagePaused", OpenWebViewTests.describe(answer));
     Assert.isTrue(answer.failure?.message?.includes("nothing was sent") === true);
@@ -1404,6 +1405,7 @@ export class OpenWebViewTests {
     enabled.resolve({});
     await binding;
     await Condition.waitAsync(() => fresh.inputs.length > 0);
+    await OpenWebViewTests.reportDeclinedAsync(fresh);
 
     Assert.areEqual("2 null PagePaused", OpenWebViewTests.describe(await next));
     Assert.areEqual("keyDown k,keyDown b,char b", fresh.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
@@ -5379,6 +5381,8 @@ export class OpenWebViewTests {
 
     harness.answers.forEach(t => t(hasRun));
     await Condition.waitAsync(() => fresh.inputs.length > 0);
+    if (!hasRun)
+      await OpenWebViewTests.reportDeclinedAsync(fresh);
 
     Assert.areEqual("true,true", held.join(","));
     Assert.areEqual(String.empty, harness.contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
@@ -5398,6 +5402,7 @@ export class OpenWebViewTests {
     const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
     await harness.open.bindAsync(fresh, true);
     await Condition.waitAsync(() => fresh.inputs.length > 0);
+    await OpenWebViewTests.reportDeclinedAsync(fresh);
 
     Assert.areEqual(String.empty, harness.contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
     Assert.areEqual("keyDown k,keyDown a,char a", fresh.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
@@ -5445,6 +5450,7 @@ export class OpenWebViewTests {
     secondEnabled.resolve({});
     await secondBinding;
     await Condition.waitAsync(() => second.inputs.length > 0);
+    await OpenWebViewTests.reportDeclinedAsync(second);
 
     Assert.areEqual(0, whileFirstBinds);
     Assert.areEqual(0, whileSecondBinds);
@@ -5470,12 +5476,115 @@ export class OpenWebViewTests {
     enabled.resolve({});
     await binding;
     await Condition.waitAsync(() => fresh.inputs.length > 0);
+    await OpenWebViewTests.reportDeclinedAsync(fresh);
     const isPassed = fresh.prevent("before-input-event", OpenWebViewTests.input("c", "KeyC", false));
 
     Assert.isTrue(isHeld);
     Assert.areEqual(0, whileBinding);
     Assert.areEqual("keyDown k,keyDown a,char a,keyDown b,char b", fresh.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
     Assert.isFalse(isPassed);
+  }
+
+  @TestMethod
+  @TestData("tells of it", "k|k|k,a,b", "true,false")
+  @TestData("tells of it at once", "k,a|k,a,b|k,a,b", "false,false")
+  @TestData("never tells of it", "k|k|k,a,b", "true,false")
+  public async passesOnTheKeysAfterADeclinedShortcutInOrderOnceTheEngineTellsOfItOrASecondLater(how: string, expected: string, expectedHolds: string): Promise<void> {
+    const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
+    const { contents } = harness;
+    const type = (key: string, code: string): boolean => {
+      const isHeld = contents.prevent("before-input-event", OpenWebViewTests.input(key, code, false));
+      if (!isHeld)
+        contents.inputs.push({ type: "keyDown", keyCode: key, modifiers: [] });
+      return isHeld;
+    };
+    if (how === "tells of it at once")
+      contents.onInput = () => {
+        contents.onInput = () => undefined;
+        contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+      };
+
+    harness.answers.forEach(t => t(false));
+    await OpenWebViewTests.drainAsync();
+    const states = [OpenWebViewTests.readKeysDown(contents)];
+    const holds = [type("b", "KeyB")];
+    if (how === "tells of it")
+      contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    states.push(OpenWebViewTests.readKeysDown(contents));
+    if (how === "never tells of it")
+      harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    states.push(OpenWebViewTests.readKeysDown(contents));
+    holds.push(type("c", "KeyC"));
+
+    Assert.areEqual(expected, states.join("|"));
+    Assert.areEqual(expectedHolds, holds.join(","));
+    Assert.areEqual(0, harness.waits.count(1000));
+  }
+
+  @TestMethod
+  public async passesADeclinedShortcutTheEngineTellsOfAfterTheWaitToThePageWithoutAskingTheWindowAgain(): Promise<void> {
+    const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
+    harness.answers.forEach(t => t(false));
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+
+    const isHeld = harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+
+    Assert.isFalse(isHeld);
+    Assert.areEqual("k", harness.presses.join(","));
+    Assert.areEqual("k,a", OpenWebViewTests.readKeysDown(harness.contents));
+  }
+
+  @TestMethod
+  public async givesTheNextGuestTheKeysAfterADeclinedShortcutWhoseGuestWentBeforeItToldOfIt(): Promise<void> {
+    const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
+    harness.answers.forEach(t => t(false));
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("b", "KeyB", false));
+    OpenWebViewTests.destroy(harness);
+    const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+
+    await harness.open.bindAsync(fresh, true);
+    await Condition.waitAsync(() => fresh.inputs.length > 0);
+
+    Assert.areEqual("k", OpenWebViewTests.readKeysDown(harness.contents));
+    Assert.areEqual("a,b", OpenWebViewTests.readKeysDown(fresh));
+    Assert.isFalse(fresh.prevent("before-input-event", OpenWebViewTests.input("c", "KeyC", false)));
+    Assert.areEqual(0, harness.waits.count(1000));
+  }
+
+  @TestMethod
+  public async sendsNoKeyAfterADeclinedShortcutOnceTheViewClosed(): Promise<void> {
+    const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
+    harness.answers.forEach(t => t(false));
+
+    const waiting = harness.waits.count(1000);
+    harness.open.close();
+    const afterClose = harness.waits.count(1000);
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("1 0", `${waiting} ${afterClose}`);
+    Assert.areEqual("k", OpenWebViewTests.readKeysDown(harness.contents));
+  }
+
+  @TestMethod
+  public async answersARelayedKeyHeldBehindADeclinedShortcutOnlyOnceItWentOut(): Promise<void> {
+    const harness = await OpenWebViewTests.holdRelayedKeyAsync();
+    const answered: string[] = [];
+    const answering = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA" }, 5000)
+      .then(t => answered.push(OpenWebViewTests.describe(t)));
+    await Condition.waitAsync(() => harness.contents.inputs.length > 0);
+    harness.contents.inputs.splice(0);
+
+    harness.answers.forEach(t => t(false));
+    await OpenWebViewTests.drainAsync();
+    const before = `${answered.length} ${OpenWebViewTests.readKeysDown(harness.contents)}`;
+    await OpenWebViewTests.reportDeclinedAsync(harness.contents);
+    await answering;
+
+    Assert.areEqual("0 k", before);
+    Assert.areEqual("1 {} none k,a", `${answered.join(",")} ${OpenWebViewTests.readKeysDown(harness.contents)}`);
   }
 
   @TestMethod
@@ -5522,6 +5631,7 @@ export class OpenWebViewTests {
     harness.contents.emit("dom-ready");
     fresh.emit("dom-ready");
     await Condition.waitAsync(() => fresh.inputs.length > 0);
+    await OpenWebViewTests.reportDeclinedAsync(fresh);
     fresh.emit("dom-ready");
     await OpenWebViewTests.drainAsync();
 
@@ -7744,6 +7854,7 @@ export class OpenWebViewTests {
     await OpenWebViewTests.drainAsync();
     harness.answers.forEach(t => t(false));
     await OpenWebViewTests.drainAsync();
+    await OpenWebViewTests.reportDeclinedAsync(harness.contents);
 
     Assert.areEqual(JSON.stringify([
       "globalThis.noldovaExpectKeys?.() 0",
@@ -11742,6 +11853,24 @@ export class OpenWebViewTests {
 
   private static readHolds(contents: FakeWebViewContents): string {
     return contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION).map(t => String(Reflect.get(t.params, "enabled"))).join(",");
+  }
+
+  private static async holdKeyBehindShortcutAsync(): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.KEYS).startAsync();
+    harness.shortcuts.push("k");
+    harness.isAnswerHeld = true;
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false));
+    return harness;
+  }
+
+  private static readKeysDown(contents: FakeWebViewContents): string {
+    return contents.inputs.filter(t => t.type === "keyDown").map(t => t.keyCode).join(",");
+  }
+
+  private static reportDeclinedAsync(contents: FakeWebViewContents): Promise<void> {
+    contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    return OpenWebViewTests.drainAsync();
   }
 
   private static drainAsync(): Promise<void> {
