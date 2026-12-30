@@ -5759,6 +5759,8 @@ export class WebViewHostTests {
     const isFound = press("f");
     const before = popUps.map(t => t.closes);
     const isTaken = press("w");
+    Assert.areEqual("0,0", popUps.map(t => t.closes).join(","));
+    await setImmediate();
 
     Assert.areEqual("true 0,0 true 0,1", [isFound, before.join(","), isTaken, popUps.map(t => t.closes).join(",")].join(" "));
     Assert.areEqual("1 f 1 in a pop-up", harness.presses.join(","));
@@ -5790,6 +5792,7 @@ export class WebViewHostTests {
     const byKey = open(808);
     byKey.contents.prevent("before-input-event", WebViewHostTests.input("f", "KeyF", true, "darwin"));
     byKey.contents.prevent("before-input-event", WebViewHostTests.input("w", "KeyW", true, "darwin"));
+    await setImmediate();
     const byMenu = open(809);
     MainProcessStartFixture.click(file[0]);
     const whileElsewhere = byMenu.closes;
