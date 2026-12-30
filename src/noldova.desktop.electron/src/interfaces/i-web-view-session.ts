@@ -33,7 +33,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   onResponseStarted(listener: (response: IWebViewRequest) => void): void;
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
   onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number, isAborted?: boolean, isBlocked?: boolean, error?: string | null) => void): void;
-  onKeyAccounts?(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void) => void): void;
+  onKeyAccounts?(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, origin?: string) => void): void;
   on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
   serveSavedPages?(serve: (request: Request) => Promise<Response>): void;
 

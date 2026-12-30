@@ -7101,7 +7101,7 @@ export interface IWebViewSession extends ISpellCheckHost {
    *
    * @param listener Receives the page's id when the engine still knows it, the accounts, and what takes the chosen account's id, or null to refuse the page; it calls that once.
    */
-  onKeyAccounts?(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void) => void): void;
+  onKeyAccounts?(listener: (webContentsId: number | null, accounts: readonly WebViewKeyAccount[], choose: (account: string | null) => void, origin?: string) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.

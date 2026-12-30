@@ -1154,15 +1154,15 @@ export class WebViewHost {
       for (const popUp of [...this.popUps.values()].filter(t => Object.isUndefined(contentsId) ? t.isIn(session) : t.contents.id === contentsId))
         popUp.noteRequestEnd(requestId);
     });
-    session.onKeyAccounts?.((contentsId, accounts, choose) => {
+    session.onKeyAccounts?.((contentsId, accounts, choose, origin = Resources.nullOrigin) => {
       const view = this.findByContents(contentsId);
       const popUp = this.findPopUp(contentsId);
       if (!Object.isNull(contentsId) && !Object.isNull(view))
-        view.securityKey.choose(contentsId, accounts, choose);
+        view.securityKey.choose(contentsId, origin, accounts, choose);
       else if (Object.isNull(popUp))
         choose(null);
       else
-        popUp.chooseKeyAccount(accounts, choose);
+        popUp.chooseKeyAccount(origin, accounts, choose);
     });
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
