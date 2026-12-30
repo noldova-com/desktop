@@ -417,16 +417,22 @@ export class TrayControllerTests {
   }
 
   @TestMethod
-  @TestData(true, false)
-  @TestData(false, true)
-  public async startsWithTheDefaultAndNotTheRememberedChoiceInAnAppThatLeavesTheIconsSettingOut(isRemembered: boolean, isOnByDefault: boolean): Promise<void> {
-    const fixture = new TrayFixture("win32");
-    fixture.files.state.kept = { trayIcon: isRemembered };
+  @TestData("win32", false, undefined)
+  @TestData("win32", false, true)
+  @TestData("win32", true, undefined)
+  @TestData("win32", true, false)
+  @TestData("darwin", false, undefined)
+  @TestData("darwin", false, true)
+  @TestData("darwin", true, undefined)
+  @TestData("darwin", true, false)
+  public async startsWithTheFixedValueAndNotTheDefaultOrTheRememberedChoiceInAnAppThatLeavesTheIconsSettingOut(platform: string, isOn: boolean, isOnByDefault: boolean | undefined): Promise<void> {
+    const fixture = new TrayFixture(platform);
+    fixture.files.state.kept = { trayIcon: !isOn };
     fixture.connection.deferred.set("desktop.readSetting", () => Promise.withResolvers<Response>().promise);
 
-    await fixture.startAsync(undefined, null, true, true, isOnByDefault, { "desktop.trayIcon": isOnByDefault });
+    await fixture.startAsync(undefined, null, true, true, isOnByDefault, { "desktop.trayIcon": isOn });
 
-    Assert.areEqual(isOnByDefault ? 1 : 0, fixture.electron.tray.trays.length);
+    Assert.areEqual(isOn ? 1 : 0, fixture.electron.tray.trays.length);
   }
 
   @TestMethod

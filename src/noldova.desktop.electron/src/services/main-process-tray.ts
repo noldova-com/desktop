@@ -9,7 +9,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type KeyChord, ShellMethods } from "@noldova/desktop.protocol";
 import { ShellSettings } from "@noldova/desktop.runtime";
 
@@ -34,13 +34,13 @@ export class MainProcessTray {
   private readonly refresher: TrayRefresher;
   private readonly deviceState: DeviceState;
   private readonly offersAgentControl: boolean;
-  private readonly isIconFixed: boolean;
+  private readonly fixedIcon: JsonValue | undefined;
 
   public constructor(options: IMainProcessOptions, parts: IMainProcessTrayParts) {
     const { electron, process, icons, log } = options;
     this.deviceState = parts.deviceState;
     this.offersAgentControl = options.offersAgentControl;
-    this.isIconFixed = ShellSettings.trayIcon.text in options.fixedSettings;
+    this.fixedIcon = options.fixedSettings[ShellSettings.trayIcon.text];
     this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t), () => performance.now());
     this.tray = new TrayController(electron.tray, electron.menu, icons, process.platform,
       { open: () => parts.open(), openNewWindow: () => parts.openNewWindow(), openNotification: t => parts.openNotification(t),
@@ -51,7 +51,7 @@ export class MainProcessTray {
     if (process.platform !== Resources.macPlatform)
       icons.theme.on(Resources.themeUpdatedEvent, () => this.tray.followTheme());
     this.hosts = new TrayHostWatcher(process.platform, process.programs, process.env, t => delay(t, undefined, { ref: false }), t => this.refresher.changeHost(t));
-    this.icon = new DeviceSettingFollower(ShellSettings.trayIcon, options.isTrayIconOnByDefault, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
+    this.icon = new DeviceSettingFollower(ShellSettings.trayIcon, this.fixedIcon ?? options.isTrayIconOnByDefault, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       t => this.refresher.followTrayIconSetting(t), t => log.write(t), t => this.refresher.rememberTrayIconChoice(t));
     this.hideDock = new DeviceSettingFollower(ShellSettings.hideDock, false, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       () => parts.followHideDock(), t => log.write(t));
@@ -63,7 +63,7 @@ export class MainProcessTray {
 
   public start(state: JsonObject): void {
     const trayIcon = state[Resources.trayIconStateKey];
-    if (Object.isBoolean(trayIcon) && !this.isIconFixed)
+    if (Object.isBoolean(trayIcon) && Object.isUndefined(this.fixedIcon))
       this.icon.startFrom(trayIcon);
     this.tray.setHostAvailable(this.hosts.isAvailable);
     this.tray.setEnabled(this.icon.value === true);
