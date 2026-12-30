@@ -56,6 +56,15 @@ import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixtur
 class TestPageComponent {
 }
 
+interface IPanelEdges {
+  readonly panel: HTMLElement;
+  readonly page: HTMLElement;
+  readonly meeting: number;
+  readonly outer: number;
+  readonly panelLines: readonly string[];
+  readonly pageLines: readonly string[];
+}
+
 describe("The document tabs of a window with browser-style tabs", () => {
   const { tabsSide } = SettingsFixture;
   const files = new ViewTab("files.tree");
@@ -203,30 +212,72 @@ describe("The document tabs of a window with browser-style tabs", () => {
     return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
   }
 
-  for (const mode of [ThemeMode.Light, ThemeMode.Dark])
+  function readEdges(side: DockSide, isFolded: boolean): IPanelEdges {
+    const panel = DomFixture.one(root, isFolded ? ".nol-dock-strip" : "nol-tab-group[data-side] .nol-tab-group-card");
+    const page = DomFixture.one(root, "nol-tab-group:not([data-side]) .nol-tab-group-card");
+    const [around, dock, beside] = [DomFixture.one(root, "nol-workspace").getBoundingClientRect(), panel.getBoundingClientRect(), page.getBoundingClientRect()];
+    const meeting = { [DockSide.Left]: beside.left - dock.right, [DockSide.Right]: dock.left - beside.right, [DockSide.Bottom]: dock.top - beside.bottom }[side];
+    const outer = { [DockSide.Left]: dock.left - around.left, [DockSide.Right]: around.right - dock.right, [DockSide.Bottom]: around.bottom - dock.bottom }[side];
+    return { panel, page, meeting, outer, panelLines: linesOf(panel), pageLines: linesOf(page) };
+  }
+
+  async function readForcedAsync(side: DockSide, isFolded: boolean): Promise<IPanelEdges> {
+    try {
+      await MediaFixture.forceColorsAsync("active");
+      return readEdges(side, isFolded);
+    }
+    finally {
+      await MediaFixture.forceColorsAsync("none");
+    }
+  }
+
+  function keepToolbar(): void {
+    const toolbar = new Toolbar("notes.main", "Main", [new MenuSection("notes.create", [new CommandRow("notes.new", {}, "New note", "add", null, true, MenuCheck.None, false)])]);
+    TestBed.configureTestingModule({ providers: [{ provide: ToolbarService, useValue: { rowsOf: () => [[toolbar]], hasContent: () => true } }] });
+  }
+
+  for (const [place, choice, hasToolbar, mode] of [
+    ["the tabs in a panel", "Panel", false, ThemeMode.Light],
+    ["the tabs in a panel", "Panel", false, ThemeMode.Dark],
+    ["the tabs on top", "Top", false, ThemeMode.Light],
+    ["a toolbar below the window's row", "Panel", true, ThemeMode.Light]
+  ] as const)
     for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
       for (const isFolded of [false, true])
-        it(`sets the ${isFolded ? "folded" : "open"} panel at ${side} apart from the page by its color alone, with no line and no strip between them, in ${mode} mode`, async () => {
-          const opened = inPanel(notes(2), side, 16);
-          await renderAsync(isFolded ? opened.toggleDock(side) : opened, "win32", "Panel", mode);
-          const panel = DomFixture.one(root, isFolded ? ".nol-dock-strip" : "nol-tab-group[data-side] .nol-tab-group-card");
-          const page = DomFixture.one(root, "nol-tab-group:not([data-side]) .nol-tab-group-card");
-          const [area, held, shown] = [DomFixture.one(root, "nol-workspace"), panel, page].map(t => t.getBoundingClientRect());
-          const [around, dock, beside] = [DomFixture.present(area), DomFixture.present(held), DomFixture.present(shown)];
-          const meeting = { [DockSide.Left]: beside.left - dock.right, [DockSide.Right]: dock.left - beside.right, [DockSide.Bottom]: dock.top - beside.bottom }[side];
-          const outer = { [DockSide.Left]: dock.left - around.left, [DockSide.Right]: dock.right - around.right, [DockSide.Bottom]: dock.bottom - around.bottom }[side];
+        it(`sets the ${isFolded ? "folded" : "open"} panel at ${side} apart from the page by its color alone, with no line and no strip between them, with ${place}, in ${mode} mode`, async () => {
+          if (hasToolbar)
+            keepToolbar();
+          const opened = choice === "Top" ? notes(2).openView(files, registry, true, side).resizeDock(side, 16) : inPanel(notes(2), side, 16);
+          await renderAsync(isFolded ? opened.toggleDock(side) : opened, "win32", choice, mode);
+          const shown = readEdges(side, isFolded);
+          const forced = await readForcedAsync(side, isFolded);
 
-          expect(Math.abs(meeting)).toBeLessThan(0.05);
-          expect(Math.abs(outer)).toBeLessThan(0.05);
-          expect(linesOf(panel)).toEqual(["0px", "0px", "0px", "0px"]);
-          expect(linesOf(page).slice(1)).toEqual(["0px", "0px", "0px"]);
-          expect(getComputedStyle(panel).backgroundColor).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "window"));
-          expect(getComputedStyle(page).backgroundColor).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "panel"));
-          await MediaFixture.forceColorsAsync("active");
-          const forced = linesOf(panel);
-          await MediaFixture.forceColorsAsync("none");
-          expect(forced[{ [DockSide.Left]: 1, [DockSide.Right]: 3, [DockSide.Bottom]: 0 }[side]]).toBe("1px");
+          expect(shown.panelLines).toEqual(["0px", "0px", "0px", "0px"]);
+          expect(shown.pageLines.slice(1)).toEqual(["0px", "0px", "0px"]);
+          expect(getComputedStyle(shown.panel).backgroundColor).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "window"));
+          expect(getComputedStyle(shown.page).backgroundColor).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "panel"));
+          for (const { meeting, outer } of [shown, forced]) {
+            expect(Math.abs(meeting)).toBeLessThan(0.05);
+            expect(Math.abs(outer)).toBeLessThan(0.05);
+          }
+          expect(forced.panelLines[{ [DockSide.Left]: 1, [DockSide.Right]: 3, [DockSide.Bottom]: 0 }[side]]).toBe("1px");
         });
+
+  for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
+    for (const isFolded of [false, true])
+      it(`keeps the gap and the lines of the ${isFolded ? "folded" : "open"} panel at ${side} in an app without browser-style tabs`, async () => {
+        TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true } }] });
+        const opened = notes(2).openView(files, registry, true, side).resizeDock(side, 16);
+        await renderAsync(isFolded ? opened.toggleDock(side) : opened, "win32", "Top");
+        const shown = readEdges(side, isFolded);
+        const forced = await readForcedAsync(side, isFolded);
+
+        for (const { meeting, outer, panelLines, pageLines } of [shown, forced]) {
+          AppearanceFixture.expectPixels(meeting, pixels(0.25));
+          expect(outer).toBeGreaterThan(1);
+          expect([panelLines, pageLines.slice(1)]).toEqual([["1px", "1px", "1px", "1px"], ["1px", "1px", "1px"]]);
+        }
+      });
 
   for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
     it(`lays the sash of the panel at ${side} over its edge with the page, as wide as the gap between two pages and three quarters of it on the panel, where its dots stand whole, takes the pointer there and no further, and has none while the panel is maximized`, async () => {
@@ -626,8 +677,7 @@ describe("The document tabs of a window with browser-style tabs", () => {
     });
 
   it("keeps the window's row a row of its own while a toolbar stands below it", async () => {
-    const toolbar = new Toolbar("notes.main", "Main", [new MenuSection("notes.create", [new CommandRow("notes.new", {}, "New note", "add", null, true, MenuCheck.None, false)])]);
-    TestBed.configureTestingModule({ providers: [{ provide: ToolbarService, useValue: { rowsOf: () => [[toolbar]], hasContent: () => true } }] });
+    keepToolbar();
     await renderAsync(inPanel(notes(2)));
     const [row, band, panel] = [box("nol-window-row"), box(".nol-toolbar-row"), box("nol-tab-group[data-side=Left]")];
 

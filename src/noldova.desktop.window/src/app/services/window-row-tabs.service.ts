@@ -171,7 +171,7 @@ export class WindowRowTabsService {
   }
 
   private innerOf(bounds: Bounds, edges: readonly PanelEdge[]): readonly PanelEdge[] {
-    const windowEdges = bounds.sharedEdges(this.layout.geometry().area);
+    const windowEdges = bounds.sharedEdges(this.layout.geometry().area).filter(t => t !== PanelEdge.Top || this.isAtWindowTop(bounds));
     return edges.filter(t => !windowEdges.includes(t));
   }
 

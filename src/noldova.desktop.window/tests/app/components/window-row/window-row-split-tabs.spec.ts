@@ -557,7 +557,7 @@ describe("The tab rows of a split window with browser-style document tabs", () =
     expect([boxOf(strip).left, boxOf(strip).bottom]).toEqual([area.left, area.bottom]);
     expect(strip.getAttribute("data-edges")).toBe("Left Bottom");
     const style = getComputedStyle(strip);
-    expect([style.borderLeftWidth, style.borderRightWidth, style.borderBottomWidth]).toEqual(["0px", "0px", "0px"]);
+    expect([style.borderTopWidth, style.borderLeftWidth, style.borderRightWidth, style.borderBottomWidth]).toEqual(["0px", "0px", "0px", "0px"]);
   });
 
   it("clears a translucent window's ground up to the window's edges behind a page that touches them", async () => {
